@@ -53,6 +53,10 @@
     <string name="home_edit_description">Reorder or hide sections on your home screen.</string>
     <string name="home_edit_move_up">Move %1$s up</string>
     <string name="home_edit_move_down">Move %1$s down</string>
+    <string name="home_customize_banner_title">Customize your Home layout</string>
+    <string name="home_customize_banner_body">Use the top-right three-dot menu (⋯) → Edit home screen anytime to reorder or hide the sections below.</string>
+    <string name="home_customize_banner_action">Customize</string>
+    <string name="home_customize_banner_dismiss">Dismiss</string>
 
     <!-- Calculation breakdown dialog -->
     <string name="home_breakdown_title">Calculation Breakdown</string>
@@ -69,6 +73,7 @@
         <item quantity="other">%1$d active subscriptions</item>
     </plurals>
     <string name="home_subscriptions_monthly_total">Monthly total: %1$s</string>
+    <string name="home_subscriptions_empty_tap_to_add">None. Tap to add a new subscription</string>
     <plurals name="home_active_loans">
         <item quantity="one">%1$d active loan</item>
         <item quantity="other">%1$d active loans</item>
@@ -101,13 +106,13 @@
     <string name="expandable_list_view_all_more">View All (%1$d more)</string>
     <string name="error_state_retry">Retry</string>
     <string name="color_swatch_selected">Selected</string>
-    <string name="profile_filter_all_accounts">All Accounts</string>
+    <string name="profile_filter_all_accounts">All Profiles</string>
     <string name="whats_new_got_it">Got it</string>
     <string name="whats_new_title">What\'s new</string>
     <string name="whats_new_version">Version %1$s</string>
 
     <!-- Spotlight tutorial -->
-    <string name="spotlight_scan_sms">Tap here to scan your SMS messages for transactions</string>
+    <string name="spotlight_scan_sms">Tap here to scan for your SMS or Email</string>
     <string name="spotlight_tap_to_dismiss">Tap anywhere to dismiss</string>
 
     <!-- Transaction type filter (short labels) -->
@@ -119,8 +124,12 @@
     <string name="type_filter_transfer">Transfer</string>
     <string name="type_filter_investment">Invest</string>
 
-    <!-- ══ SMS scan progress dialog ══ -->
+    <!-- ══ SMS & Email scan progress dialog ══ -->
     <string name="sms_scan_title">Scanning SMS Messages</string>
+    <string name="email_scan_title">Scanning Emails</string>
+    <string name="sms_and_email_scan_title">Scanning SMS &amp; Emails</string>
+    <string name="home_configure_tracking_toast">Configure SMS or Email to scan</string>
+    <string name="home_resync_email_desc">Re-reads emails within your configured Email Scan Period.</string>
     <string name="sms_scan_cancel">Cancel Scan</string>
     <string name="sms_scan_done">Done</string>
     <string name="sms_scan_close">Close</string>

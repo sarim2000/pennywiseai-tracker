@@ -47,6 +47,7 @@
     <string name="balance_history_source_transaction">Transacción</string>
     <string name="balance_history_source_sms">SMS de saldo</string>
     <string name="balance_history_source_card_link">Vínculo de tarjeta</string>
+    <string name="balance_history_source_manual">Manual</string>
     <string name="balance_history_edit_balance">Editar saldo</string>
     <string name="balance_history_delete_balance">Eliminar saldo</string>
     <string name="balance_history_new_balance">Nuevo saldo</string>
@@ -57,7 +58,7 @@
         <item quantity="other">(%1$d caracteres)</item>
     </plurals>
     <!-- %1$s = first characters of the SMS -->
-    <string name="balance_history_sms_truncated">%1$s…</string>
+    <string name="balance_history_sms_truncated">%1$s...</string>
     <string name="balance_history_copy_sms">Copiar texto del SMS</string>
     <string name="balance_history_collapse_sms">Contraer SMS de origen</string>
     <string name="balance_history_expand_sms">Expandir SMS de origen</string>
@@ -141,6 +142,7 @@
     <string name="manage_accounts_reassign_move">Mover</string>
     <string name="manage_accounts_reassign_keep">Dejar como está</string>
     <string name="manage_accounts_hidden_badge">Ignorada</string>
+    <string name="manage_accounts_tracking_only_badge">Solo seguimiento</string>
     <string name="manage_accounts_business_badge">Negocio</string>
     <string name="manage_accounts_outstanding">Pendiente</string>
     <string name="manage_accounts_available">Disponible</string>
@@ -155,6 +157,10 @@
     <string name="manage_accounts_menu_history">Historial</string>
     <string name="manage_accounts_menu_show">Dejar de ignorar</string>
     <string name="manage_accounts_menu_hide">Ignorar esta cuenta</string>
+    <string name="manage_accounts_menu_mark_tracking_only">Marcar como solo seguimiento</string>
+    <string name="manage_accounts_menu_unmark_tracking_only">Desmarcar solo seguimiento</string>
+    <string name="manage_accounts_status_ignored">Ignorada: se ignora por completo en todas las transacciones y no se usará en ningún lugar</string>
+    <string name="manage_accounts_status_tracking_only">Solo seguimiento: los SMS siguen registrando transacciones para auditoría, pero se omite la entrada manual y las transacciones se excluyen de los totales de gastos y análisis.</string>
     <!-- Snackbar after ignoring an account; %1$s = account label -->
     <string name="manage_accounts_ignored_snackbar">%1$s ignorada</string>
     <string name="manage_accounts_undo">Deshacer</string>
@@ -185,6 +191,7 @@
     <!-- %1$s = currency code -->
     <string name="manage_accounts_threshold_label">Umbral (%1$s)</string>
     <string name="manage_accounts_rename_title">Cambiar nombre de la cuenta</string>
+    <string name="manage_accounts_alias_label">Alias</string>
     <string name="manage_accounts_alias_placeholder">p. ej., Cuenta de nómina</string>
     <string name="manage_accounts_alias_hint">Déjalo en blanco para quitar el alias.</string>
     <string name="manage_accounts_new_balance">Nuevo saldo</string>
@@ -199,6 +206,7 @@
     <string name="manage_accounts_unlinked_debit_card">Tarjeta de débito (sin vincular)</string>
     <!-- %1$s = formatted balance -->
     <string name="manage_accounts_last_balance">Último saldo: %1$s</string>
+    <string name="manage_accounts_card_sms">SMS: %1$s</string>
     <!-- %1$s = SMS text -->
     <string name="manage_accounts_card_sms_truncated">SMS: %1$s… (toca para expandir)</string>
     <string name="manage_accounts_edit_card_title">Editar tarjeta</string>
@@ -262,6 +270,7 @@
     <string name="loan_detail_expected_return_label">Monto que esperas recibir</string>
     <string name="loan_detail_delete_title">Eliminar préstamo</string>
     <string name="loan_detail_delete_message">¿Eliminar este préstamo? Las transacciones vinculadas se desvincularán, pero no se eliminarán.</string>
+    <string name="loan_detail_original_chip">Original</string>
     <!-- %1$s = person name -->
     <string name="loan_detail_record_payment_from">Registrar pago de %1$s</string>
     <!-- %1$s = formatted remaining amount -->
@@ -281,6 +290,7 @@
     <string name="exchange_rates_hint">Toca un tipo para definir un valor personalizado. Los tipos personalizados se conservan al actualizar desde la API.</string>
     <string name="exchange_rates_reset_all">Restablecer todo a automático</string>
     <string name="exchange_rates_badge_custom">Personalizado</string>
+    <string name="exchange_rates_badge_api">API</string>
     <string name="exchange_rates_rate_label">Tipo de cambio</string>
     <string name="exchange_rates_invalid_rate">Ingresa un número positivo válido</string>
     <string name="exchange_rates_reset">Restablecer a automático</string>

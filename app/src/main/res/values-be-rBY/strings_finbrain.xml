@@ -1,0 +1,31 @@
+<resources>
+    <string name="home_section_financial_brain">Фінансавы мозг</string>
+    <string name="settings_financial_brain_title">Ці магу я гэта купіць?</string>
+    <string name="settings_financial_brain_subtitle">Афлайн-кашалёк жаданняў, стан падушкі бяспекі і ацэнка пакупкі</string>
+    <string name="settings_financial_brain_config_title">Канфігурацыя фінансавага мозгу</string>
+    <string name="settings_financial_brain_config_subtitle">Профіль, мадэль бюджэту і правілы апавяшчэнняў</string>
+    <string name="settings_financial_brain_alerts_title">Апавяшчэнні фінансавага мозгу</string>
+    <string name="settings_financial_brain_alerts_subtitle">Праверка фінансавага стану, тэмпы выдаткаў і падказкі пра свабодныя сродкі</string>
+    <string name="settings_financial_brain_needs_permission">Патрабуецца дазвол на апавяшчэнні, каб Фінансавы мозг мог папярэджваць пра крытычныя паказчыкі.</string>
+    <string name="fin_brain_channel_critical_name">Крытычныя апавяшчэнні фінансавага мозгу</string>
+    <string name="fin_brain_channel_critical_desc">Тэрміновыя папярэджанні пра нізкую падушку бяспекі, доўг па жаданнях альбо высокія фіксаваныя выдаткі</string>
+    <string name="fin_brain_channel_advisory_name">Парады фінансавага мозгу</string>
+    <string name="fin_brain_channel_advisory_desc">Штомесячныя справаздачы, тэмпы сярэдзіны месяца, свабодныя сродкі і дасягненні</string>
+    <string name="fin_brain_back">Назад</string>
+    <string name="fin_brain_settings">Налады</string>
+    <string name="fin_brain_quick_setup_desc">Пазначце дату нараджэння, горад і свабодныя грошы за 30 секунд, каб разблакіраваць Кашалёк жаданняў і праверку пакупак.</string>
+    <string name="fin_brain_quick_setup_button">Завяршыць хуткую наладу</string>
+    <string name="fin_brain_paused_title">Фінансавы мозг прыпынены</string>
+    <string name="fin_brain_paused_desc">Націсніце, каб уключыць маніторынг фінансавага стану і праверку пакупак.</string>
+    <string name="fin_brain_open">Адкрыць</string>
+    <string name="fin_brain_health_healthy">Выдатна</string>
+    <string name="fin_brain_health_watch">Увага</string>
+    <string name="fin_brain_health_critical">Крытычна</string>
+    <string name="fin_brain_wants_wallet_label">Кашалёк жаданняў</string>
+    <string name="fin_brain_emergency_runway_label">Падушка бяспекі</string>
+    <string name="fin_brain_wants_left">Свабодна на жаданні ў гэтым месяцы: %1$s</string>
+    <string name="fin_brain_wants_left_with_bills">Свабодна на жаданні ў гэтым месяцы: %1$s · %2$s зарэзервавана на будучыя рахункі</string>
+    <string name="fin_brain_no_txns_title">Спачатку дадайце некалькі транзакцый</string>
+    <string name="fin_brain_no_txns_body">Фінансаваму мозгу патрэбна гісторыя вашых выдаткаў і даходаў для карэктнай працы. Пакарыстайцеся праграмай крыху і дадайце некалькі транзакцый (або праскануйце SMS) спачатку!</string>
+    <string name="fin_brain_no_txns_action">Зразумела</string>
+</resources>

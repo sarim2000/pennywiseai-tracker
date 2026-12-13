@@ -9,6 +9,11 @@ export type Txn = { date: string; merchant: string; category: string; type: stri
 export type Search = { total_matches: number; offset: number; shown: number; categories?: string[]; accounts?: string[]; transactions: Txn[] };
 export type Account = { account: string; kind: string; balance?: Money; outstanding?: Money; credit_limit?: Money; as_of: string };
 export type Subscription = { merchant: string; amount: Money; billing_cycle: string; direction: string; next_payment?: string; category?: string };
+export type FinancialPlan = {
+	budgets: { name: string; period: string; start_date: string; end_date: string; spent: Money; limit: Money; remaining: Money; percentage_used: number; categories: string[] }[];
+	goals: { name: string; status: string; due_date: string; saved: Money; target: Money; remaining: Money; percentage: number }[];
+	loans: { counterparty: string; direction: string; remaining: Money; principal: Money }[];
+};
 
 export type GroupBy = "category" | "merchant" | "month" | "day" | "account" | "month_category";
 export type Range = { from: string; to: string };
@@ -18,6 +23,7 @@ type Tools = {
 	search_transactions: [Range & { query?: string; category?: string; type?: string; account?: string; sort?: string; limit?: number; offset?: number }, Search];
 	list_accounts: [Record<string, never>, { accounts: Account[] }];
 	list_subscriptions: [Record<string, never>, { subscriptions: Subscription[] }];
+	get_financial_plan: [Record<string, never>, FinancialPlan];
 };
 
 const BASE = location.origin;

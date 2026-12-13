@@ -46,7 +46,7 @@
     <string name="balance_history_source_transaction">ธุรกรรม</string>
     <string name="balance_history_source_sms">SMS แจ้งยอดเงิน</string>
     <string name="balance_history_source_card_link">ลิงก์บัตร</string>
-    <string name="balance_history_source_manual">คู่มือ</string>
+    <string name="balance_history_source_manual">ด้วยตนเอง</string>
     <string name="balance_history_edit_balance">แก้ไขยอดเงิน</string>
     <string name="balance_history_delete_balance">ลบยอดเงิน</string>
     <string name="balance_history_new_balance">ยอดเงินใหม่</string>
@@ -55,6 +55,7 @@
     <plurals name="balance_history_sms_chars">
         <item quantity="other">(%1$d ตัวอักษร)</item>
     </plurals>
+    <string name="balance_history_sms_truncated">%1$s...</string>
     <!-- %1$s = first characters of the SMS -->
     <string name="balance_history_copy_sms">คัดลอกข้อความ SMS</string>
     <string name="balance_history_collapse_sms">ย่อ SMS ต้นทาง</string>
@@ -135,6 +136,7 @@
     <string name="manage_accounts_reassign_move">ย้าย</string>
     <string name="manage_accounts_reassign_keep">คงไว้เหมือนเดิม</string>
     <string name="manage_accounts_hidden_badge">ละเว้น</string>
+    <string name="manage_accounts_tracking_only_badge">ติดตามเท่านั้น</string>
     <string name="manage_accounts_business_badge">ธุรกิจ</string>
     <string name="manage_accounts_outstanding">ยอดคงค้าง</string>
     <string name="manage_accounts_available">พร้อมใช้งาน</string>
@@ -149,6 +151,10 @@
     <string name="manage_accounts_menu_history">ประวัติ</string>
     <string name="manage_accounts_menu_show">เลิกละเว้น</string>
     <string name="manage_accounts_menu_hide">ละเว้นบัญชีนี้</string>
+    <string name="manage_accounts_menu_mark_tracking_only">ทำเครื่องหมายเป็นติดตามเท่านั้น</string>
+    <string name="manage_accounts_menu_unmark_tracking_only">ลบเครื่องหมายติดตามเท่านั้น</string>
+    <string name="manage_accounts_status_ignored">ละเว้น - ละเว้นจากธุรกรรมทั้งหมดโดยสิ้นเชิงและจะไม่ถูกนำไปใช้ที่ใด</string>
+    <string name="manage_accounts_status_tracking_only">ติดตามเท่านั้น - SMS ยังคงบันทึกธุรกรรมเพื่อการตรวจสอบ แต่จะข้ามการป้อนด้วยตนเอง และธุรกรรมจะถูกแยกออกจากยอดรวมการใช้จ่ายและการวิเคราะห์</string>
     <!-- Snackbar after ignoring an account; %1$s = account label -->
     <string name="manage_accounts_ignored_snackbar">ละเว้น %1$s แล้ว</string>
     <string name="manage_accounts_undo">เลิกทำ</string>
@@ -179,7 +185,7 @@
     <!-- %1$s = currency code -->
     <string name="manage_accounts_threshold_label">เกณฑ์ (%1$s)</string>
     <string name="manage_accounts_rename_title">เปลี่ยนชื่อบัญชี</string>
-    <string name="manage_accounts_alias_label">ชื่อเล่น</string>
+    <string name="manage_accounts_alias_label">ชื่อแทน</string>
     <string name="manage_accounts_alias_placeholder">เช่น บัญชีเงินเดือน</string>
     <string name="manage_accounts_alias_hint">เว้นว่างไว้เพื่อลบชื่อเล่น</string>
     <string name="manage_accounts_new_balance">ยอดเงินใหม่</string>
@@ -195,7 +201,7 @@
     <!-- %1$s = formatted balance -->
     <string name="manage_accounts_last_balance">ยอดคงเหลือล่าสุด: %1$s</string>
     <!-- %1$s = SMS text -->
-    <string name="manage_accounts_card_sms">ข้อความ SMS: %1$s</string>
+    <string name="manage_accounts_card_sms">SMS: %1$s</string>
     <string name="manage_accounts_card_sms_truncated">SMS: %1$s... (แตะเพื่อขยาย)</string>
     <string name="manage_accounts_edit_card_title">แก้ไขบัตร</string>
     <string name="manage_accounts_bank_label">ธนาคาร</string>
@@ -258,7 +264,7 @@
     <string name="loan_detail_expected_return_label">จำนวนที่คาดว่าจะได้คืน</string>
     <string name="loan_detail_delete_title">ลบเงินกู้</string>
     <string name="loan_detail_delete_message">ลบเงินกู้นี้ไหม? ธุรกรรมที่เชื่อมไว้จะถูกยกเลิกการเชื่อม แต่จะไม่ถูกลบ</string>
-    <string name="loan_detail_original_chip">ต้นฉบับ</string>
+    <string name="loan_detail_original_chip">ดั้งเดิม</string>
     <!-- %1$s = person name -->
     <string name="loan_detail_record_payment_from">บันทึกการชำระจาก %1$s</string>
     <!-- %1$s = formatted remaining amount -->
@@ -278,6 +284,7 @@
     <string name="exchange_rates_hint">แตะอัตราเพื่อตั้งค่าเอง อัตราที่ตั้งเองจะยังอยู่แม้รีเฟรชจาก API</string>
     <string name="exchange_rates_reset_all">รีเซ็ตทั้งหมดเป็นอัตโนมัติ</string>
     <string name="exchange_rates_badge_custom">กำหนดเอง</string>
+    <string name="exchange_rates_badge_api">API</string>
     <string name="exchange_rates_rate_label">อัตราแลกเปลี่ยน</string>
     <string name="exchange_rates_invalid_rate">ใส่ตัวเลขบวกที่ถูกต้อง</string>
     <string name="exchange_rates_reset">รีเซ็ตเป็นอัตโนมัติ</string>

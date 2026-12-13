@@ -30,6 +30,7 @@ import javax.inject.Inject
 data class ManageAccountsUiState(
     val accounts: List<AccountBalanceEntity> = emptyList(),
     val hiddenAccounts: Set<String> = emptySet(),
+    val trackingOnlyAccounts: Set<String> = emptySet(),
     val balanceHistory: List<AccountBalanceEntity> = emptyList(),
     val linkedCards: Map<String, List<CardEntity>> = emptyMap(), // accountLast4 -> List of cards
     // (bankName, last4) of accounts whose balance was never set from a real figure (#982).
@@ -80,6 +81,8 @@ class ManageAccountsViewModel @Inject constructor(
     private val userPreferencesRepository: com.pennywiseai.tracker.data.preferences.UserPreferencesRepository,
     entitlementGate: com.pennywiseai.tracker.billing.EntitlementGate,
     private val ignoredAccountsStore: com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore,
+    private val trackingOnlyAccountsStore: com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore,
+    private val financialBrainRealtimeEvaluator: com.pennywiseai.tracker.worker.FinancialBrainRealtimeEvaluator,
 ) : ViewModel() {
     private val bankAccountMerges = BankAccountMergeStore(context)
 
@@ -110,6 +113,10 @@ class ManageAccountsViewModel @Inject constructor(
         viewModelScope.launch {
             accountBalanceRepository.getUnanchoredAccounts()
                 .collect { keys -> _uiState.update { it.copy(unanchoredAccounts = keys) } }
+        }
+        viewModelScope.launch {
+            trackingOnlyAccountsStore.keysFlow
+                .collect { keys -> _uiState.update { it.copy(trackingOnlyAccounts = keys) } }
         }
         loadAccounts()
         loadHiddenAccounts()
@@ -266,12 +273,14 @@ class ManageAccountsViewModel @Inject constructor(
 
             // Clear form (keep the base currency as the next default)
             _formState.value = AccountFormState(currency = baseCurrency)
+            runCatching { financialBrainRealtimeEvaluator.evaluateAndNotifyIfNeeded() }
         }
     }
     
     fun updateAccountBalance(bankName: String, accountLast4: String, newBalance: BigDecimal) {
         viewModelScope.launch {
             accountBalanceRepository.setCurrentBalance(bankName, accountLast4, newBalance)
+            runCatching { financialBrainRealtimeEvaluator.evaluateAndNotifyIfNeeded() }
         }
     }
 
@@ -330,6 +339,33 @@ class ManageAccountsViewModel @Inject constructor(
         val key = "${bankName}_${accountLast4}"
         return _uiState.value.hiddenAccounts.contains(key)
     }
+
+    fun toggleTrackingOnlyAccount(bankName: String, accountLast4: String) {
+        val key = com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore.keyFor(bankName, accountLast4)
+        val current = _uiState.value.trackingOnlyAccounts.toMutableSet()
+        val isNowTrackingOnly = if (current.contains(key)) {
+            current.remove(key)
+            false
+        } else {
+            current.add(key)
+            true
+        }
+        trackingOnlyAccountsStore.replaceAll(current)
+        _uiState.update { it.copy(trackingOnlyAccounts = current) }
+        viewModelScope.launch {
+            try {
+                val txns = transactionRepository.getTransactionsByAccount(bankName, accountLast4).first()
+                txns.forEach { tx ->
+                    transactionRepository.setExcludedFromAnalytics(tx.id, isNowTrackingOnly)
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun isTrackingOnlyAccount(bankName: String, accountLast4: String): Boolean {
+        val key = com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore.keyFor(bankName, accountLast4)
+        return _uiState.value.trackingOnlyAccounts.contains(key)
+    }
     
     fun clearError() {
         _formState.update { it.copy(errorMessage = null) }
@@ -376,18 +412,18 @@ class ManageAccountsViewModel @Inject constructor(
                 
                 // Get card info first to know if there's a balance to copy
                 val card = cardRepository.getCardById(cardId)
-                val hasBalance = card?.lastBalance != null
+                val cardBalance = card?.lastBalance
                 
                 // Link the card to the account
                 cardRepository.linkCardToAccount(cardId, accountLast4)
                 
                 // If card had a balance, copy it to the account
-                if (card != null && hasBalance) {
+                if (card != null && cardBalance != null) {
                     try {
                         val insertedId = accountBalanceRepository.insertBalanceUpdate(
                             bankName = card.bankName,
                             accountLast4 = accountLast4,
-                            balance = card.lastBalance!!,
+                            balance = cardBalance,
                             timestamp = card.lastBalanceDate ?: LocalDateTime.now(),
                             smsSource = card.lastBalanceSource,
                             sourceType = "CARD_LINK"

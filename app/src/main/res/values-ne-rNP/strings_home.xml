@@ -20,6 +20,7 @@
     <string name="home_section_recent_transactions">हालका लेनदेन</string>
     <string name="home_section_accounts">बैंक खाता</string>
     <string name="home_section_subscriptions">आउँदै गरेका सदस्यताहरू</string>
+    <string name="home_section_money_in_motion">चलिरहेको पैसा</string>
     <string name="home_section_activity">गतिविधि</string>
     <!-- Empty state -->
     <string name="home_empty_headline">अझै कुनै लेनदेन छैन</string>
@@ -41,6 +42,7 @@
     <string name="home_menu_edit_home">होम स्क्रिन सम्पादन गर्नुहोस्</string>
     <string name="home_menu_discord">सुझावको लागि Discord मा जोडिनुहोस्</string>
     <string name="home_menu_rate">Play Store मा रेटिङ दिनुहोस्</string>
+    <string name="home_version">v%1$s</string>
     <!-- Edit home screen sheet -->
     <string name="home_edit_title">होम स्क्रिन सम्पादन गर्नुहोस्</string>
     <string name="home_edit_description">तपाईंको होम स्क्रिनमा सेक्सनहरू पुन:क्रमित वा लुकाउनुहोस्।</string>
@@ -48,6 +50,7 @@
     <string name="home_edit_move_down">%1$s तल सार्नुहोस्</string>
     <!-- Calculation breakdown dialog -->
     <string name="home_breakdown_title">हिसाब मिलान विवरण</string>
+    <string name="home_breakdown_period">%1$s 1-%2$d</string>
     <!-- Month name, then day range, e.g. "March 1-15" -->
     <string name="home_breakdown_formula">सूत्र: आम्दानी - खर्च = शुद्ध सम्पत्ति\nहरियो (+) = बचत | रातो (-) = बढी खर्च</string>
     <string name="home_breakdown_income">आम्दानी</string>
@@ -59,6 +62,7 @@
         <item quantity="other">%1$d सक्रिय सदस्यताहरू</item>
     </plurals>
     <string name="home_subscriptions_monthly_total">मासिक कुल: %1$s</string>
+    <string name="home_subscriptions_empty_tap_to_add">कुनै पनि छैन। नयाँ सदस्यता थप्न ट्याप गर्नुहोस्</string>
     <plurals name="home_active_loans">
         <item quantity="one">%1$d सक्रिय ऋण</item>
         <item quantity="other">%1$d सक्रिय ऋणहरू</item>
@@ -157,12 +161,14 @@
     <string name="balance_card_accounts">खाता</string>
     <string name="balance_card_credit_cards">क्रेडिट कार्ड</string>
     <string name="balance_card_total">कुल</string>
+    <string name="balance_card_other_currency_note">* अन्य मुद्राका खाताहरू यस कुलमा समावेश गरिएका छैनन्।</string>
     <string name="balance_card_spent_this_month">यो महिना खर्च</string>
     <string name="balance_card_change_currency">मुद्रा बदल्नुहोस्</string>
     <string name="balance_card_summary_income">आम्दानी</string>
     <string name="balance_card_summary_expenses">खर्चहरू</string>
     <string name="balance_card_summary_lent">ऋण दिएको</string>
     <string name="balance_card_summary_saved">बचत</string>
+    <string name="budget_card_percent">%1$d%%</string>
     <!-- Budget card -->
     <string name="budget_card_over_budget">बजेटभन्दा %1$s बढी</string>
     <string name="budget_card_remaining">%1$s बाँकी</string>
@@ -209,6 +215,7 @@
         <item quantity="one">%1$d लेनदेन</item>
         <item quantity="other">%1$d लेनदेन</item>
     </plurals>
+    <string name="group_card_subtitle">%1$s · %2$s</string>
     <!-- Transaction count · latest date -->
     <!-- Cash flow card -->
     <string name="cash_flow_title">चलायमान पैसा</string>
@@ -240,6 +247,7 @@
     <!-- Spending pie widget -->
     <string name="widget_pie_title">खर्च</string>
     <string name="widget_pie_content_description">वर्ग अनुसार खर्च</string>
+    <string name="widget_pie_percent">%1$d%%</string>
     <string name="widget_pie_empty">यो महिना अझै कुनै खर्च छैन</string>
     <!-- Slice that groups the smallest categories -->
     <string name="widget_pie_other">अन्य</string>
@@ -266,6 +274,10 @@
     <!-- %1$s amount with currency, %2$s merchant -->
     <string name="notif_txn_title_spent">%2$s मा %1$s खर्च</string>
     <string name="notif_txn_title_received">%2$s बाट %1$s प्राप्त</string>
+    <string name="notif_suggestion_title_spent">%2$s मा %1$s खर्च भयो?</string>
+    <string name="notif_suggestion_title_received">%2$s बाट %1$s प्राप्त भयो?</string>
+    <string name="notif_suggestion_text">%1$s बाट। थप्न ट्याप गर्नुहोस्।</string>
+    <string name="notif_txn_title_other">%1$s · %2$s</string>
     <!-- An SMS from a sender the user has added from before (#994): not saved until they tap Add. -->
     <!-- Shown when the app couldn't tell the category; %1$s is the bank name -->
     <string name="notif_txn_ask_category">यो केका लागि थियो? · %1$s</string>
@@ -345,4 +357,12 @@
     <string name="safe_to_spend_choose_accounts">खाता छान्नुहोस्</string>
     <string name="safe_to_spend_done">समाप्त</string>
     <string name="safe_to_spend_footnote">बिलहरू तपाईंका सक्रिय सदस्यताबाट लिइन्छन्। क्रेडिट कार्ड र ऋणलाई खर्च गर्न मिल्ने पैसामा गनिँदैन।</string>
+    <string name="home_customize_banner_title">आफ्नो होम लेआउट अनुकूलित गर्नुहोस्</string>
+    <string name="home_customize_banner_body">तलका खण्डहरू पुन:क्रमित गर्न वा लुकाउन जुनसुकै बेला माथि-दायाँ तीन-थोप्ले मेनु (⋯) → होम स्क्रिन सम्पादन गर्नुहोस् प्रयोग गर्नुहोस्।</string>
+    <string name="home_customize_banner_action">अनुकूलित गर्नुहोस्</string>
+    <string name="home_customize_banner_dismiss">खारेज गर्नुहोस्</string>
+    <string name="email_scan_title">इमेलहरू स्क्यान हुँदैछन्</string>
+    <string name="sms_and_email_scan_title">SMS र इमेलहरू स्क्यान हुँदैछन्</string>
+    <string name="home_configure_tracking_toast">स्क्यान गर्न SMS वा इमेल कन्फिगर गर्नुहोस्</string>
+    <string name="home_resync_email_desc">तपाईंको कन्फिगर गरिएको इमेल स्क्यान अवधि भित्रका इमेलहरू पुन: पढ्छ।</string>
 </resources>

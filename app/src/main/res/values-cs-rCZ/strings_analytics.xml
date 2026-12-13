@@ -3,6 +3,19 @@
     <!-- ══ Analytics screen ══ -->
     <string name="analytics_title">Analytici</string>
     <string name="analytics_trends">Trendy</string>
+    <string name="trends_by_month">Trendy podle měsíců</string>
+    <string name="trends_by_week">Trendy podle týdnů</string>
+    <string name="trends_by_quarter">Trendy podle čtvrtletí</string>
+    <string name="trends_by_year">Trendy podle let</string>
+    <string name="trends_show_transactions">Zobrazit transakce</string>
+    <string name="trends_expenses">Výdaje</string>
+    <string name="trends_spends">Výdaje</string>
+    <string name="trends_income">Příjmy</string>
+    <string name="trends_investments">Investice</string>
+    <string name="trends_credit">Kredit</string>
+    <string name="trends_spending">Utrácení</string>
+    <string name="trends_transfer">Převod</string>
+    <string name="trends_saved">Ušetřeno</string>
     <string name="analytics_chart_line">Řádek</string>
     <string name="analytics_chart_bar">Lišta</string>
     <string name="analytics_chart_heatmap">Teplotní mapa</string>
@@ -24,9 +37,16 @@
     <string name="analytics_group_by_account">Podle účtu</string>
     <string name="analytics_group_by_tag">Podle štítku</string>
     <string name="analytics_group_by_day_of_week">Podle dne v týdnu</string>
+    <string name="analytics_group_by_pro">Pro</string>
+    <string name="analytics_income_locked_title">Příjmy a investice jsou uzamčeny</string>
+    <string name="analytics_income_locked_subtitle">Odemkněte pomocí biometrie nebo PINu pro zobrazení podrobností o příjmech a investicích</string>
+    <string name="analytics_accounts_locked_title">Podrobnosti o účtech jsou uzamčeny</string>
+    <string name="analytics_accounts_locked_subtitle">Odemkněte pomocí biometrie nebo PINu pro zobrazení účtů a zůstatků</string>
     <!-- Content description of the lock beside a Pro-only grouping -->
     <!-- Filters -->
     <string name="analytics_filter_clear">Vyčistit</string>
+    <string name="filter_set_as_default">Nastavit jako výchozí</string>
+    <string name="filter_set_default">Nastavit výchozí</string>
     <string name="analytics_filter_all_profiles">Všechny účty</string>
     <string name="analytics_filter_currency">Měna</string>
     <string name="analytics_filter_category">Kategorie</string>
@@ -224,8 +244,10 @@
     <string name="category_edit_type_income">Výnosy</string>
     <string name="category_edit_parent_label">Nadřazená kategorie (volitelné)</string>
     <string name="category_edit_parent_none">Nic</string>
-    <string name="category_edit_icon_label">Ikona (emoji, volitelné)</string>
-    <string name="category_edit_icon_placeholder">Klepnutím vyberte smajlíky</string>
+    <string name="category_edit_icon_label">Ikona (volitelné)</string>
+    <string name="category_edit_icon_placeholder">Zadejte emoji nebo písmena</string>
+    <string name="split_txn_toast_category_locked">Kategorie jsou rozdělené. Otevřete transakci pro resetování kategorie.</string>
+    <string name="category_edit_icon_palette_title">Rychlý výběr emoji</string>
     <string name="category_edit_clear_icon">Vymazat ikonu</string>
     <string name="category_edit_color">Barva</string>
     <string name="category_edit_preview">Náhled</string>
@@ -346,4 +368,15 @@
     <string name="analytics_forecast_for">Odhad na %1$s</string>
     <string name="analytics_forecast_above_usual">Asi o %1$s víc než obvykle</string>
     <string name="analytics_forecast_stay_under">Utrácejte méně než %1$s denně, abyste zůstali na %2$s.</string>
+    <string name="analytics_cumulative">Kumulativně</string>
+    <string name="analytics_cumulative_empty">Aktuálním filtrům neodpovídají žádné transakce</string>
+    <string name="chart_zoom_in">Přiblížit</string>
+    <string name="chart_zoom_out">Oddálit</string>
+    <string name="chart_zoom_reset">Resetovat</string>
+    <string name="chart_dismiss_inspection">Zrušit výběr</string>
+    <string name="budgets_setup_fin_brain">Použít Finanční mozek</string>
+    <string name="budgets_setup_fin_brain_body">Vygenerujte si osobní měsíční limity z vašeho Finančního mozku (%1$s), historie příjmů a Peněženky přání.</string>
+    <string name="budgets_finbrain_promo_title">Nejprve nastavte Finanční mozek</string>
+    <string name="budgets_finbrain_promo_body">Finanční mozek vypočítá limity pro Potřeby (Needs), Přání (Wants) a Investice na míru z vašeho aktivního modelu, životních nákladů a historie výdajů — mnohem přesněji než statické výchozí hodnoty.</string>
+    <string name="budgets_finbrain_promo_cta">Nastavit Finanční mozek</string>
 </resources>

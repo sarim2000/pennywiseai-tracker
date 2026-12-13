@@ -13,6 +13,7 @@
     </plurals>
     <string name="txn_export_total_transactions">Усяго транзакцый:</string>
     <string name="txn_export_date_range">Перыяд:</string>
+    <string name="txn_export_date_range_value">%1$s - %2$s</string>
     <string name="txn_export_free_limit_notice">Бясплатны экспарт: першыя %1$d з %2$d радкоў</string>
     <string name="txn_export_unlock_all">Адкрыць усё</string>
     <plurals name="txn_export_success_message">
@@ -67,6 +68,7 @@
     <string name="txn_detail_action_edit">Рэдагаваць</string>
     <string name="txn_detail_action_delete">Выдаліць</string>
     <string name="txn_detail_action_save">Захаваць</string>
+    <string name="txn_detail_action_ok">ОК</string>
     <string name="txn_detail_action_confirm">Пацвердзіць</string>
     <string name="txn_detail_more_actions">Іншыя дзеянні</string>
     <string name="txn_detail_menu_add_to_group">Дадаць у групу</string>
@@ -86,6 +88,7 @@
     <string name="txn_detail_exclude_analytics_title">Не ўлічваць у аналітыцы</string>
     <string name="txn_detail_exclude_analytics_subtitle">Застаецца ў гісторыі і балансе, але не ўваходзіць у статыстыку выдаткаў</string>
     <string name="txn_detail_label_date_time">Дата і час</string>
+    <string name="txn_detail_split_label">Падзел</string>
     <plurals name="txn_detail_split_categories">
         <item quantity="one">Падзел (%1$d катэгорыя)</item>
         <item quantity="few">Падзел (%1$d катэгорыі)</item>
@@ -103,8 +106,10 @@
     </plurals>
     <string name="txn_detail_label_status">Статус</string>
     <string name="txn_detail_status_recurring">Паўтаральная</string>
+    <string name="txn_detail_status_one_time">Аднаразовы</string>
+    <string name="txn_detail_add_tag_hint">+ Дадаць тэгі</string>
     <string name="txn_detail_label_classification">Класіфікацыя</string>
-    <string name="txn_detail_personal">Асабістая</string>
+    <string name="txn_detail_personal">Асабісты</string>
     <string name="txn_detail_business">Бізнес</string>
     <string name="txn_detail_label_account">Рахунак</string>
     <string name="txn_detail_label_from">Адкуль</string>
@@ -158,6 +163,13 @@
     <string name="txn_detail_budget_no_categories">Катэгорыі бюджэту не знойдзены</string>
     <string name="txn_detail_add_category">Дадаць катэгорыю</string>
     <string name="txn_detail_select_time">Выберыце час</string>
+    <string name="txn_detail_select_date">Выбраць дату</string>
+    <string name="txn_detail_skip_to_time">Пакінуць дату →</string>
+    <string name="txn_detail_edit_amount_title">Змяніць суму</string>
+    <string name="txn_detail_edit_merchant_title">Змяніць прадаўца</string>
+    <string name="txn_detail_pick_account_title">Выбраць рахунак</string>
+    <string name="txn_detail_add_note">+ Дадаць нататку</string>
+    <string name="txn_detail_add_reference">+ Дадаць спасылку</string>
     <string name="txn_detail_loan_sheet_lent">Дадзена ў доўг %1$s</string>
     <string name="txn_detail_loan_sheet_borrowed">Узята ў доўг %1$s</string>
     <string name="txn_detail_loan_sheet_who_lent">За каго вы заплацілі?</string>
@@ -275,6 +287,7 @@
     <string name="add_field_category">Катэгорыя</string>
     <string name="add_clear">Ачысціць</string>
     <string name="add_save">Захаваць</string>
+    <string name="add_ok">ОК</string>
     <string name="add_cancel">Скасаваць</string>
     <string name="add_select_time">Выберыце час</string>
     <string name="add_txn_from_account">З рахунку</string>
@@ -418,6 +431,7 @@
     <string name="share_banner_dismiss">Схаваць</string>
     <!-- Shared transaction components -->
     <string name="quick_category_title">Змяніць катэгорыю</string>
+    <string name="quick_category_auto_apply_all">Аўтаматычна прымяняць да ўсіх транзакцый ад "%1$s"</string>
     <string name="quick_category_not_expense">Не выдатак</string>
     <string name="quick_category_not_income">Не даход</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
@@ -432,6 +446,7 @@
     <!-- %1$s amount with currency, %2$s category -->
     <string name="quick_add_saved">Захавана %1$s · %2$s</string>
     <string name="date_range_title">Выберыце перыяд</string>
+    <string name="date_range_ok">ОК</string>
     <string name="date_range_cancel">Скасаваць</string>
     <string name="filter_row_more">Яшчэ фільтры</string>
     <plurals name="filter_row_more_active">
@@ -447,7 +462,7 @@
     <string name="split_editor_add">Дадаць частку</string>
     <string name="split_editor_balanced">Збалансавана</string>
     <string name="split_editor_not_balanced">Не збалансавана</string>
-    <string name="split_editor_total">Разам:</string>
+    <string name="split_editor_total">Усяго:</string>
     <string name="split_editor_remaining">Засталося %1$s</string>
     <string name="split_editor_over">Перавышэнне %1$s</string>
     <string name="split_editor_remove">Выдаліць частку</string>
@@ -456,4 +471,111 @@
     <string name="tag_input_remove">Выдаліць %1$s</string>
     <string name="tag_input_add">Дадаць тэг</string>
     <string name="tag_input_create">Стварыць «%1$s»</string>
+    <string name="txn_link_menu_refund">Звязаць вяртанне</string>
+    <string name="txn_link_menu_expense">Звязаць выдатак</string>
+    <string name="txn_link_sheet_title_refunds">Звязаныя транзакцыі вяртання</string>
+    <string name="txn_link_sheet_title_expenses">Звязаныя транзакцыі выдаткаў</string>
+    <string name="txn_link_action_link_another">Звязаць іншую</string>
+    <string name="txn_link_action_done">Гатова</string>
+    <string name="txn_link_action_unlink">Адвязаць</string>
+    <string name="txn_link_confirm_unlink_title">Адвязаць транзакцыю?</string>
+    <string name="txn_link_confirm_unlink_message">Гэтая транзакцыя будзе адвязана, а сумы будуць пералічаны.</string>
+    <string name="txn_link_picker_title">Выберыце транзакцыю для звязвання</string>
+    <string name="txn_link_picker_search_hint">Пошук транзакцый...</string>
+    <string name="txn_link_picker_show_past">Паказваюцца мінулыя транзакцыі</string>
+    <string name="txn_link_picker_future_only">Паказваюцца будучыя транзакцыі</string>
+    <string name="txn_link_picker_no_candidates">Падыходных транзакцый не знойдзена</string>
+    <string name="txn_link_dialog_title">Сума звязвання</string>
+    <string name="txn_link_dialog_confirm">Пацвердзіць звязванне</string>
+    <string name="txn_link_field_expense_amount">Кампенсацыя выдатку</string>
+    <string name="txn_link_field_income_amount">Кампенсацыя даходу</string>
+    <string name="txn_link_reimbursement_earnings">Даходы ад кампенсацыі</string>
+    <string name="txn_link_refund_earnings">Даходы ад вяртання</string>
+    <plurals name="txn_link_refund_count">
+        <item quantity="one">%1$d транзакцыя вяртання</item>
+        <item quantity="few">%1$d транзакцыі вяртання</item>
+        <item quantity="many">%1$d транзакцый вяртання</item>
+        <item quantity="other">%1$d транзакцый вяртання</item>
+    </plurals>
+    <plurals name="txn_link_expense_count">
+        <item quantity="one">%1$d звязаны выдатак</item>
+        <item quantity="few">%1$d звязаныя выдаткі</item>
+        <item quantity="many">%1$d звязаных выдаткаў</item>
+        <item quantity="other">%1$d звязаных выдаткаў</item>
+    </plurals>
+    <string name="txn_link_item_tag_refunded">Зыходная %1$s · %2$d звязана</string>
+    <string name="txn_link_item_tag_earnings">+%1$s даходу</string>
+    <string name="txn_link_linked_badge">Звязана</string>
+    <string name="txn_link_amount_max_error">Не можа перавышаць даступную суму: %1$s</string>
+    <string name="txn_link_cannot_split_zero_effective">Нельга падзяліць цалкам скампенсаваную транзакцыю</string>
+    <string name="txn_detail_undo">Адмяніць змены</string>
+    <string name="txn_detail_discard_title">Скінуць змены?</string>
+    <string name="txn_detail_discard_message">Вы сапраўды хочаце скінуць гэту транзакцыю? Вашы змены будуць страчаны.</string>
+    <string name="txn_detail_discard_press_back_message">Націсніце «Назад» яшчэ раз, каб скінуць змены і выйсці.</string>
+    <string name="txn_detail_discard_confirm">Скінуць</string>
+    <string name="txn_detail_discard_cancel">Працягнуць рэдагаванне</string>
+    <string name="txn_detail_menu_see_duplicates">Паглядзець дублікаты</string>
+    <plurals name="txn_detail_see_duplicates_count">
+        <item quantity="one">Паглядзець %1$d дублікат</item>
+        <item quantity="few">Паглядзець %1$d дублікаты</item>
+        <item quantity="many">Паглядзець %1$d дублікатаў</item>
+        <item quantity="other">Паглядзець %1$d дублікатаў</item>
+    </plurals>
+    <string name="txn_detail_menu_merge_duplicates">Аб\'яднаць дублікаты</string>
+    <string name="txn_merge_picker_title">Выберыце транзакцыі для аб\'яднання</string>
+    <string name="txn_merge_picker_no_candidates">Падыходных транзакцый для аб\'яднання не знойдзена</string>
+    <string name="txn_detail_duplicate_cannot_include">Нельга ўключыць, бо транзакцыя з\'яўляецца дублікатам іншай транзакцыі</string>
+    <string name="txn_detail_promote_as_main">Зрабіць асноўнай</string>
+    <string name="txn_detail_mark_non_duplicate">Пазначыць як не дублікат</string>
+    <string name="txn_detail_duplicate_notice">Гэты запіс з\'яўляецца прывязаным дублікатам і не ўлічваецца ў балансах, бюджэтах і аналітыцы.</string>
+    <string name="txn_detail_duplicates_sheet_title">Прывязаныя дублікаты</string>
+    <string name="txn_detail_duplicates_sheet_subtitle">Націсніце на дублікат, каб праглядзець, змяніць, зрабіць асноўным або адвязаць яго.</string>
+    <string name="txn_detail_source_email">Пошта</string>
+    <string name="txn_detail_source_notification">Апавяшчэнне праграмы</string>
+    <string name="txn_detail_source_sms">SMS</string>
+    <string name="txn_item_tag_duplicates">+%1$d дубл.</string>
+    <string name="txn_detail_delete_with_duplicates_message">У гэтай транзакцыі ёсць %1$d прывязаны(я) дублікат(ы). Выдаліць іх усе або зрабіць наступны дублікат асноўнай транзакцыяй?</string>
+    <string name="txn_detail_delete_all">Выдаліць усе</string>
+    <string name="txn_detail_delete_promote_next">Зрабіць наступны дублікат асноўным</string>
+    <string name="txn_detail_email_hide">Схаваць ліст</string>
+    <string name="txn_detail_email_show">Паказаць арыгінальны ліст</string>
+    <string name="txn_list_change_type">Змяніць тып транзакцыі</string>
+    <string name="txn_entry_discard_title">Адкінуць змены?</string>
+    <string name="txn_entry_discard_no">Не</string>
+    <string name="txn_entry_discard_yes">Так</string>
+    <string name="tags_review_title">Праверка тэгаў</string>
+    <string name="tags_review_action_undo">АДМЯНІЦЬ</string>
+    <string name="tags_review_action_save">ЗАХАВАЦЬ</string>
+    <string name="tags_review_action_mark_reviewed">Пазначыць правераным</string>
+    <string name="tags_review_info_cd">Навошта правяраць тэгі?</string>
+    <string name="tags_review_edited_badge">Зменена</string>
+    <string name="tags_review_tap_hint">Націсніце на транзакцыю або тэг, каб пераключыцца паміж NEEDS і WANTS</string>
+    <string name="tags_review_empty_title">Усё праверана</string>
+    <string name="tags_review_empty_subtitle">Няма аўтаматычна пазначаных транзакцый, якія чакаюць праверкі.</string>
+    <string name="why_review_tags_title">Навошта правяраць тэгі?</string>
+    <string name="why_review_tags_body">Класіфікацыя NEEDS супраць WANTS вызначае структуру вашых выдаткаў і падказкі Фінансавага мозгу.\n\nПаколькі адна і тая ж катэгорыя сёння можа быць патрэбай (NEEDS), а заўтра жаданнем (WANTS), транзакцыі, якія аўтаматычна атрымалі тэг сваёй катэгорыі па змаўчанні, з\'яўляюцца тут для хуткай праверкі.\n\nКалі правяраць шмат транзакцый нязручна, вы можаце наладзіць Аўтаматычныя правілы (Automatic Rules), каб аўтаматычна пазначаць пэўных прадаўцоў або шаблоны як NEEDS ці WANTS — такія транзакцыі тут будуць прапускацца, і застануцца толькі тыя, што ўсё яшчэ маюць тэг па змаўчанні.</string>
+    <string name="why_review_tags_got_it">Зразумела</string>
+    <string name="notif_tags_review_channel_name">Праверка тэгаў</string>
+    <string name="notif_tags_review_channel_desc">Запланаваныя напаміны а 12:00 AM для праверкі аўтаматычна пазначаных транзакцый NEEDS/WANTS</string>
+    <string name="notif_tags_review_title">Праверыць тэгі транзакцый</string>
+    <plurals name="notif_tags_review_body_day">
+        <item quantity="one">У %1$d транзакцыі за ўчора выкарыстаны тэг па змаўчанні. Націсніце для праверкі.</item>
+        <item quantity="few">У %1$d транзакцыях за ўчора выкарыстаны тэгі па змаўчанні. Націсніце для праверкі.</item>
+        <item quantity="many">У %1$d транзакцыях за ўчора выкарыстаны тэгі па змаўчанні. Націсніце для праверкі.</item>
+        <item quantity="other">У %1$d транзакцыях за ўчора выкарыстаны тэгі па змаўчанні. Націсніце для праверкі.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_week">
+        <item quantity="one">У %1$d транзакцыі за мінулы тыдзень выкарыстаны тэг па змаўчанні. Націсніце для праверкі.</item>
+        <item quantity="few">У %1$d транзакцыях за мінулы тыдзень выкарыстаны тэгі па змаўчанні. Націсніце для праверкі.</item>
+        <item quantity="many">У %1$d транзакцыях за мінулы тыдзень выкарыстаны тэгі па змаўчанні. Націсніце для праверкі.</item>
+        <item quantity="other">У %1$d транзакцыях за мінулы тыдзень выкарыстаны тэгі па змаўчанні. Націсніце для праверкі.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_month">
+        <item quantity="one">У %1$d транзакцыі за мінулы месяц выкарыстаны тэг па змаўчанні. Націсніце для праверкі.</item>
+        <item quantity="few">У %1$d транзакцыях за мінулы месяц выкарыстаны тэгі па змаўчанні. Націсніце для праверкі.</item>
+        <item quantity="many">У %1$d транзакцыях за мінулы месяц выкарыстаны тэгі па змаўчанні. Націсніце для праверкі.</item>
+        <item quantity="other">У %1$d транзакцыях за мінулы месяц выкарыстаны тэгі па змаўчанні. Націсніце для праверкі.</item>
+    </plurals>
+    <string name="notif_tags_review_action_mark_all">Пазначыць усе як правераныя</string>
+    <string name="notif_tags_review_action_dismiss">Схаваць</string>
 </resources>

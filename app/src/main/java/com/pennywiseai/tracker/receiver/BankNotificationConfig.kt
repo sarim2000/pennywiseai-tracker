@@ -59,6 +59,12 @@ object BankNotificationConfig {
     fun senderAlias(packageName: String): String =
         allowedPackages[packageName.lowercase()] ?: packageName
 
+    fun notificationHash(senderAlias: String, body: String, timestamp: Long): String {
+        val digest = java.security.MessageDigest.getInstance("MD5")
+            .digest("$senderAlias|$timestamp|$body".toByteArray(Charsets.UTF_8))
+        return "notif:" + digest.joinToString("") { "%02x".format(it) }
+    }
+
     fun extractMessage(notification: Notification): String {
         val extras = notification.extras ?: return ""
 

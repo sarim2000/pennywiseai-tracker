@@ -26,23 +26,22 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
-        // Load RSA public key from local.properties
+        // Load RSA public key and OAuth secrets from local.properties
         val localPropertiesFile = rootProject.file("local.properties")
+        val localProperties = Properties()
         if (localPropertiesFile.exists()) {
-            val localProperties = Properties()
             localProperties.load(localPropertiesFile.inputStream())
-
-            val rsaPublicKey = localProperties.getProperty("RSA_PUBLIC_KEY", "")
-            buildConfigField("String", "RSA_PUBLIC_KEY", "\"$rsaPublicKey\"")
-            // Cloudflare Worker that frees a license key's activation so it
-            // can move to a new phone. Empty = "Move to this device" hidden.
-            val licenseMoveUrl = localProperties.getProperty("LICENSE_MOVE_URL", "")
-            buildConfigField("String", "LICENSE_MOVE_URL", "\"$licenseMoveUrl\"")
-        } else {
-            // Fallback empty key for CI/CD builds
-            buildConfigField("String", "RSA_PUBLIC_KEY", "\"\"")
-            buildConfigField("String", "LICENSE_MOVE_URL", "\"\"")
         }
+
+        val rsaPublicKey = localProperties.getProperty("RSA_PUBLIC_KEY", "")
+        buildConfigField("String", "RSA_PUBLIC_KEY", "\"$rsaPublicKey\"")
+        // Cloudflare Worker that frees a license key's activation so it
+        // can move to a new phone. Empty = "Move to this device" hidden.
+        val licenseMoveUrl = localProperties.getProperty("LICENSE_MOVE_URL", "")
+        buildConfigField("String", "LICENSE_MOVE_URL", "\"$licenseMoveUrl\"")
+        // OAuth Client ID for Google Drive Backup
+        val driveClientId = localProperties.getProperty("GOOGLE_DRIVE_CLIENT_ID", "")
+        buildConfigField("String", "GOOGLE_DRIVE_CLIENT_ID", "\"$driveClientId\"")
     }
 
     signingConfigs {
@@ -70,6 +69,7 @@ android {
     productFlavors {
         create("fdroid") {
             dimension = "version"
+            isDefault = true // <--- Add this here
             // F-Droid builds will use their own signing
             // Only include ARM architectures for F-Droid (no x86 emulator support)
             ndk {
@@ -82,7 +82,7 @@ android {
         }
         create("standard") {
             dimension = "version"
-            isDefault = true
+            // isDefault = true  <--- Remove from standard
             // Standard flavor includes all architectures (including x86 for emulators)
             buildConfigField("boolean", "IS_FDROID_BUILD", "false")
         }
@@ -123,16 +123,12 @@ android {
                 "proguard-rules.pro"
             )
             
-            // Only apply signing config to standard flavor
-            for (flavor in productFlavors) {
-                if (flavor.name == "standard") {
-                    // Check if release signing config exists
-                    val releaseSigningConfig = signingConfigs.findByName("release")
-                    // Only use release signing if keystore is configured
-                    if (releaseSigningConfig != null && releaseSigningConfig.storeFile != null) {
-                        signingConfig = releaseSigningConfig
-                    }
-                }
+            // Use release signing if configured; fallback to debug signing so test release APKs can be sideloaded
+            val releaseSigningConfig = signingConfigs.findByName("release")
+            if (releaseSigningConfig != null && releaseSigningConfig.storeFile != null) {
+                signingConfig = releaseSigningConfig
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
             }
             
             // Include debug symbols for native crashes
@@ -151,11 +147,21 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     packaging {
+        jniLibs {
+            keepDebugSymbols += setOf(
+                "**/libandroidx.graphics.path.so",
+                "**/libdatastore_shared_counter.so",
+                "**/liblitertlm_jni.so",
+                "**/libsqliteJni.so",
+            )
+        }
         resources {
             excludes += setOf(
                 "META-INF/LICENSE.md",
                 "META-INF/LICENSE-notice.md",
                 "META-INF/NOTICE.md",
+                "org/bouncycastle/x509/CertPathReviewerMessages.properties",
+                "org/bouncycastle/x509/CertPathReviewerMessages_de.properties",
             )
         }
     }
@@ -168,6 +174,16 @@ android {
             // Allow JVM unit tests to exercise code that touches android.util.Log
             // and other Android framework stubs without Robolectric.
             isReturnDefaultValues = true
+            isIncludeAndroidResources = true
+        }
+        @Suppress("UnstableApiUsage")
+        screenshotTests.create("screenshotTest") {
+            engineVersion = "0.0.1-alpha17"
+            targetVariants.add("fdroidDebug")
+            dependencies {
+                implementation(libs.screenshot.validation.api)
+                implementation(libs.androidx.ui.tooling)
+            }
         }
     }
     lint {
@@ -329,6 +345,12 @@ dependencies {
 
     // PDFBox Android for PDF statement parsing
     implementation(libs.pdfbox.android)
+
+    // Bouncy Castle for OpenPGP / GPG symmetric encryption
+    implementation(libs.bcpg.jdk15to18)
+
+    // Zip4j for password-protected ZIP export (AES-256)
+    implementation(libs.zip4j)
 
     // Google Play Billing — STANDARD FLAVOR ONLY. F-Droid forbids the
     // proprietary library; its build keeps Pro features unlocked via the

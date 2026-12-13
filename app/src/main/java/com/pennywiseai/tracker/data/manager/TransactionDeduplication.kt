@@ -1,7 +1,9 @@
 package com.pennywiseai.tracker.data.manager
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
 import java.time.Duration
+import kotlin.math.abs
 
 object TransactionDeduplication {
     /** A credit-limit figure in the SMS: "Avl Limit: INR 57888.3", "Available Limit: INR 3,30,022.99". */
@@ -149,7 +151,7 @@ object TransactionDeduplication {
             }
 
         return duplicateClusters.map { cluster ->
-            val keeper = cluster.minWith(transactionQualityComparator) ?: return@map emptyList()
+            val keeper = cluster.minWith(transactionQualityComparator)
             cluster
                 .filter { it.id != keeper.id }
                 .sortedWith(compareBy<TransactionEntity> { it.dateTime }.thenBy { it.id })
@@ -163,6 +165,234 @@ object TransactionDeduplication {
         { it.dateTime },
         { it.id }
     )
+
+    sealed interface CrossChannelVerdict {
+        data object Distinct : CrossChannelVerdict
+        data class ConfidentDuplicate(val reason: String) : CrossChannelVerdict
+    }
+
+    private val upiRefDigitsRegex = Regex("""\d{10,16}""")
+    private val emailDoubtWindow: Duration = Duration.ofHours(3)
+    private val emailTightWindow: Duration = Duration.ofMinutes(15)
+    private val emailLenientWindow: Duration = Duration.ofHours(2)
+    private val highValueLenientThreshold = java.math.BigDecimal("500")
+    private val refWindow: Duration = Duration.ofHours(48)
+
+    fun selectSortedCrossChannelCandidates(
+        incoming: TransactionEntity,
+        candidates: List<TransactionEntity>
+    ): List<TransactionEntity> = candidates.sortedBy {
+        abs(Duration.between(it.dateTime, incoming.dateTime).toMillis())
+    }
+
+    /**
+     * Bidirectional SMS <-> Email deduplication evaluator (zero-prompt automatic mode).
+     * Returns [CrossChannelVerdict.ConfidentDuplicate] when cross-channel signals agree, or
+     * [CrossChannelVerdict.Distinct] when separate or contradictory.
+     */
+    fun evaluateSmsEmailMatch(
+        existing: TransactionEntity,
+        incoming: TransactionEntity,
+        incomingIsEmail: Boolean,
+        incomingDateOnlyPrecision: Boolean = false,
+        existingLinkedAccounts: Set<String> = emptySet(),
+        incomingLinkedAccounts: Set<String> = emptySet()
+    ): CrossChannelVerdict {
+        val existingIsEmail = EmailChannelTag.isEmailSender(existing.smsSender)
+        if (existingIsEmail == incomingIsEmail) return CrossChannelVerdict.Distinct
+
+        if (!existing.currency.equals(incoming.currency, ignoreCase = true)) {
+            return CrossChannelVerdict.Distinct
+        }
+        if (existing.amount.compareTo(incoming.amount) != 0) {
+            return CrossChannelVerdict.Distinct
+        }
+        if (!areDirectionsCompatible(existing.transactionType, incoming.transactionType)) {
+            return CrossChannelVerdict.Distinct
+        }
+        if (!banksCompatible(existing.bankName, incoming.bankName)) {
+            return CrossChannelVerdict.Distinct
+        }
+
+        val existingRef = existing.reference?.trim().orEmpty()
+        val incomingRef = incoming.reference?.trim().orEmpty()
+        val existingIsUpi = isUniqueUpiRef(existingRef)
+        val incomingIsUpi = isUniqueUpiRef(incomingRef)
+
+        val gap = Duration.between(existing.dateTime, incoming.dateTime).abs()
+        val gapMinutes = abs(gap.toMinutes())
+
+        // Exact UPI ref check across up to 48 hours
+        if (existingIsUpi && incomingIsUpi && existingRef == incomingRef && gap <= refWindow) {
+            return CrossChannelVerdict.ConfidentDuplicate("Matching UPI reference $existingRef")
+        }
+
+        // Deleted rows never match unless an exact UPI ref above proved they were the same charge.
+        if (existing.isDeleted) return CrossChannelVerdict.Distinct
+
+        val merchantSimilarity = compareMerchantsWithBodies(
+            merchantA = existing.merchantName,
+            bodyA = existing.smsBody,
+            merchantB = incoming.merchantName,
+            bodyB = incoming.smsBody
+        )
+
+        // Lenient rule for higher-value INR transactions (> ₹500): even when card/account
+        // digits or payment-gateway/bank refs differ, matching merchant/VPA identity within
+        // 2 hours strongly indicates the SMS and Email belong to the same transaction.
+        val isHighValueInr = existing.currency.equals("INR", ignoreCase = true) &&
+            existing.amount > highValueLenientThreshold
+        if (isHighValueInr &&
+            merchantSimilarity == MerchantMatch.STRONG &&
+            gap <= emailLenientWindow
+        ) {
+            return CrossChannelVerdict.ConfidentDuplicate(
+                "High-value INR (>500), matching merchant/VPA identity, same amount, and ${gapMinutes}m window"
+            )
+        }
+
+        // Differing 10-16 digit unique references prove two distinct transactions.
+        if (existingIsUpi && incomingIsUpi && existingRef != incomingRef) {
+            return CrossChannelVerdict.Distinct
+        }
+        if (!existingIsUpi && !incomingIsUpi &&
+            existingRef.isNotBlank() &&
+            incomingRef.isNotBlank() &&
+            existingRef != incomingRef
+        ) {
+            return CrossChannelVerdict.Distinct
+        }
+
+        val existingAccounts = buildSet {
+            existing.accountNumber?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+            existingLinkedAccounts.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.forEach(::add)
+        }
+        val incomingAccounts = buildSet {
+            incoming.accountNumber?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+            incomingLinkedAccounts.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.forEach(::add)
+        }
+        val exactAccountMatch = existingAccounts.isNotEmpty() &&
+            incomingAccounts.isNotEmpty() &&
+            existingAccounts.intersect(incomingAccounts).isNotEmpty()
+        val conflictingAccountNumbers = existingAccounts.isNotEmpty() &&
+            incomingAccounts.isNotEmpty() &&
+            existingAccounts.intersect(incomingAccounts).isEmpty()
+
+        // Exact non-UPI reference within 3h (as long as unlinked accounts do not conflict)
+        if (!existingIsUpi && !incomingIsUpi &&
+            existingRef.isNotBlank() &&
+            existingRef == incomingRef &&
+            !conflictingAccountNumbers &&
+            gap <= emailDoubtWindow
+        ) {
+            return CrossChannelVerdict.ConfidentDuplicate("Matching reference $existingRef within ${gapMinutes}m")
+        }
+
+        val sameCalendarDay = existing.dateTime.toLocalDate() == incoming.dateTime.toLocalDate()
+        val existingEmailDateOnly = existingIsEmail && looksDateOnlyTimestamp(existing)
+        val emailSideDateOnly = if (incomingIsEmail) incomingDateOnlyPrecision else existingEmailDateOnly
+
+        // Smart rule 1: compatible/non-conflicting account + strong merchant/VPA/body identity match
+        // within 2 hours (or same calendar day when the email only carried a date) across all amounts.
+        val withinSmartWindow = gap <= emailLenientWindow || (emailSideDateOnly && sameCalendarDay)
+        if (!conflictingAccountNumbers &&
+            merchantSimilarity == MerchantMatch.STRONG &&
+            withinSmartWindow
+        ) {
+            return CrossChannelVerdict.ConfidentDuplicate(
+                "Matching merchant/VPA identity, same amount, and ${if (emailSideDateOnly) "same date" else "${gapMinutes}m"} window"
+            )
+        }
+
+        // Smart rule 2: same bank + exact/card-linked account + exact amount + tight 15m window
+        // even when one channel omits or masks the merchant display name (e.g. Account/Mandate alerts).
+        if (exactAccountMatch && gap <= emailTightWindow) {
+            return CrossChannelVerdict.ConfidentDuplicate(
+                "Same bank, account/card, exact amount, and ${gapMinutes}m tight window"
+            )
+        }
+
+        return CrossChannelVerdict.Distinct
+    }
+
+    private enum class MerchantMatch { STRONG, GENERIC_OR_UNKNOWN, DIFFERENT }
+
+    private fun isUniqueUpiRef(ref: String): Boolean = upiRefDigitsRegex.matches(ref)
+
+    private fun looksDateOnlyTimestamp(tx: TransactionEntity): Boolean {
+        val t = tx.dateTime.toLocalTime()
+        return (t.hour == 12 || t.hour == 0) && t.minute == 0 && t.second == 0
+    }
+
+    private fun areDirectionsCompatible(a: TransactionType, b: TransactionType): Boolean {
+        if (a == b) return true
+        val debitTypes = setOf(TransactionType.EXPENSE, TransactionType.CREDIT, TransactionType.TRANSFER)
+        return a in debitTypes && b in debitTypes
+    }
+
+    private fun banksCompatible(bankA: String?, bankB: String?): Boolean {
+        val a = normalizeBankStem(bankA)
+        val b = normalizeBankStem(bankB)
+        if (a.isEmpty() || b.isEmpty()) return true
+        return a == b || a.contains(b) || b.contains(a)
+    }
+
+    private fun normalizeBankStem(bank: String?): String =
+        bank.orEmpty()
+            .lowercase()
+            .replace("bank", "")
+            .replace(Regex("""[^a-z0-9]"""), "")
+            .trim()
+
+    private fun compareMerchantsWithBodies(
+        merchantA: String?,
+        bodyA: String?,
+        merchantB: String?,
+        bodyB: String?
+    ): MerchantMatch {
+        val a = normalizeMerchantTokens(merchantA)
+        val b = normalizeMerchantTokens(merchantB)
+        val aJoined = a.joinToString(" ")
+        val bJoined = b.joinToString(" ")
+        if (a.isNotEmpty() && b.isNotEmpty()) {
+            if (aJoined == bJoined || aJoined.contains(bJoined) || bJoined.contains(aJoined)) {
+                return MerchantMatch.STRONG
+            }
+            if (a.intersect(b).isNotEmpty()) {
+                return MerchantMatch.STRONG
+            }
+        }
+
+        // Cross-body VPA / token match: e.g. Email merchant "Chai Point" has VPA "paytmqr1234@ptys"
+        // in its body, while SMS stores merchantName = "paytmqr1234@ptys" (or vice versa).
+        val normBodyA = bodyA.orEmpty().lowercase()
+        val normBodyB = bodyB.orEmpty().lowercase()
+        if (a.any { token -> token.length >= 4 && normBodyB.contains(token) } ||
+            b.any { token -> token.length >= 4 && normBodyA.contains(token) }
+        ) {
+            return MerchantMatch.STRONG
+        }
+
+        if (a.isEmpty() || b.isEmpty()) return MerchantMatch.GENERIC_OR_UNKNOWN
+        return MerchantMatch.DIFFERENT
+    }
+
+    private fun normalizeMerchantTokens(raw: String?): Set<String> {
+        val s = raw.orEmpty().trim()
+        if (s.isBlank() ||
+            s.equals("Unknown", ignoreCase = true) ||
+            s.equals("Unknown Merchant", ignoreCase = true) ||
+            s.startsWith("Account **", ignoreCase = true)
+        ) {
+            return emptySet()
+        }
+        return s.lowercase()
+            .replace("@", " ")
+            .replace(Regex("""[^a-z0-9\s]"""), " ")
+            .split(Regex("""\s+"""))
+            .filter { it.length >= 3 && it !in setOf("vpa", "upi", "ltd", "pvt", "pay", "bank", "account") }
+            .toSet()
+    }
 
     private fun accountsMatch(existingAccount: String?, incomingAccount: String?): Boolean {
         return existingAccount.isNullOrBlank() ||

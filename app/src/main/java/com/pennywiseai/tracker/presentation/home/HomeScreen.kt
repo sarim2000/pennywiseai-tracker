@@ -1,10 +1,14 @@
 package com.pennywiseai.tracker.presentation.home
 
+import androidx.compose.material.icons.filled.Science
+import com.pennywiseai.tracker.utils.findFragmentActivity
+
 import com.pennywiseai.tracker.utils.AppDates
 
-import androidx.annotation.StringRes
+import com.pennywiseai.tracker.ui.components.HomeSectionListEditor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.preferences.HomeSection
 import com.pennywiseai.tracker.data.preferences.HomeSectionLayout
 import com.pennywiseai.tracker.ui.components.cards.SafeToSpendCard
@@ -20,7 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.pennywiseai.tracker.ui.theme.isDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -32,15 +36,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import com.pennywiseai.tracker.ui.components.forTransactionType
 import androidx.compose.material.icons.Icons
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -77,6 +86,7 @@ import com.pennywiseai.tracker.data.share.SharePeriod
 import com.pennywiseai.tracker.presentation.share.ShareCardSheet
 import com.pennywiseai.tracker.ui.components.DockNavAction
 import com.pennywiseai.tracker.ui.components.LocalNavDock
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.ui.components.NavDockAction
 import com.pennywiseai.tracker.ui.components.ShareMonthBanner
 import com.pennywiseai.tracker.ui.components.PaydaySuggestionCard
@@ -138,13 +148,15 @@ private val STACKED_AVATAR_RING = Spacing.xxs
 fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
     onAccountClick: (bankName: String, accountLast4: String) -> Unit,
-    coverStyle: CoverStyle = CoverStyle.AURORA,
+    coverStyle: CoverStyle = CoverStyle.FOREST,
     blurEffects: Boolean = false,
     onNavigateToSettings: () -> Unit = {},
     onNavigateToTransactions: () -> Unit = {},
     onNavigateToTransactionsWithSearch: () -> Unit = {},
     onNavigateToSubscriptions: () -> Unit = {},
+    onAddSubscriptionClick: () -> Unit = onNavigateToSubscriptions,
     onNavigateToBudgets: () -> Unit = {},
+    onNavigateToFinancialBrain: () -> Unit = {},
     onNavigateToLoans: () -> Unit = {},
     onNavigateToTransactionGroups: () -> Unit = {},
     onLoanClick: (Long) -> Unit = {},
@@ -154,30 +166,133 @@ fun HomeScreen(
     onGroupClick: (Long) -> Unit = {},
     onGoalClick: (Long) -> Unit = {},
     onTransactionTypeClick: (String?) -> Unit = {},
-    onFabPositioned: (Rect) -> Unit = {}
+    onFabPositioned: (Rect) -> Unit = {},
+    onNavigateToSecuritySettings: (() -> Unit)? = null,
+    onNavigateToTrackingSettings: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val isPrivacyLocked = AmountPrivacy.shouldMaskIncome(uiState.isIncomeHiddenByDefault)
     val isProEntitled by viewModel.isProEntitled.collectAsState()
     val currentCycleWindow by viewModel.currentCycleWindow.collectAsState()
     var showUpgradeSheet by rememberSaveable { mutableStateOf(false) }
     val deletedTransaction by viewModel.deletedTransaction.collectAsState()
     val smsScanWorkInfo by viewModel.smsScanWorkInfo.collectAsState()
+    val emailScanWorkInfo by viewModel.emailScanWorkInfo.collectAsState()
+    val isEmailScanning by viewModel.isEmailScanning.collectAsState()
+    val isSmsTrackingEnabled by viewModel.isSmsTrackingEnabled.collectAsStateWithLifecycle()
+    val isEmailTrackingEnabled by viewModel.isEmailTrackingEnabled.collectAsStateWithLifecycle()
     val groupSummaries by viewModel.groupSummaries.collectAsState()
     val goals by viewModel.goals.collectAsStateWithLifecycle()
+    val financialBrainState by viewModel.financialBrainState.collectAsStateWithLifecycle()
     val homeSectionLayout by viewModel.homeSectionLayout.collectAsStateWithLifecycle()
+    val showHomeCustomizeBanner by viewModel.showHomeCustomizeBanner.collectAsStateWithLifecycle()
     val showSharePrompt by viewModel.showSharePrompt.collectAsState()
     val showProHomeCard by viewModel.showProHomeCard.collectAsStateWithLifecycle()
     val paydaySuggestion by viewModel.paydaySuggestion.collectAsStateWithLifecycle()
     val recurringSuggestions by viewModel.recurringSuggestions.collectAsStateWithLifecycle()
     val safeToSpend by viewModel.safeToSpend.collectAsStateWithLifecycle()
+    val transactionTagsMap by viewModel.transactionTagsMap.collectAsStateWithLifecycle()
+    val duplicateCountsMap by viewModel.duplicateCountsMap.collectAsStateWithLifecycle()
     var showSafeToSpendSheet by rememberSaveable { mutableStateOf(false) }
+    val isDemoModeActive by viewModel.isDemoModeEnabled.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
+    val context = LocalContext.current
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     // State for full resync confirmation dialog
     var showFullResyncDialog by remember { mutableStateOf(false) }
+    var showPermissionRationaleDialog by remember { mutableStateOf(false) }
+    val runWithNotificationPermission = com.pennywiseai.tracker.ui.components.rememberNotificationPermissionThenRun()
+
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val readGranted = permissions[Manifest.permission.READ_SMS] == true
+        if (readGranted) {
+            runWithNotificationPermission {
+                val act = context.findFragmentActivity()
+                if (act != null) {
+                    viewModel.scanSmsMessagesWithAuth(act, rescanAll = true)
+                } else {
+                    viewModel.scanSmsMessages(rescanAll = true)
+                }
+            }
+        } else {
+            showPermissionRationaleDialog = true
+        }
+    }
+
+    val startSmsOnly: (Boolean) -> Unit = { rescanAll ->
+        val act = context.findFragmentActivity()
+        if (act != null) {
+            viewModel.scanSmsMessagesWithAuth(act, rescanAll = rescanAll)
+        } else {
+            viewModel.scanSmsMessages(rescanAll = rescanAll)
+        }
+    }
+
+    val triggerSmsScan: (rescanAll: Boolean) -> Unit = { rescanAll ->
+        val hasPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_SMS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasPermission) {
+            runWithNotificationPermission { startSmsOnly(rescanAll) }
+        } else {
+            smsPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.READ_SMS,
+                    Manifest.permission.RECEIVE_SMS
+                )
+            )
+        }
+    }
+
+    val latestSmsPrefEnabled by rememberUpdatedState(isSmsTrackingEnabled)
+    val isSmsEnabledNow: () -> Boolean = {
+        latestSmsPrefEnabled && ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_SMS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    val latestEmailEnabled by rememberUpdatedState(isEmailTrackingEnabled)
+    val latestIsEmpty by rememberUpdatedState(uiState.recentItems.isEmpty())
+
+    val triggerHomeSync: (rescanAll: Boolean) -> Unit = { rescanAll ->
+        val smsOn = isSmsEnabledNow()
+        val emailOn = latestEmailEnabled
+        if (!smsOn && !emailOn) {
+            android.widget.Toast.makeText(
+                context,
+                context.getString(R.string.home_configure_tracking_toast),
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            onNavigateToTrackingSettings()
+        } else {
+            runWithNotificationPermission {
+                if (smsOn) startSmsOnly(rescanAll)
+                if (emailOn) viewModel.scanEmailMessages()
+            }
+        }
+    }
+
+    val triggerResyncMenuOrRedirect: () -> Unit = {
+        val smsOn = isSmsEnabledNow()
+        val emailOn = latestEmailEnabled
+        if (!smsOn && !emailOn) {
+            android.widget.Toast.makeText(
+                context,
+                context.getString(R.string.home_configure_tracking_toast),
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            onNavigateToTrackingSettings()
+        } else {
+            showFullResyncDialog = true
+        }
+    }
 
     // Bottom sheet menu state
     var showMenuSheet by remember { mutableStateOf(false) }
@@ -190,7 +305,6 @@ fun HomeScreen(
 
     // Profile filter dropdown state
     var showProfileFilterMenu by remember { mutableStateOf(false) }
-    val context = LocalContext.current
     val deletedMessage = stringResource(R.string.home_transaction_deleted)
     val undoLabel = stringResource(R.string.home_undo)
 
@@ -201,9 +315,11 @@ fun HomeScreen(
     // moves to the header so no FAB stack floats over the content.
     val navDock = LocalNavDock.current
 
-    // Haptic on successful SMS scan completion
-    LaunchedEffect(smsScanWorkInfo?.state) {
-        if (smsScanWorkInfo?.state == WorkInfo.State.SUCCEEDED) {
+    // Haptic on successful SMS or Email scan completion
+    LaunchedEffect(smsScanWorkInfo?.state, emailScanWorkInfo?.state) {
+        if (smsScanWorkInfo?.state == WorkInfo.State.SUCCEEDED ||
+            emailScanWorkInfo?.state == WorkInfo.State.SUCCEEDED
+        ) {
             view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         }
     }
@@ -215,11 +331,32 @@ fun HomeScreen(
     // Haze state for TopAppBar blur
     val hazeState = remember { HazeState() }
 
+    // Categories for quick category editing on recent items
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
+    var pendingCategoryTxn by remember { mutableStateOf<TransactionEntity?>(null) }
+    var pendingSplitEditTx by remember { mutableStateOf<TransactionEntity?>(null) }
+
     // Haze state for banner blur effect
     val hazeStateBanner = remember { HazeState() }
 
     // LazyColumn scroll state for overscroll physics
     val lazyListState = rememberLazyListState()
+    var userHasScrolled by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(lazyListState.isScrollInProgress) {
+        if (lazyListState.isScrollInProgress) {
+            userHasScrolled = true
+        }
+    }
+
+    // Ensure async prepended top items (e.g. Customize Home banner on first launch)
+    // don't anchor the list on the first data card and push the banner behind the top bar.
+    LaunchedEffect(showHomeCustomizeBanner, homeSectionLayout, isDemoModeActive) {
+        if (!userHasScrolled && showHomeCustomizeBanner != null) {
+            lazyListState.scrollToItem(0)
+            scrollBehaviorLarge.state.heightOffset = 0f
+        }
+    }
 
     // Staggered entrance animation state — only animates on first composition.
     // Each item's effect checks its own `visible`, not hasAnimated: an item composed
@@ -356,6 +493,20 @@ fun HomeScreen(
                             }
                         }
 
+                        // Privacy lock/unlock toggle
+                        if (uiState.isIncomeHiddenByDefault) {
+                            com.pennywiseai.tracker.ui.components.PrivacyLockIconButton(
+                                isLocked = isPrivacyLocked,
+                                onLock = { AmountPrivacy.incomeUnlocked = false },
+                                onUnlock = {
+                                    (context as? androidx.fragment.app.FragmentActivity)?.let { act ->
+                                        viewModel.unlockIncome(act)
+                                    }
+                                },
+                                onLongClick = onNavigateToSecuritySettings
+                            )
+                        }
+
                         // Business/Personal filter dropdown
                         Box {
                             Box(
@@ -450,7 +601,15 @@ fun HomeScreen(
                         onProfileSelected = { viewModel.updateSelectedProfile(it) },
                         isProEntitled = isProEntitled,
                         onUpgradeClick = { showUpgradeSheet = true },
-                        cycleEnd = currentCycleWindow.second
+                        cycleEnd = currentCycleWindow.second,
+                        isPrivacyLocked = isPrivacyLocked,
+                        onLock = if (uiState.isIncomeHiddenByDefault) ({ AmountPrivacy.incomeUnlocked = false }) else null,
+                        onUnlock = if (uiState.isIncomeHiddenByDefault) ({
+                            (context as? androidx.fragment.app.FragmentActivity)?.let { act ->
+                                viewModel.unlockIncome(act)
+                            }
+                        }) else null,
+                        onSecurityClick = onNavigateToSecuritySettings
                     )
                 }
             )
@@ -484,54 +643,119 @@ fun HomeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
-            // 1. Balance Card (0ms delay)
-            item {
-                val visible = remember { mutableStateOf(hasAnimated) }
-                LaunchedEffect(Unit) {
-                    if (!visible.value) { delay(0); visible.value = true }
+            if (isDemoModeActive) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Dimensions.Padding.content)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Science,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                Column {
+                                    Text(
+                                        text = "Demo Mode Active",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                    Text(
+                                        text = "Showing mock data & numbers",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = {
+                                    context.findFragmentActivity()?.let { act ->
+                                        viewModel.disableDemoModeWithAuth(act)
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = "Exit Demo",
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
-                AnimatedVisibility(
-                    visible = visible.value,
-                    enter = fadeIn(motion.defaultEffectsSpec()) + slideInVertically(
-                        initialOffsetY = { slideOffsetPx },
-                        animationSpec = motion.defaultSpatialSpec()
-                    )
-                ) {
-                    if (!uiState.isBalanceReady) {
-                        BalanceCardSkeleton(
-                            modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
-                        )
-                    } else {
-                        com.pennywiseai.tracker.ui.components.cards.BalanceCard(
-                            modifier = Modifier.padding(horizontal = Dimensions.Padding.content),
-                            blurEffects = blurEffects,
-                            hazeState = hazeStateBanner,
-                            userName = uiState.userName,
-                            totalBalance = uiState.totalBalance,
-                            monthlyChange = uiState.monthlyChange,
-                            monthlyChangePercent = uiState.monthlyChangePercent,
-                            currency = uiState.selectedCurrency,
-                            currentMonthIncome = uiState.currentMonthIncome,
-                            currentMonthExpenses = uiState.currentMonthExpenses,
-                            currentMonthLent = uiState.currentMonthLent,
-                            currentMonthTotal = uiState.currentMonthTotal,
-                            balanceHistory = uiState.balanceHistory,
-                            spendingHistory = uiState.spendingHistory,
-                            lastMonthSpendingHistory = uiState.lastMonthSpendingHistory,
-                            lastMonthSpending = uiState.lastMonthExpenses,
-                            availableCurrencies = uiState.availableCurrencies,
-                            isUnifiedMode = uiState.isUnifiedMode,
-                            isApproximate = uiState.isApproximateBalance,
-                            isBalanceHidden = uiState.isBalanceHidden,
-                            onToggleBalanceVisibility = { viewModel.toggleBalanceVisibility() },
-                            onCurrencySelected = { viewModel.selectCurrency(it) },
-                            onShowBreakdown = { viewModel.showBreakdownDialog() },
-                            accountBalances = uiState.accountBalances,
-                            creditCards = uiState.creditCards,
-                            totalAvailableCredit = uiState.totalAvailableCredit,
-                            forecast = uiState.spendForecast,
-                            onAccountClick = onAccountClick
-                        )
+            }
+
+            if (showHomeCustomizeBanner == true) {
+                item(key = "home_customize_banner") {
+                    val ink = MaterialTheme.colorScheme.onSecondaryContainer
+                    PennyWiseCardV2(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Dimensions.Padding.content),
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentPadding = Spacing.none,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = Spacing.md, top = Spacing.md, end = Spacing.md),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.smd),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = null,
+                                tint = ink,
+                                modifier = Modifier.size(Dimensions.Icon.medium),
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                                Text(
+                                    text = stringResource(R.string.home_customize_banner_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = ink,
+                                )
+                                Text(
+                                    text = stringResource(R.string.home_customize_banner_body),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = ink,
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = Spacing.xs),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = { showEditWidgetsSheet = true },
+                                colors = ButtonDefaults.textButtonColors(contentColor = ink),
+                                shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Text(stringResource(R.string.home_customize_banner_action))
+                            }
+                            TextButton(
+                                onClick = { viewModel.dismissHomeCustomizeBanner() },
+                                colors = ButtonDefaults.textButtonColors(contentColor = ink),
+                                shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Text(stringResource(R.string.home_customize_banner_dismiss))
+                            }
+                        }
                     }
                 }
             }
@@ -603,8 +827,10 @@ fun HomeScreen(
             // line doesn't drag the promo up under the balance card.
             val promoAfter = visibleSections.firstOrNull { section ->
                 when (section) {
+                    HomeSection.SPENT_THIS_MONTH -> false
                     HomeSection.SAFE_TO_SPEND -> safeToSpend != null
                     HomeSection.BUDGETS -> uiState.budgetSummary != null
+                    HomeSection.FINANCIAL_BRAIN -> financialBrainState != null
                     HomeSection.GOALS -> goals.isNotEmpty()
                     HomeSection.LOANS -> uiState.loanSummary != null
                     HomeSection.GROUPS -> groupSummaries.isNotEmpty()
@@ -617,6 +843,60 @@ fun HomeScreen(
             for ((index, section) in visibleSections.withIndex()) {
                 val delayMs = 50L * (index + 1)
                 when (section) {
+                    HomeSection.SPENT_THIS_MONTH -> {
+                        item(key = section.name) {
+                            val visible = remember { mutableStateOf(hasAnimated) }
+                            LaunchedEffect(Unit) {
+                                if (!visible.value) { delay(delayMs); visible.value = true }
+                            }
+                            AnimatedVisibility(
+                                visible = visible.value,
+                                enter = fadeIn(motion.defaultEffectsSpec()) + slideInVertically(
+                                    initialOffsetY = { slideOffsetPx },
+                                    animationSpec = motion.defaultSpatialSpec()
+                                )
+                            ) {
+                                if (!uiState.isBalanceReady) {
+                                    BalanceCardSkeleton(
+                                        modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
+                                    )
+                                } else {
+                                    com.pennywiseai.tracker.ui.components.cards.BalanceCard(
+                                        modifier = Modifier.padding(horizontal = Dimensions.Padding.content),
+                                        blurEffects = blurEffects,
+                                        hazeState = hazeStateBanner,
+                                        userName = uiState.userName,
+                                        totalBalance = uiState.totalBalance,
+                                        monthlyChange = uiState.monthlyChange,
+                                        monthlyChangePercent = uiState.monthlyChangePercent,
+                                        currency = uiState.selectedCurrency,
+                                        currentMonthIncome = uiState.currentMonthIncome,
+                                        currentMonthExpenses = uiState.currentMonthExpenses,
+                                        currentMonthLent = uiState.currentMonthLent,
+                                        currentMonthTotal = uiState.currentMonthTotal,
+                                        balanceHistory = uiState.balanceHistory,
+                                        spendingHistory = uiState.spendingHistory,
+                                        lastMonthSpendingHistory = uiState.lastMonthSpendingHistory,
+                                        lastMonthSpending = uiState.lastMonthExpenses,
+                                        availableCurrencies = uiState.availableCurrencies,
+                                        isUnifiedMode = uiState.isUnifiedMode,
+                                        isApproximate = uiState.isApproximateBalance,
+                                        isBalanceHidden = false,
+                                        isIncomeHiddenByDefault = uiState.isIncomeHiddenByDefault,
+                                        onUnlockIncome = { (context as? androidx.fragment.app.FragmentActivity)?.let { act -> viewModel.unlockIncome(act) } },
+                                        onToggleBalanceVisibility = { viewModel.toggleBalanceVisibility() },
+                                        onCurrencySelected = { viewModel.selectCurrency(it) },
+                                        onShowBreakdown = { viewModel.showBreakdownDialog() },
+                                        accountBalances = uiState.accountBalances,
+                                        creditCards = uiState.creditCards,
+                                        totalAvailableCredit = uiState.totalAvailableCredit,
+                                        forecast = uiState.spendForecast,
+                                        onAccountClick = onAccountClick
+                                    )
+                                }
+                            }
+                        }
+                    }
                     HomeSection.SAFE_TO_SPEND -> {
                         // Only once there's a spendable account with a balance.
                         safeToSpend?.let { state ->
@@ -632,10 +912,15 @@ fun HomeScreen(
                                         animationSpec = motion.defaultSpatialSpec()
                                     )
                                 ) {
+                                    val isSafeToSpendMasked = AmountPrivacy.shouldMaskIncome(uiState.isIncomeHiddenByDefault)
                                     SafeToSpendCard(
                                         state = state,
-                                        isBalanceHidden = uiState.isBalanceHidden,
-                                        onReveal = { viewModel.toggleBalanceVisibility() },
+                                        isBalanceHidden = isSafeToSpendMasked,
+                                        onReveal = {
+                                            if (uiState.isIncomeHiddenByDefault && !AmountPrivacy.incomeUnlocked) {
+                                                (context as? androidx.fragment.app.FragmentActivity)?.let { act -> viewModel.unlockIncome(act) }
+                                            }
+                                        },
                                         onOpenBreakdown = { showSafeToSpendSheet = true },
                                         modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
                                     )
@@ -682,6 +967,30 @@ fun HomeScreen(
                                             modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                    HomeSection.FINANCIAL_BRAIN -> {
+                        financialBrainState?.let { brainState ->
+                            item(key = section.name) {
+                                val visible = remember { mutableStateOf(hasAnimated) }
+                                LaunchedEffect(Unit) {
+                                    if (!visible.value) { delay(delayMs); visible.value = true }
+                                }
+                                AnimatedVisibility(
+                                    visible = visible.value,
+                                    enter = fadeIn(motion.defaultEffectsSpec()) + slideInVertically(
+                                        initialOffsetY = { slideOffsetPx },
+                                        animationSpec = motion.defaultSpatialSpec()
+                                    )
+                                ) {
+                                    com.pennywiseai.tracker.presentation.finbrain.FinancialBrainHomeCard(
+                                        snapshot = brainState.snapshot,
+                                        isDemoMode = brainState.isDemoMode,
+                                        onOpenEligibility = onNavigateToFinancialBrain,
+                                        modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
+                                    )
                                 }
                             }
                         }
@@ -906,7 +1215,7 @@ fun HomeScreen(
                                         headline = stringResource(R.string.home_empty_headline),
                                         description = stringResource(R.string.home_empty_description),
                                         actionLabel = stringResource(R.string.home_empty_action),
-                                        onAction = { viewModel.scanSmsMessages() },
+                                        onAction = { triggerSmsScan(true) },
                                         modifier = Modifier.padding(horizontal = Dimensions.Padding.content),
                                         ghostContent = {
                                             Column(
@@ -942,14 +1251,29 @@ fun HomeScreen(
                                         }
                                         uiState.recentItems.forEach { item ->
                                             when (item) {
-                                                is HomeRecentItem.SingleTransaction -> TransactionItem(
-                                                    transaction = item.transaction,
-                                                    convertedAmount = item.convertedAmount,
-                                                    displayCurrency = if (uiState.isUnifiedMode) uiState.selectedCurrency else null,
-                                                    showTypeLabel = false,
-                                                    profileAccountKeys = profileAccountKeys,
-                                                    onClick = { onTransactionClick(item.transaction.id) }
-                                                )
+                                                is HomeRecentItem.SingleTransaction -> {
+                                                    val isSplit = uiState.splitTransactionIds.contains(item.transaction.id)
+                                                    TransactionItem(
+                                                        transaction = item.transaction,
+                                                        tags = transactionTagsMap[item.transaction.id].orEmpty(),
+                                                        convertedAmount = item.convertedAmount,
+                                                        displayCurrency = if (uiState.isUnifiedMode) uiState.selectedCurrency else null,
+                                                        showTypeLabel = false,
+                                                        profileAccountKeys = profileAccountKeys,
+                                                        linkedSummary = uiState.linkedSummaryMap[item.transaction.id],
+                                                        isIncomeHiddenByDefault = uiState.isIncomeHiddenByDefault,
+                                                        onUnlockIncome = { (context as? androidx.fragment.app.FragmentActivity)?.let { act -> viewModel.unlockIncome(act) } },
+                                                        isSplit = isSplit,
+                                                        duplicateCount = duplicateCountsMap[item.transaction.id] ?: 0,
+                                                        onSplitClick = { pendingSplitEditTx = it },
+                                                        onCategoryClick = { txn ->
+                                                            if (txn.transactionType != com.pennywiseai.tracker.data.database.entity.TransactionType.TRANSFER) {
+                                                                pendingCategoryTxn = txn
+                                                            }
+                                                        },
+                                                        onClick = { onTransactionClick(item.transaction.id) }
+                                                    )
+                                                }
                                                 is HomeRecentItem.GroupItem -> GroupCard(
                                                     group = item.group,
                                                     transactions = item.transactions,
@@ -1005,8 +1329,12 @@ fun HomeScreen(
                                             selectedCurrency = uiState.selectedCurrency,
                                             blurEffects = blurEffects,
                                             hazeState = hazeStateBanner,
-                                            isAmountHidden = uiState.isBalanceHidden,
-                                            onToggleAmountsHidden = { viewModel.toggleBalanceVisibility() }
+                                            isAmountHidden = AmountPrivacy.shouldMaskIncome(uiState.isIncomeHiddenByDefault),
+                                            onToggleAmountsHidden = {
+                                                if (uiState.isIncomeHiddenByDefault && !AmountPrivacy.incomeUnlocked) {
+                                                    (context as? androidx.fragment.app.FragmentActivity)?.let { act -> viewModel.unlockIncome(act) }
+                                                }
+                                            }
                                         )
                                     }
                                 }
@@ -1014,9 +1342,8 @@ fun HomeScreen(
                         }
                     }
                     HomeSection.SUBSCRIPTIONS -> {
-                        // 5. Upcoming Subscriptions Alert
-                        if (uiState.upcomingSubscriptions.isNotEmpty()) {
-                            item(key = section.name) {
+                        // 5. Upcoming Subscriptions Alert (shown even if empty when enabled in Home settings)
+                        item(key = section.name) {
                                 val visible = remember { mutableStateOf(hasAnimated) }
                                 LaunchedEffect(Unit) {
                                     if (!visible.value) { delay(delayMs); visible.value = true }
@@ -1034,16 +1361,18 @@ fun HomeScreen(
                                         SectionHeaderV2(
                                             title = stringResource(R.string.home_section_subscriptions),
                                             modifier = Modifier.padding(horizontal = Dimensions.Padding.content),
-                                            action = {
-                                                TextButton(onClick = onNavigateToSubscriptions, shapes = ButtonDefaults.shapes()) {
-                                                    Text(stringResource(R.string.home_view_all))
-                                                    Icon(
-                                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(Dimensions.Icon.small)
-                                                    )
+                                            action = if (uiState.upcomingSubscriptions.isNotEmpty()) {
+                                                {
+                                                    TextButton(onClick = onNavigateToSubscriptions, shapes = ButtonDefaults.shapes()) {
+                                                        Text(stringResource(R.string.home_view_all))
+                                                        Icon(
+                                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(Dimensions.Icon.small)
+                                                        )
+                                                    }
                                                 }
-                                            }
+                                            } else null
                                         )
                                         Box(modifier = Modifier.padding(horizontal = Dimensions.Padding.content)) {
                                             UpcomingSubscriptionsCard(
@@ -1053,7 +1382,7 @@ fun HomeScreen(
                                                 nextDue = uiState.nextDueSubscription,
                                                 isUnified = uiState.isUnifiedMode,
                                                 currency = uiState.selectedCurrency,
-                                                onClick = onNavigateToSubscriptions,
+                                                onClick = if (uiState.upcomingSubscriptions.isNotEmpty()) onNavigateToSubscriptions else onAddSubscriptionClick,
                                                 blurEffects = blurEffects,
                                                 hazeState = hazeStateBanner
                                             )
@@ -1062,7 +1391,6 @@ fun HomeScreen(
                                 }
                             }
                         }
-                    }
                     HomeSection.MONEY_IN_MOTION -> {
                         // Credit / invested / transferred: money outside net cash flow.
                         // Reference detail, so a late, hideable section rather than a fixed
@@ -1087,8 +1415,12 @@ fun HomeScreen(
                                 creditCardSpend = if (uiState.countCreditCardAsExpense) BigDecimal.ZERO else uiState.currentMonthCreditCard,
                                 investments = uiState.currentMonthInvestment,
                                 transfers = uiState.currentMonthTransfer,
-                                isBalanceHidden = uiState.isBalanceHidden,
-                                onToggleBalanceVisibility = { viewModel.toggleBalanceVisibility() },
+                                isBalanceHidden = AmountPrivacy.shouldMaskIncome(uiState.isIncomeHiddenByDefault),
+                                onToggleBalanceVisibility = {
+                                    if (uiState.isIncomeHiddenByDefault && !AmountPrivacy.incomeUnlocked) {
+                                        (context as? androidx.fragment.app.FragmentActivity)?.let { act -> viewModel.unlockIncome(act) }
+                                    }
+                                },
                                 modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
                             )
                         }
@@ -1141,13 +1473,13 @@ fun HomeScreen(
                 NavDockAction(
                     icon = Icons.Default.Sync,
                     contentDescription = syncLabel,
-                    onClick = { viewModel.scanSmsMessages() },
+                    onClick = { triggerHomeSync(latestIsEmpty) },
                     onLongClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        showFullResyncDialog = true
+                        triggerResyncMenuOrRedirect()
                     },
                     onLongClickLabel = fullResyncLabel,
-                    loading = uiState.isScanning,
+                    loading = uiState.isScanning || isEmailScanning,
                     onPositioned = onFabPositioned
                 )
             )
@@ -1187,10 +1519,10 @@ fun HomeScreen(
                             .size(Dimensions.Component.fab)
                             .pointerInput(Unit) {
                                 detectTapGestures(
-                                    onTap = { viewModel.scanSmsMessages() },
+                                    onTap = { triggerHomeSync(latestIsEmpty) },
                                     onLongPress = {
                                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                        showFullResyncDialog = true
+                                        triggerResyncMenuOrRedirect()
                                     }
                                 )
                             },
@@ -1205,7 +1537,7 @@ fun HomeScreen(
                         ) {
                             // M3 Expressive: the shape-morphing loading indicator
                             // takes the icon's place while a scan runs.
-                            if (uiState.isScanning) {
+                            if (uiState.isScanning || isEmailScanning) {
                                 LoadingIndicator(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.semantics {
@@ -1250,23 +1582,49 @@ fun HomeScreen(
                 text = {
                     // Two ways to re-read: the gentle one first, since a full rebuild
                     // resets edits to SMS transactions.
+                    val smsOn = isSmsEnabledNow()
+                    val emailOn = latestEmailEnabled
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                        ResyncOption(
-                            title = stringResource(R.string.home_resync_scan_again),
-                            description = stringResource(R.string.home_resync_scan_again_desc),
-                            onClick = {
-                                showFullResyncDialog = false
-                                viewModel.scanSmsMessages(rescanAll = true)
-                            }
-                        )
-                        ResyncOption(
-                            title = stringResource(R.string.home_resync_rebuild),
-                            description = stringResource(R.string.home_resync_rebuild_desc),
-                            onClick = {
-                                showFullResyncDialog = false
-                                viewModel.scanSmsMessages(forceResync = true)
-                            }
-                        )
+                        if (smsOn) {
+                            ResyncOption(
+                                title = stringResource(R.string.home_resync_scan_again),
+                                description = stringResource(R.string.home_resync_scan_again_desc),
+                                onClick = {
+                                    showFullResyncDialog = false
+                                    runWithNotificationPermission {
+                                        startSmsOnly(true)
+                                        if (emailOn) viewModel.scanEmailMessages()
+                                    }
+                                }
+                            )
+                            ResyncOption(
+                                title = stringResource(R.string.home_resync_rebuild),
+                                description = stringResource(R.string.home_resync_rebuild_desc),
+                                onClick = {
+                                    showFullResyncDialog = false
+                                    runWithNotificationPermission {
+                                        val act = context.findFragmentActivity()
+                                        if (act != null) {
+                                            viewModel.scanSmsMessagesWithAuth(act, forceResync = true)
+                                        } else {
+                                            viewModel.scanSmsMessages(forceResync = true)
+                                        }
+                                        if (emailOn) viewModel.scanEmailMessages()
+                                    }
+                                }
+                            )
+                        } else if (emailOn) {
+                            ResyncOption(
+                                title = stringResource(R.string.email_scan_title),
+                                description = stringResource(R.string.home_resync_email_desc),
+                                onClick = {
+                                    showFullResyncDialog = false
+                                    runWithNotificationPermission {
+                                        viewModel.scanEmailMessages()
+                                    }
+                                }
+                            )
+                        }
                     }
                 },
                 confirmButton = {
@@ -1280,12 +1638,73 @@ fun HomeScreen(
             )
         }
 
-        // SMS Parsing Progress Dialog
+        // SMS Permission Rationale / Settings Dialog
+        if (showPermissionRationaleDialog) {
+            AlertDialog(
+                onDismissRequest = { showPermissionRationaleDialog = false },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.Sync,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                title = {
+                    Text(stringResource(R.string.permission_title))
+                },
+                text = {
+                    Text(stringResource(R.string.permission_rationale))
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showPermissionRationaleDialog = false
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", context.packageName, null)
+                            }
+                            context.startActivity(intent)
+                        },
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Text(stringResource(R.string.settings_title))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showPermissionRationaleDialog = false },
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Text(stringResource(R.string.home_cancel))
+                    }
+                }
+            )
+        }
+
+        // SMS / Email Parsing Progress Dialog
+        val activeScanWorkInfo = when {
+            uiState.isScanning -> smsScanWorkInfo
+            isEmailScanning -> emailScanWorkInfo
+            else -> null
+        }
+        val activeScanTitle = when {
+            uiState.isScanning && isEmailScanning -> stringResource(R.string.sms_and_email_scan_title)
+            uiState.isScanning -> stringResource(R.string.sms_scan_title)
+            else -> stringResource(R.string.email_scan_title)
+        }
+        var hiddenScanWorkId by remember { mutableStateOf<java.util.UUID?>(null) }
+        val isScanDialogVisible = (uiState.isScanning || isEmailScanning) &&
+            (activeScanWorkInfo == null || activeScanWorkInfo.id != hiddenScanWorkId)
         SmsParsingProgressDialog(
-            isVisible = uiState.isScanning,
-            workInfo = smsScanWorkInfo,
-            onDismiss = { viewModel.cancelSmsScan() },
-            onCancel = { viewModel.cancelSmsScan() }
+            isVisible = isScanDialogVisible,
+            workInfo = activeScanWorkInfo,
+            title = activeScanTitle,
+            onDismiss = {
+                hiddenScanWorkId = activeScanWorkInfo?.id
+            },
+            onCancel = {
+                if (uiState.isScanning) viewModel.cancelSmsScan()
+                if (isEmailScanning) viewModel.cancelEmailScan()
+            }
         )
         
         // Breakdown Dialog
@@ -1319,6 +1738,7 @@ fun HomeScreen(
             containerColor = MaterialTheme.colorScheme.surface,
             dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
+            com.pennywiseai.tracker.ui.effects.KeepStatusBarHiddenEffect()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1336,14 +1756,51 @@ fun HomeScreen(
                         .fillMaxWidth()
                 )
 
-                // Monthly recap (Top) — the growth loop lives here rather than buried
+                val isDemoModeActive by viewModel.isDemoModeEnabled.collectAsStateWithLifecycle()
+                val context = LocalContext.current
+
+                // Demo Mode (Top) — placed as the first option above Monthly recap
+                MenuListItem(
+                    headline = stringResource(R.string.settings_demo_mode_title),
+                    icon = { Icon(Icons.Default.Science, contentDescription = null) },
+                    position = ListItemPosition.Top,
+                    trailing = {
+                        Switch(
+                            checked = isDemoModeActive,
+                            onCheckedChange = { enable ->
+                                if (enable) {
+                                    showMenuSheet = false
+                                    viewModel.enableDemoMode()
+                                } else {
+                                    context.findFragmentActivity()?.let { activity ->
+                                        showMenuSheet = false
+                                        viewModel.disableDemoModeWithAuth(activity)
+                                    }
+                                }
+                            }
+                        )
+                    },
+                    onClick = {
+                        if (isDemoModeActive) {
+                            context.findFragmentActivity()?.let { activity ->
+                                showMenuSheet = false
+                                viewModel.disableDemoModeWithAuth(activity)
+                            }
+                        } else {
+                            showMenuSheet = false
+                            viewModel.enableDemoMode()
+                        }
+                    }
+                )
+
+                // Monthly recap (Middle) — the growth loop lives here rather than buried
                 // in the Subscriptions screen, where nobody would find it. Named for what
                 // it is rather than "Share ...": the menu sits beside Settings and Rate,
                 // and leading with the ask makes it read as a favour being requested.
                 MenuListItem(
                     headline = stringResource(R.string.home_menu_monthly_recap),
                     icon = { Icon(Icons.Default.Share, contentDescription = null) },
-                    position = ListItemPosition.Top,
+                    position = ListItemPosition.Middle,
                     onClick = {
                         showMenuSheet = false
                         showShareSheet = true
@@ -1372,50 +1829,15 @@ fun HomeScreen(
                     }
                 )
 
-                // Read messages again (Middle) — the full resync otherwise
+                // Read messages again (Bottom) — the full resync otherwise
                 // hides behind a long-press on Sync.
                 MenuListItem(
                     headline = stringResource(R.string.home_resync_title),
                     icon = { Icon(Icons.Default.Sync, contentDescription = null) },
-                    position = ListItemPosition.Middle,
-                    onClick = {
-                        showMenuSheet = false
-                        showFullResyncDialog = true
-                    }
-                )
-
-                // Join Discord (Middle)
-                MenuListItem(
-                    headline = stringResource(R.string.home_menu_discord),
-                    icon = {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_discord),
-                            contentDescription = null,
-                            modifier = Modifier.size(Dimensions.Icon.medium)
-                        )
-                    },
-                    position = ListItemPosition.Middle,
-                    onClick = {
-                        showMenuSheet = false
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(Constants.Links.DISCORD_URL))
-                        context.startActivity(intent)
-                    }
-                )
-
-                // Rate on Play Store (Bottom)
-                MenuListItem(
-                    headline = stringResource(R.string.home_menu_rate),
-                    icon = { Icon(Icons.Default.Star, contentDescription = null) },
                     position = ListItemPosition.Bottom,
                     onClick = {
                         showMenuSheet = false
-                        try {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${context.packageName}"))
-                            context.startActivity(intent)
-                        } catch (_: android.content.ActivityNotFoundException) {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${context.packageName}"))
-                            context.startActivity(intent)
-                        }
+                        triggerResyncMenuOrRedirect()
                     }
                 )
 
@@ -1481,36 +1903,12 @@ fun HomeScreen(
                         .padding(bottom = Spacing.sm)
                         .fillMaxWidth()
                 )
-                homeSectionLayout.forEachIndexed { i, (section, isVisible) ->
-                    GroupedRow(
-                        position = ListItemPosition.from(i, homeSectionLayout.size),
-                        modifier = Modifier.padding(horizontal = Dimensions.Padding.content),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                    ) {
-                        val sectionLabel = stringResource(section.titleRes())
-                        Text(
-                            text = sectionLabel,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (isVisible) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(
-                            enabled = i > 0,
-                            onClick = { viewModel.moveHomeSection(section, -1) },
-                            shapes = IconButtonDefaults.shapes()
-                        ) { Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.home_edit_move_up, sectionLabel)) }
-                        IconButton(
-                            enabled = i < homeSectionLayout.lastIndex,
-                            onClick = { viewModel.moveHomeSection(section, +1) },
-                            shapes = IconButtonDefaults.shapes()
-                        ) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.home_edit_move_down, sectionLabel)) }
-                        Switch(
-                            checked = isVisible,
-                            onCheckedChange = { on -> viewModel.setHomeSectionVisible(section, on) }
-                        )
-                    }
-                }
+                HomeSectionListEditor(
+                    layout = homeSectionLayout,
+                    onMoveSection = viewModel::moveHomeSection,
+                    onSetSectionVisible = viewModel::setHomeSectionVisible,
+                    rowModifier = Modifier.padding(horizontal = Dimensions.Padding.content)
+                )
             }
         }
     }
@@ -1520,6 +1918,43 @@ fun HomeScreen(
     if (showUpgradeSheet) {
         com.pennywiseai.tracker.presentation.paywall.UpgradeSheet(
             onDismiss = { showUpgradeSheet = false },
+        )
+    }
+
+    pendingCategoryTxn?.let { txn ->
+        val isSplit = uiState.splitTransactionIds.contains(txn.id)
+        com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet(
+            transaction = txn,
+            categories = categories.forTransactionType(txn.transactionType),
+            onCategorySelected = { name, autoApply ->
+                viewModel.updateCategory(txn, name, autoApply)
+                pendingCategoryTxn = null
+            },
+            onSplitSelected = {
+                val txnToSplit = txn
+                pendingCategoryTxn = null
+                pendingSplitEditTx = txnToSplit
+            },
+            isSplit = isSplit,
+            onDismiss = { pendingCategoryTxn = null }
+        )
+    }
+
+    pendingSplitEditTx?.let { txn ->
+        val splitsFlow = remember(txn.id) { viewModel.observeSplitsForTransaction(txn.id) }
+        val rawSplits by splitsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+        val splitItems = remember(rawSplits) {
+            rawSplits.map { com.pennywiseai.tracker.ui.components.SplitItem(id = it.id, category = it.category, amount = it.amount) }
+        }
+        com.pennywiseai.tracker.ui.components.SplitEditorModalSheet(
+            transaction = txn,
+            initialSplits = splitItems,
+            availableCategories = categories.forTransactionType(txn.transactionType).map { it.name },
+            onSave = { updatedSplits ->
+                viewModel.saveSplits(txn.id, updatedSplits)
+                pendingSplitEditTx = null
+            },
+            onDismiss = { pendingSplitEditTx = null }
         )
     }
 }
@@ -1659,9 +2094,9 @@ private fun BreakdownRow(
                 fontWeight = FontWeight.Normal
             ),
             color = if (isIncome) {
-                if (!isSystemInDarkTheme()) income_light else income_dark
+                if (!isDarkTheme()) income_light else income_dark
             } else {
-                if (!isSystemInDarkTheme()) expense_light else expense_dark
+                if (!isDarkTheme()) expense_light else expense_dark
             }
         )
     }
@@ -1680,8 +2115,8 @@ private fun UpcomingSubscriptionsCard(
     hazeState: HazeState? = null
 ) {
     val containerColor = if (blurEffects)
-        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-    else MaterialTheme.colorScheme.secondaryContainer
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.5f)
+    else MaterialTheme.colorScheme.surfaceContainerLow
 
     PennyWiseCardV2(
         modifier = Modifier
@@ -1769,56 +2204,65 @@ private fun UpcomingSubscriptionsCard(
                     Icon(
                         imageVector = Icons.Default.CalendarToday,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(Dimensions.Icon.medium)
                     )
                 }
                 Column {
-                    Text(
-                        text = pluralStringResource(R.plurals.home_active_subscriptions, subscriptions.size, subscriptions.size),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    Text(
-                        // Unified mode: one converted figure. Native mode: per-currency
-                        // ("₹499 · $10") so a mixed set isn't summed into a mislabel.
-                        text = stringResource(
-                            R.string.home_subscriptions_monthly_total,
-                            if (isUnified) {
-                                CurrencyFormatter.formatCurrency(totalAmount, currency)
-                            } else {
-                                CurrencyFormatter.formatByCurrency(
-                                    totalByCurrency,
-                                    fallbackCurrency = currency
-                                )
-                            }
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = Dimensions.Alpha.subtitle)
-                    )
-                    val nextDate = nextDue?.nextPaymentDate
-                    if (nextDue != null && nextDate != null) {
-                        val days = ChronoUnit.DAYS.between(LocalDate.now(), nextDate).toInt()
-                        val due = when {
-                            days < 0 -> stringResource(R.string.home_subscriptions_due_overdue)
-                            days == 0 -> stringResource(R.string.home_subscriptions_due_today)
-                            days == 1 -> stringResource(R.string.home_subscriptions_due_tomorrow)
-                            else -> pluralStringResource(R.plurals.home_subscriptions_due_in_days, days, days)
-                        }
+                    if (subscriptions.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.home_subscriptions_next_due, nextDue.merchantName, due),
+                            text = stringResource(R.string.home_subscriptions_empty_tap_to_add),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (days < 0) MaterialTheme.colorScheme.error
-                            else MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = Dimensions.Alpha.subtitle),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            fontWeight = FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    } else {
+                        Text(
+                            text = pluralStringResource(R.plurals.home_active_subscriptions, subscriptions.size, subscriptions.size),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            // Unified mode: one converted figure. Native mode: per-currency
+                            // ("₹499 · $10") so a mixed set isn't summed into a mislabel.
+                            text = stringResource(
+                                R.string.home_subscriptions_monthly_total,
+                                if (isUnified) {
+                                    CurrencyFormatter.formatCurrency(totalAmount, currency)
+                                } else {
+                                    CurrencyFormatter.formatByCurrency(
+                                        totalByCurrency,
+                                        fallbackCurrency = currency
+                                    )
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val nextDate = nextDue?.nextPaymentDate
+                        if (nextDue != null && nextDate != null) {
+                            val days = ChronoUnit.DAYS.between(LocalDate.now(), nextDate).toInt()
+                            val due = when {
+                                days < 0 -> stringResource(R.string.home_subscriptions_due_overdue)
+                                days == 0 -> stringResource(R.string.home_subscriptions_due_today)
+                                days == 1 -> stringResource(R.string.home_subscriptions_due_tomorrow)
+                                else -> pluralStringResource(R.plurals.home_subscriptions_due_in_days, days, days)
+                            }
+                            Text(
+                                text = stringResource(R.string.home_subscriptions_next_due, nextDue.merchantName, due),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (days < 0) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
             Text(
-                text = stringResource(R.string.home_view),
+                text = if (subscriptions.isNotEmpty()) stringResource(R.string.home_view) else stringResource(R.string.add_title),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Medium
@@ -1835,7 +2279,7 @@ private fun ActiveLoansSummaryCard(
     currency: String,
     onClick: () -> Unit = {}
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = isDarkTheme()
     val loanColor = if (isDark) loan_dark else loan_light
 
     PennyWiseCardV2(
@@ -1898,6 +2342,7 @@ private fun MenuListItem(
     headline: String,
     icon: @Composable () -> Unit,
     position: ListItemPosition,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     GroupedRow(
@@ -1912,23 +2357,13 @@ private fun MenuListItem(
         Text(
             text = headline,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
         )
+        if (trailing != null) {
+            trailing()
+        }
     }
-}
-
-@StringRes
-private fun HomeSection.titleRes(): Int = when (this) {
-    HomeSection.SAFE_TO_SPEND -> R.string.home_section_safe_to_spend
-    HomeSection.BUDGETS -> R.string.home_section_budgets
-    HomeSection.GOALS -> R.string.home_section_goals
-    HomeSection.LOANS -> R.string.home_section_loans
-    HomeSection.GROUPS -> R.string.home_section_groups
-    HomeSection.RECENT_TRANSACTIONS -> R.string.home_section_recent_transactions
-    HomeSection.ACCOUNTS -> R.string.home_section_accounts
-    HomeSection.SUBSCRIPTIONS -> R.string.home_section_subscriptions
-    HomeSection.MONEY_IN_MOTION -> R.string.home_section_money_in_motion
-    HomeSection.ACTIVITY -> R.string.home_section_activity
 }
 
 /** One choice in the "Read messages again" dialog: a tappable title + what it does. */

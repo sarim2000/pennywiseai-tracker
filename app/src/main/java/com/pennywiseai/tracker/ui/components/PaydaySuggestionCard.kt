@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.theme.Dimensions
@@ -72,8 +73,15 @@ fun PaydaySuggestionCard(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onAccept, shapes = ButtonDefaults.shapes()) {
-                Text(stringResource(R.string.home_payday_card_action, day))
+            TextButton(
+                onClick = onAccept,
+                colors = ButtonDefaults.textButtonColors(contentColor = ink),
+                shapes = ButtonDefaults.shapes()
+            ) {
+                Text(
+                    text = stringResource(R.string.home_payday_card_action, day),
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
                 Icon(

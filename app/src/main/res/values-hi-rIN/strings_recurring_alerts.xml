@@ -5,4 +5,19 @@
     <!-- Confirmation after tapping "Track as … bill". %1$s merchant, %2$s billing cycle (recurring_alert_cycle_*), %3$s next due date, e.g. "24 Nov" -->
     <!-- Transaction alert line when a charge may be a subscription at a new price; nothing changes until "Update price". %1$s subscription, %2$s old amount, %3$s new amount -->
     <!-- Confirmation after tapping "Update price". %1$s subscription, %2$s new amount, %3$s next due date, e.g. "24 Nov" -->
+    <string name="recurring_alert_track_weekly">साप्ताहिक बिल के रूप में ट्रैक करें</string>
+    <string name="recurring_alert_track_monthly">मासिक बिल के रूप में ट्रैक करें</string>
+    <string name="recurring_alert_track_quarterly">त्रैमासिक बिल के रूप में ट्रैक करें</string>
+    <string name="recurring_alert_track_semi_annual">अर्धवार्षिक बिल के रूप में ट्रैक करें</string>
+    <string name="recurring_alert_track_annual">वार्षिक बिल के रूप में ट्रैक करें</string>
+    <string name="recurring_alert_cycle_weekly">साप्ताहिक</string>
+    <string name="recurring_alert_cycle_monthly">मासिक</string>
+    <string name="recurring_alert_cycle_quarterly">त्रैमासिक</string>
+    <string name="recurring_alert_cycle_semi_annual">अर्धवार्षिक</string>
+    <string name="recurring_alert_cycle_annual">वार्षिक</string>
+    <string name="recurring_alert_tracking">%1$s ट्रैक किया जा रहा है · %2$s · अगला %3$s को</string>
+    <string name="recurring_alert_price_up">%1$s की कीमत बढ़ गई? %2$s → %3$s</string>
+    <string name="recurring_alert_price_down">%1$s की कीमत घट गई? %2$s → %3$s</string>
+    <string name="recurring_alert_update_price">कीमत अपडेट करें</string>
+    <string name="recurring_alert_price_updated">%1$s अब %2$s · अगला %3$s को</string>
 </resources>

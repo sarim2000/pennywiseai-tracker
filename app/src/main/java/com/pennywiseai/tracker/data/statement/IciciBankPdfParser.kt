@@ -34,9 +34,10 @@ class IciciBankPdfParser : PdfStatementParser {
         var previousBalance = openingBalance(lines)
         return rows.mapIndexedNotNull { i, row ->
             val description = descriptionFor(rows, i, lines)
+            val prev = previousBalance
             val type = when {
-                previousBalance != null && row.balance.compareTo(previousBalance!! - row.amount) == 0 -> TransactionType.EXPENSE
-                previousBalance != null && row.balance.compareTo(previousBalance!! + row.amount) == 0 -> TransactionType.INCOME
+                prev != null && row.balance.compareTo(prev - row.amount) == 0 -> TransactionType.EXPENSE
+                prev != null && row.balance.compareTo(prev + row.amount) == 0 -> TransactionType.INCOME
                 else -> guessType(description)
             }
             previousBalance = row.balance

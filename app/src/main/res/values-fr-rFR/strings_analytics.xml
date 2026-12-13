@@ -3,6 +3,19 @@
     <!-- ══ Analytics screen ══ -->
     <string name="analytics_title">Analyses</string>
     <string name="analytics_trends">Tendances</string>
+    <string name="trends_by_month">Tendances par mois</string>
+    <string name="trends_by_week">Tendances par semaine</string>
+    <string name="trends_by_quarter">Tendances par trimestre</string>
+    <string name="trends_by_year">Tendances par an</string>
+    <string name="trends_show_transactions">Afficher les transactions</string>
+    <string name="trends_expenses">Dépenses</string>
+    <string name="trends_spends">Dépenses</string>
+    <string name="trends_income">Revenus</string>
+    <string name="trends_investments">Investissements</string>
+    <string name="trends_credit">Crédit</string>
+    <string name="trends_spending">Dépenses</string>
+    <string name="trends_transfer">Virement</string>
+    <string name="trends_saved">Économisé</string>
     <string name="analytics_chart_line">Lignes</string>
     <string name="analytics_chart_bar">Barre</string>
     <string name="analytics_chart_heatmap">Carte de chaleur</string>
@@ -24,9 +37,16 @@
     <string name="analytics_group_by_account">Par compte</string>
     <string name="analytics_group_by_tag">Par étiquette</string>
     <string name="analytics_group_by_day_of_week">Par jour de la semaine</string>
+    <string name="analytics_group_by_pro">Pro</string>
+    <string name="analytics_income_locked_title">Revenus et investissements verrouillés</string>
+    <string name="analytics_income_locked_subtitle">Déverrouillez avec la biométrie ou le code PIN pour afficher les détails des revenus et des investissements</string>
+    <string name="analytics_accounts_locked_title">Détails des comptes verrouillés</string>
+    <string name="analytics_accounts_locked_subtitle">Déverrouillez avec la biométrie ou le code PIN pour afficher les comptes et les soldes</string>
     <!-- Content description of the lock beside a Pro-only grouping -->
     <!-- Filters -->
     <string name="analytics_filter_clear">Nettoyer</string>
+    <string name="filter_set_as_default">Définir par défaut</string>
+    <string name="filter_set_default">Définir par défaut</string>
     <string name="analytics_filter_all_profiles">Tous les comptes</string>
     <string name="analytics_filter_currency">Devise</string>
     <string name="analytics_filter_category">Catégorie</string>
@@ -43,7 +63,7 @@
         <item quantity="other">Transactions %1$d • Abonnement</item>
     </plurals>
     <!-- Whole-number percentage, e.g. "42%" -->
-    <string name="analytics_percent">%1$d %%</string>
+    <string name="analytics_percent">%1$d%%</string>
     <!-- Empty state -->
     <string name="analytics_empty_headline">Pas encore assez de données</string>
     <string name="analytics_empty_description">Vos prévisions de dépenses apparaîtront ici après votre première semaine de suivi</string>
@@ -69,7 +89,7 @@
     <string name="budgets_add">Ajouter un budget</string>
     <string name="budgets_action_cancel">Abandonner</string>
     <string name="budgets_action_delete">Supprimez</string>
-    <string name="budgets_action_ok">Ok</string>
+    <string name="budgets_action_ok">OK</string>
     <string name="budgets_setup_title">Configurez votre budget</string>
     <string name="budgets_setup_body">Organisez vos dépenses en budgets pour savoir où va votre argent.</string>
     <string name="budgets_setup_smart_defaults">Utiliser Smart Defaults</string>
@@ -79,7 +99,7 @@
     <string name="budgets_delete_message">Êtes-vous sûr de vouloir supprimer \"%1$s\" ? Cette action est irréversible.</string>
     <string name="budgets_previous_month">Mois précédent</string>
     <string name="budgets_next_month">Mois prochain</string>
-    <string name="budgets_percent">%1$d %%</string>
+    <string name="budgets_percent">%1$d%%</string>
     <string name="budgets_edit">Modifier le budget</string>
     <string name="budgets_delete">Supprimer le budget</string>
     <string name="budgets_more_options">Plus d\'options</string>
@@ -105,6 +125,7 @@
         <item quantity="one">Réinitialisation dans %1$d jour · jour %2$d</item>
         <item quantity="other">Réinitialisation dans %1$d jours · jour %2$d</item>
     </plurals>
+    <string name="budgets_date_range">%1$s – %2$s</string>
     <!-- Date range, %1$s = start date, %2$s = end date -->
     <!-- %1$s = date range, %2$d = days -->
     <plurals name="budgets_runs_days_remaining">
@@ -140,6 +161,7 @@
     <string name="budget_edit_resets_on_day">Réinitialisation le jour %1$d de chaque mois</string>
     <string name="budget_edit_runs_once">Exécute une fois, aucun rollover</string>
     <string name="budget_edit_current_window">Fenêtre actuelle</string>
+    <string name="budget_edit_window_caption">%1$s – %2$s · %3$s</string>
     <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
     <string name="budget_edit_category_limits">Limites de catégorie (facultatif)</string>
     <string name="budget_edit_no_categories">Aucune catégorie ajoutée. Ce budget suivra toutes les dépenses.</string>
@@ -208,8 +230,10 @@
     <string name="category_edit_type_income">Revenu</string>
     <string name="category_edit_parent_label">Catégorie parente (facultatif)</string>
     <string name="category_edit_parent_none">Aucun</string>
-    <string name="category_edit_icon_label">Icône (emoji, optionnel)</string>
-    <string name="category_edit_icon_placeholder">Tapotez pour choisir un emoji</string>
+    <string name="category_edit_icon_label">Icône (optionnel)</string>
+    <string name="category_edit_icon_placeholder">Saisissez un emoji ou des lettres</string>
+    <string name="split_txn_toast_category_locked">Les catégories sont réparties. Veuillez ouvrir la transaction pour réinitialiser la catégorie.</string>
+    <string name="category_edit_icon_palette_title">Sélection rapide d\'emoji</string>
     <string name="category_edit_clear_icon">Effacer l\'icône</string>
     <string name="category_edit_color">Couleur</string>
     <string name="category_edit_preview">Aperçu</string>
@@ -234,7 +258,7 @@
     <string name="subscriptions_reactivate">Réactiver</string>
     <string name="subscriptions_action_delete">Supprimez</string>
     <string name="subscriptions_action_cancel">Abandonner</string>
-    <string name="subscriptions_action_ok">Ok</string>
+    <string name="subscriptions_action_ok">OK</string>
     <string name="subscriptions_delete_title">Supprimer l\'abonnement?</string>
     <string name="subscriptions_delete_permanently_message">Supprimer définitivement «%1$s»? Cette action est irréversible.</string>
     <string name="subscriptions_delete_message">«%1$s» sera définitivement supprimé. Cela ne peut pas être annulé.</string>
@@ -305,6 +329,7 @@
     <!-- %1$s = currency code -->
     <string name="mark_paid_helper_income">Nous enregistrerons un revenu %1$s et lancerons le calendrier pour le prochain cycle.</string>
     <string name="mark_paid_helper_expense">Nous enregistrerons les dépenses et lancerons le calendrier au prochain cycle.</string>
+    <string name="mark_paid_candidate_subtitle">%1$s · %2$s</string>
     <!-- %1$s = relative date, %2$s = bank name -->
     <string name="mark_paid_link_payment">Lier ce paiement</string>
     <string name="mark_paid_or_mark_today">ou marquer aujourd\'hui</string>
@@ -319,4 +344,15 @@
     <string name="analytics_forecast_for">Prévision pour %1$s</string>
     <string name="analytics_forecast_above_usual">Environ %1$s de plus que d\'habitude</string>
     <string name="analytics_forecast_stay_under">Dépensez moins de %1$s par jour pour rester à %2$s.</string>
+    <string name="analytics_cumulative">Cumulé</string>
+    <string name="analytics_cumulative_empty">Aucune transaction ne correspond aux filtres actuels</string>
+    <string name="chart_zoom_in">Zoom avant</string>
+    <string name="chart_zoom_out">Zoom arrière</string>
+    <string name="chart_zoom_reset">Réinitialiser</string>
+    <string name="chart_dismiss_inspection">Effacer la sélection</string>
+    <string name="budgets_setup_fin_brain">Utiliser Financial Brain</string>
+    <string name="budgets_setup_fin_brain_body">Générez des limites mensuelles personnalisées à partir de votre Financial Brain (%1$s), de votre historique de revenus et de votre Wants Wallet.</string>
+    <string name="budgets_finbrain_promo_title">Configurer d\'abord Financial Brain</string>
+    <string name="budgets_finbrain_promo_body">Financial Brain calcule des limites adaptées pour les Besoins, Envies et Investissements à partir de votre modèle actif, de vos frais courants et de votre historique de dépenses — bien plus précis que des valeurs statiques par défaut.</string>
+    <string name="budgets_finbrain_promo_cta">Configurer Financial Brain</string>
 </resources>

@@ -48,7 +48,7 @@
     <string name="goal_edit_failed">تعذّر حفظ الهدف. تحقّق من التفاصيل وحاول مرة أخرى.</string>
     <string name="goal_edit_create">إنشاء هدف</string>
     <string name="goal_edit_save">حفظ</string>
-    <string name="goal_action_ok">حسنًا</string>
+    <string name="goal_action_ok">موافق</string>
     <string name="goal_action_cancel">إلغاء</string>
     <!-- Detail -->
     <string name="goal_detail_left">المتبقي</string>

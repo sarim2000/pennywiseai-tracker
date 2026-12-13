@@ -18,10 +18,16 @@ import androidx.fragment.app.FragmentActivity
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.domain.security.AuthMethod
+import com.pennywiseai.tracker.domain.security.CustomPinSecurityManager
+import com.pennywiseai.tracker.domain.security.PinVerificationResult
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
+import com.pennywiseai.tracker.ui.components.security.CustomPinKeypad
+import com.pennywiseai.tracker.ui.components.security.PinDotsIndicator
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.viewmodel.AppLockViewModel
-import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,18 +38,24 @@ fun AppLockScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    var enteredPin by remember { mutableStateOf("") }
+    var isVerifying by remember { mutableStateOf(false) }
+    var isPinError by remember { mutableStateOf(false) }
+    var pinErrorMessage by remember { mutableStateOf<String?>(null) }
 
     // Prevent back navigation when app is locked
     BackHandler(enabled = true) {
-        // Do nothing - prevent back navigation
-        // User must authenticate to proceed
+        // Do nothing - user must authenticate to proceed
     }
 
-    // Auto-trigger authentication when screen is shown
-    // (With no screen lock at all, authenticate lets the user straight in.)
-    LaunchedEffect(Unit) {
-        if (context is FragmentActivity) {
-            triggerAuthentication(context, viewModel)
+    // Auto-trigger biometric authentication when screen is shown IF method is DEVICE_CREDENTIAL
+    LaunchedEffect(uiState.authMethod, uiState.isCustomPinSet) {
+        if (uiState.authMethod == AuthMethod.DEVICE_CREDENTIAL || !uiState.isCustomPinSet) {
+            if (context is FragmentActivity) {
+                triggerAuthentication(context, viewModel)
+            }
         }
     }
 
@@ -55,6 +67,40 @@ fun AppLockScreen(
         }
     }
 
+    fun submitPin(pin: String) {
+        if (isVerifying) return
+        isVerifying = true
+        coroutineScope.launch {
+            val result = viewModel.verifyCustomPin(pin)
+            isVerifying = false
+            when (result) {
+                is PinVerificationResult.Success -> {
+                    // Handled via uiState.authenticationSucceeded
+                }
+                is PinVerificationResult.Incorrect -> {
+                    isPinError = true
+                    pinErrorMessage = "Incorrect PIN (${result.remainingAttempts} attempts remaining)"
+                    delay(500)
+                    enteredPin = ""
+                    isPinError = false
+                }
+                is PinVerificationResult.LockedOut -> {
+                    isPinError = true
+                    pinErrorMessage = "Locked out. Try again in ${result.remainingSeconds}s"
+                    delay(500)
+                    enteredPin = ""
+                    isPinError = false
+                }
+                is PinVerificationResult.NoPinSet -> {
+                    pinErrorMessage = "No PIN set"
+                }
+                is PinVerificationResult.Error -> {
+                    pinErrorMessage = result.message
+                }
+            }
+        }
+    }
+
     PennyWiseScaffold(
         modifier = modifier,
         transparentTopBar = true
@@ -63,7 +109,7 @@ fun AppLockScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(Spacing.lg),
+                .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -75,66 +121,150 @@ fun AppLockScreen(
                 Icon(
                     imageVector = Icons.Filled.Lock,
                     contentDescription = stringResource(R.string.applock_icon_cd),
-                    modifier = Modifier.size(120.dp),
+                    modifier = Modifier.size(if (uiState.authMethod == AuthMethod.CUSTOM_PIN && uiState.isCustomPinSet) 56.dp else 100.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
 
-                Spacer(modifier = Modifier.height(Spacing.xl))
+                Spacer(modifier = Modifier.height(Spacing.sm))
 
                 // Title
                 Text(
                     text = stringResource(R.string.applock_title),
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineSmall,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(Spacing.md))
+                Spacer(modifier = Modifier.height(Spacing.xs))
 
                 // Description
                 Text(
-                    text = stringResource(R.string.applock_subtitle),
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = if (uiState.authMethod == AuthMethod.CUSTOM_PIN && uiState.isCustomPinSet) {
+                        "Enter your custom PIN to unlock"
+                    } else {
+                        stringResource(R.string.applock_subtitle)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(modifier = Modifier.height(Spacing.xl))
-
-                // Show error if authentication failed
-                if (uiState.authenticationError != null) {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = uiState.authenticationError!!.asString(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(Spacing.md),
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(Spacing.md))
-                }
-
-                // Always offered: the prompt falls back to the device PIN, and a
-                // device with no screen lock is let straight in.
-                Button(
-                    onClick = {
-                        if (context is FragmentActivity) {
-                            viewModel.clearAuthError()
-                            triggerAuthentication(context, viewModel)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shapes = ButtonDefaults.shapes()
-                ) {
-                    Text(stringResource(R.string.applock_unlock))
-                }
-
                 Spacer(modifier = Modifier.height(Spacing.md))
+
+                if (uiState.authMethod == AuthMethod.CUSTOM_PIN && uiState.isCustomPinSet) {
+                    // PIN Dots
+                    PinDotsIndicator(
+                        enteredLength = enteredPin.length,
+                        maxDigits = uiState.customPinLength,
+                        isError = isPinError
+                    )
+
+                    if (isVerifying) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Unlocking...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else if (pinErrorMessage != null) {
+                        Text(
+                            text = pinErrorMessage!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.height(20.dp))
+                    }
+
+                    // Keypad
+                    CustomPinKeypad(
+                        enabled = !isVerifying,
+                        onDigitClick = { digit ->
+                            if (!isVerifying && enteredPin.length < uiState.customPinLength) {
+                                val next = enteredPin + digit
+                                enteredPin = next
+                                pinErrorMessage = null
+                                if (next.length == uiState.customPinLength) {
+                                    submitPin(next)
+                                }
+                            }
+                        },
+                        onBackspaceClick = {
+                            if (!isVerifying && enteredPin.isNotEmpty()) {
+                                enteredPin = enteredPin.dropLast(1)
+                                pinErrorMessage = null
+                            }
+                        },
+                        onSubmitClick = {
+                            if (!isVerifying && enteredPin.length in CustomPinSecurityManager.MIN_PIN_LENGTH..CustomPinSecurityManager.MAX_PIN_LENGTH) {
+                                submitPin(enteredPin)
+                            }
+                        },
+                        canSubmit = !isVerifying && enteredPin.length in CustomPinSecurityManager.MIN_PIN_LENGTH..CustomPinSecurityManager.MAX_PIN_LENGTH
+                    )
+
+                    // Optional biometric fallback
+                    if (uiState.canUseBiometric) {
+                        Spacer(modifier = Modifier.height(Spacing.xs))
+                        TextButton(
+                            onClick = {
+                                if (context is FragmentActivity) {
+                                    triggerAuthentication(context, viewModel)
+                                }
+                            }
+                        ) {
+                            Text("Use Biometric Unlock")
+                        }
+                    }
+                } else {
+                    // Device Lock (Biometric / Phone PIN)
+                    Spacer(modifier = Modifier.height(Spacing.lg))
+
+                    if (uiState.authenticationError != null) {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = uiState.authenticationError!!.asString(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(Spacing.md),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(Spacing.md))
+                    }
+
+                    Button(
+                        onClick = {
+                            if (context is FragmentActivity) {
+                                viewModel.clearAuthError()
+                                triggerAuthentication(context, viewModel)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Text(stringResource(R.string.applock_unlock))
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(Spacing.sm))
 
                 // Privacy note
                 Text(
@@ -159,7 +289,6 @@ private fun triggerAuthentication(
     activity: FragmentActivity,
     viewModel: AppLockViewModel
 ) {
-    // Application context: the notice can land after the lock screen has gone.
     val appContext = activity.applicationContext
     viewModel.triggerAuthentication(activity) {
         Toast.makeText(appContext, R.string.applock_no_screen_lock_notice, Toast.LENGTH_LONG).show()

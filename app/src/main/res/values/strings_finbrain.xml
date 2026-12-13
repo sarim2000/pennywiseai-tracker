@@ -1,0 +1,33 @@
+<resources>
+    <string name="home_section_financial_brain">Financial Brain</string>
+    <string name="settings_financial_brain_title">Can I buy this?</string>
+    <string name="settings_financial_brain_subtitle">Offline Wants Wallet, runway health &amp; purchase eligibility</string>
+    <string name="settings_financial_brain_config_title">Financial Brain Configuration</string>
+    <string name="settings_financial_brain_config_subtitle">Profile, budgeting model &amp; alert rules</string>
+    <string name="settings_financial_brain_alerts_title">Financial Brain Alerts</string>
+    <string name="settings_financial_brain_alerts_subtitle">Health checks, pacing advisories &amp; idle-cash prompts</string>
+    <string name="settings_financial_brain_needs_permission">Notification permission is needed so Financial Brain can alert you on critical health triggers.</string>
+    <string name="fin_brain_channel_critical_name">Financial Brain Critical Alerts</string>
+    <string name="fin_brain_channel_critical_desc">Immediate warnings for low emergency runway, Wants debt breach, or high fixed costs</string>
+    <string name="fin_brain_channel_advisory_name">Financial Brain Advisories</string>
+    <string name="fin_brain_channel_advisory_desc">Monthly scorecards, mid-month pacing, idle cash, and positive milestones</string>
+    <string name="fin_brain_back">Back</string>
+    <string name="fin_brain_settings">Settings</string>
+
+    <!-- Financial Brain Home Card -->
+    <string name="fin_brain_quick_setup_desc">Set up your Birthdate, City Tier &amp; Liquid Cash in 30 seconds to unlock Wants Wallet and \'Can I buy this?\'.</string>
+    <string name="fin_brain_quick_setup_button">Complete Quick Setup</string>
+    <string name="fin_brain_paused_title">Financial Brain Paused</string>
+    <string name="fin_brain_paused_desc">Tap to re-enable health monitoring &amp; purchase checks.</string>
+    <string name="fin_brain_open">Open</string>
+    <string name="fin_brain_health_healthy">Healthy</string>
+    <string name="fin_brain_health_watch">Watch</string>
+    <string name="fin_brain_health_critical">Critical</string>
+    <string name="fin_brain_wants_wallet_label">Wants Wallet</string>
+    <string name="fin_brain_emergency_runway_label">Emergency Runway</string>
+    <string name="fin_brain_wants_left">Guilt-free Wants left this mo: %1$s</string>
+    <string name="fin_brain_wants_left_with_bills">Guilt-free Wants left this mo: %1$s · %2$s upcoming bills reserved</string>
+    <string name="fin_brain_no_txns_title">Add some transactions first</string>
+    <string name="fin_brain_no_txns_body">Financial Brain needs your spending and income history to work properly. Use the app for a bit and add a few transactions (or scan your SMS) first!</string>
+    <string name="fin_brain_no_txns_action">Got it</string>
+</resources>

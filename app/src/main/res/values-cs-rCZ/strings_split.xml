@@ -35,7 +35,7 @@
     <string name="split_remove_confirm">Odebrat</string>
     <string name="split_upi_title">Vaše UPI ID</string>
     <string name="split_upi_message">Lidé vám pošlou svůj podíl na toto UPI ID. Změnit ho můžete v Nastavení.</string>
-    <string name="split_upi_hint">jmeno@banka</string>
+    <string name="split_upi_hint">name@bank</string>
     <string name="split_upi_invalid">Zadejte UPI ID ve tvaru jmeno@banka</string>
     <string name="split_upi_save">Uložit</string>
     <string name="split_request_text">Zaplaťte %1$s pro %2$s za %3$s</string>

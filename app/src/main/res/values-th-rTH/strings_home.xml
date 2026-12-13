@@ -20,6 +20,7 @@
     <string name="home_section_recent_transactions">ธุรกรรมล่าสุด</string>
     <string name="home_section_accounts">บัญชีธนาคาร</string>
     <string name="home_section_subscriptions">การสมัครสมาชิกที่จะถึง</string>
+    <string name="home_section_money_in_motion">เงินหมุนเวียน</string>
     <string name="home_section_activity">กิจกรรม</string>
     <!-- Empty state -->
     <string name="home_empty_headline">ยังไม่มีรายการธุรกรรม</string>
@@ -41,6 +42,7 @@
     <string name="home_menu_edit_home">แก้ไขหน้าแรก</string>
     <string name="home_menu_discord">เข้าร่วม Discord เพื่อส่งความคิดเห็น</string>
     <string name="home_menu_rate">ให้คะแนนใน Play Store</string>
+    <string name="home_version">v%1$s</string>
     <!-- Edit home screen sheet -->
     <string name="home_edit_title">แก้ไขหน้าแรก</string>
     <string name="home_edit_description">จัดลำดับใหม่หรือซ่อนส่วนบนหน้าหลักของคุณ</string>
@@ -48,6 +50,7 @@
     <string name="home_edit_move_down">เลื่อน %1$s ลง</string>
     <!-- Calculation breakdown dialog -->
     <string name="home_breakdown_title">รายละเอียดการคำนวณ</string>
+    <string name="home_breakdown_period">%1$s 1-%2$d</string>
     <!-- Month name, then day range, e.g. "March 1-15" -->
     <string name="home_breakdown_formula">สูตร: รายได้ - ค่าใช้จ่าย = มูลค่าสุทธิ\nสีเขียว (+) = เงินออม | สีแดง (-) = ใช้เกิน</string>
     <string name="home_breakdown_income">รายได้</string>
@@ -58,6 +61,7 @@
         <item quantity="other">การสมัครสมาชิกที่ใช้งานอยู่ %1$d รายการ</item>
     </plurals>
     <string name="home_subscriptions_monthly_total">รวมต่อเดือน: %1$s</string>
+    <string name="home_subscriptions_empty_tap_to_add">ไม่มี แตะเพื่อเพิ่มการสมัครสมาชิกใหม่</string>
     <plurals name="home_active_loans">
         <item quantity="other">เงินกู้ที่ยังไม่ปิด %1$d รายการ</item>
     </plurals>
@@ -123,7 +127,7 @@
     <string name="sms_scan_starting">เริ่มการสแกน...</string>
     <string name="sms_scan_indicator">กำลังสแกน SMS: %1$d/%2$d</string>
     <!-- Short elapsed/remaining durations -->
-    <string name="duration_hours_minutes">%1$d ชม. %2$d น.</string>
+    <string name="duration_hours_minutes">%1$d ชม. %2$d นาที</string>
     <string name="duration_minutes_seconds">%1$d น. %2$d วิ</string>
     <string name="duration_seconds">%1$d วิ</string>
     <!-- ══ Shared cards ══ -->
@@ -150,13 +154,15 @@
     <string name="balance_card_last_month">เดือนที่แล้ว</string>
     <string name="balance_card_accounts">บัญชี</string>
     <string name="balance_card_credit_cards">บัตรเครดิต</string>
-    <string name="balance_card_total">รวม</string>
+    <string name="balance_card_total">ยอดรวม</string>
+    <string name="balance_card_other_currency_note">* บัญชีในสกุลเงินอื่นจะไม่รวมอยู่ในยอดรวมนี้</string>
     <string name="balance_card_spent_this_month">ใช้ไปเดือนนี้</string>
     <string name="balance_card_change_currency">เปลี่ยนสกุลเงิน</string>
     <string name="balance_card_summary_income">รายได้</string>
     <string name="balance_card_summary_expenses">ค่าใช้จ่าย</string>
     <string name="balance_card_summary_lent">ให้ยืม</string>
     <string name="balance_card_summary_saved">เก็บได้</string>
+    <string name="budget_card_percent">%1$d%%</string>
     <!-- Budget card -->
     <string name="budget_card_over_budget">เกินงบ %1$s</string>
     <string name="budget_card_remaining">เหลือ %1$s</string>
@@ -197,6 +203,7 @@
     <plurals name="group_card_transaction_count">
         <item quantity="other">%1$d ธุรกรรม</item>
     </plurals>
+    <string name="group_card_subtitle">%1$s · %2$s</string>
     <!-- Transaction count · latest date -->
     <!-- Cash flow card -->
     <string name="cash_flow_title">เงินที่เคลื่อนไหว</string>
@@ -228,6 +235,7 @@
     <!-- Spending pie widget -->
     <string name="widget_pie_title">การใช้จ่าย</string>
     <string name="widget_pie_content_description">การใช้จ่ายตามหมวดหมู่</string>
+    <string name="widget_pie_percent">%1$d%%</string>
     <string name="widget_pie_empty">เดือนนี้ยังไม่มีการใช้จ่าย</string>
     <!-- Slice that groups the smallest categories -->
     <string name="widget_pie_other">อื่นๆ</string>
@@ -254,6 +262,10 @@
     <!-- %1$s amount with currency, %2$s merchant -->
     <string name="notif_txn_title_spent">จ่าย %1$s ที่ %2$s</string>
     <string name="notif_txn_title_received">ได้รับ %1$s จาก %2$s</string>
+    <string name="notif_suggestion_title_spent">ใช้จ่าย %1$s ที่ %2$s หรือไม่?</string>
+    <string name="notif_suggestion_title_received">ได้รับ %1$s จาก %2$s หรือไม่?</string>
+    <string name="notif_suggestion_text">จาก %1$s แตะเพื่อเพิ่ม</string>
+    <string name="notif_txn_title_other">%1$s · %2$s</string>
     <!-- An SMS from a sender the user has added from before (#994): not saved until they tap Add. -->
     <!-- Shown when the app couldn't tell the category; %1$s is the bank name -->
     <string name="notif_txn_ask_category">รายการนี้จ่ายค่าอะไร? · %1$s</string>
@@ -328,4 +340,12 @@
     <string name="safe_to_spend_choose_accounts">เลือกบัญชี</string>
     <string name="safe_to_spend_done">เสร็จสิ้น</string>
     <string name="safe_to_spend_footnote">บิลมาจากการสมัครสมาชิกที่ใช้งานอยู่ บัตรเครดิตและเงินกู้ไม่นับเป็นเงินที่ใช้ได้</string>
+    <string name="home_customize_banner_title">ปรับแต่งเลย์เอาต์หน้าหลักของคุณ</string>
+    <string name="home_customize_banner_body">ใช้เมนูสามจุดมุมขวาบน (⋯) → แก้ไขหน้าจอหลัก ได้ทุกเมื่อเพื่อจัดลำดับใหม่หรือซ่อนส่วนต่างๆ ด้านล่าง</string>
+    <string name="home_customize_banner_action">ปรับแต่ง</string>
+    <string name="home_customize_banner_dismiss">ปิด</string>
+    <string name="email_scan_title">กำลังสแกนอีเมล</string>
+    <string name="sms_and_email_scan_title">กำลังสแกน SMS และอีเมล</string>
+    <string name="home_configure_tracking_toast">ตั้งค่า SMS หรืออีเมลเพื่อสแกน</string>
+    <string name="home_resync_email_desc">อ่านอีเมลซ้ำภายในช่วงเวลาสแกนอีเมลที่คุณตั้งค่าไว้</string>
 </resources>

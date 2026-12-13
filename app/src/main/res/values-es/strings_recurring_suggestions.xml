@@ -6,15 +6,18 @@
     <!-- %1$d: total number of suggestions -->
     <string name="subscriptions_suggested_show_all">Ver todas (%1$d)</string>
     <string name="subscriptions_suggested_show_less">Ver menos</string>
+    <string name="subscription_suggestion_pattern">%1$s · %2$s</string>
     <!-- Suggestion row: "%1$s · %2$s" = billing cycle (e.g. "Monthly") · payment count (subscription_suggestion_payments) -->
     <plurals name="subscription_suggestion_payments">
         <item quantity="one">%1$d pago</item>
         <item quantity="other">%1$d pagos</item>
     </plurals>
+    <string name="subscription_suggestion_amount_range">%1$s–%2$s</string>
     <!-- Amount range of a bill whose amount changes. %1$s lowest amount, %2$s highest amount, both with currency -->
     <string name="subscription_suggestion_varies">El monto varía</string>
     <string name="subscription_suggestion_review">Revisar</string>
     <string name="subscription_suggestion_not_recurring">No es recurrente</string>
+    <string name="subscription_suggestion_sheet_subtitle">%1$s · %2$s</string>
     <!-- Review sheet. %1$s billing cycle (e.g. "Monthly"), %2$s category -->
     <plurals name="subscription_suggestion_sheet_found">
         <item quantity="one">%1$d pago encontrado</item>

@@ -148,6 +148,7 @@
     <string name="manage_accounts_reassign_move">Move</string>
     <string name="manage_accounts_reassign_keep">Keep as is</string>
     <string name="manage_accounts_hidden_badge">Ignored</string>
+    <string name="manage_accounts_tracking_only_badge">Tracking-only</string>
     <string name="manage_accounts_business_badge">Business</string>
     <string name="manage_accounts_outstanding">Outstanding</string>
     <string name="manage_accounts_available">Available</string>
@@ -162,6 +163,10 @@
     <string name="manage_accounts_menu_history">History</string>
     <string name="manage_accounts_menu_show">Stop ignoring</string>
     <string name="manage_accounts_menu_hide">Ignore this account</string>
+    <string name="manage_accounts_menu_mark_tracking_only">Mark as tracking-only</string>
+    <string name="manage_accounts_menu_unmark_tracking_only">Remove tracking-only mark</string>
+    <string name="manage_accounts_status_ignored">Ignored - completely ignored from all transactions and won\'t be used anywhere</string>
+    <string name="manage_accounts_status_tracking_only">Tracking-only - SMS still records transactions for auditing, but manual entry is omitted, and transactions are excluded from spending totals and analytics.</string>
     <!-- Snackbar after ignoring an account; %1$s = account label -->
     <string name="manage_accounts_ignored_snackbar">%1$s ignored</string>
     <string name="manage_accounts_undo">Undo</string>

@@ -11,10 +11,10 @@
     <string name="ai_access_unlock">Адкрыць з Pro</string>
     <string name="ai_access_session_title">AI-сеанс</string>
     <string name="ai_access_session_off">Выключаны. Выберыце, як доўга PennyWise будзе падключаны, або скарыстайцеся пліткай PennyWise AI у хуткіх наладах.</string>
-    <string name="ai_access_session_minutes">%d хв</string>
+    <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">Уключаны · засталося %1$d:%2$02d</string>
     <string name="ai_access_session_connecting">Падключэнне… · засталося %1$d:%2$02d</string>
-    <string name="ai_access_extend">+15 хв</string>
+    <string name="ai_access_extend">+15 min</string>
     <string name="ai_access_stop">Спыніць</string>
     <string name="ai_access_connect_title">Падключыць AI-праграму</string>
     <string name="ai_access_connect_step1">1. У Claude ці ChatGPT дадайце свой канектар з гэтым URL:</string>
@@ -56,4 +56,10 @@
     <string name="ai_session_notification_connecting">Падключэнне…</string>
     <string name="ai_session_tile_on">Укл.</string>
     <string name="ai_session_tile_off">Выкл.</string>
+    <string name="ai_access_caution_title">Папярэджанне пра AI</string>
+    <string name="ai_access_caution_body">Ваша база транзакцый захоўваецца лакальна на прыладзе, а PennyWise — на 100% праграма з адкрытым кодам, даступным для аўдыту.\n\nКалі вы вырашыце наладзіць і выкарыстоўваць гэту дадатковую функцыю, зводкі вашых транзакцый, балансаў і бюджэтаў будуць адпраўляцца ў падключаны вамі анлайн-асістэнт AI (напрыклад, ChatGPT або Claude) кожны раз, калі вы задаяце пытанне падчас актыўнага сеанса, у адпаведнасці з палітыкай прыватнасці гэтага пастаўшчыка.\n\nМы ніколі не парушаем ваш давер і не адпраўляем даныя таемна — націсніце «Прыняць» ніжэй толькі ў тым выпадку, калі разумееце і згодныя дзяліцца гэтымі данымі з выбраным AI-асістэнтам.</string>
+    <string name="ai_access_caution_accept">Прыняць</string>
+    <string name="ai_access_caution_decline">Адхіліць</string>
+    <string name="ai_access_relay_badge">Толькі для экспертаў</string>
+    <string name="ai_access_relay_subtitle">Большасці карыстальнікаў гэта не патрэбна — праграма бяспечна падключаецца адразу пасля ўстаноўкі.</string>
 </resources>

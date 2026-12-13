@@ -6,6 +6,7 @@ import android.app.LocaleConfig
 import android.app.LocaleManager
 import android.os.Build
 import android.os.LocaleList
+import android.provider.Settings
 import androidx.annotation.RequiresApi
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,14 +44,19 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -91,14 +97,20 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 // TextFieldDefaults already imported above
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.pennywiseai.tracker.data.preferences.HomeSection
+import com.pennywiseai.tracker.ui.components.HomeSectionListEditor
+import com.pennywiseai.tracker.ui.theme.isDarkTheme
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.income
 import com.pennywiseai.tracker.utils.CurrencyFormatter
+import com.pennywiseai.tracker.utils.findFragmentActivity
 import java.text.Collator
 import java.util.Currency
 import java.util.Locale
@@ -106,9 +118,24 @@ import java.util.Locale
 @Composable
 fun OnBoardingScreen(
     onOnboardingComplete: () -> Unit,
+    onSetupEmailSync: () -> Unit = {},
     viewModel: OnBoardingViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val activity = remember(context) { context.findFragmentActivity() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val runWithNotificationPermission = com.pennywiseai.tracker.ui.components.rememberNotificationPermissionThenRun()
+
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshDetectionStatuses()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val stepOrder = remember {
         OnBoardingStep.entries.toList()
@@ -121,10 +148,10 @@ fun OnBoardingScreen(
                 onNext = {
                     when (uiState.currentStep) {
                         OnBoardingStep.WELCOME -> viewModel.goToNextStep()
-                        OnBoardingStep.PROFILE -> viewModel.goToNextStep()
                         OnBoardingStep.PERMISSIONS -> viewModel.goToNextStep()
                         OnBoardingStep.SMS_SCAN -> viewModel.goToNextStep()
-                        OnBoardingStep.ACCOUNT_SETUP -> {
+                        OnBoardingStep.ACCOUNT_SETUP -> viewModel.goToNextStep()
+                        OnBoardingStep.HOME_CUSTOMIZATION -> {
                             viewModel.completeOnboarding(onOnboardingComplete)
                         }
                     }
@@ -136,13 +163,22 @@ fun OnBoardingScreen(
                             viewModel.goToNextStep()
                         }
                         OnBoardingStep.SMS_SCAN -> viewModel.goToNextStep()
-                        OnBoardingStep.ACCOUNT_SETUP -> {
+                        OnBoardingStep.ACCOUNT_SETUP -> viewModel.goToNextStep()
+                        OnBoardingStep.HOME_CUSTOMIZATION -> {
                             viewModel.completeOnboarding(onOnboardingComplete)
                         }
                         else -> viewModel.goToNextStep()
                     }
                 },
-                onStartScan = { viewModel.startSmsScan() }
+                onStartScan = {
+                    runWithNotificationPermission {
+                        if (activity != null) {
+                            viewModel.startSmsScanWithAuth(activity)
+                        } else {
+                            viewModel.startSmsScan()
+                        }
+                    }
+                }
             )
         }
     ) { innerPadding ->
@@ -167,18 +203,25 @@ fun OnBoardingScreen(
                     uiState = uiState,
                     viewModel = viewModel
                 )
-                OnBoardingStep.PROFILE -> ProfileStep(
-                    uiState = uiState,
-                    viewModel = viewModel
-                )
                 OnBoardingStep.PERMISSIONS -> PermissionsStep(
                     uiState = uiState,
-                    onPermissionResult = { viewModel.onSmsPermissionResult(it) }
+                    onPermissionResult = { viewModel.onSmsPermissionResult(it) },
+                    onSetupEmailSync = onSetupEmailSync,
+                    onOpenNotificationSettings = {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        }
+                    }
                 )
                 OnBoardingStep.SMS_SCAN -> SmsScanStep(uiState = uiState)
                 OnBoardingStep.ACCOUNT_SETUP -> AccountSetupStep(
                     uiState = uiState,
                     onSelectAccount = { viewModel.selectAccount(it) }
+                )
+                OnBoardingStep.HOME_CUSTOMIZATION -> HomeCustomizationStep(
+                    layout = uiState.homeSectionLayout,
+                    onMoveSection = viewModel::moveHomeSection,
+                    onSetSectionVisible = viewModel::setHomeSectionVisible
                 )
             }
         }
@@ -362,186 +405,14 @@ private fun <T> OnboardingPicker(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ProfileStep(
-    uiState: OnBoardingUiState,
-    viewModel: OnBoardingViewModel
-) {
-    val imagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri?.let { viewModel.selectProfileImage(it) }
-    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .overScrollVertical()
-            .verticalScroll(rememberScrollState())
-            .padding(Spacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(modifier = Modifier.height(Spacing.xl))
-
-        Text(
-            text = stringResource(R.string.onboarding_name_title),
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = TextAlign.Center,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(modifier = Modifier.height(Spacing.lg))
-
-        TextField(
-            value = uiState.userName,
-            onValueChange = { viewModel.updateUserName(it) },
-            label = { Text(stringResource(R.string.onboarding_name_label)) },
-            singleLine = true,
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier.fillMaxWidth(),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.7f)
-            )
-        )
-
-        Spacer(modifier = Modifier.height(Spacing.xl))
-
-        Text(
-            text = stringResource(R.string.onboarding_avatar_title),
-            style = MaterialTheme.typography.titleMedium
-        )
-
-        Spacer(modifier = Modifier.height(Spacing.sm))
-
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            itemsIndexed(viewModel.avatarDrawables) { index, drawableRes ->
-                val isSelected = uiState.profileImageUri == null && uiState.selectedAvatarIndex == index
-                Box(
-                    modifier = Modifier
-                        .size(OPTION_TILE_SIZE)
-                        .clip(CircleShape)
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        )
-                        .then(
-                            if (isSelected) Modifier.border(
-                                SELECTION_RING_WIDTH,
-                                MaterialTheme.colorScheme.primary,
-                                CircleShape
-                            ) else Modifier
-                        )
-                        .clickable { viewModel.selectAvatar(index) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = drawableRes),
-                        contentDescription = stringResource(R.string.onboarding_avatar_cd, index + 1),
-                        modifier = Modifier.size(Dimensions.Icon.avatar),
-                        colorFilter = ColorFilter.tint(
-                            if (isSelected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    )
-                }
-            }
-
-            item {
-                // Gallery picker option
-                Box(
-                    modifier = Modifier
-                        .size(OPTION_TILE_SIZE)
-                        .clip(CircleShape)
-                        .background(
-                            if (uiState.profileImageUri != null) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        )
-                        .then(
-                            if (uiState.profileImageUri != null) Modifier.border(
-                                SELECTION_RING_WIDTH,
-                                MaterialTheme.colorScheme.primary,
-                                CircleShape
-                            ) else Modifier
-                        )
-                        .clickable { imagePicker.launch("image/*") },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (uiState.profileImageUri != null) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = stringResource(R.string.onboarding_photo_selected_cd),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(Dimensions.Icon.large)
-                        )
-                    } else {
-                        Text(
-                            text = "+",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(Spacing.xl))
-
-        Text(
-            text = stringResource(R.string.onboarding_background_color_title),
-            style = MaterialTheme.typography.titleMedium
-        )
-
-        Spacer(modifier = Modifier.height(Spacing.sm))
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            viewModel.backgroundColors.forEachIndexed { index, colorInt ->
-                val isSelected = uiState.selectedBackgroundColor == index
-                Box(
-                    modifier = Modifier
-                        .size(Dimensions.Icon.avatar)
-                        .clip(CircleShape)
-                        .background(Color(colorInt))
-                        .then(
-                            if (isSelected) Modifier.border(
-                                SELECTION_RING_WIDTH,
-                                MaterialTheme.colorScheme.onSurface,
-                                CircleShape
-                            ) else Modifier
-                        )
-                        .clickable { viewModel.selectBackgroundColor(index) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isSelected) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = stringResource(R.string.onboarding_selected_cd),
-                            tint = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.size(Dimensions.Icon.medium)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PermissionsStep(
     uiState: OnBoardingUiState,
-    onPermissionResult: (Boolean) -> Unit
+    onPermissionResult: (Boolean) -> Unit,
+    onSetupEmailSync: () -> Unit,
+    onOpenNotificationSettings: () -> Unit
 ) {
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -555,18 +426,20 @@ private fun PermissionsStep(
             .fillMaxSize()
             .overScrollVertical()
             .verticalScroll(rememberScrollState())
-            .padding(Spacing.lg),
+            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Top
     ) {
+        Spacer(modifier = Modifier.height(Spacing.sm))
+
         Icon(
             imageVector = Icons.Filled.MailOutline,
             contentDescription = null,
-            modifier = Modifier.size(HERO_ICON_SIZE_SMALL),
+            modifier = Modifier.size(64.dp),
             tint = MaterialTheme.colorScheme.primary
         )
 
-        Spacer(modifier = Modifier.height(Spacing.lg))
+        Spacer(modifier = Modifier.height(Spacing.md))
 
         Text(
             text = stringResource(R.string.onboarding_permission_title),
@@ -575,7 +448,7 @@ private fun PermissionsStep(
             fontWeight = FontWeight.Bold
         )
 
-        Spacer(modifier = Modifier.height(Spacing.md))
+        Spacer(modifier = Modifier.height(Spacing.sm))
 
         Text(
             text = stringResource(R.string.onboarding_permission_body),
@@ -584,7 +457,7 @@ private fun PermissionsStep(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Spacer(modifier = Modifier.height(Spacing.lg))
+        Spacer(modifier = Modifier.height(Spacing.md))
 
         Card(
             colors = CardDefaults.cardColors(
@@ -599,60 +472,128 @@ private fun PermissionsStep(
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
-                Spacer(modifier = Modifier.height(Spacing.sm))
+                Spacer(modifier = Modifier.height(Spacing.xs))
                 Text(
                     text = stringResource(R.string.permission_privacy_points),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(Spacing.xl))
+        Spacer(modifier = Modifier.height(Spacing.md))
 
-        if (uiState.smsPermissionGranted) {
-            val incomeColor = MaterialTheme.colorScheme.income
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = incomeColor.copy(alpha = if (isSystemInDarkTheme()) 0.15f else 0.12f)
-                ),
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(Spacing.md),
-                    verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            // 1. SMS Detection
+            if (uiState.smsPermissionGranted) {
+                DetectionEnabledBanner(
+                    text = stringResource(R.string.onboarding_permission_granted)
+                )
+            } else {
+                Button(
+                    onClick = {
+                        val permissions = mutableListOf(
+                            Manifest.permission.READ_SMS,
+                            Manifest.permission.RECEIVE_SMS
+                        )
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        permissionLauncher.launch(permissions.toTypedArray())
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Check,
+                        imageVector = Icons.Default.Sms,
                         contentDescription = null,
-                        tint = incomeColor
+                        modifier = Modifier.size(Dimensions.Icon.small)
                     )
                     Spacer(modifier = Modifier.width(Spacing.sm))
-                    Text(
-                        text = stringResource(R.string.onboarding_permission_granted),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = incomeColor
-                    )
+                    Text(stringResource(R.string.onboarding_enable_sms))
                 }
             }
-        } else {
-            Button(
-                onClick = {
-                    val permissions = mutableListOf(
-                        Manifest.permission.READ_SMS,
-                        Manifest.permission.RECEIVE_SMS
+
+            // 2. Email Sync
+            if (uiState.emailSyncConfigured) {
+                DetectionEnabledBanner(
+                    text = stringResource(R.string.onboarding_email_configured),
+                    onClick = onSetupEmailSync
+                )
+            } else {
+                OutlinedButton(
+                    onClick = onSetupEmailSync,
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Email,
+                        contentDescription = null,
+                        modifier = Modifier.size(Dimensions.Icon.small)
                     )
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                    permissionLauncher.launch(permissions.toTypedArray())
-                },
-                modifier = Modifier.fillMaxWidth(),
-                shapes = ButtonDefaults.shapes()
-            ) {
-                Text(stringResource(R.string.onboarding_enable_permissions))
+                    Spacer(modifier = Modifier.width(Spacing.sm))
+                    Text(stringResource(R.string.onboarding_setup_email))
+                }
             }
+
+            // 3. App Notification Tracking
+            if (uiState.notificationAccessGranted) {
+                DetectionEnabledBanner(
+                    text = stringResource(R.string.onboarding_notifications_enabled),
+                    onClick = onOpenNotificationSettings
+                )
+            } else {
+                OutlinedButton(
+                    onClick = onOpenNotificationSettings,
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Notifications,
+                        contentDescription = null,
+                        modifier = Modifier.size(Dimensions.Icon.small)
+                    )
+                    Spacer(modifier = Modifier.width(Spacing.sm))
+                    Text(stringResource(R.string.onboarding_enable_notifications))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetectionEnabledBanner(
+    text: String,
+    onClick: (() -> Unit)? = null
+) {
+    val incomeColor = MaterialTheme.colorScheme.income
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = incomeColor.copy(alpha = if (isDarkTheme()) 0.15f else 0.12f)
+        ),
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                tint = incomeColor
+            )
+            Spacer(modifier = Modifier.width(Spacing.sm))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = incomeColor
+            )
         }
     }
 }
@@ -777,8 +718,16 @@ private fun SmsScanStep(uiState: OnBoardingUiState) {
 
             Spacer(modifier = Modifier.height(Spacing.md))
 
+            val scanBodyText = when {
+                uiState.smsPermissionGranted && uiState.emailSyncConfigured ->
+                    stringResource(R.string.onboarding_scan_body)
+                uiState.emailSyncConfigured ->
+                    "We'll scan your synced emails to find bank transactions and set up your accounts automatically."
+                else ->
+                    "We'll scan your SMS messages to find bank transactions and set up your accounts automatically."
+            }
             Text(
-                text = stringResource(R.string.onboarding_scan_body),
+                text = scanBodyText,
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -961,9 +910,9 @@ private fun AccountSetupStep(
 @Composable
 private fun StepIndicator(
     currentStep: OnBoardingStep,
+    steps: List<OnBoardingStep>,
     modifier: Modifier = Modifier
 ) {
-    val steps = OnBoardingStep.entries
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.Center,
@@ -1006,6 +955,7 @@ private fun OnBoardingBottomBar(
     Column(modifier = Modifier.navigationBarsPadding()) {
         StepIndicator(
             currentStep = uiState.currentStep,
+            steps = uiState.visibleSteps,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = Spacing.sm)
@@ -1042,23 +992,13 @@ private fun OnBoardingBottomBar(
                     }
                 }
 
-                OnBoardingStep.PROFILE -> {
-                    Button(
-                        onClick = onNext,
-                        enabled = uiState.userName.isNotBlank(),
-                        shapes = ButtonDefaults.shapes()
-                    ) {
-                        Text(stringResource(R.string.onboarding_save_continue))
-                    }
-                }
-
                 OnBoardingStep.PERMISSIONS -> {
-                    if (!uiState.smsPermissionGranted) {
+                    if (!uiState.hasAnyTrackingEnabled) {
                         TextButton(onClick = onSkip, shapes = ButtonDefaults.shapes()) {
                             Text(stringResource(R.string.onboarding_skip))
                         }
                     }
-                    if (uiState.smsPermissionGranted) {
+                    if (uiState.hasAnyTrackingEnabled) {
                         Button(onClick = onNext, shapes = ButtonDefaults.shapes()) {
                             Text(stringResource(R.string.onboarding_continue))
                         }
@@ -1085,35 +1025,108 @@ private fun OnBoardingBottomBar(
                 }
 
                 OnBoardingStep.ACCOUNT_SETUP -> {
-                    if (uiState.accounts.isEmpty()) {
-                        Button(onClick = onNext, shapes = ButtonDefaults.shapes()) {
+                    if (uiState.selectedAccountKey == null) {
+                        TextButton(onClick = onSkip, shapes = ButtonDefaults.shapes()) {
+                            Text(stringResource(R.string.onboarding_skip))
+                        }
+                    }
+                    Button(
+                        onClick = onNext,
+                        enabled = uiState.selectedAccountKey != null,
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Text(stringResource(R.string.onboarding_continue))
+                    }
+                }
+
+                OnBoardingStep.HOME_CUSTOMIZATION -> {
+                    Button(
+                        onClick = onNext,
+                        enabled = !uiState.isCompleting,
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        if (uiState.isCompleting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(Dimensions.Icon.medium),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
                             Text(stringResource(R.string.onboarding_finish))
-                        }
-                    } else {
-                        if (uiState.selectedAccountKey == null) {
-                            TextButton(onClick = onSkip, shapes = ButtonDefaults.shapes()) {
-                                Text(stringResource(R.string.onboarding_skip))
-                            }
-                        }
-                        Button(
-                            onClick = onNext,
-                            enabled = uiState.selectedAccountKey != null || uiState.accounts.isEmpty(),
-                            shapes = ButtonDefaults.shapes()
-                        ) {
-                            if (uiState.isCompleting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(Dimensions.Icon.medium),
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Text(stringResource(R.string.onboarding_finish))
-                            }
                         }
                     }
                 }
             }
         }
     }
+    }
+}
+
+/** Last onboarding step: lets new users tailor Home sections before landing on Home. */
+@Composable
+private fun HomeCustomizationStep(
+    layout: List<Pair<HomeSection, Boolean>>,
+    onMoveSection: (HomeSection, Int) -> Unit,
+    onSetSectionVisible: (HomeSection, Boolean) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .overScrollVertical()
+            .verticalScroll(rememberScrollState())
+            .padding(Spacing.lg),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(modifier = Modifier.height(Spacing.md))
+
+        Icon(
+            imageVector = Icons.Filled.Tune,
+            contentDescription = null,
+            modifier = Modifier.size(HERO_ICON_SIZE_SMALL),
+            tint = MaterialTheme.colorScheme.primary
+        )
+
+        Spacer(modifier = Modifier.height(Spacing.md))
+
+        Text(
+            text = stringResource(R.string.onboarding_home_title),
+            style = MaterialTheme.typography.headlineMedium,
+            textAlign = TextAlign.Center,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(modifier = Modifier.height(Spacing.sm))
+
+        Text(
+            text = stringResource(R.string.onboarding_home_body),
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(Spacing.md))
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer
+            ),
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = stringResource(R.string.onboarding_home_menu_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.padding(Spacing.md)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(Spacing.md))
+
+        HomeSectionListEditor(
+            layout = layout,
+            onMoveSection = onMoveSection,
+            onSetSectionVisible = onSetSectionVisible
+        )
     }
 }
 

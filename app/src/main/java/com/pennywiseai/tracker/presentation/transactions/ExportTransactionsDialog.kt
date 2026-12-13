@@ -6,9 +6,11 @@ import com.pennywiseai.tracker.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -28,9 +30,13 @@ import com.pennywiseai.tracker.data.export.ExportResult
 import com.pennywiseai.tracker.ui.components.SupportDevelopmentDialog
 import com.pennywiseai.tracker.ui.components.SupportNudgeCard
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
+import com.pennywiseai.tracker.ui.components.dialogs.BackupExportFormat
+import com.pennywiseai.tracker.ui.components.dialogs.ProtectBackupDialog
+import com.pennywiseai.tracker.ui.components.dialogs.SaveBackupDialog
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.utils.CurrencyFormatter
+import java.io.File
 import java.text.DecimalFormat
 import java.time.format.DateTimeFormatter
 
@@ -43,15 +49,57 @@ fun ExportTransactionsDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var exportState by remember { mutableStateOf<ExportState>(ExportState.Ready) }
+    var selectedFormat by remember { mutableStateOf("CSV") }
     val isProEntitled by viewModel.isProEntitled.collectAsState()
+    val savedPassphrase by viewModel.backupPassphrase.collectAsState(initial = null)
+    val isGoogleDriveConnected by viewModel.isGoogleDriveConnected.collectAsState(initial = false)
+    val googleDriveEmail by viewModel.googleDriveEmail.collectAsState(initial = null)
+    var showProtectBackupDialog by remember { mutableStateOf(false) }
+    var showSaveBackupDialog by remember { mutableStateOf(false) }
+    var exportedFile by remember { mutableStateOf<File?>(null) }
+    var pendingGoogleDriveUploadAfterConnect by remember { mutableStateOf(false) }
     var showUpgradeSheet by remember { mutableStateOf(false) }
     // F-Droid support nudge: on the open build there's no Pro to sell, so a
     // successful export (a Pro-equivalent power feature) is a natural, capped
     // moment to invite a tip. Never shown on Play builds.
     var showSupportNudge by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
-    LaunchedEffect(exportState) {
-        if (exportState is ExportState.Success &&
+
+    LaunchedEffect(isGoogleDriveConnected) {
+        if (isGoogleDriveConnected && pendingGoogleDriveUploadAfterConnect) {
+            pendingGoogleDriveUploadAfterConnect = false
+            val file = exportedFile
+            if (file != null) {
+                scope.launch {
+                    val res = viewModel.uploadToGoogleDrive(file, file.name)
+                    if (res.isSuccess) {
+                        Toast.makeText(context, "Backup successfully uploaded to Google Drive", Toast.LENGTH_SHORT).show()
+                        onDismiss()
+                    } else {
+                        Toast.makeText(context, "Google Drive upload failed: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    val exportSaveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+        onResult = { uri ->
+            uri?.let { destUri ->
+                exportedFile?.let { file ->
+                    val res = viewModel.saveFileToUri(file, destUri)
+                    if (res.isSuccess) {
+                        Toast.makeText(context, "File saved successfully", Toast.LENGTH_SHORT).show()
+                    }
+                    onDismiss()
+                }
+            }
+        }
+    )
+
+    LaunchedEffect(showSaveBackupDialog) {
+        if (showSaveBackupDialog &&
             BuildConfig.IS_FDROID_BUILD &&
             viewModel.claimSupportNudge()
         ) {
@@ -66,12 +114,47 @@ fun ExportTransactionsDialog(
     // it's never a silent surprise.
     val willTruncate = !isProEntitled && transactions.size > csvLimit
     val transactionsToExport = if (willTruncate) transactions.take(csvLimit) else transactions
-    
-    Dialog(onDismissRequest = {
-        if (exportState !is ExportState.Exporting) {
-            onDismiss()
-        }
-    }) {
+
+    if (showSaveBackupDialog) {
+        SaveBackupDialog(
+            onDismissRequest = onDismiss,
+            isGoogleDriveConnected = isGoogleDriveConnected,
+            googleDriveEmail = googleDriveEmail,
+            onGoogleDriveClick = {
+                val file = exportedFile ?: return@SaveBackupDialog
+                if (isGoogleDriveConnected) {
+                    scope.launch {
+                        val res = viewModel.uploadToGoogleDrive(file, file.name)
+                        if (res.isSuccess) {
+                            Toast.makeText(context, "Backup successfully uploaded to Google Drive", Toast.LENGTH_SHORT).show()
+                            onDismiss()
+                        } else {
+                            Toast.makeText(context, "Google Drive upload failed: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                } else {
+                    pendingGoogleDriveUploadAfterConnect = true
+                    viewModel.connectGoogleDrive(context)
+                }
+            },
+            onSaveToFilesClick = {
+                exportedFile?.let { file ->
+                    exportSaveLauncher.launch(file.name)
+                }
+            },
+            onShareClick = {
+                exportedFile?.let { file ->
+                    viewModel.shareFile(file, context)
+                    onDismiss()
+                }
+            }
+        )
+    } else {
+        Dialog(onDismissRequest = {
+            if (exportState !is ExportState.Exporting) {
+                onDismiss()
+            }
+        }) {
         PennyWiseCardV2(
             modifier = Modifier
                 .fillMaxWidth()
@@ -176,6 +259,26 @@ fun ExportTransactionsDialog(
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                     }
+                                }
+                                
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = "Format",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = selectedFormat == "CSV",
+                                        onClick = { selectedFormat = "CSV" },
+                                        label = { Text("CSV") }
+                                    )
+                                    FilterChip(
+                                        selected = selectedFormat == "Beancount",
+                                        onClick = { selectedFormat = "Beancount" },
+                                        label = { Text("Beancount") }
+                                    )
                                 }
                         }
 
@@ -307,36 +410,7 @@ fun ExportTransactionsDialog(
                             
                             Button(
                                 onClick = {
-                                    // Always export the (possibly truncated)
-                                    // list — never hard-block free users.
-                                    // Truncation case still surfaces the
-                                    // paywall via the link beside this
-                                    // button so they can unlock the rest.
-                                    scope.launch {
-                                        viewModel.exportTransactions(transactionsToExport).collect { result ->
-                                            when (result) {
-                                                is ExportResult.Progress -> {
-                                                    exportState = ExportState.Exporting(
-                                                        progress = result.progress,
-                                                        message = result.message
-                                                    )
-                                                }
-                                                is ExportResult.Success -> {
-                                                    exportState = ExportState.Success(
-                                                        uri = result.uri,
-                                                        fileName = result.fileName,
-                                                        transactionCount = result.transactionCount,
-                                                        fileSizeBytes = result.fileSizeBytes
-                                                    )
-                                                }
-                                                is ExportResult.Error -> {
-                                                    exportState = ExportState.Error(
-                                                        message = result.message
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
+                                    showProtectBackupDialog = true
                                 },
                                 modifier = Modifier.weight(1f),
                                 shapes = ButtonDefaults.shapes()
@@ -363,9 +437,16 @@ fun ExportTransactionsDialog(
                             Button(
                                 onClick = {
                                     // Share the exported file
+                                    val successState = exportState as ExportState.Success
+                                    val mimeType = when {
+                                        successState.fileName.endsWith(".zip") -> "application/zip"
+                                        successState.fileName.endsWith(".gpg") -> "application/octet-stream"
+                                        successState.fileName.endsWith(".csv") -> "text/csv"
+                                        else -> "text/plain"
+                                    }
                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/csv"
-                                        putExtra(Intent.EXTRA_STREAM, (exportState as ExportState.Success).uri)
+                                        type = mimeType
+                                        putExtra(Intent.EXTRA_STREAM, successState.uri)
                                         putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.txn_export_share_subject))
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
@@ -408,6 +489,7 @@ fun ExportTransactionsDialog(
             }
         }
     }
+    }
 
     if (showUpgradeSheet) {
         com.pennywiseai.tracker.presentation.paywall.UpgradeSheet(
@@ -417,6 +499,45 @@ fun ExportTransactionsDialog(
 
     if (showSupportDialog) {
         SupportDevelopmentDialog(onDismiss = { showSupportDialog = false })
+    }
+
+    if (showProtectBackupDialog) {
+        ProtectBackupDialog(
+            title = "Protect Export",
+            format = if (selectedFormat == "Beancount") BackupExportFormat.BEANCOUNT else BackupExportFormat.CSV,
+            onDismissRequest = { showProtectBackupDialog = false },
+            savedAppPassphrase = savedPassphrase,
+            onConfirm = { pass, _, includeReceipts ->
+                showProtectBackupDialog = false
+                scope.launch {
+                    val exportFlow = if (selectedFormat == "Beancount") {
+                        viewModel.exportBeancount(transactionsToExport, passphrase = pass, includeReceipts = includeReceipts)
+                    } else {
+                        viewModel.exportTransactions(transactionsToExport, passphrase = pass)
+                    }
+                    exportFlow.collect { result ->
+                        when (result) {
+                            is ExportResult.Progress -> {
+                                exportState = ExportState.Exporting(
+                                    progress = result.progress,
+                                    message = result.message
+                                )
+                            }
+                            is ExportResult.Success -> {
+                                val file = File(context.cacheDir, "exports/${result.fileName}")
+                                exportedFile = file
+                                showSaveBackupDialog = true
+                            }
+                            is ExportResult.Error -> {
+                                exportState = ExportState.Error(
+                                    message = result.message
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        )
     }
 }
 

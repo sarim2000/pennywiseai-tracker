@@ -2,13 +2,15 @@ package com.pennywiseai.shared.domain.mapping
 
 object SharedCategoryMapping {
 
+    private val MULTI_SPACE_REGEX = Regex("""\s+""")
+
     // --- helpers ---
     private fun matches(
         merchantRaw: String,
         anyOf: Set<String>,
         noneOf: Set<String> = emptySet()
     ): Boolean {
-        val m = merchantRaw.lowercase()
+        val m = merchantRaw.lowercase().replace(MULTI_SPACE_REGEX, " ").trim()
         if (noneOf.any { m.contains(it) }) return false
 
         return anyOf.any { keyword ->
@@ -33,6 +35,8 @@ object SharedCategoryMapping {
         "restaurant",
         "cafe",
         "food",
+        "vig",
+        "quick bite",
         // Generic words, not brands. The list above is brand-heavy, so
         // everyday Indian eateries fell through to "Others" (#678) — Play
         // reviewers called out canteens and bakeries specifically.
@@ -67,6 +71,7 @@ object SharedCategoryMapping {
         "icecream",
         "starbucks",
         "haldiram",
+        "sodexo",
         "barbeque",
         "foodpanda thailand",
         "linepay",
@@ -395,7 +400,7 @@ object SharedCategoryMapping {
     )
 
     private val SHOPPING = setOf(
-        "amazon", "flipkart", "myntra", "ajio", "nykaa", "meesho",
+        "amazon", "amazonin", "flipkart", "myntra", "ajio", "nykaa", "meesho",
         "snapdeal", "shopclues", "firstcry", "pepperfry", "urban ladder",
         "store", "mart",
         "shein", "temu", "ikea", "centrepoint", "home center", "home centre"
@@ -556,6 +561,8 @@ object SharedCategoryMapping {
         "adani",
         "bses",
         "act fibernet",
+        "bharat connect",
+        "bharat connect utilities",
         "sdgdubaipay",
         "careem plus",
         "noqejari",
@@ -595,7 +602,8 @@ object SharedCategoryMapping {
         "scope entertainment",
         "scope cinemas",
         "cinemas",
-        "telegram premium"
+        "telegram premium",
+        "escapeverse"
     )
 
     private val HEALTHCARE = setOf(
@@ -627,26 +635,9 @@ object SharedCategoryMapping {
 
     private val INVESTMENT = setOf(
         "groww", "zerodha", "upstox", "kuvera", "paytm money", "coin",
-        "smallcase", "mutual fund", "sip", "angel", "5paisa", "etmoney"
-    )
-
-    private val BANKING = setOf(
-        "hdfc", "icici", "axis", "sbi", "kotak", "bank", "loan", "emi",
-        "credit card", "yes bank", "idfc", "indusind", "pnb", "canara", "union bank", "rbl",
-        "atm withdrawal",
-        "bank transfer",
-        "bank account operation",
-        "bank cheque operation",
-        "bank cash operation",
-        "my fatoorah",
-        "cash withdrawal",
-        "cash deposit",
-        "refund",
-        "outward remittance",
-        "inward remittance",
-        "transfer to",
-        "transfer from",
-        "transfer: "
+        "smallcase", "mutual fund", "sip", "angel", "5paisa", "etmoney",
+        "indmoney", "ind money", "indian clearing corp", "indian clearing corporation",
+        "iccl", "prudent corporate advisory"
     )
 
     private val PERSONAL_CARE = setOf(
@@ -707,9 +698,13 @@ object SharedCategoryMapping {
         "max life", "bajaj allianz", "policybazaar", "acko", "digit"
     )
 
+    private val OBLIGATIONS = setOf(
+        "passport seva", "get return filed", "income tax", "advance tax", "self assessment", "tds", "itr"
+    )
+
     private val TAX = setOf(
-        "tin", "tax information", "income tax", "gst", "tax payment", "challan",
-        "direct tax", "indirect tax", "tax deducted", "tds", "advance tax", "self assessment",
+        "tin", "tax information", "gst", "tax payment", "challan",
+        "direct tax", "indirect tax", "tax deducted",
         "abu dhabi judicial dept",
         "sharjah finance dept",
         "tassheel",
@@ -732,6 +727,7 @@ object SharedCategoryMapping {
     )
 
     private val TRAVEL = setOf(
+        "local ticket",
         "make my trip",
         "yatra",
         "ixigo",
@@ -885,24 +881,22 @@ object SharedCategoryMapping {
     )
 
     private val RULES: List<Rule> = listOf(
+        Rule("Obligations", OBLIGATIONS),
         Rule("Tax", TAX),
         Rule("Bank Charges", BANK_CHARGE),
         Rule("Credit Card Payment", CC_PAYMENT),
         Rule("Food & Dining", FOOD),
         Rule("Groceries", GROCERY),
-        Rule("Transportation", TRANSPORT),
         Rule("Shopping", SHOPPING + SHOPPING_EXTENDED, SHOPPING_EXCLUDE),
         Rule("Bills & Utilities", UTILITIES),
         Rule("Entertainment", ENTERTAINMENT),
         Rule("Healthcare", HEALTHCARE),
         Rule("Investments", INVESTMENT),
-        Rule("Banking", BANKING),
-        Rule("Personal Care", PERSONAL_CARE),
+        Rule("Personal Care", PERSONAL_CARE + FITNESS),
         Rule("Education", EDUCATION),
         Rule("Mobile", MOBILE),
-        Rule("Fitness", FITNESS),
         Rule("Insurance", INSURANCE),
-        Rule("Travel", TRAVEL),
+        Rule("Travel", TRAVEL + TRANSPORT),
     )
 
     /**

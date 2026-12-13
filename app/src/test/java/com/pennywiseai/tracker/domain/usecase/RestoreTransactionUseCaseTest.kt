@@ -67,6 +67,9 @@ class RestoreTransactionUseCaseTest {
         override fun webhookDeliveredTransactionDao(): WebhookDeliveredTransactionDao = error("unused")
         override fun webhookCursorDao(): WebhookCursorDao = error("unused")
         override fun goalDao(): com.pennywiseai.tracker.data.database.dao.GoalDao = error("unused")
+        override fun transactionLinkDao(): com.pennywiseai.tracker.data.database.dao.TransactionLinkDao = error("unused")
+        override fun transactionLocationDao(): com.pennywiseai.tracker.data.database.dao.TransactionLocationDao = error("unused")
+        override fun freezePeriodDao(): com.pennywiseai.tracker.data.database.dao.FreezePeriodDao = error("unused")
         override suspend fun clearAllTables() {}
     }
 

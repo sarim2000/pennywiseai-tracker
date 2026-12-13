@@ -47,7 +47,7 @@
     <string name="balance_history_source_transaction">लेन-देन</string>
     <string name="balance_history_source_sms">बैलेंस SMS</string>
     <string name="balance_history_source_card_link">कार्ड लिंक</string>
-    <string name="balance_history_source_manual">मैनुअल</string>
+    <string name="balance_history_source_manual">मैन्युअल</string>
     <string name="balance_history_edit_balance">बैलेंस संपादित करें</string>
     <string name="balance_history_delete_balance">बैलेंस हटाएं</string>
     <string name="balance_history_new_balance">नया बैलेंस</string>
@@ -57,6 +57,7 @@
         <item quantity="one">(%1$d अक्षर)</item>
         <item quantity="other">(%1$d अक्षर)</item>
     </plurals>
+    <string name="balance_history_sms_truncated">%1$s...</string>
     <!-- %1$s = first characters of the SMS -->
     <string name="balance_history_copy_sms">SMS टेक्स्ट कॉपी करें</string>
     <string name="balance_history_collapse_sms">SMS स्रोत छोटा करें</string>
@@ -141,6 +142,7 @@
     <string name="manage_accounts_reassign_move">ले जाएँ</string>
     <string name="manage_accounts_reassign_keep">जैसा है रहने दें</string>
     <string name="manage_accounts_hidden_badge">अनदेखा</string>
+    <string name="manage_accounts_tracking_only_badge">केवल ट्रैकिंग</string>
     <string name="manage_accounts_business_badge">बिज़नेस</string>
     <string name="manage_accounts_outstanding">बकाया</string>
     <string name="manage_accounts_available">उपलब्ध</string>
@@ -155,6 +157,10 @@
     <string name="manage_accounts_menu_history">इतिहास</string>
     <string name="manage_accounts_menu_show">अनदेखा करना बंद करें</string>
     <string name="manage_accounts_menu_hide">इस खाते को अनदेखा करें</string>
+    <string name="manage_accounts_menu_mark_tracking_only">केवल ट्रैकिंग के रूप में चिह्नित करें</string>
+    <string name="manage_accounts_menu_unmark_tracking_only">केवल ट्रैकिंग का निशान हटाएँ</string>
+    <string name="manage_accounts_status_ignored">अनदेखा - सभी लेन-देन से पूरी तरह अनदेखा और कहीं भी उपयोग नहीं किया जाएगा</string>
+    <string name="manage_accounts_status_tracking_only">केवल ट्रैकिंग - ऑडिट के लिए SMS से लेन-देन रिकॉर्ड होते रहेंगे, लेकिन मैन्युअल प्रविष्टि छोड़ दी जाएगी और खर्च के कुल योग और एनालिटिक्स से बाहर रखा जाएगा।</string>
     <!-- Snackbar after ignoring an account; %1$s = account label -->
     <string name="manage_accounts_ignored_snackbar">%1$s को अनदेखा किया गया</string>
     <string name="manage_accounts_undo">पूर्ववत करें</string>
@@ -201,7 +207,7 @@
     <!-- %1$s = formatted balance -->
     <string name="manage_accounts_last_balance">अंतिम शेष राशि: %1$s</string>
     <!-- %1$s = SMS text -->
-    <string name="manage_accounts_card_sms">एसएमएस: %1$s</string>
+    <string name="manage_accounts_card_sms">SMS: %1$s</string>
     <string name="manage_accounts_card_sms_truncated">एसएमएस: %1$s... (विस्तार के लिए टैप करें)</string>
     <string name="manage_accounts_edit_card_title">कार्ड संपादित करें</string>
     <string name="manage_accounts_bank_label">बैंक</string>
@@ -284,6 +290,7 @@
     <string name="exchange_rates_hint">कस्टम वैल्यू सेट करने के लिए किसी दर पर टैप करें। API रीफ़्रेश होने पर भी कस्टम दरें बनी रहती हैं।</string>
     <string name="exchange_rates_reset_all">सभी को ऑटो पर रीसेट करें</string>
     <string name="exchange_rates_badge_custom">कस्टम</string>
+    <string name="exchange_rates_badge_api">API</string>
     <string name="exchange_rates_rate_label">विनिमय दर</string>
     <string name="exchange_rates_invalid_rate">सही पॉज़िटिव संख्या डालें</string>
     <string name="exchange_rates_reset">ऑटो पर रीसेट करें</string>

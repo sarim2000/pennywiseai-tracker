@@ -1,0 +1,31 @@
+<resources>
+    <string name="home_section_financial_brain">Financial Brain</string>
+    <string name="settings_financial_brain_title">¿Puedo comprar esto?</string>
+    <string name="settings_financial_brain_subtitle">Billetera de Deseos offline, colchón de emergencia y comprobación de compras</string>
+    <string name="settings_financial_brain_config_title">Configuración de Financial Brain</string>
+    <string name="settings_financial_brain_config_subtitle">Perfil, modelo de presupuesto y reglas de alerta</string>
+    <string name="settings_financial_brain_alerts_title">Alertas de Financial Brain</string>
+    <string name="settings_financial_brain_alerts_subtitle">Diagnóstico de salud financiera, ritmo de gasto y avisos de efectivo ocioso</string>
+    <string name="settings_financial_brain_needs_permission">Se necesita permiso de notificaciones para que Financial Brain pueda avisarte de riesgos financieros.</string>
+    <string name="fin_brain_channel_critical_name">Alertas críticas de Financial Brain</string>
+    <string name="fin_brain_channel_critical_desc">Avisos inmediatos por bajo colchón de emergencia, deuda en deseos o costos fijos elevados</string>
+    <string name="fin_brain_channel_advisory_name">Consejos de Financial Brain</string>
+    <string name="fin_brain_channel_advisory_desc">Informes mensuales, ritmo de gasto quincenal, efectivo ocioso e hitos positivos</string>
+    <string name="fin_brain_back">Atrás</string>
+    <string name="fin_brain_settings">Ajustes</string>
+    <string name="fin_brain_quick_setup_desc">Configura fecha de nacimiento, ciudad y efectivo en 30 segundos para desbloquear la Billetera de Deseos y \'¿Puedo comprar esto?\'.</string>
+    <string name="fin_brain_quick_setup_button">Completar configuración rápida</string>
+    <string name="fin_brain_paused_title">Financial Brain pausado</string>
+    <string name="fin_brain_paused_desc">Toca para reactivar el monitoreo financiero y la comprobación de compras.</string>
+    <string name="fin_brain_open">Abrir</string>
+    <string name="fin_brain_health_healthy">Saludable</string>
+    <string name="fin_brain_health_watch">Atención</string>
+    <string name="fin_brain_health_critical">Crítico</string>
+    <string name="fin_brain_wants_wallet_label">Billetera de Deseos</string>
+    <string name="fin_brain_emergency_runway_label">Colchón de emergencia</string>
+    <string name="fin_brain_wants_left">Monto para deseos sin culpa este mes: %1$s</string>
+    <string name="fin_brain_wants_left_with_bills">Monto para deseos sin culpa este mes: %1$s · %2$s reservados para facturas</string>
+    <string name="fin_brain_no_txns_title">Agrega primero algunas transacciones</string>
+    <string name="fin_brain_no_txns_body">Financial Brain necesita tu historial de gastos e ingresos para funcionar correctamente. ¡Usa un poco la app y agrega algunas transacciones (o escanea tus SMS) primero!</string>
+    <string name="fin_brain_no_txns_action">Entendido</string>
+</resources>

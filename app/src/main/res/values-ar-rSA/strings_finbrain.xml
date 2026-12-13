@@ -1,0 +1,31 @@
+<resources>
+    <string name="home_section_financial_brain">الذكاء المالي</string>
+    <string name="settings_financial_brain_title">هل يمكنني شراء هذا؟</string>
+    <string name="settings_financial_brain_subtitle">محفظة الرغبات دون إنترنت، صحة مدرج الطوارئ وأهلية الشراء</string>
+    <string name="settings_financial_brain_config_title">إعدادات الذكاء المالي</string>
+    <string name="settings_financial_brain_config_subtitle">الملف الشخصي ونموذج الميزانية وقواعد التنبيه</string>
+    <string name="settings_financial_brain_alerts_title">تنبيهات الذكاء المالي</string>
+    <string name="settings_financial_brain_alerts_subtitle">فحوصات الصحة، إرشادات الوتيرة ومطالبات السيولة الفائضة</string>
+    <string name="settings_financial_brain_needs_permission">يلزم إذن الإشعارات حتى يتمكن الذكاء المالي من تنبيهك بالمؤشرات الصحية المهمة.</string>
+    <string name="fin_brain_channel_critical_name">تنبيهات الذكاء المالي المهمة</string>
+    <string name="fin_brain_channel_critical_desc">تحذيرات فورية لانخفاض مدرج الطوارئ، تجاوز ديون الرغبات، أو ارتفاع التكاليف الثابتة</string>
+    <string name="fin_brain_channel_advisory_name">إرشادات الذكاء المالي</string>
+    <string name="fin_brain_channel_advisory_desc">بطاقات النتائج الشهرية، وتيرة منتصف الشهر، النقد الفائض والإنجازات الإيجابية</string>
+    <string name="fin_brain_back">رجوع</string>
+    <string name="fin_brain_settings">الإعدادات</string>
+    <string name="fin_brain_quick_setup_desc">اضبط تاريخ ميلادك ومستوى مدينتك والسيولة النقدية في 30 ثانية لتفعيل محفظة الرغبات و\'هل يمكنني شراء هذا؟\'.</string>
+    <string name="fin_brain_quick_setup_button">إكمال الإعداد السريع</string>
+    <string name="fin_brain_paused_title">الذكاء المالي متوقف مؤقتًا</string>
+    <string name="fin_brain_paused_desc">انقر لإعادة تفعيل مراقبة الصحة وفحوصات الشراء.</string>
+    <string name="fin_brain_open">فتح</string>
+    <string name="fin_brain_health_healthy">سليم</string>
+    <string name="fin_brain_health_watch">مراقبة</string>
+    <string name="fin_brain_health_critical">حرج</string>
+    <string name="fin_brain_wants_wallet_label">محفظة الرغبات</string>
+    <string name="fin_brain_emergency_runway_label">مدرج الطوارئ</string>
+    <string name="fin_brain_wants_left">المتبقي للرغبات دون تأنيب ضمير هذا الشهر: %1$s</string>
+    <string name="fin_brain_wants_left_with_bills">المتبقي للرغبات دون تأنيب ضمير هذا الشهر: %1$s · تم حجز %2$s للفواتير القادمة</string>
+    <string name="fin_brain_no_txns_title">أضف بعض المعاملات أولًا</string>
+    <string name="fin_brain_no_txns_body">يحتاج Financial Brain إلى سجل الإنفاق والدخل ليعمل بشكل صحيح. استخدم التطبيق قليلًا وأضف بضع معاملات (أو افحص رسائل SMS) أولًا!</string>
+    <string name="fin_brain_no_txns_action">حسنًا</string>
+</resources>

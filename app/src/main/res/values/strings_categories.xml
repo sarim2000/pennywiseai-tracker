@@ -3,24 +3,38 @@
 <resources>
     <string name="category_food_dining">Food &amp; Dining</string>
     <string name="category_groceries">Groceries</string>
-    <string name="category_transportation">Transportation</string>
     <string name="category_shopping">Shopping</string>
     <string name="category_bills_utilities">Bills &amp; Utilities</string>
     <string name="category_entertainment">Entertainment</string>
     <string name="category_healthcare">Healthcare</string>
     <string name="category_investments">Investments</string>
-    <string name="category_banking">Banking</string>
     <string name="category_personal_care">Personal Care</string>
     <string name="category_education">Education</string>
     <string name="category_mobile">Mobile</string>
-    <string name="category_fitness">Fitness</string>
     <string name="category_insurance">Insurance</string>
     <string name="category_tax">Tax</string>
+    <string name="category_obligations">Obligations</string>
     <string name="category_bank_charges">Bank Charges</string>
     <string name="category_credit_card_payment">Credit Card Payment</string>
     <string name="category_salary">Salary</string>
     <string name="category_income">Income</string>
+    <string name="category_interest">Interest</string>
+    <string name="category_refund">Refund</string>
+    <string name="category_reimbursement">Reimbursement</string>
+    <string name="category_rewards">Rewards</string>
     <string name="category_travel">Travel</string>
     <string name="category_others">Others</string>
     <string name="category_subscriptions">Subscriptions</string>
+
+    <!-- Investment Categories -->
+    <string name="category_mutual_funds">Mutual Funds</string>
+    <string name="category_crypto">Crypto</string>
+    <string name="category_fixed_deposits">Fixed Deposits</string>
+    <string name="category_direct_stocks">Direct Stocks</string>
+    <string name="category_sovereign_gold_bonds">Sovereign Gold Bonds</string>
+    <string name="category_corporate_bonds">Corporate Bonds</string>
+    <string name="category_real_estate">Real Estate</string>
+    <string name="category_f_and_o">F&amp;O</string>
+    <string name="category_ppf_nsc_nps">PPF/NSC/NPS</string>
+    <string name="category_edit_type_investment">Investment</string>
 </resources>

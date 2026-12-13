@@ -7,11 +7,26 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.CategoryEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.presentation.common.isCategoryCompatibleWithType
+import com.pennywiseai.tracker.presentation.common.isCategoryNameCompatibleWithType
+import com.pennywiseai.tracker.presentation.common.toFilter
+import com.pennywiseai.tracker.utils.CurrencyUtils
+import com.pennywiseai.tracker.utils.LocationUtils
+import com.pennywiseai.tracker.utils.FOREGROUND_LOCATION_PERMISSIONS
+import com.pennywiseai.tracker.utils.LocationPermissionRationaleDialog
+import com.pennywiseai.tracker.utils.findFragmentActivity
+import com.pennywiseai.tracker.utils.hasForegroundLocationPermission
+import com.pennywiseai.tracker.utils.shouldShowForegroundLocationRationale
+import com.pennywiseai.tracker.ui.components.CategoryChip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import com.pennywiseai.tracker.ui.icons.CategoryMapping
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.annotation.StringRes
@@ -65,6 +80,13 @@ private val RULE_DAYS_OF_WEEK: List<Pair<String, Int>> = listOf(
     "7" to R.string.rules_day_sun
 )
 
+private val RULE_RADIUS_OPTIONS: List<Pair<Double, Int>> = listOf(
+    50.0 to R.string.rules_radius_50m,
+    200.0 to R.string.rules_radius_200m,
+    500.0 to R.string.rules_radius_500m,
+    1000.0 to R.string.rules_radius_1km
+)
+
 /** The operator a field should reset to when it becomes the condition's field. */
 private fun TransactionField.defaultConditionOperator(): ConditionOperator = when (this) {
     TransactionField.AMOUNT -> ConditionOperator.LESS_THAN
@@ -75,6 +97,10 @@ private fun TransactionField.defaultConditionOperator(): ConditionOperator = whe
     TransactionField.TRANSACTION_DATE -> ConditionOperator.EQUALS
     TransactionField.ACCOUNT -> ConditionOperator.EQUALS
     TransactionField.TYPE -> ConditionOperator.EQUALS
+    TransactionField.IS_RECURRING -> ConditionOperator.EQUALS
+    TransactionField.EXCLUDED_FROM_ANALYTICS -> ConditionOperator.EQUALS
+    TransactionField.CURRENCY -> ConditionOperator.EQUALS
+    TransactionField.LOCATION -> ConditionOperator.WITHIN_RADIUS
     else -> ConditionOperator.CONTAINS
 }
 
@@ -114,14 +140,27 @@ private fun ConditionOperator.labelFor(field: TransactionField): Int = when (fie
     }
     TransactionField.TYPE,
     TransactionField.TRANSACTION_DAY_OF_WEEK,
-    TransactionField.ACCOUNT -> when (this) {
+    TransactionField.ACCOUNT,
+    TransactionField.CURRENCY,
+    TransactionField.IS_RECURRING,
+    TransactionField.EXCLUDED_FROM_ANALYTICS -> when (this) {
         ConditionOperator.NOT_EQUALS -> R.string.rules_op_is_not
         ConditionOperator.IN -> R.string.rules_op_is_any_of
+        ConditionOperator.CONTAINS -> R.string.rules_op_contains
         else -> R.string.rules_op_is
+    }
+    TransactionField.LOCATION -> when (this) {
+        ConditionOperator.IS_EMPTY -> R.string.rules_op_is_empty
+        ConditionOperator.IS_NOT_EMPTY -> R.string.rules_op_is_not_empty
+        else -> R.string.rules_op_within_radius
     }
     else -> when (this) {
         ConditionOperator.EQUALS -> R.string.rules_op_equals
+        ConditionOperator.NOT_EQUALS -> R.string.rules_op_is_not
         ConditionOperator.STARTS_WITH -> R.string.rules_op_starts_with
+        ConditionOperator.IN -> R.string.rules_op_is_any_of
+        ConditionOperator.IS_EMPTY -> R.string.rules_op_is_empty
+        ConditionOperator.IS_NOT_EMPTY -> R.string.rules_op_is_not_empty
         else -> R.string.rules_op_contains
     }
 }
@@ -137,7 +176,11 @@ fun CreateRuleScreen(
     // Defaults to false: a non-null prefill must NOT imply edit, or a duplicate that
     // omits this flag would overwrite its source. Callers state edit intent explicitly.
     isEditing: Boolean = false,
-    allAccounts: List<RulesViewModel.AccountInfo> = emptyList()
+    allAccounts: List<RulesViewModel.AccountInfo> = emptyList(),
+    allCategories: List<CategoryEntity> = emptyList(),
+    allMerchants: List<String> = emptyList(),
+    allTags: List<String> = emptyList(),
+    onGetCurrentLocation: (() -> Pair<Double, Double>?)? = null
 ) {
     var ruleName by remember(existingRule) { mutableStateOf(existingRule?.name ?: "") }
     var description by remember(existingRule) { mutableStateOf(existingRule?.description ?: "") }
@@ -169,6 +212,32 @@ fun CreateRuleScreen(
 
     // Holds a pending switch-to-BLOCK while we confirm discarding the other actions.
     var pendingBlockAction by remember { mutableStateOf<RuleAction?>(null) }
+
+    val categoryMap = remember(allCategories) { allCategories.associateBy { it.name } }
+    val conditionConstrainedTypes = remember(conditions) {
+        conditions.mapNotNull { cond ->
+            if (cond.field == TransactionField.TYPE && cond.operator == ConditionOperator.EQUALS) {
+                runCatching { TransactionType.valueOf(cond.value.trim().uppercase()) }.getOrNull()
+            } else null
+        }
+    }
+    val actionTargetType = remember(actions) {
+        actions.lastOrNull { it.field == TransactionField.TYPE && it.actionType == ActionType.SET && it.value.isNotBlank() }
+            ?.let { runCatching { TransactionType.valueOf(it.value.trim().uppercase()) }.getOrNull() }
+    }
+    val categoriesForConditions = remember(allCategories, conditionConstrainedTypes) {
+        if (conditionConstrainedTypes.isEmpty()) allCategories
+        else allCategories.filter { cat ->
+            conditionConstrainedTypes.any { type -> isCategoryCompatibleWithType(cat, type.toFilter()) }
+        }
+    }
+    val categoriesForActions = remember(allCategories, actionTargetType, conditionConstrainedTypes) {
+        val types = actionTargetType?.let { listOf(it) } ?: conditionConstrainedTypes
+        if (types.isEmpty()) allCategories
+        else allCategories.filter { cat ->
+            types.any { type -> isCategoryCompatibleWithType(cat, type.toFilter()) }
+        }
+    }
 
     // Common presets for quick setup
     val commonPresets = listOf(
@@ -498,11 +567,43 @@ fun CreateRuleScreen(
                                 ConditionFieldSelector(
                                     condition = condition,
                                     onConditionChange = { newCondition ->
-                                        conditions = conditions.toMutableList().apply {
+                                        val updatedConditions = conditions.toMutableList().apply {
                                             set(index, newCondition)
                                         }
+                                        // If a TYPE EQUALS condition changed, drop any now-incompatible CATEGORY condition/action (unless TYPE action overrides).
+                                        val newTypes = updatedConditions.mapNotNull { c ->
+                                            if (c.field == TransactionField.TYPE && c.operator == ConditionOperator.EQUALS) {
+                                                runCatching { TransactionType.valueOf(c.value.trim().uppercase()) }.getOrNull()
+                                            } else null
+                                        }
+                                        conditions = if (newTypes.isNotEmpty()) {
+                                            updatedConditions.map { c ->
+                                                if (c.field == TransactionField.CATEGORY && c.value.isNotBlank() &&
+                                                    categoryMap.containsKey(c.value) &&
+                                                    newTypes.none { t -> isCategoryNameCompatibleWithType(c.value, categoryMap, t) }
+                                                ) {
+                                                    c.copy(value = "")
+                                                } else c
+                                            }.toMutableList()
+                                        } else {
+                                            updatedConditions
+                                        }
+                                        if (actionTargetType == null && newTypes.isNotEmpty()) {
+                                            actions = actions.map { a ->
+                                                if (a.field == TransactionField.CATEGORY && a.actionType == ActionType.SET &&
+                                                    a.value.isNotBlank() && categoryMap.containsKey(a.value) &&
+                                                    newTypes.none { t -> isCategoryNameCompatibleWithType(a.value, categoryMap, t) }
+                                                ) {
+                                                    a.copy(value = "")
+                                                } else a
+                                            }
+                                        }
                                     },
-                                    allAccounts = allAccounts
+                                    allAccounts = allAccounts,
+                                    allCategories = categoriesForConditions,
+                                    allMerchants = allMerchants,
+                                    allTags = allTags,
+                                    onGetCurrentLocation = onGetCurrentLocation
                                 )
                             }
                         }
@@ -608,9 +709,31 @@ fun CreateRuleScreen(
                                         if (updated.actionType == ActionType.BLOCK && actions.size > 1) {
                                             pendingBlockAction = updated
                                         } else {
-                                            actions = actions.toMutableList().apply { set(index, updated) }
+                                            val updatedList = actions.toMutableList().apply { set(index, updated) }
+                                            val resolvedType = if (updated.field == TransactionField.TYPE && updated.actionType == ActionType.SET) {
+                                                runCatching { TransactionType.valueOf(updated.value.trim().uppercase()) }.getOrNull()
+                                            } else {
+                                                actionTargetType
+                                            }
+                                            actions = if (resolvedType != null) {
+                                                updatedList.map { a ->
+                                                    if (a.field == TransactionField.CATEGORY && a.actionType == ActionType.SET &&
+                                                        a.value.isNotBlank() && categoryMap.containsKey(a.value) &&
+                                                        !isCategoryNameCompatibleWithType(a.value, categoryMap, resolvedType)
+                                                    ) {
+                                                        a.copy(value = "")
+                                                    } else a
+                                                }
+                                            } else {
+                                                updatedList
+                                            }
                                         }
-                                    }
+                                    },
+                                    allAccounts = allAccounts,
+                                    allCategories = categoriesForActions,
+                                    allMerchants = allMerchants,
+                                    allTags = allTags,
+                                    onGetCurrentLocation = onGetCurrentLocation
                                 )
                             }
                         }
@@ -641,6 +764,8 @@ fun CreateRuleScreen(
                         )
                         Text(
                             text = run {
+                                val yesLabel = stringResource(R.string.rules_yes)
+                                val noLabel = stringResource(R.string.rules_no)
                                 val conditionTexts = conditions.map { condition ->
                                     val fieldName = stringResource(
                                         when (condition.field) {
@@ -658,6 +783,12 @@ fun CreateRuleScreen(
                                             TransactionField.TRANSACTION_DATE -> R.string.rules_preview_field_date
                                             TransactionField.ACCOUNT -> R.string.rules_preview_field_account
                                             TransactionField.TAGS -> R.string.rules_preview_field_tags
+                                            TransactionField.LOCATION -> R.string.rules_preview_field_location
+                                            TransactionField.REFERENCE -> R.string.rules_preview_field_reference
+                                            TransactionField.IS_RECURRING -> R.string.rules_preview_field_is_recurring
+                                            TransactionField.EXCLUDED_FROM_ANALYTICS -> R.string.rules_preview_field_excluded_from_analytics
+                                            TransactionField.CURRENCY -> R.string.rules_preview_field_currency
+                                            TransactionField.SMS_SENDER -> R.string.rules_preview_field_sms_sender
                                         }
                                     )
                                     val operatorText = stringResource(
@@ -666,28 +797,33 @@ fun CreateRuleScreen(
                                             condition.field == TransactionField.AMOUNT && condition.operator == ConditionOperator.LESS_THAN -> R.string.rules_preview_op_less_than
                                             condition.field == TransactionField.AMOUNT && condition.operator == ConditionOperator.GREATER_THAN -> R.string.rules_preview_op_greater_than
                                             else -> when (condition.operator) {
-                                            ConditionOperator.LESS_THAN -> R.string.rules_preview_op_before
-                                            ConditionOperator.GREATER_THAN -> R.string.rules_preview_op_after
-                                            ConditionOperator.LESS_THAN_OR_EQUAL -> R.string.rules_preview_op_at_or_before
-                                            ConditionOperator.GREATER_THAN_OR_EQUAL -> R.string.rules_preview_op_at_or_after
-                                            ConditionOperator.EQUALS -> R.string.rules_preview_op_is
-                                            ConditionOperator.CONTAINS -> R.string.rules_preview_op_contains
-                                            ConditionOperator.STARTS_WITH -> R.string.rules_preview_op_starts_with
-                                            ConditionOperator.IN -> R.string.rules_preview_op_is_any_of
-                                            ConditionOperator.NOT_EQUALS -> R.string.rules_preview_op_is_not
-                                            else -> R.string.rules_preview_op_matches
+                                                ConditionOperator.LESS_THAN -> R.string.rules_preview_op_before
+                                                ConditionOperator.GREATER_THAN -> R.string.rules_preview_op_after
+                                                ConditionOperator.LESS_THAN_OR_EQUAL -> R.string.rules_preview_op_at_or_before
+                                                ConditionOperator.GREATER_THAN_OR_EQUAL -> R.string.rules_preview_op_at_or_after
+                                                ConditionOperator.EQUALS -> R.string.rules_preview_op_is
+                                                ConditionOperator.CONTAINS -> R.string.rules_preview_op_contains
+                                                ConditionOperator.STARTS_WITH -> R.string.rules_preview_op_starts_with
+                                                ConditionOperator.IN -> R.string.rules_preview_op_is_any_of
+                                                ConditionOperator.NOT_EQUALS -> R.string.rules_preview_op_is_not
+                                                ConditionOperator.WITHIN_RADIUS -> R.string.rules_preview_op_within_radius
+                                                ConditionOperator.IS_EMPTY -> R.string.rules_preview_op_is_empty
+                                                ConditionOperator.IS_NOT_EMPTY -> R.string.rules_preview_op_is_not_empty
+                                                else -> R.string.rules_preview_op_matches
                                             }
                                         }
                                     )
-                                    val valueText = when (condition.field) {
-                                        TransactionField.TYPE -> ruleTransactionTypeLabel(condition.value)
-                                        TransactionField.CATEGORY -> categoryLabel(condition.value)
-                                        TransactionField.TRANSACTION_DAY_OF_WEEK ->
+                                    val valueText = when {
+                                        condition.operator == ConditionOperator.IS_EMPTY ||
+                                            condition.operator == ConditionOperator.IS_NOT_EMPTY -> ""
+                                        condition.field == TransactionField.TYPE -> ruleTransactionTypeLabel(condition.value)
+                                        condition.field == TransactionField.CATEGORY -> categoryLabel(condition.value)
+                                        condition.field == TransactionField.TRANSACTION_DAY_OF_WEEK ->
                                             condition.value.split(",").map { day ->
                                                 RULE_DAYS_OF_WEEK.firstOrNull { it.first == day.trim() }
                                                     ?.let { stringResource(it.second) } ?: day
                                             }.joinToString(", ")
-                                        TransactionField.ACCOUNT -> {
+                                        condition.field == TransactionField.ACCOUNT -> {
                                             val parts = condition.value.split("||")
                                             if (parts.size == 2) {
                                                 AccountBalanceEntity.accountLabel(parts[0], parts[1])
@@ -695,9 +831,22 @@ fun CreateRuleScreen(
                                                 condition.value
                                             }
                                         }
+                                        condition.field == TransactionField.LOCATION -> {
+                                            val parsed = LocationUtils.parseLocationCondition(condition.value)
+                                            if (parsed != null) {
+                                                val (lat, lng, radius) = parsed
+                                                "${LocationUtils.formatCoordinates(lat, lng)} (${radius.toInt()}m)"
+                                            } else {
+                                                condition.value
+                                            }
+                                        }
+                                        condition.field == TransactionField.IS_RECURRING ||
+                                            condition.field == TransactionField.EXCLUDED_FROM_ANALYTICS ->
+                                            if (condition.value.equals("true", ignoreCase = true)) yesLabel else noLabel
                                         else -> condition.value
                                     }
-                                    stringResource(R.string.rules_preview_condition, fieldName, operatorText, valueText)
+                                    if (valueText.isEmpty()) "$fieldName $operatorText"
+                                    else stringResource(R.string.rules_preview_condition, fieldName, operatorText, valueText)
                                 }
                                 val actionTexts = actions.map { action ->
                                     if (action.actionType == ActionType.BLOCK) {
@@ -715,17 +864,29 @@ fun CreateRuleScreen(
                                                 TransactionField.MERCHANT -> R.string.rules_preview_field_merchant
                                                 TransactionField.TYPE -> R.string.rules_preview_field_type
                                                 TransactionField.NARRATION -> R.string.rules_preview_field_description
-                                                TransactionField.BANK_NAME -> R.string.rules_preview_field_account
+                                                TransactionField.BANK_NAME -> R.string.rules_preview_field_bank
+                                                TransactionField.ACCOUNT -> R.string.rules_preview_field_account
+                                                TransactionField.LOCATION -> R.string.rules_preview_field_location
+                                                TransactionField.REFERENCE -> R.string.rules_preview_field_reference
+                                                TransactionField.IS_RECURRING -> R.string.rules_preview_field_is_recurring
+                                                TransactionField.EXCLUDED_FROM_ANALYTICS -> R.string.rules_preview_field_excluded_from_analytics
+                                                TransactionField.CURRENCY -> R.string.rules_preview_field_currency
                                                 else -> R.string.rules_preview_field_generic
                                             }
                                         )
-                                        // Show user-friendly labels for transaction types in actions too
-                                        val displayValue = if (action.field == TransactionField.TYPE) {
-                                            ruleTransactionTypeLabel(action.value)
-                                        } else if (action.field == TransactionField.CATEGORY) {
-                                            categoryLabel(action.value)
-                                        } else {
-                                            action.value
+                                        // Show user-friendly labels for structured action values too
+                                        val displayValue = when (action.field) {
+                                            TransactionField.TYPE -> ruleTransactionTypeLabel(action.value)
+                                            TransactionField.CATEGORY -> categoryLabel(action.value)
+                                            TransactionField.ACCOUNT -> {
+                                                val parts = action.value.split("||")
+                                                if (parts.size == 2) AccountBalanceEntity.accountLabel(parts[0], parts[1])
+                                                else action.value
+                                            }
+                                            TransactionField.IS_RECURRING,
+                                            TransactionField.EXCLUDED_FROM_ANALYTICS ->
+                                                if (action.value.equals("true", ignoreCase = true)) yesLabel else noLabel
+                                            else -> action.value
                                         }
                                         when (action.actionType) {
                                             ActionType.APPEND -> stringResource(R.string.rules_preview_action_append, displayValue, fieldName)
@@ -781,7 +942,11 @@ fun CreateRuleScreen(
 private fun ConditionFieldSelector(
     condition: RuleCondition,
     onConditionChange: (RuleCondition) -> Unit,
-    allAccounts: List<RulesViewModel.AccountInfo> = emptyList()
+    allAccounts: List<RulesViewModel.AccountInfo> = emptyList(),
+    allCategories: List<CategoryEntity> = emptyList(),
+    allMerchants: List<String> = emptyList(),
+    allTags: List<String> = emptyList(),
+    onGetCurrentLocation: (() -> Pair<Double, Double>?)? = null
 ) {
     var fieldDropdownExpanded by remember { mutableStateOf(false) }
 
@@ -795,14 +960,21 @@ private fun ConditionFieldSelector(
             TransactionField.TYPE to R.string.rules_field_transaction_type,
             TransactionField.CATEGORY to R.string.rules_field_category,
             TransactionField.MERCHANT to R.string.rules_field_merchant,
+            TransactionField.NARRATION to R.string.rules_field_description,
             TransactionField.SMS_TEXT to R.string.rules_field_sms_text,
+            TransactionField.SMS_SENDER to R.string.rules_field_sms_sender,
             TransactionField.BANK_NAME to R.string.rules_field_bank_name,
+            TransactionField.ACCOUNT to R.string.rules_field_account,
+            TransactionField.LOCATION to R.string.rules_field_location,
+            TransactionField.REFERENCE to R.string.rules_field_reference,
+            TransactionField.IS_RECURRING to R.string.rules_field_is_recurring,
+            TransactionField.EXCLUDED_FROM_ANALYTICS to R.string.rules_field_excluded_from_analytics,
+            TransactionField.CURRENCY to R.string.rules_field_currency,
             TransactionField.TRANSACTION_TIME to R.string.rules_field_time_of_day,
             TransactionField.TRANSACTION_HOUR to R.string.rules_field_hour,
             TransactionField.TRANSACTION_DAY_OF_WEEK to R.string.rules_field_day_of_week,
             TransactionField.TRANSACTION_DAY_OF_MONTH to R.string.rules_field_day_of_month,
-            TransactionField.TRANSACTION_DATE to R.string.rules_field_date,
-            TransactionField.ACCOUNT to R.string.rules_field_account
+            TransactionField.TRANSACTION_DATE to R.string.rules_field_date
         )
         TextField(
             value = stringResource(fieldOptions.firstOrNull { it.first == condition.field }?.second ?: R.string.rules_field_amount),
@@ -859,8 +1031,10 @@ private fun ConditionFieldSelector(
 
     Spacer(modifier = Modifier.height(Spacing.sm))
 
-    // Value input
-    when (condition.field) {
+    // Value input (hidden for IS_EMPTY / IS_NOT_EMPTY which take no value)
+    if (condition.operator != ConditionOperator.IS_EMPTY &&
+        condition.operator != ConditionOperator.IS_NOT_EMPTY
+    ) when (condition.field) {
         TransactionField.TYPE -> {
             Text(
                 text = stringResource(R.string.rules_select_transaction_type),
@@ -999,84 +1173,232 @@ private fun ConditionFieldSelector(
             )
         }
 
-        TransactionField.ACCOUNT -> {
-            // Account dropdown picker
-            var accountDropdownExpanded by remember { mutableStateOf(false) }
-
-            val selectedAccount = allAccounts.firstOrNull {
-                "${it.bankName}||${it.accountLast4}" == condition.value
+        TransactionField.CATEGORY -> {
+            var categoryDropdownExpanded by remember { mutableStateOf(false) }
+            val context = LocalContext.current
+            val filteredCategories = remember(condition.value, allCategories, context) {
+                val query = condition.value.trim()
+                if (query.isEmpty()) allCategories
+                else allCategories.filter {
+                    it.name.contains(query, ignoreCase = true) ||
+                    CategoryMapping.label(context, it.name).contains(query, ignoreCase = true)
+                }
             }
 
-            val displayText = selectedAccount?.let {
-                it.displayName
-            } ?: if (condition.value.isNotBlank()) {
-                // Show raw value if account no longer exists
-                condition.value
-            } else {
-                stringResource(R.string.rules_select_account)
-            }
 
-            Column {
-                ExposedDropdownMenuBox(
-                    expanded = accountDropdownExpanded,
-                    onExpandedChange = { accountDropdownExpanded = !accountDropdownExpanded }
-                ) {
-                    TextField(
-                        value = displayText,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(stringResource(R.string.rules_field_account)) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountDropdownExpanded) },
-                        modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    )
+            ExposedDropdownMenuBox(
+                expanded = categoryDropdownExpanded,
+                onExpandedChange = { categoryDropdownExpanded = it }
+            ) {
+                TextField(
+                    value = condition.value,
+                    onValueChange = {
+                        onConditionChange(condition.copy(value = it))
+                        categoryDropdownExpanded = true
+                    },
+                    label = { Text(stringResource(R.string.rules_field_category)) },
+                    placeholder = { Text(stringResource(R.string.rules_category_name_placeholder)) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryDropdownExpanded) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                    singleLine = true
+                )
+                if (filteredCategories.isNotEmpty()) {
                     ExposedDropdownMenu(
-                        expanded = accountDropdownExpanded,
-                        onDismissRequest = { accountDropdownExpanded = false }
+                        expanded = categoryDropdownExpanded,
+                        onDismissRequest = { categoryDropdownExpanded = false }
                     ) {
-                        allAccounts.forEach { account ->
-                            val key = "${account.bankName}||${account.accountLast4}"
-                            val accountTypeLabel = when {
-                                account.isCreditCard -> stringResource(R.string.rules_account_type_credit)
-                                account.accountType != null -> account.accountType
-                                else -> ""
-                            }
+                        filteredCategories.forEach { cat ->
                             DropdownMenuItem(
-                                text = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                                    ) {
-                                        FinancialAccountIdentity(
-                                            bankName = account.bankName,
-                                            accountLast4 = account.accountLast4
-                                        )
-                                        if (accountTypeLabel.isNotBlank()) {
-                                            AssistChip(
-                                                onClick = {},
-                                                label = { Text(accountTypeLabel, style = MaterialTheme.typography.labelSmall) },
-                                                modifier = Modifier.height(24.dp)
-                                            )
-                                        }
-                                    }
-                                },
+                                text = { CategoryChip(category = cat) },
                                 onClick = {
-                                    onConditionChange(condition.copy(value = key))
-                                    accountDropdownExpanded = false
+                                    onConditionChange(condition.copy(value = cat.name))
+                                    categoryDropdownExpanded = false
                                 }
                             )
                         }
                     }
                 }
+            }
+        }
 
-                if (allAccounts.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.rules_no_accounts),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = Spacing.xs)
-                    )
+        TransactionField.MERCHANT -> {
+            var merchantDropdownExpanded by remember { mutableStateOf(false) }
+            val filteredMerchants = remember(condition.value, allMerchants) {
+                val query = condition.value.trim()
+                if (query.isEmpty()) allMerchants
+                else allMerchants.filter { it.contains(query, ignoreCase = true) }
+            }
+
+
+            ExposedDropdownMenuBox(
+                expanded = merchantDropdownExpanded,
+                onExpandedChange = { merchantDropdownExpanded = it }
+            ) {
+                TextField(
+                    value = condition.value,
+                    onValueChange = {
+                        onConditionChange(condition.copy(value = it))
+                        merchantDropdownExpanded = true
+                    },
+                    label = { Text(stringResource(R.string.rules_field_merchant)) },
+                    placeholder = { Text(stringResource(R.string.rules_value_placeholder_merchant)) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = merchantDropdownExpanded) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                    singleLine = true
+                )
+                if (filteredMerchants.isNotEmpty()) {
+                    ExposedDropdownMenu(
+                        expanded = merchantDropdownExpanded,
+                        onDismissRequest = { merchantDropdownExpanded = false }
+                    ) {
+                        filteredMerchants.forEach { m ->
+                            DropdownMenuItem(
+                                text = { Text(m) },
+                                onClick = {
+                                    onConditionChange(condition.copy(value = m))
+                                    merchantDropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
                 }
             }
+        }
+
+        TransactionField.TAGS -> {
+            var tagDropdownExpanded by remember { mutableStateOf(false) }
+            val filteredTags = remember(condition.value, allTags) {
+                val query = condition.value.trim()
+                if (query.isEmpty()) allTags
+                else allTags.filter { it.contains(query, ignoreCase = true) }
+            }
+            val topTags = remember(allTags) { allTags.take(8) }
+
+            if (topTags.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    topTags.forEach { tag ->
+                        ElevatedAssistChip(
+                            onClick = { onConditionChange(condition.copy(value = tag)) },
+                            label = { Text(tag, style = MaterialTheme.typography.bodySmall) }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(Spacing.xs))
+            }
+
+            ExposedDropdownMenuBox(
+                expanded = tagDropdownExpanded,
+                onExpandedChange = { tagDropdownExpanded = it }
+            ) {
+                TextField(
+                    value = condition.value,
+                    onValueChange = {
+                        onConditionChange(condition.copy(value = it))
+                        tagDropdownExpanded = true
+                    },
+                    label = { Text(stringResource(R.string.rules_field_tags)) },
+                    placeholder = { Text(stringResource(R.string.rules_tag_name_label)) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = tagDropdownExpanded) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                    singleLine = true
+                )
+                if (filteredTags.isNotEmpty()) {
+                    ExposedDropdownMenu(
+                        expanded = tagDropdownExpanded,
+                        onDismissRequest = { tagDropdownExpanded = false }
+                    ) {
+                        filteredTags.take(15).forEach { tag ->
+                            DropdownMenuItem(
+                                text = { Text(tag) },
+                                onClick = {
+                                    onConditionChange(condition.copy(value = tag))
+                                    tagDropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        TransactionField.BANK_NAME -> {
+            var bankDropdownExpanded by remember { mutableStateOf(false) }
+            val banks = remember(allAccounts) { allAccounts.map { it.bankName }.distinct().filter { it.isNotBlank() } }
+            val filteredBanks = remember(condition.value, banks) {
+                val query = condition.value.trim()
+                if (query.isEmpty()) banks
+                else banks.filter { it.contains(query, ignoreCase = true) }
+            }
+
+            ExposedDropdownMenuBox(
+                expanded = bankDropdownExpanded,
+                onExpandedChange = { bankDropdownExpanded = it }
+            ) {
+                TextField(
+                    value = condition.value,
+                    onValueChange = {
+                        onConditionChange(condition.copy(value = it))
+                        bankDropdownExpanded = true
+                    },
+                    label = { Text(stringResource(R.string.rules_field_bank_name)) },
+                    placeholder = { Text(stringResource(R.string.rules_value_placeholder_bank)) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = bankDropdownExpanded) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                    singleLine = true
+                )
+                if (filteredBanks.isNotEmpty()) {
+                    ExposedDropdownMenu(
+                        expanded = bankDropdownExpanded,
+                        onDismissRequest = { bankDropdownExpanded = false }
+                    ) {
+                        filteredBanks.take(15).forEach { b ->
+                            DropdownMenuItem(
+                                text = { Text(b) },
+                                onClick = {
+                                    onConditionChange(condition.copy(value = b))
+                                    bankDropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        TransactionField.ACCOUNT -> {
+            AccountDropdownPicker(
+                value = condition.value,
+                onValueChange = { onConditionChange(condition.copy(value = it)) },
+                allAccounts = allAccounts
+            )
+        }
+
+        TransactionField.LOCATION -> {
+            LocationInputSection(
+                value = condition.value,
+                onValueChange = { onConditionChange(condition.copy(value = it)) },
+                showRadius = true,
+                onGetCurrentLocation = onGetCurrentLocation
+            )
+        }
+
+        TransactionField.IS_RECURRING,
+        TransactionField.EXCLUDED_FROM_ANALYTICS -> {
+            BooleanFilterChips(
+                value = condition.value,
+                onValueChange = { onConditionChange(condition.copy(value = it)) }
+            )
+        }
+
+        TransactionField.CURRENCY -> {
+            CurrencyDropdownField(
+                value = condition.value,
+                onValueChange = { onConditionChange(condition.copy(value = it)) }
+            )
         }
 
         else -> {
@@ -1089,11 +1411,25 @@ private fun ConditionFieldSelector(
                         stringResource(
                             when (condition.field) {
                                 TransactionField.AMOUNT -> R.string.rules_value_placeholder_amount
-                                TransactionField.MERCHANT -> R.string.rules_value_placeholder_merchant
                                 TransactionField.SMS_TEXT -> R.string.rules_value_placeholder_sms_text
-                                TransactionField.CATEGORY -> R.string.rules_value_placeholder_category
+                                TransactionField.NARRATION -> R.string.rules_value_placeholder_description
+                                TransactionField.REFERENCE -> R.string.rules_value_placeholder_reference
+                                TransactionField.SMS_SENDER -> R.string.rules_value_placeholder_sms_sender
                                 TransactionField.BANK_NAME -> R.string.rules_value_placeholder_bank
-                                else -> R.string.rules_value_placeholder_generic
+                                TransactionField.CATEGORY -> R.string.rules_value_placeholder_category
+                                TransactionField.MERCHANT -> R.string.rules_value_placeholder_merchant
+                                TransactionField.TYPE,
+                                TransactionField.TRANSACTION_TIME,
+                                TransactionField.TRANSACTION_HOUR,
+                                TransactionField.TRANSACTION_DAY_OF_WEEK,
+                                TransactionField.TRANSACTION_DAY_OF_MONTH,
+                                TransactionField.TRANSACTION_DATE,
+                                TransactionField.ACCOUNT,
+                                TransactionField.TAGS,
+                                TransactionField.LOCATION,
+                                TransactionField.IS_RECURRING,
+                                TransactionField.EXCLUDED_FROM_ANALYTICS,
+                                TransactionField.CURRENCY -> R.string.rules_value_placeholder_generic
                             }
                         )
                     )
@@ -1144,7 +1480,12 @@ private fun actionTypeLabel(type: ActionType): Int = when (type) {
 @Composable
 private fun ActionEditor(
     action: RuleAction,
-    onActionChange: (RuleAction) -> Unit
+    onActionChange: (RuleAction) -> Unit,
+    allAccounts: List<RulesViewModel.AccountInfo> = emptyList(),
+    allCategories: List<CategoryEntity> = emptyList(),
+    allMerchants: List<String> = emptyList(),
+    allTags: List<String> = emptyList(),
+    onGetCurrentLocation: (() -> Pair<Double, Double>?)? = null
 ) {
     var actionTypeDropdownExpanded by remember { mutableStateOf(false) }
     var actionFieldDropdownExpanded by remember { mutableStateOf(false) }
@@ -1233,7 +1574,13 @@ private fun ActionEditor(
                             TransactionField.MERCHANT -> R.string.rules_field_merchant_name
                             TransactionField.TYPE -> R.string.rules_field_transaction_type
                             TransactionField.NARRATION -> R.string.rules_field_description
-                            TransactionField.BANK_NAME -> R.string.rules_field_account
+                            TransactionField.BANK_NAME -> R.string.rules_field_bank_name
+                            TransactionField.ACCOUNT -> R.string.rules_field_account
+                            TransactionField.LOCATION -> R.string.rules_field_location
+                            TransactionField.REFERENCE -> R.string.rules_field_reference
+                            TransactionField.IS_RECURRING -> R.string.rules_field_is_recurring
+                            TransactionField.EXCLUDED_FROM_ANALYTICS -> R.string.rules_field_excluded_from_analytics
+                            TransactionField.CURRENCY -> R.string.rules_field_currency
                             TransactionField.TAGS -> R.string.rules_field_tags
                             else -> R.string.rules_field_label
                         }
@@ -1253,7 +1600,13 @@ private fun ActionEditor(
                         TransactionField.MERCHANT to R.string.rules_field_merchant_name,
                         TransactionField.TYPE to R.string.rules_field_transaction_type,
                         TransactionField.NARRATION to R.string.rules_field_description,
-                        TransactionField.BANK_NAME to R.string.rules_field_account,
+                        TransactionField.BANK_NAME to R.string.rules_field_bank_name,
+                        TransactionField.ACCOUNT to R.string.rules_field_account,
+                        TransactionField.LOCATION to R.string.rules_field_location,
+                        TransactionField.REFERENCE to R.string.rules_field_reference,
+                        TransactionField.IS_RECURRING to R.string.rules_field_is_recurring,
+                        TransactionField.EXCLUDED_FROM_ANALYTICS to R.string.rules_field_excluded_from_analytics,
+                        TransactionField.CURRENCY to R.string.rules_field_currency,
                         TransactionField.TAGS to R.string.rules_field_tags
                     ).forEach { (field, label) ->
                         DropdownMenuItem(
@@ -1271,40 +1624,54 @@ private fun ActionEditor(
                 }
             }
 
-            // Dynamic value input based on selected action field
-            when (action.field) {
+            // Dynamic value input based on selected action field (hidden for CLEAR)
+            if (action.actionType != ActionType.CLEAR) when (action.field) {
                 TransactionField.CATEGORY -> {
-                    // Category chips and input
-                    val commonCategories = listOf(
-                        "Food & Dining", "Transportation", "Shopping",
-                        "Bills & Utilities", "Entertainment", "Healthcare",
-                        "Investments", "Others"
-                    )
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        commonCategories.forEach { category ->
-                            FilterChip(
-                                selected = action.value == category,
-                                shapes = FilterChipDefaults.shapes(),
-                                colors = FilterChipDefaults.filterChipColors(),
-                                onClick = { onActionChange(action.copy(value = category)) },
-                                label = { Text(categoryLabel(category), style = MaterialTheme.typography.bodySmall) }
-                            )
+                    var categoryDropdownExpanded by remember { mutableStateOf(false) }
+                    val context = LocalContext.current
+                    val filteredCategories = remember(action.value, allCategories, context) {
+                        val query = action.value.trim()
+                        if (query.isEmpty()) allCategories
+                        else allCategories.filter {
+                            it.name.contains(query, ignoreCase = true) ||
+                            CategoryMapping.label(context, it.name).contains(query, ignoreCase = true)
                         }
                     }
 
-                    TextField(
-                        value = action.value,
-                        onValueChange = { onActionChange(action.copy(value = it)) },
-                        label = { Text(stringResource(R.string.rules_category_name_label)) },
-                        placeholder = { Text(stringResource(R.string.rules_category_name_placeholder)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
+
+                    ExposedDropdownMenuBox(
+                        expanded = categoryDropdownExpanded,
+                        onExpandedChange = { categoryDropdownExpanded = it }
+                    ) {
+                        TextField(
+                            value = action.value,
+                            onValueChange = {
+                                onActionChange(action.copy(value = it))
+                                categoryDropdownExpanded = true
+                            },
+                            label = { Text(stringResource(R.string.rules_category_name_label)) },
+                            placeholder = { Text(stringResource(R.string.rules_category_name_placeholder)) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryDropdownExpanded) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                            singleLine = true
+                        )
+                        if (filteredCategories.isNotEmpty()) {
+                            ExposedDropdownMenu(
+                                expanded = categoryDropdownExpanded,
+                                onDismissRequest = { categoryDropdownExpanded = false }
+                            ) {
+                                filteredCategories.forEach { cat ->
+                                    DropdownMenuItem(
+                                        text = { CategoryChip(category = cat) },
+                                        onClick = {
+                                            onActionChange(action.copy(value = cat.name))
+                                            categoryDropdownExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 TransactionField.TYPE -> {
@@ -1337,33 +1704,47 @@ private fun ActionEditor(
                 }
 
                 TransactionField.MERCHANT -> {
-                    // Merchant name input with common suggestions
-                    val commonMerchants = listOf(
-                        "Amazon", "Swiggy", "Zomato", "Uber",
-                        "Netflix", "Google", "Flipkart"
-                    )
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        commonMerchants.forEach { merchant ->
-                            ElevatedAssistChip(
-                                onClick = { onActionChange(action.copy(value = merchant)) },
-                                label = { Text(merchant, style = MaterialTheme.typography.bodySmall) }
-                            )
-                        }
+                    var merchantDropdownExpanded by remember { mutableStateOf(false) }
+                    val filteredMerchants = remember(action.value, allMerchants) {
+                        val query = action.value.trim()
+                        if (query.isEmpty()) allMerchants
+                        else allMerchants.filter { it.contains(query, ignoreCase = true) }
                     }
 
-                    TextField(
-                        value = action.value,
-                        onValueChange = { onActionChange(action.copy(value = it)) },
-                        label = { Text(stringResource(R.string.rules_field_merchant_name)) },
-                        placeholder = { Text(stringResource(R.string.rules_merchant_placeholder)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
+
+                    ExposedDropdownMenuBox(
+                        expanded = merchantDropdownExpanded,
+                        onExpandedChange = { merchantDropdownExpanded = it }
+                    ) {
+                        TextField(
+                            value = action.value,
+                            onValueChange = {
+                                onActionChange(action.copy(value = it))
+                                merchantDropdownExpanded = true
+                            },
+                            label = { Text(stringResource(R.string.rules_field_merchant_name)) },
+                            placeholder = { Text(stringResource(R.string.rules_merchant_placeholder)) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = merchantDropdownExpanded) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                            singleLine = true
+                        )
+                        if (filteredMerchants.isNotEmpty()) {
+                            ExposedDropdownMenu(
+                                expanded = merchantDropdownExpanded,
+                                onDismissRequest = { merchantDropdownExpanded = false }
+                            ) {
+                                filteredMerchants.forEach { m ->
+                                    DropdownMenuItem(
+                                        text = { Text(m) },
+                                        onClick = {
+                                            onActionChange(action.copy(value = m))
+                                            merchantDropdownExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 TransactionField.NARRATION -> {
@@ -1380,25 +1761,149 @@ private fun ActionEditor(
                 }
 
                 TransactionField.BANK_NAME -> {
-                    // Account / bank the transaction belongs to.
+                    var bankDropdownExpanded by remember { mutableStateOf(false) }
+                    val banks = remember(allAccounts) { allAccounts.map { it.bankName }.distinct().filter { it.isNotBlank() } }
+                    val filteredBanks = remember(action.value, banks) {
+                        val query = action.value.trim()
+                        if (query.isEmpty()) banks
+                        else banks.filter { it.contains(query, ignoreCase = true) }
+                    }
+
+                    ExposedDropdownMenuBox(
+                        expanded = bankDropdownExpanded,
+                        onExpandedChange = { bankDropdownExpanded = it }
+                    ) {
+                        TextField(
+                            value = action.value,
+                            onValueChange = {
+                                onActionChange(action.copy(value = it))
+                                bankDropdownExpanded = true
+                            },
+                            label = { Text(stringResource(R.string.rules_account_bank_label)) },
+                            placeholder = { Text(stringResource(R.string.rules_value_placeholder_bank)) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = bankDropdownExpanded) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                            singleLine = true
+                        )
+                        if (filteredBanks.isNotEmpty()) {
+                            ExposedDropdownMenu(
+                                expanded = bankDropdownExpanded,
+                                onDismissRequest = { bankDropdownExpanded = false }
+                            ) {
+                                filteredBanks.take(15).forEach { b ->
+                                    DropdownMenuItem(
+                                        text = { Text(b) },
+                                        onClick = {
+                                            onActionChange(action.copy(value = b))
+                                            bankDropdownExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                TransactionField.TAGS -> {
+                    var tagDropdownExpanded by remember { mutableStateOf(false) }
+                    val filteredTags = remember(action.value, allTags) {
+                        val query = action.value.trim()
+                        if (query.isEmpty()) allTags
+                        else allTags.filter { it.contains(query, ignoreCase = true) }
+                    }
+                    val topTags = remember(allTags) { allTags.take(8) }
+
+                    if (topTags.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            topTags.forEach { tag ->
+                                ElevatedAssistChip(
+                                    onClick = { onActionChange(action.copy(value = tag)) },
+                                    label = { Text(tag, style = MaterialTheme.typography.bodySmall) }
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(Spacing.xs))
+                    }
+
+                    ExposedDropdownMenuBox(
+                        expanded = tagDropdownExpanded,
+                        onExpandedChange = { tagDropdownExpanded = it }
+                    ) {
+                        TextField(
+                            value = action.value,
+                            onValueChange = {
+                                onActionChange(action.copy(value = it))
+                                tagDropdownExpanded = true
+                            },
+                            label = { Text(stringResource(R.string.rules_tag_name_label)) },
+                            placeholder = { Text(stringResource(R.string.rules_tag_name_label)) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = tagDropdownExpanded) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                            singleLine = true
+                        )
+                        if (filteredTags.isNotEmpty()) {
+                            ExposedDropdownMenu(
+                                expanded = tagDropdownExpanded,
+                                onDismissRequest = { tagDropdownExpanded = false }
+                            ) {
+                                filteredTags.take(15).forEach { tag ->
+                                    DropdownMenuItem(
+                                        text = { Text(tag) },
+                                        onClick = {
+                                            onActionChange(action.copy(value = tag))
+                                            tagDropdownExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                TransactionField.ACCOUNT -> {
+                    AccountDropdownPicker(
+                        value = action.value,
+                        onValueChange = { onActionChange(action.copy(value = it)) },
+                        allAccounts = allAccounts
+                    )
+                }
+
+                TransactionField.LOCATION -> {
+                    LocationInputSection(
+                        value = action.value,
+                        onValueChange = { onActionChange(action.copy(value = it)) },
+                        showRadius = false,
+                        onGetCurrentLocation = onGetCurrentLocation
+                    )
+                }
+
+                TransactionField.REFERENCE -> {
                     TextField(
                         value = action.value,
                         onValueChange = { onActionChange(action.copy(value = it)) },
-                        label = { Text(stringResource(R.string.rules_account_bank_label)) },
-                        placeholder = { Text(stringResource(R.string.rules_value_placeholder_bank)) },
+                        label = { Text(stringResource(R.string.rules_field_reference)) },
+                        placeholder = { Text(stringResource(R.string.rules_value_placeholder_reference)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
                 }
 
-                TransactionField.TAGS -> {
-                    TextField(
+                TransactionField.IS_RECURRING,
+                TransactionField.EXCLUDED_FROM_ANALYTICS -> {
+                    BooleanFilterChips(
                         value = action.value,
-                        onValueChange = { onActionChange(action.copy(value = it)) },
-                        label = { Text(stringResource(R.string.rules_tag_name_label)) },
-                        placeholder = { Text(stringResource(R.string.rules_value_placeholder_merchant)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        onValueChange = { onActionChange(action.copy(value = it)) }
+                    )
+                }
+
+                TransactionField.CURRENCY -> {
+                    CurrencyDropdownField(
+                        value = action.value,
+                        onValueChange = { onActionChange(action.copy(value = it)) }
                     )
                 }
 
@@ -1411,6 +1916,351 @@ private fun ActionEditor(
                         placeholder = { Text(stringResource(R.string.rules_value_placeholder_generic)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AccountDropdownPicker(
+    value: String,
+    onValueChange: (String) -> Unit,
+    allAccounts: List<RulesViewModel.AccountInfo>
+) {
+    var accountDropdownExpanded by remember { mutableStateOf(false) }
+    val selectedAccount = allAccounts.firstOrNull {
+        "${it.bankName}||${it.accountLast4}" == value
+    }
+    val displayText = selectedAccount?.displayName
+        ?: if (value.isNotBlank()) value else stringResource(R.string.rules_select_account)
+
+    Column {
+        ExposedDropdownMenuBox(
+            expanded = accountDropdownExpanded,
+            onExpandedChange = { accountDropdownExpanded = !accountDropdownExpanded }
+        ) {
+            TextField(
+                value = displayText,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text(stringResource(R.string.rules_field_account)) },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountDropdownExpanded) },
+                modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+            )
+            ExposedDropdownMenu(
+                expanded = accountDropdownExpanded,
+                onDismissRequest = { accountDropdownExpanded = false }
+            ) {
+                allAccounts.forEach { account ->
+                    val key = "${account.bankName}||${account.accountLast4}"
+                    val accountTypeLabel = when {
+                        account.isCreditCard -> stringResource(R.string.rules_account_type_credit)
+                        account.accountType != null -> account.accountType
+                        else -> ""
+                    }
+                    DropdownMenuItem(
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                            ) {
+                                FinancialAccountIdentity(
+                                    bankName = account.bankName,
+                                    accountLast4 = account.accountLast4
+                                )
+                                if (accountTypeLabel.isNotBlank()) {
+                                    AssistChip(
+                                        onClick = {},
+                                        label = { Text(accountTypeLabel, style = MaterialTheme.typography.labelSmall) },
+                                        modifier = Modifier.height(24.dp)
+                                    )
+                                }
+                            }
+                        },
+                        onClick = {
+                            onValueChange(key)
+                            accountDropdownExpanded = false
+                        }
+                    )
+                }
+            }
+        }
+
+        if (allAccounts.isEmpty()) {
+            Text(
+                text = stringResource(R.string.rules_no_accounts),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = Spacing.xs)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BooleanFilterChips(
+    value: String,
+    onValueChange: (String) -> Unit
+) {
+    Text(
+        text = stringResource(R.string.rules_select_boolean),
+        style = MaterialTheme.typography.bodySmall
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        listOf("true" to R.string.rules_yes, "false" to R.string.rules_no).forEach { (stored, labelRes) ->
+            FilterChip(
+                selected = value.equals(stored, ignoreCase = true),
+                shapes = FilterChipDefaults.shapes(),
+                colors = FilterChipDefaults.filterChipColors(),
+                onClick = { onValueChange(stored) },
+                label = {
+                    Text(stringResource(labelRes), style = MaterialTheme.typography.bodySmall)
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CurrencyDropdownField(
+    value: String,
+    onValueChange: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val currencies = remember { CurrencyUtils.sortCurrencies(CurrencyUtils.getAllSupportedCurrencies()) }
+    val filtered = remember(value, currencies) {
+        val query = value.trim()
+        if (query.isEmpty()) currencies
+        else currencies.filter { it.contains(query, ignoreCase = true) }
+    }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it }
+    ) {
+        TextField(
+            value = value,
+            onValueChange = {
+                onValueChange(it.uppercase())
+                expanded = true
+            },
+            label = { Text(stringResource(R.string.rules_field_currency)) },
+            placeholder = { Text(stringResource(R.string.rules_value_placeholder_currency)) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+            singleLine = true
+        )
+        if (filtered.isNotEmpty()) {
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false }
+            ) {
+                filtered.take(20).forEach { code ->
+                    DropdownMenuItem(
+                        text = { Text(code) },
+                        onClick = {
+                            onValueChange(code)
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocationInputSection(
+    value: String,
+    onValueChange: (String) -> Unit,
+    showRadius: Boolean,
+    onGetCurrentLocation: (() -> Pair<Double, Double>?)?
+) {
+    val coordsPart = remember(value, showRadius) {
+        if (!showRadius) value
+        else when {
+            value.contains('|') -> value.substringBefore('|')
+            value.split(',').size == 3 -> value.substringBeforeLast(',')
+            else -> value
+        }
+    }
+    var selectedRadius by remember {
+        mutableDoubleStateOf(
+            LocationUtils.parseLocationCondition(value)?.third ?: LocationUtils.DEFAULT_RADIUS_METERS
+        )
+    }
+    LaunchedEffect(value) {
+        if (showRadius) {
+            LocationUtils.parseLocationCondition(value)?.let { (_, _, radius) ->
+                selectedRadius = radius
+            }
+        }
+    }
+    var locationUnavailable by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var showMapPicker by remember { mutableStateOf(false) }
+    var showLocationPermissionRationaleDialog by remember { mutableStateOf(false) }
+    val locationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        if (hasForegroundLocationPermission(context)) {
+            val coords = onGetCurrentLocation?.invoke()
+            if (coords != null) {
+                locationUnavailable = false
+                onValueChange(
+                    if (showRadius) {
+                        LocationUtils.formatLocationCondition(coords.first, coords.second, selectedRadius)
+                    } else {
+                        LocationUtils.formatCoordinates(coords.first, coords.second)
+                    }
+                )
+            } else {
+                locationUnavailable = true
+            }
+        } else {
+            showLocationPermissionRationaleDialog = true
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        TextField(
+            value = coordsPart,
+            onValueChange = { input ->
+                locationUnavailable = false
+                if (input.isBlank()) {
+                    onValueChange("")
+                } else if (showRadius) {
+                    val rawCoords = input.substringBefore('|')
+                    onValueChange("$rawCoords|${selectedRadius.toInt()}")
+                } else {
+                    onValueChange(input)
+                }
+            },
+            label = { Text(stringResource(R.string.rules_location_coords_placeholder)) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            if (onGetCurrentLocation != null) {
+                OutlinedButton(
+                    onClick = {
+                        if (hasForegroundLocationPermission(context)) {
+                            val coords = onGetCurrentLocation()
+                            if (coords != null) {
+                                locationUnavailable = false
+                                onValueChange(
+                                    if (showRadius) {
+                                        LocationUtils.formatLocationCondition(coords.first, coords.second, selectedRadius)
+                                    } else {
+                                        LocationUtils.formatCoordinates(coords.first, coords.second)
+                                    }
+                                )
+                            } else {
+                                locationUnavailable = true
+                            }
+                        } else if (shouldShowForegroundLocationRationale(context.findFragmentActivity())) {
+                            showLocationPermissionRationaleDialog = true
+                        } else {
+                            locationPermissionLauncher.launch(FOREGROUND_LOCATION_PERMISSIONS)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Icon(
+                        Icons.Default.MyLocation,
+                        contentDescription = null,
+                        modifier = Modifier.size(Dimensions.Icon.small)
+                    )
+                    Spacer(modifier = Modifier.width(Spacing.xs))
+                    Text(stringResource(R.string.rules_location_use_current))
+                }
+            }
+
+            OutlinedButton(
+                onClick = { showMapPicker = true },
+                modifier = Modifier.fillMaxWidth(),
+                shapes = ButtonDefaults.shapes()
+            ) {
+                Icon(
+                    Icons.Default.Map,
+                    contentDescription = null,
+                    modifier = Modifier.size(Dimensions.Icon.small)
+                )
+                Spacer(modifier = Modifier.width(Spacing.xs))
+                Text(stringResource(R.string.txn_detail_location_pick_on_map))
+            }
+        }
+
+        if (showMapPicker) {
+            val parsedCoords = LocationUtils.parseCoordinates(value)
+            com.pennywiseai.tracker.ui.components.MapPickerBottomSheet(
+                initialLatitude = parsedCoords?.first,
+                initialLongitude = parsedCoords?.second,
+                onLocationPicked = { lat, lng ->
+                    locationUnavailable = false
+                    onValueChange(
+                        if (showRadius) {
+                            LocationUtils.formatLocationCondition(lat, lng, selectedRadius)
+                        } else {
+                            LocationUtils.formatCoordinates(lat, lng)
+                        }
+                    )
+                },
+                onDismiss = { showMapPicker = false }
+            )
+        }
+
+        if (showLocationPermissionRationaleDialog) {
+            LocationPermissionRationaleDialog(
+                onDismiss = { showLocationPermissionRationaleDialog = false }
+            )
+        }
+
+        if (locationUnavailable) {
+            Text(
+                text = stringResource(R.string.rules_location_unavailable),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+
+        if (showRadius) {
+            Text(
+                text = stringResource(R.string.rules_location_radius_label),
+                style = MaterialTheme.typography.bodySmall
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                RULE_RADIUS_OPTIONS.forEach { (radius, labelRes) ->
+                    FilterChip(
+                        selected = kotlin.math.abs(selectedRadius - radius) < 1.0,
+                        shapes = FilterChipDefaults.shapes(),
+                        colors = FilterChipDefaults.filterChipColors(),
+                        onClick = {
+                            selectedRadius = radius
+                            if (coordsPart.isNotBlank()) {
+                                onValueChange("${coordsPart.trim()}|${radius.toInt()}")
+                            }
+                        },
+                        label = {
+                            Text(stringResource(labelRes), style = MaterialTheme.typography.bodySmall)
+                        }
                     )
                 }
             }

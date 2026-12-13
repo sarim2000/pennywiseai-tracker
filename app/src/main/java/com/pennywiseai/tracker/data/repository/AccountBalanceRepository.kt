@@ -1,4 +1,12 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package com.pennywiseai.tracker.data.repository
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+
+import kotlinx.coroutines.flow.flatMapLatest
+import com.pennywiseai.tracker.data.demo.DemoModeManager
+import com.pennywiseai.tracker.data.demo.DemoDataStore
 
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
@@ -15,6 +23,7 @@ import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.isPairedTransferLeg
 import com.pennywiseai.tracker.utils.ledgerType
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.math.BigDecimal
 import java.time.LocalDateTime
@@ -25,8 +34,19 @@ import javax.inject.Singleton
 open class AccountBalanceRepository @Inject constructor(
     private val accountBalanceDao: AccountBalanceDao,
     private val transactionDao: TransactionDao,
-    private val database: PennyWiseDatabase
+    private val database: PennyWiseDatabase,
+    private val demoModeManager: DemoModeManager? = null,
+    private val demoDataStore: DemoDataStore? = null
 ) {
+    private fun <T> withDemoBranch(
+        demoFlow: () -> Flow<T>,
+        realFlow: () -> Flow<T>
+    ): Flow<T> {
+        val dmm = demoModeManager ?: return realFlow()
+        return dmm.isDemoModeActive.flatMapLatest { isDemo ->
+            if (isDemo && demoDataStore != null) demoFlow() else realFlow()
+        }
+    }
     companion object {
         const val SOURCE_OPENING = "OPENING"
         const val SOURCE_MANUAL = "MANUAL"
@@ -37,6 +57,11 @@ open class AccountBalanceRepository @Inject constructor(
     }
     
     suspend fun getLatestBalance(bankName: String, accountLast4: String): AccountBalanceEntity? {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.accounts.value.firstOrNull {
+                it.bankName == bankName && it.accountLast4 == accountLast4
+            }
+        }
         return accountBalanceDao.getLatestBalance(bankName, accountLast4)
     }
 
@@ -111,21 +136,55 @@ open class AccountBalanceRepository @Inject constructor(
         return accountBalanceDao.getLatestBalanceByLast4(accountLast4)
     }
     
-    fun getLatestBalanceFlow(bankName: String, accountLast4: String): Flow<AccountBalanceEntity?> {
-        return accountBalanceDao.getLatestBalanceFlow(bankName, accountLast4)
-    }
+    fun getLatestBalanceFlow(bankName: String, accountLast4: String): Flow<AccountBalanceEntity?> = withDemoBranch(
+        demoFlow = {
+            demoDataStore!!.accounts.map { list ->
+                list.firstOrNull { it.bankName == bankName && it.accountLast4 == accountLast4 }
+            }
+        },
+        realFlow = { accountBalanceDao.getLatestBalanceFlow(bankName, accountLast4) }
+    )
     
-    fun getAllLatestBalances(): Flow<List<AccountBalanceEntity>> {
-        return accountBalanceDao.getAllLatestBalances()
-    }
+    fun getAllLatestBalances(): Flow<List<AccountBalanceEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.accounts },
+        realFlow = { accountBalanceDao.getAllLatestBalances() }
+    )
     
     /** (bankName, last4) of accounts with no real balance yet; see [BalanceCalculator.unanchoredAccounts]. */
     fun getUnanchoredAccounts(): Flow<Set<Pair<String, String>>> =
         accountBalanceDao.getBalanceSourceRows().map(BalanceCalculator::unanchoredAccounts)
 
-    fun getTotalBalance(): Flow<BigDecimal?> {
-        return accountBalanceDao.getTotalBalance()
+    /**
+     * Finds or creates a default "Cash" account with zero balance in [currency].
+     */
+    suspend fun ensureDefaultCashAccount(currency: String): AccountBalanceEntity {
+        val existing = getAllLatestBalances().first().firstOrNull {
+            it.accountType.equals("CASH", ignoreCase = true) || it.bankName.equals("Cash", ignoreCase = true)
+        }
+        if (existing != null) return existing
+
+        val cashAccount = AccountBalanceEntity(
+            bankName = "Cash",
+            accountLast4 = "CASH",
+            balance = BigDecimal.ZERO,
+            accountType = "CASH",
+            currency = currency,
+            timestamp = LocalDateTime.now()
+        )
+        insertBalance(cashAccount)
+        return cashAccount
     }
+
+    fun getTotalBalance(): Flow<BigDecimal?> = withDemoBranch(
+        demoFlow = {
+            demoDataStore!!.accounts.map { list ->
+                list.filter { !it.isCreditCard && it.accountType != "INVESTMENT" }
+                    .map { it.balance }
+                    .fold(BigDecimal.ZERO, BigDecimal::add)
+            }
+        },
+        realFlow = { accountBalanceDao.getTotalBalance() }
+    )
     
     fun getBalanceHistory(
         bankName: String,
@@ -365,13 +424,18 @@ open class AccountBalanceRepository @Inject constructor(
      * the next SMS that reports an explicit balance re-anchors the account to
      * the bank's own figure regardless (#636).
      */
-    suspend fun applyTransactionBalanceShift(
+    open suspend fun applyTransactionBalanceShift(
         original: TransactionEntity?,
-        updated: TransactionEntity?
+        updated: TransactionEntity?,
+        bypassDemo: Boolean = false
     ) {
+        if (!bypassDemo && demoModeManager?.isDemoActive == true) return
+        val effectiveOriginal = original?.takeIf { it.duplicateOfId == null }
+        val effectiveUpdated = updated?.takeIf { it.duplicateOfId == null }
+        if (effectiveOriginal == null && effectiveUpdated == null) return
         database.withTransaction {
-            val origKey = singleAccountKey(original)
-            val updKey = singleAccountKey(updated)
+            val origKey = singleAccountKey(effectiveOriginal)
+            val updKey = singleAccountKey(effectiveUpdated)
 
             // Same-account non-transfer edit: one net corrective row instead of a
             // revert/apply pair, so the history doesn't grow two entries per edit.
@@ -381,38 +445,38 @@ open class AccountBalanceRepository @Inject constructor(
                     val latest = getLatestBalance(bank, acct)
                     if (latest != null) {
                         val net = BalanceCalculator.signedBalanceEffect(
-                            latest.isLiability, updated!!.ledgerType(), updated.amount
+                            latest.isLiability, effectiveUpdated!!.ledgerType(), effectiveUpdated.amount
                         ) - BalanceCalculator.signedBalanceEffect(
-                            latest.isLiability, original!!.ledgerType(), original.amount
+                            latest.isLiability, effectiveOriginal!!.ledgerType(), effectiveOriginal.amount
                         )
                         if (net.signum() != 0) {
-                            insertBalanceDelta(bank, acct, net, LocalDateTime.now(), updated.id)
+                            insertBalanceDelta(bank, acct, net, LocalDateTime.now(), effectiveUpdated.id)
                         }
                     }
                 }
                 return@withTransaction
             }
 
-            if (original != null) {
-                if (original.transactionType == TransactionType.TRANSFER && !original.isPairedTransferLeg) {
-                    shiftTransferLeg(original.fromAccount, incoming = false, revert = true,
-                        original.amount, updated?.id, original.fromBankName)
-                    shiftTransferLeg(original.toAccount, incoming = true, revert = true,
-                        original.amount, updated?.id, original.toBankName)
+            if (effectiveOriginal != null) {
+                if (effectiveOriginal.transactionType == TransactionType.TRANSFER && !effectiveOriginal.isPairedTransferLeg) {
+                    shiftTransferLeg(effectiveOriginal.fromAccount, incoming = false, revert = true,
+                        effectiveOriginal.amount, effectiveUpdated?.id, effectiveOriginal.fromBankName)
+                    shiftTransferLeg(effectiveOriginal.toAccount, incoming = true, revert = true,
+                        effectiveOriginal.amount, effectiveUpdated?.id, effectiveOriginal.toBankName)
                 } else if (origKey != null) {
-                    shiftSingleAccount(origKey, original.ledgerType(), original.amount,
-                        revert = true, updated?.id)
+                    shiftSingleAccount(origKey, effectiveOriginal.ledgerType(), effectiveOriginal.amount,
+                        revert = true, effectiveUpdated?.id)
                 }
             }
-            if (updated != null) {
-                if (updated.transactionType == TransactionType.TRANSFER && !updated.isPairedTransferLeg) {
-                    shiftTransferLeg(updated.fromAccount, incoming = false, revert = false,
-                        updated.amount, updated.id, updated.fromBankName)
-                    shiftTransferLeg(updated.toAccount, incoming = true, revert = false,
-                        updated.amount, updated.id, updated.toBankName)
+            if (effectiveUpdated != null) {
+                if (effectiveUpdated.transactionType == TransactionType.TRANSFER && !effectiveUpdated.isPairedTransferLeg) {
+                    shiftTransferLeg(effectiveUpdated.fromAccount, incoming = false, revert = false,
+                        effectiveUpdated.amount, effectiveUpdated.id, effectiveUpdated.fromBankName)
+                    shiftTransferLeg(effectiveUpdated.toAccount, incoming = true, revert = false,
+                        effectiveUpdated.amount, effectiveUpdated.id, effectiveUpdated.toBankName)
                 } else if (updKey != null) {
-                    shiftSingleAccount(updKey, updated.ledgerType(), updated.amount,
-                        revert = false, updated.id)
+                    shiftSingleAccount(updKey, effectiveUpdated.ledgerType(), effectiveUpdated.amount,
+                        revert = false, effectiveUpdated.id)
                 }
             }
         }
@@ -561,7 +625,13 @@ open class AccountBalanceRepository @Inject constructor(
      * Adjusts running account balances when [transaction] is deleted
      * across manual, credit-card, SMS-tracked, and transfer accounts.
      */
+    open suspend fun applyDeleteBalanceShift(transaction: TransactionEntity, bypassDemo: Boolean) {
+        if (!bypassDemo && demoModeManager?.isDemoActive == true) return
+        applyDeleteBalanceShift(transaction)
+    }
+
     open suspend fun applyDeleteBalanceShift(transaction: TransactionEntity) {
+        if (transaction.duplicateOfId != null) return
         val bank = transaction.bankName
         val acct = transaction.accountNumber
         if (bank != null && acct != null) {
@@ -569,7 +639,8 @@ open class AccountBalanceRepository @Inject constructor(
         }
         applyTransactionBalanceShift(
             original = transaction,
-            updated = null
+            updated = null,
+            bypassDemo = false
         )
         if (bank != null && acct != null) {
             recomputeManualBalance(bank, acct)
@@ -580,6 +651,7 @@ open class AccountBalanceRepository @Inject constructor(
      * Adjusts running account balances when [transaction] is restored / undeleted.
      */
     open suspend fun applyRestoreBalanceShift(transaction: TransactionEntity) {
+        if (transaction.duplicateOfId != null) return
         val bank = transaction.bankName
         val acct = transaction.accountNumber
         if (bank != null && acct != null) {
@@ -819,8 +891,12 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /** One-shot account list; see [AccountBalanceDao.getAllLatestBalancesOnce]. */
-    suspend fun getAllLatestBalancesOnce(): List<AccountBalanceEntity> =
-        accountBalanceDao.getAllLatestBalancesOnce()
+    suspend fun getAllLatestBalancesOnce(bypassDemo: Boolean = false): List<AccountBalanceEntity> {
+        if (!bypassDemo && demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.accounts.value
+        }
+        return accountBalanceDao.getAllLatestBalancesOnce()
+    }
 
     /**
      * Drops the balance rows the app *derived* from transactions, after those

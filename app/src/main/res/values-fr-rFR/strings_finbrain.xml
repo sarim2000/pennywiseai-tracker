@@ -1,0 +1,31 @@
+<resources>
+    <string name="home_section_financial_brain">Financial Brain</string>
+    <string name="settings_financial_brain_title">Puis-je acheter ceci ?</string>
+    <string name="settings_financial_brain_subtitle">Portefeuille d\'Envies hors ligne, réserve d\'urgence et éligibilité d\'achat</string>
+    <string name="settings_financial_brain_config_title">Configuration de Financial Brain</string>
+    <string name="settings_financial_brain_config_subtitle">Profil, modèle budgétaire et règles d\'alerte</string>
+    <string name="settings_financial_brain_alerts_title">Alertes de Financial Brain</string>
+    <string name="settings_financial_brain_alerts_subtitle">Bilan de santé, rythme des dépenses et alertes de liquidités inactives</string>
+    <string name="settings_financial_brain_needs_permission">L\'autorisation de notification est nécessaire pour que Financial Brain puisse vous alerter en cas d\'anomalie budgétaire.</string>
+    <string name="fin_brain_channel_critical_name">Alertes critiques de Financial Brain</string>
+    <string name="fin_brain_channel_critical_desc">Avertissements immédiats en cas de réserve faible, dette d\'envies ou coûts fixes élevés</string>
+    <string name="fin_brain_channel_advisory_name">Conseils de Financial Brain</string>
+    <string name="fin_brain_channel_advisory_desc">Bilans mensuels, cadence à mi-parcours, épargne dormante et réussites</string>
+    <string name="fin_brain_back">Retour</string>
+    <string name="fin_brain_settings">Paramètres</string>
+    <string name="fin_brain_quick_setup_desc">Configurez date de naissance, ville et liquidités en 30 secondes pour débloquer le Portefeuille d\'Envies et \'Puis-je acheter ceci ?\'.</string>
+    <string name="fin_brain_quick_setup_button">Terminer la configuration rapide</string>
+    <string name="fin_brain_paused_title">Financial Brain en pause</string>
+    <string name="fin_brain_paused_desc">Appuyez pour réactiver le suivi financier et la vérification des achats.</string>
+    <string name="fin_brain_open">Ouvrir</string>
+    <string name="fin_brain_health_healthy">Sain</string>
+    <string name="fin_brain_health_watch">À surveiller</string>
+    <string name="fin_brain_health_critical">Critique</string>
+    <string name="fin_brain_wants_wallet_label">Portefeuille d\'Envies</string>
+    <string name="fin_brain_emergency_runway_label">Réserve d\'urgence</string>
+    <string name="fin_brain_wants_left">Envies sans culpabilité restantes ce mois-ci : %1$s</string>
+    <string name="fin_brain_wants_left_with_bills">Envies sans culpabilité restantes ce mois-ci : %1$s · %2$s réservés pour les factures à venir</string>
+    <string name="fin_brain_no_txns_title">Ajoutez d\'abord quelques transactions</string>
+    <string name="fin_brain_no_txns_body">Financial Brain a besoin de votre historique de dépenses et de revenus pour fonctionner correctement. Utilisez l\'application un moment et ajoutez d\'abord quelques transactions (ou analysez vos SMS) !</string>
+    <string name="fin_brain_no_txns_action">Compris</string>
+</resources>

@@ -318,6 +318,7 @@ abstract class BankParser {
             // Clearing corporations
             "iccl",                         // Indian Clearing Corporation Limited
             "indian clearing corporation",
+            "indian clearing corp",
             "nsccl",                        // NSE Clearing Corporation
             "nse clearing",
             "clearing corporation",
@@ -328,6 +329,9 @@ abstract class BankParser {
             "ecs",                          // Electronic Clearing Service
 
             // Investment platforms
+            "indmoney",
+            "ind money",
+            "prudent corporate advisory",
             "groww",
             "zerodha",
             "upstox",

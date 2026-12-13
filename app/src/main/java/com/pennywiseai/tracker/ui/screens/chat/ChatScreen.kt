@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.core.Constants
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -46,7 +47,7 @@ import java.util.Date
 import java.util.Locale
 import com.pennywiseai.tracker.ui.icons.categoryLabel
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(
     modifier: Modifier = Modifier,
@@ -62,11 +63,20 @@ fun ChatScreen(
     val baseCurrency by viewModel.baseCurrency.collectAsStateWithLifecycle()
     val isDeveloperMode by viewModel.isDeveloperModeEnabled.collectAsStateWithLifecycle()
     val chatStats by viewModel.chatStats.collectAsStateWithLifecycle()
+    val selectedModel by viewModel.selectedModel.collectAsStateWithLifecycle()
+    val modelOptions by viewModel.modelOptions.collectAsStateWithLifecycle()
+    val showAutoExperimentalCaution by viewModel.showAutoExperimentalCaution.collectAsStateWithLifecycle()
     val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
     val downloadedMB by viewModel.downloadedMB.collectAsStateWithLifecycle()
     val totalMB by viewModel.totalMB.collectAsStateWithLifecycle()
+    val isIncomeHiddenByDefault by viewModel.isIncomeHiddenByDefault.collectAsStateWithLifecycle()
+    val isPrivacyLocked = com.pennywiseai.tracker.utils.AmountPrivacy.shouldMaskIncome(isIncomeHiddenByDefault)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    val imeVisible = WindowInsets.isImeVisible
     
     var inputText by remember { mutableStateOf("") }
+    var showModelMenu by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
@@ -87,25 +97,252 @@ fun ChatScreen(
     val scrollBehaviorLarge = scrollBehaviorSmall
     val hazeState = remember { HazeState() }
 
+    if (showAutoExperimentalCaution) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissAutoExperimentalCaution() },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Warning,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(stringResource(R.string.chat_tab_caution_title))
+            },
+            text = {
+                Text(stringResource(R.string.chat_tab_caution_desc))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.dismissAutoExperimentalCaution() },
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(stringResource(R.string.settings_action_ok))
+                }
+            }
+        )
+    }
+
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         topBar = {
             CustomTitleTopAppBar(
                 scrollBehaviorSmall = scrollBehaviorSmall,
                 scrollBehaviorLarge = scrollBehaviorLarge,
                 title = stringResource(R.string.chat_title),
-                hazeState = hazeState
+                hazeState = hazeState,
+                titleTrailingContent = {
+                    if (isIncomeHiddenByDefault) {
+                        com.pennywiseai.tracker.ui.components.PrivacyLockIconButton(
+                            isLocked = isPrivacyLocked,
+                            onLock = { com.pennywiseai.tracker.utils.AmountPrivacy.incomeUnlocked = false },
+                            onUnlock = {
+                                (context as? androidx.fragment.app.FragmentActivity)?.let { act ->
+                                    viewModel.unlockSensitiveData(act)
+                                }
+                            }
+                        )
+                    }
+                }
             )
         }
     ) { paddingValues ->
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .hazeSource(hazeState)
             .background(MaterialTheme.colorScheme.background)
             .padding(paddingValues)
     ) {
+        // Model switcher + Clear Chat directly under the Local AI Chat header
+        if (!isPrivacyLocked) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimensions.Padding.content, vertical = Spacing.xs),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f, fill = false)) {
+                    Surface(
+                        onClick = { showModelMenu = true },
+                        enabled = !uiState.isLoading,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = Spacing.smd, vertical = Spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(Dimensions.Icon.small),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = selectedModel.displayName,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = null,
+                                modifier = Modifier.size(Dimensions.Icon.small),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = showModelMenu,
+                        onDismissRequest = { showModelMenu = false }
+                    ) {
+                        modelOptions.forEach { option ->
+                            val statusText = when {
+                                option.isReady -> stringResource(R.string.settings_ai_model_ready)
+                                option.isDownloading -> stringResource(R.string.chat_downloading_model)
+                                else -> stringResource(R.string.settings_ai_model_not_downloaded)
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(
+                                            text = "${option.spec.displayName} (${option.spec.sizeMb} MB)",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (option.spec.id == selectedModel.id) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                        Text(
+                                            text = statusText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (option.isReady) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
+                                },
+                                trailingIcon = if (option.spec.id == selectedModel.id) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                } else null,
+                                onClick = {
+                                    showModelMenu = false
+                                    viewModel.selectModel(option.spec.id)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = modelState == ModelState.READY && messages.isNotEmpty(),
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    TextButton(
+                        onClick = { viewModel.clearChat() },
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
+                        shapes = ButtonDefaults.shapes(),
+                        contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs)
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = null,
+                            modifier = Modifier.size(Dimensions.Icon.small)
+                        )
+                        Spacer(modifier = Modifier.width(Spacing.xs))
+                        Text(stringResource(R.string.chat_clear_chat))
+                    }
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+        if (isPrivacyLocked) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(Dimensions.Padding.content),
+                    contentAlignment = Alignment.Center
+                ) {
+                    PennyWiseCardV2(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(Spacing.md),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(Spacing.md)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                modifier = Modifier.size(48.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(R.string.chat_privacy_locked_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = stringResource(R.string.chat_privacy_locked_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            if (isIncomeHiddenByDefault) {
+                                Button(
+                                    onClick = {
+                                        view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                                        (context as? androidx.fragment.app.FragmentActivity)?.let { act ->
+                                            viewModel.unlockSensitiveData(act)
+                                        }
+                                    },
+                                    shapes = ButtonDefaults.shapes()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LockOpen,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(Dimensions.Icon.small)
+                                    )
+                                    Spacer(modifier = Modifier.width(Spacing.xs))
+                                    Text(stringResource(R.string.chat_unlock_all_app_data))
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!imeVisible) {
+                    Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                    Spacer(modifier = Modifier.height(Dimensions.Component.bottomBarHeight))
+                }
+            }
+        } else {
         when (modelState) {
             ModelState.NOT_DOWNLOADED, ModelState.DOWNLOADING, ModelState.ERROR -> {
                 val isDownloading = modelState == ModelState.DOWNLOADING
@@ -252,9 +489,11 @@ fun ChatScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        // 1.6 GB via the system Download Manager; some phones (Samsung
-                                        // with Data saver) won't start it on mobile data.
-                                        text = stringResource(R.string.chat_model_size_hint),
+                                        text = stringResource(
+                                            R.string.chat_model_size_hint_named,
+                                            selectedModel.displayName,
+                                            selectedModel.sizeMb
+                                        ),
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
@@ -274,7 +513,10 @@ fun ChatScreen(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(Dimensions.Component.bottomBarHeight))
+                    if (!imeVisible) {
+                        Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                        Spacer(modifier = Modifier.height(Dimensions.Component.bottomBarHeight))
+                    }
                 }
             }
 
@@ -311,7 +553,10 @@ fun ChatScreen(
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut()
                         ) {
-                            DeveloperInfoCard(chatStats = chatStats)
+                            DeveloperInfoCard(
+                                chatStats = chatStats,
+                                modelName = selectedModel.displayName
+                            )
                         }
                         
                         // Token limit warning
@@ -324,45 +569,6 @@ fun ChatScreen(
                                 usagePercent = chatStats.contextUsagePercent,
                                 onClearChat = { viewModel.clearChat() }
                             )
-                        }
-
-                        // Clear chat button when there are messages
-                        AnimatedVisibility(
-                            visible = messages.isNotEmpty(),
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut()
-                        ) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.surface,
-                                tonalElevation = 1.dp
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(
-                                            horizontal = Dimensions.Padding.content,
-                                            vertical = Spacing.sm
-                                        ),
-                                    horizontalArrangement = Arrangement.End
-                                ) {
-                                    TextButton(
-                                        onClick = { viewModel.clearChat() },
-                                        colors = ButtonDefaults.textButtonColors(
-                                            contentColor = MaterialTheme.colorScheme.error
-                                        ),
-                                        shapes = ButtonDefaults.shapes()
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Delete,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(Dimensions.Icon.small)
-                                        )
-                                        Spacer(modifier = Modifier.width(Spacing.xs))
-                                        Text(stringResource(R.string.chat_clear_chat))
-                                    }
-                                }
-                            }
                         }
 
                         // Messages list
@@ -476,56 +682,89 @@ fun ChatScreen(
                             color = MaterialTheme.colorScheme.surface,
                             tonalElevation = 3.dp
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(Dimensions.Padding.content),
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                OutlinedTextField(
-                                    value = inputText,
-                                    onValueChange = { inputText = it },
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .focusRequester(focusRequester),
-                                    placeholder = { Text(stringResource(R.string.chat_input_placeholder)) },
-                                    enabled = !uiState.isLoading,
-                                    maxLines = 3,
-                                    shape = MaterialTheme.shapes.extraLarge
-                                )
-
-                                Spacer(modifier = Modifier.width(Spacing.sm))
-
-                                FilledIconButton(
-                                    onClick = {
-                                        viewModel.sendMessage(inputText)
-                                        inputText = ""
-                                        // Keep keyboard open by requesting focus
-                                        focusRequester.requestFocus()
-                                    },
-                                    enabled = inputText.isNotBlank() && !uiState.isLoading,
-                                    modifier = Modifier.size(48.dp),
-                                    shapes = IconButtonDefaults.shapes()
+                                        .fillMaxWidth()
+                                        .padding(Dimensions.Padding.content),
+                                    verticalAlignment = Alignment.Bottom
                                 ) {
-                                    if (uiState.isLoading) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(Dimensions.Icon.medium),
-                                            strokeWidth = 2.dp
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.Send,
-                                            contentDescription = stringResource(R.string.chat_send)
-                                        )
+                                    OutlinedTextField(
+                                        value = if (isPrivacyLocked) "" else inputText,
+                                        onValueChange = { inputText = it },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .focusRequester(focusRequester),
+                                        placeholder = {
+                                            Text(
+                                                stringResource(
+                                                    if (isPrivacyLocked) R.string.income_privacy_prompt_title
+                                                    else R.string.chat_input_placeholder
+                                                )
+                                            )
+                                        },
+                                        enabled = !uiState.isLoading && !isPrivacyLocked,
+                                        maxLines = 3,
+                                        shape = MaterialTheme.shapes.extraLarge
+                                    )
+
+                                    Spacer(modifier = Modifier.width(Spacing.sm))
+
+                                    FilledIconButton(
+                                        onClick = {
+                                            viewModel.sendMessage(inputText)
+                                            inputText = ""
+                                            // Keep keyboard open by requesting focus
+                                            focusRequester.requestFocus()
+                                        },
+                                        enabled = inputText.isNotBlank() && !uiState.isLoading && !isPrivacyLocked,
+                                        modifier = Modifier.size(48.dp),
+                                        shapes = IconButtonDefaults.shapes()
+                                    ) {
+                                        if (uiState.isLoading) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(Dimensions.Icon.medium),
+                                                strokeWidth = 2.dp
+                                            )
+                                        } else {
+                                            Icon(
+                                                if (isPrivacyLocked) Icons.Default.Lock else Icons.AutoMirrored.Filled.Send,
+                                                contentDescription = stringResource(
+                                                    if (isPrivacyLocked) R.string.income_privacy_prompt_title
+                                                    else R.string.chat_send
+                                                )
+                                            )
+                                        }
                                     }
+                                }
+
+                                if (isPrivacyLocked) {
+                                    Box(
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .clickable(
+                                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                                indication = null
+                                            ) {
+                                                view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                                                (context as? androidx.fragment.app.FragmentActivity)?.let { act ->
+                                                    viewModel.unlockSensitiveData(act)
+                                                }
+                                            }
+                                    )
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(Dimensions.Component.bottomBarHeight))
+                        if (!imeVisible) {
+                            Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                            Spacer(modifier = Modifier.height(Dimensions.Component.bottomBarHeight))
+                        }
                     }
                 }
             }
         }
+        }
+    }
     }
     }
 }
@@ -607,6 +846,7 @@ fun TokenLimitWarning(
 @Composable
 fun DeveloperInfoCard(
     chatStats: ChatStats,
+    modelName: String = Constants.ModelDownload.DEFAULT_MODEL.displayName,
     modifier: Modifier = Modifier
 ) {
     var isExpanded by remember { mutableStateOf(false) }
@@ -645,7 +885,12 @@ fun DeveloperInfoCard(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = pluralStringResource(R.plurals.chat_stats_model_messages, chatStats.messageCount, chatStats.messageCount),
+                        text = pluralStringResource(
+                            R.plurals.chat_stats_named_model_messages,
+                            chatStats.messageCount,
+                            modelName,
+                            chatStats.messageCount
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -829,15 +1074,26 @@ fun ChatMessageItem(
                     MaterialTheme.colorScheme.secondaryContainer
             )
         ) {
-            Text(
-                // Amounts are baked into the stored text; mask them on screen only.
-                text = com.pennywiseai.tracker.utils.CurrencyFormatter.maskAmountsIn(message.message),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (message.isUser)
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                else
-                    MaterialTheme.colorScheme.onSecondaryContainer
-            )
+            val maskedText = com.pennywiseai.tracker.utils.CurrencyFormatter.maskAmountsIn(message.message)
+            val bubbleTextColor = if (message.isUser)
+                MaterialTheme.colorScheme.onPrimaryContainer
+            else
+                MaterialTheme.colorScheme.onSecondaryContainer
+
+            if (message.isUser) {
+                Text(
+                    // Amounts are baked into the stored text; mask them on screen only.
+                    text = maskedText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = bubbleTextColor
+                )
+            } else {
+                ChatFormattedMessage(
+                    text = maskedText,
+                    textColor = bubbleTextColor,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
 
             Spacer(modifier = Modifier.height(Spacing.xs))
 

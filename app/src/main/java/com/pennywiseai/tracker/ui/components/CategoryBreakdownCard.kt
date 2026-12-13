@@ -28,9 +28,14 @@ fun CategoryBreakdownCard(
     categories: List<CategoryData>,
     currency: String,
     modifier: Modifier = Modifier,
+    isIncomeMasked: Boolean = false,
     onCategoryClick: (CategoryData) -> Unit = {}
 ) {
-    val maxAmount = categories.map { it.amount }.maxOrNull() ?: java.math.BigDecimal.ZERO
+    val visibleCategories = if (isIncomeMasked) {
+        categories.filter { !it.isSensitive }
+    } else categories
+
+    val maxAmount = visibleCategories.map { it.amount }.maxOrNull() ?: java.math.BigDecimal.ZERO
 
     PennyWiseCardV2(
         modifier = modifier.fillMaxWidth()
@@ -45,13 +50,14 @@ fun CategoryBreakdownCard(
             )
 
             ExpandableList(
-                items = categories,
+                items = visibleCategories,
                 visibleItemCount = 5
             ) { category ->
                 CategoryBar(
                     category = category,
                     maxAmount = maxAmount,
                     currency = currency,
+                    isIncomeMasked = isIncomeMasked,
                     onClick = { onCategoryClick(category) }
                 )
             }
@@ -64,6 +70,7 @@ private fun CategoryBar(
     category: CategoryData,
     maxAmount: java.math.BigDecimal,
     currency: String,
+    isIncomeMasked: Boolean = false,
     onClick: () -> Unit = {}
 ) {
     val targetFraction = if (maxAmount > java.math.BigDecimal.ZERO) {
@@ -108,12 +115,12 @@ private fun CategoryBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = stringResource(R.string.analytics_percent, category.percentage.toInt()),
+                    text = if (category.isSensitive && isIncomeMasked) "--%" else stringResource(R.string.analytics_percent, category.percentage.toInt()),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = CurrencyFormatter.formatCurrency(category.amount, currency),
+                    text = if (category.isSensitive && isIncomeMasked) com.pennywiseai.tracker.utils.AmountPrivacy.MASK else CurrencyFormatter.formatCurrency(category.amount, currency),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium
                 )

@@ -11,6 +11,7 @@
     </plurals>
     <string name="txn_export_total_transactions">Total de transacciones:</string>
     <string name="txn_export_date_range">Rango de fechas:</string>
+    <string name="txn_export_date_range_value">%1$s - %2$s</string>
     <string name="txn_export_free_limit_notice">Exportación gratuita: primeras %1$d de %2$d filas</string>
     <string name="txn_export_unlock_all">Desbloquear todo</string>
     <plurals name="txn_export_success_message">
@@ -83,6 +84,7 @@
     <string name="txn_detail_exclude_analytics_title">Excluir de los análisis</string>
     <string name="txn_detail_exclude_analytics_subtitle">Se mantiene en el historial y el saldo, pero no cuenta en las estadísticas de gastos</string>
     <string name="txn_detail_label_date_time">Fecha y hora</string>
+    <string name="txn_detail_split_label">Dividir</string>
     <plurals name="txn_detail_split_categories">
         <item quantity="one">Dividida (%1$d categoría)</item>
         <item quantity="other">Dividida (%1$d categorías)</item>
@@ -96,7 +98,10 @@
     </plurals>
     <string name="txn_detail_label_status">Estado</string>
     <string name="txn_detail_status_recurring">Recurrente</string>
+    <string name="txn_detail_status_one_time">Puntual</string>
+    <string name="txn_detail_add_tag_hint">+ Añadir etiquetas</string>
     <string name="txn_detail_label_classification">Clasificación</string>
+    <string name="txn_detail_personal">Personal</string>
     <string name="txn_detail_business">Negocio</string>
     <string name="txn_detail_label_account">Cuenta</string>
     <string name="txn_detail_label_from">De</string>
@@ -148,6 +153,13 @@
     <string name="txn_detail_budget_no_categories">No se encontraron categorías del presupuesto</string>
     <string name="txn_detail_add_category">Agregar categoría</string>
     <string name="txn_detail_select_time">Seleccionar hora</string>
+    <string name="txn_detail_select_date">Seleccionar fecha</string>
+    <string name="txn_detail_skip_to_time">Mantener fecha →</string>
+    <string name="txn_detail_edit_amount_title">Editar importe</string>
+    <string name="txn_detail_edit_merchant_title">Editar comercio</string>
+    <string name="txn_detail_pick_account_title">Seleccionar cuenta</string>
+    <string name="txn_detail_add_note">+ Añadir nota</string>
+    <string name="txn_detail_add_reference">+ Añadir referencia</string>
     <string name="txn_detail_loan_sheet_lent">Prestaste %1$s</string>
     <string name="txn_detail_loan_sheet_borrowed">Te prestaron %1$s</string>
     <string name="txn_detail_loan_sheet_who_lent">¿Por quién pagaste?</string>
@@ -397,6 +409,7 @@
     <string name="share_banner_dismiss">Descartar</string>
     <!-- Shared transaction components -->
     <string name="quick_category_title">Cambiar categoría</string>
+    <string name="quick_category_auto_apply_all">Aplicar automáticamente a todas las transacciones de "%1$s"</string>
     <string name="quick_category_not_expense">No es un gasto</string>
     <string name="quick_category_not_income">No es un ingreso</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
@@ -425,6 +438,7 @@
     <string name="split_editor_add">Agregar parte</string>
     <string name="split_editor_balanced">Cuadra</string>
     <string name="split_editor_not_balanced">No cuadra</string>
+    <string name="split_editor_total">Total:</string>
     <string name="split_editor_remaining">Faltan %1$s</string>
     <string name="split_editor_over">Sobran %1$s</string>
     <string name="split_editor_remove">Quitar parte</string>
@@ -433,4 +447,99 @@
     <string name="tag_input_remove">Quitar %1$s</string>
     <string name="tag_input_add">Agregar etiqueta</string>
     <string name="tag_input_create">Crear \"%1$s\"</string>
+    <string name="txn_link_menu_refund">Vincular reembolso</string>
+    <string name="txn_link_menu_expense">Vincular gasto</string>
+    <string name="txn_link_sheet_title_refunds">Transacciones de reembolso vinculadas</string>
+    <string name="txn_link_sheet_title_expenses">Transacciones de gastos vinculadas</string>
+    <string name="txn_link_action_link_another">Vincular otra</string>
+    <string name="txn_link_action_done">Listo</string>
+    <string name="txn_link_action_unlink">Desvincular</string>
+    <string name="txn_link_confirm_unlink_title">¿Desvincular transacción?</string>
+    <string name="txn_link_confirm_unlink_message">Esta transacción se desvinculará y los importes se recalcularán.</string>
+    <string name="txn_link_picker_title">Seleccionar transacción para vincular</string>
+    <string name="txn_link_picker_search_hint">Buscar transacciones...</string>
+    <string name="txn_link_picker_show_past">Mostrando transacciones pasadas</string>
+    <string name="txn_link_picker_future_only">Mostrando transacciones futuras</string>
+    <string name="txn_link_picker_no_candidates">No se encontraron transacciones elegibles</string>
+    <string name="txn_link_dialog_title">Importe del enlace</string>
+    <string name="txn_link_dialog_confirm">Confirmar enlace</string>
+    <string name="txn_link_field_expense_amount">Compensación de gasto</string>
+    <string name="txn_link_field_income_amount">Compensación de ingreso</string>
+    <string name="txn_link_reimbursement_earnings">Ganancias por reembolso</string>
+    <string name="txn_link_refund_earnings">Ganancias por devolución</string>
+    <plurals name="txn_link_refund_count">
+        <item quantity="one">%1$d transacción de reembolso</item>
+        <item quantity="other">%1$d transacciones de reembolso</item>
+    </plurals>
+    <plurals name="txn_link_expense_count">
+        <item quantity="one">%1$d gasto vinculado</item>
+        <item quantity="other">%1$d gastos vinculados</item>
+    </plurals>
+    <string name="txn_link_item_tag_refunded">Original %1$s · %2$d vinculados</string>
+    <string name="txn_link_item_tag_earnings">+%1$s ganancias</string>
+    <string name="txn_link_linked_badge">Vinculado</string>
+    <string name="txn_link_amount_max_error">No puede superar el importe disponible: %1$s</string>
+    <string name="txn_link_cannot_split_zero_effective">No se puede dividir una transacción totalmente compensada</string>
+    <string name="txn_detail_undo">Deshacer cambios</string>
+    <string name="txn_detail_discard_title">¿Descartar los cambios?</string>
+    <string name="txn_detail_discard_message">¿Seguro que quieres descartar esta transacción? Se perderán los cambios.</string>
+    <string name="txn_detail_discard_press_back_message">Presiona atrás de nuevo para descartar los cambios y salir.</string>
+    <string name="txn_detail_discard_confirm">Descartar</string>
+    <string name="txn_detail_discard_cancel">Seguir editando</string>
+    <string name="txn_detail_menu_see_duplicates">Ver duplicados</string>
+    <plurals name="txn_detail_see_duplicates_count">
+        <item quantity="one">Ver %1$d duplicado</item>
+        <item quantity="other">Ver %1$d duplicados</item>
+    </plurals>
+    <string name="txn_detail_menu_merge_duplicates">Combinar duplicados</string>
+    <string name="txn_merge_picker_title">Selecciona transacciones para combinar</string>
+    <string name="txn_merge_picker_no_candidates">No se encontraron transacciones coincidentes para combinar</string>
+    <string name="txn_detail_duplicate_cannot_include">No se puede incluir porque la transacción es un duplicado de otra transacción</string>
+    <string name="txn_detail_promote_as_main">Promover como principal</string>
+    <string name="txn_detail_mark_non_duplicate">Marcar como no duplicado</string>
+    <string name="txn_detail_duplicate_notice">Este registro es un duplicado vinculado y no cuenta para saldos, presupuestos ni análisis.</string>
+    <string name="txn_detail_duplicates_sheet_title">Duplicados vinculados</string>
+    <string name="txn_detail_duplicates_sheet_subtitle">Toca un duplicado para inspeccionarlo, editarlo, promoverlo como principal o desvincularlo.</string>
+    <string name="txn_detail_source_email">Correo</string>
+    <string name="txn_detail_source_notification">Notificación de app</string>
+    <string name="txn_detail_source_sms">SMS</string>
+    <string name="txn_item_tag_duplicates">+%1$d dup.</string>
+    <string name="txn_detail_delete_with_duplicates_message">Esta transacción tiene %1$d duplicado(s) vinculado(s). ¿Quieres eliminarlos todos o promover el siguiente duplicado como transacción principal?</string>
+    <string name="txn_detail_delete_all">Eliminar todos</string>
+    <string name="txn_detail_delete_promote_next">Promover siguiente duplicado</string>
+    <string name="txn_detail_email_hide">Ocultar correo</string>
+    <string name="txn_detail_email_show">Mostrar correo original</string>
+    <string name="txn_list_change_type">Cambiar tipo de transacción</string>
+    <string name="txn_entry_discard_title">¿Descartar cambios?</string>
+    <string name="txn_entry_discard_no">No</string>
+    <string name="txn_entry_discard_yes">Sí</string>
+    <string name="tags_review_title">Revisión de etiquetas</string>
+    <string name="tags_review_action_undo">DESHACER</string>
+    <string name="tags_review_action_save">GUARDAR</string>
+    <string name="tags_review_action_mark_reviewed">Marcar como revisada</string>
+    <string name="tags_review_info_cd">¿Por qué revisar etiquetas?</string>
+    <string name="tags_review_edited_badge">Modificada</string>
+    <string name="tags_review_tap_hint">Toca una transacción o etiqueta para cambiar entre NEEDS y WANTS</string>
+    <string name="tags_review_empty_title">Todo al día</string>
+    <string name="tags_review_empty_subtitle">No hay transacciones autoetiquetadas pendientes de revisión.</string>
+    <string name="why_review_tags_title">¿Por qué revisar etiquetas?</string>
+    <string name="why_review_tags_body">La clasificación entre NEEDS y WANTS impulsa tu desglose de gastos y los análisis de Financial Brain.\n\nComo una misma categoría puede ser un NEED un día y un WANT otro, las transacciones que recibieron automáticamente la etiqueta predeterminada de su categoría aparecen aquí para una revisión rápida.\n\nSi revisar muchas transacciones te resulta tedioso, puedes configurar Reglas automáticas (Automatic Rules) para etiquetar automáticamente comercios o patrones específicos con NEEDS o WANTS; esas transacciones se omitirán aquí, dejando solo las que aún dependen de etiquetas predeterminadas.</string>
+    <string name="why_review_tags_got_it">Entendido</string>
+    <string name="notif_tags_review_channel_name">Revisión de etiquetas</string>
+    <string name="notif_tags_review_channel_desc">Recordatorios programados a las 12:00 AM para revisar transacciones autoetiquetadas como NEEDS/WANTS</string>
+    <string name="notif_tags_review_title">Revisar etiquetas de transacciones</string>
+    <plurals name="notif_tags_review_body_day">
+        <item quantity="one">%1$d transacción de ayer usó su etiqueta predeterminada. Toca para revisar.</item>
+        <item quantity="other">%1$d transacciones de ayer usaron etiquetas predeterminadas. Toca para revisar.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_week">
+        <item quantity="one">%1$d transacción de la última semana usó su etiqueta predeterminada. Toca para revisar.</item>
+        <item quantity="other">%1$d transacciones de la última semana usaron etiquetas predeterminadas. Toca para revisar.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_month">
+        <item quantity="one">%1$d transacción del último mes usó su etiqueta predeterminada. Toca para revisar.</item>
+        <item quantity="other">%1$d transacciones del último mes usaron etiquetas predeterminadas. Toca para revisar.</item>
+    </plurals>
+    <string name="notif_tags_review_action_mark_all">Marcar todo como revisado</string>
+    <string name="notif_tags_review_action_dismiss">Descartar</string>
 </resources>

@@ -1,5 +1,7 @@
 package com.pennywiseai.tracker.ui.screens.analytics
 
+import com.pennywiseai.tracker.domain.security.AppAuthManager
+
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -27,23 +29,29 @@ import com.pennywiseai.tracker.data.database.entity.expandWithChildren
 import com.pennywiseai.tracker.data.database.entity.parentNameOf
 import com.pennywiseai.tracker.presentation.common.getCycleAwareDateRange
 import com.pennywiseai.tracker.presentation.common.getDateRangeForPeriod
+import com.pennywiseai.tracker.presentation.common.isCategoryCompatibleWithType
 import com.pennywiseai.tracker.utils.CurrencyUtils
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.forTotals
 import com.pennywiseai.tracker.R
+import androidx.annotation.StringRes
+import com.pennywiseai.tracker.utils.AppDates
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
+import androidx.compose.ui.graphics.Color
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.spending.SpendForecast
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 import javax.inject.Inject
 import com.pennywiseai.tracker.ui.components.BalancePoint
 
-enum class ChartType { LINE, BAR, HEATMAP }
+enum class ChartType { LINE, BAR }
 
 /**
  * The rows an Analytics type view totals: those of [filter]'s types (Spending =
@@ -56,17 +64,27 @@ enum class ChartType { LINE, BAR, HEATMAP }
  */
 internal fun analyticsRowsFor(
     rows: List<TransactionWithSplits>,
-    filter: TransactionTypeFilter
+    typesFilter: Set<TransactionTypeFilter>
 ): List<TransactionWithSplits> {
-    val types = filter.transactionTypes
-    return (if (types == null) rows else rows.filter { it.transaction.transactionType in types })
+    if (typesFilter.isEmpty() || TransactionTypeFilter.ALL in typesFilter) {
+        return rows.forTotals().countingTransferPairsOnce { it.transaction }
+    }
+    val allowedTypes = typesFilter.flatMap { it.transactionTypes ?: emptySet() }.toSet()
+    val includesIncome = TransactionTypeFilter.INCOME in typesFilter
+    return rows.filter { it.transaction.transactionType in allowedTypes }
         .forTotals()
         .filter {
-            !(filter == TransactionTypeFilter.INCOME &&
+            !(includesIncome && typesFilter.size == 1 &&
                 it.transaction.budgetImpactType == BudgetImpactType.DEDUCT_SPENT)
         }
         .countingTransferPairsOnce { it.transaction }
 }
+
+internal fun analyticsRowsFor(
+    rows: List<TransactionWithSplits>,
+    filter: TransactionTypeFilter
+): List<TransactionWithSplits> =
+    analyticsRowsFor(rows, if (filter == TransactionTypeFilter.ALL) emptySet() else setOf(filter))
 
 /** [gross] less [refund], floored at zero: a spend bucket never shows negative spend. */
 internal fun netOf(gross: BigDecimal, refund: BigDecimal?): BigDecimal =
@@ -123,25 +141,16 @@ internal class TypeFilterSelection {
  * Expense and Spending), so every spend surface (total, category, account, merchant
  * and the trend) agrees with the Home card and the Transactions page, which are net
  * of refunds. Other views get nothing to net.
- *
- * [rows] is the untyped, scoped list: the type filter dropped these refunds, so they're
- * pulled back in here. A refund comes off its budgetCategory (rolled up via [parentOf];
- * skipped when outside [categoryFilter]), its account, its merchant (when it carries the
- * same merchant name) and its day. The FULL refund always comes off the headline total,
- * while each bucket floors at zero ([netOf]); so an over-refund or orphaned refund can
- * leave the total below the sum of the visible rows, exactly as on the Home card (#704).
- *
- * [amountOf] gives the refund in the view's currency, or null to skip it (unified mode,
- * never-rated pair: never face-value a foreign amount, #670).
  */
 internal suspend fun refundNetting(
     rows: List<TransactionWithSplits>,
-    filter: TransactionTypeFilter,
+    typesFilter: Set<TransactionTypeFilter>,
     categoryFilter: Set<String>?,
     parentOf: Map<String, String>,
     amountOf: suspend (TransactionEntity) -> BigDecimal?
 ): RefundNetting {
-    if (!filter.netsRefunds) return RefundNetting()
+    val netsRefunds = typesFilter.isEmpty() || TransactionTypeFilter.ALL in typesFilter || typesFilter.any { it.netsRefunds }
+    if (!netsRefunds) return RefundNetting()
     var total = BigDecimal.ZERO
     val byCategory = mutableMapOf<String, BigDecimal>()
     val byAccount = mutableMapOf<String, BigDecimal>()
@@ -164,6 +173,15 @@ internal suspend fun refundNetting(
     return RefundNetting(total, byCategory, byAccount, byMerchant, byDay)
 }
 
+internal suspend fun refundNetting(
+    rows: List<TransactionWithSplits>,
+    filter: TransactionTypeFilter,
+    categoryFilter: Set<String>?,
+    parentOf: Map<String, String>,
+    amountOf: suspend (TransactionEntity) -> BigDecimal?
+): RefundNetting =
+    refundNetting(rows, if (filter == TransactionTypeFilter.ALL) emptySet() else setOf(filter), categoryFilter, parentOf, amountOf)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class AnalyticsViewModel @Inject constructor(
@@ -175,13 +193,52 @@ class AnalyticsViewModel @Inject constructor(
     private val profileRepository: ProfileRepository,
     private val categoryRepository: CategoryRepository,
     private val tagRepository: TagRepository,
+    private val transactionLinkRepository: com.pennywiseai.tracker.data.repository.TransactionLinkRepository,
+    private val ignoredAccountsStore: com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore,
+    private val trackingOnlyAccountsStore: com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore,
     entitlementGate: com.pennywiseai.tracker.billing.EntitlementGate,
-    private val savedStateHandle: androidx.lifecycle.SavedStateHandle
+    private val savedStateHandle: androidx.lifecycle.SavedStateHandle,
+    private val biometricAuthManager: com.pennywiseai.tracker.domain.security.BiometricAuthManager,
+    private val appAuthManager: AppAuthManager
 ) : ViewModel() {
+
+    val isIncomeHiddenByDefault: StateFlow<Boolean> = userPreferencesRepository.isIncomeHiddenByDefault
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    private val _privacyNonce = MutableStateFlow(0)
+
+    fun refreshPrivacy() {
+        _privacyNonce.value += 1
+    }
+
+    fun unlockIncome(
+        activity: androidx.fragment.app.FragmentActivity,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (com.pennywiseai.tracker.utils.AmountPrivacy.incomeUnlocked) {
+            _privacyNonce.value += 1
+            onSuccess()
+            return
+        }
+        appAuthManager.authenticate(
+            activity = activity,
+            title = context.getString(R.string.income_privacy_prompt_title),
+            onSuccess = {
+                com.pennywiseai.tracker.utils.AmountPrivacy.incomeUnlocked = true
+                _privacyNonce.value += 1
+                onSuccess()
+            },
+            onError = { /* ignored */ }
+        )
+    }
 
     // The tag and day-of-week groupings are Pro (#422); basic tagging (create /
     // apply / filter-by-tag) stays free.
     val isProEntitled: StateFlow<Boolean> = entitlementGate.isProEntitled
+
+    val linkedSummaryMap: StateFlow<Map<Long, com.pennywiseai.tracker.data.repository.LinkedTransactionSummary>> =
+        transactionLinkRepository.observeLinkedSummaryMap()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     // name -> hex color for the user's categories (incl. recolored built-ins), so
     // Analytics renders each category in its assigned color instead of gray (#586).
@@ -191,11 +248,6 @@ class AnalyticsViewModel @Inject constructor(
 
     // Colors plus the sub-category → parent map (#374): Analytics rolls each
     // sub-category into its parent, and a parent filter includes its children.
-    private class CategoryIndex(
-        val colors: Map<String, String>,
-        val parentOf: Map<String, String>,
-        val all: List<com.pennywiseai.tracker.data.database.entity.CategoryEntity>
-    )
     private val categoryIndex: Flow<CategoryIndex> =
         categoryRepository.getAllCategories()
             .map { cats -> CategoryIndex(cats.associate { it.name to it.color }, cats.parentNameOf(), cats) }
@@ -218,8 +270,61 @@ class AnalyticsViewModel @Inject constructor(
     val budgetCycleStartDay: StateFlow<Int> = userPreferencesRepository.budgetCycleStartDay
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 1)
     
-    private val typeFilter = TypeFilterSelection()
-    val transactionTypeFilter: StateFlow<TransactionTypeFilter> = typeFilter.value
+    private var userHasCustomizedTypeFilter = false
+    private var userHasCustomizedPeriod = false
+    private var userHasCustomizedGranularity = false
+    private var userHasCustomizedGroupBy = false
+    private var userHasCustomizedCategories = false
+    private var userHasCustomizedAccounts = false
+    private var userHasCustomizedTags = false
+
+    private val _trendGranularity = MutableStateFlow(TrendGranularity.WEEKLY)
+    val trendGranularity: StateFlow<TrendGranularity> = _trendGranularity.asStateFlow()
+
+    private val _typesFilter = MutableStateFlow<Set<TransactionTypeFilter>>(emptySet())
+    val typesFilter: StateFlow<Set<TransactionTypeFilter>> = _typesFilter.asStateFlow()
+
+    val defaultTypes: StateFlow<Set<TransactionTypeFilter>> = userPreferencesRepository.defaultTransactionTypes
+        .map { strings ->
+            if (strings.contains("ALL") || strings.isEmpty()) {
+                emptySet()
+            } else {
+                strings.mapNotNull { name ->
+                    try { TransactionTypeFilter.valueOf(name) } catch (_: Exception) { null }
+                }.toSet()
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val defaultPeriodFlow: StateFlow<TimePeriod> = userPreferencesRepository.defaultPeriod
+        .map { name ->
+            try { TimePeriod.valueOf(name) } catch (_: Exception) { TimePeriod.THIS_MONTH }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, TimePeriod.THIS_MONTH)
+
+    val defaultTrendGranularityFlow: StateFlow<TrendGranularity> = userPreferencesRepository.defaultTrendGranularity
+        .map { name ->
+            try { TrendGranularity.valueOf(name) } catch (_: Exception) { TrendGranularity.WEEKLY }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, TrendGranularity.WEEKLY)
+
+    val defaultCategories: StateFlow<Set<String>> = userPreferencesRepository.defaultCategories
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val defaultAccounts: StateFlow<Set<String>> = userPreferencesRepository.defaultAccounts
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val defaultTags: StateFlow<Set<String>> = userPreferencesRepository.defaultTags
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val transactionTypeFilter: StateFlow<TransactionTypeFilter> = _typesFilter.map { types ->
+        when {
+            types.isEmpty() || TransactionTypeFilter.ALL in types -> TransactionTypeFilter.ALL
+            types.size == 1 -> types.first()
+            types == setOf(TransactionTypeFilter.EXPENSE, TransactionTypeFilter.CREDIT) -> TransactionTypeFilter.SPENDING
+            else -> TransactionTypeFilter.ALL
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TransactionTypeFilter.EXPENSE)
 
     /** The type view Analytics opens on and resets to; follows the card-spend setting. */
     val defaultTypeFilter: StateFlow<TransactionTypeFilter> = userPreferencesRepository.countCreditCardAsExpense
@@ -229,36 +334,72 @@ class AnalyticsViewModel @Inject constructor(
     private val _selectedCurrency = MutableStateFlow("")
     val selectedCurrency: StateFlow<String> = _selectedCurrency.asStateFlow()
 
-    private val _categoryFilter = MutableStateFlow<String?>(null)
-    val categoryFilter: StateFlow<String?> = _categoryFilter.asStateFlow()
+    private val _categoriesFilter = MutableStateFlow<Set<String>?>(null)
+    val categoriesFilter: StateFlow<Set<String>?> = _categoriesFilter.asStateFlow()
+
+    val categoryFilter: StateFlow<String?> = _categoriesFilter.map {
+        it?.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // Account filter — null means "All accounts". Key is "bankName_accountLast4".
-    private val _accountFilter = MutableStateFlow<String?>(null)
-    val accountFilter: StateFlow<String?> = _accountFilter.asStateFlow()
+    private val _accountsFilter = MutableStateFlow<Set<String>?>(null)
+    val accountsFilter: StateFlow<Set<String>?> = _accountsFilter.asStateFlow()
 
-    // Pickable account options for the account filter dropdown (alias-preferred labels).
+    val accountFilter: StateFlow<String?> = _accountsFilter.map {
+        it?.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private val _tagsFilter = MutableStateFlow<Set<String>?>(null)
+    val tagsFilter: StateFlow<Set<String>?> = _tagsFilter.asStateFlow()
+
+    val tagFilter: StateFlow<String?> = _tagsFilter.map {
+        it?.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val availableTags: StateFlow<List<String>> = tagRepository.observeAllTagNames()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Pickable account options for the account filter dropdown (alias-preferred labels, excluding ignored and hidden accounts).
     val accountOptions: StateFlow<List<AccountOption>> =
-        accountBalanceRepository.getAllLatestBalances()
-            .map { accountOptions(it) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        combine(
+            accountBalanceRepository.getAllLatestBalances(),
+            ignoredAccountsStore.keysFlow,
+            trackingOnlyAccountsStore.keysFlow
+        ) { balances, ignored, trackingOnly ->
+            val visibleBalances = balances.filter { account ->
+                val key = "${account.bankName}_${account.accountLast4}"
+                key !in ignored && key !in trackingOnly
+            }
+            accountOptions(visibleBalances)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _isUnifiedMode = MutableStateFlow(false)
     val isUnifiedMode: StateFlow<Boolean> = _isUnifiedMode.asStateFlow()
 
+    private val _groupBy = MutableStateFlow(AnalyticsGroupBy.CATEGORY)
+
     /**
-     * The breakdown's grouping (#422), remembered like the chart type. A stored Pro
-     * grouping shows as Category while the user isn't Pro (a lapsed subscription).
+     * The saved default grouping (#422). A stored Pro grouping falls back to
+     * Category while the user isn't Pro (e.g. a lapsed subscription).
      */
-    val groupBy: StateFlow<AnalyticsGroupBy> = combine(
+    val defaultGroupByFlow: StateFlow<AnalyticsGroupBy> = combine(
         userPreferencesRepository.getAnalyticsGroupBy(),
         isProEntitled
     ) { saved, isPro -> AnalyticsGroupBy.fromSaved(saved).allowedFor(isPro) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, AnalyticsGroupBy.CATEGORY)
 
-    /** Picks a grouping. A Pro one without Pro is ignored; the screen shows the upgrade sheet instead. */
+    /** Active grouping for the current Analytics session (resets to [defaultGroupByFlow]). */
+    val groupBy: StateFlow<AnalyticsGroupBy> = combine(
+        _groupBy,
+        isProEntitled
+    ) { selected, isPro -> selected.allowedFor(isPro) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AnalyticsGroupBy.CATEGORY)
+
+    /** Picks a grouping for this session. A Pro one without Pro is ignored; the screen shows the upgrade sheet instead. */
     fun setGroupBy(groupBy: AnalyticsGroupBy) {
         if (groupBy.allowedFor(isProEntitled.value) != groupBy) return
-        viewModelScope.launch { userPreferencesRepository.saveAnalyticsGroupBy(groupBy.name) }
+        userHasCustomizedGroupBy = true
+        _groupBy.value = groupBy
     }
 
     private val _selectedChartType = MutableStateFlow(ChartType.LINE)
@@ -266,7 +407,59 @@ class AnalyticsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            defaultTypeFilter.collect { typeFilter.onDefaultChanged(it) }
+            defaultTypes.collect { defTypes ->
+                if (!userHasCustomizedTypeFilter) {
+                    _typesFilter.value = defTypes
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            defaultPeriodFlow.collect { defPeriod ->
+                if (!userHasCustomizedPeriod) {
+                    _selectedPeriod.value = defPeriod
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            defaultTrendGranularityFlow.collect { defGran ->
+                if (!userHasCustomizedGranularity) {
+                    _trendGranularity.value = defGran
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            defaultGroupByFlow.collect { defGroupBy ->
+                if (!userHasCustomizedGroupBy) {
+                    _groupBy.value = defGroupBy
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            defaultCategories.collect { def ->
+                if (!userHasCustomizedCategories) {
+                    _categoriesFilter.value = def.ifEmpty { null }
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            defaultAccounts.collect { def ->
+                if (!userHasCustomizedAccounts) {
+                    _accountsFilter.value = def.ifEmpty { null }
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            defaultTags.collect { def ->
+                if (!userHasCustomizedTags) {
+                    _tagsFilter.value = def.ifEmpty { null }
+                }
+            }
         }
 
         viewModelScope.launch {
@@ -297,6 +490,35 @@ class AnalyticsViewModel @Inject constructor(
         }
     }
 
+    internal fun wouldProduceSingleBucket(
+        period: TimePeriod,
+        customRange: Pair<LocalDate, LocalDate>?,
+        granularity: TrendGranularity
+    ): Boolean = wouldProduceSingleBucket(period, customRange, granularity, budgetCycleStartDay.value)
+
+    fun setTrendGranularity(granularity: TrendGranularity) {
+        userHasCustomizedGranularity = true
+        _trendGranularity.value = granularity
+
+        val adjustedPeriod = resolveLeastDeviatedPeriod(
+            _selectedPeriod.value,
+            customDateRange.value,
+            granularity,
+            budgetCycleStartDay.value
+        )
+        if (adjustedPeriod != _selectedPeriod.value) {
+            savedStateHandle["customDateRange"] = null
+            _selectedPeriod.value = adjustedPeriod
+        }
+    }
+
+    private val _selectedTrendBucket = MutableStateFlow<TrendPeriodBucket?>(null)
+    val selectedTrendBucket: StateFlow<TrendPeriodBucket?> = _selectedTrendBucket.asStateFlow()
+
+    fun selectTrendBucket(bucket: TrendPeriodBucket) {
+        _selectedTrendBucket.value = bucket
+    }
+
     // Store custom date range as epoch days to survive process death
     // Stored as Pair<Long, Long> (startEpochDay, endEpochDay) in SavedStateHandle
     private val _customDateRangeEpochDays = savedStateHandle.getStateFlow<Pair<Long, Long>?>("customDateRange", null)
@@ -314,6 +536,185 @@ class AnalyticsViewModel @Inject constructor(
             initialValue = null
         )
 
+    private val filterParamsFlow = combine(
+        _trendGranularity,
+        _selectedPeriod,
+        _customDateRangeEpochDays,
+        _typesFilter,
+        _selectedCurrency
+    ) { granularity, period, customRangeEpochs, typesFilter, currency ->
+        TrendFilterParams(granularity, period, customRangeEpochs, typesFilter, currency)
+    }
+
+    private val acctParamsFlow = combine(
+        _isUnifiedMode,
+        accountBalanceRepository.getAllLatestBalances(),
+        transactionLinkRepository.observeLinkedSummaryMap(),
+        userPreferencesRepository.selectedProfileId,
+        _accountsFilter
+    ) { isUnified, balances, linkMap, profileId, accountsFilter ->
+        TrendAccountParams(isUnified, balances, linkMap, profileId, accountsFilter)
+    }
+
+    private val catTagParamsFlow = combine(
+        _categoriesFilter,
+        _tagsFilter,
+        categoryIndex,
+        tagRepository.observeTransactionTagNames()
+    ) { categoriesFilter, tagsFilter, catIndex, tagMap ->
+        TrendCatTagParams(categoriesFilter, tagsFilter, catIndex, tagMap)
+    }
+
+    val trendBuckets: StateFlow<List<TrendPeriodBucket>> = combine(
+        filterParamsFlow,
+        acctParamsFlow,
+        catTagParamsFlow
+    ) { filterParams, acctParams, catTagParams ->
+        FullTrendInputs(filterParams, acctParams, catTagParams)
+    }.flatMapLatest { inputs ->
+        val period = inputs.filterParams.period
+        val customRange = inputs.filterParams.customRangeEpochs?.let { (start, end) ->
+            LocalDate.ofEpochDay(start) to LocalDate.ofEpochDay(end)
+        }
+        val dateRange = if (period == TimePeriod.CUSTOM) {
+            customRange ?: getCycleRange(TimePeriod.THIS_MONTH)
+        } else if (period.followsBudgetCycle) {
+            getCycleRange(period)
+        } else {
+            getDateRangeForPeriod(period) ?: (LocalDate.now().minusMonths(1) to LocalDate.now())
+        }
+        val queryStart = if (period == TimePeriod.ALL) LocalDate.now().minusYears(15) else dateRange.first
+        val queryEnd = dateRange.second
+        transactionRepository.getTransactionsWithSplitsFiltered(queryStart, queryEnd).map { rows ->
+            calculateTrendBuckets(
+                rows = rows,
+                granularity = inputs.filterParams.granularity,
+                period = period,
+                activeRange = dateRange,
+                typesFilter = inputs.filterParams.typesFilter,
+                selectedCurrency = inputs.filterParams.currency.ifEmpty { "INR" },
+                isUnified = inputs.acctParams.isUnified,
+                accountsFilter = inputs.acctParams.accountsFilter,
+                tagsFilter = inputs.catTagParams.tagsFilter,
+                categoriesFilter = inputs.catTagParams.categoriesFilter,
+                profileId = inputs.acctParams.profileId,
+                balances = inputs.acctParams.balances,
+                linkMap = inputs.acctParams.linkMap,
+                tagMap = inputs.catTagParams.tagMap,
+                catIndex = inputs.catTagParams.catIndex
+            )
+        }
+    }.onEach { buckets ->
+        val current = _selectedTrendBucket.value
+        if (current == null || buckets.none { it.id == current.id }) {
+            _selectedTrendBucket.value = buckets.lastOrNull()
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val multiSeriesTrend: StateFlow<List<MultiSeriesLine>> = combine(trendBuckets, _typesFilter) { buckets, types ->
+        if (buckets.isEmpty()) emptyList()
+        else {
+            val expensePoints = buckets.map { BalancePoint(it.startDate.atStartOfDay(), it.expense, it.currency) }
+            val incomePoints = buckets.map { BalancePoint(it.startDate.atStartOfDay(), it.income, it.currency) }
+            val investmentPoints = buckets.map { BalancePoint(it.startDate.atStartOfDay(), it.investment, it.currency) }
+            val creditPoints = buckets.map { BalancePoint(it.startDate.atStartOfDay(), it.credit, it.currency) }
+            val spendingPoints = buckets.map { BalancePoint(it.startDate.atStartOfDay(), it.spending, it.currency) }
+            val transferPoints = buckets.map { BalancePoint(it.startDate.atStartOfDay(), it.transfer, it.currency) }
+
+            val allSeries = listOf(
+                MultiSeriesLine("Expense", expensePoints, Color(0xFF6750A4)),
+                MultiSeriesLine("Income", incomePoints, Color(0xFF4CAF50)),
+                MultiSeriesLine("Investments", investmentPoints, Color(0xFF9E9E9E)),
+                MultiSeriesLine("Credit", creditPoints, Color(0xFF009688)),
+                MultiSeriesLine("Spending", spendingPoints, Color(0xFFFF9800)),
+                MultiSeriesLine("Transfer", transferPoints, Color(0xFFB0BEC5))
+            )
+            if (types.isEmpty() || TransactionTypeFilter.ALL in types) {
+                allSeries
+            } else {
+                val filtered = allSeries.filter { line ->
+                    when (line.label) {
+                        "Expense" -> TransactionTypeFilter.EXPENSE in types
+                        "Income" -> TransactionTypeFilter.INCOME in types
+                        "Investments" -> TransactionTypeFilter.INVESTMENT in types
+                        "Credit" -> TransactionTypeFilter.CREDIT in types
+                        "Spending" -> TransactionTypeFilter.SPENDING in types
+                        "Transfer" -> TransactionTypeFilter.TRANSFER in types
+                        else -> false
+                    }
+                }
+                if (filtered.isNotEmpty()) filtered else allSeries
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val cumulativeState: StateFlow<CumulativeSeriesState> = combine(
+        combine(
+            _selectedPeriod,
+            budgetCycleStartDay,
+            _customDateRangeEpochDays,
+            _typesFilter,
+            _selectedCurrency
+        ) { period, _, customRangeEpochs, typesFilter, currency ->
+            TrendFilterParams(TrendGranularity.MONTHLY, period, customRangeEpochs, typesFilter, currency)
+        },
+        acctParamsFlow,
+        catTagParamsFlow,
+        combine(isIncomeHiddenByDefault, _privacyNonce) { hiddenByDefault, _ -> hiddenByDefault }
+    ) { filterParams, acctParams, catTagParams, hiddenByDefault ->
+        CumulativeInputs(filterParams, acctParams, catTagParams, hiddenByDefault)
+    }.flatMapLatest { inputs ->
+        val period = inputs.filterParams.period
+        val customRange = inputs.filterParams.customRangeEpochs?.let { (start, end) ->
+            LocalDate.ofEpochDay(start) to LocalDate.ofEpochDay(end)
+        }
+        val dateRange = if (period == TimePeriod.CUSTOM) {
+            customRange ?: getCycleRange(TimePeriod.THIS_MONTH)
+        } else if (period.followsBudgetCycle) {
+            getCycleRange(period)
+        } else {
+            getDateRangeForPeriod(period) ?: (LocalDate.now().minusMonths(1) to LocalDate.now())
+        }
+        val queryStart = LocalDate.of(1970, 1, 1)
+        val queryEnd = dateRange.second
+        val isUnified = inputs.acctParams.isUnified
+        val selectedCurrency = inputs.filterParams.currency.ifEmpty { "INR" }
+        val rowsFlow = if (isUnified) {
+            transactionRepository.getTransactionsWithSplitsFiltered(queryStart, queryEnd)
+        } else {
+            transactionRepository.getTransactionsWithSplitsFiltered(queryStart, queryEnd, selectedCurrency)
+        }
+        rowsFlow.map { rows ->
+            val hiddenAccountKeys = ignoredAccountsStore.keys() + trackingOnlyAccountsStore.keys()
+            val isIncomeMasked = com.pennywiseai.tracker.utils.AmountPrivacy.shouldMaskIncome(inputs.isIncomeHiddenByDefault)
+            buildCumulativeSeries(
+                rows = rows,
+                period = period,
+                activeRange = dateRange,
+                typesFilter = inputs.filterParams.typesFilter,
+                selectedCurrency = selectedCurrency,
+                isUnified = isUnified,
+                accountsFilter = inputs.acctParams.accountsFilter,
+                tagsFilter = inputs.catTagParams.tagsFilter,
+                categoriesFilter = inputs.catTagParams.categoriesFilter,
+                profileId = inputs.acctParams.profileId,
+                balances = inputs.acctParams.balances,
+                linkMap = inputs.acctParams.linkMap,
+                tagMap = inputs.catTagParams.tagMap,
+                allCategories = inputs.catTagParams.catIndex.all,
+                hiddenAccountKeys = hiddenAccountKeys,
+                isIncomeMasked = isIncomeMasked,
+                convertAmountOrNull = { amt, from, to ->
+                    currencyConversionService.convertAmountOrNull(amt, from, to)
+                }
+            )
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = CumulativeSeriesState(isLoading = true)
+    )
+
     private val _availableCurrencies = MutableStateFlow<List<String>>(emptyList())
     val availableCurrencies: StateFlow<List<String>> = _availableCurrencies.asStateFlow()
 
@@ -324,21 +725,22 @@ class AnalyticsViewModel @Inject constructor(
         // reloads along with the chip label (#686).
         combine(_selectedPeriod, budgetCycleStartDay) { period, _ -> period },
         customDateRange,
-        transactionTypeFilter,
+        _typesFilter,
         _selectedCurrency,
-        combine(_isUnifiedMode, _categoryFilter, selectedProfileId, _accountFilter) { u, c, p, a ->
-            UnifiedCatProfileAccount(u, c, p, a)
+        combine(_isUnifiedMode, _categoriesFilter, selectedProfileId, _accountsFilter, _tagsFilter) { u, c, p, a, t ->
+            UnifiedCatProfileAccount(u, c, p, a, t)
         }
-    ) { period, customRange, typeFilter, currency, extra ->
+    ) { period, customRange, typesFilter, currency, extra ->
         FilterState(
             period,
             customRange,
-            typeFilter,
+            typesFilter,
             currency,
             extra.isUnified,
-            extra.categoryFilter,
+            extra.categoriesFilter,
             extra.profileId,
-            extra.accountFilter
+            extra.accountsFilter,
+            extra.tagsFilter
         )
     }.combine(accountBalanceRepository.getAllLatestBalances()) { fs, balances ->
         fs to balances
@@ -346,14 +748,16 @@ class AnalyticsViewModel @Inject constructor(
         Triple(fs, balances, index)
     }.combine(tagRepository.observeTransactionTagNames()) { triple, tagMap ->
         triple to tagMap
-    }.flatMapLatest { (triple, tagMap) ->
+    }.combine(transactionLinkRepository.observeLinkedSummaryMap()) { (triple, tagMap), linkMap ->
+        Triple(triple, tagMap, linkMap)
+    }.flatMapLatest { (triple, tagMap, linkMap) ->
         val (filterState, balances, catIndex) = triple
         val categoryColorMap = catIndex.colors
         // Roll sub-categories into their parent — except when the user filtered
         // on a sub-category itself: then the row should be that leaf, not its parent.
         // Only the selected sub-category is exempt; other children (e.g. the
         // Groceries half of a Coffee/Groceries split) still roll into their parent.
-        val parentOf = catIndex.parentOf - listOfNotNull(filterState.categoryFilter)
+        val parentOf = catIndex.parentOf - (filterState.categoriesFilter ?: emptySet())
         // Determine date range based on selected period. The two "month"
         // periods are special: they follow the user's custom budget cycle
         // (e.g. 25th → 24th) instead of the calendar month, so the analytics
@@ -385,21 +789,24 @@ class AnalyticsViewModel @Inject constructor(
             fun scopeTransactions(
                 txs: List<TransactionWithSplits>
             ): List<TransactionWithSplits> {
-                val hidden = context.getSharedPreferences("account_prefs", Context.MODE_PRIVATE)
-                    .getStringSet("hidden_accounts", emptySet()) ?: emptySet()
+                val hidden = ignoredAccountsStore.keys() + trackingOnlyAccountsStore.keys()
                 val profileKeys = buildProfileAccountKeys(balances)
                 val keptIds = filterTransactionsByProfile(
                     txs.map { it.transaction },
                     filterState.profileId,
                     profileKeys
                 ).mapTo(HashSet()) { it.id }
-                val accountKey = filterState.accountFilter
+                val accounts = filterState.accountsFilter
+                val tags = filterState.tagsFilter
                 return txs.filter { tw ->
                     val txAccountKey =
                         "${tw.transaction.bankName}_${tw.transaction.accountNumber}"
+                    val matchesAccount = accounts.isNullOrEmpty() || txAccountKey in accounts
+                    val matchesTag = tags.isNullOrEmpty() || (tagMap[tw.transaction.id]?.any { it in tags } == true)
                     tw.transaction.id in keptIds &&
                         txAccountKey !in hidden &&
-                        (accountKey.isNullOrBlank() || txAccountKey == accountKey)
+                        matchesAccount &&
+                        matchesTag
                 }
             }
 
@@ -437,7 +844,7 @@ class AnalyticsViewModel @Inject constructor(
                 }
             }.mapLatest { (allTransactionsWithSplits, isUnified) ->
                 val filteredTransactionsWithSplits =
-                    analyticsRowsFor(allTransactionsWithSplits, filterState.typeFilter)
+                    analyticsRowsFor(allTransactionsWithSplits, filterState.typesFilter)
 
                 // Compute available categories BEFORE applying category filter
                 val allCategoryNames = filteredTransactionsWithSplits
@@ -449,7 +856,7 @@ class AnalyticsViewModel @Inject constructor(
 
                 // Apply category filter
                 // A parent category filter includes its sub-categories (#374).
-                val categoryFilterSet = filterState.categoryFilter?.let { catIndex.all.expandWithChildren(listOf(it)) }
+                val categoryFilterSet = filterState.categoriesFilter?.let { catIndex.all.expandWithChildren(it.toList()) }
                 val categoryFilteredWithSplits = categoryFilterSet?.let { set ->
                     filteredTransactionsWithSplits.filter { txWithSplits ->
                         txWithSplits.getAmountByCategory().keys
@@ -469,14 +876,33 @@ class AnalyticsViewModel @Inject constructor(
                 var unifiedConvertedCount = 0
                 if (isUnified) {
                     for (tx in filteredTransactions) {
+                        val summary = linkMap[tx.id]
+                        val effective = if (summary != null) {
+                            when (tx.transactionType) {
+                                TransactionType.INCOME -> summary.netIncome(tx.amount)
+                                TransactionType.EXPENSE, TransactionType.CREDIT ->
+                                    summary.netExpense(tx.amount).coerceAtLeast(BigDecimal.ZERO)
+                                else -> tx.amount
+                            }
+                        } else tx.amount
                         // No known rate ever → leave the row out; face-valuing a
                         // foreign amount into displayCurrency corrupts the total (#670).
                         totalSpending += currencyConversionService
-                            .convertAmountOrNull(tx.amount, tx.currency, displayCurrency) ?: continue
+                            .convertAmountOrNull(effective, tx.currency, displayCurrency) ?: continue
                         unifiedConvertedCount++
                     }
                 } else {
-                    totalSpending = filteredTransactions.sumOf { it.amount }
+                    totalSpending = filteredTransactions.sumOf { tx ->
+                        val summary = linkMap[tx.id]
+                        if (summary != null) {
+                            when (tx.transactionType) {
+                                TransactionType.INCOME -> summary.netIncome(tx.amount)
+                                TransactionType.EXPENSE, TransactionType.CREDIT ->
+                                    summary.netExpense(tx.amount).coerceAtLeast(BigDecimal.ZERO)
+                                else -> tx.amount
+                            }
+                        } else tx.amount
+                    }
                 }
                 val effectiveCount = if (isUnified) unifiedConvertedCount else filteredTransactions.size
 
@@ -486,7 +912,8 @@ class AnalyticsViewModel @Inject constructor(
 
                 for (txWithSplits in categoryFilteredWithSplits) {
                     val fromCurrency = txWithSplits.transaction.currency
-                    txWithSplits.getAmountByCategory().forEach { (category, amount) ->
+                    val summary = linkMap[txWithSplits.transaction.id]
+                    txWithSplits.getAmountByCategory(summary).forEach { (category, amount) ->
                         // Sub-categories roll up into their parent row (#374).
                         val categoryName = category.ifEmpty { "Others" }.let { parentOf[it] ?: it }
                         val converted = if (isUnified) {
@@ -502,22 +929,29 @@ class AnalyticsViewModel @Inject constructor(
 
                 // Net refunds out of the spend views (Expense, Spending) — see [refundNetting].
                 val refunds = refundNetting(
-                    allTransactionsWithSplits, filterState.typeFilter, categoryFilterSet, parentOf
+                    allTransactionsWithSplits, filterState.typesFilter, categoryFilterSet, parentOf
                 ) { tx ->
+                    val summary = linkMap[tx.id]
+                    val effective = if (summary != null) {
+                        summary.netIncome(tx.amount)
+                    } else tx.amount
                     if (isUnified) {
                         // never-rated pair → null: skip, don't face-value (#670)
-                        currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)
-                    } else tx.amount
+                        currencyConversionService.convertAmountOrNull(effective, tx.currency, displayCurrency)
+                    } else effective
                 }
                 refunds.byCategory.forEach { (category, refund) ->
                     categoryAmounts[category] = netOf(categoryAmounts[category] ?: BigDecimal.ZERO, refund)
                 }
-                if (filterState.typeFilter.netsRefunds) totalSpending = netOf(totalSpending, refunds.total)
+                val netsRefunds = filterState.typesFilter.isEmpty() || filterState.typesFilter.any { it.netsRefunds }
+                if (netsRefunds) totalSpending = netOf(totalSpending, refunds.total)
                 // Total refund value netted off the headline total. Used to explain the
                 // gap when the per-category floor leaves the bars summing above the total (#704).
                 val refundNettedTotal = refunds.total
 
                 val categoryBreakdown = categoryAmounts.map { (categoryName, categoryTotal) ->
+                    val catEntity = catIndex.all.firstOrNull { it.name.equals(categoryName, ignoreCase = true) }
+                    val isCatSensitive = catEntity?.isIncome == true || catEntity?.isInvestment == true
                     CategoryData(
                         name = categoryName,
                         amount = categoryTotal,
@@ -528,7 +962,8 @@ class AnalyticsViewModel @Inject constructor(
                             (categoryTotal.divide(totalSpending, 4, java.math.RoundingMode.HALF_UP) * BigDecimal(100)).toFloat().coerceAtMost(100f)
                         } else 0f,
                         transactionCount = categoryTransactionCounts[categoryName] ?: 0,
-                        color = categoryColorMap[categoryName]
+                        color = categoryColorMap[categoryName],
+                        isSensitive = isCatSensitive
                     )
                 }.sortedByDescending { it.amount }
 
@@ -545,11 +980,20 @@ class AnalyticsViewModel @Inject constructor(
                 // once for the tag, account and weekday groups (#422). Unified mode
                 // leaves out a never-rated pair rather than face-value it (#670).
                 val counted = filteredTransactions.mapNotNull { tx ->
+                    val summary = linkMap[tx.id]
+                    val effective = if (summary != null) {
+                        when (tx.transactionType) {
+                            TransactionType.INCOME -> summary.netIncome(tx.amount)
+                            TransactionType.EXPENSE, TransactionType.CREDIT ->
+                                summary.netExpense(tx.amount).coerceAtLeast(BigDecimal.ZERO)
+                            else -> tx.amount
+                        }
+                    } else tx.amount
                     if (isUnified) {
-                        currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)
+                        currencyConversionService.convertAmountOrNull(effective, tx.currency, displayCurrency)
                             ?.let { CountedRow(tx, Money(it, displayCurrency)) }
                     } else {
-                        CountedRow(tx, Money(tx.amount, tx.currency))
+                        CountedRow(tx, Money(effective, tx.currency))
                     }
                 }
 
@@ -580,23 +1024,46 @@ class AnalyticsViewModel @Inject constructor(
                         val gross = if (isUnified) {
                             var sum = BigDecimal.ZERO
                             for (tx in txns) {
+                                val summary = linkMap[tx.id]
+                                val effective = if (summary != null) {
+                                    when (tx.transactionType) {
+                                        TransactionType.INCOME -> summary.netIncome(tx.amount)
+                                        TransactionType.EXPENSE, TransactionType.CREDIT ->
+                                            summary.netExpense(tx.amount).coerceAtLeast(BigDecimal.ZERO)
+                                        else -> tx.amount
+                                    }
+                                } else tx.amount
                                 sum += currencyConversionService
-                                    .convertAmountOrNull(tx.amount, tx.currency, displayCurrency) ?: continue
+                                    .convertAmountOrNull(effective, tx.currency, displayCurrency) ?: continue
                                 convertedCount++
                             }
                             sum
                         } else {
                             convertedCount = txns.size
-                            txns.sumOf { it.amount }
+                            txns.sumOf { tx ->
+                                val summary = linkMap[tx.id]
+                                if (summary != null) {
+                                    when (tx.transactionType) {
+                                        TransactionType.INCOME -> summary.netIncome(tx.amount)
+                                        TransactionType.EXPENSE, TransactionType.CREDIT ->
+                                            summary.netExpense(tx.amount).coerceAtLeast(BigDecimal.ZERO)
+                                        else -> tx.amount
+                                    }
+                                } else tx.amount
+                            }
                         }
                         // Net any refund that carries this merchant's name (floored at zero).
                         val merchantAmount = netOf(gross, refunds.byMerchant[merchant])
+                        val isMerchantSensitive = txns.all {
+                            it.transactionType == TransactionType.INCOME || it.transactionType == TransactionType.INVESTMENT
+                        }
                         MerchantData(
                             name = merchant,
                             amount = merchantAmount,
                             // Count only converted rows so it matches the amount (#670).
                             transactionCount = convertedCount,
-                            isSubscription = txns.any { it.isRecurring }
+                            isSubscription = txns.any { it.isRecurring },
+                            isSensitive = isMerchantSensitive
                         )
                     }
                     .sortedByDescending { it.amount }
@@ -650,7 +1117,7 @@ class AnalyticsViewModel @Inject constructor(
 
                 // Month-end forecast: this cycle only, in a spend view. "Usual" re-runs this
                 // view's total (same filters, refunds netted) over the previous cycles.
-                val forecast = if (filterState.period == TimePeriod.THIS_MONTH && filterState.typeFilter.netsRefunds) {
+                val forecast = if (filterState.period == TimePeriod.THIS_MONTH && netsRefunds) {
                     val startDay = userPreferencesRepository.getBudgetCycleStartDay()
                     val previous = generateSequence(BudgetCycle.previousCycle(dateRange, startDay)) {
                         BudgetCycle.previousCycle(it, startDay)
@@ -662,10 +1129,16 @@ class AnalyticsViewModel @Inject constructor(
                                 transactionRepository.getTransactionsWithSplitsFiltered(start, end, displayCurrency).first()
                             }
                         )
-                        if (rows.isEmpty()) null else netSpend(rows, filterState.typeFilter, categoryFilterSet, parentOf, isUnified, displayCurrency)
+                        if (rows.isEmpty()) null else netSpend(rows, filterState.typesFilter, categoryFilterSet, parentOf, isUnified, displayCurrency, linkMap)
                     }
                     SpendForecast.of(totalSpending, displayCurrency, dateRange.first, dateRange.second, LocalDate.now(), previous)
                 } else null
+
+                val activeTypes = filterState.typesFilter
+                val compatibleDefinedCats = catIndex.all.filter { cat ->
+                    activeTypes.isEmpty() || TransactionTypeFilter.ALL in activeTypes || activeTypes.any { type -> isCategoryCompatibleWithType(cat, type) }
+                }.map { it.name }
+                val availableCategories = (allCategoryNames + compatibleDefinedCats).distinct().sorted()
 
                 AnalyticsUiState(
                     totalSpending = totalSpending,
@@ -678,9 +1151,9 @@ class AnalyticsViewModel @Inject constructor(
                     currency = displayCurrency,
                     isLoading = false,
                     spendingTrend = calculateSpendingTrend(
-                        filteredTransactions, dateRange.first, dateRange.second, isUnified, displayCurrency, refunds.byDay
+                        filteredTransactions, dateRange.first, dateRange.second, isUnified, displayCurrency, refunds.byDay, linkMap
                     ),
-                    availableCategories = allCategoryNames,
+                    availableCategories = availableCategories,
                     refundNettedFromTotal = refundNettedFromTotal,
                     accountBreakdown = accountBreakdown,
                     tagBreakdown = tagBreakdown,
@@ -699,50 +1172,232 @@ class AnalyticsViewModel @Inject constructor(
     /** A view's headline total over [rows] (already scoped), computed like totalSpending. */
     private suspend fun netSpend(
         rows: List<TransactionWithSplits>,
-        filter: TransactionTypeFilter,
+        typesFilter: Set<TransactionTypeFilter>,
         categoryFilter: Set<String>?,
         parentOf: Map<String, String>,
         isUnified: Boolean,
-        displayCurrency: String
+        displayCurrency: String,
+        linkedSummaryMap: Map<Long, com.pennywiseai.tracker.data.repository.LinkedTransactionSummary> = emptyMap()
     ): BigDecimal {
         val amountOf: suspend (TransactionEntity) -> BigDecimal? = { tx ->
-            if (isUnified) currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)
-            else tx.amount
+            val summary = linkedSummaryMap[tx.id]
+            val effective = if (summary != null) {
+                when (tx.transactionType) {
+                    TransactionType.INCOME -> summary.netIncome(tx.amount)
+                    TransactionType.EXPENSE, TransactionType.CREDIT ->
+                        summary.netExpense(tx.amount).coerceAtLeast(BigDecimal.ZERO)
+                    else -> tx.amount
+                }
+            } else tx.amount
+            if (isUnified) currencyConversionService.convertAmountOrNull(effective, tx.currency, displayCurrency)
+            else effective
         }
         var total = BigDecimal.ZERO
-        for (tw in analyticsRowsFor(rows, filter)) {
+        for (tw in analyticsRowsFor(rows, typesFilter)) {
+            val summary = linkedSummaryMap[tw.transaction.id]
             if (categoryFilter != null &&
-                tw.getAmountByCategory().keys.none { it.ifEmpty { "Others" } in categoryFilter }
+                tw.getAmountByCategory(summary).keys.none { it.ifEmpty { "Others" } in categoryFilter }
             ) continue
             total += amountOf(tw.transaction) ?: continue // never-rated pair (#670)
         }
-        return netOf(total, refundNetting(rows, filter, categoryFilter, parentOf, amountOf).total)
+        return netOf(total, refundNetting(rows, typesFilter, categoryFilter, parentOf, amountOf).total)
     }
 
     fun selectPeriod(period: TimePeriod) {
+        userHasCustomizedPeriod = true
         _selectedPeriod.value = period
+        savedStateHandle["customDateRange"] = null
+
+        _trendGranularity.value = resolveLeastDeviatedGranularity(
+            period,
+            null,
+            _trendGranularity.value,
+            budgetCycleStartDay.value
+        )
     }
 
-    /** Back to the default view, which then follows the card-spend setting again. */
-    fun resetTransactionTypeFilter() = typeFilter.reset()
+    fun toggleType(type: TransactionTypeFilter) {
+        userHasCustomizedTypeFilter = true
+        val current = _typesFilter.value
+        val next = if (type in current) current - type else current + type
+        _typesFilter.value = next
+        pruneIncompatibleCategories(next)
+    }
 
-    fun setTransactionTypeFilter(filter: TransactionTypeFilter) = typeFilter.pick(filter)
+    fun clearTypeFilter() {
+        userHasCustomizedTypeFilter = true
+        _typesFilter.value = emptySet()
+        pruneIncompatibleCategories(emptySet())
+    }
+
+    /** Back to the default view, which follows defaultTypes. */
+    fun resetTransactionTypeFilter() {
+        userHasCustomizedTypeFilter = false
+        val next = defaultTypes.value
+        _typesFilter.value = next
+        pruneIncompatibleCategories(next)
+    }
+
+    fun resetFilters() {
+        userHasCustomizedTypeFilter = false
+        userHasCustomizedPeriod = false
+        userHasCustomizedGranularity = false
+        userHasCustomizedGroupBy = false
+        userHasCustomizedCategories = false
+        userHasCustomizedAccounts = false
+        userHasCustomizedTags = false
+        val nextTypes = defaultTypes.value
+        _typesFilter.value = nextTypes
+        pruneIncompatibleCategories(nextTypes)
+        val defP = defaultPeriodFlow.value
+        val defG = defaultTrendGranularityFlow.value
+        _selectedPeriod.value = defP
+        _trendGranularity.value = resolveLeastDeviatedGranularity(defP, null, defG, budgetCycleStartDay.value)
+        _groupBy.value = defaultGroupByFlow.value
+        savedStateHandle["customDateRange"] = null
+        _categoriesFilter.value = defaultCategories.value.ifEmpty { null }
+        _accountsFilter.value = defaultAccounts.value.ifEmpty { null }
+        _tagsFilter.value = defaultTags.value.ifEmpty { null }
+        viewModelScope.launch {
+            userPreferencesRepository.updateSelectedProfileId(null)
+        }
+    }
+
+    fun saveFiltersAsDefault() {
+        userHasCustomizedTypeFilter = false
+        userHasCustomizedPeriod = false
+        userHasCustomizedGroupBy = false
+        userHasCustomizedCategories = false
+        userHasCustomizedAccounts = false
+        userHasCustomizedTags = false
+        viewModelScope.launch {
+            if (_selectedPeriod.value != TimePeriod.CUSTOM) {
+                userPreferencesRepository.updateDefaultPeriod(_selectedPeriod.value.name)
+            }
+            userPreferencesRepository.saveAnalyticsGroupBy(_groupBy.value.name)
+            val typesToSave = if (_typesFilter.value.isEmpty() || TransactionTypeFilter.ALL in _typesFilter.value) {
+                setOf("ALL")
+            } else {
+                _typesFilter.value.map { it.name }.toSet()
+            }
+            userPreferencesRepository.updateDefaultTransactionTypes(typesToSave)
+            userPreferencesRepository.updateDefaultCategories(_categoriesFilter.value ?: emptySet())
+            userPreferencesRepository.updateDefaultAccounts(_accountsFilter.value ?: emptySet())
+            userPreferencesRepository.updateDefaultTags(_tagsFilter.value ?: emptySet())
+        }
+    }
+
+    fun saveDefaultTrendGranularity(granularity: TrendGranularity) {
+        userHasCustomizedGranularity = false
+        viewModelScope.launch {
+            userPreferencesRepository.updateDefaultTrendGranularity(granularity.name)
+        }
+    }
+
+    fun setTransactionTypeFilter(filter: TransactionTypeFilter) {
+        userHasCustomizedTypeFilter = true
+        if (filter == TransactionTypeFilter.ALL) {
+            _typesFilter.value = emptySet()
+            pruneIncompatibleCategories(emptySet())
+        } else if (filter == TransactionTypeFilter.SPENDING) {
+            val next = setOf(TransactionTypeFilter.EXPENSE, TransactionTypeFilter.CREDIT)
+            _typesFilter.value = next
+            pruneIncompatibleCategories(next)
+        } else {
+            val next = setOf(filter)
+            _typesFilter.value = next
+            pruneIncompatibleCategories(next)
+        }
+    }
+
+    fun setTypesFilter(types: Set<TransactionTypeFilter>) {
+        userHasCustomizedTypeFilter = true
+        _typesFilter.value = types
+        pruneIncompatibleCategories(types)
+    }
+
+    private fun pruneIncompatibleCategories(activeTypes: Set<TransactionTypeFilter>) {
+        if (activeTypes.isEmpty() || TransactionTypeFilter.ALL in activeTypes) return
+        val currentCats = _categoriesFilter.value ?: return
+        viewModelScope.launch {
+            val allCats = categoryRepository.getAllCategories().first()
+            val compatibleCats = allCats.filter { cat ->
+                activeTypes.any { type -> isCategoryCompatibleWithType(cat, type) }
+            }.map { it.name }.toSet()
+            val pruned = currentCats.filter { it in compatibleCats || it.equals("Others", ignoreCase = true) }.toSet()
+            _categoriesFilter.value = if (pruned.isEmpty() || pruned.size == compatibleCats.size) null else pruned
+        }
+    }
 
     fun selectCurrency(currency: String) {
         _selectedCurrency.value = currency
     }
 
+    fun toggleCategory(category: String) {
+        userHasCustomizedCategories = true
+        val current = _categoriesFilter.value ?: emptySet()
+        val next = if (category in current) current - category else current + category
+        _categoriesFilter.value = if (next.isEmpty()) null else next
+    }
+
     fun setCategoryFilter(category: String) {
-        _categoryFilter.value = category
+        userHasCustomizedCategories = true
+        _categoriesFilter.value = if (category.isBlank()) null else setOf(category)
+    }
+
+    fun setCategoriesFilter(categories: Set<String>?) {
+        userHasCustomizedCategories = true
+        _categoriesFilter.value = categories?.takeIf { it.isNotEmpty() }
     }
 
     fun clearCategoryFilter() {
-        _categoryFilter.value = null
+        userHasCustomizedCategories = true
+        _categoriesFilter.value = null
+    }
+
+    fun toggleAccount(accountKey: String) {
+        userHasCustomizedAccounts = true
+        val current = _accountsFilter.value ?: emptySet()
+        val next = if (accountKey in current) current - accountKey else current + accountKey
+        _accountsFilter.value = if (next.isEmpty()) null else next
+    }
+
+    fun clearAccountFilter() {
+        userHasCustomizedAccounts = true
+        _accountsFilter.value = null
     }
 
     /** Sets the account filter; null clears it ("All accounts"). */
     fun setAccountFilter(accountKey: String?) {
-        _accountFilter.value = accountKey
+        userHasCustomizedAccounts = true
+        _accountsFilter.value = accountKey?.takeIf { it.isNotBlank() }?.let { setOf(it) }
+    }
+
+    fun setAccountsFilter(accounts: Set<String>?) {
+        userHasCustomizedAccounts = true
+        _accountsFilter.value = accounts?.takeIf { it.isNotEmpty() }
+    }
+
+    fun toggleTag(tag: String) {
+        userHasCustomizedTags = true
+        val current = _tagsFilter.value ?: emptySet()
+        val next = if (tag in current) current - tag else current + tag
+        _tagsFilter.value = if (next.isEmpty()) null else next
+    }
+
+    fun clearTagFilter() {
+        userHasCustomizedTags = true
+        _tagsFilter.value = null
+    }
+
+    fun setTagFilter(tag: String?) {
+        userHasCustomizedTags = true
+        _tagsFilter.value = tag?.takeIf { it.isNotBlank() }?.let { setOf(it) }
+    }
+
+    fun setTagsFilter(tags: Set<String>?) {
+        userHasCustomizedTags = true
+        _tagsFilter.value = tags?.takeIf { it.isNotEmpty() }
     }
 
     fun setChartType(type: ChartType) {
@@ -764,20 +1419,28 @@ class AnalyticsViewModel @Inject constructor(
         require(startDate <= endDate) {
             "Start date ($startDate) must be before or equal to end date ($endDate)"
         }
+        userHasCustomizedPeriod = true
         // Store as epoch days for process death survival
         savedStateHandle["customDateRange"] = startDate.toEpochDay() to endDate.toEpochDay()
         _selectedPeriod.value = TimePeriod.CUSTOM
+
+        _trendGranularity.value = resolveLeastDeviatedGranularity(
+            TimePeriod.CUSTOM,
+            startDate to endDate,
+            _trendGranularity.value,
+            budgetCycleStartDay.value
+        )
     }
 
     /**
-     * Clears the custom date range and resets to THIS_MONTH period.
+     * Clears the custom date range and resets to default period.
      * Always safe to call - ensures we never have CUSTOM period with null dates.
      */
     fun clearCustomDateRange() {
         savedStateHandle["customDateRange"] = null
         // Always reset to a valid period to prevent CUSTOM with null dates
         if (_selectedPeriod.value == TimePeriod.CUSTOM) {
-            _selectedPeriod.value = TimePeriod.THIS_MONTH
+            _selectedPeriod.value = defaultPeriodFlow.value
         }
     }
 
@@ -801,7 +1464,8 @@ class AnalyticsViewModel @Inject constructor(
         endDate: LocalDate,
         isUnified: Boolean,
         displayCurrency: String,
-        refundByDay: Map<LocalDate, BigDecimal> = emptyMap()
+        refundByDay: Map<LocalDate, BigDecimal> = emptyMap(),
+        linkedSummaryMap: Map<Long, com.pennywiseai.tracker.data.repository.LinkedTransactionSummary> = emptyMap()
     ): List<BalancePoint> {
         val selectedPeriod = _selectedPeriod.value
         val trend = mutableListOf<BalancePoint>()
@@ -821,8 +1485,17 @@ class AnalyticsViewModel @Inject constructor(
             for (tx in transactions) {
                 // Absent from the map = never-rated pair; amountIn treats it as 0
                 // so the row is excluded from the trend, matching the totals (#670).
+                val summary = linkedSummaryMap[tx.id]
+                val effective = if (summary != null) {
+                    when (tx.transactionType) {
+                        TransactionType.INCOME -> summary.netIncome(tx.amount)
+                        TransactionType.EXPENSE, TransactionType.CREDIT ->
+                            summary.netExpense(tx.amount).coerceAtLeast(BigDecimal.ZERO)
+                        else -> tx.amount
+                    }
+                } else tx.amount
                 val converted = currencyConversionService
-                    .convertAmountOrNull(tx.amount, tx.currency, displayCurrency) ?: continue
+                    .convertAmountOrNull(effective, tx.currency, displayCurrency) ?: continue
                 byId[tx.id] = converted.toDouble()
             }
             byId
@@ -830,7 +1503,20 @@ class AnalyticsViewModel @Inject constructor(
             emptyMap()
         }
         val amountIn: (com.pennywiseai.tracker.data.database.entity.TransactionEntity) -> Double = { tx ->
-            if (isUnified) convertedById[tx.id] ?: 0.0 else tx.amount.toDouble()
+            if (isUnified) {
+                convertedById[tx.id] ?: 0.0
+            } else {
+                val summary = linkedSummaryMap[tx.id]
+                val effective = if (summary != null) {
+                    when (tx.transactionType) {
+                        TransactionType.INCOME -> summary.netIncome(tx.amount)
+                        TransactionType.EXPENSE, TransactionType.CREDIT ->
+                            summary.netExpense(tx.amount).coerceAtLeast(BigDecimal.ZERO)
+                        else -> tx.amount
+                    }
+                } else tx.amount
+                effective.toDouble()
+            }
         }
         // Refunds already netted out of the total/category/etc. are passed here as a
         // per-day map and subtracted from each bucket below. Each bucket floors at zero
@@ -841,7 +1527,7 @@ class AnalyticsViewModel @Inject constructor(
                 .fold(BigDecimal.ZERO) { acc, e -> acc + e.value }
 
         when {
-            selectedPeriod == TimePeriod.ALL || selectedPeriod == TimePeriod.CURRENT_FY -> {
+            selectedPeriod == TimePeriod.ALL || selectedPeriod == TimePeriod.CURRENT_FY || selectedPeriod == TimePeriod.LAST_FY -> {
                 val actualStartDate = if (selectedPeriod == TimePeriod.ALL && transactions.isNotEmpty()) {
                     val firstTxDate = transactions.minByOrNull { it.dateTime }?.dateTime?.toLocalDate() ?: startDate
                     if (firstTxDate.isAfter(startDate)) firstTxDate.withDayOfMonth(1) else startDate
@@ -891,6 +1577,200 @@ class AnalyticsViewModel @Inject constructor(
         }
         return trend
     }
+
+    private suspend fun calculateTrendBuckets(
+        rows: List<TransactionWithSplits>,
+        granularity: TrendGranularity,
+        period: TimePeriod,
+        activeRange: Pair<LocalDate, LocalDate>,
+        typesFilter: Set<TransactionTypeFilter>,
+        selectedCurrency: String,
+        isUnified: Boolean,
+        accountsFilter: Set<String>?,
+        tagsFilter: Set<String>?,
+        categoriesFilter: Set<String>?,
+        profileId: Long?,
+        balances: List<com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity>,
+        linkMap: Map<Long, com.pennywiseai.tracker.data.repository.LinkedTransactionSummary>,
+        tagMap: Map<Long, List<String>>,
+        catIndex: CategoryIndex
+    ): List<TrendPeriodBucket> {
+        val hidden = ignoredAccountsStore.keys() + trackingOnlyAccountsStore.keys()
+        val profileKeys = buildProfileAccountKeys(balances)
+        val keptIds = filterTransactionsByProfile(
+            rows.map { it.transaction },
+            profileId,
+            profileKeys
+        ).mapTo(HashSet()) { it.id }
+
+        val categoryFilterSet = categoriesFilter?.let { catIndex.all.expandWithChildren(it.toList()) }
+
+        val scopedRows = rows.filter { tw ->
+            val tx = tw.transaction
+            val txAccountKey = "${tx.bankName}_${tx.accountNumber}"
+            val matchesAccount = accountsFilter.isNullOrEmpty() || txAccountKey in accountsFilter
+            val matchesTag = tagsFilter.isNullOrEmpty() || (tagMap[tx.id]?.any { it in tagsFilter } == true)
+            val matchesCat = categoryFilterSet == null || tw.getAmountByCategory().keys.map { it.ifEmpty { "Others" } }.any { it in categoryFilterSet }
+            tx.id in keptIds &&
+                txAccountKey !in hidden &&
+                matchesAccount &&
+                matchesTag &&
+                matchesCat
+        }
+
+        val effectiveStart = if (period == TimePeriod.ALL && scopedRows.isNotEmpty()) {
+            val firstTxDate = scopedRows.minOfOrNull { it.transaction.dateTime.toLocalDate() } ?: activeRange.first
+            if (firstTxDate.isBefore(activeRange.first)) firstTxDate else activeRange.first
+        } else {
+            activeRange.first
+        }
+        val effectiveEnd = activeRange.second
+
+        val periods: List<TrendPeriodDef> = when (granularity) {
+            TrendGranularity.MONTHLY -> {
+                val startYm = YearMonth.from(effectiveStart)
+                val endYm = YearMonth.from(effectiveEnd)
+                var currentYm = startYm
+                val months = mutableListOf<YearMonth>()
+                while (!currentYm.isAfter(endYm)) {
+                    months.add(currentYm)
+                    currentYm = currentYm.plusMonths(1)
+                }
+                val spansYears = months.firstOrNull()?.year != months.lastOrNull()?.year
+                val pattern = if (spansYears) AppDates.pattern("MMM yy") else AppDates.pattern("MMM")
+                val fullFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
+                months.map { ym ->
+                    TrendPeriodDef(
+                        id = ym.toString(),
+                        label = ym.format(pattern),
+                        fullLabel = ym.format(fullFmt),
+                        start = ym.atDay(1),
+                        end = ym.atEndOfMonth()
+                    )
+                }
+            }
+            TrendGranularity.WEEKLY -> {
+                val weekDefs = mutableListOf<TrendPeriodDef>()
+                var wStart = effectiveStart.minusDays((effectiveStart.dayOfWeek.value - 1).toLong())
+                val wPattern = AppDates.pattern("dd MMM")
+                val yPattern = AppDates.pattern("dd MMM yyyy")
+                while (!wStart.isAfter(effectiveEnd)) {
+                    val wEnd = wStart.plusDays(6)
+                    weekDefs.add(
+                        TrendPeriodDef(
+                            id = "W_$wStart",
+                            label = wStart.format(wPattern),
+                            fullLabel = "${wStart.format(wPattern)} – ${wEnd.format(yPattern)}",
+                            start = wStart,
+                            end = wEnd
+                        )
+                    )
+                    wStart = wStart.plusWeeks(1)
+                }
+                weekDefs
+            }
+            TrendGranularity.QUARTERLY -> {
+                val qDefs = mutableListOf<TrendPeriodDef>()
+                var qStart = LocalDate.of(effectiveStart.year, ((effectiveStart.monthValue - 1) / 3) * 3 + 1, 1)
+                while (!qStart.isAfter(effectiveEnd)) {
+                    val qNum = (qStart.monthValue - 1) / 3 + 1
+                    val qEnd = YearMonth.of(qStart.year, qStart.monthValue + 2).atEndOfMonth()
+                    qDefs.add(
+                        TrendPeriodDef(
+                            id = "Q_${qStart.year}_$qNum",
+                            label = "Q$qNum '${qStart.year % 100}",
+                            fullLabel = "Q$qNum ${qStart.year} (${qStart.format(AppDates.pattern("MMM"))} – ${qEnd.format(AppDates.pattern("MMM"))})",
+                            start = qStart,
+                            end = qEnd
+                        )
+                    )
+                    qStart = qStart.plusMonths(3)
+                }
+                qDefs
+            }
+            TrendGranularity.YEARLY -> {
+                val startYear = effectiveStart.year
+                val endYear = effectiveEnd.year
+                (startYear..endYear).map { y ->
+                    TrendPeriodDef(
+                        id = "Y_$y",
+                        label = y.toString(),
+                        fullLabel = "Year $y",
+                        start = LocalDate.of(y, 1, 1),
+                        end = LocalDate.of(y, 12, 31)
+                    )
+                }
+            }
+        }
+
+        val getAmount: suspend (TransactionEntity) -> BigDecimal? = { tx ->
+            val summary = linkMap[tx.id]
+            val effective = if (summary != null) {
+                when (tx.transactionType) {
+                    TransactionType.INCOME -> summary.netIncome(tx.amount)
+                    TransactionType.EXPENSE, TransactionType.CREDIT ->
+                        summary.netExpense(tx.amount).coerceAtLeast(BigDecimal.ZERO)
+                    else -> tx.amount
+                }
+            } else tx.amount
+
+            if (isUnified) {
+                currencyConversionService.convertAmountOrNull(effective, tx.currency, selectedCurrency)
+            } else if (tx.currency.equals(selectedCurrency, ignoreCase = true)) {
+                effective
+            } else null
+        }
+
+        return periods.map { periodDef ->
+            val inPeriod = scopedRows.filter { tw ->
+                val d = tw.transaction.dateTime.toLocalDate()
+                d in periodDef.start..periodDef.end
+            }
+
+            var expenseTotal = BigDecimal.ZERO
+            var incomeTotal = BigDecimal.ZERO
+            var creditTotal = BigDecimal.ZERO
+            var investmentTotal = BigDecimal.ZERO
+            var transferTotal = BigDecimal.ZERO
+
+            for (tw in inPeriod) {
+                val tx = tw.transaction.forTotals() ?: continue
+                val amt = getAmount(tx) ?: continue
+                if (amt <= BigDecimal.ZERO) continue
+
+                when (tx.transactionType) {
+                    TransactionType.EXPENSE -> expenseTotal += amt
+                    TransactionType.CREDIT -> creditTotal += amt
+                    TransactionType.INVESTMENT -> investmentTotal += amt
+                    TransactionType.TRANSFER -> transferTotal += amt
+                    TransactionType.INCOME -> {
+                        if (tx.budgetImpactType == BudgetImpactType.DEDUCT_SPENT) {
+                            expenseTotal = (expenseTotal - amt).coerceAtLeast(BigDecimal.ZERO)
+                        } else {
+                            incomeTotal += amt
+                        }
+                    }
+                }
+            }
+
+            val spendingTotal = expenseTotal + creditTotal
+
+            TrendPeriodBucket(
+                id = periodDef.id,
+                label = periodDef.label,
+                fullLabel = periodDef.fullLabel,
+                startDate = periodDef.start,
+                endDate = periodDef.end,
+                expense = expenseTotal,
+                income = incomeTotal,
+                investment = investmentTotal,
+                credit = creditTotal,
+                spending = spendingTotal,
+                transfer = transferTotal,
+                currency = selectedCurrency
+            )
+        }
+    }
 }
 
 /**
@@ -900,23 +1780,25 @@ class AnalyticsViewModel @Inject constructor(
 private data class FilterState(
     val period: TimePeriod,
     val customRange: Pair<LocalDate, LocalDate>?,
-    val typeFilter: TransactionTypeFilter,
+    val typesFilter: Set<TransactionTypeFilter>,
     val currency: String,
     val isUnifiedMode: Boolean = false,
-    val categoryFilter: String? = null,
+    val categoriesFilter: Set<String>? = null,
     val profileId: Long? = null,
-    val accountFilter: String? = null
+    val accountsFilter: Set<String>? = null,
+    val tagsFilter: Set<String>? = null
 )
 
 /**
- * Helper tuple for combining the unified-mode, category, profile, and account
+ * Helper tuple for combining the unified-mode, category, profile, account, and tag
  * filter flows (Kotlin's [combine] caps at a small arity).
  */
 private data class UnifiedCatProfileAccount(
     val isUnified: Boolean,
-    val categoryFilter: String?,
+    val categoriesFilter: Set<String>?,
     val profileId: Long?,
-    val accountFilter: String?
+    val accountsFilter: Set<String>?,
+    val tagsFilter: Set<String>?
 )
 
 data class AnalyticsUiState(
@@ -960,7 +1842,8 @@ data class CategoryData(
     val transactionCount: Int,
     // Hex color (e.g. "#4CAF50") of the user's category, when known. Null falls
     // back to the built-in CategoryMapping palette, then gray (#586).
-    val color: String? = null
+    val color: String? = null,
+    val isSensitive: Boolean = false
 )
 
 data class TagData(
@@ -976,6 +1859,80 @@ data class MerchantData(
     val name: String,
     val amount: BigDecimal,
     val transactionCount: Int,
-    val isSubscription: Boolean
+    val isSubscription: Boolean,
+    val isSensitive: Boolean = false
+)
+
+data class TrendPeriodBucket(
+    val id: String,
+    val label: String,
+    val fullLabel: String,
+    val startDate: LocalDate,
+    val endDate: LocalDate,
+    val expense: BigDecimal = BigDecimal.ZERO,
+    val income: BigDecimal = BigDecimal.ZERO,
+    val investment: BigDecimal = BigDecimal.ZERO,
+    val credit: BigDecimal = BigDecimal.ZERO,
+    val spending: BigDecimal = BigDecimal.ZERO,
+    val transfer: BigDecimal = BigDecimal.ZERO,
+    val currency: String
+) {
+    val spends: BigDecimal get() = expense
+}
+
+data class MultiSeriesLine(
+    val label: String,
+    val points: List<BalancePoint>,
+    val color: Color
+)
+
+private data class TrendPeriodDef(
+    val id: String,
+    val label: String,
+    val fullLabel: String,
+    val start: LocalDate,
+    val end: LocalDate
+)
+
+internal class CategoryIndex(
+    val colors: Map<String, String>,
+    val parentOf: Map<String, String>,
+    val all: List<com.pennywiseai.tracker.data.database.entity.CategoryEntity>
+)
+
+private data class CumulativeInputs(
+    val filterParams: TrendFilterParams,
+    val acctParams: TrendAccountParams,
+    val catTagParams: TrendCatTagParams,
+    val isIncomeHiddenByDefault: Boolean
+)
+
+private data class TrendFilterParams(
+    val granularity: TrendGranularity,
+    val period: TimePeriod,
+    val customRangeEpochs: Pair<Long, Long>?,
+    val typesFilter: Set<TransactionTypeFilter>,
+    val currency: String
+)
+
+private data class TrendAccountParams(
+    val isUnified: Boolean,
+    val balances: List<com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity>,
+    val linkMap: Map<Long, com.pennywiseai.tracker.data.repository.LinkedTransactionSummary>,
+    val profileId: Long?,
+    val accountsFilter: Set<String>?
+)
+
+private data class TrendCatTagParams(
+    val categoriesFilter: Set<String>?,
+    val tagsFilter: Set<String>?,
+    val catIndex: CategoryIndex,
+    val tagMap: Map<Long, List<String>>
+)
+
+private data class FullTrendInputs(
+    val filterParams: TrendFilterParams,
+    val acctParams: TrendAccountParams,
+    val catTagParams: TrendCatTagParams
 )
 

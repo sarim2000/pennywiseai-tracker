@@ -22,8 +22,10 @@
     <string name="biometric_error_security_update">बायोमेट्रिक प्रमाणीकरणका लागि सुरक्षा अपडेट आवश्यक छ</string>
     <string name="biometric_error_unsupported">यो डिभाइसमा बायोमेट्रिक प्रमाणीकरण समर्थित छैन</string>
     <string name="biometric_error_unknown">बायोमेट्रिक स्थिति थाहा भएन</string>
+    <string name="sms_scan_auth_title">SMS स्क्यान पुष्टि गर्नुहोस्</string>
+    <string name="sms_scan_auth_subtitle">SMS स्क्यान गर्नु अघि फिंगरप्रिन्ट वा फोन PIN प्रयोग गरेर प्रमाणीकरण गर्नुहोस्</string>
     <!-- ══ SMS permission screen ══ -->
-    <string name="permission_title">लेनदेन आफैं पत्ता लगाउने सुविधा सक्षम गर्नुहोस्</string>
+    <string name="permission_title">SMS अनुमति सक्षम गर्नुहोस्</string>
     <string name="permission_description">PennyWise ले SMS सन्देशबाट तपाईंका बैंक लेनदेन आफैं पत्ता लगाएर वर्गीकरण गर्न सक्छ, जसले तपाईंको समय र मेहनत बचाउँछ।</string>
     <string name="permission_privacy_title">तपाईंको गोपनीयता महत्त्वपूर्ण छ</string>
     <string name="permission_privacy_points">• लेनदेनका सन्देश मात्र प्रक्रिया गरिन्छ\n• सबै डेटा तपाईंकै डिभाइसमा रहन्छ\n• कुनै व्यक्तिगत सन्देश पढिँदैन\n• सेटिङ्समा जुनसुकै बेला पहुँच फिर्ता लिन सक्नुहुन्छ</string>
@@ -31,7 +33,7 @@
     <string name="permission_notification_description">समर्थित बैंकिङ app का लेनदेन सूचनाहरू पढ्न PennyWise लाई अनुमति दिनुहोस्। SMS ढिलो आउँदा वा नआउँदा पनि खरिदहरू समेट्न यसले मद्दत गर्छ।</string>
     <string name="permission_notification_enabled">सूचना पहुँच सक्षम छ</string>
     <string name="permission_notification_open_settings">सूचना पहुँच सेटिङ्स खोल्नुहोस्</string>
-    <string name="permission_rationale">SMS पहुँच बिना, तपाईंले सबै लेनदेन आफैं थप्नुपर्छ। हामी बैंक लेनदेनका सन्देश मात्र पढ्छौं, व्यक्तिगत कुराकानी होइन।</string>
+    <string name="permission_rationale">तपाईंले पहिले नै SMS पहुँच अस्वीकार गर्नुभएको हुनुपर्छ, त्यसैले यो स्क्रिन देख्नुभएको हो। यदि तपाईं आफ्ना सन्देशहरू स्क्यान गर्न चाहनुहुन्छ भने, कृपया तल \'सेटिङहरू\' मा ट्याप गर्नुहोस् र SMS अनुमति दिनुहोस्।</string>
     <string name="permission_enable_button">आफैं पत्ता लगाउने सक्षम गर्नुहोस्</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">नचिनिएका SMS</string>
@@ -140,12 +142,14 @@
     <string name="import_statement_balance_statement">स्टेटमेन्ट अनुसार</string>
     <string name="import_statement_balance_app">PennyWise अनुसार</string>
     <string name="import_statement_balance_difference">फरक</string>
+    <string name="import_statement_balance_unknown">—</string>
     <string name="import_statement_balance_unknown_note">PennyWise सँग यो खाताको %1$s वा त्योभन्दा अघिको बालान्स छैन, त्यसैले अहिले तुलना गर्ने केही छैन।</string>
     <string name="import_statement_balance_match">बालान्स मिल्छ।</string>
     <string name="import_statement_balance_set">बालान्स %1$s मा सेट गर्नुहोस्</string>
     <string name="import_statement_balance_set_note">स्टेटमेन्टको बालान्स र स्टेटमेन्ट सकिएपछि PennyWise ले रेकर्ड गरेको रकम।</string>
     <string name="import_statement_balance_applied">बालान्स %1$s मा अपडेट भयो।</string>
     <string name="import_statement_balance_newer">यो स्टेटमेन्टपछि तपाईंको बैंकले नयाँ बालान्स पठाएको छ, त्यसैले PennyWise ले त्यही राख्छ।</string>
+    <string name="upgrade_title">PennyWise Pro</string>
     <!-- ══ Upgrade sheet (Pro) — wording is Play-policy reviewed (#802); keep as-is ══ -->
     <string name="upgrade_subtitle_member">सबै Pro सुविधा सक्रिय छन्</string>
     <string name="upgrade_subtitle_upgrade">लाइसेन्स कीले सबै कुरा अनलक</string>
@@ -183,6 +187,7 @@
     <string name="upgrade_license_error_invalid">त्यो की मान्य छैन। टाइपिङ गल्ती जाँचेर फेरि प्रयास गर्नुहोस्।</string>
     <string name="upgrade_license_error_active_elsewhere">यो की अर्को डिभाइसमा पहिले नै सक्रिय छ।</string>
     <string name="upgrade_license_error_offline">लाइसेन्स सर्भरसम्म पुग्न सकिएन। जडान जाँचेर फेरि प्रयास गर्नुहोस्।</string>
+    <string name="onboarding_logo_cd">PennyWise</string>
     <!-- ══ Onboarding ══ -->
     <string name="onboarding_welcome_title">PennyWise मा स्वागत छ</string>
     <string name="onboarding_welcome_body">SMS सन्देशबाट लेनदेन आफैं पत्ता लगाउने तपाईंको AI-संचालित खर्च ट्र्याकर।</string>
@@ -239,6 +244,7 @@
     <string name="chat_downloading_model">मोडेल डाउनलोड हुँदै...</string>
     <string name="chat_model_required_title">AI मोडेल आवश्यक छ</string>
     <string name="chat_model_required_body">च्याट सुरु गर्न AI मोडेल डाउनलोड गर्नुहोस्</string>
+    <string name="chat_download_progress">%1$d MB / %2$d MB</string>
     <string name="chat_download_with_size">डाउनलोड (%1$d MB)</string>
     <string name="chat_download">डाउनलोड</string>
     <string name="chat_cancel">रद्द गर्नुहोस्</string>
@@ -263,6 +269,7 @@
     <string name="chat_stats_tokens_of_max">%1$s / %2$s टोकनहरू</string>
     <string name="chat_stats_system_tokens">प्रणाली: %1$s</string>
     <string name="chat_context_usage">सन्दर्भ प्रयोग</string>
+    <string name="chat_context_percent">%1$d%%</string>
     <string name="chat_collapse">सङ्कुचन गर्नुहोस्</string>
     <string name="chat_expand">विस्तार गर्नुहोस्</string>
     <string name="chat_thinking_reading">पढ्दै छु…</string>
@@ -387,6 +394,12 @@
     <string name="rules_batch_change_merchant">व्यापारी: %1$s → %2$s</string>
     <string name="rules_batch_change_type">प्रकार: %1$s → %2$s</string>
     <string name="rules_batch_change_description">विवरण: %1$s → %2$s</string>
+    <string name="rules_batch_change_account">खाता: %1$s → %2$s</string>
+    <string name="rules_batch_change_reference">सन्दर्भ: %1$s → %2$s</string>
+    <string name="rules_batch_change_recurring">आवर्ती: %1$s → %2$s</string>
+    <string name="rules_batch_change_excluded">विश्लेषणबाट बहिष्कृत गर्नुहोस्: %1$s → %2$s</string>
+    <string name="rules_batch_change_currency">मुद्रा: %1$s → %2$s</string>
+    <string name="rules_batch_change_location">स्थान: %1$s</string>
     <string name="rules_batch_none">(कुनै छैन)</string>
     <string name="rules_batch_change_tags">ट्यागहरू: %1$s</string>
     <string name="rules_batch_and_more">...र थप %1$d</string>
@@ -451,6 +464,12 @@
     <string name="rules_field_account">खाता</string>
     <string name="rules_field_description">विवरण</string>
     <string name="rules_field_tags">ट्यागहरू</string>
+    <string name="rules_field_location">स्थान</string>
+    <string name="rules_field_reference">सन्दर्भ / UTR</string>
+    <string name="rules_field_is_recurring">आवर्ती</string>
+    <string name="rules_field_excluded_from_analytics">विश्लेषणबाट बहिष्कृत गर्नुहोस्</string>
+    <string name="rules_field_currency">मुद्रा</string>
+    <string name="rules_field_sms_sender">SMS पठाउने</string>
     <!-- Rule operators (condition chips) -->
     <string name="rules_op_before">अघि</string>
     <string name="rules_op_after">पछि</string>
@@ -463,6 +482,9 @@
     <string name="rules_op_equals">बराबर</string>
     <string name="rules_op_starts_with">बाट सुरु</string>
     <string name="rules_op_contains">समावेश छ</string>
+    <string name="rules_op_within_radius">दायरा भित्र</string>
+    <string name="rules_op_is_empty">खाली छ</string>
+    <string name="rules_op_is_not_empty">खाली छैन</string>
     <!-- Transaction type labels (stored value stays the enum name) -->
     <string name="rules_type_income">आम्दानी</string>
     <string name="rules_type_expense">खर्च</string>
@@ -499,7 +521,23 @@
     <string name="rules_value_placeholder_sms_text">जस्तै, salary</string>
     <string name="rules_value_placeholder_category">जस्तै, खाना र भोजन</string>
     <string name="rules_value_placeholder_bank">जस्तै, HDFC बैंक</string>
+    <string name="rules_value_placeholder_reference">जस्तै, UPI123456</string>
+    <string name="rules_value_placeholder_currency">जस्तै, USD</string>
+    <string name="rules_value_placeholder_sms_sender">जस्तै, HDFCBK</string>
+    <string name="rules_value_placeholder_description">जस्तै, मासिक भाडा</string>
     <string name="rules_value_placeholder_generic">मान हाल्नुहोस्</string>
+    <string name="rules_yes">हो</string>
+    <string name="rules_no">होइन</string>
+    <string name="rules_select_boolean">मान छान्नुहोस्:</string>
+    <string name="rules_location_coords_label">अक्षांश, देशान्तर</string>
+    <string name="rules_location_coords_placeholder">जस्तै, 12.97160, 77.59460</string>
+    <string name="rules_location_use_current">हालको स्थान प्रयोग गर्नुहोस्</string>
+    <string name="rules_location_unavailable">हालको स्थान उपलब्ध छैन</string>
+    <string name="rules_location_radius_label">त्रिज्या</string>
+    <string name="rules_radius_50m">50 मि</string>
+    <string name="rules_radius_200m">200 मि</string>
+    <string name="rules_radius_500m">500 मि</string>
+    <string name="rules_radius_1km">1 किमि</string>
     <!-- Action editor -->
     <string name="rules_action_type_label">कार्य प्रकार</string>
     <string name="rules_action_type_block">लेनदेन ब्लक गर्नुहोस्</string>
@@ -522,7 +560,7 @@
     <string name="rules_preview_conditions_or">%1$s वा %2$s</string>
     <string name="rules_preview_actions_and">%1$s, र %2$s</string>
     <!-- field, operator, value -->
-    <string name="rules_preview_condition">%1$s %3$s %2$s</string>
+    <string name="rules_preview_condition">%1$s %2$s %3$s</string>
     <string name="rules_preview_field_amount">रकम</string>
     <string name="rules_preview_field_type">प्रकार</string>
     <string name="rules_preview_field_category">वर्ग</string>
@@ -537,6 +575,12 @@
     <string name="rules_preview_field_date">मिति</string>
     <string name="rules_preview_field_account">खाता</string>
     <string name="rules_preview_field_tags">ट्यागहरू</string>
+    <string name="rules_preview_field_location">स्थान</string>
+    <string name="rules_preview_field_reference">सन्दर्भ</string>
+    <string name="rules_preview_field_is_recurring">आवर्ती</string>
+    <string name="rules_preview_field_excluded_from_analytics">विश्लेषणबाट बहिष्कृत</string>
+    <string name="rules_preview_field_currency">मुद्रा</string>
+    <string name="rules_preview_field_sms_sender">SMS पठाउने</string>
     <string name="rules_preview_field_generic">फील्ड</string>
     <string name="rules_preview_op_before">भन्दा अघि हो</string>
     <string name="rules_preview_op_after">भन्दा पछि हो</string>
@@ -549,6 +593,9 @@
     <string name="rules_preview_op_starts_with">बाट सुरु हुन्छ</string>
     <string name="rules_preview_op_is_any_of">मध्ये कुनै हो</string>
     <string name="rules_preview_op_is_not">होइन</string>
+    <string name="rules_preview_op_within_radius">नजिक छ</string>
+    <string name="rules_preview_op_is_empty">खाली छ</string>
+    <string name="rules_preview_op_is_not_empty">खाली छैन</string>
     <string name="rules_preview_op_matches">सँग मेल खान्छ</string>
     <string name="rules_preview_action_block">लेनदेन ब्लक गर्ने</string>
     <string name="rules_preview_action_add_tag">ट्याग %1$s थप्ने</string>
@@ -559,4 +606,24 @@
     <string name="rules_preview_action_clear">%1$s खाली गर्ने</string>
     <!-- field, value -->
     <string name="rules_preview_action_set">%1$s लाई %2$s बनाउने</string>
+    <string name="onboarding_enable_sms">SMS पहिचान सक्षम गर्नुहोस्</string>
+    <string name="onboarding_setup_email">इमेल सिंक सेट अप गर्नुहोस्</string>
+    <string name="onboarding_email_configured">इमेल सिंक कन्फिगर भयो! व्यवस्थापन गर्न ट्याप गर्नुहोस्।</string>
+    <string name="onboarding_enable_notifications">एप सूचना ट्र्याकिङ सक्षम गर्नुहोस्</string>
+    <string name="onboarding_notifications_enabled">एप सूचना पहुँच सक्षम भयो! व्यवस्थापन गर्न ट्याप गर्नुहोस्।</string>
+    <string name="onboarding_home_title">आफ्नो होम स्क्रिन अनुकूलित गर्नुहोस्</string>
+    <string name="onboarding_home_body">आफ्नो होम ट्याबमा कुन खण्डहरू देखाउने छान्नुहोस् र तिनलाई मनपर्ने क्रममा मिलाउनुहोस्।</string>
+    <string name="onboarding_home_menu_hint">तपाईं पछि जुनसुकै बेला माथि-दायाँ तीन-थोप्ले मेनु (⋯) → होम स्क्रिन सम्पादन गर्नुहोस् बाट यो परिवर्तन गर्न सक्नुहुन्छ।</string>
+    <string name="chat_model_size_hint_named">%1$s (%2$d MB) · Wi-Fi प्रयोग गर्नुहोस्</string>
+    <plurals name="chat_stats_named_model_messages">
+        <item quantity="one">%1$s • %2$d सन्देश</item>
+        <item quantity="other">%1$s • %2$d सन्देशहरू</item>
+    </plurals>
+    <string name="chat_download_notification_named_title">%1$s डाउनलोड हुँदैछ</string>
+    <string name="chat_download_notification_multi_title">%1$s (+%2$d थप) डाउनलोड हुँदैछ</string>
+    <string name="chat_download_notification_progress">%1$d MB / %2$d MB (%3$d%%)</string>
+    <string name="chat_privacy_locked_title">स्थानीय AI च्याट लक छ</string>
+    <string name="chat_privacy_locked_subtitle">आफ्नो आम्दानी, लगानी र कारोबारहरू हेर्न वा तिनका बारेमा सोध्न अनलक गर्नुहोस्</string>
+    <string name="chat_unlock_all_app_data">सबै एप डेटा अनलक गर्नुहोस्</string>
+    <string name="rules_run_now_button">यो नियम अहिले चलाउनुहोस्</string>
 </resources>

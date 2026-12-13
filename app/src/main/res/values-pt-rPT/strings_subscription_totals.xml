@@ -2,4 +2,12 @@
 <resources>
     <!-- ══ Home subscriptions card: next due charge ══ -->
     <!-- %1$s is the merchant, %2$s is when it is due (one of the strings below). -->
+    <string name="home_subscriptions_next_due">Próximo: %1$s · %2$s</string>
+    <string name="home_subscriptions_due_today">hoje</string>
+    <string name="home_subscriptions_due_tomorrow">amanhã</string>
+    <string name="home_subscriptions_due_overdue">em atraso</string>
+    <plurals name="home_subscriptions_due_in_days">
+        <item quantity="one">em %1$d dia</item>
+        <item quantity="other">em %1$d dias</item>
+    </plurals>
 </resources>

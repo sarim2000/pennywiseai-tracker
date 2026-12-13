@@ -6,6 +6,10 @@ plugins {
 }
 
 kotlin {
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     android {
         namespace = "com.pennywiseai.shared"
         compileSdk = 37
@@ -27,7 +31,7 @@ kotlin {
     }
 
     sourceSets {
-        val commonMain by getting {
+        commonMain.configure {
             dependencies {
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.serialization.json)
@@ -37,13 +41,13 @@ kotlin {
                 implementation(project(":parser-core"))
             }
         }
-        val commonTest by getting {
+        commonTest.configure {
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)
             }
         }
-        val androidMain by getting {
+        androidMain.configure {
             // Bank SMS parsers are platform code in parser-core (no common API),
             // so the one bridge file compiles into each platform source set.
             kotlin.srcDir("src/bankParserMain/kotlin")

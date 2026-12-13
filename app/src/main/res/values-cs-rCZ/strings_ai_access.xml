@@ -11,8 +11,10 @@
     <string name="ai_access_unlock">Odemknout s Pro</string>
     <string name="ai_access_session_title">AI relace</string>
     <string name="ai_access_session_off">Vypnuto. Vyberte, jak dlouho má PennyWise zůstat připojená, nebo použijte dlaždici PennyWise AI v Rychlém nastavení.</string>
+    <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">Zapnuto · zbývá %1$d:%2$02d</string>
     <string name="ai_access_session_connecting">Připojování… · zbývá %1$d:%2$02d</string>
+    <string name="ai_access_extend">+15 min</string>
     <string name="ai_access_stop">Zastavit</string>
     <string name="ai_access_connect_title">Připojit AI aplikaci</string>
     <string name="ai_access_connect_step1">1. V Claude nebo ChatGPT přidejte vlastní konektor s touto URL:</string>
@@ -54,4 +56,10 @@
     <string name="ai_session_notification_connecting">Připojování…</string>
     <string name="ai_session_tile_on">Zapnuto</string>
     <string name="ai_session_tile_off">Vypnuto</string>
+    <string name="ai_access_caution_title">Upozornění k AI</string>
+    <string name="ai_access_caution_body">Vaše databáze transakcí je uložena lokálně ve vašem zařízení a PennyWise je ze 100 % open-source a auditovatelná aplikace.\n\nPokud se rozhodnete tuto volitelnou funkci nastavit a používat, souhrny vašich transakcí, zůstatků a rozpočtů se odešlou připojenému online AI asistentovi (například ChatGPT nebo Claude) pokaždé, když během aktivní relace položíte otázku, a to podle zásad ochrany soukromí daného poskytovatele.\n\nNikdy nezklameme vaši důvěru tichým odesíláním dat — klepněte na „Přijmout“ níže pouze tehdy, pokud tomu rozumíte a souhlasíte se sdílením těchto dat s vybraným AI asistentem.</string>
+    <string name="ai_access_caution_accept">Přijmout</string>
+    <string name="ai_access_caution_decline">Odmítnout</string>
+    <string name="ai_access_relay_badge">Pouze pro experty</string>
+    <string name="ai_access_relay_subtitle">Většina uživatelů toto nepotřebuje — aplikace se bezpečně připojí hned po instalaci.</string>
 </resources>

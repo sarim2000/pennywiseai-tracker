@@ -48,12 +48,20 @@ data class CategoryEntity(
     @ColumnInfo(name = "is_income")
     val isIncome: Boolean = false,
 
+    @ColumnInfo(name = "is_investment", defaultValue = "0")
+    val isInvestment: Boolean = false,
+
     // Hidden categories are kept in the DB (so existing transactions keep their
     // category and still show in analytics) but are filtered out of the category
     // PICKERS. Lets users tuck away unused default categories (#736). Backup-safe:
     // a default keeps old backups restorable (#414).
     @ColumnInfo(name = "is_hidden", defaultValue = "0")
     val isHidden: Boolean = false,
+
+    // Default tag for expense categories ('NEEDS' or 'WANTS'). Null for income/investment.
+    // Backup-safe: a default keeps old backups restorable (#414).
+    @ColumnInfo(name = "default_tag", defaultValue = "NULL")
+    val defaultTag: String? = null,
 
     @ColumnInfo(name = "display_order")
     val displayOrder: Int = 999,
@@ -110,4 +118,18 @@ fun List<CategoryEntity>.expandWithChildren(names: Collection<String>): Set<Stri
     val parentIds = names.mapNotNull { byName[it]?.takeIf { c -> c.parentId == null }?.id }.toSet()
     return names.toSet() + filter { it.parentId in parentIds }.map { it.name }
 }
+
+enum class CategoryType {
+    EXPENSE,
+    INCOME,
+    INVESTMENT
+}
+
+val CategoryEntity.categoryType: CategoryType
+    get() = when {
+        isInvestment -> CategoryType.INVESTMENT
+        isIncome -> CategoryType.INCOME
+        else -> CategoryType.EXPENSE
+    }
+
 

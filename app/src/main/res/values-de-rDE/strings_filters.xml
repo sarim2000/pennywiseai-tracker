@@ -5,10 +5,12 @@
     <string name="filter_period_last_month">Letzter Monat</string>
     <!-- FY = financial year (India: April to March) -->
     <string name="filter_period_current_fy">Aktuelles Geschäftsjahr</string>
+    <string name="filter_period_last_fy">Letztes Geschäftsjahr</string>
     <string name="filter_period_all_time">Alle Zeiten</string>
     <string name="filter_period_custom_range">Benutzerdefinierter Zeitraum</string>
     <!-- Transaction type filter -->
     <string name="filter_type_all">Alle</string>
+    <string name="filter_type_all_types">Alle Typen</string>
     <string name="filter_type_income">Einkommen</string>
     <string name="filter_type_expense">Kosten</string>
     <string name="filter_type_credit">Gutschrift</string>

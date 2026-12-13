@@ -3,8 +3,10 @@ package com.pennywiseai.tracker.ui.icons
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AddCircle
@@ -14,10 +16,11 @@ import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Commute
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.CurrencyExchange
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Fastfood
-import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.LocalGroceryStore
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.School
@@ -39,8 +43,16 @@ import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Spa
-import androidx.compose.material.icons.filled.SportsMartialArts
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Store
+import androidx.compose.material.icons.filled.Apartment
+import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.CurrencyBitcoin
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.SwapCalls
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.res.stringResource
@@ -117,7 +129,9 @@ object CategoryMapping {
     fun labelRes(name: String, categories: List<CategoryEntity>): Int? =
         labelRes(name, categories.firstOrNull { it.name == name }?.let { it.builtinKey == it.name })
 
-    fun emojiFor(name: String): String? = userStyles[name]?.emoji?.takeIf { it.isNotBlank() }
+    fun emojiFor(name: String): String? {
+        return userStyles[name]?.emoji?.takeIf { it.isNotBlank() }
+    }
 
     /**
      * Resolves the display color for a category. Prefers the user's assigned color
@@ -161,12 +175,6 @@ object CategoryMapping {
             color = Color(0xFF5AC85A),
             fallbackIcon = Icons.Default.LocalGroceryStore
         ),
-        "Transportation" to CategoryInfo(
-            label = R.string.category_transportation,
-            icon = Icons.Default.DirectionsCar,
-            color = Color(0xFF000000),
-            fallbackIcon = Icons.Default.Commute
-        ),
         "Shopping" to CategoryInfo(
             label = R.string.category_shopping,
             icon = Icons.Default.ShoppingBag,
@@ -197,22 +205,16 @@ object CategoryMapping {
             color = Color(0xFF00D09C),
             fallbackIcon = Icons.AutoMirrored.Filled.ShowChart
         ),
-        "Banking" to CategoryInfo(
-            label = R.string.category_banking,
-            icon = Icons.Default.AccountBalance,
-            color = Color(0xFF004C8F),
-            fallbackIcon = Icons.Default.AccountBalanceWallet
-        ),
         "Personal Care" to CategoryInfo(
             label = R.string.category_personal_care,
             icon = Icons.Default.Face,
-            color = Color(0xFF6A4C93),
+            color = Color(0xFFFF6699),
             fallbackIcon = Icons.Default.Spa
         ),
         "Education" to CategoryInfo(
             label = R.string.category_education,
             icon = Icons.Default.School,
-            color = Color(0xFF673AB7),
+            color = Color(0xFF00BCD4),
             fallbackIcon = Icons.Default.Book
         ),
         "Mobile" to CategoryInfo(
@@ -220,12 +222,6 @@ object CategoryMapping {
             icon = Icons.Default.Smartphone,
             color = Color(0xFF2A3890),
             fallbackIcon = Icons.Default.PhoneAndroid
-        ),
-        "Fitness" to CategoryInfo(
-            label = R.string.category_fitness,
-            icon = Icons.Default.FitnessCenter,
-            color = Color(0xFFFF3278),
-            fallbackIcon = Icons.Default.SportsMartialArts
         ),
         "Insurance" to CategoryInfo(
             label = R.string.category_insurance,
@@ -235,6 +231,12 @@ object CategoryMapping {
         ),
         "Tax" to CategoryInfo(
             label = R.string.category_tax,
+            icon = Icons.Default.AccountBalanceWallet,
+            color = Color(0xFF795548),
+            fallbackIcon = Icons.Default.Receipt
+        ),
+        "Obligations" to CategoryInfo(
+            label = R.string.category_obligations,
             icon = Icons.Default.AccountBalanceWallet,
             color = Color(0xFF795548),
             fallbackIcon = Icons.Default.Receipt
@@ -263,17 +265,95 @@ object CategoryMapping {
             color = Color(0xFF4CAF50),
             fallbackIcon = Icons.AutoMirrored.Filled.TrendingUp
         ),
+        "Interest" to CategoryInfo(
+            label = R.string.category_interest,
+            icon = Icons.Default.Savings,
+            color = Color(0xFF00897B),
+            fallbackIcon = Icons.Default.AccountBalance
+        ),
+        "Refund" to CategoryInfo(
+            label = R.string.category_refund,
+            icon = Icons.AutoMirrored.Filled.Undo,
+            color = Color(0xFF00ACC1),
+            fallbackIcon = Icons.Default.CurrencyExchange
+        ),
+        "Reimbursement" to CategoryInfo(
+            label = R.string.category_reimbursement,
+            icon = Icons.AutoMirrored.Filled.ReceiptLong,
+            color = Color(0xFF3949AB),
+            fallbackIcon = Icons.Default.Description
+        ),
+        "Rewards" to CategoryInfo(
+            label = R.string.category_rewards,
+            icon = Icons.Default.WorkspacePremium,
+            color = Color(0xFFFFB300),
+            fallbackIcon = Icons.Default.Star
+        ),
         "Travel" to CategoryInfo(
             label = R.string.category_travel,
-            icon = Icons.Default.Flight,
-            color = Color(0xFF00BCD4),
-            fallbackIcon = Icons.Default.AirplanemodeActive
+            icon = Icons.Default.DirectionsCar,
+            color = Color(0xFFA67600),
+            fallbackIcon = Icons.Default.Commute
         ),
         "Others" to CategoryInfo(
             label = R.string.category_others,
             icon = Icons.Default.Category,
             color = Color(0xFF757575),
             fallbackIcon = Icons.Default.MoreHoriz
+        ),
+        "Mutual Funds" to CategoryInfo(
+            label = R.string.category_mutual_funds,
+            icon = Icons.Default.PieChart,
+            color = Color(0xFF00D09C),
+            fallbackIcon = Icons.AutoMirrored.Filled.TrendingUp
+        ),
+        "Crypto" to CategoryInfo(
+            label = R.string.category_crypto,
+            icon = Icons.Default.CurrencyBitcoin,
+            color = Color(0xFFF7931A),
+            fallbackIcon = Icons.Default.AttachMoney
+        ),
+        "Fixed Deposits" to CategoryInfo(
+            label = R.string.category_fixed_deposits,
+            icon = Icons.Default.Lock,
+            color = Color(0xFF1976D2),
+            fallbackIcon = Icons.Default.Savings
+        ),
+        "Direct Stocks" to CategoryInfo(
+            label = R.string.category_direct_stocks,
+            icon = Icons.AutoMirrored.Filled.ShowChart,
+            color = Color(0xFF2E7D32),
+            fallbackIcon = Icons.AutoMirrored.Filled.TrendingUp
+        ),
+        "Sovereign Gold Bonds" to CategoryInfo(
+            label = R.string.category_sovereign_gold_bonds,
+            icon = Icons.Default.WorkspacePremium,
+            color = Color(0xFFFFB300),
+            fallbackIcon = Icons.Default.Shield
+        ),
+        "Corporate Bonds" to CategoryInfo(
+            label = R.string.category_corporate_bonds,
+            icon = Icons.Default.Business,
+            color = Color(0xFF5C6BC0),
+            fallbackIcon = Icons.Default.AccountBalance
+        ),
+        "Real Estate" to CategoryInfo(
+            label = R.string.category_real_estate,
+            icon = Icons.Default.Apartment,
+            color = Color(0xFF8D6E63),
+            fallbackIcon = Icons.Default.Store
+        ),
+        "F&O" to CategoryInfo(
+            label = R.string.category_f_and_o,
+            icon = Icons.Default.SwapCalls,
+            color = Color(0xFFE91E63),
+            fallbackIcon = Icons.AutoMirrored.Filled.ShowChart
+        ),
+        "PPF/NSC/NPS" to CategoryInfo(
+            label = R.string.category_ppf_nsc_nps,
+            icon = Icons.Default.Shield,
+            color = Color(0xFF00897B),
+            fallbackIcon = Icons.Default.Security
         )
     )
 

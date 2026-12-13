@@ -35,7 +35,7 @@
     <string name="split_remove_confirm">Retirer</string>
     <string name="split_upi_title">Votre ID UPI</string>
     <string name="split_upi_message">Les gens paient leur part sur cet ID UPI. Vous pouvez le modifier dans les Réglages.</string>
-    <string name="split_upi_hint">nom@banque</string>
+    <string name="split_upi_hint">name@bank</string>
     <string name="split_upi_invalid">Saisissez un ID UPI comme nom@banque</string>
     <string name="split_upi_save">Enregistrer</string>
     <string name="split_request_text">Payer %1$s à %2$s pour %3$s</string>

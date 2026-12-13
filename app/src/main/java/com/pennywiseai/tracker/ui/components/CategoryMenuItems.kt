@@ -16,13 +16,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.nameForBuiltin
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 
+/** The categories a picker offers for [type]: that type only, hidden ones left out. */
+fun List<CategoryEntity>.forTransactionType(type: TransactionType): List<CategoryEntity> =
+    filter {
+        !it.isHidden && when (type) {
+            TransactionType.INVESTMENT -> it.isInvestment
+            TransactionType.INCOME -> it.isIncome && !it.isInvestment
+            TransactionType.EXPENSE, TransactionType.CREDIT, TransactionType.TRANSFER -> !it.isIncome && !it.isInvestment
+        }
+    }
+
 /** The categories a picker offers for [isIncome]: that type only, hidden ones left out (#736). */
 fun List<CategoryEntity>.forPicker(isIncome: Boolean): List<CategoryEntity> =
-    filter { it.isIncome == isIncome && !it.isHidden }
+    filter { it.isIncome == isIncome && !it.isInvestment && !it.isHidden }
 
 /**
  * The category a picker switches to when its type flips: the built-in

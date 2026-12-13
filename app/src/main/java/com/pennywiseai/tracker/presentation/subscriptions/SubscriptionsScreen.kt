@@ -13,7 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.pennywiseai.tracker.ui.theme.isDarkTheme
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -183,8 +183,8 @@ fun SubscriptionsScreen(
         floatingActionButton = {
             SmallFloatingActionButton(
                 onClick = onAddSubscriptionClick,
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
@@ -503,7 +503,7 @@ private fun TotalSubscriptionsSummary(
     paidThisCycleCount: Int = 0,
     currency: String? = null
 ) {
-    val amountColor = if (!isSystemInDarkTheme()) expense_light else expense_dark
+    val amountColor = if (!isDarkTheme()) expense_light else expense_dark
 
 
     // Subtitle shape:
@@ -533,7 +533,7 @@ private fun TotalSubscriptionsSummary(
         subtitle = subtitle,
         amountColor = amountColor,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
     )
 }
@@ -752,7 +752,7 @@ private fun SwipeableSubscriptionItem(
                                     text = CurrencyFormatter.formatCurrency(convertedAmount, displayCurrency),
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (!isSystemInDarkTheme()) expense_light else expense_dark
+                                    color = if (!isDarkTheme()) expense_light else expense_dark
                                 )
                                 Text(
                                     text = "(${subscription.formatAmount()})",
@@ -765,7 +765,7 @@ private fun SwipeableSubscriptionItem(
                                 text = subscription.formatAmount(),
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (!isSystemInDarkTheme()) expense_light else expense_dark
+                                color = if (!isDarkTheme()) expense_light else expense_dark
                             )
                         }
 
@@ -997,7 +997,7 @@ private fun EditSubscriptionDialog(
                         keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
                     ),
                     modifier = Modifier.fillMaxWidth(),
-                    isError = parsedAmount == null || (parsedAmount != null && parsedAmount <= BigDecimal.ZERO)
+                    isError = parsedAmount == null || parsedAmount <= BigDecimal.ZERO
                 )
                 OutlinedTextField(
                     value = nextDate?.format(AppDates.dateFormatter()) ?: stringResource(R.string.subscriptions_edit_tap_to_set),

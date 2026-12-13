@@ -35,7 +35,7 @@
     <string name="split_remove_confirm">Ondoa</string>
     <string name="split_upi_title">UPI ID yako</string>
     <string name="split_upi_message">Watu hulipa sehemu zao kwa UPI ID hii. Unaweza kuibadilisha kwenye Mipangilio.</string>
-    <string name="split_upi_hint">jina@benki</string>
+    <string name="split_upi_hint">name@bank</string>
     <string name="split_upi_invalid">Weka UPI ID kama jina@benki</string>
     <string name="split_upi_save">Hifadhi</string>
     <string name="split_request_text">Lipa %1$s kwa %2$s kwa ajili ya %3$s</string>

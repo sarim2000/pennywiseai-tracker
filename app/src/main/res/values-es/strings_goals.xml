@@ -35,6 +35,7 @@
     <string name="goal_edit_currency_locked">La moneda no se puede cambiar una vez que se agregó dinero</string>
     <string name="goal_edit_already_saved">Ya ahorrado</string>
     <string name="goal_edit_already_saved_hint">Opcional. Dinero que ya apartaste.</string>
+    <string name="goal_edit_color">Color</string>
     <string name="goal_edit_helper">Ahorra %1$s al mes para lograrlo</string>
     <string name="goal_edit_error_name">Ponle un nombre a la meta</string>
     <string name="goal_edit_error_target">Ingresa un monto objetivo mayor que cero</string>
@@ -88,6 +89,7 @@
     <string name="goal_toward_goals">Para metas</string>
     <string name="goal_toward_remove">Quitar de %1$s</string>
     <string name="goal_currency_locked_by_goal">Quita esta transacción de sus metas antes de cambiar su moneda</string>
+    <string name="goals_line_join">%1$s · %2$s</string>
     <!-- Compact goal rows: Home card and widgets -->
     <string name="goals_left">Faltan %1$s</string>
     <plurals name="goals_months_short">

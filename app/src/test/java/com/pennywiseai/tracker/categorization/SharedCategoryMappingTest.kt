@@ -43,6 +43,7 @@ class SharedCategoryMappingTest {
     fun `established brands still match`() {
         assertCategory("Food & Dining", "SWIGGY")
         assertCategory("Food & Dining", "ZOMATO ONLINE")
+        assertCategory("Food & Dining", "Sodexo MacD")
         assertCategory("Food & Dining", "DOMINOS PIZZA")
         assertCategory("Groceries", "BIGBASKET")
         assertCategory("Groceries", "BLINKIT")
@@ -118,7 +119,7 @@ class SharedCategoryMappingTest {
         assertCategory("Food & Dining", "THE CAKE SHOP")
         assertCategory("Shopping", "www.shein.com")
         assertCategory("Shopping", "AL RAWDA HOME CENTER")
-        assertCategory("Transportation", "AMMAN VISION TRANSPORT")
+        assertCategory("Travel", "AMMAN VISION TRANSPORT")
         assertCategory("Mobile", "ZAIN WEBSITE AND SELFC")
         assertCategory("Mobile", "ORANGE MOBILE")
         assertCategory("Mobile", "UMNIAH E-PAY")
@@ -137,12 +138,27 @@ class SharedCategoryMappingTest {
     @Test
     fun `an Indian market locality never steals a merchant another rule knows`() {
         // No bare "market" keyword: in India it is a locality, not a shop.
-        assertCategory("Transportation", "HP PETROL PUMP NEW MARKET")
+        assertCategory("Travel", "HP PETROL PUMP NEW MARKET")
         assertCategory("Personal Care", "LAKME SALON SAROJINI MARKET")
-        assertCategory("Fitness", "CULT FIT KHAN MARKET")
+        assertCategory("Personal Care", "CULT FIT KHAN MARKET")
         assertCategory("Investments", "ANGEL ONE SHARE MARKET")
         assertCategory("Shopping", "MEESHO MARKET")
         assertCategory("Groceries", "DMART HOSPITAL ROAD")
+    }
+
+    @Test
+    fun `custom requested merchants and obligations map cleanly`() {
+        assertCategory("Investments", "Indian Clearing Corp")
+        assertCategory("Investments", "Prudent Corporate Advisory")
+        assertCategory("Bills & Utilities", "Bharat Connect  Utilities")
+        assertCategory("Food & Dining", "Vig")
+        assertCategory("Shopping", "Amazonin")
+        assertCategory("Food & Dining", "Quick Bite")
+        assertCategory("Investments", "INDMoney")
+        assertCategory("Entertainment", "Escapeverse")
+        assertCategory("Obligations", "Get Return Filed")
+        assertCategory("Obligations", "Passport Seva")
+        assertCategory("Travel", "Local Ticket")
     }
 
     @Test

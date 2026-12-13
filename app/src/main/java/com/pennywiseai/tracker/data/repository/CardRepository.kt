@@ -3,16 +3,36 @@ package com.pennywiseai.tracker.data.repository
 import com.pennywiseai.tracker.data.database.dao.CardDao
 import com.pennywiseai.tracker.data.database.entity.CardEntity
 import com.pennywiseai.tracker.data.database.entity.CardType
+import com.pennywiseai.tracker.data.demo.DemoDataStore
+import com.pennywiseai.tracker.data.demo.DemoModeManager
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import java.math.BigDecimal
 import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class CardRepository @Inject constructor(
-    private val cardDao: CardDao
+    private val cardDao: CardDao,
+    private val demoModeManager: DemoModeManager? = null,
+    private val demoDataStore: DemoDataStore? = null
 ) {
+    /** Compatibility constructor for unit tests. */
+    constructor(cardDao: CardDao) : this(cardDao, null, null)
+
+    private fun <T> withDemoBranch(
+        demoFlow: () -> Flow<T>,
+        realFlow: () -> Flow<T>
+    ): Flow<T> {
+        val dmm = demoModeManager ?: return realFlow()
+        return dmm.isDemoModeActive.flatMapLatest { isDemo ->
+            if (isDemo && demoDataStore != null) demoFlow() else realFlow()
+        }
+    }
     
     suspend fun insertCard(card: CardEntity): Long {
         return cardDao.insertCard(card)
@@ -34,6 +54,11 @@ class CardRepository @Inject constructor(
     }
     
     suspend fun getCard(bankName: String, cardLast4: String): CardEntity? {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.cards.value.firstOrNull {
+                it.bankName.equals(bankName, ignoreCase = true) && it.cardLast4 == cardLast4
+            }
+        }
         return cardDao.getCard(bankName, cardLast4)
     }
     
@@ -79,28 +104,40 @@ class CardRepository @Inject constructor(
     }
     
     suspend fun getCardsForAccount(accountLast4: String): List<CardEntity> {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.cards.value.filter { it.accountLast4 == accountLast4 }
+        }
         return cardDao.getCardsForAccount(accountLast4)
     }
     
-    fun getCardsForAccountFlow(accountLast4: String): Flow<List<CardEntity>> {
-        return cardDao.getCardsForAccountFlow(accountLast4)
-    }
+    fun getCardsForAccountFlow(accountLast4: String): Flow<List<CardEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.cards.map { list -> list.filter { it.accountLast4 == accountLast4 } } },
+        realFlow = { cardDao.getCardsForAccountFlow(accountLast4) }
+    )
     
     suspend fun getOrphanedDebitCards(): List<CardEntity> {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.cards.value.filter { it.cardType == CardType.DEBIT && it.accountLast4 == null }
+        }
         return cardDao.getOrphanedCards(CardType.DEBIT)
     }
     
     suspend fun getOrphanedCreditCards(): List<CardEntity> {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.cards.value.filter { it.cardType == CardType.CREDIT }
+        }
         return cardDao.getOrphanedCards(CardType.CREDIT)
     }
     
-    fun getAllActiveCards(): Flow<List<CardEntity>> {
-        return cardDao.getAllActiveCards()
-    }
+    fun getAllActiveCards(): Flow<List<CardEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.cards.map { list -> list.filter { it.isActive } } },
+        realFlow = { cardDao.getAllActiveCards() }
+    )
     
-    fun getAllCards(): Flow<List<CardEntity>> {
-        return cardDao.getAllCards()
-    }
+    fun getAllCards(): Flow<List<CardEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.cards },
+        realFlow = { cardDao.getAllCards() }
+    )
     
     suspend fun linkCardToAccount(cardId: Long, accountLast4: String?) {
         cardDao.linkCardToAccount(cardId, accountLast4)
@@ -115,6 +152,9 @@ class CardRepository @Inject constructor(
     }
     
     suspend fun getCardCount(): Int {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.cards.value.size
+        }
         return cardDao.getCardCount()
     }
     

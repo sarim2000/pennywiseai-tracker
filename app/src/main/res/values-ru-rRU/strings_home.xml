@@ -20,6 +20,7 @@
     <string name="home_section_recent_transactions">Последние транзакции</string>
     <string name="home_section_accounts">Банковские счета</string>
     <string name="home_section_subscriptions">Предстоящие подписки</string>
+    <string name="home_section_money_in_motion">Деньги в движении</string>
     <string name="home_section_activity">Активность</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Транзакций ещё нет</string>
@@ -63,6 +64,7 @@
         <item quantity="other">%1$d активных подписок</item>
     </plurals>
     <string name="home_subscriptions_monthly_total">Ежемесячно: %1$s</string>
+    <string name="home_subscriptions_empty_tap_to_add">Нет. Нажмите, чтобы добавить новую подписку</string>
     <plurals name="home_active_loans">
         <item quantity="one">%1$d активная ссуда</item>
         <item quantity="few">Активные ссуды %1$d</item>
@@ -140,7 +142,7 @@
     <string name="sms_scan_starting">Запуск сканирования...</string>
     <string name="sms_scan_indicator">Сканирование SMS: %1$d/%2$d</string>
     <!-- Short elapsed/remaining durations -->
-    <string name="duration_hours_minutes">%1$dч %2$dм</string>
+    <string name="duration_hours_minutes">%1$dч %2$dмин</string>
     <string name="duration_minutes_seconds">%1$dм %2$dс</string>
     <string name="duration_seconds">%1$dс</string>
     <!-- ══ Shared cards ══ -->
@@ -170,7 +172,8 @@
     <string name="balance_card_last_month">Прошлый месяц</string>
     <string name="balance_card_accounts">Счета</string>
     <string name="balance_card_credit_cards">Кредитные карты</string>
-    <string name="balance_card_total">Итого</string>
+    <string name="balance_card_total">Всего</string>
+    <string name="balance_card_other_currency_note">* Счета в других валютах не включены в эту сумму.</string>
     <string name="balance_card_spent_this_month">Потрачено в этом месяце</string>
     <string name="balance_card_change_currency">Изменить валюту</string>
     <string name="balance_card_summary_income">Доход</string>
@@ -295,6 +298,10 @@
     <!-- %1$s amount with currency, %2$s merchant -->
     <string name="notif_txn_title_spent">Потрачено %1$s · %2$s</string>
     <string name="notif_txn_title_received">Получено %1$s от %2$s</string>
+    <string name="notif_suggestion_title_spent">Потрачено %1$s в %2$s?</string>
+    <string name="notif_suggestion_title_received">Получено %1$s от %2$s?</string>
+    <string name="notif_suggestion_text">От %1$s. Нажмите, чтобы добавить.</string>
+    <string name="notif_txn_title_other">%1$s · %2$s</string>
     <!-- An SMS from a sender the user has added from before (#994): not saved until they tap Add. -->
     <!-- Shown when the app couldn't tell the category; %1$s is the bank name -->
     <string name="notif_txn_ask_category">На что это было? · %1$s</string>
@@ -384,4 +391,12 @@
     <string name="safe_to_spend_choose_accounts">Выбрать счета</string>
     <string name="safe_to_spend_done">Готово</string>
     <string name="safe_to_spend_footnote">Счета к оплате берутся из ваших активных подписок. Кредитные карты и кредиты не считаются деньгами, которые можно потратить.</string>
+    <string name="home_customize_banner_title">Настройте макет Главной</string>
+    <string name="home_customize_banner_body">Используйте меню с тремя точками вверху справа (⋯) → «Редактировать главный экран» в любое время, чтобы изменить порядок или скрыть разделы ниже.</string>
+    <string name="home_customize_banner_action">Настроить</string>
+    <string name="home_customize_banner_dismiss">Скрыть</string>
+    <string name="email_scan_title">Сканирование писем</string>
+    <string name="sms_and_email_scan_title">Сканирование SMS и писем</string>
+    <string name="home_configure_tracking_toast">Настройте SMS или почту для сканирования</string>
+    <string name="home_resync_email_desc">Перечитывает письма в пределах настроенного периода сканирования почты.</string>
 </resources>

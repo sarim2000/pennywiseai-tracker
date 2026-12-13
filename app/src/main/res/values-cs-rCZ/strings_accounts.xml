@@ -49,7 +49,7 @@
     <string name="balance_history_source_transaction">Transakce</string>
     <string name="balance_history_source_sms">SMS zůstatek</string>
     <string name="balance_history_source_card_link">Odkaz na kartu</string>
-    <string name="balance_history_source_manual">Ruční</string>
+    <string name="balance_history_source_manual">Ručně</string>
     <string name="balance_history_edit_balance">Upravit zůstatek</string>
     <string name="balance_history_delete_balance">Odstranit zůstatek</string>
     <string name="balance_history_new_balance">Nový zůstatek</string>
@@ -154,6 +154,7 @@
     <string name="manage_accounts_reassign_move">Přesunout</string>
     <string name="manage_accounts_reassign_keep">Ponechat tak, jak je</string>
     <string name="manage_accounts_hidden_badge">Ignorováno</string>
+    <string name="manage_accounts_tracking_only_badge">Pouze sledování</string>
     <string name="manage_accounts_business_badge">Podniky</string>
     <string name="manage_accounts_outstanding">Nevyřízené</string>
     <string name="manage_accounts_available">Dostupné</string>
@@ -168,6 +169,10 @@
     <string name="manage_accounts_menu_history">Historie</string>
     <string name="manage_accounts_menu_show">Přestat ignorovat</string>
     <string name="manage_accounts_menu_hide">Ignorovat tento účet</string>
+    <string name="manage_accounts_menu_mark_tracking_only">Označit jako pouze pro sledování</string>
+    <string name="manage_accounts_menu_unmark_tracking_only">Odebrat označení pouze pro sledování</string>
+    <string name="manage_accounts_status_ignored">Ignorováno - zcela ignorováno ze všech transakcí a nebude nikde použito</string>
+    <string name="manage_accounts_status_tracking_only">Pouze sledování - SMS stále zaznamenává transakce pro audit, ale ruční zadávání je vynecháno a transakce jsou vyloučeny ze souhrnů výdajů a analýz.</string>
     <!-- Snackbar after ignoring an account; %1$s = account label -->
     <string name="manage_accounts_ignored_snackbar">%1$s ignorován</string>
     <string name="manage_accounts_undo">Zpět</string>
@@ -214,12 +219,12 @@
     <!-- %1$s = formatted balance -->
     <string name="manage_accounts_last_balance">Poslední zůstatek: %1$s</string>
     <!-- %1$s = SMS text -->
-    <string name="manage_accounts_card_sms">Text SMS: %1$s</string>
+    <string name="manage_accounts_card_sms">SMS: %1$s</string>
     <string name="manage_accounts_card_sms_truncated">SMS: %1$s... (klepnutím rozbalit)</string>
     <string name="manage_accounts_edit_card_title">Upravit kartu</string>
     <string name="manage_accounts_bank_label">Bankovní</string>
     <string name="manage_accounts_card_type_label">Typ karty</string>
-    <string name="manage_accounts_card_type_debit">Příloha V část 2 odst.</string>
+    <string name="manage_accounts_card_type_debit">Debetní</string>
     <string name="manage_accounts_card_type_credit">Kredit</string>
     <string name="manage_accounts_nickname_label">Přezdívka (volitelné)</string>
     <string name="manage_accounts_link_card_title">Odkaz na kartu k účtu</string>
@@ -277,7 +282,7 @@
     <string name="loan_detail_expected_return_label">Očekávaná částka zpět</string>
     <string name="loan_detail_delete_title">Odstranit úvěr</string>
     <string name="loan_detail_delete_message">Smazat tento úvěr? Propojené transakce budou odpojeny, ale nebudou smazány.</string>
-    <string name="loan_detail_original_chip">Originál</string>
+    <string name="loan_detail_original_chip">Původní</string>
     <!-- %1$s = person name -->
     <string name="loan_detail_record_payment_from">Zaznamenat platbu od %1$s</string>
     <!-- %1$s = formatted remaining amount -->

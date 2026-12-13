@@ -1,4 +1,10 @@
-import type { ConsentDescription } from "@cloudflare/workers-oauth-provider";
+export type ConsentDescription = {
+	clientName: string;
+	clientDomain?: string;
+	redirectHost: string;
+	redirectIsLoopback: boolean;
+	scope: string[];
+};
 
 // Everything shown here that came from the client (name, domain, redirect host) is attacker-chosen.
 const escape = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);

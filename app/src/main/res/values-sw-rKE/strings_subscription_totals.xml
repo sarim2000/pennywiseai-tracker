@@ -2,4 +2,12 @@
 <resources>
     <!-- ══ Home subscriptions card: next due charge ══ -->
     <!-- %1$s is the merchant, %2$s is when it is due (one of the strings below). -->
+    <string name="home_subscriptions_next_due">Inayofuata: %1$s · %2$s</string>
+    <string name="home_subscriptions_due_today">leo</string>
+    <string name="home_subscriptions_due_tomorrow">kesho</string>
+    <string name="home_subscriptions_due_overdue">imechelewa</string>
+    <plurals name="home_subscriptions_due_in_days">
+        <item quantity="one">baada ya siku %1$d</item>
+        <item quantity="other">baada ya siku %1$d</item>
+    </plurals>
 </resources>

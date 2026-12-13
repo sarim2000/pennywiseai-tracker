@@ -5,7 +5,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.pennywiseai.tracker.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -218,7 +218,7 @@ private fun LoanPersonRow(
     expanded: Boolean,
     onClick: () -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = isDarkTheme()
     val owedColor = if (isDark) loan_dark else loan_light
     val oweColor = if (isDark) income_dark else income_light
     // Tint the avatar by the first open balance's direction; grey once all settled.
@@ -284,7 +284,7 @@ private fun LoanSummaryCard(
     totalBorrowed: BigDecimal,
     currency: String
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = isDarkTheme()
     val lentColor = if (isDark) loan_dark else loan_light
     val borrowedColor = if (isDark) income_dark else income_light
 
@@ -321,7 +321,7 @@ fun LoanListItem(
     onClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = isDarkTheme()
     val directionColor = if (loan.direction == LoanDirection.LENT) {
         if (isDark) loan_dark else loan_light
     } else {

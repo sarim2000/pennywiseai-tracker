@@ -2,7 +2,9 @@ package com.pennywiseai.tracker.domain.usecase
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
+import com.pennywiseai.tracker.data.repository.TransactionLocationRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.rule.ActionType
 import com.pennywiseai.tracker.domain.model.rule.FieldModification
@@ -29,7 +31,9 @@ class ApplyRulesSplitBillTest {
     private val rules = mockk<RuleRepository>(relaxed = true)
     private val engine = mockk<RuleEngine>()
     private val tags = mockk<TagRepository>(relaxed = true)
-    private val useCase = ApplyRulesToPastTransactionsUseCase(transactions, rules, engine, tags)
+    private val locations = mockk<TransactionLocationRepository>(relaxed = true)
+    private val categories = mockk<CategoryRepository>(relaxed = true)
+    private val useCase = ApplyRulesToPastTransactionsUseCase(transactions, rules, engine, tags, locations, categories)
     private val rule = mockk<TransactionRule>(relaxed = true)
 
     private val bill = TransactionEntity(
@@ -46,8 +50,10 @@ class ApplyRulesSplitBillTest {
     fun setUp() {
         coEvery { transactions.getAllTransactionsList() } returns listOf(bill)
         every { tags.observeTransactionTagNames() } returns flowOf(emptyMap())
-        every { engine.shouldBlockTransaction(any(), any(), any()) } returns null
-        every { engine.evaluateRules(any(), any(), any()) } returns (bill.copy(transactionType = TransactionType.INCOME) to listOf(typeOnly))
+        coEvery { locations.getAllLocationsMap() } returns emptyMap()
+        every { categories.getAllCategories() } returns flowOf(emptyList())
+        every { engine.shouldBlockTransaction(any(), any(), any(), any()) } returns null
+        every { engine.evaluateRules(any(), any(), any(), any(), any()) } returns (bill.copy(transactionType = TransactionType.INCOME) to listOf(typeOnly))
     }
 
     @Test

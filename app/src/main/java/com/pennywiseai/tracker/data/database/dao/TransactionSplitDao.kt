@@ -26,7 +26,7 @@ interface TransactionSplitDao {
     @Query("""
         SELECT s.* FROM transaction_splits s
         INNER JOIN transactions t ON t.id = s.transaction_id
-        WHERE t.is_deleted = 0
+        WHERE t.is_deleted = 0 AND t.duplicate_of_id IS NULL
     """)
     fun observeSplitsForActiveTransactions(): Flow<List<TransactionSplitEntity>>
 
@@ -42,6 +42,7 @@ interface TransactionSplitDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
+        AND duplicate_of_id IS NULL
         AND date_time >= :startDate
         AND date_time <= :endDate
         ORDER BY date_time DESC
@@ -55,6 +56,7 @@ interface TransactionSplitDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
+        AND duplicate_of_id IS NULL
         AND date_time >= :startDate
         AND date_time <= :endDate
         AND currency = :currency
@@ -70,6 +72,7 @@ interface TransactionSplitDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
+        AND duplicate_of_id IS NULL
         AND date_time >= :startDate
         AND date_time <= :endDate
         ORDER BY date_time DESC

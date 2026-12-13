@@ -6,7 +6,12 @@ import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.RecurringTransactionDao
 import com.pennywiseai.tracker.data.database.entity.RecurringTransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.demo.DemoDataStore
+import com.pennywiseai.tracker.data.demo.DemoModeManager
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import java.math.BigDecimal
 import java.security.MessageDigest
 import java.time.LocalDate
@@ -27,22 +32,52 @@ import javax.inject.Singleton
  * same way a hand-entered transaction's would — then advances each template's
  * `nextDueDate` past today.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class RecurringTransactionRepository @Inject constructor(
     private val dao: RecurringTransactionDao,
     private val database: PennyWiseDatabase,
-    private val accountBalanceRepository: AccountBalanceRepository
+    private val accountBalanceRepository: AccountBalanceRepository,
+    private val demoModeManager: DemoModeManager? = null,
+    private val demoDataStore: DemoDataStore? = null
 ) {
+    /** Compatibility constructor for unit tests. */
+    constructor(
+        dao: RecurringTransactionDao,
+        database: PennyWiseDatabase,
+        accountBalanceRepository: AccountBalanceRepository
+    ) : this(dao, database, accountBalanceRepository, null, null)
 
     companion object {
         private const val TAG = "RecurringTxnRepository"
     }
 
-    fun getAll(): Flow<List<RecurringTransactionEntity>> = dao.getAll()
+    private fun <T> withDemoBranch(
+        demoFlow: () -> Flow<T>,
+        realFlow: () -> Flow<T>
+    ): Flow<T> {
+        val dmm = demoModeManager ?: return realFlow()
+        return dmm.isDemoModeActive.flatMapLatest { isDemo ->
+            if (isDemo && demoDataStore != null) demoFlow() else realFlow()
+        }
+    }
 
-    fun getActive(): Flow<List<RecurringTransactionEntity>> = dao.getActive()
+    fun getAll(): Flow<List<RecurringTransactionEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.recurringTransactions },
+        realFlow = { dao.getAll() }
+    )
 
-    suspend fun getById(id: Long): RecurringTransactionEntity? = dao.getById(id)
+    fun getActive(): Flow<List<RecurringTransactionEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.recurringTransactions.map { list -> list.filter { it.isActive } } },
+        realFlow = { dao.getActive() }
+    )
+
+    suspend fun getById(id: Long): RecurringTransactionEntity? {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.recurringTransactions.value.firstOrNull { it.id == id }
+        }
+        return dao.getById(id)
+    }
 
     suspend fun insert(recurring: RecurringTransactionEntity): Long = dao.insert(recurring)
 
@@ -138,7 +173,11 @@ class RecurringTransactionRepository @Inject constructor(
             currency = currency,
             createdAt = now,
             updatedAt = now,
-            profileId = profileId
+            profileId = profileId,
+            isTagReviewed = transactionType !in listOf(
+                com.pennywiseai.tracker.data.database.entity.TransactionType.EXPENSE,
+                com.pennywiseai.tracker.data.database.entity.TransactionType.CREDIT
+            )
         )
     }
 

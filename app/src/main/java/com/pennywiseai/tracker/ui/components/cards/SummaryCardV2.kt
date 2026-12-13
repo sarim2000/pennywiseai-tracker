@@ -24,9 +24,9 @@ fun SummaryCardV2(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     colors: CardColors = CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.primaryContainer
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ),
-    amountColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    amountColor: Color = MaterialTheme.colorScheme.onSurface,
     sparklineSlot: @Composable (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
@@ -44,9 +44,7 @@ fun SummaryCardV2(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(
-                    alpha = Dimensions.Alpha.subtitle
-                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(Spacing.xs))
@@ -61,9 +59,7 @@ fun SummaryCardV2(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(
-                        alpha = Dimensions.Alpha.subtitle
-                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
             }

@@ -36,14 +36,14 @@ interface TransactionGroupDao {
     @Query("SELECT * FROM transaction_groups ORDER BY updated_at DESC")
     fun getAllGroups(): Flow<List<TransactionGroupEntity>>
 
-    @Query("SELECT * FROM transactions WHERE group_id = :groupId AND is_deleted = 0 ORDER BY date_time DESC")
+    @Query("SELECT * FROM transactions WHERE group_id = :groupId AND is_deleted = 0 AND duplicate_of_id IS NULL ORDER BY date_time DESC")
     fun getTransactionsForGroup(groupId: Long): Flow<List<TransactionEntity>>
 
     /** Every grouped transaction in one query — for building all group summaries at once. */
-    @Query("SELECT * FROM transactions WHERE group_id IS NOT NULL AND is_deleted = 0")
+    @Query("SELECT * FROM transactions WHERE group_id IS NOT NULL AND is_deleted = 0 AND duplicate_of_id IS NULL")
     fun getAllGroupedTransactions(): Flow<List<TransactionEntity>>
 
-    @Query("SELECT COUNT(*) FROM transactions WHERE group_id = :groupId AND is_deleted = 0")
+    @Query("SELECT COUNT(*) FROM transactions WHERE group_id = :groupId AND is_deleted = 0 AND duplicate_of_id IS NULL")
     fun getTransactionCount(groupId: Long): Flow<Int>
 
     @Query("UPDATE transactions SET group_id = :groupId, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE id = :transactionId")
@@ -57,7 +57,7 @@ interface TransactionGroupDao {
 
     @Query("""
         SELECT * FROM transactions
-        WHERE group_id IS NULL AND is_deleted = 0
+        WHERE group_id IS NULL AND is_deleted = 0 AND duplicate_of_id IS NULL
         ORDER BY date_time DESC
         LIMIT :limit
     """)
@@ -65,7 +65,7 @@ interface TransactionGroupDao {
 
     @Query("""
         SELECT * FROM transactions
-        WHERE group_id IS NULL AND is_deleted = 0
+        WHERE group_id IS NULL AND is_deleted = 0 AND duplicate_of_id IS NULL
         AND (merchant_name LIKE '%' || :query || '%' OR category LIKE '%' || :query || '%' OR description LIKE '%' || :query || '%')
         ORDER BY date_time DESC
         LIMIT :limit

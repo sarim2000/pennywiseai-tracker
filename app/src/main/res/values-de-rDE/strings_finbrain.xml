@@ -1,0 +1,31 @@
+<resources>
+    <string name="home_section_financial_brain">Financial Brain</string>
+    <string name="settings_financial_brain_title">Kann ich mir das leisten?</string>
+    <string name="settings_financial_brain_subtitle">Offline-Wünsche-Budget, Notfallpuffer und Kaufberechtigungsprüfung</string>
+    <string name="settings_financial_brain_config_title">Financial Brain Konfiguration</string>
+    <string name="settings_financial_brain_config_subtitle">Profil, Budgetierungsmodell und Benachrichtigungsregeln</string>
+    <string name="settings_financial_brain_alerts_title">Financial Brain Hinweise</string>
+    <string name="settings_financial_brain_alerts_subtitle">Finanzcheck, Ausgabentempo und Hinweise zu ungenutztem Guthaben</string>
+    <string name="settings_financial_brain_needs_permission">Benachrichtigungsberechtigung erforderlich, damit Financial Brain vor kritischen Finanzschwellen warnen kann.</string>
+    <string name="fin_brain_channel_critical_name">Kritische Financial Brain Warnungen</string>
+    <string name="fin_brain_channel_critical_desc">Sofortige Warnungen bei geringem Notfallpuffer, Wünsche-Schulden oder hohen Fixkosten</string>
+    <string name="fin_brain_channel_advisory_name">Financial Brain Empfehlungen</string>
+    <string name="fin_brain_channel_advisory_desc">Monatliche Auswertungen, Ausgabentempo, ungenutztes Guthaben und Erfolge</string>
+    <string name="fin_brain_back">Zurück</string>
+    <string name="fin_brain_settings">Einstellungen</string>
+    <string name="fin_brain_quick_setup_desc">Richten Sie Geburtsdatum, Wohnort und Barvermögen in 30 Sekunden ein, um Wünsche-Budget und Kaufprüfung freizuschalten.</string>
+    <string name="fin_brain_quick_setup_button">Schnelleinrichtung abschließen</string>
+    <string name="fin_brain_paused_title">Financial Brain pausiert</string>
+    <string name="fin_brain_paused_desc">Tippen Sie hier, um Finanzchecks und Kaufprüfungen wieder zu aktivieren.</string>
+    <string name="fin_brain_open">Öffnen</string>
+    <string name="fin_brain_health_healthy">Solide</string>
+    <string name="fin_brain_health_watch">Beobachten</string>
+    <string name="fin_brain_health_critical">Kritisch</string>
+    <string name="fin_brain_wants_wallet_label">Wünsche-Budget</string>
+    <string name="fin_brain_emergency_runway_label">Notfallpuffer</string>
+    <string name="fin_brain_wants_left">Freies Budget für Wünsche diesen Monat: %1$s</string>
+    <string name="fin_brain_wants_left_with_bills">Freies Budget für Wünsche diesen Monat: %1$s · %2$s für anstehende Rechnungen reserviert</string>
+    <string name="fin_brain_no_txns_title">Zuerst einige Transaktionen hinzufügen</string>
+    <string name="fin_brain_no_txns_body">Financial Brain benötigt Ihren Ausgaben- und Einkommensverlauf, um richtig zu funktionieren. Nutzen Sie die App eine Weile und fügen Sie zuerst einige Transaktionen hinzu (oder scannen Sie Ihre SMS)!</string>
+    <string name="fin_brain_no_txns_action">Verstanden</string>
+</resources>

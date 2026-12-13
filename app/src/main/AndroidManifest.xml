@@ -20,8 +20,15 @@
     <!-- AI access: a user-started, timed session that keeps a line open to the relay (ADR 0002) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Foreground location permissions (manual transactions & city detection; never background in standard build) -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- Biometric permission for app lock feature -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
@@ -61,6 +68,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.PennyWise.SplashScreen"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -80,12 +88,28 @@
 
             <!-- pennywise://add — the single quick-add entry point. Used by the
                  QS tile and the launcher shortcut, and open for the user to
-                 wire up themselves (Tasker, an OEM gesture, Quick Tap). -->
+                 wire up themselves (automation apps, an OEM gesture, Quick Tap). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="pennywise" android:host="add" />
+            </intent-filter>
+
+            <!-- OAuth2 PKCE callback for Google Drive: ${applicationId}:/oauth2redirect -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" android:path="/oauth2redirect" />
+            </intent-filter>
+
+            <!-- Legacy fallback: pennywise://oauth2redirect -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="pennywise" android:host="oauth2redirect" />
             </intent-filter>
         </activity>
 
@@ -121,6 +145,30 @@
             android:name=".aiaccess.AiSessionService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <service
+            android:name=".data.manager.ModelDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".email.idle.ImapIdleService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
+        <receiver
+            android:name=".email.push.EmailPushReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.heckel.ntfy.MESSAGE_RECEIVED" />
+                <action android:name="org.unifiedpush.android.connector.MESSAGE" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".aiaccess.AiSessionTileService"
@@ -187,10 +235,38 @@
             </intent-filter>
         </receiver>
 
+        <!-- External Automation Receiver for CREATE / EDIT / DELETE intents -->
+        <receiver
+            android:name=".receiver.AutomationBroadcastReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.pennywiseai.tracker.automation.action.TRANSACTION" />
+                <action android:name="com.pennywiseai.tracker.automation.action.CREATE" />
+                <action android:name="com.pennywiseai.tracker.automation.action.EDIT" />
+                <action android:name="com.pennywiseai.tracker.automation.action.DELETE" />
+            </intent-filter>
+        </receiver>
+
         <!-- "Bill due tomorrow" reminder actions: paid in cash / skip this time -->
         <receiver
             android:name=".receiver.BillReminderActionReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".receiver.TagsReviewActionReceiver"
+            android:exported="false" />
+
+        <!-- Re-arm scheduled backups, reminders, email sync, and widget workers after reboot/update -->
+        <receiver
+            android:name=".receiver.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
 
         <!-- Notification listener for bank app notifications -->
         <service

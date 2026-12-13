@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -46,7 +47,7 @@ fun WebhooksScreen(onNavigateBack: () -> Unit, viewModel: WebhooksViewModel = hi
         state.historyId != null -> stringResource(R.string.webhooks_title_history)
         else -> stringResource(R.string.webhooks_title)
     }
-    PennyWiseScaffold(title = title, navigationIcon = {
+    PennyWiseScaffold(title = "", navigationIcon = {
         IconButton(onClick = back, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.webhooks_back)) }
     }) { padding ->
         LazyColumn(
@@ -55,6 +56,14 @@ fun WebhooksScreen(onNavigateBack: () -> Unit, viewModel: WebhooksViewModel = hi
             verticalArrangement = Arrangement.spacedBy(Spacing.smd),
             contentPadding = PaddingValues(vertical = Spacing.md)
         ) {
+            item {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
             if (state.editor == null) {
                 state.message?.let { message -> item { Text(message.asString(), style = MaterialTheme.typography.bodyMedium) } }
             }

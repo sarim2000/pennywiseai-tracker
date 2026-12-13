@@ -33,7 +33,10 @@ import com.pennywiseai.tracker.data.database.dao.UnrecognizedSmsDao
 import com.pennywiseai.tracker.data.database.dao.WebhookProfileDao
 import com.pennywiseai.tracker.data.database.dao.WebhookLogDao
 import com.pennywiseai.tracker.data.database.dao.WebhookCursorDao
+import com.pennywiseai.tracker.data.database.dao.FreezePeriodDao
 import com.pennywiseai.tracker.data.database.dao.GoalDao
+import com.pennywiseai.tracker.data.database.dao.TransactionLinkDao
+import com.pennywiseai.tracker.data.database.dao.TransactionLocationDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -298,35 +301,45 @@ object DatabaseModule {
     @Provides @Singleton fun provideWebhookLogDao(database: PennyWiseDatabase): WebhookLogDao = database.webhookLogDao()
     @Provides @Singleton fun provideWebhookCursorDao(database: PennyWiseDatabase): WebhookCursorDao = database.webhookCursorDao()
     @Provides @Singleton fun provideGoalDao(database: PennyWiseDatabase): GoalDao = database.goalDao()
+    @Provides @Singleton fun provideTransactionLinkDao(database: PennyWiseDatabase): TransactionLinkDao = database.transactionLinkDao()
+    @Provides @Singleton fun provideTransactionLocationDao(database: PennyWiseDatabase): TransactionLocationDao = database.transactionLocationDao()
+    @Provides @Singleton fun provideFreezePeriodDao(database: PennyWiseDatabase): FreezePeriodDao = database.freezePeriodDao()
 }
 
 /**
  * Database callback to seed initial data when database is first created
  */
 class DatabaseCallback : RoomDatabase.Callback() {
-    override suspend fun onCreate(db: SQLiteConnection) {
-        super.onCreate(db)
+    override suspend fun onCreate(connection: SQLiteConnection) {
+        super.onCreate(connection)
         
         // Seed default categories for new installations. Synchronous: Room 3
         // confines the connection to this call, so it can't be used from a
         // coroutine launched here.
-        seedCategories(db)
-        seedProfiles(db)
+        seedCategories(connection)
+        seedProfiles(connection)
+        seedDefaultTags(connection)
     }
     
     private fun seedCategories(db: SQLiteConnection) {
         val categories = DefaultCategoryData.ALL
 
         categories.forEachIndexed { index, seed ->
+            val defaultTagLiteral = if (seed.defaultTag != null) "'${seed.defaultTag}'" else "NULL"
             db.execSQL("""
-                INSERT OR IGNORE INTO categories (name, color, is_system, system_name, is_income, display_order, created_at, updated_at)
-                VALUES (?, ?, 1, ?, ?, ?, datetime('now'), datetime('now'))
-            """.trimIndent(), arrayOf<Any>(seed.name, seed.colorHex, seed.name, if (seed.isIncome) 1 else 0, index + 1))
+                INSERT OR IGNORE INTO categories (name, color, is_system, system_name, is_income, is_investment, default_tag, display_order, created_at, updated_at)
+                VALUES (?, ?, 1, ?, ?, ?, $defaultTagLiteral, ?, datetime('now'), datetime('now'))
+            """.trimIndent(), arrayOf<Any>(seed.name, seed.colorHex, seed.name, if (seed.isIncome) 1 else 0, if (seed.isInvestment) 1 else 0, index + 1))
         }
     }
 
     private fun seedProfiles(db: SQLiteConnection) {
         db.execSQL("INSERT OR IGNORE INTO profiles (id, name, color_hex, sort_order) VALUES (1, 'Personal', '#4CAF50', 0)")
         db.execSQL("INSERT OR IGNORE INTO profiles (id, name, color_hex, sort_order) VALUES (2, 'Business', '#2196F3', 1)")
+    }
+
+    private fun seedDefaultTags(db: SQLiteConnection) {
+        db.execSQL("INSERT OR IGNORE INTO tags (name, created_at) VALUES ('NEEDS', datetime('now'))")
+        db.execSQL("INSERT OR IGNORE INTO tags (name, created_at) VALUES ('WANTS', datetime('now'))")
     }
 }

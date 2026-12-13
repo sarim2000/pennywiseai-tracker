@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.pennywiseai.tracker.data.manager.SmsTransactionProcessor
 import com.pennywiseai.tracker.data.repository.BankNotificationRepository
+import com.pennywiseai.tracker.receiver.BankNotificationConfig
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
@@ -47,15 +48,21 @@ class BankNotificationRetryWorker @AssistedInject constructor(
 
         for (notification in unprocessed) {
             try {
+                val timestamp = notification.postedAt
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli()
                 val result = processor.processAndSaveTransaction(
                     sender = notification.senderAlias,
                     body = notification.messageBody,
-                    timestamp = notification.postedAt
-                        .atZone(java.time.ZoneId.systemDefault())
-                        .toInstant()
-                        .toEpochMilli()
+                    timestamp = timestamp,
+                    transactionHashOverride = BankNotificationConfig.notificationHash(
+                        senderAlias = notification.senderAlias,
+                        body = notification.messageBody,
+                        timestamp = timestamp
+                    )
                 )
-                if (result.success || result.intentionallySkipped) {
+                if (result.success || result.intentionallySkipped || result.mergedDuplicate) {
                     // Clear intentional drops too, so an ignored account's
                     // notifications don't pile up and get retried forever (#826).
                     notificationRepository.markProcessed(notification.id, result.transactionId)

@@ -17,7 +17,12 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AppLockRepository
 import com.pennywiseai.tracker.receiver.SmsBroadcastReceiver
 import dagger.hilt.android.AndroidEntryPoint
@@ -49,12 +54,13 @@ class MainActivity : FragmentActivity() {
         private const val KEY_LAUNCH_PENDING = "launch_request_pending"
         const val EXTRA_OPEN_BUDGETS = "com.pennywiseai.tracker.OPEN_BUDGETS"
         const val EXTRA_CREATE_GOAL = "com.pennywiseai.tracker.CREATE_GOAL"
+        const val ACTION_OPEN_AI_FEATURES = "com.pennywiseai.tracker.ACTION_OPEN_AI_FEATURES"
 
         /**
          * Deep link that jumps straight to Add Transaction: `pennywise://add`.
          * The single entry point every quick-add surface routes through — the
          * QS tile, the launcher shortcut, and anything the user wires up
-         * themselves (Tasker, an OEM gesture, a Pixel Quick Tap macro).
+         * themselves (automation apps, an OEM gesture, a Pixel Quick Tap macro).
          */
         const val DEEP_LINK_SCHEME = "pennywise"
         const val DEEP_LINK_HOST_ADD = "add"
@@ -81,6 +87,11 @@ class MainActivity : FragmentActivity() {
         private set
 
     @Inject lateinit var appLockRepository: AppLockRepository
+    @Inject lateinit var userPreferencesRepository: UserPreferencesRepository
+    @Inject lateinit var googleDriveOAuthManager: com.pennywiseai.tracker.backup.cloud.googledrive.GoogleDriveOAuthManager
+    @Inject lateinit var accountConnectionCoordinator: com.pennywiseai.tracker.email.data.AccountConnectionCoordinator
+
+    private var isStatusBarHidden = false
 
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(newBase.withLatinDigits())
@@ -93,6 +104,14 @@ class MainActivity : FragmentActivity() {
 
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+
+        // Always keep status bar visible
+        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+        insetsController.show(WindowInsetsCompat.Type.statusBars())
 
         // With App Lock on, the Recents card is blank instead of the last screen
         // (balances, transactions), which anyone could read there without unlocking.
@@ -111,6 +130,7 @@ class MainActivity : FragmentActivity() {
             handleEditIntent(intent)
             handleWidgetIntent(intent)
         }
+        handleOAuthIntent(intent)
 
         val editCompleteCallback = { editTransactionId = null }
         val addShortcutCallback = { openAddTransaction = null }
@@ -119,16 +139,21 @@ class MainActivity : FragmentActivity() {
         registerQuickAddShortcut()
 
         setContent {
-            PennyWiseApp(
-                editTransactionId = editTransactionId,
-                openAddTransaction = openAddTransaction,
-                onEditComplete = editCompleteCallback,
-                onAddTransactionShortcutHandled = addShortcutCallback,
-                sharedText = sharedText,
-                onSharedTextHandled = sharedTextCallback,
-                widgetDestination = widgetDestination,
-                onWidgetDestinationHandled = { widgetDestination = null }
-            )
+            val hideStatusBar by userPreferencesRepository.hideStatusBar.collectAsStateWithLifecycle(initialValue = isStatusBarHidden)
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.pennywiseai.tracker.ui.effects.LocalHideStatusBar provides hideStatusBar
+            ) {
+                PennyWiseApp(
+                    editTransactionId = editTransactionId,
+                    openAddTransaction = openAddTransaction,
+                    onEditComplete = editCompleteCallback,
+                    onAddTransactionShortcutHandled = addShortcutCallback,
+                    sharedText = sharedText,
+                    onSharedTextHandled = sharedTextCallback,
+                    widgetDestination = widgetDestination,
+                    onWidgetDestinationHandled = { widgetDestination = null }
+                )
+            }
         }
     }
 
@@ -149,6 +174,18 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun applyStatusBarVisibility(hide: Boolean = false) {
+        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+        insetsController.show(WindowInsetsCompat.Type.statusBars())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyStatusBarVisibility(false)
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(
@@ -164,12 +201,60 @@ class MainActivity : FragmentActivity() {
         // Handle intent when activity is already running
         handleEditIntent(intent)
         handleWidgetIntent(intent)
+        handleOAuthIntent(intent)
+    }
+
+    private fun handleOAuthIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        val matchesPackageScheme = data.scheme == BuildConfig.APPLICATION_ID && data.path == "/oauth2redirect"
+        val matchesCustomScheme = data.scheme == "pennywise" && (data.host == "oauth2redirect" || data.path == "/oauth2redirect")
+        if (matchesPackageScheme || matchesCustomScheme) {
+            val code = data.getQueryParameter("code")
+            val state = data.getQueryParameter("state")
+            if (!code.isNullOrBlank()) {
+                lifecycleScope.launch {
+                    val result = googleDriveOAuthManager.handleAuthorizationCode(code, state = state)
+                    if (result.isSuccess) {
+                        accountConnectionCoordinator.onGoogleOAuthConnected()
+                        val email = googleDriveOAuthManager.getAccountEmail()
+                        android.widget.Toast.makeText(
+                            this@MainActivity,
+                            if (!email.isNullOrBlank()) "Connected Google account ($email)" else "Connected Google account",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        android.widget.Toast.makeText(
+                            this@MainActivity,
+                            "Google sign-in failed: ${result.exceptionOrNull()?.message}",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        }
     }
 
     private fun handleWidgetIntent(intent: Intent?) {
         intent ?: return
         val goalId = intent.getLongExtra(EXTRA_OPEN_GOAL_ID, -1L)
         widgetDestination = when {
+            intent.action == com.pennywiseai.tracker.email.idle.ImapIdleService.ACTION_OPEN_EMAIL_SYNC ->
+                com.pennywiseai.tracker.navigation.EmailSync
+            intent.action == ACTION_OPEN_AI_FEATURES ->
+                com.pennywiseai.tracker.navigation.SettingsPage(com.pennywiseai.tracker.navigation.SettingsSection.AI)
+            intent.action == com.pennywiseai.tracker.worker.FinancialBrainNotificationDispatcher.ACTION_OPEN_FINANCIAL_BRAIN ||
+                intent.getBooleanExtra(
+                    com.pennywiseai.tracker.worker.FinancialBrainNotificationDispatcher.EXTRA_OPEN_FINANCIAL_BRAIN,
+                    false
+                ) -> com.pennywiseai.tracker.navigation.FinancialBrainEligibility
+            intent.action == com.pennywiseai.tracker.worker.TagsReviewWorker.ACTION_OPEN_TAGS_REVIEW ||
+                intent.getBooleanExtra(
+                    com.pennywiseai.tracker.worker.TagsReviewWorker.EXTRA_OPEN_TAGS_REVIEW,
+                    false
+                ) -> com.pennywiseai.tracker.navigation.TagsReview(
+                windowStartMillis = intent.getLongExtra(com.pennywiseai.tracker.worker.TagsReviewWorker.EXTRA_WINDOW_START_MILLIS, -1L),
+                windowEndMillis = intent.getLongExtra(com.pennywiseai.tracker.worker.TagsReviewWorker.EXTRA_WINDOW_END_MILLIS, -1L)
+            )
             goalId > 0 -> com.pennywiseai.tracker.navigation.GoalDetail(goalId)
             intent.getBooleanExtra(EXTRA_OPEN_BUDGETS, false) ->
                 com.pennywiseai.tracker.navigation.BudgetGroups(

@@ -5,7 +5,7 @@ import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.pennywiseai.tracker.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -129,7 +129,7 @@ fun TransactionGroupDetailScreen(
             return@Scaffold
         }
 
-        val isDark = isSystemInDarkTheme()
+        val isDark = isDarkTheme()
         val accentColor = if (isDark) income_dark else income_light
         val expenseColor = if (isDark) expense_dark else expense_light
         val lazyListState = rememberLazyListState()
@@ -348,7 +348,7 @@ private fun GroupTransactionItem(
     onRemove: () -> Unit,
     onClick: () -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = isDarkTheme()
     val color = when (transaction.transactionType) {
         TransactionType.EXPENSE, TransactionType.CREDIT -> if (isDark) expense_dark else expense_light
         TransactionType.INCOME -> if (isDark) income_dark else income_light
@@ -392,8 +392,9 @@ private fun GroupTransactionItem(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            val effectiveSign = if (CurrencyFormatter.SHOW_TRANSACTION_AMOUNT_SIGNS) sign else ""
             Text(
-                CurrencyFormatter.signed(sign, CurrencyFormatter.formatCurrency(transaction.amount, transaction.currency)),
+                CurrencyFormatter.signed(effectiveSign, CurrencyFormatter.formatCurrency(transaction.amount, transaction.currency)),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = color
@@ -475,7 +476,7 @@ private fun AddTransactionToGroupSheet(
                     contentPadding = PaddingValues(bottom = Spacing.md)
                 ) {
                     items(ungroupedTransactions, key = { it.id }) { txn ->
-                        val isDark = isSystemInDarkTheme()
+                        val isDark = isDarkTheme()
                         val color = when (txn.transactionType) {
                             TransactionType.EXPENSE, TransactionType.CREDIT ->
                                 if (isDark) expense_dark else expense_light
@@ -521,8 +522,9 @@ private fun AddTransactionToGroupSheet(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                                val effectiveSign = if (CurrencyFormatter.SHOW_TRANSACTION_AMOUNT_SIGNS) sign else ""
                                 Text(
-                                    CurrencyFormatter.signed(sign, CurrencyFormatter.formatCurrency(txn.amount, txn.currency)),
+                                    CurrencyFormatter.signed(effectiveSign, CurrencyFormatter.formatCurrency(txn.amount, txn.currency)),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = color

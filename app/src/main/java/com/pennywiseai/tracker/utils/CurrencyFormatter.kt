@@ -170,6 +170,14 @@ object CurrencyFormatter {
         else ltr(formatCurrencyRaw(amount, currencyCode))
 
     /**
+     * Configuration toggle for displaying '+' and '-' signs on colored transaction amounts.
+     * When false (default), colored amounts in transaction list rows and hero detail cards
+     * omit the sign prefix (since color already communicates direction: green=plus, red=minus).
+     * Set to true to revert to showing explicit +/- signs.
+     */
+    const val SHOW_TRANSACTION_AMOUNT_SIGNS = false
+
+    /**
      * [formatted] with a leading [signPrefix] ("-" / "+") that stays on the left in
      * an RTL (Arabic) UI. Plain `"-" + amount` renders as "JD5-" there, because a
      * sign at the start of an RTL paragraph takes the paragraph's direction.

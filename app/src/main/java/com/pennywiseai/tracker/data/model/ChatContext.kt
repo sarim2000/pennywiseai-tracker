@@ -22,7 +22,10 @@ data class MonthSummary(
     val totalExpense: BigDecimal,
     val transactionCount: Int,
     val daysInMonth: Int,
-    val currentDay: Int
+    val currentDay: Int,
+    val totalInvestment: BigDecimal = BigDecimal.ZERO,
+    val totalCredit: BigDecimal = BigDecimal.ZERO,
+    val countCreditCardAsExpense: Boolean = false
 )
 
 data class TransactionSummary(

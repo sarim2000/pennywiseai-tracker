@@ -6,7 +6,7 @@ import com.pennywiseai.tracker.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.DropdownMenu
@@ -41,7 +41,7 @@ fun ProfileFilterDropdown(
             shapes = MenuDefaults.itemShape(0, profiles.size + 1),
             colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
             leadingIcon = {
-                Icon(imageVector = Icons.Outlined.AccountBalance, contentDescription = null)
+                Icon(imageVector = Icons.Outlined.Groups, contentDescription = null)
             },
             selectedLeadingIcon = { Icon(imageVector = Icons.Filled.Check, contentDescription = null) }
         )
@@ -83,11 +83,11 @@ fun ProfileEntity.displayName(): String = seededNameRes()?.let { stringResource(
 fun profileIcon(profile: ProfileEntity): ImageVector = when (profile.id) {
     ProfileEntity.PERSONAL_ID -> Icons.Outlined.Person
     ProfileEntity.BUSINESS_ID -> Icons.Outlined.Work
-    else -> Icons.Outlined.AccountBalance
+    else -> Icons.Outlined.Person
 }
 
 fun profileFilterIcon(profiles: List<ProfileEntity>, selectedProfileId: Long?): ImageVector {
-    if (selectedProfileId == null) return Icons.Outlined.AccountBalance
+    if (selectedProfileId == null) return Icons.Outlined.Groups
     val profile = profiles.find { it.id == selectedProfileId }
-    return if (profile != null) profileIcon(profile) else Icons.Outlined.AccountBalance
+    return if (profile != null) profileIcon(profile) else Icons.Outlined.Groups
 }

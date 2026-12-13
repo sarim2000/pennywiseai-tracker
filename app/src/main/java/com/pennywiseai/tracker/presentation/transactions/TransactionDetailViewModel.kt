@@ -1,5 +1,7 @@
 package com.pennywiseai.tracker.presentation.transactions
 
+import com.pennywiseai.tracker.domain.security.AppAuthManager
+
 import com.pennywiseai.tracker.data.mapper.withTransferAccount
 
 import com.pennywiseai.tracker.ui.UiText
@@ -12,9 +14,12 @@ import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
+import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
+import com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.database.entity.LoanDirection
 import com.pennywiseai.tracker.data.database.entity.LoanEntity
+import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
@@ -27,6 +32,7 @@ import com.pennywiseai.tracker.data.repository.LoanRepository
 import com.pennywiseai.tracker.data.repository.MerchantAliasRepository
 import com.pennywiseai.tracker.data.repository.MerchantMappingRepository
 import com.pennywiseai.tracker.data.repository.mappingFits
+import com.pennywiseai.tracker.ui.components.forTransactionType
 import com.pennywiseai.tracker.ui.components.pickerDefault
 import com.pennywiseai.tracker.utils.BalanceDiscrepancy
 import com.pennywiseai.tracker.utils.CurrencyFormatter
@@ -39,9 +45,16 @@ import com.pennywiseai.tracker.domain.model.rule.TransactionRule
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.data.repository.TransactionLinkRepository
+import com.pennywiseai.tracker.data.repository.TransactionLocationRepository
+import com.pennywiseai.tracker.data.database.entity.TransactionLocationEntity
+import com.pennywiseai.tracker.data.repository.LinkedTransactionSummary
+import com.pennywiseai.tracker.data.repository.LinkedItem
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.domain.loan.LoanCurrencyRules
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
+import com.pennywiseai.tracker.domain.security.BiometricAuthManager
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.core.Constants
 import com.pennywiseai.tracker.utils.SmsReportUrlBuilder
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -71,14 +84,284 @@ class TransactionDetailViewModel @Inject constructor(
     private val ruleRepository: com.pennywiseai.tracker.domain.repository.RuleRepository,
     private val detectBalanceDiscrepancy: com.pennywiseai.tracker.domain.usecase.DetectBalanceDiscrepancyUseCase,
     private val goalRepository: com.pennywiseai.tracker.data.repository.GoalRepository,
-    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context
+    private val transactionLinkRepository: TransactionLinkRepository,
+    private val transactionLocationRepository: TransactionLocationRepository,
+    private val biometricAuthManager: BiometricAuthManager,
+    private val ignoredAccountsStore: IgnoredAccountsStore,
+    private val trackingOnlyAccountsStore: TrackingOnlyAccountsStore,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    private val appAuthManager: AppAuthManager,
+    private val freezePeriodRepository: com.pennywiseai.tracker.data.repository.FreezePeriodRepository? = null
 ) : ViewModel() {
     
     private val _transaction = MutableStateFlow<TransactionEntity?>(null)
     val transaction: StateFlow<TransactionEntity?> = _transaction.asStateFlow()
 
+    private val _initialTransaction = MutableStateFlow<TransactionEntity?>(null)
+    val initialTransaction: StateFlow<TransactionEntity?> = _initialTransaction.asStateFlow()
+
+    private val _initialSplits = MutableStateFlow<List<SplitItem>?>(null)
+    private val _initialTags = MutableStateFlow<List<String>?>(null)
+    private val _initialReceiptUri = MutableStateFlow<Uri?>(null)
+    private var initialSnapshotTaken = false
+
+    private data class PendingTypeCategoryAutoApply(
+        val sourceTransactionId: Long,
+        val merchantName: String,
+        val newType: TransactionType?,
+        val newCategory: String,
+        val fromBank: String? = null,
+        val fromAccount: String? = null,
+        val toBank: String? = null,
+        val toAccount: String? = null,
+        val shouldSetMapping: Boolean = true
+    )
+
+    private data class PendingMerchantAliasAutoApply(
+        val merchantName: String,
+        val alias: String
+    )
+
+    private val _pendingTypeCategoryAutoApply = MutableStateFlow<PendingTypeCategoryAutoApply?>(null)
+    private val _pendingMerchantAliasAutoApply = MutableStateFlow<PendingMerchantAliasAutoApply?>(null)
+    private val commitScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
+    )
+
+
+
     private val _primaryCurrency = MutableStateFlow("INR")
     val primaryCurrency: StateFlow<String> = _primaryCurrency.asStateFlow()
+
+    val transactionLocation: StateFlow<TransactionLocationEntity?> = _transaction
+        .flatMapLatest { tx ->
+            if (tx == null) flowOf(null)
+            else transactionLocationRepository.observeLocationForTransaction(tx.id)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val isIncomeHiddenByDefault: StateFlow<Boolean> = userPreferencesRepository.isIncomeHiddenByDefault
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val isFrozenByPeriod: StateFlow<Boolean> = combine(
+        _transaction,
+        freezePeriodRepository?.observeAll() ?: flowOf(emptyList())
+    ) { txn, periods ->
+        txn != null && periods.any {
+            it.isEnabled && !txn.dateTime.isBefore(it.startDateTime) && !txn.dateTime.isAfter(it.endDateTime)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    private suspend fun ensureMutable(isDelete: Boolean = false): TransactionEntity? {
+        val current = _transaction.value ?: return null
+        if (transactionRepository.isTransactionFrozen(current)) {
+            _errorMessage.value = UiText.Res(
+                if (isDelete) R.string.freeze_period_blocked_delete_msg
+                else R.string.freeze_period_blocked_edit_msg
+            )
+            return null
+        }
+        return current
+    }
+
+    fun toggleTransactionFrozen() {
+        val current = _transaction.value ?: return
+        if (isFrozenByPeriod.value) {
+            _errorMessage.value = UiText.Res(R.string.freeze_period_covered_unfreeze_blocked)
+            return
+        }
+        viewModelScope.launch {
+            val targetFrozen = !current.isFrozen
+            if (transactionRepository.setTransactionFrozen(current.id, targetFrozen)) {
+                _transaction.value = current.copy(isFrozen = targetFrozen)
+            } else {
+                _errorMessage.value = UiText.Res(R.string.freeze_period_covered_unfreeze_blocked)
+            }
+        }
+    }
+
+    val linkedSummary: StateFlow<LinkedTransactionSummary?> = _transaction
+        .flatMapLatest { tx ->
+            if (tx == null) flowOf(null)
+            else transactionLinkRepository.observeSummaryForTransaction(tx.id)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val linkedItems: StateFlow<List<LinkedItem>> = _transaction
+        .flatMapLatest { tx ->
+            if (tx == null) flowOf(emptyList())
+            else {
+                val isExpense = tx.transactionType == TransactionType.EXPENSE ||
+                    tx.transactionType == TransactionType.CREDIT
+                transactionLinkRepository.observeDetailLinks(tx.id, isExpense)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _showLinkSheet = MutableStateFlow(false)
+    val showLinkSheet: StateFlow<Boolean> = _showLinkSheet.asStateFlow()
+
+    private val _showPickerSheet = MutableStateFlow(false)
+    val showPickerSheet: StateFlow<Boolean> = _showPickerSheet.asStateFlow()
+
+    private val _showPastCandidates = MutableStateFlow(false)
+    val showPastCandidates: StateFlow<Boolean> = _showPastCandidates.asStateFlow()
+
+    private val _candidateSearchQuery = MutableStateFlow("")
+    val candidateSearchQuery: StateFlow<String> = _candidateSearchQuery.asStateFlow()
+
+    val candidates: StateFlow<List<TransactionEntity>> = combine(
+        _transaction.filterNotNull(),
+        _showPastCandidates,
+        _candidateSearchQuery
+    ) { tx, showPast, query ->
+        Triple(tx, showPast, query)
+    }.flatMapLatest { (tx, showPast, query) ->
+        transactionLinkRepository.observeCandidates(tx, showPast, query)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun openLinkSheet() { _showLinkSheet.value = true }
+    fun closeLinkSheet() { _showLinkSheet.value = false }
+
+    fun openPickerSheet() { _showPickerSheet.value = true }
+    fun closePickerSheet() { _showPickerSheet.value = false }
+
+    private val _showMergeDuplicatesSheet = MutableStateFlow(false)
+    val showMergeDuplicatesSheet: StateFlow<Boolean> = _showMergeDuplicatesSheet.asStateFlow()
+
+    private val _mergeSearchQuery = MutableStateFlow("")
+    val mergeSearchQuery: StateFlow<String> = _mergeSearchQuery.asStateFlow()
+
+    val mergeCandidateDuplicateCounts: StateFlow<Map<Long, Int>> =
+        transactionRepository.observeDuplicateCounts()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val mergeCandidates: StateFlow<List<TransactionEntity>> = combine(
+        _transaction.filterNotNull(),
+        transactionRepository.getAllTransactions(),
+        _mergeSearchQuery
+    ) { current, allWinners, query ->
+        val trimmedQuery = query.trim()
+        allWinners
+            .filter { candidate ->
+                !candidate.isDeleted &&
+                    candidate.duplicateOfId == null &&
+                    candidate.id != current.id &&
+                    candidate.transactionType == current.transactionType &&
+                    candidate.currency.equals(current.currency, ignoreCase = true) &&
+                    candidate.amount.compareTo(current.amount) == 0 &&
+                    (trimmedQuery.isEmpty() ||
+                        candidate.merchantName.contains(trimmedQuery, ignoreCase = true) ||
+                        candidate.description?.contains(trimmedQuery, ignoreCase = true) == true ||
+                        candidate.bankName?.contains(trimmedQuery, ignoreCase = true) == true ||
+                        candidate.reference?.contains(trimmedQuery, ignoreCase = true) == true ||
+                        candidate.accountNumber?.contains(trimmedQuery, ignoreCase = true) == true)
+            }
+            .sortedWith(
+                compareBy<TransactionEntity> { candidate ->
+                    kotlin.math.abs(java.time.Duration.between(candidate.dateTime, current.dateTime).toMillis())
+                }.thenByDescending { it.dateTime }
+            )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun openMergeDuplicatesSheet() {
+        _mergeSearchQuery.value = ""
+        _showMergeDuplicatesSheet.value = true
+    }
+
+    fun closeMergeDuplicatesSheet() {
+        _showMergeDuplicatesSheet.value = false
+    }
+
+    fun setMergeSearchQuery(query: String) {
+        _mergeSearchQuery.value = query
+    }
+
+    fun mergeDuplicateTransaction(chosenWinnerId: Long) {
+        viewModelScope.launch {
+            val current = ensureMutable() ?: return@launch
+            if (current.duplicateOfId != null) return@launch
+            _isSaving.value = true
+            try {
+                val merged = transactionRepository.mergeTransactionAsDuplicate(
+                    mainId = current.id,
+                    chosenWinnerId = chosenWinnerId
+                )
+                if (merged != null) {
+                    accountBalanceRepository.applyTransactionBalanceShift(
+                        original = merged,
+                        updated = merged.copy(duplicateOfId = current.id)
+                    )
+                    _showMergeDuplicatesSheet.value = false
+                    loadTransaction(current.id)
+                    _saveSuccess.value = true
+                    com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save, listOf(e.message ?: ""))
+            } finally {
+                _isSaving.value = false
+            }
+        }
+    }
+
+    fun toggleShowPastCandidates() {
+        _showPastCandidates.update { !it }
+    }
+
+    fun setCandidateSearchQuery(query: String) {
+        _candidateSearchQuery.value = query
+    }
+
+    fun unlockIncome(
+        activity: androidx.fragment.app.FragmentActivity,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (AmountPrivacy.incomeUnlocked) {
+            onSuccess()
+            return
+        }
+        appAuthManager.authenticate(
+            activity = activity,
+            title = context.getString(R.string.income_privacy_prompt_title),
+            onSuccess = {
+                AmountPrivacy.incomeUnlocked = true
+                onSuccess()
+            },
+            onError = { /* ignored */ }
+        )
+    }
+
+    suspend fun getSuggestedAmounts(candidate: TransactionEntity): Pair<BigDecimal, BigDecimal> {
+        val current = _transaction.value ?: return Pair(candidate.amount, candidate.amount)
+        val currentSum = linkedSummary.value
+        return transactionLinkRepository.calculateSuggestedAmounts(current, candidate)
+    }
+
+    fun linkTransaction(candidate: TransactionEntity, expenseAmount: BigDecimal, incomeAmount: BigDecimal) {
+        viewModelScope.launch {
+            val current = _transaction.value ?: return@launch
+            val isCurrentExpense = current.transactionType == TransactionType.EXPENSE ||
+                current.transactionType == TransactionType.CREDIT
+
+            val expenseId = if (isCurrentExpense) current.id else candidate.id
+            val incomeId = if (isCurrentExpense) candidate.id else current.id
+
+            transactionLinkRepository.linkTransactions(
+                expenseId = expenseId,
+                incomeId = incomeId,
+                expenseAmount = expenseAmount,
+                incomeAmount = incomeAmount
+            )
+            _showPickerSheet.value = false
+        }
+    }
+
+    fun unlinkTransaction(linkId: Long) {
+        viewModelScope.launch {
+            transactionLinkRepository.unlink(linkId)
+        }
+    }
 
     private val _convertedAmount = MutableStateFlow<BigDecimal?>(null)
     val convertedAmount: StateFlow<BigDecimal?> = _convertedAmount.asStateFlow()
@@ -98,11 +381,15 @@ class TransactionDetailViewModel @Inject constructor(
     val editableTransaction: StateFlow<TransactionEntity?> = _editableTransaction.asStateFlow()
 
     // Tags ----------------------------------------------------------------
+    private val _tagsLoaded = MutableStateFlow(false)
+
     // Read-only set of tag names on the currently loaded transaction.
     val transactionTags: StateFlow<List<String>> = _transaction
         .flatMapLatest { tx ->
             if (tx == null) flowOf(emptyList())
-            else tagRepository.observeTagNamesForTransaction(tx.id)
+            else tagRepository.observeTagNamesForTransaction(tx.id).onEach {
+                _tagsLoaded.value = true
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -157,6 +444,10 @@ class TransactionDetailViewModel @Inject constructor(
     
     private val _showDeleteDialog = MutableStateFlow(false)
     val showDeleteDialog: StateFlow<Boolean> = _showDeleteDialog.asStateFlow()
+
+    private var duplicatesJob: kotlinx.coroutines.Job? = null
+    private val _duplicates = MutableStateFlow<List<TransactionEntity>>(emptyList())
+    val duplicates: StateFlow<List<TransactionEntity>> = _duplicates.asStateFlow()
     
     private val _isDeleting = MutableStateFlow(false)
     val isDeleting: StateFlow<Boolean> = _isDeleting.asStateFlow()
@@ -243,7 +534,8 @@ class TransactionDetailViewModel @Inject constructor(
      */
     fun setExcludedFromAnalytics(excluded: Boolean) {
         viewModelScope.launch {
-            val txn = _transaction.value ?: return@launch
+            val txn = ensureMutable() ?: return@launch
+            if (txn.duplicateOfId != null) return@launch
             if (txn.excludedFromAnalytics == excluded) return@launch
             transactionRepository.updateTransaction(
                 txn.copy(excludedFromAnalytics = excluded, updatedAt = LocalDateTime.now())
@@ -256,6 +548,30 @@ class TransactionDetailViewModel @Inject constructor(
     // Split-related state
     private val _splits = MutableStateFlow<List<SplitItem>>(emptyList())
     val splits: StateFlow<List<SplitItem>> = _splits.asStateFlow()
+
+    val canUndo: StateFlow<Boolean> = combine(
+        combine(_transaction, _initialTransaction) { currentTx, initTx ->
+            initTx != null && currentTx != null && initTx.id == currentTx.id &&
+                currentTx.copy(updatedAt = initTx.updatedAt, createdAt = initTx.createdAt) != initTx
+        },
+        combine(_splits, _initialSplits) { currentSplits, initSplits ->
+            initSplits != null && (
+                currentSplits.size != initSplits.size ||
+                currentSplits.indices.any { i ->
+                    currentSplits[i].category != initSplits[i].category ||
+                    currentSplits[i].amount.compareTo(initSplits[i].amount) != 0
+                }
+            )
+        },
+        combine(transactionTags, _initialTags, _tagsLoaded) { currentTags, initTags, tagsLoaded ->
+            tagsLoaded && initTags != null && currentTags.sorted() != initTags.sorted()
+        },
+        combine(_pendingTypeCategoryAutoApply, _pendingMerchantAliasAutoApply) { pendingCat, pendingAlias ->
+            pendingCat != null || pendingAlias != null
+        }
+    ) { txChanged, splitsChanged, tagsChanged, hasPendingAutoApply ->
+        txChanged || splitsChanged || tagsChanged || hasPendingAutoApply
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     private val _originalSplits = MutableStateFlow<List<SplitItem>>(emptyList())
 
@@ -277,13 +593,16 @@ class TransactionDetailViewModel @Inject constructor(
         _transaction
     ) { editable, original ->
         val transaction = editable ?: original
-        transaction?.transactionType == TransactionType.INCOME
-    }.flatMapLatest { isIncome ->
+        transaction?.transactionType ?: TransactionType.EXPENSE
+    }.flatMapLatest { txType ->
         // Picker: hidden categories are excluded from selection (#736).
-        if (isIncome) {
-            categoryRepository.getVisibleIncomeCategories()
-        } else {
-            categoryRepository.getVisibleExpenseCategories()
+        when (txType) {
+            TransactionType.EXPENSE, TransactionType.TRANSFER, TransactionType.CREDIT ->
+                categoryRepository.getVisibleExpenseCategories()
+            TransactionType.INCOME ->
+                categoryRepository.getVisibleIncomeCategories()
+            TransactionType.INVESTMENT ->
+                categoryRepository.getVisibleInvestmentCategories()
         }
     }.stateIn(
         scope = viewModelScope,
@@ -291,27 +610,34 @@ class TransactionDetailViewModel @Inject constructor(
         initialValue = emptyList()
     )
     
-    // Available accounts for linking (excluding hidden accounts)
-    private val sharedPrefs = context.getSharedPreferences("account_prefs", android.content.Context.MODE_PRIVATE)
+    // Available accounts for linking (excluding hidden and tracking-only accounts)
+    val availableAccounts = combine(
+        accountBalanceRepository.getAllLatestBalances(),
+        ignoredAccountsStore.keysFlow,
+        trackingOnlyAccountsStore.keysFlow
+    ) { balances, ignoredKeys, trackingOnlyKeys ->
+        balances
+            .filterNot { balance ->
+                val key = IgnoredAccountsStore.keyFor(balance.bankName, balance.accountLast4)
+                key in ignoredKeys || key in trackingOnlyKeys
+            }
+            .map { balance ->
+                AccountInfo(
+                    bankName = balance.bankName,
+                    accountLast4 = balance.accountLast4,
+                    displayName = balance.displayLabel,
+                    isCreditCard = balance.isCreditCard
+                )
+            }
+            .distinctBy { "${it.bankName}_${it.accountLast4}" }
+    }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
 
-    val availableAccounts = accountBalanceRepository.getAllLatestBalances()
-        .map { balances ->
-            val hiddenAccounts = sharedPrefs.getStringSet("hidden_accounts", emptySet()) ?: emptySet()
-            balances
-                .filter { balance ->
-                    val key = "${balance.bankName}_${balance.accountLast4}"
-                    !hiddenAccounts.contains(key)
-                }
-                .map { balance ->
-                    AccountInfo(
-                        bankName = balance.bankName,
-                        accountLast4 = balance.accountLast4,
-                        displayName = balance.displayLabel,
-                        isCreditCard = balance.isCreditCard
-                    )
-                }
-                .distinctBy { "${it.bankName}_${it.accountLast4}" }
-        }
+    val allMerchants: StateFlow<List<String>> = transactionRepository.getAllMerchants()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -328,7 +654,29 @@ class TransactionDetailViewModel @Inject constructor(
     fun loadTransaction(transactionId: Long) {
         viewModelScope.launch {
             val transaction = transactionRepository.getTransactionById(transactionId)
-            _transaction.value = transaction
+            val isDifferentTx = _initialTransaction.value?.id != transactionId
+            if ((!initialSnapshotTaken || isDifferentTx) && transaction != null) {
+                _tagsLoaded.value = false
+                _initialTransaction.value = transaction
+                _initialTags.value = tagRepository.getTagNamesForTransaction(transaction.id)
+                val initSplitsList = if (transactionRepository.hasSplits(transaction.id)) {
+                    transactionRepository.getSplitsForTransaction(transaction.id).first().map {
+                        SplitItem(
+                            id = it.id,
+                            category = it.category,
+                            amount = it.amount
+                        )
+                    }
+                } else {
+                    emptyList()
+                }
+                _initialSplits.value = initSplitsList
+                _splits.value = initSplitsList
+                initialSnapshotTaken = true
+            }
+            if (transaction != null) {
+                _transaction.value = transaction
+            }
             transaction?.let {
                 determinePrimaryCurrency(it)
                 calculateConvertedAmount(it)
@@ -337,6 +685,16 @@ class TransactionDetailViewModel @Inject constructor(
                 // its loan chip came back as "Mark as loan" (#1032).
                 splitsJob?.cancel()
                 splitsJob = viewModelScope.launch { loadSplits(transactionId) }
+                duplicatesJob?.cancel()
+                if (it.duplicateOfId == null) {
+                    duplicatesJob = viewModelScope.launch {
+                        transactionRepository.observeDuplicatesForTransaction(it.id).collect { list ->
+                            _duplicates.value = list
+                        }
+                    }
+                } else {
+                    _duplicates.value = emptyList()
+                }
                 loadReceiptUri(it)
                 // Clear stale loan state when the (re)loaded transaction has no
                 // loan — e.g. the loan was deleted elsewhere and we reload on
@@ -355,6 +713,8 @@ class TransactionDetailViewModel @Inject constructor(
     // filters by the adjustment's own type, which can differ from this one's.
     val adjustmentCategories: StateFlow<List<CategoryEntity>> = categoryRepository.getVisibleCategories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allVisibleCategories: StateFlow<List<CategoryEntity>> = adjustmentCategories
 
     /**
      * Records the untracked amount behind a balance mismatch as a manual
@@ -424,12 +784,18 @@ class TransactionDetailViewModel @Inject constructor(
                     }
                     _splits.value = splitItems
                     _originalSplits.value = splitItems
-                    _showSplitEditor.value = true
+                    if (_initialSplits.value == null) {
+                        _initialSplits.value = splitItems
+                    }
+                    _showSplitEditor.value = splitItems.isNotEmpty()
                 }
         } else {
             _splits.value = emptyList()
             _originalSplits.value = emptyList()
             _showSplitEditor.value = false
+            if (_initialSplits.value == null) {
+                _initialSplits.value = emptyList()
+            }
         }
     }
 
@@ -466,6 +832,11 @@ class TransactionDetailViewModel @Inject constructor(
     }
 
     fun enterEditMode() {
+        val current = _transaction.value
+        if (current != null && (current.isFrozen || isFrozenByPeriod.value)) {
+            _errorMessage.value = UiText.Res(R.string.freeze_period_blocked_edit_msg)
+            return
+        }
         _editableTransaction.value = _transaction.value?.copy()
         _isEditMode.value = true
         _errorMessage.value = null
@@ -592,15 +963,32 @@ class TransactionDetailViewModel @Inject constructor(
     }
     
     fun updateTransactionType(type: TransactionType) {
+        val current = _editableTransaction.value ?: return
+        val currentCat = current.category
+        val isSupported = when (type) {
+            TransactionType.EXPENSE, TransactionType.TRANSFER, TransactionType.CREDIT ->
+                currentCat !in listOf("Salary", "Income", "Mutual Funds", "Crypto", "Fixed Deposits", "Direct Stocks", "Sovereign Gold Bonds", "Corporate Bonds", "Real Estate", "F&O", "PPF/NSC/NPS")
+            TransactionType.INCOME ->
+                currentCat in listOf("Salary", "Income")
+            TransactionType.INVESTMENT ->
+                currentCat in listOf("Investments", "Mutual Funds", "Crypto", "Fixed Deposits", "Direct Stocks", "Sovereign Gold Bonds", "Corporate Bonds", "Real Estate", "F&O", "PPF/NSC/NPS")
+        }
+        val defaultCat = when (type) {
+            TransactionType.INVESTMENT -> "Mutual Funds"
+            TransactionType.INCOME -> "Income"
+            TransactionType.EXPENSE, TransactionType.TRANSFER, TransactionType.CREDIT -> "Others"
+        }
+        val finalCat = if (isSupported) currentCat else defaultCat
+
         if (type != TransactionType.INCOME) {
             _budgetImpactType.value = null
             _budgetCategory.value = null
-            _editableTransaction.update { current ->
-                current?.copy(transactionType = type, budgetImpactType = null, budgetCategory = null)
+            _editableTransaction.update { tx ->
+                tx?.copy(transactionType = type, category = finalCat, budgetImpactType = null, budgetCategory = null)
             }
         } else {
-            _editableTransaction.update { current ->
-                current?.copy(transactionType = type)
+            _editableTransaction.update { tx ->
+                tx?.copy(transactionType = type, category = finalCat)
             }
         }
     }
@@ -629,20 +1017,23 @@ class TransactionDetailViewModel @Inject constructor(
      * uses this to keep the add-category dialog open on failure so the user's typed
      * name/color aren't lost and they can correct them in place.
      */
-    fun createAndSelectCategory(name: String, color: String, icon: String? = null, parentId: Long? = null, onResult: (Boolean) -> Unit = {}) {
+    fun createAndSelectCategory(name: String, color: String, icon: String? = null, parentId: Long? = null, defaultTag: String? = null, onResult: (Boolean) -> Unit = {}) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) { onResult(false); return }
-        val isIncome = (_editableTransaction.value ?: _transaction.value)
-            ?.transactionType == TransactionType.INCOME
+        val tx = _editableTransaction.value ?: _transaction.value
+        val txType = tx?.transactionType ?: TransactionType.EXPENSE
+        val isIncome = txType == TransactionType.INCOME
+        val isInvestment = txType == TransactionType.INVESTMENT
         viewModelScope.launch {
             try {
                 val existing = categoryRepository.getCategoryByName(trimmed)
-                if (existing != null && existing.isIncome != isIncome) {
+                if (existing != null && (existing.isIncome != isIncome || existing.isInvestment != isInvestment)) {
                     // A category with this name already exists but for the other
                     // type; selecting it would filter it out of the picker and
                     // blank the chip. Surface it instead of silently misbehaving.
                     _errorMessage.value = UiText.Res(
-                        if (existing.isIncome) R.string.txn_detail_error_category_exists_income
+                        if (existing.isInvestment) R.string.category_investments
+                        else if (existing.isIncome) R.string.txn_detail_error_category_exists_income
                         else R.string.txn_detail_error_category_exists_expense,
                         listOf(trimmed)
                     )
@@ -656,7 +1047,7 @@ class TransactionDetailViewModel @Inject constructor(
                     return@launch
                 }
                 when {
-                    existing == null -> categoryRepository.createCategory(trimmed, color, isIncome, icon, parentId)
+                    existing == null -> categoryRepository.createCategory(trimmed, color, isIncome, isInvestment, icon, parentId, defaultTag)
                     // Re-adding a hidden category brings it back, so the selection
                     // is one the picker actually offers. The cascading toggle also
                     // restores its sub-categories / parent, like Settings does (#374).
@@ -691,15 +1082,59 @@ class TransactionDetailViewModel @Inject constructor(
     fun addTag(name: String) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
+        val isNeeds = trimmed.equals("NEEDS", ignoreCase = true)
+        val isWants = trimmed.equals("WANTS", ignoreCase = true)
+        val canonicalTag = if (isNeeds) "NEEDS" else if (isWants) "WANTS" else trimmed
         _editableTags.update { current ->
-            if (current.any { it.equals(trimmed, ignoreCase = true) }) current
-            else current + trimmed
+            var newTags = current
+            if (isNeeds) {
+                newTags = newTags.filterNot { it.equals("WANTS", ignoreCase = true) }
+            } else if (isWants) {
+                newTags = newTags.filterNot { it.equals("NEEDS", ignoreCase = true) }
+            }
+            if (newTags.any { it.equals(canonicalTag, ignoreCase = true) }) newTags
+            else newTags + canonicalTag
         }
     }
 
     fun removeTag(name: String) {
         _editableTags.update { current ->
             current.filterNot { it.equals(name, ignoreCase = true) }
+        }
+    }
+
+    fun setLocation(latitude: Double, longitude: Double, accuracy: Float? = null) {
+        val tx = _transaction.value ?: return
+        if (tx.smsBody != null) return
+        viewModelScope.launch {
+            transactionLocationRepository.saveLocation(tx.id, latitude, longitude, accuracy)
+        }
+    }
+
+    fun getCurrentLocation(): Pair<Double, Double>? =
+        transactionLocationRepository.getCurrentLocation()?.let { it.latitude to it.longitude }
+
+    fun captureCurrentLocation() {
+        val tx = _transaction.value ?: return
+        if (tx.smsBody != null) return
+        viewModelScope.launch {
+            val loc = transactionLocationRepository.getCurrentLocation()
+            if (loc != null) {
+                transactionLocationRepository.saveLocation(
+                    transactionId = tx.id,
+                    latitude = loc.latitude,
+                    longitude = loc.longitude,
+                    accuracy = if (loc.hasAccuracy()) loc.accuracy else null
+                )
+            }
+        }
+    }
+
+    fun removeLocation() {
+        val tx = _transaction.value ?: return
+        if (tx.smsBody != null) return
+        viewModelScope.launch {
+            transactionLocationRepository.deleteLocation(tx.id)
         }
     }
     
@@ -784,20 +1219,21 @@ class TransactionDetailViewModel @Inject constructor(
     fun enableSplitMode() {
         val transaction = _editableTransaction.value ?: _transaction.value ?: return
 
-        // Splits are for spends: account expenses and credit-card purchases (#750).
         if (transaction.transactionType !in SPLITTABLE_TYPES) {
             _errorMessage.value = UiText.Res(R.string.txn_detail_error_splits_unavailable)
             return
         }
 
-        val currentCategory = transaction.category
+        val availableCats = allVisibleCategories.value.forTransactionType(transaction.transactionType).map { it.name }
+        val currentCategory = transaction.category.takeIf { it in availableCats } ?: availableCats.firstOrNull() ?: ""
+        val secondCategory = availableCats.firstOrNull { it != currentCategory } ?: currentCategory
         val totalAmount = transaction.amount
         val halfAmount = totalAmount.divide(BigDecimal(2), 2, java.math.RoundingMode.HALF_UP)
         val remainingAmount = totalAmount - halfAmount
 
         val initialSplits = listOf(
             SplitItem(id = 0, category = currentCategory, amount = halfAmount),
-            SplitItem(id = 0, category = "Others", amount = remainingAmount)
+            SplitItem(id = 0, category = secondCategory, amount = remainingAmount)
         )
 
         _splits.value = initialSplits
@@ -919,6 +1355,10 @@ class TransactionDetailViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
+            if (original != null && transactionRepository.isTransactionFrozen(original)) {
+                _errorMessage.value = UiText.Res(R.string.freeze_period_blocked_edit_msg)
+                return@launch
+            }
             // Goal contributions keep their share in the transaction's currency (#914).
             if (original != null && original.currency != toSave.currency &&
                 goalRepository.observeContributionsForTransaction(original.id).first().isNotEmpty()
@@ -983,6 +1423,7 @@ class TransactionDetailViewModel @Inject constructor(
                 // still count the txn but the txn would show "Mark as loan" again
                 // (#688). Carry the current persisted values through the save.
                 val currentPersisted = _transaction.value
+                val tagsWereEdited = _editableTags.value.sorted() != (_initialTags.value ?: emptyList()).sorted()
                 val normalizedTransaction = toSave.copy(
                     // Keep the user's casing: "IRCTC" stays "IRCTC" (#876).
                     merchantName = toSave.merchantName.trim(),
@@ -992,7 +1433,8 @@ class TransactionDetailViewModel @Inject constructor(
                     loanId = if (currentPersisted != null) currentPersisted.loanId else toSave.loanId,
                     loanContribution = if (currentPersisted != null) currentPersisted.loanContribution else toSave.loanContribution,
                     // Owned by the split sheet (#346), same reasoning.
-                    lentSharesTotal = if (persisted != null) persisted.lentSharesTotal else toSave.lentSharesTotal
+                    lentSharesTotal = if (persisted != null) persisted.lentSharesTotal else toSave.lentSharesTotal,
+                    isTagReviewed = toSave.isTagReviewed || tagsWereEdited
                 )
 
                 // Pin opening anchors from the PRE-update snapshot for the affected
@@ -1011,6 +1453,16 @@ class TransactionDetailViewModel @Inject constructor(
 
                 // Persist the edited tag set (create-or-select handled in repo).
                 tagRepository.setTagsForTransaction(normalizedTransaction.id, _editableTags.value)
+                if (!tagsWereEdited &&
+                    currentPersisted != null &&
+                    !currentPersisted.category.equals(normalizedTransaction.category, ignoreCase = true)
+                ) {
+                    if (normalizedTransaction.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                        transactionRepository.syncMandatoryCategoryTag(listOf(normalizedTransaction.id), normalizedTransaction.category)
+                    } else if (currentPersisted.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                        transactionRepository.stripMandatoryBudgetTags(listOf(normalizedTransaction.id))
+                    }
+                }
 
                 // Reflect the edit on account balances (#636). One repository
                 // call owns every shape of change — type or amount edits on the
@@ -1137,6 +1589,7 @@ class TransactionDetailViewModel @Inject constructor(
                 _originalMerchantAlias = trimmedAlias
                 _budgetImpactType.value = normalizedTransaction.budgetImpactType
                 _budgetCategory.value = normalizedTransaction.budgetCategory
+                commitPendingAutoApplySuspend()
             } catch (e: Exception) {
                 _errorMessage.value = UiText.Res(R.string.txn_detail_error_save, listOf(e.message.toString()))
             } finally {
@@ -1148,7 +1601,205 @@ class TransactionDetailViewModel @Inject constructor(
     fun cancelEdit() {
         exitEditMode()
     }
+
+    fun saveCategoryDirectly(newCategory: String, autoApplyToAll: Boolean = false) {
+        viewModelScope.launch {
+            val txn = ensureMutable() ?: return@launch
+            if (_hasSplits.value) {
+                transactionRepository.removeSplits(txn.id)
+                _hasSplits.value = false
+                _splits.value = emptyList()
+            }
+            transactionRepository.updateCategory(txn.id, newCategory)
+            if (autoApplyToAll && txn.merchantName.isNotBlank()) {
+                // Defer sibling & merchant-mapping writes until the user saves/leaves
+                // so tapping UNDO leaves all other transactions untouched.
+                _pendingTypeCategoryAutoApply.value = PendingTypeCategoryAutoApply(
+                    sourceTransactionId = txn.id,
+                    merchantName = txn.merchantName,
+                    newType = null,
+                    newCategory = newCategory,
+                    shouldSetMapping = true
+                )
+            } else {
+                _pendingTypeCategoryAutoApply.value = null
+            }
+            _transaction.value = txn.copy(category = newCategory)
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+    }
+
+    fun saveDateTimeDirectly(newDateTime: LocalDateTime) {
+        val pre = _transaction.value ?: return
+        if (pre.dateTime == newDateTime) return
+        viewModelScope.launch {
+            val txn = ensureMutable() ?: return@launch
+            if (transactionRepository.isTimestampFrozen(newDateTime)) {
+                _errorMessage.value = UiText.Res(R.string.freeze_period_blocked_edit_msg)
+                return@launch
+            }
+            val updated = txn.copy(dateTime = newDateTime)
+            transactionRepository.updateTransaction(updated)
+            txn.bankName?.let { bank ->
+                txn.accountNumber?.let { acct ->
+                    accountBalanceRepository.ensureManualOpening(bank, acct)
+                    accountBalanceRepository.recomputeManualBalance(bank, acct)
+                }
+            }
+            _transaction.value = updated
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+    }
+
+    fun saveDescriptionDirectly(newDescription: String) {
+        val pre = _transaction.value ?: return
+        val trimmed = newDescription.trim().ifEmpty { null }
+        if (pre.description == trimmed) return
+        viewModelScope.launch {
+            val txn = ensureMutable() ?: return@launch
+            val updated = txn.copy(description = trimmed)
+            transactionRepository.updateTransaction(updated)
+            _transaction.value = updated
+        }
+    }
+
+    fun saveReferenceDirectly(newReference: String) {
+        val pre = _transaction.value ?: return
+        val normalized = normalizeReference(newReference.trim().ifEmpty { null })
+        if (pre.reference == normalized) return
+        viewModelScope.launch {
+            val txn = ensureMutable() ?: return@launch
+            val updated = txn.copy(reference = normalized)
+            transactionRepository.updateTransaction(updated)
+            _transaction.value = updated
+        }
+    }
+
+    fun saveAccountDirectly(bankName: String?, accountNumber: String?) {
+        viewModelScope.launch {
+            val txn = ensureMutable() ?: return@launch
+            val updated = txn.copy(bankName = bankName, accountNumber = accountNumber)
+            transactionRepository.updateTransaction(updated)
+            accountBalanceRepository.applyTransactionBalanceShift(original = txn, updated = updated)
+            bankName?.let { b ->
+                accountNumber?.let { a ->
+                    accountBalanceRepository.ensureManualOpening(b, a)
+                    accountBalanceRepository.recomputeManualBalance(b, a)
+                }
+            }
+            _transaction.value = updated
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+    }
+
+    fun saveAmountDirectly(newAmount: BigDecimal, newCurrency: String) {
+        val pre = _transaction.value ?: return
+        if (newAmount <= BigDecimal.ZERO) return
+        if (LoanCurrencyRules.blocksCurrencyChange(pre.loanId, pre.currency, newCurrency)) {
+            _errorMessage.value = UiText.Res(R.string.txn_detail_error_loan_currency_locked)
+            return
+        }
+        viewModelScope.launch {
+            val txn = ensureMutable() ?: return@launch
+            val updated = txn.copy(amount = newAmount, currency = newCurrency)
+            transactionRepository.updateTransaction(updated)
+            accountBalanceRepository.applyTransactionBalanceShift(original = txn, updated = updated)
+            txn.bankName?.let { b ->
+                txn.accountNumber?.let { a ->
+                    accountBalanceRepository.ensureManualOpening(b, a)
+                    accountBalanceRepository.recomputeManualBalance(b, a)
+                }
+            }
+            _transaction.value = updated
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+    }
+
+    fun saveMerchantDirectly(newName: String, alias: String?, applyToAll: Boolean = false) {
+        val trimmed = newName.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch {
+            val txn = ensureMutable() ?: return@launch
+            val updated = txn.copy(merchantName = trimmed)
+            transactionRepository.updateTransaction(updated)
+            if (applyToAll) {
+                _pendingMerchantAliasAutoApply.value = PendingMerchantAliasAutoApply(
+                    merchantName = trimmed,
+                    alias = (alias ?: "").trim()
+                )
+            } else {
+                _pendingMerchantAliasAutoApply.value = null
+                if (!alias.isNullOrBlank()) {
+                    merchantAliasRepository.setAlias(trimmed, alias.trim())
+                }
+            }
+            _transaction.value = updated
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+    }
     
+    fun undoChanges() {
+        val initTx = _initialTransaction.value ?: return
+        viewModelScope.launch {
+            ensureMutable() ?: return@launch
+            _pendingTypeCategoryAutoApply.value = null
+            _pendingMerchantAliasAutoApply.value = null
+            val currentTx = _transaction.value
+            transactionRepository.updateTransaction(initTx)
+            if (currentTx != null && currentTx.id == initTx.id) {
+                accountBalanceRepository.applyTransactionBalanceShift(original = currentTx, updated = initTx)
+            }
+            _transaction.value = initTx
+            determinePrimaryCurrency(initTx)
+            calculateConvertedAmount(initTx)
+            _budgetImpactType.value = initTx.budgetImpactType
+            initTx.bankName?.let { bank ->
+                initTx.accountNumber?.let { acct ->
+                    accountBalanceRepository.ensureManualOpening(bank, acct)
+                    accountBalanceRepository.recomputeManualBalance(bank, acct)
+                }
+            }
+            val initTags = _initialTags.value
+            if (initTags != null) {
+                tagRepository.setTagsForTransaction(initTx.id, initTags)
+            }
+            val initSplits = _initialSplits.value
+            if (initSplits != null) {
+                if (initSplits.isEmpty()) {
+                    transactionRepository.removeSplits(initTx.id)
+                    _hasSplits.value = false
+                    _splits.value = emptyList()
+                    _originalSplits.value = emptyList()
+                    _showSplitEditor.value = false
+                } else {
+                    val entities = initSplits.map { split ->
+                        TransactionSplitEntity(
+                            id = split.id,
+                            transactionId = initTx.id,
+                            amount = split.amount,
+                            category = split.category
+                        )
+                    }
+                    transactionRepository.saveSplits(initTx.id, entities)
+                    _hasSplits.value = true
+                    _splits.value = initSplits
+                    _originalSplits.value = initSplits
+                    _showSplitEditor.value = false
+                }
+            }
+            val initReceipt = _initialReceiptUri.value
+            if (initReceipt != _receiptUri.value) {
+                if (initReceipt == null) {
+                    _transaction.value?.receiptPath?.let { receiptManager.deleteReceipt(it) }
+                    _receiptUri.value = null
+                } else {
+                    _receiptUri.value = initReceipt
+                }
+            }
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+    }
+
     fun clearSaveSuccess() {
         _saveSuccess.value = false
     }
@@ -1180,20 +1831,127 @@ class TransactionDetailViewModel @Inject constructor(
     
     fun deleteTransaction() {
         viewModelScope.launch {
-            _transaction.value?.let { txn ->
-                _isDeleting.value = true
+            val txn = ensureMutable(isDelete = true) ?: run {
                 _showDeleteDialog.value = false
+                return@launch
+            }
+            _isDeleting.value = true
+            _showDeleteDialog.value = false
 
-                try {
+            try {
+                _pendingTypeCategoryAutoApply.value = null
+                _pendingMerchantAliasAutoApply.value = null
+                deleteTransactionUseCase(txn)
+                txn.receiptPath?.let { receiptManager.deleteReceipt(it) }
+                _deleteSuccess.value = true
+                com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+            } catch (e: Exception) {
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_delete)
+            } finally {
+                _isDeleting.value = false
+            }
+        }
+    }
+
+    fun deleteWinnerAndAllDuplicates() {
+        viewModelScope.launch {
+            val txn = ensureMutable(isDelete = true) ?: run {
+                _showDeleteDialog.value = false
+                return@launch
+            }
+            _isDeleting.value = true
+            _showDeleteDialog.value = false
+            try {
+                _pendingTypeCategoryAutoApply.value = null
+                _pendingMerchantAliasAutoApply.value = null
+                deleteTransactionUseCase.deleteWinnerAndAllDuplicates(txn)
+                txn.receiptPath?.let { receiptManager.deleteReceipt(it) }
+                _deleteSuccess.value = true
+                com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+            } catch (e: Exception) {
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_delete)
+            } finally {
+                _isDeleting.value = false
+            }
+        }
+    }
+
+    fun deleteWinnerAndPromoteNext() {
+        viewModelScope.launch {
+            val txn = ensureMutable(isDelete = true) ?: run {
+                _showDeleteDialog.value = false
+                return@launch
+            }
+            _isDeleting.value = true
+            _showDeleteDialog.value = false
+            try {
+                _pendingTypeCategoryAutoApply.value = null
+                _pendingMerchantAliasAutoApply.value = null
+                deleteTransactionUseCase.deleteWinnerAndPromoteNext(txn)
+                val stillActive = transactionRepository.getTransactionById(txn.id)?.isDeleted == false
+                if (stillActive) {
+                    _errorMessage.value = UiText.Res(R.string.freeze_period_blocked_delete_msg)
+                } else {
                     txn.receiptPath?.let { receiptManager.deleteReceipt(it) }
-                    deleteTransactionUseCase(txn)
                     _deleteSuccess.value = true
                     com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
-                } catch (e: Exception) {
-                    _errorMessage.value = UiText.Res(R.string.txn_detail_error_delete)
-                } finally {
-                    _isDeleting.value = false
                 }
+            } catch (e: Exception) {
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_delete)
+            } finally {
+                _isDeleting.value = false
+            }
+        }
+    }
+
+    fun promoteAsMain() {
+        viewModelScope.launch {
+            val current = ensureMutable() ?: return@launch
+            if (current.duplicateOfId == null) return@launch
+            _isSaving.value = true
+            try {
+                val promotion = transactionRepository.promoteDuplicateToWinner(current.id)
+                if (promotion == null) {
+                    _errorMessage.value = UiText.Res(R.string.freeze_period_blocked_edit_msg)
+                } else {
+                    accountBalanceRepository.applyTransactionBalanceShift(
+                        original = promotion.oldWinner,
+                        updated = promotion.newWinner
+                    )
+                    loadTransaction(promotion.newWinner.id)
+                    _saveSuccess.value = true
+                    com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save, listOf(e.message ?: ""))
+            } finally {
+                _isSaving.value = false
+            }
+        }
+    }
+
+    fun markAsNonDuplicate() {
+        viewModelScope.launch {
+            val current = ensureMutable() ?: return@launch
+            if (current.duplicateOfId == null) return@launch
+            _isSaving.value = true
+            try {
+                val unlinked = transactionRepository.unlinkDuplicateToRealTransaction(current.id)
+                if (unlinked == null) {
+                    _errorMessage.value = UiText.Res(R.string.freeze_period_blocked_edit_msg)
+                } else {
+                    accountBalanceRepository.applyTransactionBalanceShift(
+                        original = null,
+                        updated = unlinked
+                    )
+                    loadTransaction(unlinked.id)
+                    _saveSuccess.value = true
+                    com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save, listOf(e.message ?: ""))
+            } finally {
+                _isSaving.value = false
             }
         }
     }
@@ -1237,7 +1995,11 @@ class TransactionDetailViewModel @Inject constructor(
         transaction.receiptPath?.let { path ->
             val file = receiptManager.getReceiptFile(path)
             if (file.exists()) {
-                _receiptUri.value = file.toUri()
+                val uri = file.toUri()
+                _receiptUri.value = uri
+                if (_initialReceiptUri.value == null) {
+                    _initialReceiptUri.value = uri
+                }
             } else {
                 _receiptMissing.value = true
             }
@@ -1342,9 +2104,434 @@ class TransactionDetailViewModel @Inject constructor(
     }
 
 
+    fun saveTransactionTypeDirectly(
+        newType: TransactionType,
+        fromBank: String? = null,
+        fromAccount: String? = null,
+        toBank: String? = null,
+        toAccount: String? = null
+    ) {
+        val txn = _transaction.value ?: return
+        if (txn.transactionType == newType && newType != TransactionType.TRANSFER) return
+        viewModelScope.launch {
+            val updated = if (newType == TransactionType.TRANSFER) {
+                txn.copy(
+                    transactionType = newType,
+                    fromBankName = fromBank,
+                    fromAccount = fromAccount,
+                    toBankName = toBank,
+                    toAccount = toAccount
+                )
+            } else {
+                txn.copy(
+                    transactionType = newType,
+                    fromBankName = null,
+                    fromAccount = null,
+                    toBankName = null,
+                    toAccount = null
+                )
+            }
+            transactionRepository.updateTransaction(updated)
+            accountBalanceRepository.applyTransactionBalanceShift(original = txn, updated = updated)
+            _transaction.value = updated
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+    }
+
+    fun changeTypeWithCategory(
+        newType: TransactionType,
+        newCategory: String,
+        fromBank: String? = null,
+        fromAccount: String? = null,
+        toBank: String? = null,
+        toAccount: String? = null,
+        autoApplyToAll: Boolean = false
+    ) {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            if (_hasSplits.value) {
+                transactionRepository.removeSplits(txn.id)
+                _hasSplits.value = false
+                _splits.value = emptyList()
+                _originalSplits.value = emptyList()
+                _showSplitEditor.value = false
+            }
+            val updated = if (newType == TransactionType.TRANSFER) {
+                txn.copy(
+                    transactionType = newType,
+                    category = newCategory,
+                    fromBankName = fromBank,
+                    fromAccount = fromAccount,
+                    toBankName = toBank,
+                    toAccount = toAccount
+                )
+            } else {
+                txn.copy(
+                    transactionType = newType,
+                    category = newCategory,
+                    fromBankName = null,
+                    fromAccount = null,
+                    toBankName = null,
+                    toAccount = null
+                )
+            }
+            transactionRepository.updateTransaction(updated)
+            accountBalanceRepository.applyTransactionBalanceShift(original = txn, updated = updated)
+            if (newType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                transactionRepository.syncMandatoryCategoryTag(listOf(txn.id), newCategory)
+            } else {
+                transactionRepository.stripMandatoryBudgetTags(listOf(txn.id))
+            }
+
+            if (autoApplyToAll && txn.merchantName.isNotBlank()) {
+                val visibleCategories = categories.value.ifEmpty {
+                    categoryRepository.getVisibleCategories().first()
+                }
+                val targetCatEntity = visibleCategories.firstOrNull { it.name.equals(newCategory, ignoreCase = true) }
+                val shouldSetMapping = targetCatEntity != null &&
+                    targetCatEntity.isIncome == (newType == TransactionType.INCOME)
+                // Stage sibling & mapping updates until the user leaves/saves this transaction,
+                // so tapping UNDO reverts everything without corrupting sibling rows.
+                _pendingTypeCategoryAutoApply.value = PendingTypeCategoryAutoApply(
+                    sourceTransactionId = txn.id,
+                    merchantName = txn.merchantName,
+                    newType = newType,
+                    newCategory = newCategory,
+                    fromBank = fromBank,
+                    fromAccount = fromAccount,
+                    toBank = toBank,
+                    toAccount = toAccount,
+                    shouldSetMapping = shouldSetMapping
+                )
+            } else {
+                _pendingTypeCategoryAutoApply.value = null
+            }
+
+            _transaction.value = updated
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+    }
+
+    /**
+     * Commits any staged merchant-wide auto-apply changes and invokes [onComplete].
+     */
+    fun commitPendingAutoApplyAndNavigate(onComplete: () -> Unit) {
+        val hasPending = _pendingTypeCategoryAutoApply.value != null ||
+            _pendingMerchantAliasAutoApply.value != null
+        if (!hasPending) {
+            onComplete()
+            return
+        }
+        viewModelScope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                commitPendingAutoApplySuspend()
+            }
+            onComplete()
+        }
+    }
+
+    /**
+     * Launches staged auto-apply commit in a non-cancellable scope when leaving the screen.
+     */
+    fun commitPendingAutoApplyInBackground() {
+        if (_pendingTypeCategoryAutoApply.value == null && _pendingMerchantAliasAutoApply.value == null) {
+            return
+        }
+        commitScope.launch {
+            commitPendingAutoApplySuspend()
+        }
+    }
+
+    override fun onCleared() {
+        commitPendingAutoApplyInBackground()
+        super.onCleared()
+    }
+
+    internal suspend fun commitPendingAutoApplySuspend() {
+        val pendingTypeCat = _pendingTypeCategoryAutoApply.value
+        if (pendingTypeCat != null && _pendingTypeCategoryAutoApply.compareAndSet(pendingTypeCat, null)) {
+            val merchantKey = pendingTypeCat.merchantName.lowercase().trim()
+            if (pendingTypeCat.shouldSetMapping && merchantKey.isNotEmpty()) {
+                merchantMappingRepository.setMapping(merchantKey, pendingTypeCat.newCategory)
+            }
+            val newType = pendingTypeCat.newType
+            if (newType == null) {
+                val siblings = transactionRepository.getActiveTransactionsForMerchant(pendingTypeCat.merchantName)
+                    .filter { it.id != pendingTypeCat.sourceTransactionId }
+                for (sibling in siblings) {
+                    transactionRepository.removeSplits(sibling.id)
+                    transactionRepository.updateCategory(sibling.id, pendingTypeCat.newCategory)
+                }
+            } else {
+                val siblings = transactionRepository.getActiveTransactionsForMerchant(pendingTypeCat.merchantName)
+                    .filter { it.id != pendingTypeCat.sourceTransactionId }
+                for (sibling in siblings) {
+                    transactionRepository.removeSplits(sibling.id)
+                    val updatedSibling = if (newType == TransactionType.TRANSFER) {
+                        sibling.copy(
+                            transactionType = newType,
+                            category = pendingTypeCat.newCategory,
+                            fromBankName = pendingTypeCat.fromBank ?: sibling.fromBankName,
+                            fromAccount = pendingTypeCat.fromAccount ?: sibling.fromAccount,
+                            toBankName = pendingTypeCat.toBank ?: sibling.toBankName,
+                            toAccount = pendingTypeCat.toAccount ?: sibling.toAccount
+                        )
+                    } else {
+                        sibling.copy(
+                            transactionType = newType,
+                            category = pendingTypeCat.newCategory,
+                            fromBankName = null,
+                            fromAccount = null,
+                            toBankName = null,
+                            toAccount = null
+                        )
+                    }
+                    transactionRepository.updateTransaction(updatedSibling)
+                    accountBalanceRepository.applyTransactionBalanceShift(original = sibling, updated = updatedSibling)
+                    if (newType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                        transactionRepository.syncMandatoryCategoryTag(listOf(sibling.id), pendingTypeCat.newCategory)
+                    } else {
+                        transactionRepository.stripMandatoryBudgetTags(listOf(sibling.id))
+                    }
+                }
+            }
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+
+        val pendingAlias = _pendingMerchantAliasAutoApply.value
+        if (pendingAlias != null && _pendingMerchantAliasAutoApply.compareAndSet(pendingAlias, null)) {
+            merchantAliasRepository.setAlias(pendingAlias.merchantName, pendingAlias.alias)
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+    }
+
+    fun changeTypePreservingSplits(
+        newType: TransactionType,
+        fromBank: String? = null,
+        fromAccount: String? = null,
+        toBank: String? = null,
+        toAccount: String? = null
+    ) {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            if (newType == TransactionType.TRANSFER && _hasSplits.value) {
+                transactionRepository.removeSplits(txn.id)
+                _hasSplits.value = false
+                _splits.value = emptyList()
+                _originalSplits.value = emptyList()
+                _showSplitEditor.value = false
+            }
+            val updated = if (newType == TransactionType.TRANSFER) {
+                txn.copy(
+                    transactionType = newType,
+                    fromBankName = fromBank,
+                    fromAccount = fromAccount,
+                    toBankName = toBank,
+                    toAccount = toAccount
+                )
+            } else {
+                txn.copy(
+                    transactionType = newType,
+                    fromBankName = null,
+                    fromAccount = null,
+                    toBankName = null,
+                    toAccount = null
+                )
+            }
+            transactionRepository.updateTransaction(updated)
+            accountBalanceRepository.applyTransactionBalanceShift(original = txn, updated = updated)
+            if (newType !in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                transactionRepository.stripMandatoryBudgetTags(listOf(txn.id))
+            } else if (!_hasSplits.value) {
+                transactionRepository.syncMandatoryCategoryTag(listOf(txn.id), updated.category)
+            }
+            _transaction.value = updated
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+    }
+
+    fun changeTypeWithSplits(
+        newType: TransactionType,
+        splits: List<SplitItem>,
+        defaultCategory: String,
+        fromBank: String? = null,
+        fromAccount: String? = null,
+        toBank: String? = null,
+        toAccount: String? = null
+    ) {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            if (splits.isEmpty()) {
+                changeTypeWithCategory(
+                    newType = newType,
+                    newCategory = defaultCategory,
+                    fromBank = fromBank,
+                    fromAccount = fromAccount,
+                    toBank = toBank,
+                    toAccount = toAccount
+                )
+                return@launch
+            }
+
+            if (_hasSplits.value) {
+                transactionRepository.removeSplits(txn.id)
+            }
+
+            val primaryCategory = splits.firstOrNull()?.category ?: defaultCategory
+            val updated = if (newType == TransactionType.TRANSFER) {
+                txn.copy(
+                    transactionType = newType,
+                    category = primaryCategory,
+                    fromBankName = fromBank,
+                    fromAccount = fromAccount,
+                    toBankName = toBank,
+                    toAccount = toAccount
+                )
+            } else {
+                txn.copy(
+                    transactionType = newType,
+                    category = primaryCategory,
+                    fromBankName = null,
+                    fromAccount = null,
+                    toBankName = null,
+                    toAccount = null
+                )
+            }
+            transactionRepository.updateTransaction(updated)
+            accountBalanceRepository.applyTransactionBalanceShift(original = txn, updated = updated)
+            _transaction.value = updated
+
+            val entities = splits.map {
+                TransactionSplitEntity(
+                    transactionId = updated.id,
+                    category = it.category,
+                    amount = it.amount
+                )
+            }
+            transactionRepository.saveSplits(updated.id, entities)
+            _splits.value = splits
+            _originalSplits.value = splits
+            _hasSplits.value = true
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+    }
+
+    fun saveSplitsDirectly(splits: List<com.pennywiseai.tracker.ui.components.SplitItem>) {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            if (splits.isEmpty()) {
+                transactionRepository.removeSplits(txn.id)
+                _hasSplits.value = false
+                _splits.value = emptyList()
+                _originalSplits.value = emptyList()
+                _showSplitEditor.value = false
+            } else {
+                val entities = splits.map {
+                    TransactionSplitEntity(
+                        id = it.id,
+                        transactionId = txn.id,
+                        category = it.category,
+                        amount = it.amount
+                    )
+                }
+                transactionRepository.saveSplits(txn.id, entities)
+                _hasSplits.value = true
+                _splits.value = splits
+                _originalSplits.value = splits
+                _showSplitEditor.value = false
+            }
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+    }
+
+    fun saveTagsDirectly(tags: List<String>) {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            tagRepository.setTagsForTransaction(txn.id, tags)
+            if (!txn.isTagReviewed && tags.any { it.equals("NEEDS", ignoreCase = true) || it.equals("WANTS", ignoreCase = true) }) {
+                transactionRepository.markTagsReviewed(listOf(txn.id))
+                _transaction.value = txn.copy(isTagReviewed = true)
+            }
+        }
+    }
+
+    fun saveClassificationDirectly(isBusiness: Boolean) {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            val newProfileId = if (isBusiness) ProfileEntity.BUSINESS_ID else null
+            val updated = txn.copy(profileId = newProfileId)
+            transactionRepository.updateTransaction(updated)
+            _transaction.value = updated
+        }
+    }
+
+    fun saveRecurringDirectly(isRecurring: Boolean) {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            val updated = txn.copy(isRecurring = isRecurring)
+            transactionRepository.updateTransaction(updated)
+            _transaction.value = updated
+        }
+    }
+
+    fun saveTransferAccountsDirectly(
+        fromBank: String?,
+        fromAccount: String?,
+        toBank: String?,
+        toAccount: String?
+    ) {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            val updated = txn.copy(
+                fromBankName = fromBank,
+                fromAccount = fromAccount,
+                toBankName = toBank,
+                toAccount = toAccount
+            )
+            transactionRepository.updateTransaction(updated)
+            _transaction.value = updated
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+    }
+
+    fun saveBudgetImpactDirectly(newType: BudgetImpactType?, newCategory: String?) {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            val updated = txn.copy(
+                budgetImpactType = newType,
+                budgetCategory = newCategory
+            )
+            transactionRepository.updateTransaction(updated)
+            _transaction.value = updated
+        }
+    }
+
+    fun saveReceiptDirectly(uri: Uri) {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            txn.receiptPath?.let { receiptManager.deleteReceipt(it) }
+            val newPath = receiptManager.saveReceipt(uri)
+            val updated = txn.copy(receiptPath = newPath)
+            transactionRepository.updateTransaction(updated)
+            _transaction.value = updated
+            loadReceiptUri(updated)
+        }
+    }
+
+    fun removeReceiptDirectly() {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            txn.receiptPath?.let { receiptManager.deleteReceipt(it) }
+            val updated = txn.copy(receiptPath = null)
+            transactionRepository.updateTransaction(updated)
+            _transaction.value = updated
+            _receiptUri.value = null
+        }
+    }
+
     companion object {
-        /** Types a transaction can be split across categories (#750). */
-        val SPLITTABLE_TYPES = setOf(TransactionType.EXPENSE, TransactionType.CREDIT)
+        /** Types a transaction can be split across categories. */
+        val SPLITTABLE_TYPES = TransactionType.entries.toSet()
     }
 }
 

@@ -1,0 +1,31 @@
+<resources>
+    <string name="home_section_financial_brain">फाइनेंशियल ब्रेन</string>
+    <string name="settings_financial_brain_title">क्या मैं यह खरीद सकता हूँ?</string>
+    <string name="settings_financial_brain_subtitle">ऑफलाइन वॉन्ट्स वॉलेट, इमरजेंसी रनवे स्वास्थ्य और खरीद पात्रता</string>
+    <string name="settings_financial_brain_config_title">फाइनेंशियल ब्रेन कॉन्फ़िगरेशन</string>
+    <string name="settings_financial_brain_config_subtitle">प्रोफ़ाइल, बजट मॉडल और अलर्ट नियम</string>
+    <string name="settings_financial_brain_alerts_title">फाइनेंशियल ब्रेन अलर्ट्स</string>
+    <string name="settings_financial_brain_alerts_subtitle">हेल्थ चेक, पेसिंग सलाह और निष्क्रिय नकदी अलर्ट</string>
+    <string name="settings_financial_brain_needs_permission">नोटिफिकेशन अनुमति आवश्यक है ताकि फाइनेंशियल ब्रेन महत्वपूर्ण वित्तीय जोखिमों पर अलर्ट भेज सके।</string>
+    <string name="fin_brain_channel_critical_name">फाइनेंशियल ब्रेन क्रिटिकल अलर्ट्स</string>
+    <string name="fin_brain_channel_critical_desc">कम इमरजेंसी रनवे, वॉन्ट्स कर्ज या उच्च निश्चित लागतों के लिए तत्काल चेतावनी</string>
+    <string name="fin_brain_channel_advisory_name">फाइनेंशियल ब्रेन सलाह</string>
+    <string name="fin_brain_channel_advisory_desc">मासिक स्कोरकार्ड, खर्च की गति, निष्क्रिय नकदी और उपलब्धियां</string>
+    <string name="fin_brain_back">वापस</string>
+    <string name="fin_brain_settings">सेटिंग्स</string>
+    <string name="fin_brain_quick_setup_desc">वॉन्ट्स वॉलेट और \'क्या मैं यह खरीद सकता हूँ?\' अनलॉक करने के लिए 30 सेकंड में जन्मतिथि, शहर और नकदी सेट करें।</string>
+    <string name="fin_brain_quick_setup_button">त्वरित सेटअप पूरा करें</string>
+    <string name="fin_brain_paused_title">फाइनेंशियल ब्रेन रोका गया</string>
+    <string name="fin_brain_paused_desc">हेल्थ मॉनिटरिंग और खरीद जांच दोबारा शुरू करने के लिए टैप करें।</string>
+    <string name="fin_brain_open">खोलें</string>
+    <string name="fin_brain_health_healthy">सुरक्षित</string>
+    <string name="fin_brain_health_watch">ध्यान दें</string>
+    <string name="fin_brain_health_critical">गंभीर</string>
+    <string name="fin_brain_wants_wallet_label">वॉन्ट्स वॉलेट</string>
+    <string name="fin_brain_emergency_runway_label">इमरजेंसी रनवे</string>
+    <string name="fin_brain_wants_left">इस महीने बेझिझक खर्च के लिए शेष: %1$s</string>
+    <string name="fin_brain_wants_left_with_bills">इस महीने बेझिझक खर्च के लिए शेष: %1$s · %2$s आगामी बिलों के लिए आरक्षित</string>
+    <string name="fin_brain_no_txns_title">पहले कुछ लेन-देन जोड़ें</string>
+    <string name="fin_brain_no_txns_body">Financial Brain को ठीक से काम करने के लिए आपके खर्च और आय के इतिहास की आवश्यकता है। पहले ऐप का थोड़ा उपयोग करें और कुछ लेन-देन जोड़ें (या अपने SMS स्कैन करें)!</string>
+    <string name="fin_brain_no_txns_action">समझ गया</string>
+</resources>

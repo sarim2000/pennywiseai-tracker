@@ -82,6 +82,7 @@ fun BudgetGroupsScreen(
     onNavigateToCategory: (category: String, yearMonth: String, currency: String) -> Unit = { _, _, _ -> },
     onNavigateToGoal: (Long) -> Unit = {},
     onNavigateToGoalEdit: (Long) -> Unit = {},
+    onNavigateToFinBrain: () -> Unit = {},
     createGoalOnOpen: Boolean = false
 ) {
     val goalsSection: @Composable () -> Unit = {
@@ -146,6 +147,21 @@ fun BudgetGroupsScreen(
                     .verticalScroll(rememberScrollState())
             ) {
                 Box(Modifier.padding(Dimensions.Padding.content)) { goalsSection() }
+                if (!uiState.isFinBrainActive) {
+                    FinBrainPromoBanner(
+                        onSetupFinBrain = onNavigateToFinBrain,
+                        modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
+                    )
+                    Spacer(modifier = Modifier.height(Spacing.sm))
+                }
+                EmptyBudgetState(
+                    modifier = Modifier.fillMaxSize(),
+                    isFinBrainActive = uiState.isFinBrainActive,
+                    finBrainModelTitle = uiState.finBrainModelTitle,
+                    onUseFinancialBrain = { viewModel.runFinancialBrainBudgets() },
+                    onSmartDefaults = { viewModel.runSmartDefaults() },
+                    onCreateNew = { onNavigateToGroupEdit(-1L) }
+                )
                 MonthSelector(
                     year = uiState.selectedYear,
                     month = uiState.selectedMonth,
@@ -153,11 +169,6 @@ fun BudgetGroupsScreen(
                         uiState.selectedMonth == java.time.LocalDate.now().monthValue,
                     onPrevious = { viewModel.selectPreviousMonth() },
                     onNext = { viewModel.selectNextMonth() }
-                )
-                EmptyBudgetState(
-                    modifier = Modifier.fillMaxSize(),
-                    onSmartDefaults = { viewModel.runSmartDefaults() },
-                    onCreateNew = { onNavigateToGroupEdit(-1L) }
                 )
             }
         } else {
@@ -185,8 +196,56 @@ fun BudgetGroupsScreen(
 }
 
 @Composable
+private fun FinBrainPromoBanner(
+    onSetupFinBrain: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    PennyWiseCardV2(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = Dimensions.Padding.content
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(R.string.budgets_finbrain_promo_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Text(
+                text = stringResource(R.string.budgets_finbrain_promo_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                onClick = onSetupFinBrain,
+                modifier = Modifier.fillMaxWidth(),
+                shapes = ButtonDefaults.shapes()
+            ) {
+                Text(stringResource(R.string.budgets_finbrain_promo_cta))
+            }
+        }
+    }
+}
+
+@Composable
 private fun EmptyBudgetState(
     modifier: Modifier = Modifier,
+    isFinBrainActive: Boolean,
+    finBrainModelTitle: String,
+    onUseFinancialBrain: () -> Unit,
     onSmartDefaults: () -> Unit,
     onCreateNew: () -> Unit
 ) {
@@ -219,20 +278,42 @@ private fun EmptyBudgetState(
                 )
 
                 Text(
-                    text = stringResource(R.string.budgets_setup_body),
+                    text = if (isFinBrainActive && finBrainModelTitle.isNotBlank()) {
+                        stringResource(R.string.budgets_setup_fin_brain_body, finBrainModelTitle)
+                    } else {
+                        stringResource(R.string.budgets_setup_body)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
 
-                Button(
-                    onClick = onSmartDefaults,
-                    modifier = Modifier.fillMaxWidth(),
-                    shapes = ButtonDefaults.shapes()
-                ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(Dimensions.Icon.small))
-                    Spacer(modifier = Modifier.width(Spacing.sm))
-                    Text(stringResource(R.string.budgets_setup_smart_defaults))
+                if (isFinBrainActive) {
+                    Button(
+                        onClick = onUseFinancialBrain,
+                        modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(Dimensions.Icon.small))
+                        Spacer(modifier = Modifier.width(Spacing.sm))
+                        Text(stringResource(R.string.budgets_setup_fin_brain))
+                    }
+
+                    OutlinedButton(
+                        onClick = onSmartDefaults,
+                        modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Text(stringResource(R.string.budgets_setup_smart_defaults))
+                    }
+                } else {
+                    Button(
+                        onClick = onSmartDefaults,
+                        modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Text(stringResource(R.string.budgets_setup_smart_defaults))
+                    }
                 }
 
                 OutlinedButton(

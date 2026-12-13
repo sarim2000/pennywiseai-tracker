@@ -49,7 +49,7 @@
     <string name="balance_history_source_transaction">Транзакция</string>
     <string name="balance_history_source_sms">Баланс SMS</string>
     <string name="balance_history_source_card_link">Привязка карты</string>
-    <string name="balance_history_source_manual">Ручной</string>
+    <string name="balance_history_source_manual">Вручную</string>
     <string name="balance_history_edit_balance">Изменить баланс</string>
     <string name="balance_history_delete_balance">Удалить баланс</string>
     <string name="balance_history_new_balance">Новый баланс</string>
@@ -154,6 +154,7 @@
     <string name="manage_accounts_reassign_move">Переместить</string>
     <string name="manage_accounts_reassign_keep">Оставить как</string>
     <string name="manage_accounts_hidden_badge">Игнорируется</string>
+    <string name="manage_accounts_tracking_only_badge">Только отслеживание</string>
     <string name="manage_accounts_business_badge">Бизнес</string>
     <string name="manage_accounts_outstanding">Непогашенный</string>
     <string name="manage_accounts_available">Доступно</string>
@@ -168,6 +169,10 @@
     <string name="manage_accounts_menu_history">История</string>
     <string name="manage_accounts_menu_show">Не игнорировать</string>
     <string name="manage_accounts_menu_hide">Игнорировать счет</string>
+    <string name="manage_accounts_menu_mark_tracking_only">Пометить как только отслеживание</string>
+    <string name="manage_accounts_menu_unmark_tracking_only">Снять отметку только отслеживания</string>
+    <string name="manage_accounts_status_ignored">Игнорируется — полностью исключен из всех транзакций и нигде не используется</string>
+    <string name="manage_accounts_status_tracking_only">Только отслеживание — SMS по-прежнему записывают транзакции для аудита, но ручной ввод опускается, а транзакции исключаются из итогов расходов и аналитики.</string>
     <!-- Snackbar after ignoring an account; %1$s = account label -->
     <string name="manage_accounts_ignored_snackbar">%1$s игнорируется</string>
     <string name="manage_accounts_undo">Отменить</string>
@@ -214,7 +219,7 @@
     <!-- %1$s = formatted balance -->
     <string name="manage_accounts_last_balance">Последний баланс: %1$s</string>
     <!-- %1$s = SMS text -->
-    <string name="manage_accounts_card_sms">СМС: %1$s</string>
+    <string name="manage_accounts_card_sms">SMS: %1$s</string>
     <string name="manage_accounts_card_sms_truncated">SMS: %1$s... (нажмите для раскрытия)</string>
     <string name="manage_accounts_edit_card_title">Изменить карту</string>
     <string name="manage_accounts_bank_label">Банк</string>
@@ -277,7 +282,7 @@
     <string name="loan_detail_expected_return_label">Ожидаемая сумма</string>
     <string name="loan_detail_delete_title">Удалить кредит</string>
     <string name="loan_detail_delete_message">Удалить этот займ? Связанные транзакции будут отсоединены, но не удалены.</string>
-    <string name="loan_detail_original_chip">Оригинал</string>
+    <string name="loan_detail_original_chip">Исходный</string>
     <!-- %1$s = person name -->
     <string name="loan_detail_record_payment_from">Записать платеж от %1$s</string>
     <!-- %1$s = formatted remaining amount -->

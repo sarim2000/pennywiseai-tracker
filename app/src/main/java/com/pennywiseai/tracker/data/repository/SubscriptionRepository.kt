@@ -1,4 +1,12 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package com.pennywiseai.tracker.data.repository
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+
+import kotlinx.coroutines.flow.flatMapLatest
+import com.pennywiseai.tracker.data.demo.DemoModeManager
+import com.pennywiseai.tracker.data.demo.DemoDataStore
 
 import com.pennywiseai.tracker.data.database.entity.currentNameFor
 import com.pennywiseai.tracker.data.database.dao.SubscriptionDao
@@ -24,18 +32,33 @@ import android.util.Log
 @Singleton
 class SubscriptionRepository @Inject constructor(
     private val subscriptionDao: SubscriptionDao,
-    private val categoryDao: com.pennywiseai.tracker.data.database.dao.CategoryDao
+    private val categoryDao: com.pennywiseai.tracker.data.database.dao.CategoryDao,
+    private val demoModeManager: DemoModeManager? = null,
+    private val demoDataStore: DemoDataStore? = null
 ) {
+    private fun <T> withDemoBranch(
+        demoFlow: () -> Flow<T>,
+        realFlow: () -> Flow<T>
+    ): Flow<T> {
+        val dmm = demoModeManager ?: return realFlow()
+        return dmm.isDemoModeActive.flatMapLatest { isDemo ->
+            if (isDemo && demoDataStore != null) demoFlow() else realFlow()
+        }
+    }
     
     companion object {
         private const val TAG = "SubscriptionRepository"
     }
     
-    fun getAllSubscriptions(): Flow<List<SubscriptionEntity>> = 
-        subscriptionDao.getAllSubscriptions()
+    fun getAllSubscriptions(): Flow<List<SubscriptionEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.subscriptions },
+        realFlow = { subscriptionDao.getAllSubscriptions() }
+    )
     
-    fun getActiveSubscriptions(): Flow<List<SubscriptionEntity>> =
-        subscriptionDao.getActiveSubscriptions()
+    fun getActiveSubscriptions(): Flow<List<SubscriptionEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.subscriptions },
+        realFlow = { subscriptionDao.getActiveSubscriptions() }
+    )
 
     fun getEndedSubscriptions(): Flow<List<SubscriptionEntity>> =
         subscriptionDao.getSubscriptionsByState(SubscriptionState.ENDED)

@@ -3,13 +3,11 @@
 <resources>
     <string name="category_food_dining">Comida y restaurantes</string>
     <string name="category_groceries">Supermercado</string>
-    <string name="category_transportation">Transporte</string>
     <string name="category_shopping">Compras</string>
     <string name="category_bills_utilities">Facturas y servicios</string>
     <string name="category_entertainment">Entretenimiento</string>
     <string name="category_healthcare">Salud</string>
     <string name="category_investments">Inversiones</string>
-    <string name="category_banking">Banca</string>
     <string name="category_personal_care">Cuidado personal</string>
     <string name="category_education">Educación</string>
     <string name="category_mobile">Móvil</string>
@@ -19,7 +17,22 @@
     <string name="category_credit_card_payment">Pago de tarjeta de crédito</string>
     <string name="category_salary">Salario</string>
     <string name="category_income">Ingresos</string>
+    <string name="category_interest">Intereses</string>
+    <string name="category_refund">Reembolso</string>
+    <string name="category_reimbursement">Reintegro</string>
+    <string name="category_rewards">Recompensas</string>
     <string name="category_travel">Viajes</string>
     <string name="category_others">Otros</string>
     <string name="category_subscriptions">Suscripciones</string>
+    <string name="category_mutual_funds">Fondos de inversión</string>
+    <string name="category_crypto">Cripto</string>
+    <string name="category_fixed_deposits">Depósitos a plazo fijo</string>
+    <string name="category_direct_stocks">Acciones directas</string>
+    <string name="category_sovereign_gold_bonds">Bonos de oro soberanos</string>
+    <string name="category_corporate_bonds">Bonos corporativos</string>
+    <string name="category_real_estate">Bienes raíces</string>
+    <string name="category_f_and_o">F&amp;O</string>
+    <string name="category_ppf_nsc_nps">PPF/NSC/NPS</string>
+    <string name="category_edit_type_investment">Inversión</string>
+    <string name="category_obligations">Obligaciones</string>
 </resources>

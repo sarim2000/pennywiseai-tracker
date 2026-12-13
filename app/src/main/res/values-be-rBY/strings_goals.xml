@@ -46,6 +46,7 @@
     <string name="goal_edit_failed">Не ўдалося захаваць мэту. Праверце даныя і паспрабуйце зноў.</string>
     <string name="goal_edit_create">Стварыць мэту</string>
     <string name="goal_edit_save">Захаваць</string>
+    <string name="goal_action_ok">ОК</string>
     <string name="goal_action_cancel">Скасаваць</string>
     <!-- Detail -->
     <string name="goal_detail_left">Засталося</string>
@@ -90,6 +91,7 @@
     <string name="goal_toward_goals">На мэты</string>
     <string name="goal_toward_remove">Прыбраць з %1$s</string>
     <string name="goal_currency_locked_by_goal">Каб змяніць валюту, спачатку прыберыце гэтую транзакцыю з мэт</string>
+    <string name="goals_line_join">%1$s · %2$s</string>
     <!-- Compact goal rows: Home card and widgets -->
     <string name="goals_left">Засталося %1$s</string>
     <plurals name="goals_months_short">

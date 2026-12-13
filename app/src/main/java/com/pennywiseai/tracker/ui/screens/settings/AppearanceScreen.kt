@@ -1,7 +1,9 @@
 package com.pennywiseai.tracker.ui.screens.settings
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -10,7 +12,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.pennywiseai.tracker.ui.theme.isDarkTheme
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,28 +33,56 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import com.pennywiseai.tracker.presentation.common.TimePeriod
+import com.pennywiseai.tracker.presentation.common.TransactionTypeFilter
+import com.pennywiseai.tracker.ui.screens.analytics.AnalyticsGroupBy
+import com.pennywiseai.tracker.ui.screens.analytics.TrendGranularity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -69,8 +103,10 @@ import com.pennywiseai.tracker.data.preferences.NavBarStyle
 import com.pennywiseai.tracker.data.preferences.ThemeStyle
 import com.pennywiseai.tracker.presentation.navigation.BottomNavItem
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
+import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.PreferenceSwitch
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
+import com.pennywiseai.tracker.ui.components.cards.HighlightableSettingRow
 import com.pennywiseai.tracker.ui.components.cards.IconTile
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
@@ -160,24 +196,28 @@ import dev.chrisbanes.haze.hazeSource
 @Composable
 fun AppearanceScreen(
     onNavigateBack: () -> Unit,
+    highlightSetting: String? = null,
+    modifier: Modifier = Modifier,
     themeViewModel: ThemeViewModel = hiltViewModel()
 ) {
     val themeUiState by themeViewModel.themeUiState.collectAsStateWithLifecycle()
 
-    val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
+    var activeHighlightSetting by remember { mutableStateOf(highlightSetting) }
+    var showChatCautionDialog by remember { mutableStateOf(false) }
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val hazeState = remember { HazeState() }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehaviorLarge.nestedScrollConnection),
-        topBar = {
+    PennyWiseScaffold(
+        modifier = modifier,
+        containerColor = Color.Transparent,
+        customTopBar = {
             CustomTitleTopAppBar(
-                title = stringResource(R.string.appearance_title),
-                scrollBehaviorSmall = scrollBehaviorSmall,
-                scrollBehaviorLarge = scrollBehaviorLarge,
+                title = "",
+                scrollBehaviorSmall = scrollBehavior,
+                scrollBehaviorLarge = scrollBehavior,
                 hazeState = hazeState,
                 hasBackButton = true,
-                navigationContent = { NavigationContent(onNavigateBack) }
+                navigationContent = { SettingsNavigationContent(onNavigateBack) }
             )
         }
     ) { paddingValues ->
@@ -191,11 +231,32 @@ fun AppearanceScreen(
                     .hazeSource(state = hazeState)
                     .overScrollVertical()
                     .verticalScroll(rememberScrollState())
-                    .padding(
-                        top = Dimensions.Padding.content + paddingValues.calculateTopPadding()
-                    ),
+                    .padding(paddingValues)
+                    .padding(top = Dimensions.Padding.content),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
+                Text(
+                    text = stringResource(R.string.appearance_title),
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimensions.Padding.content)
+                        .padding(bottom = Spacing.xs)
+                )
+
+                Text(
+                    text = stringResource(R.string.settings_appearance_subtitle),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Normal,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimensions.Padding.content)
+                        .padding(bottom = Spacing.xs)
+                )
+
                 // Theme section: Mode + Style + Accent + AMOLED/Blur toggles
                 Column(
                     modifier = Modifier.animateContentSize(),
@@ -220,7 +281,7 @@ fun AppearanceScreen(
                         exit = fadeOut() + slideOutVertically { -it },
                         modifier = Modifier.animateContentSize().zIndex(-1f)
                     ) {
-                        val isDark = themeUiState.isDarkTheme ?: isSystemInDarkTheme()
+                        val isDark = themeUiState.isDarkTheme ?: isDarkTheme()
 
                         LazyRow(
                             contentPadding = PaddingValues(Spacing.md),
@@ -243,15 +304,10 @@ fun AppearanceScreen(
                         }
                     }
 
-                    // AMOLED + Blur grouped toggles. Both rows are conditional,
-                    // so positions are derived from which ones are actually
-                    // showing — a hand-maintained isFirst/isLast pair got this
-                    // wrong whenever only one row was visible.
+                    // AMOLED toggle (only relevant when dark theme is active)
                     val showAmoled = themeUiState.isDarkTheme != false
-                    val showBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    val toggleCount = (if (showAmoled) 1 else 0) + (if (showBlur) 1 else 0)
-                    GroupedList {
-                        if (showAmoled) {
+                    if (showAmoled) {
+                        GroupedList {
                             PreferenceSwitch(
                                 title = stringResource(R.string.appearance_amoled_title),
                                 subtitle = stringResource(R.string.appearance_amoled_subtitle),
@@ -268,17 +324,7 @@ fun AppearanceScreen(
                                         } else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
-                                position = ListItemPosition.from(0, toggleCount)
-                            )
-                        }
-
-                        if (showBlur) {
-                            PreferenceSwitch(
-                                title = stringResource(R.string.appearance_blur_title),
-                                subtitle = stringResource(R.string.appearance_blur_subtitle),
-                                checked = themeUiState.blurEffectsEnabled,
-                                onCheckedChange = { themeViewModel.updateBlurEffects(it) },
-                                position = ListItemPosition.from(toggleCount - 1, toggleCount)
+                                position = ListItemPosition.Single
                             )
                         }
                     }
@@ -307,7 +353,12 @@ fun AppearanceScreen(
                         PreferenceSwitch(
                             title = stringResource(tab.titleRes),
                             checked = shown,
-                            onCheckedChange = { themeViewModel.setNavTabVisible(tab.route, it) },
+                            onCheckedChange = { visible ->
+                                if (visible && tab == BottomNavItem.Chat) {
+                                    showChatCautionDialog = true
+                                }
+                                themeViewModel.setNavTabVisible(tab.route, visible)
+                            },
                             leadingIcon = {
                                 IconTile(
                                     icon = tab.icon,
@@ -324,6 +375,32 @@ fun AppearanceScreen(
                     }
                 }
 
+                if (showChatCautionDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showChatCautionDialog = false },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        title = {
+                            Text(stringResource(R.string.chat_tab_caution_title))
+                        },
+                        text = {
+                            Text(stringResource(R.string.chat_tab_caution_desc))
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = { showChatCautionDialog = false }
+                            ) {
+                                Text(stringResource(R.string.settings_action_ok))
+                            }
+                        }
+                    )
+                }
+
                 // Cover Style Section
                 SectionHeaderV2(
                     title = stringResource(R.string.appearance_cover_section),
@@ -331,7 +408,7 @@ fun AppearanceScreen(
                 )
                 CoverStyleSelector(
                     currentStyle = themeUiState.coverStyle,
-                    isDark = themeUiState.isDarkTheme ?: isSystemInDarkTheme(),
+                    isDark = themeUiState.isDarkTheme ?: isDarkTheme(),
                     onStyleSelected = { themeViewModel.updateCoverStyle(it) }
                 )
 
@@ -351,34 +428,182 @@ fun AppearanceScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DefaultMultiSelectSheet(
+    title: String,
+    subtitle: String,
+    items: List<Pair<String, String>>, // key to display label
+    selectedKeys: Set<String>,
+    onSelectionChanged: (Set<String>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+    var currentSelection by remember(selectedKeys) { mutableStateOf(selectedKeys) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = Dimensions.Padding.content)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(Spacing.xs))
+            LazyColumn(
+                modifier = Modifier.selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                item {
+                    val isAll = currentSelection.isEmpty()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                currentSelection = emptySet()
+                                onSelectionChanged(emptySet())
+                            }
+                            .defaultMinSize(minHeight = Dimensions.Component.minTouchTarget)
+                            .padding(vertical = Spacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = isAll,
+                            onCheckedChange = null
+                        )
+                        Text(
+                            text = stringResource(R.string.filter_type_all),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                }
+                items(items) { (key, label) ->
+                    val isChecked = key in currentSelection
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val next = if (isChecked) {
+                                    currentSelection - key
+                                } else {
+                                    currentSelection + key
+                                }
+                                currentSelection = next
+                                onSelectionChanged(next)
+                            }
+                            .defaultMinSize(minHeight = Dimensions.Component.minTouchTarget)
+                            .padding(vertical = Spacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = isChecked,
+                            onCheckedChange = null
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(Spacing.sm))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DefaultTransactionTypesSheet(
+    selectedTypes: Set<String>,
+    onTypesSelected: (Set<String>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val scope = rememberCoroutineScope()
+    var currentTypes by remember(selectedTypes) { mutableStateOf(selectedTypes) }
+    val availableTypes = listOf(
+        TransactionTypeFilter.EXPENSE,
+        TransactionTypeFilter.INCOME,
+        TransactionTypeFilter.INVESTMENT,
+        TransactionTypeFilter.CREDIT,
+        TransactionTypeFilter.SPENDING,
+        TransactionTypeFilter.TRANSFER
+    )
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = Dimensions.Padding.content)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Text(
+                stringResource(R.string.appearance_default_types_title),
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                stringResource(R.string.appearance_default_types_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(Spacing.xs))
+            LazyColumn(
+                modifier = Modifier.selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                items(availableTypes) { type ->
+                    val isChecked = type.name in currentTypes
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val next = if (isChecked) {
+                                    val filtered = currentTypes - type.name
+                                    if (filtered.isEmpty()) setOf(TransactionTypeFilter.EXPENSE.name) else filtered
+                                } else {
+                                    currentTypes + type.name
+                                }
+                                currentTypes = next
+                                onTypesSelected(next)
+                            }
+                            .defaultMinSize(minHeight = Dimensions.Component.minTouchTarget)
+                            .padding(vertical = Spacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = isChecked,
+                            onCheckedChange = null
+                        )
+                        Text(
+                            text = stringResource(type.labelRes),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(Spacing.sm))
+        }
+    }
+}
+
 // --- Navigation back button ---
 
 @Composable
-private fun NavigationContent(onNavigateBack: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .animateContentSize()
-            .padding(start = 16.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onNavigateBack,
-            ),
-    ) {
-        IconButton(
-            onClick = onNavigateBack,
-            colors = IconButtonDefaults.iconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                contentColor = MaterialTheme.colorScheme.onBackground
-            ),
-            shapes = IconButtonDefaults.shapes()
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.appearance_back),
-                modifier = Modifier.size(Dimensions.Icon.small)
-            )
-        }
+private fun SettingsNavigationContent(onNavigateBack: () -> Unit) {
+    IconButton(onClick = onNavigateBack) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = stringResource(R.string.appearance_back),
+            tint = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -639,7 +864,7 @@ private fun NavBarStyleSelector(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
-            // Floating Option
+            // Normal Option (Default, on the left)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -648,44 +873,6 @@ private fun NavBarStyleSelector(
                         RoundedCornerShape(
                             topStart = 16.dp, topEnd = 4.dp,
                             bottomStart = 16.dp, bottomEnd = 4.dp
-                        )
-                    )
-                    .background(
-                        color = if (currentStyle == NavBarStyle.FLOATING)
-                            MaterialTheme.colorScheme.tertiaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerLow
-                    )
-                    .clickable { onStyleSelected(NavBarStyle.FLOATING) },
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = stringResource(R.string.appearance_nav_floating),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (currentStyle == NavBarStyle.FLOATING)
-                            MaterialTheme.colorScheme.onTertiaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = stringResource(R.string.appearance_nav_floating_subtitle),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (currentStyle == NavBarStyle.FLOATING)
-                            MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Normal Option
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(80.dp)
-                    .clip(
-                        RoundedCornerShape(
-                            topStart = 4.dp, topEnd = 16.dp,
-                            bottomStart = 4.dp, bottomEnd = 16.dp
                         )
                     )
                     .background(
@@ -710,6 +897,44 @@ private fun NavBarStyleSelector(
                         style = MaterialTheme.typography.labelSmall,
                         color = if (currentStyle == NavBarStyle.NORMAL)
                             MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Floating Option (on the right)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(80.dp)
+                    .clip(
+                        RoundedCornerShape(
+                            topStart = 4.dp, topEnd = 16.dp,
+                            bottomStart = 4.dp, bottomEnd = 16.dp
+                        )
+                    )
+                    .background(
+                        color = if (currentStyle == NavBarStyle.FLOATING)
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerLow
+                    )
+                    .clickable { onStyleSelected(NavBarStyle.FLOATING) },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = stringResource(R.string.appearance_nav_floating),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (currentStyle == NavBarStyle.FLOATING)
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = stringResource(R.string.appearance_nav_floating_subtitle),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (currentStyle == NavBarStyle.FLOATING)
+                            MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

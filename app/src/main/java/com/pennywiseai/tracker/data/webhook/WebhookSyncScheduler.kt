@@ -8,6 +8,7 @@ import com.pennywiseai.tracker.worker.WebhookSyncWorker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,14 +27,34 @@ class WebhookSyncScheduler @Inject constructor(
         combine(repository.observeProfiles(), preferences.intervalHours, entitlementGate.resolvedProEntitlement) { profiles, hours, pro ->
             Triple(profiles.any { it.enabled }, hours, pro)
         }.distinctUntilChanged().collect { (enabled, hours, pro) ->
-            // Preserve cadence while entitlement loads; the manager gates every delivery.
-            if (enabled && pro == true) {
-                work.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE,
-                    PeriodicWorkRequestBuilder<WebhookSyncWorker>(hours.toLong(), TimeUnit.HOURS)
-                        .setConstraints(constraints).build())
-            } else if (!enabled || pro == false) {
-                work.cancelUniqueWork(WORK_NAME)
-            }
+            applySchedule(enabled, hours, pro)
+        }
+    }
+
+    /** Re-applies the periodic webhook schedule once (e.g., on device boot). */
+    suspend fun syncScheduleOnce() {
+        val (enabled, hours, pro) = combine(
+            repository.observeProfiles(),
+            preferences.intervalHours,
+            entitlementGate.resolvedProEntitlement
+        ) { profiles, hours, pro ->
+            Triple(profiles.any { it.enabled }, hours, pro)
+        }.first()
+        applySchedule(enabled, hours, pro)
+    }
+
+    private fun applySchedule(enabled: Boolean, hours: Int, pro: Boolean?) {
+        // Preserve cadence while entitlement loads; the manager gates every delivery.
+        if (enabled && pro == true) {
+            work.enqueueUniquePeriodicWork(
+                WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                PeriodicWorkRequestBuilder<WebhookSyncWorker>(hours.toLong(), TimeUnit.HOURS)
+                    .setConstraints(constraints)
+                    .build()
+            )
+        } else if (!enabled || pro == false) {
+            work.cancelUniqueWork(WORK_NAME)
         }
     }
 

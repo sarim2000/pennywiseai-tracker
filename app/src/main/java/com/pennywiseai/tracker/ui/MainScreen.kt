@@ -4,6 +4,14 @@ import com.pennywiseai.tracker.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -36,18 +44,28 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.pennywiseai.tracker.data.contacts.LocalMerchantDisplay
 import com.pennywiseai.tracker.data.contacts.displayMerchantName
+import com.pennywiseai.tracker.utils.findFragmentActivity
+import androidx.compose.ui.platform.LocalContext
 import com.pennywiseai.tracker.navigation.AccountDetail
+import com.pennywiseai.tracker.navigation.About
+import com.pennywiseai.tracker.navigation.AppJourney
+import com.pennywiseai.tracker.navigation.OpenSourceAndBeancount
 import com.pennywiseai.tracker.navigation.AddAccount
+import com.pennywiseai.tracker.navigation.AddSubscription
 import com.pennywiseai.tracker.navigation.AddTransaction
 import com.pennywiseai.tracker.navigation.AiAccess
+import com.pennywiseai.tracker.navigation.EmailSync
 import com.pennywiseai.tracker.navigation.Analytics
 import com.pennywiseai.tracker.navigation.Appearance
+import com.pennywiseai.tracker.navigation.AutomationGuide
 import com.pennywiseai.tracker.navigation.BalanceHistory
 import com.pennywiseai.tracker.navigation.BudgetGroups
 import com.pennywiseai.tracker.navigation.Categories
 import com.pennywiseai.tracker.navigation.Chat
 import com.pennywiseai.tracker.navigation.ExchangeRates
 import com.pennywiseai.tracker.navigation.Faq
+import com.pennywiseai.tracker.navigation.FinancialBrainConfig
+import com.pennywiseai.tracker.navigation.FinancialBrainEligibility
 import com.pennywiseai.tracker.navigation.GoalDetail
 import com.pennywiseai.tracker.navigation.Home
 import com.pennywiseai.tracker.navigation.ImportStatement
@@ -60,12 +78,16 @@ import com.pennywiseai.tracker.navigation.Settings
 import com.pennywiseai.tracker.navigation.SettingsPage
 import com.pennywiseai.tracker.navigation.SettingsSection
 import com.pennywiseai.tracker.navigation.Subscriptions
+import com.pennywiseai.tracker.navigation.TagsReview
 import com.pennywiseai.tracker.navigation.TransactionDetail
 import com.pennywiseai.tracker.navigation.TransactionGroupDetail
 import com.pennywiseai.tracker.navigation.TransactionGroups
 import com.pennywiseai.tracker.navigation.Transactions
 import com.pennywiseai.tracker.navigation.UnrecognizedSms
 import com.pennywiseai.tracker.navigation.Webhooks
+import com.pennywiseai.tracker.navigation.BackupProfiles
+import com.pennywiseai.tracker.navigation.FreezePeriods
+import com.pennywiseai.tracker.navigation.BeancountReview
 import com.pennywiseai.tracker.navigation.navigate
 import com.pennywiseai.tracker.navigation.rememberEntryDecorators
 import com.pennywiseai.tracker.navigation.withRouteArgs
@@ -141,6 +163,7 @@ fun MainScreen(
         BottomNavItem.Chat to rememberNavBackStack(Chat),
     )
     var currentTabRoute by rememberSaveable { mutableStateOf(BottomNavItem.Home.route) }
+    var previousTabRoute by rememberSaveable { mutableStateOf<String?>(null) }
     val currentTab = BottomNavItem.all.firstOrNull { it.route == currentTabRoute } ?: BottomNavItem.Home
     val stack = tabStacks.getValue(currentTab)
     val topKey = stack.last()
@@ -156,8 +179,14 @@ fun MainScreen(
         val tabStack = tabStacks.getValue(tab)
         when {
             tabStack.size > 1 -> tabStack.removeAt(tabStack.lastIndex)
+            tab == BottomNavItem.Transactions && previousTabRoute != null -> {
+                val returnRoute = previousTabRoute ?: BottomNavItem.Home.route
+                previousTabRoute = null
+                currentTabRoute = returnRoute
+            }
             // Back from a tab's first screen goes Home; the tab starts over plain.
             tab != BottomNavItem.Home -> {
+                previousTabRoute = null
                 currentTabRoute = BottomNavItem.Home.route
                 tabStack.resetTo(rootOf(tab))
             }
@@ -187,8 +216,9 @@ fun MainScreen(
 
     // What a Settings row opens lives either in this tab's graph or above the tabs.
     fun openFromSettings(tab: BottomNavItem, key: NavKey) = when (key) {
-        Rules, Loans, RecurringTransactions, ExchangeRates, TransactionGroups, Webhooks, AiAccess,
-        is BudgetGroups -> openRoot(key)
+        Rules, Loans, RecurringTransactions, ExchangeRates, TransactionGroups, Webhooks, AiAccess, BackupProfiles,
+        EmailSync, FreezePeriods, FinancialBrainEligibility,
+        is FinancialBrainConfig, is BudgetGroups, is BeancountReview, is TagsReview -> openRoot(key)
         else -> open(tab, key)
     }
 
@@ -201,6 +231,7 @@ fun MainScreen(
     // Reads the tab from state at tap time: Compose memoizes `::onTabClick`, so a
     // captured `currentTab` would be stale (reselect never popped).
     fun onTabClick(tab: BottomNavItem) {
+        previousTabRoute = null
         if (tab.route == currentTabRoute) tabStacks.getValue(tab).resetTo(rootOf(tab)) else selectTab(tab)
     }
 
@@ -261,8 +292,16 @@ fun MainScreen(
     fun tabEntries(tab: BottomNavItem): (NavKey) -> NavEntry<NavKey> = withRouteArgs(entryProvider {
         entry<Home> { key ->
                 val homeViewModel: com.pennywiseai.tracker.presentation.home.HomeViewModel = hiltViewModel()
-                DisposableEffect(homeViewModel) {
-                    scanSms = homeViewModel::scanSmsMessages
+                val context = LocalContext.current
+                DisposableEffect(homeViewModel, context) {
+                    scanSms = {
+                        val activity = context.findFragmentActivity()
+                        if (activity != null) {
+                            homeViewModel.scanSmsMessagesWithAuth(activity)
+                        } else {
+                            homeViewModel.scanSmsMessages()
+                        }
+                    }
                     onDispose { scanSms = null }
                 }
                 HomeScreen(
@@ -284,8 +323,14 @@ fun MainScreen(
                     onNavigateToSubscriptions = {
                         open(tab, Subscriptions)
                     },
+                    onAddSubscriptionClick = {
+                        openRoot(AddSubscription)
+                    },
                     onNavigateToBudgets = {
                         openRoot(BudgetGroups())
+                    },
+                    onNavigateToFinancialBrain = {
+                        openRoot(FinancialBrainEligibility)
                     },
                     onNavigateToLoans = {
                         openRoot(Loans)
@@ -295,6 +340,12 @@ fun MainScreen(
                     },
                     onNavigateToManageAccounts = {
                         open(tab, ManageAccounts)
+                    },
+                    onNavigateToSecuritySettings = {
+                        open(tab, SettingsPage(SettingsSection.SECURITY, highlightSetting = "income_lock"))
+                    },
+                    onNavigateToTrackingSettings = {
+                        open(tab, SettingsPage(SettingsSection.TRACKING))
                     },
                     onNavigateToAddScreen = {
                         openRoot(AddTransaction())
@@ -333,9 +384,9 @@ fun MainScreen(
                     initialTag = key.tag,
                     focusSearch = key.focusSearch,
                     initialTransactionType = key.type,
-                    // No back arrow for a plain tab tap; show it for a filtered
-                    // drill-down (Home category/search) so the user can return. (#635)
-                    showBackButton = key != Transactions(),
+                    // No back arrow on the Transactions tab itself; show it when opened on another tab
+                    // (e.g. Analytics tab when Transactions tab is hidden, or Home drill-down).
+                    showBackButton = if (tab == BottomNavItem.Transactions) false else (key != Transactions()),
                     // The bottom nav is overlaid on this route — always reserve clearance.
                     reserveBottomBarSpace = true,
                     onNavigateBack = {
@@ -346,6 +397,15 @@ fun MainScreen(
                     },
                     onAddTransactionClick = {
                         openRoot(AddTransaction())
+                    },
+                    onNavigateToSecuritySettings = {
+                        open(tab, SettingsPage(SettingsSection.SECURITY, highlightSetting = "income_lock"))
+                    },
+                    onNavigateToAppearanceSetting = { setting ->
+                        open(tab, Appearance(highlightSetting = setting))
+                    },
+                    onNavigateToSettings = {
+                        open(tab, Settings)
                     }
                 )
         }
@@ -356,13 +416,15 @@ fun MainScreen(
                         backFrom(tab, key)
                     },
                     onAddSubscriptionClick = {
-                        openRoot(AddTransaction())
+                        openRoot(AddSubscription)
                     }
                 )
         }
 
         entry<Analytics> { key ->
+                val isTxTabVisible = BottomNavItem.Transactions.route !in themeState.hiddenNavTabs
                 com.pennywiseai.tracker.ui.screens.analytics.AnalyticsScreen(
+                    isTransactionsTabVisible = isTxTabVisible,
                     onNavigateToChat = {
                         if (BottomNavItem.Chat.route !in themeState.hiddenNavTabs) {
                             open(tab, Chat)
@@ -384,8 +446,52 @@ fun MainScreen(
                             )
                         )
                     },
+                    onShowTransactions = { drill ->
+                        if (isTxTabVisible) {
+                            previousTabRoute = BottomNavItem.Analytics.route
+                            val target = BottomNavItem.Transactions
+                            val fresh = Transactions(
+                                category = drill.category,
+                                merchant = drill.merchant,
+                                period = drill.period,
+                                currency = drill.currency,
+                                startDate = drill.startDateEpochDay,
+                                endDate = drill.endDateEpochDay,
+                                account = drill.account,
+                                tag = drill.tag,
+                                type = drill.type,
+                                openId = System.nanoTime()
+                            )
+                            tabStacks.getValue(target).resetTo(fresh)
+                            currentTabRoute = target.route
+                        } else {
+                            open(
+                                tab,
+                                Transactions(
+                                    category = drill.category,
+                                    merchant = drill.merchant,
+                                    period = drill.period,
+                                    currency = drill.currency,
+                                    startDate = drill.startDateEpochDay,
+                                    endDate = drill.endDateEpochDay,
+                                    account = drill.account,
+                                    tag = drill.tag,
+                                    type = drill.type
+                                )
+                            )
+                        }
+                    },
                     onNavigateToHome = {
                         selectTab(BottomNavItem.Home)
+                    },
+                    onNavigateToSecuritySettings = {
+                        open(tab, SettingsPage(SettingsSection.SECURITY, highlightSetting = "income_lock"))
+                    },
+                    onNavigateToAppearanceSetting = { setting ->
+                        open(tab, Appearance(highlightSetting = setting))
+                    },
+                    onNavigateToSettings = {
+                        open(tab, Settings)
                     }
                 )
         }
@@ -414,7 +520,8 @@ fun MainScreen(
                 SettingsSectionScreen(
                     section = key.section,
                     onNavigateBack = { backFrom(tab, key) },
-                    onNavigate = { openFromSettings(tab, it) }
+                    onNavigate = { openFromSettings(tab, it) },
+                    highlightSetting = key.highlightSetting
                 )
         }
 
@@ -423,12 +530,21 @@ fun MainScreen(
                     onNavigateBack = {
                         backFrom(tab, key)
                     },
+                    highlightSetting = key.highlightSetting,
                     themeViewModel = themeViewModel
                 )
         }
 
         entry<Categories> { key ->
                 com.pennywiseai.tracker.presentation.categories.CategoriesScreen(
+                    onNavigateBack = {
+                        backFrom(tab, key)
+                    }
+                )
+        }
+
+        entry<AutomationGuide> { key ->
+                com.pennywiseai.tracker.ui.screens.settings.AutomationGuideScreen(
                     onNavigateBack = {
                         backFrom(tab, key)
                     }
@@ -488,10 +604,59 @@ fun MainScreen(
                 )
         }
 
+        entry<BeancountReview> { key ->
+                com.pennywiseai.tracker.presentation.beancount.BeancountReviewScreen(
+                    onNavigateBack = {
+                        backFrom(tab, key)
+                    }
+                )
+        }
+
         entry<AddAccount> { key ->
                 val viewModel: ManageAccountsViewModel = hiltViewModel()
                 AddAccountScreen(
                     viewModel = viewModel,
+                    onNavigateBack = {
+                        backFrom(tab, key)
+                    }
+                )
+        }
+
+        entry<About> { key ->
+                com.pennywiseai.tracker.ui.screens.about.AboutScreen(
+                    onNavigateBack = {
+                        backFrom(tab, key)
+                    },
+                    onNavigate = { openFromSettings(tab, it) }
+                )
+        }
+
+        entry<OpenSourceAndBeancount> { key ->
+                com.pennywiseai.tracker.ui.screens.about.OpenSourceAndBeancountScreen(
+                    onNavigateBack = {
+                        backFrom(tab, key)
+                    }
+                )
+        }
+
+        entry<AppJourney> { key ->
+                com.pennywiseai.tracker.ui.screens.about.AppJourneyScreen(
+                    onNavigateBack = {
+                        backFrom(tab, key)
+                    }
+                )
+        }
+
+        entry<BackupProfiles> { key ->
+                com.pennywiseai.tracker.ui.screens.settings.backup.BackupProfilesScreen(
+                    onNavigateBack = {
+                        backFrom(tab, key)
+                    }
+                )
+        }
+
+        entry<FreezePeriods> { key ->
+                com.pennywiseai.tracker.ui.screens.settings.freeze.FreezePeriodsScreen(
                     onNavigateBack = {
                         backFrom(tab, key)
                     }
@@ -523,29 +688,48 @@ fun MainScreen(
                 )
             }
 
-            // NavDisplay — NO padding, fills the full screen. Tab switches and
-            // pops within the tabs don't animate.
+            val motion = MaterialTheme.motionScheme
+
+            // NavDisplay — NO padding, fills the full screen.
             NavDisplay(
                 entries = shownEntries,
                 onBack = { back(currentTab) },
                 modifier = Modifier
                     .fillMaxSize()
                     .hazeSource(hazeState),
-                transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
-                popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
-                predictivePopTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None }
+                transitionSpec = {
+                    val initialKey = initialState.key as? NavKey
+                    val targetKey = targetState.key as? NavKey
+                    val isTabSwitch = tabOf(initialKey) != null && tabOf(targetKey) != null &&
+                        tabOf(initialKey) != tabOf(targetKey)
+                    if (isTabSwitch) {
+                        ((fadeIn(tween(220, easing = FastOutSlowInEasing)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.98f)) togetherWith
+                            fadeOut(tween(180, easing = FastOutSlowInEasing))).apply { targetContentZIndex = 1f }
+                    } else {
+                        ((slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
+                            (slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 6 } + fadeOut(tween(180, easing = FastOutSlowInEasing)))).apply { targetContentZIndex = 1f }
+                    }
+                },
+                popTransitionSpec = {
+                    ((fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
+                        (slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 3 } + fadeOut(tween(180, easing = FastOutSlowInEasing)))).apply { targetContentZIndex = 1f }
+                },
+                predictivePopTransitionSpec = {
+                    ((fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
+                        (slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 3 } + fadeOut(tween(180, easing = FastOutSlowInEasing)))).apply { targetContentZIndex = 1f }
+                }
             )
 
             // Bottom navigation OVERLAID on content
-            // Wait for prefs so a hidden tab never flashes in on launch.
-            if (!themeState.isLoading && baseRoute in listOf("home", "transactions", "analytics", "chat")) {
+            // Kept composed across screens so the bottom bar state doesn't reset and squeeze tabs.
+            if (!themeState.isLoading) {
+                val isTabRoute = baseRoute in listOf("home", "transactions", "analytics", "chat")
                 PennyWiseBottomNavigation(
-                    selectedRoute = baseRoute,
+                    selectedRoute = baseRoute.takeIf { isTabRoute },
                     onTabSelected = ::onTabClick,
                     navBarStyle = themeState.navBarStyle,
-                    // Step aside while typing (Transactions search, Chat) rather
-                    // than sit under the keyboard with the docked action.
-                    visible = !WindowInsets.isImeVisible,
+                    // Step aside while typing or when on sub-pages (Settings, Details)
+                    visible = isTabRoute && !WindowInsets.isImeVisible,
                     hiddenTabs = hiddenTabs,
                     blurEffects = themeState.blurEffectsEnabled,
                     hazeState = hazeState,

@@ -20,6 +20,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
+import com.pennywiseai.tracker.utils.AntiTheftSensitivity
+import com.pennywiseai.tracker.utils.MotionTrigger
 import com.pennywiseai.tracker.utils.ShakeDetector
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -34,7 +36,7 @@ import javax.inject.Inject
 /**
  * Owns the detector and the toggle so both outlive a rotation: the cooldown
  * carries over (shaking through a rotation can't undo the hide), and an accepted
- * shake's save isn't cancelled with the old composition.
+ * motion trigger's save isn't cancelled with the old composition.
  */
 @HiltViewModel
 class ShakeToHideViewModel @Inject constructor(
@@ -43,33 +45,52 @@ class ShakeToHideViewModel @Inject constructor(
     val enabled: StateFlow<Boolean> = preferences.shakeToHideAmounts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    /** What the screen should say about a shake: the new state, and whether it's the first shake ever. */
-    data class Toggled(val hidden: Boolean, val firstShake: Boolean)
+    val sensitivity: StateFlow<AntiTheftSensitivity> = preferences.antiTheftSensitivity
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AntiTheftSensitivity.SENSITIVE)
+
+    /** What the screen should say about a motion lock: the new state, and trigger type. */
+    data class Toggled(
+        val hidden: Boolean,
+        val firstShake: Boolean,
+        val trigger: MotionTrigger = MotionTrigger.SHAKE
+    )
 
     private val toggled = Channel<Toggled>(Channel.BUFFERED)
     val shakes: Flow<Toggled> = toggled.receiveAsFlow()
 
-    private val detector = ShakeDetector()
+    private val detector = ShakeDetector(sensitivity = AntiTheftSensitivity.SENSITIVE)
+
+    init {
+        viewModelScope.launch {
+            sensitivity.collect { newSensitivity ->
+                detector.sensitivity = newSensitivity
+            }
+        }
+    }
 
     fun setEnabled(enabled: Boolean) {
         viewModelScope.launch { preferences.setShakeToHideAmounts(enabled) }
     }
 
+    fun setSensitivity(sensitivity: AntiTheftSensitivity) {
+        viewModelScope.launch { preferences.setAntiTheftSensitivity(sensitivity) }
+    }
+
     fun onSample(x: Float, y: Float, z: Float, timestampNs: Long) {
-        if (!detector.onSample(x, y, z, timestampNs)) return
+        val trigger = detector.detect(x, y, z, timestampNs) ?: return
         viewModelScope.launch {
-            // Before any choice only Home is hidden, so the first shake hides everywhere.
-            val hidden = preferences.toggleBalanceHidden(hiddenWhenUnset = false)
-            toggled.send(Toggled(hidden, preferences.claimShakeToHideHint()))
+            // Lock income and investments immediately, along with data & backup
+            com.pennywiseai.tracker.utils.AmountPrivacy.lockAll()
+            toggled.send(Toggled(hidden = true, firstShake = preferences.claimShakeToHideHint(), trigger = trigger))
         }
     }
 }
 
 /**
- * Shake the phone to hide / show amounts app-wide, when the user turned it on in
- * Settings. Listens only while the app is on screen ([LifecycleResumeEffect]) and
- * [active] (unlocked). A shake buzzes once; the very first one also says what
- * happened and that shaking again undoes it.
+ * Anti-Theft & Shake Lock: listens for sudden snatch pulls or phone shakes
+ * to lock income and investment amounts app-wide.
+ * Listens only while the app is on screen ([LifecycleResumeEffect]) and
+ * [active] (unlocked).
  */
 @Composable
 fun ShakeToHideAmounts(active: Boolean, viewModel: ShakeToHideViewModel) {
@@ -82,17 +103,22 @@ fun ShakeToHideAmounts(active: Boolean, viewModel: ShakeToHideViewModel) {
         }
     }
     LaunchedEffect(viewModel) {
-        viewModel.shakes.collect { (hidden, firstShake) ->
-            // A real buzz, not a touch tick: haptic feedback constants are barely
-            // felt on some phones (Samsung), and this has to be felt mid-shake.
-            vibrator?.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE))
-            if (firstShake) {
-                Toast.makeText(
-                    context,
-                    if (hidden) R.string.shake_to_hide_first_hidden else R.string.shake_to_hide_first_shown,
-                    Toast.LENGTH_LONG
-                ).show()
+        viewModel.shakes.collect { (_, _, trigger) ->
+            // A sharp buzz confirms the lock: a 2-pulse burst for anti-theft / shake
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator?.vibrate(
+                    VibrationEffect.createWaveform(longArrayOf(0, 60, 50, 90), -1)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator?.vibrate(120)
             }
+            val messageRes = if (trigger == MotionTrigger.THEFT_SNATCH) {
+                R.string.anti_theft_snatch_locked
+            } else {
+                R.string.anti_theft_shake_locked
+            }
+            Toast.makeText(context, messageRes, Toast.LENGTH_SHORT).show()
         }
     }
 

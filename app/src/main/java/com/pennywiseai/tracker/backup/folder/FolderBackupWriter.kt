@@ -66,6 +66,54 @@ class FolderBackupWriter @Inject constructor(
         return Result.Success
     }
 
+    /** Copies the backup [file] into the folder with [finalFileName], streamed atomically via temp file. */
+    fun writeTimestampedBackup(treeUri: String, file: File, finalFileName: String): Result {
+        val folder = DocumentFile.fromTreeUri(context, Uri.parse(treeUri))
+            ?: return Result.Failure("Backup folder is no longer accessible")
+
+        if (!folder.isDirectory || !folder.canWrite()) {
+            return Result.Failure("Cannot write to the selected backup folder")
+        }
+
+        val tempName = "$finalFileName.tmp"
+        folder.findFile(tempName)?.delete()
+        val tempFile = folder.createFile("application/octet-stream", tempName)
+            ?: return Result.Failure("Could not create temp backup file in folder")
+
+        val writeError = copyFile(file, tempFile.uri)
+        if (writeError != null) {
+            tempFile.delete()
+            return Result.Failure(writeError)
+        }
+
+        if (tempFile.renameTo(finalFileName)) {
+            return Result.Success
+        }
+
+        // Direct write fallback
+        val finalFile = folder.createFile("application/octet-stream", finalFileName)
+            ?: return Result.Failure("Could not finalize backup file")
+        val finalError = copyFile(file, finalFile.uri)
+        if (finalError != null) return Result.Failure(finalError)
+        tempFile.delete()
+        return Result.Success
+    }
+
+    fun pruneOldBackups(treeUri: String, prefix: String, keepCount: Int) {
+        val folder = DocumentFile.fromTreeUri(context, Uri.parse(treeUri)) ?: return
+        if (!folder.isDirectory || !folder.canWrite()) return
+
+        val matchingFiles = folder.listFiles()
+            .filter { it.isFile && (it.name?.startsWith(prefix) == true) && (it.name?.endsWith(".tmp") != true) }
+            .sortedByDescending { it.lastModified() }
+
+        if (matchingFiles.size > keepCount) {
+            for (i in keepCount until matchingFiles.size) {
+                matchingFiles[i].delete()
+            }
+        }
+    }
+
     /** Copies [file] to [uri], truncating. Returns null on success or an error message. */
     private fun copyFile(file: File, uri: Uri): String? {
         return try {

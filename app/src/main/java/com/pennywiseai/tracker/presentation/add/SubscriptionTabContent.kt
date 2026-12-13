@@ -4,6 +4,7 @@ import com.pennywiseai.tracker.utils.AppDates
 
 import com.pennywiseai.tracker.R
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -71,6 +72,8 @@ fun SubscriptionTabContent(
     val uiState by viewModel.subscriptionUiState.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val accounts by viewModel.accounts.collectAsState()
+    val isIncomeHiddenByDefault by viewModel.isIncomeHiddenByDefault.collectAsStateWithLifecycle(false)
+    val isPrivacyLocked = com.pennywiseai.tracker.utils.AmountPrivacy.shouldMaskIncome(isIncomeHiddenByDefault)
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showCategoryMenu by remember { mutableStateOf(false) }
@@ -394,18 +397,22 @@ fun SubscriptionTabContent(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Column(modifier = Modifier.weight(1f)) {
+                        val isSubNonCashMasked = isPrivacyLocked && uiState.selectedAccount != null && uiState.selectedAccount?.getAccountType() != AccountType.CASH
                         Text(
                             // Alias-aware like the dropdown items, so the account
                             // doesn't change name when the menu closes (#637).
-                            text = uiState.selectedAccount
-                                ?.let { it.alias?.takeIf { a -> a.isNotBlank() } ?: it.bankName }
-                                ?: stringResource(R.string.add_sub_paid_from),
+                            text = when {
+                                isSubNonCashMasked -> com.pennywiseai.tracker.utils.AmountPrivacy.MASK
+                                uiState.selectedAccount != null -> uiState.selectedAccount?.let { it.alias?.takeIf { a -> a.isNotBlank() } ?: it.bankName }.orEmpty()
+                                else -> stringResource(R.string.add_sub_paid_from)
+                            },
                             style = MaterialTheme.typography.bodyLarge,
                             color = if (uiState.selectedAccount != null)
                                 MaterialTheme.colorScheme.onSurface
                             else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (uiState.selectedAccount != null &&
+                            !isSubNonCashMasked &&
                             uiState.selectedAccount?.accountLast4 != AccountBalanceEntity.WALLET_ACCOUNT_MARKER) {
                             Text(
                                 text = "••${uiState.selectedAccount?.accountLast4}",
@@ -463,7 +470,12 @@ fun SubscriptionTabContent(
                     selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) }
                 )
                 HorizontalDivider()
-                val groupedAccounts = accounts.groupBy { it.getAccountType() }
+                val visibleAccounts = if (isPrivacyLocked) {
+                    accounts.filter { it.getAccountType() == AccountType.CASH }
+                } else {
+                    accounts
+                }
+                val groupedAccounts = visibleAccounts.groupBy { it.getAccountType() }
                 groupedAccounts.forEach { (accountType, accountList) ->
                     DropdownMenuItem(
                         text = {
@@ -486,7 +498,7 @@ fun SubscriptionTabContent(
                                 Column {
                                     Text(account.displayLabel)
                                     Text(
-                                        CurrencyFormatter.formatCurrency(account.balance, account.currency),
+                                        if (isPrivacyLocked) com.pennywiseai.tracker.utils.AmountPrivacy.MASK else CurrencyFormatter.formatCurrency(account.balance, account.currency),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )

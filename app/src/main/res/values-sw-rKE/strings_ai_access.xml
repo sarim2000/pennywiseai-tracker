@@ -11,10 +11,10 @@
     <string name="ai_access_unlock">Fungua kwa Pro</string>
     <string name="ai_access_session_title">Kipindi cha AI</string>
     <string name="ai_access_session_off">Kimezimwa. Chagua muda wa kuweka PennyWise ikiwa imeunganishwa, au tumia kigae cha PennyWise AI kwenye Mipangilio ya Haraka.</string>
-    <string name="ai_access_session_minutes">Dak %d</string>
+    <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">Kimewashwa · zimebaki %1$d:%2$02d</string>
     <string name="ai_access_session_connecting">Inaunganisha… · zimebaki %1$d:%2$02d</string>
-    <string name="ai_access_extend">+dak 15</string>
+    <string name="ai_access_extend">+15 min</string>
     <string name="ai_access_stop">Simamisha</string>
     <string name="ai_access_connect_title">Unganisha app ya AI</string>
     <string name="ai_access_connect_step1">1. Kwenye Claude au ChatGPT, ongeza kiunganishi maalum (custom connector) chenye URL hii:</string>
@@ -56,4 +56,10 @@
     <string name="ai_session_notification_connecting">Inaunganisha…</string>
     <string name="ai_session_tile_on">Imewashwa</string>
     <string name="ai_session_tile_off">Imezimwa</string>
+    <string name="ai_access_caution_title">Tahadhari ya AI</string>
+    <string name="ai_access_caution_body">Hifadhidata yako ya miamala imehifadhiwa ndani ya kifaa chako pekee, na PennyWise ni chanzo huria kwa 100% na inaweza kukaguliwa.\n\nUkichagua kusanidi na kutumia kipengele hiki cha hiari, muhtasari wa miamala yako, salio na bajeti zitatumwa kwa msaidizi wa AI mtandaoni unayemuunganisha (kama ChatGPT au Claude) kila unapouliza swali wakati wa kipindi amilifu, chini ya sera ya faragha ya mtoa huduma huyo.\n\nHatuvunji uaminifu wako kamwe kwa kutuma data kimyakimya — gusa Kubali hapa chini tu ikiwa unaelewa na unakubali kushiriki data hiyo na msaidizi wako wa AI uliyemchagua.</string>
+    <string name="ai_access_caution_accept">Kubali</string>
+    <string name="ai_access_caution_decline">Kataa</string>
+    <string name="ai_access_relay_badge">Wataalamu Pekee</string>
+    <string name="ai_access_relay_subtitle">Watumiaji wengi hawahitaji hili — programu inaunganisha kwa usalama mara moja.</string>
 </resources>

@@ -6,9 +6,13 @@ import com.pennywiseai.tracker.data.database.dao.GoalDao
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
 import com.pennywiseai.tracker.data.database.entity.GoalContributionEntity
 import com.pennywiseai.tracker.data.database.entity.GoalEntity
+import com.pennywiseai.tracker.data.demo.DemoDataStore
+import com.pennywiseai.tracker.data.demo.DemoModeManager
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -26,20 +30,50 @@ data class GoalDetail(val progress: GoalProgress, val contributions: List<GoalCo
  * [IllegalArgumentException] / [IllegalStateException]. Goals never change
  * transactions.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class GoalRepository @Inject constructor(
     private val goalDao: GoalDao,
     private val transactionDao: TransactionDao,
     private val database: PennyWiseDatabase,
+    private val demoModeManager: DemoModeManager? = null,
+    private val demoDataStore: DemoDataStore? = null
 ) {
+    /** Compatibility constructor for unit tests. */
+    constructor(
+        goalDao: GoalDao,
+        transactionDao: TransactionDao,
+        database: PennyWiseDatabase
+    ) : this(goalDao, transactionDao, database, null, null)
+
+    private fun <T> withDemoBranch(
+        demoFlow: () -> Flow<T>,
+        realFlow: () -> Flow<T>
+    ): Flow<T> {
+        val dmm = demoModeManager ?: return realFlow()
+        return dmm.isDemoModeActive.flatMapLatest { isDemo ->
+            if (isDemo && demoDataStore != null) demoFlow() else realFlow()
+        }
+    }
 
     // ponytail: `today` is fixed per subscription; re-collect after midnight if a screen stays open for days.
     /** Every goal with progress, archived included, in no particular order. */
-    fun observeGoals(today: LocalDate = LocalDate.now()): Flow<List<GoalProgress>> =
-        combine(goalDao.observeGoals(), goalDao.observeEffectiveContributions()) { goals, contributions ->
-            val byGoal = contributions.groupBy { it.goalId }
-            goals.map { GoalRules.progress(it, byGoal[it.id].orEmpty(), today) }
+    fun observeGoals(today: LocalDate = LocalDate.now()): Flow<List<GoalProgress>> = withDemoBranch(
+        demoFlow = {
+            combine(demoDataStore!!.goals, demoDataStore.goalContributions, demoDataStore.transactions) { goals, contributions, txns ->
+                val activeIds = txns.filter { !it.isDeleted && it.duplicateOfId == null }.mapTo(HashSet()) { it.id }
+                val effective = contributions.filter { it.transactionId == null || it.transactionId in activeIds }
+                val byGoal = effective.groupBy { it.goalId }
+                goals.map { GoalRules.progress(it, byGoal[it.id].orEmpty(), today) }
+            }
+        },
+        realFlow = {
+            combine(goalDao.observeGoals(), goalDao.observeEffectiveContributions()) { goals, contributions ->
+                val byGoal = contributions.groupBy { it.goalId }
+                goals.map { GoalRules.progress(it, byGoal[it.id].orEmpty(), today) }
+            }
         }
+    )
 
     /** Non-archived goals, soonest due first, Reached last. */
     fun observeActiveGoals(today: LocalDate = LocalDate.now()): Flow<List<GoalProgress>> =
@@ -48,18 +82,40 @@ class GoalRepository @Inject constructor(
     fun observeArchivedGoals(today: LocalDate = LocalDate.now()): Flow<List<GoalProgress>> =
         observeGoals(today).map { all -> all.filter { it.status == GoalStatus.ARCHIVED }.sortedBy { it.goal.dueDate } }
 
-    fun observeGoalDetail(goalId: Long, today: LocalDate = LocalDate.now()): Flow<GoalDetail?> =
-        combine(goalDao.observeGoal(goalId), goalDao.observeEffectiveContributionsForGoal(goalId)) { goal, contributions ->
-            goal?.let { GoalDetail(GoalRules.progress(it, contributions, today), contributions) }
+    fun observeGoalDetail(goalId: Long, today: LocalDate = LocalDate.now()): Flow<GoalDetail?> = withDemoBranch(
+        demoFlow = {
+            combine(demoDataStore!!.goals, demoDataStore.goalContributions, demoDataStore.transactions) { goals, contributions, txns ->
+                val goal = goals.firstOrNull { it.id == goalId } ?: return@combine null
+                val activeIds = txns.filter { !it.isDeleted && it.duplicateOfId == null }.mapTo(HashSet()) { it.id }
+                val goalContribs = contributions.filter {
+                    it.goalId == goalId && (it.transactionId == null || it.transactionId in activeIds)
+                }.sortedByDescending { it.date }
+                GoalDetail(GoalRules.progress(goal, goalContribs, today), goalContribs)
+            }
+        },
+        realFlow = {
+            combine(goalDao.observeGoal(goalId), goalDao.observeEffectiveContributionsForGoal(goalId)) { goal, contributions ->
+                goal?.let { GoalDetail(GoalRules.progress(it, contributions, today), contributions) }
+            }
         }
+    )
 
     /** Merchant of each transaction [goalId]'s contributions came from, by transaction id; follows renames. */
-    fun observeLinkedMerchants(goalId: Long): Flow<Map<Long, String>> =
-        goalDao.observeLinkedMerchants(goalId).map { rows -> rows.associate { it.id to it.merchantName } }
+    fun observeLinkedMerchants(goalId: Long): Flow<Map<Long, String>> = withDemoBranch(
+        demoFlow = {
+            combine(demoDataStore!!.goalContributions, demoDataStore.transactions) { contributions, txns ->
+                val linkedIds = contributions.filter { it.goalId == goalId }.mapNotNull { it.transactionId }.toSet()
+                txns.filter { !it.isDeleted && it.id in linkedIds }.associate { it.id to it.merchantName }
+            }
+        },
+        realFlow = { goalDao.observeLinkedMerchants(goalId).map { rows -> rows.associate { it.id to it.merchantName } } }
+    )
 
     /** All contributions linked to [transactionId], across goals (soft-deleted transaction or not). */
-    fun observeContributionsForTransaction(transactionId: Long): Flow<List<GoalContributionEntity>> =
-        goalDao.observeContributionsForTransaction(transactionId)
+    fun observeContributionsForTransaction(transactionId: Long): Flow<List<GoalContributionEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.goalContributions.map { list -> list.filter { it.transactionId == transactionId } } },
+        realFlow = { goalDao.observeContributionsForTransaction(transactionId) }
+    )
 
     /** Whether a new goal may be created: Pro, or fewer active goals than the free limit. */
     suspend fun canCreateGoal(isPro: Boolean, today: LocalDate = LocalDate.now()): Boolean =

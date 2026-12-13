@@ -8,10 +8,15 @@ import com.pennywiseai.tracker.data.database.entity.BudgetEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
+import com.pennywiseai.tracker.data.demo.DemoDataStore
+import com.pennywiseai.tracker.data.demo.DemoModeManager
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.utils.forTotals
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -23,32 +28,75 @@ import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 import javax.inject.Singleton
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class BudgetRepository @Inject constructor(
     private val budgetDao: BudgetDao,
     private val transactionDao: TransactionDao,
-    private val transactionSplitDao: TransactionSplitDao
+    private val transactionSplitDao: TransactionSplitDao,
+    private val demoModeManager: DemoModeManager? = null,
+    private val demoDataStore: DemoDataStore? = null
 ) {
-    fun getActiveBudgets(): Flow<List<BudgetEntity>> =
-        budgetDao.getActiveBudgets()
+    /** Compatibility constructor for unit tests. */
+    constructor(
+        budgetDao: BudgetDao,
+        transactionDao: TransactionDao,
+        transactionSplitDao: TransactionSplitDao
+    ) : this(budgetDao, transactionDao, transactionSplitDao, null, null)
 
-    fun getAllBudgets(): Flow<List<BudgetEntity>> =
-        budgetDao.getAllBudgets()
+    private fun <T> withDemoBranch(
+        demoFlow: () -> Flow<T>,
+        realFlow: () -> Flow<T>
+    ): Flow<T> {
+        val dmm = demoModeManager ?: return realFlow()
+        return dmm.isDemoModeActive.flatMapLatest { isDemo ->
+            if (isDemo && demoDataStore != null) demoFlow() else realFlow()
+        }
+    }
 
-    fun getCurrentBudgets(): Flow<List<BudgetEntity>> =
-        budgetDao.getCurrentBudgets(LocalDate.now())
+    fun getActiveBudgets(): Flow<List<BudgetEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.budgets.map { it.filter { b -> b.isActive } } },
+        realFlow = { budgetDao.getActiveBudgets() }
+    )
 
-    suspend fun getBudgetById(id: Long): BudgetEntity? =
-        budgetDao.getBudgetById(id)
+    fun getAllBudgets(): Flow<List<BudgetEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.budgets },
+        realFlow = { budgetDao.getAllBudgets() }
+    )
 
-    fun getBudgetByIdFlow(id: Long): Flow<BudgetEntity?> =
-        budgetDao.getBudgetByIdFlow(id)
+    fun getCurrentBudgets(): Flow<List<BudgetEntity>> = withDemoBranch(
+        demoFlow = {
+            val today = LocalDate.now()
+            demoDataStore!!.budgets.map { list ->
+                list.filter { it.isActive && today in it.startDate..it.endDate }
+            }
+        },
+        realFlow = { budgetDao.getCurrentBudgets(LocalDate.now()) }
+    )
 
-    fun getCategoriesForBudget(budgetId: Long): Flow<List<BudgetCategoryEntity>> =
-        budgetDao.getCategoriesForBudget(budgetId)
+    suspend fun getBudgetById(id: Long): BudgetEntity? {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.budgets.value.firstOrNull { it.id == id }
+        }
+        return budgetDao.getBudgetById(id)
+    }
 
-    suspend fun getCategoryNamesForBudget(budgetId: Long): List<String> =
-        budgetDao.getCategoryNamesForBudget(budgetId)
+    fun getBudgetByIdFlow(id: Long): Flow<BudgetEntity?> = withDemoBranch(
+        demoFlow = { demoDataStore!!.budgets.map { list -> list.firstOrNull { it.id == id } } },
+        realFlow = { budgetDao.getBudgetByIdFlow(id) }
+    )
+
+    fun getCategoriesForBudget(budgetId: Long): Flow<List<BudgetCategoryEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.budgetCategories.map { list -> list.filter { it.budgetId == budgetId } } },
+        realFlow = { budgetDao.getCategoriesForBudget(budgetId) }
+    )
+
+    suspend fun getCategoryNamesForBudget(budgetId: Long): List<String> {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.budgetCategories.value.filter { it.budgetId == budgetId }.map { it.categoryName }
+        }
+        return budgetDao.getCategoryNamesForBudget(budgetId)
+    }
 
     suspend fun createBudget(
         name: String,
@@ -147,10 +195,21 @@ class BudgetRepository @Inject constructor(
      */
     fun getBudgetSpending(budget: BudgetEntity): Flow<BudgetSpending> {
         // Use TransactionWithSplits to properly handle split transactions
-        val transactionsWithSplitsFlow = transactionSplitDao.getTransactionsWithSplitsFiltered(
-            startDate = budget.startDate.atStartOfDay(),
-            endDate = budget.endDate.atTime(23, 59, 59),
-            currency = budget.currency
+        val transactionsWithSplitsFlow = withDemoBranch(
+            demoFlow = {
+                val start = budget.startDate.atStartOfDay()
+                val end = budget.endDate.atTime(23, 59, 59)
+                demoDataStore!!.observeTransactionsWithSplits { tx ->
+                    tx.dateTime in start..end && tx.currency.equals(budget.currency, ignoreCase = true)
+                }
+            },
+            realFlow = {
+                transactionSplitDao.getTransactionsWithSplitsFiltered(
+                    startDate = budget.startDate.atStartOfDay(),
+                    endDate = budget.endDate.atTime(23, 59, 59),
+                    currency = budget.currency
+                )
+            }
         ).map { allTransactions ->
             // Filter to only include EXPENSE transactions, excluding loan repayments
             // and transactions the user excluded from analytics (#451).
@@ -160,9 +219,9 @@ class BudgetRepository @Inject constructor(
         }
 
         val categoriesFlow = if (budget.includeAllCategories) {
-            kotlinx.coroutines.flow.flowOf(emptyList())
+            flowOf(emptyList())
         } else {
-            budgetDao.getCategoriesForBudget(budget.id)
+            getCategoriesForBudget(budget.id)
         }
 
         return combine(transactionsWithSplitsFlow, categoriesFlow) { transactionsWithSplits, budgetCategories ->

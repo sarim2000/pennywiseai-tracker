@@ -1,0 +1,31 @@
+<resources>
+    <string name="home_section_financial_brain">Financial Brain</string>
+    <string name="settings_financial_brain_title">ซื้อสิ่งนี้ได้ไหม?</string>
+    <string name="settings_financial_brain_subtitle">กระเป๋าเงินเพื่อความอยากแบบออฟไลน์ สภาพคล่องเงินสำรอง และการประเมินการซื้อ</string>
+    <string name="settings_financial_brain_config_title">การกำหนดค่า Financial Brain</string>
+    <string name="settings_financial_brain_config_subtitle">โปรไฟล์ โมเดลการจัดงบ และกฎการแจ้งเตือน</string>
+    <string name="settings_financial_brain_alerts_title">การแจ้งเตือน Financial Brain</string>
+    <string name="settings_financial_brain_alerts_subtitle">การตรวจสุขภาพการเงิน จังหวะการใช้จ่าย และคำแนะนำเงินสดคงเหลือ</string>
+    <string name="settings_financial_brain_needs_permission">จำเป็นต้องได้รับอนุญาตการแจ้งเตือน เพื่อให้ Financial Brain สามารถแจ้งเตือนคุณเมื่อมีสัญญาณการเงินที่สำคัญ</string>
+    <string name="fin_brain_channel_critical_name">การแจ้งเตือนวิกฤต Financial Brain</string>
+    <string name="fin_brain_channel_critical_desc">คำเตือนทันทีเมื่อเงินสำรองฉุกเฉินต่ำ เกินหนี้เพื่อความอยาก หรือค่าใช้จ่ายคงที่สูง</string>
+    <string name="fin_brain_channel_advisory_name">คำแนะนำ Financial Brain</string>
+    <string name="fin_brain_channel_advisory_desc">สรุปคะแนนประจำเดือน จังหวะการใช้จ่ายกลางเดือน เงินสดที่ไม่ได้ใช้งาน และความสำเร็จทางการเงิน</string>
+    <string name="fin_brain_back">ย้อนกลับ</string>
+    <string name="fin_brain_settings">การตั้งค่า</string>
+    <string name="fin_brain_quick_setup_desc">ตั้งค่าวันเกิด ระดับเมือง และเงินสดสภาพคล่องใน 30 วินาที เพื่อปลดล็อกกระเป๋าเงินเพื่อความอยากและ \'ซื้อสิ่งนี้ได้ไหม?\'</string>
+    <string name="fin_brain_quick_setup_button">เสร็จสิ้นการตั้งค่าด่วน</string>
+    <string name="fin_brain_paused_title">Financial Brain หยุดชั่วคราว</string>
+    <string name="fin_brain_paused_desc">แตะเพื่อเปิดใช้งานการติดตามสุขภาพการเงินและการตรวจสอบการซื้ออีกครั้ง</string>
+    <string name="fin_brain_open">เปิด</string>
+    <string name="fin_brain_health_healthy">สุขภาพดี</string>
+    <string name="fin_brain_health_watch">เฝ้าระวัง</string>
+    <string name="fin_brain_health_critical">วิกฤต</string>
+    <string name="fin_brain_wants_wallet_label">กระเป๋าเงินเพื่อความอยาก</string>
+    <string name="fin_brain_emergency_runway_label">เงินสำรองฉุกเฉิน</string>
+    <string name="fin_brain_wants_left">งบเพื่อความอยากที่เหลือในเดือนนี้: %1$s</string>
+    <string name="fin_brain_wants_left_with_bills">งบเพื่อความอยากที่เหลือในเดือนนี้: %1$s · สำรองไว้สำหรับบิลที่กำลังจะมาถึง %2$s</string>
+    <string name="fin_brain_no_txns_title">เพิ่มธุรกรรมบางรายการก่อน</string>
+    <string name="fin_brain_no_txns_body">Financial Brain ต้องการประวัติการใช้จ่ายและรายรับของคุณเพื่อให้ทำงานได้อย่างถูกต้อง ลองใช้งานแอปสักพักและเพิ่มธุรกรรมบางรายการ (หรือสแกน SMS ของคุณ) ก่อน!</string>
+    <string name="fin_brain_no_txns_action">เข้าใจแล้ว</string>
+</resources>

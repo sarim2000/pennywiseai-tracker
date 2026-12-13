@@ -95,7 +95,7 @@ class TrackRepeatChargeUseCaseTest {
 
     @Test
     fun `a repeat at an everyday-spending merchant is not offered`() = runBlocking {
-        assertNull(useCase.suggestedCycle(charge(2, now).copy(category = "Transportation")))
+        assertNull(useCase.suggestedCycle(charge(2, now).copy(category = "Travel")))
         assertEquals("Monthly", useCase.suggestedCycle(charge(2, now)))
     }
 

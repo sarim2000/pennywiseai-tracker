@@ -48,13 +48,18 @@ class BudgetConversionPromptTest {
         }
         coEvery { budgets.hasActiveBudgets() } returns true
         coEvery { conversion.getExchangeRate("JOD", "INR", any()) } coAnswers { rate.await() }
+        val mockContext = mockk<android.content.Context>(relaxed = true) {
+            every { getExternalFilesDir(any()) } returns java.io.File(System.getProperty("java.io.tmpdir"))
+        }
+        val modelRepo = com.pennywiseai.tracker.data.repository.ModelRepository(mockContext, mockk(relaxed = true))
         viewModel = SettingsViewModel(
-            context = mockk(relaxed = true),
-            modelRepository = mockk(relaxed = true),
+            context = mockContext,
+            modelRepository = modelRepo,
             userPreferencesRepository = preferences,
             unrecognizedSmsRepository = mockk(relaxed = true),
             transactionRepository = mockk(relaxed = true),
             deleteAllTransactionsUseCase = mockk(relaxed = true),
+            deleteAllDataUseCase = mockk(relaxed = true),
             accountBalanceRepository = mockk(relaxed = true),
             backupExporter = mockk(relaxed = true),
             backupImporter = mockk(relaxed = true),
@@ -65,7 +70,11 @@ class BudgetConversionPromptTest {
             modelDownloader = mockk(relaxed = true),
             budgetGroupRepository = budgets,
             currencyConversionService = conversion,
+            googleDriveOAuthManager = mockk(relaxed = true),
+            googleDriveApiClient = mockk(relaxed = true),
             entitlementGate = mockk(relaxed = true),
+            demoModeManager = mockk(relaxed = true),
+            appAuthManager = mockk(relaxed = true),
         )
     }
 

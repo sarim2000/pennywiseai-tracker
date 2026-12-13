@@ -22,8 +22,10 @@
     <string name="biometric_error_security_update">Sasisho la usalama linahitajika kwa uthibitishaji wa bayometriki</string>
     <string name="biometric_error_unsupported">Uthibitishaji wa bayometriki hautumiki kwenye kifaa hiki</string>
     <string name="biometric_error_unknown">Hali ya bayometriki haijulikani</string>
+    <string name="sms_scan_auth_title">Thibitisha Uchanganuzi wa SMS</string>
+    <string name="sms_scan_auth_subtitle">Thibitisha kwa alama ya kidole au PIN ya simu kabla ya kuchanganua SMS</string>
     <!-- ══ SMS permission screen ══ -->
-    <string name="permission_title">Washa Utambuzi wa Miamala Kiotomatiki</string>
+    <string name="permission_title">Washa Ruhusa ya SMS</string>
     <string name="permission_description">PennyWise inaweza kutambua na kupanga miamala yako ya benki kutoka kwa SMS moja kwa moja, ikikuokolea muda na juhudi.</string>
     <string name="permission_privacy_title">Faragha Yako Ni Muhimu</string>
     <string name="permission_privacy_points">• Ujumbe wa miamala tu ndio unashughulikiwa\n• Data yote inabaki kwenye kifaa chako\n• Hakuna ujumbe binafsi unaosomwa\n• Unaweza kuondoa ruhusa wakati wowote kwenye Mipangilio</string>
@@ -31,7 +33,7 @@
     <string name="permission_notification_description">Ruhusu PennyWise isome arifa za miamala kutoka app za benki zinazotumika. Hii husaidia kunasa manunuzi SMS ikichelewa au isipopatikana.</string>
     <string name="permission_notification_enabled">Ufikiaji wa arifa umewashwa</string>
     <string name="permission_notification_open_settings">Fungua Mipangilio ya Ufikiaji wa Arifa</string>
-    <string name="permission_rationale">Bila ruhusa ya SMS, utahitaji kuongeza miamala yako yote mwenyewe. Tunasoma ujumbe wa miamala ya benki tu, si mazungumzo binafsi.</string>
+    <string name="permission_rationale">Yaelekea ulikataa ufikiaji wa SMS hapo awali, ndiyo maana unaona skrini hii. Ikiwa ungependa kuchanganua ujumbe wako, tafadhali gusa \'Mipangilio\' hapa chini na uruhusu ruhusa ya SMS.</string>
     <string name="permission_enable_button">Washa Utambuzi Kiotomatiki</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">SMS Zisizotambuliwa</string>
@@ -140,12 +142,14 @@
     <string name="import_statement_balance_statement">Taarifa inasema</string>
     <string name="import_statement_balance_app">PennyWise inasema</string>
     <string name="import_statement_balance_difference">Tofauti</string>
+    <string name="import_statement_balance_unknown">—</string>
     <string name="import_statement_balance_unknown_note">PennyWise haina salio la akaunti hii kufikia %1$s, kwa hiyo bado hakuna cha kulinganisha nacho.</string>
     <string name="import_statement_balance_match">Salio linalingana.</string>
     <string name="import_statement_balance_set">Weka salio kuwa %1$s</string>
     <string name="import_statement_balance_set_note">Salio la taarifa pamoja na kile PennyWise ilirekodi baada ya taarifa kuisha.</string>
     <string name="import_statement_balance_applied">Salio limesasishwa kuwa %1$s.</string>
     <string name="import_statement_balance_newer">Benki yako imeripoti salio jipya zaidi tangu taarifa hii, kwa hiyo PennyWise inabaki na hilo.</string>
+    <string name="upgrade_title">PennyWise Pro</string>
     <!-- ══ Upgrade sheet (Pro) — wording is Play-policy reviewed (#802); keep as-is ══ -->
     <string name="upgrade_subtitle_member">Uwezo wote wa Pro unatumika</string>
     <string name="upgrade_subtitle_upgrade">Kila kitu kinafunguliwa kwa ufunguo wa leseni</string>
@@ -183,6 +187,7 @@
     <string name="upgrade_license_error_invalid">Ufunguo huo si halali. Angalia makosa ya uandishi kisha ujaribu tena.</string>
     <string name="upgrade_license_error_active_elsewhere">Ufunguo huu tayari unatumika kwenye kifaa kingine.</string>
     <string name="upgrade_license_error_offline">Imeshindwa kufikia seva ya leseni. Angalia muunganisho wako kisha ujaribu tena.</string>
+    <string name="onboarding_logo_cd">PennyWise</string>
     <!-- ══ Onboarding ══ -->
     <string name="onboarding_welcome_title">Karibu PennyWise</string>
     <string name="onboarding_welcome_body">Kifuatiliaji chako cha matumizi chenye AI kinachotambua miamala kutoka SMS moja kwa moja.</string>
@@ -194,7 +199,7 @@
     <string name="onboarding_language_device">Lugha ya kifaa</string>
     <string name="onboarding_currency_hint">Inatumika kwa jumla na bajeti. Unaweza kuibadilisha kwenye Mipangilio.</string>
     <string name="onboarding_avatar_title">Chagua picha ya wasifu</string>
-    <string name="onboarding_avatar_cd">Picha ya wasifu %1$d</string>
+    <string name="onboarding_avatar_cd">Avatar %1$d</string>
     <string name="onboarding_photo_selected_cd">Picha imechaguliwa</string>
     <string name="onboarding_background_color_title">Chagua rangi ya mandharinyuma</string>
     <string name="onboarding_selected_cd">Imechaguliwa</string>
@@ -264,6 +269,7 @@
     <string name="chat_stats_tokens_of_max">Tokeni %1$s / %2$s</string>
     <string name="chat_stats_system_tokens">Mfumo: %1$s</string>
     <string name="chat_context_usage">Matumizi ya Muktadha</string>
+    <string name="chat_context_percent">%1$d%%</string>
     <string name="chat_collapse">Kunja</string>
     <string name="chat_expand">Panua</string>
     <string name="chat_thinking_reading">Ninasoma hilo…</string>
@@ -388,6 +394,12 @@
     <string name="rules_batch_change_merchant">Muuzaji: %1$s → %2$s</string>
     <string name="rules_batch_change_type">Aina: %1$s → %2$s</string>
     <string name="rules_batch_change_description">Maelezo: %1$s → %2$s</string>
+    <string name="rules_batch_change_account">Akaunti: %1$s → %2$s</string>
+    <string name="rules_batch_change_reference">Rejeleo: %1$s → %2$s</string>
+    <string name="rules_batch_change_recurring">Inayojirudia: %1$s → %2$s</string>
+    <string name="rules_batch_change_excluded">Ondoa kwenye Uchanganuzi: %1$s → %2$s</string>
+    <string name="rules_batch_change_currency">Sarafu: %1$s → %2$s</string>
+    <string name="rules_batch_change_location">Mahali: %1$s</string>
     <string name="rules_batch_none">(hakuna)</string>
     <string name="rules_batch_change_tags">Lebo: %1$s</string>
     <string name="rules_batch_and_more">...na %1$d zaidi</string>
@@ -452,6 +464,12 @@
     <string name="rules_field_account">Akaunti</string>
     <string name="rules_field_description">Maelezo</string>
     <string name="rules_field_tags">Lebo</string>
+    <string name="rules_field_location">Mahali</string>
+    <string name="rules_field_reference">Rejeleo / UTR</string>
+    <string name="rules_field_is_recurring">Inayojirudia</string>
+    <string name="rules_field_excluded_from_analytics">Ondoa kwenye Uchanganuzi</string>
+    <string name="rules_field_currency">Sarafu</string>
+    <string name="rules_field_sms_sender">Mtumaji wa SMS</string>
     <!-- Rule operators (condition chips) -->
     <string name="rules_op_before">kabla ya</string>
     <string name="rules_op_after">baada ya</string>
@@ -464,6 +482,9 @@
     <string name="rules_op_equals">ni sawa na</string>
     <string name="rules_op_starts_with">inaanza na</string>
     <string name="rules_op_contains">ina</string>
+    <string name="rules_op_within_radius">ndani ya eneo la</string>
+    <string name="rules_op_is_empty">ni tupu</string>
+    <string name="rules_op_is_not_empty">si tupu</string>
     <!-- Transaction type labels (stored value stays the enum name) -->
     <string name="rules_type_income">Mapato</string>
     <string name="rules_type_expense">Matumizi</string>
@@ -500,7 +521,23 @@
     <string name="rules_value_placeholder_sms_text">mf., mshahara</string>
     <string name="rules_value_placeholder_category">mf., Chakula &amp; Mikahawa</string>
     <string name="rules_value_placeholder_bank">mf., HDFC Bank</string>
+    <string name="rules_value_placeholder_reference">k.m., UPI123456</string>
+    <string name="rules_value_placeholder_currency">k.m., USD</string>
+    <string name="rules_value_placeholder_sms_sender">k.m., HDFCBK</string>
+    <string name="rules_value_placeholder_description">k.m., kodi ya mwezi</string>
     <string name="rules_value_placeholder_generic">Weka thamani</string>
+    <string name="rules_yes">Ndiyo</string>
+    <string name="rules_no">Hapana</string>
+    <string name="rules_select_boolean">Chagua thamani:</string>
+    <string name="rules_location_coords_label">Latitudo, Longitudo</string>
+    <string name="rules_location_coords_placeholder">k.m., 12.97160, 77.59460</string>
+    <string name="rules_location_use_current">Tumia eneo la sasa</string>
+    <string name="rules_location_unavailable">Eneo la sasa halipatikani</string>
+    <string name="rules_location_radius_label">Kipenyo</string>
+    <string name="rules_radius_50m">50m</string>
+    <string name="rules_radius_200m">200m</string>
+    <string name="rules_radius_500m">500m</string>
+    <string name="rules_radius_1km">1km</string>
     <!-- Action editor -->
     <string name="rules_action_type_label">Aina ya Kitendo</string>
     <string name="rules_action_type_block">Zuia Muamala</string>
@@ -522,6 +559,7 @@
     <string name="rules_preview_conditions_and">%1$s NA %2$s</string>
     <string name="rules_preview_conditions_or">%1$s AU %2$s</string>
     <string name="rules_preview_actions_and">%1$s, na %2$s</string>
+    <string name="rules_preview_condition">%1$s %2$s %3$s</string>
     <!-- field, operator, value -->
     <string name="rules_preview_field_amount">kiasi</string>
     <string name="rules_preview_field_type">aina</string>
@@ -537,6 +575,12 @@
     <string name="rules_preview_field_date">tarehe</string>
     <string name="rules_preview_field_account">akaunti</string>
     <string name="rules_preview_field_tags">lebo</string>
+    <string name="rules_preview_field_location">mahali</string>
+    <string name="rules_preview_field_reference">rejeleo</string>
+    <string name="rules_preview_field_is_recurring">inayojirudia</string>
+    <string name="rules_preview_field_excluded_from_analytics">imeondolewa kwenye uchanganuzi</string>
+    <string name="rules_preview_field_currency">sarafu</string>
+    <string name="rules_preview_field_sms_sender">mtumaji wa SMS</string>
     <string name="rules_preview_field_generic">sehemu</string>
     <string name="rules_preview_op_before">ni kabla ya</string>
     <string name="rules_preview_op_after">ni baada ya</string>
@@ -549,6 +593,9 @@
     <string name="rules_preview_op_starts_with">inaanza na</string>
     <string name="rules_preview_op_is_any_of">ni yoyote kati ya</string>
     <string name="rules_preview_op_is_not">si</string>
+    <string name="rules_preview_op_within_radius">yuko karibu na</string>
+    <string name="rules_preview_op_is_empty">ni tupu</string>
+    <string name="rules_preview_op_is_not_empty">si tupu</string>
     <string name="rules_preview_op_matches">inalingana na</string>
     <string name="rules_preview_action_block">zuia muamala</string>
     <string name="rules_preview_action_add_tag">ongeza lebo %1$s</string>
@@ -559,4 +606,24 @@
     <string name="rules_preview_action_clear">futa %1$s</string>
     <!-- field, value -->
     <string name="rules_preview_action_set">weka %1$s kuwa %2$s</string>
+    <string name="onboarding_enable_sms">Washa Utambuzi wa SMS</string>
+    <string name="onboarding_setup_email">Sanidi Usawazishaji wa Barua Pepe</string>
+    <string name="onboarding_email_configured">Usawazishaji wa Barua Pepe umesanidiwa! Gusa ili kudhibiti.</string>
+    <string name="onboarding_enable_notifications">Washa Ufuatiliaji wa Arifa za Programu</string>
+    <string name="onboarding_notifications_enabled">Ufikiaji wa Arifa za Programu umewashwa! Gusa ili kudhibiti.</string>
+    <string name="onboarding_home_title">Binafsisha Skrini Yako ya Nyumbani</string>
+    <string name="onboarding_home_body">Chagua sehemu zipi za kuonyesha kwenye kichupo chako cha Nyumbani na uzipange kwa mpangilio unaoupendelea.</string>
+    <string name="onboarding_home_menu_hint">Unaweza kubadilisha hili wakati wowote baadaye kutoka kwenye menyu ya nukta tatu ya juu kulia (⋯) → Hariri skrini ya nyumbani.</string>
+    <string name="chat_model_size_hint_named">%1$s (%2$d MB) · tumia Wi-Fi</string>
+    <plurals name="chat_stats_named_model_messages">
+        <item quantity="one">%1$s • ujumbe %2$d</item>
+        <item quantity="other">%1$s • jumbe %2$d</item>
+    </plurals>
+    <string name="chat_download_notification_named_title">Inapakua %1$s</string>
+    <string name="chat_download_notification_multi_title">Inapakua %1$s (+%2$d zaidi)</string>
+    <string name="chat_download_notification_progress">%1$d MB / %2$d MB (%3$d%%)</string>
+    <string name="chat_privacy_locked_title">Gumzo la AI ya Ndani Limefungwa</string>
+    <string name="chat_privacy_locked_subtitle">Fungua ili kutazama au kuuliza kuhusu mapato, uwekezaji, na miamala yako</string>
+    <string name="chat_unlock_all_app_data">Fungua Data Yote ya Programu</string>
+    <string name="rules_run_now_button">Endesha kanuni hii sasa</string>
 </resources>

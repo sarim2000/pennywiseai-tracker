@@ -1,5 +1,9 @@
 package com.pennywiseai.tracker.presentation.home
 
+import com.pennywiseai.tracker.data.demo.DemoModeManager
+import com.pennywiseai.tracker.domain.security.AppAuthManager
+import androidx.fragment.app.FragmentActivity
+
 import com.pennywiseai.tracker.data.preferences.HomeSection
 import com.pennywiseai.tracker.data.preferences.HomeSectionLayout
 import android.content.Context
@@ -12,6 +16,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkInfo
 import androidx.work.workDataOf
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
@@ -47,6 +52,11 @@ import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.database.entity.nameForBuiltin
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.data.repository.LinkedTransactionSummary
+import com.pennywiseai.tracker.data.repository.TransactionLinkRepository
+import com.pennywiseai.tracker.domain.security.BiometricAuthManager
+import com.pennywiseai.tracker.utils.AmountPrivacy
+import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.countingTransferPairsOnce
 import com.pennywiseai.tracker.utils.forTotals
@@ -56,6 +66,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -109,7 +120,47 @@ class HomeViewModel @Inject constructor(
     entitlementGate: com.pennywiseai.tracker.billing.EntitlementGate,
     private val categoryRepository: CategoryRepository,
     private val recurringSuggestionsUseCase: com.pennywiseai.tracker.domain.usecase.RecurringSuggestionsUseCase,
+    private val transactionLinkRepository: TransactionLinkRepository,
+    private val biometricAuthManager: BiometricAuthManager,
+    private val ignoredAccountsStore: com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore,
+    private val trackingOnlyAccountsStore: com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore,
+    private val transactionSplitDao: com.pennywiseai.tracker.data.database.dao.TransactionSplitDao,
+    financialBrainRepository: com.pennywiseai.tracker.data.finbrain.FinancialBrainRepository,
+    val demoModeManager: DemoModeManager,
+    val appAuthManager: AppAuthManager,
+    private val tagRepository: com.pennywiseai.tracker.data.repository.TagRepository,
+    private val emailPreferencesStore: com.pennywiseai.tracker.email.data.EmailPreferencesStore
 ) : ViewModel() {
+
+    val transactionTagsMap: StateFlow<Map<Long, List<String>>> =
+        tagRepository.observeTransactionTagNames()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val duplicateCountsMap: StateFlow<Map<Long, Int>> =
+        transactionRepository.observeDuplicateCounts()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val isDemoModeEnabled: StateFlow<Boolean> = demoModeManager.isDemoModeActive
+
+    fun enableDemoMode() {
+        viewModelScope.launch {
+            demoModeManager.enableDemoMode()
+        }
+    }
+
+    fun disableDemoModeWithAuth(activity: FragmentActivity, onSuccess: () -> Unit = {}) {
+        appAuthManager.authenticate(
+            activity = activity,
+            title = "Exit Demo Mode",
+            subtitle = "Authenticate to return to your real data",
+            onSuccess = {
+                viewModelScope.launch {
+                    demoModeManager.disableDemoMode()
+                    onSuccess()
+                }
+            }
+        )
+    }
 
     /**
      * Drives the subtle Pro chip in the home top bar — hidden when the
@@ -128,6 +179,33 @@ class HomeViewModel @Inject constructor(
     private val _smsScanWorkInfo = MutableStateFlow<WorkInfo?>(null)
     val smsScanWorkInfo: StateFlow<WorkInfo?> = _smsScanWorkInfo.asStateFlow()
 
+    // Email rescan work progress tracking
+    private val _emailScanWorkInfo = MutableStateFlow<WorkInfo?>(null)
+    val emailScanWorkInfo: StateFlow<WorkInfo?> = _emailScanWorkInfo.asStateFlow()
+
+    private val _isEmailScanning = MutableStateFlow(false)
+    val isEmailScanning: StateFlow<Boolean> = _isEmailScanning.asStateFlow()
+
+    val isSmsTrackingEnabled: StateFlow<Boolean> = userPreferencesRepository.smsTrackingEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    val isEmailTrackingEnabled: StateFlow<Boolean> = combine(
+        emailPreferencesStore.emailTrackingEnabledFlow,
+        combine(emailPreferencesStore.connectionModeFlow, emailPreferencesStore.imapConfigFlow) { mode, imap ->
+            mode != com.pennywiseai.tracker.email.model.ConnectionMode.NONE ||
+                (imap.hasPassword && imap.email.isNotBlank())
+        },
+        emailPreferencesStore.syncStrategyFlow,
+        emailPreferencesStore.bridgeConfigFlow
+    ) { trackingEnabled, hasAccount, strategy, bridge ->
+        trackingEnabled && (
+            hasAccount ||
+                ((strategy == com.pennywiseai.tracker.email.model.EmailSyncStrategy.EMAIL_BRIDGE ||
+                    strategy == com.pennywiseai.tracker.email.model.EmailSyncStrategy.NTFY_WAKEUP) &&
+                    bridge.baseUrl.isNotBlank())
+            )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     /**
      * Groups for the Home "Groups" section (#664). Groups were only reachable
      * through Settings / the recent list's incidental group cards; an empty
@@ -142,18 +220,31 @@ class HomeViewModel @Inject constructor(
         goalRepository.observeActiveGoals()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Offline Financial Brain snapshot for the Home card. */
+    val financialBrainState: StateFlow<com.pennywiseai.tracker.data.finbrain.FinancialBrainDataState?> =
+        financialBrainRepository.state
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     /** Home section order + visibility (#770); default until DataStore emits. */
     val homeSectionLayout: StateFlow<List<Pair<HomeSection, Boolean>>> =
         userPreferencesRepository.homeSectionLayout
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeSectionLayout.DEFAULT)
 
+    val showHomeCustomizeBanner: StateFlow<Boolean?> =
+        userPreferencesRepository.homeCustomizeBannerDismissed
+            .map<Boolean, Boolean?> { !it }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    fun dismissHomeCustomizeBanner() {
+        viewModelScope.launch {
+            userPreferencesRepository.dismissHomeCustomizeBanner()
+        }
+    }
+
     fun moveHomeSection(section: HomeSection, delta: Int) {
         viewModelScope.launch {
             userPreferencesRepository.updateHomeSectionLayout { layout ->
-                val from = layout.indexOfFirst { it.first == section }
-                val to = from + delta
-                if (from < 0 || to !in layout.indices) layout
-                else layout.toMutableList().also { java.util.Collections.swap(it, from, to) }
+                HomeSectionLayout.move(layout, section, delta)
             }
         }
     }
@@ -161,7 +252,7 @@ class HomeViewModel @Inject constructor(
     fun setHomeSectionVisible(section: HomeSection, visible: Boolean) {
         viewModelScope.launch {
             userPreferencesRepository.updateHomeSectionLayout { layout ->
-                layout.map { if (it.first == section) section to visible else it }
+                HomeSectionLayout.setVisible(layout, section, visible)
             }
         }
     }
@@ -207,6 +298,23 @@ class HomeViewModel @Inject constructor(
     // Cached base currency for use in sort comparators (updated from preferences)
     private var baseCurrency = ""
 
+    // Latest live currency sets from accounts and transactions so currencies removed
+    // (e.g. when exiting Demo Mode or deleting rows) drop from availableCurrencies cleanly.
+    private var latestAccountCurrencies: Set<String> = emptySet()
+    private var latestTransactionCurrencies: Set<String> = emptySet()
+
+    private fun recomputeAvailableCurrencies(): List<String> {
+        val combined = (latestAccountCurrencies + latestTransactionCurrencies)
+            .ifEmpty { baseCurrency.takeIf { it.isNotBlank() }?.let(::setOf) ?: emptySet() }
+        return combined.sortedWith { a, b ->
+            when {
+                a == baseCurrency -> -1
+                b == baseCurrency -> 1
+                else -> a.compareTo(b)
+            }
+        }
+    }
+
     // Cache the latest account balances as a StateFlow so that combine blocks
     // re-emit when account profiles change (e.g. via Manage Accounts).
     // null = not loaded yet (avoids emitting stale empty data on cold launch)
@@ -226,6 +334,30 @@ class HomeViewModel @Inject constructor(
      */
     private val _showSharePrompt = MutableStateFlow(false)
     val showSharePrompt: StateFlow<Boolean> = _showSharePrompt.asStateFlow()
+
+    val categories: StateFlow<List<CategoryEntity>> = categoryRepository.getAllCategories()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun observeSplitsForTransaction(transactionId: Long) =
+        transactionRepository.getSplitsForTransaction(transactionId)
+
+    fun saveSplits(transactionId: Long, splits: List<com.pennywiseai.tracker.ui.components.SplitItem>) {
+        viewModelScope.launch {
+            if (splits.isEmpty()) {
+                transactionRepository.removeSplits(transactionId)
+            } else {
+                val entities = splits.map {
+                    com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity(
+                        id = it.id,
+                        transactionId = transactionId,
+                        category = it.category,
+                        amount = it.amount
+                    )
+                }
+                transactionRepository.saveSplits(transactionId, entities)
+            }
+        }
+    }
 
     /** The one-time Home card pointing engaged free users to Pro (#945). */
     val showProHomeCard: StateFlow<Boolean> = combine(
@@ -360,6 +492,20 @@ class HomeViewModel @Inject constructor(
     }
 
     init {
+        transactionRepository.observeAllSplits().map { splits ->
+            splits.mapTo(HashSet()) { it.transactionId }
+        }.onEach { splitIds ->
+            _uiState.update { it.copy(splitTransactionIds = splitIds) }
+        }.launchIn(viewModelScope)
+
+        transactionLinkRepository.observeLinkedSummaryMap().onEach { map ->
+            _uiState.update { it.copy(linkedSummaryMap = map) }
+        }.launchIn(viewModelScope)
+
+        userPreferencesRepository.isIncomeHiddenByDefault.onEach { hidden ->
+            _uiState.update { it.copy(isIncomeHiddenByDefault = hidden) }
+        }.launchIn(viewModelScope)
+
         loadUnifiedModePreferences()
         loadUserName()
         refreshSharePrompt()
@@ -398,10 +544,8 @@ class HomeViewModel @Inject constructor(
      * (or once on first emission). Cheap: just two `LocalDate` reads + arithmetic.
      */
     private fun observeBudgetCycle() {
-        // Followed live: a shake or the eye anywhere in the app updates Home too.
-        userPreferencesRepository.isBalanceHidden
-            .onEach { hidden -> _uiState.value = _uiState.value.copy(isBalanceHidden = hidden) }
-            .launchIn(viewModelScope)
+        // Assume the eye is always open; income unlock provides privacy protection.
+        _uiState.value = _uiState.value.copy(isBalanceHidden = false)
 
         userPreferencesRepository.budgetCycleStartDay
             .onEach { startDay ->
@@ -413,6 +557,37 @@ class HomeViewModel @Inject constructor(
     /** Hides or shows amounts app-wide; remembered across launches. */
     fun toggleBalanceVisibility() {
         viewModelScope.launch { userPreferencesRepository.toggleBalanceHidden() }
+    }
+
+    fun updateCategory(transaction: TransactionEntity, newCategory: String, autoApplyToAll: Boolean = false) {
+        viewModelScope.launch {
+            if (transactionRepository.isTransactionFrozen(transaction)) return@launch
+            transactionRepository.removeSplits(transaction.id)
+            if (autoApplyToAll) {
+                transactionRepository.updateCategoryForMerchant(transaction.merchantName, newCategory)
+            } else {
+                transactionRepository.updateCategory(transaction.id, newCategory)
+            }
+        }
+    }
+
+    fun unlockIncome(
+        activity: androidx.fragment.app.FragmentActivity,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (AmountPrivacy.incomeUnlocked) {
+            onSuccess()
+            return
+        }
+        appAuthManager.authenticate(
+            activity = activity,
+            title = context.getString(R.string.income_privacy_prompt_title),
+            onSuccess = {
+                AmountPrivacy.incomeUnlocked = true
+                onSuccess()
+            },
+            onError = { /* ignored */ }
+        )
     }
 
     private fun loadUserName() {
@@ -496,7 +671,8 @@ class HomeViewModel @Inject constructor(
 
     private fun computeBreakdownByCurrency(
         transactions: List<TransactionEntity>,
-        countCreditAsExpense: Boolean = false
+        countCreditAsExpense: Boolean = false,
+        linkedSummaryMap: Map<Long, LinkedTransactionSummary> = _uiState.value.linkedSummaryMap
     ): Map<String, TransactionRepository.MonthlyBreakdown> {
         // "Exclude from analytics" transactions stay in history & account balances
         // but must not count toward the home card's income/spend figures — same as
@@ -515,21 +691,38 @@ class HomeViewModel @Inject constructor(
                     it.transactionType == TransactionType.INCOME &&
                         it.budgetImpactType == BudgetImpactType.DEDUCT_SPENT
                 }
-                .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.amount }
-            val income = txs
+                .fold(BigDecimal.ZERO) { acc, tx ->
+                    acc + (linkedSummaryMap[tx.id]?.netIncome(tx.amount) ?: tx.amount)
+                }
+            val baseIncome = txs
                 .filter {
                     it.transactionType == TransactionType.INCOME &&
                         it.budgetImpactType != BudgetImpactType.DEDUCT_SPENT
                 }
-                .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.amount }
-            val rawExpenses = txs
-                .filter {
-                    it.transactionType == TransactionType.EXPENSE ||
-                        // Fold credit-card spend into expenses when the user opted in (#705).
-                        (countCreditAsExpense && it.transactionType == TransactionType.CREDIT)
+                .fold(BigDecimal.ZERO) { acc, tx ->
+                    acc + (linkedSummaryMap[tx.id]?.netIncome(tx.amount) ?: tx.amount)
                 }
-                .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.amount }
+
+            var rawExpenses = BigDecimal.ZERO
+            var reimbursementEarnings = BigDecimal.ZERO
+
+            txs.filter {
+                it.transactionType == TransactionType.EXPENSE ||
+                    // Fold credit-card spend into expenses when the user opted in (#705).
+                    (countCreditAsExpense && it.transactionType == TransactionType.CREDIT)
+            }.forEach { tx ->
+                val summary = linkedSummaryMap[tx.id]
+                val net = summary?.netExpense(tx.amount) ?: tx.amount
+                if (net < BigDecimal.ZERO) {
+                    reimbursementEarnings += (summary?.reimbursementEarnings(tx.amount) ?: -net)
+                } else {
+                    rawExpenses += net
+                }
+            }
+
             val expenses = (rawExpenses - refundTotal).coerceAtLeast(BigDecimal.ZERO)
+            val income = baseIncome + reimbursementEarnings
+
             TransactionRepository.MonthlyBreakdown(
                 total = income - expenses,
                 income = income,
@@ -596,6 +789,20 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    private data class PreviousCyclePayload(
+        val cycles: List<Pair<LocalDate, LocalDate>>,
+        val nonLoan: List<TransactionEntity>,
+        val creditAsExpense: Boolean,
+        val links: Map<Long, LinkedTransactionSummary>
+    )
+
+    private data class BalancesCombined(
+        val allBalances: List<AccountBalanceEntity>,
+        val isUnified: Boolean,
+        val displayCurrency: String,
+        val hiddenAccounts: Set<String>
+    )
+
     private fun loadHomeData() {
         viewModelScope.launch {
             // Load current cycle breakdown by currency (filtered by business/personal).
@@ -621,7 +828,10 @@ class HomeViewModel @Inject constructor(
                         .forTotals()
                 }
                 .combine(userPreferencesRepository.countCreditCardAsExpense) { nonLoan, creditAsExpense ->
-                    computeBreakdownByCurrency(nonLoan, creditAsExpense)
+                    nonLoan to creditAsExpense
+                }
+                .combine(transactionLinkRepository.observeLinkedSummaryMap()) { (nonLoan, creditAsExpense), links ->
+                    computeBreakdownByCurrency(nonLoan, creditAsExpense, links)
                 }
                 .collect { breakdownByCurrency ->
                     updateBreakdownForSelectedCurrency(breakdownByCurrency, isCurrentMonth = true)
@@ -629,24 +839,24 @@ class HomeViewModel @Inject constructor(
         }
         
         viewModelScope.launch {
+            val hiddenAccountsFlow = combine(
+                ignoredAccountsStore.keysFlow,
+                trackingOnlyAccountsStore.keysFlow
+            ) { ignored, trackingOnly -> ignored + trackingOnly }
+
             // Load account balances — combined with unified mode preferences so that
             // individual account entities are pre-converted when unified mode is on.
             combine(
                 accountBalanceRepository.getAllLatestBalances(),
                 userPreferencesRepository.unifiedCurrencyMode,
                 userPreferencesRepository.displayCurrency,
-                // Re-run conversion whenever exchange rates change, so a balance that
-                // first rendered raw (rates not fetched yet, or device was offline)
-                // self-heals the moment the rate lands instead of staying mislabelled.
-                currencyConversionService.getAllRatesFlow()
-            ) { allBalances, isUnified, displayCurrency, _ ->
-                Triple(allBalances, isUnified, displayCurrency)
-            }.collect { (allBalances, isUnified, displayCurrency) ->
+                currencyConversionService.getAllRatesFlow(),
+                hiddenAccountsFlow
+            ) { allBalances, isUnified, displayCurrency, _, hiddenAccounts ->
+                BalancesCombined(allBalances, isUnified, displayCurrency, hiddenAccounts)
+            }.collect { (allBalances, isUnified, displayCurrency, hiddenAccounts) ->
                 // Cache the raw (unfiltered) balances for refreshAccountBalances/refreshHiddenAccounts
                 _cachedAccountBalances.value = allBalances
-
-                // Get hidden accounts from SharedPreferences
-                val hiddenAccounts = sharedPrefs.getStringSet("hidden_accounts", emptySet()) ?: emptySet()
 
                 // Filter out hidden accounts and apply business filter
                 val balances = filterVisibleBalances(allBalances, hiddenAccounts)
@@ -678,16 +888,22 @@ class HomeViewModel @Inject constructor(
                 val totalAvailableCreditInSelectedCurrency = totals.availableCredit
                 val hasApproximateBalance = totals.hasOtherCurrencies
 
-                // Update available currencies to include account currencies
-                val currentAvailableCurrencies = _uiState.value.availableCurrencies.toSet()
-                val updatedAvailableCurrencies = (currentAvailableCurrencies + allAccountCurrencies)
-                    .sortedWith { a, b ->
-                        when {
-                            a == baseCurrency -> -1
-                            b == baseCurrency -> 1
-                            else -> a.compareTo(b)
-                        }
+                // Recompute available currencies from live accounts + transactions
+                latestAccountCurrencies = allAccountCurrencies.toSet()
+                val updatedAvailableCurrencies = recomputeAvailableCurrencies()
+                val resolvedSelectedCurrency = if (!isUnified &&
+                    updatedAvailableCurrencies.isNotEmpty() &&
+                    _uiState.value.selectedCurrency !in updatedAvailableCurrencies
+                ) {
+                    hasUserSelectedCurrency = false
+                    if (baseCurrency in updatedAvailableCurrencies) {
+                        baseCurrency
+                    } else {
+                        updatedAvailableCurrencies.first()
                     }
+                } else {
+                    _uiState.value.selectedCurrency
+                }
 
                 // Balance is ready as soon as we have account data.
                 // Conversion failures are non-blocking — convertAmount returns the
@@ -698,6 +914,7 @@ class HomeViewModel @Inject constructor(
                     creditCards = creditCards,           // Pre-converted in unified mode
                     totalBalance = totalBalanceInSelectedCurrency,
                     totalAvailableCredit = totalAvailableCreditInSelectedCurrency,
+                    selectedCurrency = resolvedSelectedCurrency,
                     availableCurrencies = updatedAvailableCurrencies,
                     isBalanceReady = true,
                     isApproximateBalance = hasApproximateBalance
@@ -821,22 +1038,27 @@ class HomeViewModel @Inject constructor(
                 .combine(userPreferencesRepository.countCreditCardAsExpense) { (cycles, nonLoan), creditAsExpense ->
                     Triple(cycles, nonLoan, creditAsExpense)
                 }
+                .combine(transactionLinkRepository.observeLinkedSummaryMap()) { (cycles, nonLoan, creditAsExpense), links ->
+                    PreviousCyclePayload(cycles, nonLoan, creditAsExpense, links)
+                }
                 // `today` too: the same-point window grows by a day every day.
-                .combine(today) { (cycles, nonLoan, creditAsExpense), day ->
-                    val full = cycles.map { (start, end) ->
+                .combine(today) { payload, day ->
+                    val full = payload.cycles.map { (start, end) ->
                         computeBreakdownByCurrency(
-                            nonLoan.filter { it.dateTime.toLocalDate() in start..end },
-                            creditAsExpense
+                            payload.nonLoan.filter { it.dateTime.toLocalDate() in start..end },
+                            payload.creditAsExpense,
+                            payload.links
                         )
                     }
                     // As many days into the previous cycle as today is into this one, under
                     // the headline's own spend rules (credit-card preference included).
-                    val (prevStart, prevEnd) = cycles.first()
+                    val (prevStart, prevEnd) = payload.cycles.first()
                     val elapsed = ChronoUnit.DAYS.between(_currentCycleWindow.value.first, day).coerceAtLeast(0)
                     val cutoff = minOf(prevStart.plusDays(elapsed), prevEnd)
                     val samePoint = computeBreakdownByCurrency(
-                        nonLoan.filter { it.dateTime.toLocalDate() in prevStart..cutoff },
-                        creditAsExpense
+                        payload.nonLoan.filter { it.dateTime.toLocalDate() in prevStart..cutoff },
+                        payload.creditAsExpense,
+                        payload.links
                     )
                     full to samePoint
                 }
@@ -1181,7 +1403,7 @@ class HomeViewModel @Inject constructor(
             val allBalances = cachedAccountBalances
             if (allBalances.isEmpty()) return@launch
 
-            val hiddenAccounts = sharedPrefs.getStringSet("hidden_accounts", emptySet()) ?: emptySet()
+            val hiddenAccounts = ignoredAccountsStore.keys() + trackingOnlyAccountsStore.keys()
 
             val visibleBalances = filterVisibleBalances(allBalances, hiddenAccounts)
 
@@ -1222,7 +1444,46 @@ class HomeViewModel @Inject constructor(
      * @param rescanAll If true, re-reads the whole scan window without deleting
      *                  anything: adds missed messages and keeps every edit.
      */
+    fun scanSmsMessagesWithAuth(
+        activity: androidx.fragment.app.FragmentActivity,
+        forceResync: Boolean = false,
+        rescanAll: Boolean = false
+    ) {
+        viewModelScope.launch {
+            if (userPreferencesRepository.getHasCompletedSmsScanAuth()) {
+                performScanSmsMessages(forceResync = forceResync, rescanAll = rescanAll)
+            } else {
+                appAuthManager.authenticate(
+                    activity = activity,
+                    title = activity.getString(R.string.sms_scan_auth_title),
+                    subtitle = activity.getString(R.string.sms_scan_auth_subtitle),
+                    onSuccess = {
+                        viewModelScope.launch {
+                            userPreferencesRepository.setHasCompletedSmsScanAuth(true)
+                            performScanSmsMessages(forceResync = forceResync, rescanAll = rescanAll)
+                        }
+                    },
+                    onNoScreenLock = {
+                        viewModelScope.launch {
+                            userPreferencesRepository.setHasCompletedSmsScanAuth(true)
+                            performScanSmsMessages(forceResync = forceResync, rescanAll = rescanAll)
+                        }
+                    }
+                )
+            }
+        }
+    }
+
     fun scanSmsMessages(forceResync: Boolean = false, rescanAll: Boolean = false) {
+        viewModelScope.launch {
+            if (!userPreferencesRepository.getHasCompletedSmsScanAuth()) {
+                return@launch
+            }
+            performScanSmsMessages(forceResync, rescanAll)
+        }
+    }
+
+    private fun performScanSmsMessages(forceResync: Boolean = false, rescanAll: Boolean = false) {
         val inputData = workDataOf(
             OptimizedSmsReaderWorker.INPUT_FORCE_RESYNC to forceResync,
             OptimizedSmsReaderWorker.INPUT_RESCAN_ALL to rescanAll
@@ -1278,6 +1539,46 @@ class HomeViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(isScanning = false)
     }
 
+    fun scanEmailMessages() {
+        val workRequest = OneTimeWorkRequestBuilder<com.pennywiseai.tracker.email.sync.EmailRescanWorker>()
+            .addTag(com.pennywiseai.tracker.email.sync.EmailRescanWorker.WORK_NAME)
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            com.pennywiseai.tracker.email.sync.EmailRescanWorker.WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            workRequest
+        )
+        _isEmailScanning.value = true
+        observeEmailScanProgress()
+    }
+
+    private fun observeEmailScanProgress() {
+        val workManager = WorkManager.getInstance(context)
+        workManager.getWorkInfosByTagLiveData(com.pennywiseai.tracker.email.sync.EmailRescanWorker.WORK_NAME)
+            .observeForever { workInfos ->
+                val currentWork = workInfos.firstOrNull {
+                    it.tags.contains(com.pennywiseai.tracker.email.sync.EmailRescanWorker.WORK_NAME)
+                }
+                if (currentWork != null) {
+                    _emailScanWorkInfo.value = currentWork
+                    when (currentWork.state) {
+                        WorkInfo.State.SUCCEEDED,
+                        WorkInfo.State.FAILED,
+                        WorkInfo.State.CANCELLED,
+                        WorkInfo.State.BLOCKED -> _isEmailScanning.value = false
+                        else -> _isEmailScanning.value = true
+                    }
+                }
+            }
+    }
+
+    fun cancelEmailScan() {
+        WorkManager.getInstance(context)
+            .cancelUniqueWork(com.pennywiseai.tracker.email.sync.EmailRescanWorker.WORK_NAME)
+        _isEmailScanning.value = false
+    }
+
     fun refreshAccountBalances() {
         viewModelScope.launch {
             // Use cached balances instead of starting a new .collect — this prevents
@@ -1286,7 +1587,7 @@ class HomeViewModel @Inject constructor(
             val allBalances = cachedAccountBalances
             if (allBalances.isEmpty()) return@launch
 
-            val hiddenAccounts = sharedPrefs.getStringSet("hidden_accounts", emptySet()) ?: emptySet()
+            val hiddenAccounts = ignoredAccountsStore.keys() + trackingOnlyAccountsStore.keys()
 
             val balances = filterVisibleBalances(allBalances, hiddenAccounts)
             val rawRegularAccounts = spendableAccounts(balances)
@@ -1361,6 +1662,7 @@ class HomeViewModel @Inject constructor(
     
     fun deleteTransaction(transaction: TransactionEntity) {
         viewModelScope.launch {
+            if (transactionRepository.isTransactionFrozen(transaction)) return@launch
             _deletedTransaction.value = transaction
             deleteTransactionUseCase(transaction)
             com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
@@ -1449,7 +1751,7 @@ class HomeViewModel @Inject constructor(
     fun checkForInAppReview(activity: ComponentActivity) {
         viewModelScope.launch {
             // Get current transaction count as additional eligibility factor
-            val transactionCount = transactionRepository.getAllTransactions().first().size
+            val transactionCount = transactionRepository.getActiveTransactionCount()
             inAppReviewManager.checkAndShowReviewIfEligible(activity, transactionCount)
         }
     }
@@ -1542,27 +1844,19 @@ class HomeViewModel @Inject constructor(
             lastMonthBreakdownMap = breakdownByCurrency
         }
 
-        // Update available currencies — merge transaction currencies with existing account currencies
-        val transactionCurrencies = (currentMonthBreakdownMap.keys + lastMonthBreakdownMap.keys)
-        val existingCurrencies = _uiState.value.availableCurrencies
-        val availableCurrencies = (existingCurrencies + transactionCurrencies).distinct().sortedWith { a, b ->
-            when {
-                a == baseCurrency -> -1
-                b == baseCurrency -> 1
-                else -> a.compareTo(b)
-            }
-        }
+        // Recompute available currencies from live transaction + account sets
+        latestTransactionCurrencies = currentMonthBreakdownMap.keys + lastMonthBreakdownMap.keys
+        val availableCurrencies = recomputeAvailableCurrencies()
 
         // Auto-select currency: prefer baseCurrency from preferences, then INR, then first available
         val currentSelectedCurrency = _uiState.value.selectedCurrency
         if (!availableCurrencies.contains(currentSelectedCurrency) && availableCurrencies.isNotEmpty()) {
+            hasUserSelectedCurrency = false
             // Need to get baseCurrency asynchronously
             viewModelScope.launch {
                 val baseCurrency = userPreferencesRepository.baseCurrency.first()
                 val selectedCurrency = if (availableCurrencies.contains(baseCurrency)) {
                     baseCurrency
-                } else if (availableCurrencies.contains("INR")) {
-                    "INR"
                 } else {
                     availableCurrencies.first()
                 }
@@ -1981,7 +2275,10 @@ data class HomeUiState(
     val loanSummary: LoanSummary? = null,
     val spendForecast: SpendForecast? = null,
     val selectedProfileId: Long? = null,
-    val profiles: List<ProfileEntity> = emptyList()
+    val profiles: List<ProfileEntity> = emptyList(),
+    val linkedSummaryMap: Map<Long, LinkedTransactionSummary> = emptyMap(),
+    val isIncomeHiddenByDefault: Boolean = false,
+    val splitTransactionIds: Set<Long> = emptySet()
 )
 
 /** Pref key for an account in the Safe to spend selection. */

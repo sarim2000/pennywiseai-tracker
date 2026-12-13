@@ -5,10 +5,12 @@
     <string name="filter_period_last_month">Minulý měsíc</string>
     <!-- FY = financial year (India: April to March) -->
     <string name="filter_period_current_fy">Aktuální fiskální rok</string>
+    <string name="filter_period_last_fy">Minulý fiskální rok</string>
     <string name="filter_period_all_time">Celkově</string>
     <string name="filter_period_custom_range">Vlastní rozsah</string>
     <!-- Transaction type filter -->
     <string name="filter_type_all">Vše</string>
+    <string name="filter_type_all_types">Všechny typy</string>
     <string name="filter_type_income">Výnosy</string>
     <string name="filter_type_expense">Výdaje</string>
     <string name="filter_type_credit">Kredit</string>

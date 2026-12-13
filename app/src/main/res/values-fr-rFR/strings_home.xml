@@ -20,6 +20,7 @@
     <string name="home_section_recent_transactions">Transactions récentes</string>
     <string name="home_section_accounts">Comptes bancaires</string>
     <string name="home_section_subscriptions">Abonnements à venir</string>
+    <string name="home_section_money_in_motion">Argent en mouvement</string>
     <string name="home_section_activity">Activité</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Pas encore de transactions</string>
@@ -61,6 +62,7 @@
         <item quantity="other">%1$d abonnements actifs</item>
     </plurals>
     <string name="home_subscriptions_monthly_total">Total mensuel : %1$s</string>
+    <string name="home_subscriptions_empty_tap_to_add">Aucun. Appuyez pour ajouter un nouvel abonnement</string>
     <plurals name="home_active_loans">
         <item quantity="one">%1$d prêt actif</item>
         <item quantity="other">%1$d prêts actifs</item>
@@ -84,7 +86,7 @@
     <string name="nav_home">Accueil</string>
     <string name="nav_transactions">Chronologie</string>
     <string name="nav_analytics">Analyses</string>
-    <string name="nav_chat">Discuter</string>
+    <string name="nav_chat">Chat</string>
     <!-- ══ Shared components ══ -->
     <string name="expandable_list_view_less">Voir moins</string>
     <string name="expandable_list_view_all_more">Voir tout (%1$d de plus)</string>
@@ -93,6 +95,7 @@
     <string name="profile_filter_all_accounts">Tous les comptes</string>
     <string name="whats_new_got_it">Compris</string>
     <string name="whats_new_title">Nouveautés</string>
+    <string name="whats_new_version">Version %1$s</string>
     <!-- Spotlight tutorial -->
     <string name="spotlight_scan_sms">Appuyez ici pour scanner vos SMS pour rechercher des transactions</string>
     <string name="spotlight_tap_to_dismiss">Appuyer n\'importe où pour rejeter</string>
@@ -158,6 +161,7 @@
     <string name="balance_card_accounts">Comptes</string>
     <string name="balance_card_credit_cards">Cartes de crédit</string>
     <string name="balance_card_total">Total</string>
+    <string name="balance_card_other_currency_note">* Les comptes dans d\'autres devises ne sont pas inclus dans ce total.</string>
     <string name="balance_card_spent_this_month">Passé ce mois-ci</string>
     <string name="balance_card_change_currency">Changer de devise</string>
     <string name="balance_card_summary_income">Revenus</string>
@@ -165,7 +169,7 @@
     <string name="balance_card_summary_lent">Prêté</string>
     <string name="balance_card_summary_saved">Épargné</string>
     <!-- Budget card -->
-    <string name="budget_card_percent">%1$d %%</string>
+    <string name="budget_card_percent">%1$d%%</string>
     <string name="budget_card_over_budget">%1$s au-delà du budget</string>
     <string name="budget_card_remaining">%1$s restant</string>
     <!-- Amount the user can still spend each day for the rest of the budget window, e.g. "₹450/day" -->
@@ -211,6 +215,7 @@
         <item quantity="one">Transaction %1$d</item>
         <item quantity="other">Transactions %1$d</item>
     </plurals>
+    <string name="group_card_subtitle">%1$s · %2$s</string>
     <!-- Transaction count · latest date -->
     <!-- Cash flow card -->
     <string name="cash_flow_title">Argent en mouvement</string>
@@ -242,7 +247,7 @@
     <!-- Spending pie widget -->
     <string name="widget_pie_title">Dépenses</string>
     <string name="widget_pie_content_description">Dépenses par catégorie</string>
-    <string name="widget_pie_percent">%1$d %%</string>
+    <string name="widget_pie_percent">%1$d%%</string>
     <string name="widget_pie_empty">Pas encore de dépenses ce mois-ci</string>
     <!-- Slice that groups the smallest categories -->
     <string name="widget_pie_other">Autre</string>
@@ -269,6 +274,10 @@
     <!-- %1$s amount with currency, %2$s merchant -->
     <string name="notif_txn_title_spent">%1$s dépensé chez %2$s</string>
     <string name="notif_txn_title_received">%1$s reçu de %2$s</string>
+    <string name="notif_suggestion_title_spent">Dépensé %1$s chez %2$s ?</string>
+    <string name="notif_suggestion_title_received">Reçu %1$s de %2$s ?</string>
+    <string name="notif_suggestion_text">De %1$s. Appuyez pour ajouter.</string>
+    <string name="notif_txn_title_other">%1$s · %2$s</string>
     <!-- An SMS from a sender the user has added from before (#994): not saved until they tap Add. -->
     <!-- Shown when the app couldn't tell the category; %1$s is the bank name -->
     <string name="notif_txn_ask_category">C\'était pour quoi ? · %1$s</string>
@@ -294,6 +303,10 @@
     <string name="notif_daily_channel_description">Un court récapitulatif des dépenses du jour, chaque soir</string>
     <!-- %1$s is today's spending, e.g. "JD 23.500" -->
     <string name="notif_daily_title">Aujourd\'hui, vous avez dépensé %1$s</string>
+    <plurals name="notif_daily_count">
+        <item quantity="one">%d transaction</item>
+        <item quantity="other">%d transactions</item>
+    </plurals>
     <plurals name="notif_daily_uncategorized">
         <item quantity="one">%d sans catégorie</item>
         <item quantity="other">%d sans catégorie</item>
@@ -344,4 +357,12 @@
     <string name="safe_to_spend_choose_accounts">Choisir les comptes</string>
     <string name="safe_to_spend_done">OK</string>
     <string name="safe_to_spend_footnote">Les factures proviennent de vos abonnements actifs. Les cartes de crédit et les prêts ne comptent pas comme argent disponible.</string>
+    <string name="home_customize_banner_title">Personnalisez votre écran d\'accueil</string>
+    <string name="home_customize_banner_body">Utilisez à tout moment le menu trois points en haut à droite (⋯) → Modifier l\'écran d\'accueil pour réorganiser ou masquer les sections ci-dessous.</string>
+    <string name="home_customize_banner_action">Personnaliser</string>
+    <string name="home_customize_banner_dismiss">Ignorer</string>
+    <string name="email_scan_title">Analyse des e-mails</string>
+    <string name="sms_and_email_scan_title">Analyse des SMS et e-mails</string>
+    <string name="home_configure_tracking_toast">Configurez les SMS ou l\'e-mail à analyser</string>
+    <string name="home_resync_email_desc">Relit les e-mails dans la période d\'analyse des e-mails configurée.</string>
 </resources>

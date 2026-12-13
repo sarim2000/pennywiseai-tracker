@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.domain.model.rule
 
+import com.pennywiseai.tracker.utils.LocationUtils
 import kotlinx.serialization.Serializable
 
 /**
@@ -21,6 +22,9 @@ import kotlinx.serialization.Serializable
  * engine doesn't change the entity for them — it records a
  * [FieldModification] and every site that persists a rule-evaluated
  * transaction applies it through `TagRepository` (see `applyTagActions`).
+ * Similarly, [TransactionField.LOCATION] is stored in `transaction_locations`,
+ * so [RuleEngine] records a [FieldModification] and callers persist it via
+ * `TransactionLocationRepository` (see `locationChange`).
  */
 fun supportedActionTypes(field: TransactionField): Set<ActionType> = when (field) {
     TransactionField.CATEGORY -> setOf(ActionType.SET, ActionType.CLEAR)
@@ -33,7 +37,13 @@ fun supportedActionTypes(field: TransactionField): Set<ActionType> = when (field
     )
     TransactionField.TYPE -> setOf(ActionType.SET)
     TransactionField.BANK_NAME -> setOf(ActionType.SET, ActionType.CLEAR)
+    TransactionField.ACCOUNT -> setOf(ActionType.SET)
     TransactionField.TAGS -> setOf(ActionType.ADD_TAG, ActionType.REMOVE_TAG)
+    TransactionField.LOCATION -> setOf(ActionType.SET, ActionType.CLEAR)
+    TransactionField.REFERENCE -> setOf(ActionType.SET, ActionType.CLEAR)
+    TransactionField.IS_RECURRING,
+    TransactionField.EXCLUDED_FROM_ANALYTICS -> setOf(ActionType.SET)
+    TransactionField.CURRENCY -> setOf(ActionType.SET)
     else -> emptySet()
 }
 
@@ -54,9 +64,19 @@ data class RuleAction(
             // Setting TYPE needs a value the engine can parse back into a
             // TransactionType: applyAction falls back to the transaction's
             // existing type otherwise, so the rule silently does nothing.
-            ActionType.SET ->
-                if (field == TransactionField.TYPE) parseRuleTransactionType(value) != null
-                else value.isNotBlank()
+            ActionType.SET -> when (field) {
+                TransactionField.TYPE -> parseRuleTransactionType(value) != null
+                TransactionField.LOCATION -> LocationUtils.parseCoordinates(value) != null
+                TransactionField.IS_RECURRING,
+                TransactionField.EXCLUDED_FROM_ANALYTICS ->
+                    value.equals("true", ignoreCase = true) || value.equals("false", ignoreCase = true)
+                TransactionField.CURRENCY -> value.trim().length == 3
+                TransactionField.ACCOUNT -> {
+                    val parts = value.split("||")
+                    parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()
+                }
+                else -> value.isNotBlank()
+            }
             ActionType.APPEND, ActionType.PREPEND -> value.isNotBlank()
             ActionType.CLEAR -> true
             ActionType.ADD_TAG -> value.isNotBlank()

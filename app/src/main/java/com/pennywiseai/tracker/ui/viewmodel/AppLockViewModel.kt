@@ -5,8 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.repository.AppLockRepository
+import com.pennywiseai.tracker.domain.security.AppAuthManager
+import com.pennywiseai.tracker.domain.security.AuthMethod
 import com.pennywiseai.tracker.domain.security.BiometricAuthManager
 import com.pennywiseai.tracker.domain.security.BiometricCapability
+import com.pennywiseai.tracker.domain.security.PinVerificationResult
 import com.pennywiseai.tracker.ui.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
@@ -16,7 +19,8 @@ import javax.inject.Inject
 @HiltViewModel
 class AppLockViewModel @Inject constructor(
     private val appLockRepository: AppLockRepository,
-    private val biometricAuthManager: BiometricAuthManager
+    val biometricAuthManager: BiometricAuthManager,
+    val appAuthManager: AppAuthManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AppLockUiState())
@@ -32,14 +36,18 @@ class AppLockViewModel @Inject constructor(
             appLockRepository.isAppLockEnabled,
             appLockRepository.timeoutMinutes,
             appLockRepository.shouldLockAppFlow(),
-            appLockRepository.unlockedOnScreen
-        ) { isEnabled, timeoutMinutes, shouldLock, unlockedOnScreen ->
+            appLockRepository.unlockedOnScreen,
+            appAuthManager.authMethodFlow
+        ) { isEnabled, timeoutMinutes, shouldLock, unlockedOnScreen, authMethod ->
             _uiState.update {
                 it.copy(
                     isLockEnabled = isEnabled,
                     timeoutMinutes = timeoutMinutes,
                     isLocked = shouldLock && isEnabled,
                     unlockedOnScreen = unlockedOnScreen,
+                    authMethod = authMethod,
+                    isCustomPinSet = appAuthManager.isCustomPinSet(),
+                    customPinLength = appAuthManager.getCustomPinLength(),
                     checks = it.checks + 1
                 )
             }
@@ -95,6 +103,109 @@ class AppLockViewModel @Inject constructor(
     }
 
     /**
+     * Verify Custom PIN directly from AppLockScreen keypad
+     */
+    suspend fun verifyCustomPin(candidate: String): PinVerificationResult {
+        val result = appAuthManager.verifyCustomPin(candidate)
+        if (result is PinVerificationResult.Success) {
+            onAuthenticationSuccess()
+        }
+        return result
+    }
+
+    /**
+     * Disable app lock after system authentication (always uses system biometric/device credential)
+     */
+    fun disableAppLockWithAuth(
+        activity: FragmentActivity,
+        onSuccess: () -> Unit = {}
+    ) {
+        biometricAuthManager.authenticate(
+            activity = activity,
+            title = activity.getString(R.string.settings_app_lock_title),
+            subtitle = activity.getString(R.string.applock_prompt_subtitle),
+            onSuccess = {
+                setAppLockEnabled(false)
+                appAuthManager.clearCustomPin()
+                viewModelScope.launch {
+                    appAuthManager.setAuthMethod(AuthMethod.DEVICE_CREDENTIAL)
+                }
+                onSuccess()
+            },
+            onError = { /* Keep enabled */ },
+            onFailed = { /* Keep enabled */ },
+            onCancel = { /* Keep enabled */ },
+            onNoScreenLock = {
+                setAppLockEnabled(false)
+                appAuthManager.clearCustomPin()
+                viewModelScope.launch {
+                    appAuthManager.setAuthMethod(AuthMethod.DEVICE_CREDENTIAL)
+                }
+                onSuccess()
+            }
+        )
+    }
+
+    /**
+     * Authenticate before deleting all transactions.
+     * Always requires mandatory biometric / device credential authentication (fingerprint or phone PIN).
+     * If the app is locked with custom PIN AND income/investments are hidden, custom PIN is requested first.
+     */
+    fun authenticateForDataDeletion(
+        activity: FragmentActivity,
+        isIncomeHiddenByDefault: Boolean,
+        onSuccess: () -> Unit
+    ) {
+        val currentState = uiState.value
+        val isSensitiveDataCurrentlyLocked = com.pennywiseai.tracker.utils.AmountPrivacy.shouldMaskIncome(isIncomeHiddenByDefault)
+        val requiresCustomPin = currentState.authMethod == AuthMethod.CUSTOM_PIN &&
+            currentState.isCustomPinSet &&
+            isIncomeHiddenByDefault &&
+            isSensitiveDataCurrentlyLocked
+
+        val runBiometricAuth = {
+            biometricAuthManager.authenticate(
+                activity = activity,
+                title = activity.getString(R.string.settings_delete_all_dialog_title),
+                subtitle = activity.getString(R.string.applock_prompt_subtitle),
+                onSuccess = onSuccess,
+                onError = { /* Auth failed */ },
+                onFailed = { /* Auth failed */ },
+                onCancel = { /* Auth cancelled */ }
+            )
+        }
+
+        if (requiresCustomPin) {
+            appAuthManager.requestPinPrompt(
+                title = activity.getString(R.string.settings_delete_all_dialog_title),
+                subtitle = activity.getString(R.string.applock_prompt_subtitle),
+                onSuccess = runBiometricAuth
+            )
+        } else {
+            runBiometricAuth()
+        }
+    }
+
+    /**
+     * Authenticate before disabling privacy lock (income/investments lock) using currently set Unlock Method
+     */
+    fun disableIncomeLockWithAuth(
+        activity: FragmentActivity,
+        onSuccess: () -> Unit
+    ) {
+        appAuthManager.authenticate(
+            activity = activity,
+            title = activity.getString(R.string.settings_hide_income_by_default_title),
+            subtitle = activity.getString(R.string.applock_prompt_subtitle),
+            onSuccess = onSuccess,
+            onError = { /* Keep enabled */ },
+            onFailed = { /* Keep enabled */ },
+            onCancel = { /* Keep enabled */ },
+            onNoScreenLock = onSuccess
+        )
+    }
+
+    /**
      * Clear authentication error
      */
     fun clearAuthError() {
@@ -140,17 +251,18 @@ class AppLockViewModel @Inject constructor(
     }
 
     /**
-     * Trigger biometric authentication
+     * Trigger authentication
      * This must be called with a FragmentActivity from the UI layer
      */
     fun triggerAuthentication(activity: FragmentActivity, onNoScreenLockNotice: () -> Unit = {}) {
-        biometricAuthManager.authenticate(
+        appAuthManager.authenticate(
             activity = activity,
+            title = activity.getString(R.string.applock_prompt_title),
+            subtitle = activity.getString(R.string.applock_prompt_subtitle),
+            description = activity.getString(R.string.applock_prompt_description),
             onSuccess = { onAuthenticationSuccess() },
             onError = { error -> onAuthenticationError(error) },
             onFailed = { onAuthenticationFailed() },
-            // No screen lock to check against: let the user in, and say why once.
-            // Notice first: unlocking pops the lock screen and clears this ViewModel.
             onNoScreenLock = {
                 viewModelScope.launch {
                     if (appLockRepository.claimNoScreenLockNotice()) onNoScreenLockNotice()
@@ -162,19 +274,16 @@ class AppLockViewModel @Inject constructor(
 }
 
 data class AppLockUiState(
-    /**
-     * How many times the lock state has been evaluated (0 = not yet loaded, so
-     * isLocked means nothing). Lets a caller wait for a check that ran after
-     * some event, e.g. the resume-time re-check after text is shared in.
-     */
     val checks: Int = 0,
     val isLockEnabled: Boolean = false,
     val isLocked: Boolean = false,
-    /** On screen and unlocked since it last came back; see [AppLockRepository.unlockedOnScreen]. */
     val unlockedOnScreen: Boolean = false,
     val timeoutMinutes: Int = 1,
     val canUseBiometric: Boolean = false,
     val biometricCapability: BiometricCapability = BiometricCapability.Unknown,
     val authenticationError: UiText? = null,
-    val authenticationSucceeded: Boolean = false
+    val authenticationSucceeded: Boolean = false,
+    val authMethod: AuthMethod = AuthMethod.DEVICE_CREDENTIAL,
+    val isCustomPinSet: Boolean = false,
+    val customPinLength: Int = 4
 )

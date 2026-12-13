@@ -143,7 +143,7 @@ fun AddToGoalSheet(
                 supportingText = amountError?.let { { Text(it) } },
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (askManual && goalCurrency != null) {
+            if (askManual) {
                 Text(
                     stringResource(R.string.goal_money_no_rate, currency, goalCurrency),
                     style = MaterialTheme.typography.bodyMedium,
@@ -233,22 +233,24 @@ fun TowardGoalsSection(linked: List<LinkedGoal>, onOpenGoal: (Long) -> Unit, onR
         )
         GroupedList {
             rows.forEachIndexed { i, (c, goal) ->
-                goal!!
-                GroupedRow(position = ListItemPosition.from(i, rows.size), onClick = { onOpenGoal(goal.id) }) {
+                val targetGoal = goal ?: return@forEachIndexed
+                GroupedRow(position = ListItemPosition.from(i, rows.size), onClick = { onOpenGoal(targetGoal.id) }) {
                     Box(
                         Modifier
                             .size(Dimensions.Component.legendDot)
-                            .background(goal.color.toColorOr(MaterialTheme.colorScheme.primary), CircleShape)
+                            .background(targetGoal.color.toColorOr(MaterialTheme.colorScheme.primary), CircleShape)
                     )
-                    val converted = c.originalAmount != null && c.originalCurrency != null && c.originalCurrency != goal.currency
+                    val origAmt = c.originalAmount
+                    val origCurr = c.originalCurrency
+                    val converted = origAmt != null && origCurr != null && origCurr != targetGoal.currency
                     RowLabels(
-                        title = goal.name,
+                        title = targetGoal.name,
                         subtitle = if (converted) {
-                            stringResource(R.string.goal_converted_from, CurrencyFormatter.formatCurrency(c.originalAmount!!.abs(), c.originalCurrency!!))
+                            stringResource(R.string.goal_converted_from, CurrencyFormatter.formatCurrency(origAmt.abs(), origCurr))
                         } else null,
                     )
                     Text(
-                        CurrencyFormatter.signed("+", CurrencyFormatter.formatCurrency(c.amount, goal.currency)),
+                        CurrencyFormatter.signed("+", CurrencyFormatter.formatCurrency(c.amount, targetGoal.currency)),
                         style = PennyWiseText.amountRow,
                         color = MaterialTheme.colorScheme.success,
                     )

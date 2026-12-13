@@ -5,7 +5,7 @@ import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.pennywiseai.tracker.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -119,7 +119,7 @@ fun LoanDetailScreen(
             if (loan?.status == LoanStatus.ACTIVE) {
                 FloatingActionButton(
                     onClick = { viewModel.showRecordPayment() },
-                    containerColor = if (isSystemInDarkTheme()) loan_dark else loan_light
+                    containerColor = if (isDarkTheme()) loan_dark else loan_light
                 ) {
                     Icon(Icons.Default.Add, contentDescription = stringResource(R.string.loan_detail_record_payment))
                 }
@@ -136,7 +136,7 @@ fun LoanDetailScreen(
             return@Scaffold
         }
 
-        val isDark = isSystemInDarkTheme()
+        val isDark = isDarkTheme()
         val directionColor = if (loan.direction == LoanDirection.LENT) {
             if (isDark) loan_dark else loan_light
         } else {
@@ -383,7 +383,7 @@ private fun LoanTransactionItem(
     loanDirection: LoanDirection,
     onClick: () -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = isDarkTheme()
     // Color reflects the actual money flow: red = money out, green = money in.
     // Every type but INCOME is money out, as in the loan's own math (#876).
     val moneyIn = transaction.transactionType == TransactionType.INCOME
@@ -441,10 +441,11 @@ private fun LoanTransactionItem(
                     )
                 }
             }
+            val effectiveSign = if (CurrencyFormatter.SHOW_TRANSACTION_AMOUNT_SIGNS) sign else ""
             Text(
                 // Show the portion assigned to this loan, not the full transaction
                 // amount — matches how the loan total is computed (#681).
-                text = CurrencyFormatter.signed(sign, CurrencyFormatter.formatCurrency(transaction.loanContribution ?: transaction.amount, transaction.currency)),
+                text = CurrencyFormatter.signed(effectiveSign, CurrencyFormatter.formatCurrency(transaction.loanContribution ?: transaction.amount, transaction.currency)),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = color
@@ -465,7 +466,7 @@ private fun RecordPaymentBottomSheet(
     onManualPayment: (BigDecimal) -> Unit
 ) {
     var manualAmount by remember { mutableStateOf("") }
-    val isDark = isSystemInDarkTheme()
+    val isDark = isDarkTheme()
     val loanColor = if (isDark) loan_dark else loan_light
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
 

@@ -20,6 +20,7 @@
     <string name="home_section_recent_transactions">Miamala ya Hivi Karibuni</string>
     <string name="home_section_accounts">Akaunti za Benki</string>
     <string name="home_section_subscriptions">Usajili Unaokuja</string>
+    <string name="home_section_money_in_motion">Pesa katika mzunguko</string>
     <string name="home_section_activity">Shughuli</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Bado hakuna miamala</string>
@@ -41,6 +42,7 @@
     <string name="home_menu_edit_home">Hariri skrini ya mwanzo</string>
     <string name="home_menu_discord">Jiunge na Discord kutoa maoni</string>
     <string name="home_menu_rate">Toa ukadiriaji kwenye Play Store</string>
+    <string name="home_version">v%1$s</string>
     <!-- Edit home screen sheet -->
     <string name="home_edit_title">Hariri skrini ya mwanzo</string>
     <string name="home_edit_description">Panga upya au ficha sehemu kwenye skrini yako ya mwanzo.</string>
@@ -48,6 +50,7 @@
     <string name="home_edit_move_down">Peleka %1$s chini</string>
     <!-- Calculation breakdown dialog -->
     <string name="home_breakdown_title">Ufafanuzi wa Hesabu</string>
+    <string name="home_breakdown_period">%1$s 1-%2$d</string>
     <!-- Month name, then day range, e.g. "March 1-15" -->
     <string name="home_breakdown_formula">Fomula: Mapato - Matumizi = Thamani Halisi\nKijani (+) = Akiba | Nyekundu (-) = Matumizi kupita kiasi</string>
     <string name="home_breakdown_income">Mapato</string>
@@ -59,6 +62,7 @@
         <item quantity="other">Usajili %1$d unaoendelea</item>
     </plurals>
     <string name="home_subscriptions_monthly_total">Jumla ya mwezi: %1$s</string>
+    <string name="home_subscriptions_empty_tap_to_add">Hakuna. Gusa ili kuongeza usajili mpya</string>
     <plurals name="home_active_loans">
         <item quantity="one">Mkopo %1$d unaoendelea</item>
         <item quantity="other">Mikopo %1$d inayoendelea</item>
@@ -128,7 +132,7 @@
     <string name="sms_scan_starting">Inaanza kuskani...</string>
     <string name="sms_scan_indicator">Inaskani SMS: %1$d/%2$d</string>
     <!-- Short elapsed/remaining durations -->
-    <string name="duration_hours_minutes">saa %1$d dk %2$d</string>
+    <string name="duration_hours_minutes">saa %1$d dkk %2$d</string>
     <string name="duration_minutes_seconds">dk %1$d sek %2$d</string>
     <string name="duration_seconds">sek %1$d</string>
     <!-- ══ Shared cards ══ -->
@@ -157,12 +161,14 @@
     <string name="balance_card_accounts">Akaunti</string>
     <string name="balance_card_credit_cards">Kadi za Mkopo</string>
     <string name="balance_card_total">Jumla</string>
+    <string name="balance_card_other_currency_note">* Akaunti katika sarafu nyingine hazijajumuishwa katika jumla hii.</string>
     <string name="balance_card_spent_this_month">Matumizi mwezi huu</string>
     <string name="balance_card_change_currency">Badilisha sarafu</string>
     <string name="balance_card_summary_income">Mapato</string>
     <string name="balance_card_summary_expenses">Matumizi</string>
     <string name="balance_card_summary_lent">Uliyokopesha</string>
     <string name="balance_card_summary_saved">Akiba</string>
+    <string name="budget_card_percent">%1$d%%</string>
     <!-- Budget card -->
     <string name="budget_card_over_budget">%1$s juu ya bajeti</string>
     <string name="budget_card_remaining">%1$s imebaki</string>
@@ -209,6 +215,7 @@
         <item quantity="one">Muamala %1$d</item>
         <item quantity="other">Miamala %1$d</item>
     </plurals>
+    <string name="group_card_subtitle">%1$s · %2$s</string>
     <!-- Transaction count · latest date -->
     <!-- Cash flow card -->
     <string name="cash_flow_title">Pesa zinazozunguka</string>
@@ -240,6 +247,7 @@
     <!-- Spending pie widget -->
     <string name="widget_pie_title">Matumizi</string>
     <string name="widget_pie_content_description">Matumizi kwa kategoria</string>
+    <string name="widget_pie_percent">%1$d%%</string>
     <string name="widget_pie_empty">Bado hakuna matumizi mwezi huu</string>
     <!-- Slice that groups the smallest categories -->
     <string name="widget_pie_other">Mengine</string>
@@ -266,6 +274,10 @@
     <!-- %1$s amount with currency, %2$s merchant -->
     <string name="notif_txn_title_spent">Umetumia %1$s kwa %2$s</string>
     <string name="notif_txn_title_received">Umepokea %1$s kutoka %2$s</string>
+    <string name="notif_suggestion_title_spent">Umetumia %1$s kwa %2$s?</string>
+    <string name="notif_suggestion_title_received">Ulipokea %1$s kutoka kwa %2$s?</string>
+    <string name="notif_suggestion_text">Kutoka %1$s. Gusa ili uongeze.</string>
+    <string name="notif_txn_title_other">%1$s · %2$s</string>
     <!-- An SMS from a sender the user has added from before (#994): not saved until they tap Add. -->
     <!-- Shown when the app couldn't tell the category; %1$s is the bank name -->
     <string name="notif_txn_ask_category">Hii ilikuwa ya nini? · %1$s</string>
@@ -345,4 +357,12 @@
     <string name="safe_to_spend_choose_accounts">Chagua akaunti</string>
     <string name="safe_to_spend_done">Imekamilika</string>
     <string name="safe_to_spend_footnote">Bili zinatokana na usajili wako unaoendelea. Kadi za mkopo na mikopo hazihesabiwi kama pesa ya kutumia.</string>
+    <string name="home_customize_banner_title">Binafsisha mpangilio wako wa Nyumbani</string>
+    <string name="home_customize_banner_body">Tumia menyu ya nukta tatu ya juu kulia (⋯) → Hariri skrini ya nyumbani wakati wowote ili kupanga upya au kuficha sehemu zilizo hapa chini.</string>
+    <string name="home_customize_banner_action">Binafsisha</string>
+    <string name="home_customize_banner_dismiss">Ondoa</string>
+    <string name="email_scan_title">Inachanganua Barua Pepe</string>
+    <string name="sms_and_email_scan_title">Inachanganua SMS na Barua Pepe</string>
+    <string name="home_configure_tracking_toast">Sanidi SMS au Barua Pepe ili kuchanganua</string>
+    <string name="home_resync_email_desc">Husoma tena barua pepe ndani ya Muda wa Kuchanganua Barua Pepe uliowekwa.</string>
 </resources>

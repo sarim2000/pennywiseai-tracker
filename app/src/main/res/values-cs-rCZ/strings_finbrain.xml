@@ -1,0 +1,31 @@
+<resources>
+    <string name="home_section_financial_brain">Finanční mozek</string>
+    <string name="settings_financial_brain_title">Můžu si to koupit?</string>
+    <string name="settings_financial_brain_subtitle">Offline peněženka přání, nouzová rezerva a posouzení nákupů</string>
+    <string name="settings_financial_brain_config_title">Konfigurace finančního mozku</string>
+    <string name="settings_financial_brain_config_subtitle">Profil, model rozpočtu a pravidla upozornění</string>
+    <string name="settings_financial_brain_alerts_title">Upozornění finančního mozku</string>
+    <string name="settings_financial_brain_alerts_subtitle">Kontroly zdraví, tempo výdajů a tipy na volné finance</string>
+    <string name="settings_financial_brain_needs_permission">Je vyžadováno oprávnění k oznámením, aby vás Finanční mozek mohl upozornit na kritické situace.</string>
+    <string name="fin_brain_channel_critical_name">Kritická upozornění finančního mozku</string>
+    <string name="fin_brain_channel_critical_desc">Okamžitá varování při nízké rezervě, překročení dluhu na přáních nebo vysokých fixních nákladech</string>
+    <string name="fin_brain_channel_advisory_name">Doporučení finančního mozku</string>
+    <string name="fin_brain_channel_advisory_desc">Měsíční přehledy, průběžné tempo, volná hotovost a úspěchy</string>
+    <string name="fin_brain_back">Zpět</string>
+    <string name="fin_brain_settings">Nastavení</string>
+    <string name="fin_brain_quick_setup_desc">Nastavte datum narození, město a volnou hotovost během 30 sekund a odemkněte Peněženku přání a \'Můžu si to koupit?\'.</string>
+    <string name="fin_brain_quick_setup_button">Dokončit rychlé nastavení</string>
+    <string name="fin_brain_paused_title">Finanční mozek je pozastaven</string>
+    <string name="fin_brain_paused_desc">Klepnutím znovu aktivujete sledování rozpočtu a posuzování nákupů.</string>
+    <string name="fin_brain_open">Otevřít</string>
+    <string name="fin_brain_health_healthy">V pořádku</string>
+    <string name="fin_brain_health_watch">Sledovat</string>
+    <string name="fin_brain_health_critical">Kritické</string>
+    <string name="fin_brain_wants_wallet_label">Peněženka přání</string>
+    <string name="fin_brain_emergency_runway_label">Nouzová rezerva</string>
+    <string name="fin_brain_wants_left">Na radosti zbývá tento měsíc: %1$s</string>
+    <string name="fin_brain_wants_left_with_bills">Na radosti zbývá tento měsíc: %1$s · %2$s rezervováno na nadcházející účty</string>
+    <string name="fin_brain_no_txns_title">Nejprve přidejte několik transakcí</string>
+    <string name="fin_brain_no_txns_body">Finanční mozek potřebuje ke správnému fungování historii vašich výdajů a příjmů. Používejte aplikaci chvíli a nejprve přidejte několik transakcí (nebo prohledejte SMS)!</string>
+    <string name="fin_brain_no_txns_action">Rozumím</string>
+</resources>

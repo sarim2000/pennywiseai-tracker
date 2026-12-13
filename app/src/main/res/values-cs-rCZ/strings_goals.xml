@@ -46,6 +46,7 @@
     <string name="goal_edit_failed">Cíl se nepodařilo uložit. Zkontrolujte údaje a zkuste to znovu.</string>
     <string name="goal_edit_create">Vytvořit cíl</string>
     <string name="goal_edit_save">Uložit</string>
+    <string name="goal_action_ok">OK</string>
     <string name="goal_action_cancel">Zrušit</string>
     <!-- Detail -->
     <string name="goal_detail_left">Zbývá</string>
@@ -90,6 +91,7 @@
     <string name="goal_toward_goals">Na cíle</string>
     <string name="goal_toward_remove">Odebrat z %1$s</string>
     <string name="goal_currency_locked_by_goal">Než změníte měnu, odeberte tuto transakci z jejích cílů</string>
+    <string name="goals_line_join">%1$s · %2$s</string>
     <!-- Compact goal rows: Home card and widgets -->
     <string name="goals_left">Zbývá %1$s</string>
     <plurals name="goals_months_short">

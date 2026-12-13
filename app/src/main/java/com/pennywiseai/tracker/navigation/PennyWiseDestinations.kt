@@ -45,7 +45,10 @@ data object Settings : NavKey
 enum class SettingsSection { TRACKING, ACCOUNTS, PLANNING, CURRENCY, FORMATS, NOTIFICATIONS, SECURITY, DATA, AI, DEVELOPER }
 
 @Serializable
-data class SettingsPage(val section: SettingsSection) : NavKey
+data class SettingsPage(
+    val section: SettingsSection,
+    val highlightSetting: String? = null
+) : NavKey
 
 @Serializable
 data object Categories : NavKey
@@ -81,6 +84,9 @@ data class AddTransaction(
     // same value comes back after process death.
     @EncodeDefault val openId: Long = System.nanoTime(),
 ) : NavKey
+
+@Serializable
+data object AddSubscription : NavKey
 
 @Serializable
 data class AccountDetail(val bankName: String, val accountLast4: String) : NavKey
@@ -154,6 +160,15 @@ data object ImportStatement : NavKey
 data object Webhooks : NavKey
 
 @Serializable
+data object BackupProfiles : NavKey
+
+@Serializable
+data object FreezePeriods : NavKey
+
+@Serializable
+data object AutomationGuide : NavKey
+
+@Serializable
 data object AiAccess : NavKey
 
 @Serializable
@@ -169,7 +184,7 @@ data class TransactionsWithFilter(
 data object Subscriptions : NavKey
 
 @Serializable
-data object Appearance : NavKey
+data class Appearance(val highlightSetting: String? = null) : NavKey
 
 @Serializable
 data object ManageAccounts : NavKey
@@ -178,4 +193,32 @@ data object ManageAccounts : NavKey
 data object AddAccount : NavKey
 
 @Serializable
+data object About : NavKey
+
+@Serializable
+data object OpenSourceAndBeancount : NavKey
+
+@Serializable
+data object AppJourney : NavKey
+
+@Serializable
 data class BalanceHistory(val bankName: String, val accountLast4: String) : NavKey
+
+@Serializable
+data class BeancountReview(val uriString: String, val passphrase: String? = null) : NavKey
+
+@Serializable
+data object FinancialBrainEligibility : NavKey
+
+@Serializable
+data class FinancialBrainConfig(val scrollToAlerts: Boolean = false) : NavKey
+
+@Serializable
+data class TagsReview(
+    val windowStartMillis: Long = -1L,
+    val windowEndMillis: Long = -1L
+) : NavKey
+
+@Serializable
+data object EmailSync : NavKey
+

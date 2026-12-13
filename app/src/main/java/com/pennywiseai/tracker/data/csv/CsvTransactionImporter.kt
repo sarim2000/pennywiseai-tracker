@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.data.csv
 
 import com.opencsv.CSVReader
+import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import java.io.Reader
@@ -34,6 +35,7 @@ class CsvTransactionImporter @Inject constructor() {
         private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
 
         // Header labels as written by CsvExporter (matched case-insensitively).
+        private const val COL_ID = "ID"
         private const val COL_DATE = "Date"
         private const val COL_TIME = "Time"
         private const val COL_MERCHANT = "Merchant"
@@ -44,7 +46,15 @@ class CsvTransactionImporter @Inject constructor() {
         private const val COL_BANK = "Bank"
         private const val COL_ACCOUNT = "Account"
         private const val COL_BALANCE = "Balance After"
+        private const val COL_STATUS = "Status"
+        private const val COL_CLASSIFICATION = "Classification"
+        private const val COL_TAGS = "Tags"
+        private const val COL_GROUP = "Group"
+        private const val COL_GOAL = "Goal"
+        private const val COL_LINKED_ID = "Linked ID"
+        private const val COL_LINKED_AMOUNT = "Linked Amount"
         private const val COL_DESCRIPTION = "Description"
+        private const val COL_SMS_BODY = "SMS Body"
 
         private const val DEFAULT_BANK = "Imported"
         private const val DEFAULT_CATEGORY = "Others"
@@ -110,7 +120,10 @@ class CsvTransactionImporter @Inject constructor() {
             val bankIdx = indexOf(COL_BANK)
             val accountIdx = indexOf(COL_ACCOUNT)
             val balanceIdx = indexOf(COL_BALANCE)
+            val statusIdx = indexOf(COL_STATUS)
+            val classificationIdx = indexOf(COL_CLASSIFICATION)
             val descriptionIdx = indexOf(COL_DESCRIPTION)
+            val smsBodyIdx = indexOf(COL_SMS_BODY)
 
             var row = csvReader.readNext()
             var rowNumber = 1 // data rows, 1-based (header already consumed)
@@ -135,7 +148,10 @@ class CsvTransactionImporter @Inject constructor() {
                         bankIdx = bankIdx,
                         accountIdx = accountIdx,
                         balanceIdx = balanceIdx,
+                        statusIdx = statusIdx,
+                        classificationIdx = classificationIdx,
                         descriptionIdx = descriptionIdx,
+                        smsBodyIdx = smsBodyIdx,
                         defaultCurrency = defaultCurrency
                     ))
                 } catch (e: Exception) {
@@ -163,7 +179,10 @@ class CsvTransactionImporter @Inject constructor() {
         bankIdx: Int?,
         accountIdx: Int?,
         balanceIdx: Int?,
+        statusIdx: Int?,
+        classificationIdx: Int?,
         descriptionIdx: Int?,
+        smsBodyIdx: Int?,
         defaultCurrency: String
     ): TransactionEntity {
         val dateText = row.cell(dateIdx)
@@ -206,7 +225,18 @@ class CsvTransactionImporter @Inject constructor() {
             ?: throw IllegalArgumentException("Unknown Type '$typeText'")
 
         val merchant = row.cell(merchantIdx)?.takeIf { it.isNotBlank() } ?: "Unknown"
-        val category = row.cell(categoryIdx)?.takeIf { it.isNotBlank() } ?: DEFAULT_CATEGORY
+        val rawCategory = row.cell(categoryIdx)
+        val category = when {
+            rawCategory.isNullOrBlank() -> DEFAULT_CATEGORY
+            rawCategory.contains(" | ") -> {
+                val first = rawCategory.substringBefore(" | ").trim()
+                if (first.contains(" (")) first.substringBefore(" (").trim() else first
+            }
+            rawCategory.contains(" (") && rawCategory.endsWith(")") -> {
+                rawCategory.substringBefore(" (").trim()
+            }
+            else -> rawCategory
+        }
         val currency = row.cell(currencyIdx)?.takeIf { it.isNotBlank() } ?: defaultCurrency
         val bank = row.cell(bankIdx)?.takeIf { it.isNotBlank() } ?: DEFAULT_BANK
         val account = row.cell(accountIdx)?.takeIf { it.isNotBlank() }
@@ -219,6 +249,11 @@ class CsvTransactionImporter @Inject constructor() {
             }
         }
 
+        val isRecurring = row.cell(statusIdx)?.equals("Recurring", ignoreCase = true) == true
+        val isBusiness = row.cell(classificationIdx)?.equals("Business", ignoreCase = true) == true
+        val profileId = if (isBusiness) ProfileEntity.BUSINESS_ID else null
+        val smsBody = row.cell(smsBodyIdx)?.takeIf { it.isNotBlank() }
+
         return TransactionEntity(
             amount = amount,
             merchantName = merchant,
@@ -226,11 +261,13 @@ class CsvTransactionImporter @Inject constructor() {
             transactionType = type,
             dateTime = dateTime,
             description = description,
-            smsBody = null, // null indicates a non-SMS (imported/manual) entry
+            smsBody = smsBody,
             bankName = bank,
             smsSender = null,
             accountNumber = account,
             balanceAfter = balanceAfter,
+            isRecurring = isRecurring,
+            profileId = profileId,
             transactionHash = generateImportHash(
                 dateTime = dateTime,
                 merchant = merchant,
@@ -241,7 +278,8 @@ class CsvTransactionImporter @Inject constructor() {
             ),
             currency = currency,
             createdAt = LocalDateTime.now(),
-            updatedAt = LocalDateTime.now()
+            updatedAt = LocalDateTime.now(),
+            isTagReviewed = type !in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)
         )
     }
 

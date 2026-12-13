@@ -12,6 +12,7 @@ import java.time.LocalDateTime
 @Dao
 interface WebhookProfileDao {
     @Query("SELECT * FROM webhook_profiles ORDER BY created_at DESC") fun observeAll(): Flow<List<WebhookProfileEntity>>
+    @Query("SELECT * FROM webhook_profiles") suspend fun getAllProfilesSync(): List<WebhookProfileEntity>
     @Query("SELECT * FROM webhook_profiles WHERE enabled = 1") suspend fun enabled(): List<WebhookProfileEntity>
     @Query("SELECT * FROM webhook_profiles WHERE id = :id") suspend fun byId(id: String): WebhookProfileEntity?
     @androidx.room3.Upsert suspend fun upsert(profile: WebhookProfileEntity)

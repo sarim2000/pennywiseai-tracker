@@ -3,6 +3,19 @@
     <!-- ══ Analytics screen ══ -->
     <string name="analytics_title">Аналітыка</string>
     <string name="analytics_trends">Тэндэнцыі</string>
+    <string name="trends_by_month">Тэндэнцыі па месяцах</string>
+    <string name="trends_by_week">Тэндэнцыі па тыднях</string>
+    <string name="trends_by_quarter">Тэндэнцыі па кварталах</string>
+    <string name="trends_by_year">Тэндэнцыі па гадах</string>
+    <string name="trends_show_transactions">Паказаць транзакцыі</string>
+    <string name="trends_expenses">Выдаткі</string>
+    <string name="trends_spends">Выдаткі</string>
+    <string name="trends_income">Даход</string>
+    <string name="trends_investments">Інвестыцыі</string>
+    <string name="trends_credit">Крэдыт</string>
+    <string name="trends_spending">Траты</string>
+    <string name="trends_transfer">Перавод</string>
+    <string name="trends_saved">Захавана</string>
     <string name="analytics_chart_line">Лінія</string>
     <string name="analytics_chart_bar">Слупкі</string>
     <string name="analytics_chart_heatmap">Цеплавая карта</string>
@@ -24,9 +37,16 @@
     <string name="analytics_group_by_account">Па рахунках</string>
     <string name="analytics_group_by_tag">Па тэгах</string>
     <string name="analytics_group_by_day_of_week">Па днях тыдня</string>
+    <string name="analytics_group_by_pro">Pro</string>
+    <string name="analytics_income_locked_title">Даходы і інвестыцыі заблакаваны</string>
+    <string name="analytics_income_locked_subtitle">Разблакіруйце з дапамогай біяметрыі або PIN-кода, каб праглядзець падрабязнасці даходаў і інвестыцый</string>
+    <string name="analytics_accounts_locked_title">Звесткі пра рахунак заблакаваны</string>
+    <string name="analytics_accounts_locked_subtitle">Разблакіруйце з дапамогай біяметрыі або PIN-кода, каб праглядзець рахункі і балансы</string>
     <!-- Content description of the lock beside a Pro-only grouping -->
     <!-- Filters -->
     <string name="analytics_filter_clear">Ачысціць</string>
+    <string name="filter_set_as_default">Усталяваць як асноўны</string>
+    <string name="filter_set_default">Зрабіць асноўным</string>
     <string name="analytics_filter_all_profiles">Усе рахункі</string>
     <string name="analytics_filter_currency">Валюта</string>
     <string name="analytics_filter_category">Катэгорыя</string>
@@ -46,6 +66,7 @@
         <item quantity="many">%1$d транзакцый • Падпіска</item>
         <item quantity="other">%1$d транзакцыі • Падпіска</item>
     </plurals>
+    <string name="analytics_percent">%1$d%%</string>
     <!-- Whole-number percentage, e.g. "42%" -->
     <!-- Empty state -->
     <string name="analytics_empty_headline">Пакуль недастаткова даных</string>
@@ -64,6 +85,7 @@
     <string name="analytics_summary_percent_of_total">%1$d%% ад агульнай сумы</string>
     <!-- Pie charts -->
     <string name="analytics_pie_unknown">Невядома</string>
+    <string name="analytics_pie_percent">(%1$d%%)</string>
     <!-- Breakdown cards -->
     <string name="analytics_spending_by_category">Выдаткі па катэгорыях</string>
     <string name="analytics_spending_by_tag">Выдаткі па тэгах</string>
@@ -73,6 +95,7 @@
     <string name="budgets_add">Дадаць бюджэт</string>
     <string name="budgets_action_cancel">Скасаваць</string>
     <string name="budgets_action_delete">Выдаліць</string>
+    <string name="budgets_action_ok">ОК</string>
     <string name="budgets_setup_title">Наладзьце бюджэт</string>
     <string name="budgets_setup_body">Размяркуйце выдаткі па бюджэтах, каб бачыць, куды ідуць вашы грошы.</string>
     <string name="budgets_setup_smart_defaults">Узяць гатовыя налады</string>
@@ -82,6 +105,7 @@
     <string name="budgets_delete_message">Выдаліць «%1$s»? Гэта нельга адрабіць.</string>
     <string name="budgets_previous_month">Папярэдні месяц</string>
     <string name="budgets_next_month">Наступны месяц</string>
+    <string name="budgets_percent">%1$d%%</string>
     <string name="budgets_edit">Змяніць бюджэт</string>
     <string name="budgets_delete">Выдаліць бюджэт</string>
     <string name="budgets_more_options">Іншыя параметры</string>
@@ -111,6 +135,7 @@
         <item quantity="many">Абнаўленне праз %1$d дзён · %2$d-га чысла</item>
         <item quantity="other">Абнаўленне праз %1$d дня · %2$d-га чысла</item>
     </plurals>
+    <string name="budgets_date_range">%1$s – %2$s</string>
     <!-- Date range, %1$s = start date, %2$s = end date -->
     <!-- %1$s = date range, %2$d = days -->
     <plurals name="budgets_runs_days_remaining">
@@ -150,6 +175,7 @@
     <string name="budget_edit_resets_on_day">Абнаўляецца %1$d-га чысла кожнага месяца</string>
     <string name="budget_edit_runs_once">Дзейнічае адзін раз, без пераносу рэшты</string>
     <string name="budget_edit_current_window">Бягучы перыяд</string>
+    <string name="budget_edit_window_caption">%1$s – %2$s · %3$s</string>
     <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
     <string name="budget_edit_category_limits">Ліміты па катэгорыях (неабавязкова)</string>
     <string name="budget_edit_no_categories">Катэгорыі не дададзены. Гэты бюджэт будзе ўлічваць усе выдаткі.</string>
@@ -218,8 +244,10 @@
     <string name="category_edit_type_income">Даход</string>
     <string name="category_edit_parent_label">Бацькоўская катэгорыя (неабавязкова)</string>
     <string name="category_edit_parent_none">Няма</string>
-    <string name="category_edit_icon_label">Значок (эмодзі, неабавязкова)</string>
-    <string name="category_edit_icon_placeholder">Націсніце, каб абраць эмодзі</string>
+    <string name="category_edit_icon_label">Значок (неабавязкова)</string>
+    <string name="category_edit_icon_placeholder">Увядзіце эмодзі або літары</string>
+    <string name="split_txn_toast_category_locked">Катэгорыі падзеленыя. Калі ласка, адкрыйце транзакцыю, каб скінуць катэгорыю.</string>
+    <string name="category_edit_icon_palette_title">Хуткі выбар эмодзі</string>
     <string name="category_edit_clear_icon">Прыбраць значок</string>
     <string name="category_edit_color">Колер</string>
     <string name="category_edit_preview">Перадпрагляд</string>
@@ -244,6 +272,7 @@
     <string name="subscriptions_reactivate">Аднавіць</string>
     <string name="subscriptions_action_delete">Выдаліць</string>
     <string name="subscriptions_action_cancel">Скасаваць</string>
+    <string name="subscriptions_action_ok">ОК</string>
     <string name="subscriptions_delete_title">Выдаліць падпіску?</string>
     <string name="subscriptions_delete_permanently_message">Назаўсёды выдаліць «%1$s»? Гэта нельга адрабіць.</string>
     <string name="subscriptions_delete_message">«%1$s» будзе выдалена назаўсёды. Гэта нельга адрабіць.</string>
@@ -322,6 +351,7 @@
     <!-- %1$s = currency code -->
     <string name="mark_paid_helper_income">Мы запішам даход %1$s і перанясём расклад на наступны цыкл.</string>
     <string name="mark_paid_helper_expense">Мы запішам выдатак і перанясём расклад на наступны цыкл.</string>
+    <string name="mark_paid_candidate_subtitle">%1$s · %2$s</string>
     <!-- %1$s = relative date, %2$s = bank name -->
     <string name="mark_paid_link_payment">Прывязаць гэты плацёж</string>
     <string name="mark_paid_or_mark_today">або пазначыць сёння</string>
@@ -338,4 +368,15 @@
     <string name="analytics_forecast_for">Прагноз на %1$s</string>
     <string name="analytics_forecast_above_usual">Каля %1$s больш, чым звычайна</string>
     <string name="analytics_forecast_stay_under">Трацьце менш за %1$s у дзень, каб застацца ў межах %2$s.</string>
+    <string name="analytics_cumulative">Назапашвальна</string>
+    <string name="analytics_cumulative_empty">Няма транзакцый, якія адпавядаюць бягучым фільтрам</string>
+    <string name="chart_zoom_in">Павялічыць</string>
+    <string name="chart_zoom_out">Паменшыць</string>
+    <string name="chart_zoom_reset">Скінуць</string>
+    <string name="chart_dismiss_inspection">Зняць вылучэнне</string>
+    <string name="budgets_setup_fin_brain">Выкарыстаць Фінансавы мозг</string>
+    <string name="budgets_setup_fin_brain_body">Стварыце персаналізаваныя штомесячныя ліміты на аснове вашага Фінансавага мозгу (%1$s), гісторыі даходаў і Кашалька жаданняў.</string>
+    <string name="budgets_finbrain_promo_title">Спачатку наладзьце Фінансавы мозг</string>
+    <string name="budgets_finbrain_promo_body">Фінансавы мозг разлічвае індывідуальныя ліміты на Патрэбы (Needs), Жаданні (Wants) і Інвестыцыі з улікам вашай актыўнай мадэлі, выдаткаў на жыццё і гісторыі трат — значна дакладней за статычныя значэнні.</string>
+    <string name="budgets_finbrain_promo_cta">Наладзіць Фінансавы мозг</string>
 </resources>

@@ -73,3 +73,9 @@ _Avoid_: token, password, API key
 **Relay**:
 The PennyWise-run service that passes an AI app's questions to the phone and the phone's answers back. It stores and logs none of them.
 _Avoid_: cloud, backend, server
+
+## Email sync
+
+**Email Bridge**:
+The self-hosted Docker service (`email-bridge/`) that holds a 24×7 `IMAP IDLE` connection to your mailbox, caches matching transaction alerts locally, optionally sends a zero-PII `ntfy` wake-up ping, and serves an HTTPS pull API to PennyWise.
+_Avoid_: relay, AI relay

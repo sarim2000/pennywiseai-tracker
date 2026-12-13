@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.data.database.entity
 
 import androidx.room3.Embedded
 import androidx.room3.Relation
+import com.pennywiseai.tracker.data.repository.LinkedTransactionSummary
 import java.math.BigDecimal
 
 data class TransactionWithSplits(
@@ -21,14 +22,34 @@ data class TransactionWithSplits(
      * Returns amount breakdown by category.
      * If transaction has splits, returns split amounts.
      * Otherwise, returns the full transaction amount under its category.
+     * If [linkedSummary] is provided, adjusts the effective amount according to links.
      */
-    fun getAmountByCategory(): Map<String, BigDecimal> {
+    fun getAmountByCategory(linkedSummary: LinkedTransactionSummary? = null): Map<String, BigDecimal> {
+        val effectiveAmount = if (linkedSummary != null) {
+            when (transaction.transactionType) {
+                TransactionType.INCOME -> linkedSummary.netIncome(transaction.amount)
+                TransactionType.EXPENSE, TransactionType.CREDIT ->
+                    linkedSummary.netExpense(transaction.amount).coerceAtLeast(BigDecimal.ZERO)
+                else -> transaction.amount
+            }
+        } else {
+            transaction.amount
+        }
+
         return if (hasSplits) {
+            val totalSplits = getSplitsTotal()
             // Group by category and sum amounts (in case of duplicates)
             splits.groupBy { it.category }
-                .mapValues { (_, splitList) -> splitList.fold(BigDecimal.ZERO) { acc, split -> acc + split.amount } }
+                .mapValues { (_, splitList) ->
+                    val rawSplitSum = splitList.fold(BigDecimal.ZERO) { acc, split -> acc + split.amount }
+                    if (linkedSummary != null && totalSplits > BigDecimal.ZERO) {
+                        rawSplitSum.multiply(effectiveAmount).divide(totalSplits, 4, java.math.RoundingMode.HALF_UP)
+                    } else {
+                        rawSplitSum
+                    }
+                }
         } else {
-            mapOf(transaction.category to transaction.amount)
+            mapOf(transaction.category to effectiveAmount)
         }
     }
 

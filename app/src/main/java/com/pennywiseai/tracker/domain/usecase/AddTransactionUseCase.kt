@@ -9,6 +9,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
+import com.pennywiseai.tracker.data.repository.FreezePeriodRepository
 import com.pennywiseai.tracker.data.repository.SubscriptionRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import java.math.BigDecimal
@@ -20,7 +21,11 @@ class AddTransactionUseCase @Inject constructor(
     private val database: PennyWiseDatabase,
     private val subscriptionRepository: SubscriptionRepository,
     private val accountBalanceRepository: AccountBalanceRepository,
-    private val tagRepository: TagRepository
+    private val tagRepository: TagRepository,
+    private val categoryRepository: com.pennywiseai.tracker.data.repository.CategoryRepository,
+    private val financialBrainRealtimeEvaluator: com.pennywiseai.tracker.worker.FinancialBrainRealtimeEvaluator,
+    private val budgetThresholdAlertEvaluator: com.pennywiseai.tracker.worker.BudgetThresholdAlertEvaluator? = null,
+    private val freezePeriodRepository: FreezePeriodRepository? = null
 ) {
     suspend fun execute(
         amount: BigDecimal,
@@ -37,8 +42,14 @@ class AddTransactionUseCase @Inject constructor(
         currency: String = "INR",
         receiptPath: String? = null,
         budgetCategory: String? = null,
-        budgetImpactType: BudgetImpactType? = null
-    ) {
+        budgetImpactType: BudgetImpactType? = null,
+        excludedFromAnalytics: Boolean = false,
+        bypassDemo: Boolean = false,
+        isTagReviewed: Boolean = true
+    ): Long {
+        check(freezePeriodRepository?.isTimestampFrozen(date, bypassDemo = bypassDemo) != true) {
+            "Transactions within an active Freeze Period cannot be added."
+        }
         // Generate a unique hash for manual transactions
         val transactionHash = generateManualTransactionHash(
             amount = amount,
@@ -67,7 +78,9 @@ class AddTransactionUseCase @Inject constructor(
             updatedAt = LocalDateTime.now(),
             receiptPath = receiptPath,
             budgetCategory = budgetCategory,
-            budgetImpactType = budgetImpactType
+            budgetImpactType = budgetImpactType,
+            excludedFromAnalytics = excludedFromAnalytics,
+            isTagReviewed = if (type in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) isTagReviewed else true
         )
 
         // Insert the transaction, its tags, and any recurring subscription as a
@@ -76,7 +89,23 @@ class AddTransactionUseCase @Inject constructor(
         // persisted-but-untagged transaction the user might re-save as a duplicate.
         // Room's withTransaction is reentrant, so insertTransactionWithBalance and
         // setTagsForTransaction (which each open their own) join this outer one.
-        database.withTransaction {
+        val effectiveTags = if (type in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+            val hasNeeds = tags.any { it.equals("NEEDS", ignoreCase = true) }
+            val hasWants = tags.any { it.equals("WANTS", ignoreCase = true) }
+            if (hasNeeds && hasWants) {
+                tags.filterNot { it.equals("WANTS", ignoreCase = true) }
+            } else if (!hasNeeds && !hasWants) {
+                val cat = categoryRepository.getCategoryByName(category)
+                val defTag = cat?.defaultTag ?: "WANTS"
+                tags + defTag
+            } else {
+                tags
+            }
+        } else {
+            tags
+        }
+
+        val savedId = database.withTransaction {
             // For manual/cash accounts the helper pins the opening anchor from the
             // PRE-insert snapshot before inserting, so the recompute includes this
             // new transaction. No-op balance side for SMS / no-account adds.
@@ -87,8 +116,8 @@ class AddTransactionUseCase @Inject constructor(
             )
 
             // Link tags (create-or-select handled in the repository)
-            if (transactionId != -1L && tags.isNotEmpty()) {
-                tagRepository.setTagsForTransaction(transactionId, tags)
+            if (transactionId != -1L && effectiveTags.isNotEmpty()) {
+                tagRepository.setTagsForTransaction(transactionId, effectiveTags, bypassDemo = bypassDemo)
             }
 
             // If marked as recurring, create a subscription
@@ -113,7 +142,13 @@ class AddTransactionUseCase @Inject constructor(
 
                 subscriptionRepository.insertSubscription(subscription)
             }
+            transactionId
         }
+        if (savedId != -1L && !bypassDemo) {
+            runCatching { financialBrainRealtimeEvaluator.evaluateAndNotifyIfNeeded() }
+            runCatching { budgetThresholdAlertEvaluator?.evaluateAndNotify() }
+        }
+        return savedId
     }
     
     /**
@@ -134,8 +169,12 @@ class AddTransactionUseCase @Inject constructor(
         fromBankName: String,
         fromLast4: String,
         toBankName: String,
-        toLast4: String
-    ) {
+        toLast4: String,
+        bypassDemo: Boolean = false
+    ): Long {
+        check(freezePeriodRepository?.isTimestampFrozen(date, bypassDemo = bypassDemo) != true) {
+            "Transactions within an active Freeze Period cannot be added."
+        }
         // Unique hash incorporating both legs — with bank names, not just last4 —
         // so two distinct transfers (e.g. Kotak ••9999 vs HDFC ••9999 to the same
         // destination for the same amount at the same second) never collide on the
@@ -173,7 +212,7 @@ class AddTransactionUseCase @Inject constructor(
         // Insert + both-leg balance move + tag-linking as one atomic unit.
         // Room's withTransaction is reentrant, so the repository's own
         // withTransaction and setTagsForTransaction join this outer one.
-        database.withTransaction {
+        return database.withTransaction {
             val transactionId = accountBalanceRepository.insertTransferWithBalance(
                 transaction = transaction,
                 fromBankName = fromBankName,
@@ -183,8 +222,9 @@ class AddTransactionUseCase @Inject constructor(
             )
 
             if (transactionId != -1L && tags.isNotEmpty()) {
-                tagRepository.setTagsForTransaction(transactionId, tags)
+                tagRepository.setTagsForTransaction(transactionId, tags, bypassDemo = bypassDemo)
             }
+            transactionId
         }
     }
 

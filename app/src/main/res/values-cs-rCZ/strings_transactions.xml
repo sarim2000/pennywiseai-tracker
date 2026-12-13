@@ -88,6 +88,7 @@
     <string name="txn_detail_exclude_analytics_title">Vyloučit z analýzy</string>
     <string name="txn_detail_exclude_analytics_subtitle">Úskok v historii &amp; bilance, ignorován ve výdajových statistikách</string>
     <string name="txn_detail_label_date_time">Datum &amp; čas</string>
+    <string name="txn_detail_split_label">Rozdělit</string>
     <plurals name="txn_detail_split_categories">
         <item quantity="one">Rozdělení (%1$d kategorie)</item>
         <item quantity="few">Rozdělení (%1$d kategorií)</item>
@@ -105,6 +106,8 @@
     </plurals>
     <string name="txn_detail_label_status">Stav</string>
     <string name="txn_detail_status_recurring">Opakování</string>
+    <string name="txn_detail_status_one_time">Jednorázová</string>
+    <string name="txn_detail_add_tag_hint">+ Přidat štítky</string>
     <string name="txn_detail_label_classification">Klasifikace</string>
     <string name="txn_detail_personal">Osobní</string>
     <string name="txn_detail_business">Podniky</string>
@@ -160,6 +163,13 @@
     <string name="txn_detail_budget_no_categories">Nebyly nalezeny žádné kategorie rozpočtu</string>
     <string name="txn_detail_add_category">Přidat kategorii</string>
     <string name="txn_detail_select_time">Vyberte čas</string>
+    <string name="txn_detail_select_date">Vybrat datum</string>
+    <string name="txn_detail_skip_to_time">Ponechat datum →</string>
+    <string name="txn_detail_edit_amount_title">Upravit částku</string>
+    <string name="txn_detail_edit_merchant_title">Upravit obchodníka</string>
+    <string name="txn_detail_pick_account_title">Vybrat účet</string>
+    <string name="txn_detail_add_note">+ Přidat poznámku</string>
+    <string name="txn_detail_add_reference">+ Přidat referenci</string>
     <string name="txn_detail_loan_sheet_lent">Pronájem %1$s</string>
     <string name="txn_detail_loan_sheet_borrowed">Vypůjčené %1$s</string>
     <string name="txn_detail_loan_sheet_who_lent">Za koho jste zaplatili?</string>
@@ -421,6 +431,7 @@
     <string name="share_banner_dismiss">Odmítnout</string>
     <!-- Shared transaction components -->
     <string name="quick_category_title">Změnit kategorii</string>
+    <string name="quick_category_auto_apply_all">Automaticky použít pro všechny transakce od "%1$s"</string>
     <string name="quick_category_not_expense">Není výdaj</string>
     <string name="quick_category_not_income">Není příjem</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
@@ -460,4 +471,111 @@
     <string name="tag_input_remove">Odstranit %1$s</string>
     <string name="tag_input_add">Přidat štítek</string>
     <string name="tag_input_create">Vytvořit \"%1$s\"</string>
+    <string name="txn_link_menu_refund">Propojit vrácení peněz</string>
+    <string name="txn_link_menu_expense">Propojit výdaj</string>
+    <string name="txn_link_sheet_title_refunds">Propojené transakce vrácení peněz</string>
+    <string name="txn_link_sheet_title_expenses">Propojené transakce výdajů</string>
+    <string name="txn_link_action_link_another">Propojit další</string>
+    <string name="txn_link_action_done">Hotovo</string>
+    <string name="txn_link_action_unlink">Odpojit</string>
+    <string name="txn_link_confirm_unlink_title">Odpojit transakci?</string>
+    <string name="txn_link_confirm_unlink_message">Tato transakce bude odpojena a částky budou přepočítány.</string>
+    <string name="txn_link_picker_title">Vyberte transakci k propojení</string>
+    <string name="txn_link_picker_search_hint">Hledat transakce...</string>
+    <string name="txn_link_picker_show_past">Zobrazení minulých transakcí</string>
+    <string name="txn_link_picker_future_only">Zobrazení budoucích transakcí</string>
+    <string name="txn_link_picker_no_candidates">Nebyly nalezeny žádné vhodné transakce</string>
+    <string name="txn_link_dialog_title">Propojit částku</string>
+    <string name="txn_link_dialog_confirm">Potvrdit propojení</string>
+    <string name="txn_link_field_expense_amount">Započtení výdaje</string>
+    <string name="txn_link_field_income_amount">Započtení příjmu</string>
+    <string name="txn_link_reimbursement_earnings">Příjmy z náhrad</string>
+    <string name="txn_link_refund_earnings">Příjmy z vrácení peněz</string>
+    <plurals name="txn_link_refund_count">
+        <item quantity="one">%1$d transakce vrácení peněz</item>
+        <item quantity="few">%1$d transakce vrácení peněz</item>
+        <item quantity="many">%1$d transakcí vrácení peněz</item>
+        <item quantity="other">%1$d transakcí vrácení peněz</item>
+    </plurals>
+    <plurals name="txn_link_expense_count">
+        <item quantity="one">%1$d propojený výdaj</item>
+        <item quantity="few">%1$d propojené výdaje</item>
+        <item quantity="many">%1$d propojených výdajů</item>
+        <item quantity="other">%1$d propojených výdajů</item>
+    </plurals>
+    <string name="txn_link_item_tag_refunded">Původní %1$s · %2$d propojeno</string>
+    <string name="txn_link_item_tag_earnings">+%1$s zisk</string>
+    <string name="txn_link_linked_badge">Propojeno</string>
+    <string name="txn_link_amount_max_error">Nelze překročit dostupnou částku: %1$s</string>
+    <string name="txn_link_cannot_split_zero_effective">Nelze rozdělit plně započtenou transakci</string>
+    <string name="txn_detail_undo">Vrátit změny</string>
+    <string name="txn_detail_discard_title">Zahodit změny?</string>
+    <string name="txn_detail_discard_message">Opravdu chcete tuto transakci zahodit? Vaše změny budou ztraceny.</string>
+    <string name="txn_detail_discard_press_back_message">Stiskněte znovu tlačítko Zpět pro zahození změn a ukončení.</string>
+    <string name="txn_detail_discard_confirm">Zahodit</string>
+    <string name="txn_detail_discard_cancel">Pokračovat v úpravách</string>
+    <string name="txn_detail_menu_see_duplicates">Zobrazit duplicity</string>
+    <plurals name="txn_detail_see_duplicates_count">
+        <item quantity="one">Zobrazit %1$d duplicitu</item>
+        <item quantity="few">Zobrazit %1$d duplicity</item>
+        <item quantity="many">Zobrazit %1$d duplicity</item>
+        <item quantity="other">Zobrazit %1$d duplicit</item>
+    </plurals>
+    <string name="txn_detail_menu_merge_duplicates">Sloučit duplicity</string>
+    <string name="txn_merge_picker_title">Vyberte transakce ke sloučení</string>
+    <string name="txn_merge_picker_no_candidates">Nebyly nalezeny žádné odpovídající transakce ke sloučení</string>
+    <string name="txn_detail_duplicate_cannot_include">Nelze zahrnout, protože transakce je duplicitou jiné transakce</string>
+    <string name="txn_detail_promote_as_main">Nastavit jako hlavní</string>
+    <string name="txn_detail_mark_non_duplicate">Označit jako neduplicitní</string>
+    <string name="txn_detail_duplicate_notice">Tento záznam je připojená duplicita a nezapočítává se do zůstatků, rozpočtů ani analýz.</string>
+    <string name="txn_detail_duplicates_sheet_title">Připojené duplicity</string>
+    <string name="txn_detail_duplicates_sheet_subtitle">Klepnutím na duplicitu ji zobrazíte, upravíte, nastavíte jako hlavní nebo odpojíte.</string>
+    <string name="txn_detail_source_email">E-mail</string>
+    <string name="txn_detail_source_notification">Oznámení aplikace</string>
+    <string name="txn_detail_source_sms">SMS</string>
+    <string name="txn_item_tag_duplicates">+%1$d dupl.</string>
+    <string name="txn_detail_delete_with_duplicates_message">Tato transakce má %1$d připojenou/ých duplicit(u). Chcete je smazat všechny, nebo nastavit další duplicitu jako hlavní transakci?</string>
+    <string name="txn_detail_delete_all">Smazat vše</string>
+    <string name="txn_detail_delete_promote_next">Nastavit další duplicitu jako hlavní</string>
+    <string name="txn_detail_email_hide">Skrýt e-mail</string>
+    <string name="txn_detail_email_show">Zobrazit původní e-mail</string>
+    <string name="txn_list_change_type">Změnit typ transakce</string>
+    <string name="txn_entry_discard_title">Zahodit změny?</string>
+    <string name="txn_entry_discard_no">Ne</string>
+    <string name="txn_entry_discard_yes">Ano</string>
+    <string name="tags_review_title">Kontrola štítků</string>
+    <string name="tags_review_action_undo">ZPĚT</string>
+    <string name="tags_review_action_save">ULOŽIT</string>
+    <string name="tags_review_action_mark_reviewed">Označit jako zkontrolované</string>
+    <string name="tags_review_info_cd">Proč kontrolovat štítky?</string>
+    <string name="tags_review_edited_badge">Změněno</string>
+    <string name="tags_review_tap_hint">Klepnutím na transakci nebo štítek přepnete mezi NEEDS a WANTS</string>
+    <string name="tags_review_empty_title">Vše zkontrolováno</string>
+    <string name="tags_review_empty_subtitle">Žádné automaticky oštítkované transakce nečekají na kontrolu.</string>
+    <string name="why_review_tags_title">Proč kontrolovat štítky?</string>
+    <string name="why_review_tags_body">Rozlišení NEEDS vs. WANTS řídí přehled vašich výdajů a postřehy Finančního mozku.\n\nProtože tatáž kategorie může být jeden den potřebou (NEED) a jindy přáním (WANT), zobrazují se zde k rychlé kontrole transakce, které automaticky dostaly výchozí štítek své kategorie.\n\nPokud vám kontrola mnoha transakcí přijde zdlouhavá, můžete nastavit Automatická pravidla (Automatic Rules), která konkrétní obchodníky nebo vzory automaticky označí štítkem NEEDS nebo WANTS — takové transakce se zde přeskočí a zůstanou jen ty, které se stále spoléhají na výchozí štítky.</string>
+    <string name="why_review_tags_got_it">Rozumím</string>
+    <string name="notif_tags_review_channel_name">Kontrola štítků</string>
+    <string name="notif_tags_review_channel_desc">Plánovaná připomenutí ve 12:00 AM ke kontrole automaticky oštítkovaných transakcí NEEDS/WANTS</string>
+    <string name="notif_tags_review_title">Zkontrolovat štítky transakcí</string>
+    <plurals name="notif_tags_review_body_day">
+        <item quantity="one">%1$d transakce ze včerejška použila výchozí štítek. Klepnutím zkontrolujte.</item>
+        <item quantity="few">%1$d transakce ze včerejška použily výchozí štítky. Klepnutím zkontrolujte.</item>
+        <item quantity="many">%1$d transakce ze včerejška použilo výchozí štítky. Klepnutím zkontrolujte.</item>
+        <item quantity="other">%1$d transakcí ze včerejška použilo výchozí štítky. Klepnutím zkontrolujte.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_week">
+        <item quantity="one">%1$d transakce za minulý týden použila výchozí štítek. Klepnutím zkontrolujte.</item>
+        <item quantity="few">%1$d transakce za minulý týden použily výchozí štítky. Klepnutím zkontrolujte.</item>
+        <item quantity="many">%1$d transakce za minulý týden použilo výchozí štítky. Klepnutím zkontrolujte.</item>
+        <item quantity="other">%1$d transakcí za minulý týden použilo výchozí štítky. Klepnutím zkontrolujte.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_month">
+        <item quantity="one">%1$d transakce za minulý měsíc použila výchozí štítek. Klepnutím zkontrolujte.</item>
+        <item quantity="few">%1$d transakce za minulý měsíc použily výchozí štítky. Klepnutím zkontrolujte.</item>
+        <item quantity="many">%1$d transakce za minulý měsíc použilo výchozí štítky. Klepnutím zkontrolujte.</item>
+        <item quantity="other">%1$d transakcí za minulý měsíc použilo výchozí štítky. Klepnutím zkontrolujte.</item>
+    </plurals>
+    <string name="notif_tags_review_action_mark_all">Označit vše jako zkontrolované</string>
+    <string name="notif_tags_review_action_dismiss">Zavřít</string>
 </resources>

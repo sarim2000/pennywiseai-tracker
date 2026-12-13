@@ -11,8 +11,10 @@
     <string name="ai_access_unlock">Desbloquear com Pro</string>
     <string name="ai_access_session_title">Sessão de AI</string>
     <string name="ai_access_session_off">Desativada. Escolha por quanto tempo manter o PennyWise conectado ou use o bloco PennyWise AI nas Configurações rápidas.</string>
+    <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">Ativa · faltam %1$d:%2$02d</string>
     <string name="ai_access_session_connecting">Conectando… · faltam %1$d:%2$02d</string>
+    <string name="ai_access_extend">+15 min</string>
     <string name="ai_access_stop">Parar</string>
     <string name="ai_access_connect_title">Conectar um app de AI</string>
     <string name="ai_access_connect_step1">1. No Claude ou no ChatGPT, adicione um conector personalizado com esta URL:</string>
@@ -54,4 +56,10 @@
     <string name="ai_session_notification_connecting">Conectando…</string>
     <string name="ai_session_tile_on">Ativada</string>
     <string name="ai_session_tile_off">Desativada</string>
+    <string name="ai_access_caution_title">Aviso sobre IA</string>
+    <string name="ai_access_caution_body">Seu banco de dados de transações fica armazenado localmente no seu dispositivo, e o PennyWise é 100% de código aberto e auditável.\n\nSe você optar por configurar e usar este recurso opcional, resumos das suas transações, saldos e orçamentos serão enviados ao assistente de IA online que você conectar (como ChatGPT ou Claude) sempre que você fizer uma pergunta durante uma sessão ativa, sob a política de privacidade desse provedor.\n\nNunca quebramos sua confiança enviando dados silenciosamente — toque em Aceitar abaixo apenas se você entender e concordar em compartilhar esses dados com o assistente de IA escolhido.</string>
+    <string name="ai_access_caution_accept">Aceitar</string>
+    <string name="ai_access_caution_decline">Recusar</string>
+    <string name="ai_access_relay_badge">Somente especialistas</string>
+    <string name="ai_access_relay_subtitle">A maioria dos usuários não precisa disso — o app se conecta com segurança de imediato.</string>
 </resources>

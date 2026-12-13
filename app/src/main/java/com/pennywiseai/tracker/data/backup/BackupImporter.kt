@@ -1,4 +1,8 @@
+@file:OptIn(ExperimentalSerializationApi::class)
+
 package com.pennywiseai.tracker.data.backup
+
+import kotlinx.serialization.ExperimentalSerializationApi
 
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.database.entity.builtinKey
@@ -19,10 +23,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.decodeFromStream
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private sealed interface ReadBackupResult {
+    data class Success(val backup: PennyWiseBackup) : ReadBackupResult
+    data class RequiresPassphrase(val isInvalidAttempt: Boolean) : ReadBackupResult
+    data class Error(val message: String) : ReadBackupResult
+}
 
 @Singleton
 class BackupImporter @Inject constructor(
@@ -30,7 +41,8 @@ class BackupImporter @Inject constructor(
     private val database: PennyWiseDatabase,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val licenseManager: LicenseManager,
-    private val ignoredAccountsStore: IgnoredAccountsStore
+    private val ignoredAccountsStore: IgnoredAccountsStore,
+    private val trackingOnlyAccountsStore: com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore = com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore(context)
 ) {
     
     /**
@@ -38,15 +50,21 @@ class BackupImporter @Inject constructor(
      */
     suspend fun importBackup(
         uri: Uri,
-        strategy: ImportStrategy = ImportStrategy.MERGE
+        strategy: ImportStrategy = ImportStrategy.MERGE,
+        passphrase: String? = null
     ): ImportResult = withContext(Dispatchers.IO) {
         try {
-            // Read and parse the backup file
-            val backup = readBackupFile(uri)
+            // Read and parse the backup file (handles encrypted envelope or plain JSON)
+            val parsedResult = readBackupFile(uri, passphrase)
+            val backup = when (parsedResult) {
+                is ReadBackupResult.Success -> parsedResult.backup
+                is ReadBackupResult.RequiresPassphrase -> return@withContext ImportResult.RequiresPassphrase(parsedResult.isInvalidAttempt)
+                is ReadBackupResult.Error -> return@withContext ImportResult.Error(parsedResult.message)
+            }
             
             // Validate backup version
             if (!isCompatibleVersion(backup)) {
-                return@withContext ImportResult.Error("Incompatible backup version")
+                return@withContext ImportResult.Error("Incompatible backup version: ${backup.format}")
             }
             
             // Import based on strategy
@@ -66,8 +84,8 @@ class BackupImporter @Inject constructor(
             // a transaction now in the DB points at, so a merge restores the
             // photos of the rows it kept (row ids get remapped; paths don't).
             if (result is ImportResult.Success && backup.receipts.isNotEmpty()) {
-                val referenced = database.transactionDao().getAllTransactions().first()
-                    .mapNotNullTo(HashSet()) { it.receiptPath }
+                val referenced = database.transactionDao().getAllActiveReceiptPathsSync()
+                    .toHashSet()
                 val restored = BackupReceipts.restore(context.filesDir, backup.receipts, referenced)
                 Log.i("BackupImporter", "Restored $restored of ${backup.receipts.size} receipt photos")
             }
@@ -79,28 +97,58 @@ class BackupImporter @Inject constructor(
     }
     
     /**
-     * Read and parse backup file
+     * Read and parse backup file (supporting both plain JSON and AES-256-GCM encrypted envelopes)
      */
-    private suspend fun readBackupFile(uri: Uri): PennyWiseBackup {
+    private suspend fun readBackupFile(uri: Uri, passphrase: String?): ReadBackupResult {
         return withContext(Dispatchers.IO) {
-            context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                // Streamed, so a large backup isn't also held as one big String.
-                // backupJson tolerates missing keys (older backups → Kotlin
-                // defaults) and unknown keys (newer backups → ignored). The
-                // old Gson `normalized()` net is no longer needed because the
-                // `= emptyList()` / field defaults on the models now actually
-                // apply. See BackupSerializers + docs/backup-format.md.
-                backupJson.decodeFromStream<PennyWiseBackup>(inputStream.buffered())
-            } ?: throw Exception("Failed to read backup file")
+            val content = context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                inputStream.bufferedReader().readText()
+            } ?: return@withContext ReadBackupResult.Error("Failed to read backup file")
+
+            if (content.contains("\"_encrypted\":") || content.contains("\"_encrypted\" :")) {
+                val envelope = try {
+                    backupJson.decodeFromString<EncryptedBackupEnvelope>(content)
+                } catch (e: Exception) {
+                    null
+                }
+                if (envelope != null && envelope.encrypted) {
+                    val effectivePassphrase = passphrase ?: userPreferencesRepository.backupPassphrase.first()
+                    if (effectivePassphrase.isNullOrBlank()) {
+                        return@withContext ReadBackupResult.RequiresPassphrase(isInvalidAttempt = false)
+                    }
+                    val decryptedJson = try {
+                        com.pennywiseai.tracker.domain.security.BackupEncryption.decrypt(
+                            envelope,
+                            effectivePassphrase.toCharArray()
+                        )
+                    } catch (e: com.pennywiseai.tracker.domain.security.InvalidBackupPassphraseException) {
+                        return@withContext ReadBackupResult.RequiresPassphrase(isInvalidAttempt = true)
+                    } catch (e: Exception) {
+                        return@withContext ReadBackupResult.Error("Failed to decrypt backup: ${e.message}")
+                    }
+                    val backup = try {
+                        backupJson.decodeFromString<PennyWiseBackup>(decryptedJson)
+                    } catch (e: Exception) {
+                        return@withContext ReadBackupResult.Error("Failed to parse decrypted backup: ${e.message}")
+                    }
+                    return@withContext ReadBackupResult.Success(backup)
+                }
+            }
+
+            val backup = try {
+                backupJson.decodeFromString<PennyWiseBackup>(content)
+            } catch (e: Exception) {
+                return@withContext ReadBackupResult.Error("Failed to parse backup: ${e.message}")
+            }
+            ReadBackupResult.Success(backup)
         }
     }
 
     /**
-     * Check if backup version is compatible. Accepts any `v1.x` backup; real
-     * cross-version tolerance is handled by [backupJson], not by this gate.
+     * Check if backup version is compatible. Accepts any `PennyWise Backup v1` or `PennyWise AI Backup v2` backup.
      */
     private fun isCompatibleVersion(backup: PennyWiseBackup): Boolean {
-        return backup.format.startsWith(PennyWiseBackup.COMPATIBLE_PREFIX)
+        return PennyWiseBackup.isCompatibleFormat(backup.format)
     }
 
     /**
@@ -159,6 +207,9 @@ class BackupImporter @Inject constructor(
                 database.tagDao().deleteAllTags()
                 database.recurringTransactionDao().deleteAll()
                 database.goalDao().deleteAllGoals() // cascades goal_contributions
+                database.transactionLinkDao().deleteAllLinks()
+                database.transactionLocationDao().deleteAllLocations()
+                database.freezePeriodDao().deleteAll()
                 // Note: budget categories and transaction splits are deleted via cascade (budget categories via budget deletion, transaction splits via transaction deletion)
                 // Profiles deliberately preserved — defaults (Personal=1, Business=2)
                 // are seeded on first launch and we don't want to wipe them.
@@ -201,12 +252,13 @@ class BackupImporter @Inject constructor(
                     oldId in survivingProfileIds -> oldId
                     else -> null
                 }
-                fun cleanTransaction(tx: TransactionEntity): TransactionEntity = tx.copy(
+                fun cleanTransaction(tx: TransactionEntity, mappedDuplicateOf: Long? = null): TransactionEntity = tx.copy(
                     loanId = tx.loanId?.takeIf { it in backupLoanIds },
                     // Rebuilt from the shares that restore (#346), below.
                     lentSharesTotal = null,
                     groupId = tx.groupId?.takeIf { it in backupGroupIds },
-                    profileId = resolveProfileId(tx.profileId)
+                    profileId = resolveProfileId(tx.profileId),
+                    duplicateOfId = mappedDuplicateOf
                 )
 
                 // Import all data
@@ -215,11 +267,13 @@ class BackupImporter @Inject constructor(
                     importedCategories++
                 }
 
-                // Backup id → inserted id, so goal contributions only keep a
-                // link to a transaction that actually restored.
+                // Backup id → inserted id, so goal contributions and linked duplicates
+                // point cleanly to surviving restored transaction rows.
                 val restoredTransactionIds = HashMap<Long, Long>()
-                backup.database.transactions.insertEachCounting({ skippedRows++ }) { transaction ->
-                    val newId = database.transactionDao().insertTransaction(cleanTransaction(transaction))
+                val sortedTransactions = backup.database.transactions.sortedBy { it.duplicateOfId != null }
+                sortedTransactions.insertEachCounting({ skippedRows++ }) { transaction ->
+                    val mappedDuplicateOf = transaction.duplicateOfId?.let { restoredTransactionIds[it] }
+                    val newId = database.transactionDao().insertTransaction(cleanTransaction(transaction, mappedDuplicateOf))
                     if (transaction.id != 0L && newId > 0L) restoredTransactionIds[transaction.id] = newId
                     importedTransactions++
                 }
@@ -328,6 +382,14 @@ class BackupImporter @Inject constructor(
                 // ids go through the restored map; a share whose loan or bill
                 // didn't restore is skipped. Then each bill's total is rebuilt.
                 importLoanShares(backup.database.loanShares, { it.takeIf { id -> id in backupLoanIds } }, restoredTransactionIds) { skippedRows++ }
+                importTransactionLinks(backup.database.transactionLinks, restoredTransactionIds) { skippedRows++ }
+                importTransactionLocations(backup.database.transactionLocations, restoredTransactionIds) { skippedRows++ }
+                backup.database.webhookProfiles.insertEachCounting({ skippedRows++ }) { profile ->
+                    database.webhookProfileDao().upsert(profile)
+                }
+                backup.database.freezePeriods.insertEachCounting({ skippedRows++ }) { period ->
+                    database.freezePeriodDao().insert(period)
+                }
 
                 // Profiles were already imported earlier (before transactions /
                 // account balances) so foreign-key remapping could happen.
@@ -371,11 +433,11 @@ class BackupImporter @Inject constructor(
 
         return database.withTransaction {
             try {
-                // Get existing data for duplicate checking
-                val existingTransactions = database.transactionDao()
-                    .getAllTransactions().first()
-                val existingTransactionHashes = existingTransactions.map { it.transactionHash }.toSet()
-                val existingHashToIdMap = existingTransactions.associateBy({ it.transactionHash }, { it.id })
+                // Get existing data for duplicate checking (including linked duplicates)
+                val existingPairs = database.transactionDao()
+                    .getActiveIdHashPairsSync()
+                val existingTransactionHashes = existingPairs.map { it.transactionHash }.toSet()
+                val existingHashToIdMap = existingPairs.associateBy({ it.transactionHash }, { it.id })
 
                 val existingCategoryRows = database.categoryDao().getAllCategories().first()
                 val existingCategories = existingCategoryRows.map { it.name }.toSet()
@@ -468,11 +530,17 @@ class BackupImporter @Inject constructor(
                 // Build mapping from old transaction IDs to new IDs for split/application imports
                 val oldToNewTransactionIdMap = mutableMapOf<Long, Long>()
 
-                backup.database.transactions.insertEachCounting({ skippedRows++ }) { transaction ->
+                // Import transactions (skip duplicates by hash). Insert winners (duplicateOfId == null)
+                // before linked duplicates so oldToNewTransactionIdMap already holds each cluster's
+                // winner ID when remapping duplicateOfId.
+                val sortedTransactions = backup.database.transactions.sortedBy { it.duplicateOfId != null }
+                sortedTransactions.insertEachCounting({ skippedRows++ }) { transaction ->
                     if (!existingTransactionHashes.contains(transaction.transactionHash)) {
                         val oldId = transaction.id
+                        val mappedDuplicateOfId = transaction.duplicateOfId?.let { oldToNewTransactionIdMap[it] }
                         val newTransaction = transaction.copy(
                             id = 0,
+                            duplicateOfId = mappedDuplicateOfId,
                             loanId = transaction.loanId?.let { oldToNewLoanIdMap[it] },
                             // Rebuilt from the shares that restore (#346).
                             lentSharesTotal = null,
@@ -514,6 +582,28 @@ class BackupImporter @Inject constructor(
                     { old -> oldToNewLoanIdMap[old]?.takeIf { it in insertedLoanIds } },
                     oldToNewTransactionIdMap
                 ) { skippedRows++ }
+                importTransactionLinksWithMerge(
+                    backup.database.transactionLinks,
+                    oldToNewTransactionIdMap
+                ) { skippedRows++ }
+                importTransactionLocationsWithMerge(
+                    backup.database.transactionLocations,
+                    oldToNewTransactionIdMap
+                ) { skippedRows++ }
+                backup.database.webhookProfiles.insertEachCounting({ skippedRows++ }) { profile ->
+                    if (database.webhookProfileDao().byId(profile.id) == null) {
+                        database.webhookProfileDao().upsert(profile)
+                    }
+                }
+                val existingFreezeKeys = database.freezePeriodDao().getAllSync()
+                    .map { Triple(it.label, it.startDateTime, it.endDateTime) }
+                    .toSet()
+                backup.database.freezePeriods.insertEachCounting({ skippedRows++ }) { period ->
+                    val key = Triple(period.label, period.startDateTime, period.endDateTime)
+                    if (key !in existingFreezeKeys) {
+                        database.freezePeriodDao().insert(period.copy(id = 0))
+                    }
+                }
 
                 // Import new entities with correct ID mapping for splits and applications
                 // Rules and budgets: skip if exists locally (merge semantics - don't overwrite local changes)
@@ -937,6 +1027,84 @@ class BackupImporter @Inject constructor(
      * restored loan, as a loan-linked bill's does, so a restore can't erase
      * money someone owes. Every touched bill's total is then rebuilt.
      */
+
+    private suspend fun importTransactionLocations(
+        locations: List<TransactionLocationEntity>,
+        transactionIdMap: Map<Long, Long>,
+        onSkip: () -> Unit
+    ) {
+        if (locations.isEmpty()) return
+        val dao = database.transactionLocationDao()
+        locations.insertEachCounting(onSkip) { loc ->
+            val txnId = checkNotNull(transactionIdMap[loc.transactionId]) { "Transaction ${loc.transactionId} not restored" }
+            dao.insertLocation(loc.copy(id = 0, transactionId = txnId))
+        }
+    }
+
+    private suspend fun importTransactionLocationsWithMerge(
+        locations: List<TransactionLocationEntity>,
+        transactionIdMap: Map<Long, Long>,
+        onSkip: () -> Unit
+    ) {
+        if (locations.isEmpty()) return
+        val dao = database.transactionLocationDao()
+        locations.insertEachCounting(onSkip) { loc ->
+            val txnId = checkNotNull(transactionIdMap[loc.transactionId]) { "Transaction ${loc.transactionId} not restored" }
+            val existing = dao.getLocationForTransactionSync(txnId)
+            // Preserve local location on conflict: only backfill if missing locally
+            if (existing == null) {
+                dao.insertLocation(loc.copy(id = 0, transactionId = txnId))
+            }
+        }
+    }
+
+    private suspend fun importTransactionLinks(
+        links: List<TransactionLinkEntity>,
+        transactionIdMap: Map<Long, Long>,
+        onSkip: () -> Unit
+    ) {
+        if (links.isEmpty()) return
+        val dao = database.transactionLinkDao()
+        links.insertEachCounting(onSkip) { link ->
+            val expenseId = checkNotNull(transactionIdMap[link.expenseId]) { "Expense transaction ${link.expenseId} not restored" }
+            val incomeId = checkNotNull(transactionIdMap[link.incomeId]) { "Income transaction ${link.incomeId} not restored" }
+            dao.insertLink(link.copy(id = 0, expenseId = expenseId, incomeId = incomeId))
+        }
+    }
+
+    private suspend fun importTransactionLinksWithMerge(
+        links: List<TransactionLinkEntity>,
+        transactionIdMap: Map<Long, Long>,
+        onSkip: () -> Unit
+    ) {
+        if (links.isEmpty()) return
+        val dao = database.transactionLinkDao()
+        val txDao = database.transactionDao()
+        links.insertEachCounting(onSkip) { link ->
+            val expenseId = checkNotNull(transactionIdMap[link.expenseId]) { "Expense transaction ${link.expenseId} not restored" }
+            val incomeId = checkNotNull(transactionIdMap[link.incomeId]) { "Income transaction ${link.incomeId} not restored" }
+            val existingLinks = dao.getLinksForExpenseSync(expenseId)
+            // Skip if this pair is already linked locally
+            if (existingLinks.any { it.incomeId == incomeId }) {
+                return@insertEachCounting
+            }
+            val expenseTx = txDao.getTransactionById(expenseId) ?: return@insertEachCounting
+            val incomeTx = txDao.getTransactionById(incomeId) ?: return@insertEachCounting
+            // Cap link amounts to avoid exceeding transaction totals
+            val cappedExpenseAmount = link.expenseAmount.min(expenseTx.amount).max(BigDecimal.ZERO)
+            val cappedIncomeAmount = link.incomeAmount.min(incomeTx.amount).max(BigDecimal.ZERO)
+            dao.insertLink(
+                link.copy(
+                    id = 0,
+                    expenseId = expenseId,
+                    incomeId = incomeId,
+                    expenseAmount = cappedExpenseAmount,
+                    incomeAmount = cappedIncomeAmount
+                )
+            )
+        }
+    }
+
     private suspend fun importLoanShares(
         shares: List<LoanShareEntity>,
         loanIdFor: (Long) -> Long?,
@@ -1038,5 +1206,63 @@ class BackupImporter @Inject constructor(
                 licenseManager.restore(key, preferences.app.licenseInstanceId)
             }
         }
+
+        // Tracking-only accounts: additive, like ignored accounts
+        if (preferences.app.trackingOnlyAccounts.isNotEmpty()) {
+            trackingOnlyAccountsStore.replaceAll(
+                trackingOnlyAccountsStore.keys() + preferences.app.trackingOnlyAccounts
+            )
+        }
+
+        // Default filters & UI preferences
+        if (preferences.app.defaultTransactionTypes.isNotEmpty()) {
+            userPreferencesRepository.updateDefaultTransactionTypes(preferences.app.defaultTransactionTypes.toSet())
+        }
+        preferences.app.defaultPeriod?.let { userPreferencesRepository.updateDefaultPeriod(it) }
+        preferences.app.defaultTrendGranularity?.let { userPreferencesRepository.updateDefaultTrendGranularity(it) }
+        preferences.app.defaultGroupBy?.let { userPreferencesRepository.saveAnalyticsGroupBy(it) }
+        if (preferences.app.defaultCategories.isNotEmpty()) {
+            userPreferencesRepository.updateDefaultCategories(preferences.app.defaultCategories.toSet())
+        }
+        if (preferences.app.defaultAccounts.isNotEmpty()) {
+            userPreferencesRepository.updateDefaultAccounts(preferences.app.defaultAccounts.toSet())
+        }
+        if (preferences.app.defaultTags.isNotEmpty()) {
+            userPreferencesRepository.updateDefaultTags(preferences.app.defaultTags.toSet())
+        }
+        userPreferencesRepository.setRecordTransactionLocation(preferences.app.recordTransactionLocation)
+        userPreferencesRepository.updateHideStatusBar(preferences.app.hideStatusBar)
+        userPreferencesRepository.setIncomeHiddenByDefault(preferences.app.isIncomeHiddenByDefault)
+
+        // Financial Brain preferences (notification cooldowns remain device-local)
+        val appPrefs = preferences.app
+        userPreferencesRepository.restoreFinBrainPreferences(
+            enabled = appPrefs.finBrainEnabled,
+            onlineEnrichmentEnabled = appPrefs.finBrainOnlineEnrichmentEnabled,
+            birthdateEpochDay = appPrefs.finBrainBirthdateEpochDay,
+            cityName = appPrefs.finBrainCityName,
+            cityCountry = appPrefs.finBrainCityCountry,
+            cityTier = appPrefs.finBrainCityTier,
+            isManualTier = appPrefs.finBrainIsManualTier,
+            cityCostJson = appPrefs.finBrainCityCostJson,
+            liquidCash = appPrefs.finBrainLiquidCash,
+            activeModel = appPrefs.finBrainActiveModel,
+            housingCategories = appPrefs.finBrainHousingCategories.toSet(),
+            debtEmiCategories = appPrefs.finBrainDebtEmiCategories.toSet(),
+            alertCritical = appPrefs.finBrainAlertCritical,
+            alertMidMonth = appPrefs.finBrainAlertMidMonth,
+            alertIdleCash = appPrefs.finBrainAlertIdleCash,
+            alertPositive = appPrefs.finBrainAlertPositive,
+            alertScorecard = appPrefs.finBrainAlertScorecard,
+            sinkingFundsJson = appPrefs.finBrainSinkingFundsJson
+        )
+
+        userPreferencesRepository.setBudgetThresholdAlertEnabled(appPrefs.budgetThresholdAlertEnabled)
+        userPreferencesRepository.setBudgetThresholdPercent(appPrefs.budgetThresholdPercent)
+        userPreferencesRepository.setGoalProgressNotificationEnabled(appPrefs.goalProgressNotificationEnabled)
+        userPreferencesRepository.setTagsReviewEnabled(appPrefs.tagsReviewEnabled)
+        userPreferencesRepository.setTagsReviewPeriod(
+            com.pennywiseai.tracker.data.preferences.TagsReviewPeriod.fromName(appPrefs.tagsReviewPeriod)
+        )
     }
 }

@@ -36,10 +36,11 @@ fun SmsParsingProgressDialog(
     workInfo: WorkInfo?,
     onDismiss: () -> Unit,
     onCancel: (() -> Unit)? = null,
+    title: String = stringResource(R.string.sms_scan_title),
     modifier: Modifier = Modifier
 ) {
     if (isVisible && workInfo != null) {
-        Dialog(onDismissRequest = { }) {
+        Dialog(onDismissRequest = onDismiss) {
             PennyWiseCardV2(
                 modifier = modifier
                     .fillMaxWidth()
@@ -54,7 +55,7 @@ fun SmsParsingProgressDialog(
                 ) {
                     // Title
                     Text(
-                        text = stringResource(R.string.sms_scan_title),
+                        text = title,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
@@ -70,6 +71,10 @@ fun SmsParsingProgressDialog(
 
                         LinearWavyProgressIndicator(
                             progress = { progress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else if (workInfo.state == WorkInfo.State.RUNNING || workInfo.state == WorkInfo.State.ENQUEUED) {
+                        LinearWavyProgressIndicator(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -214,10 +219,6 @@ private fun ProgressDetails(workInfo: WorkInfo) {
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(Dimensions.Icon.small),
-                        strokeWidth = 2.dp
-                    )
                     Text(
                         text = stringResource(R.string.sms_scan_processing),
                         style = MaterialTheme.typography.bodySmall,

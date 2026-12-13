@@ -71,7 +71,7 @@ object PennyWiseText {
     /** The primary line of a list row — merchant, account, setting name. */
     val rowTitle: TextStyle
         @Composable @ReadOnlyComposable
-        get() = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+        get() = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
 
     /** The supporting line of a list row. Pair with `onSurfaceVariant`. */
     val rowSubtitle: TextStyle

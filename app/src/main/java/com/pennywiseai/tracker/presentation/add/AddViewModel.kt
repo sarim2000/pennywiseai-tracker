@@ -12,17 +12,24 @@ import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.receipt.ReceiptManager
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
+import com.pennywiseai.tracker.data.database.entity.LoanDirection
+import com.pennywiseai.tracker.data.repository.LoanRepository
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
+import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.MerchantMappingRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository
 import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
+import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
+import com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore
+import com.pennywiseai.tracker.data.repository.TransactionLocationRepository
 import com.pennywiseai.parser.core.GenericTransactionExtractor
 import com.pennywiseai.tracker.domain.usecase.AddTransactionUseCase
 import com.pennywiseai.tracker.domain.usecase.AddSubscriptionUseCase
@@ -56,12 +63,70 @@ class AddViewModel @Inject constructor(
     private val receiptManager: ReceiptManager,
     private val unrecognizedSmsRepository: UnrecognizedSmsRepository,
     private val learnedSendersStore: LearnedSendersStore,
+    private val transactionLocationRepository: TransactionLocationRepository,
+    private val transactionGroupRepository: TransactionGroupRepository,
+    private val ignoredAccountsStore: IgnoredAccountsStore,
+    private val trackingOnlyAccountsStore: TrackingOnlyAccountsStore,
+    private val loanRepository: LoanRepository,
+    private val appAuthManager: com.pennywiseai.tracker.domain.security.AppAuthManager,
+    private val demoModeManager: com.pennywiseai.tracker.data.demo.DemoModeManager,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
+
+    data class PendingLoan(
+        val personName: String,
+        val direction: LoanDirection,
+        val note: String?,
+        val loanAmount: BigDecimal?
+    )
+
+    private val _pendingLoan = MutableStateFlow<PendingLoan?>(null)
+    val pendingLoan: StateFlow<PendingLoan?> = _pendingLoan.asStateFlow()
+
+    private val _pendingSplits = MutableStateFlow<List<com.pennywiseai.tracker.ui.components.SplitItem>>(emptyList())
+    val pendingSplits: StateFlow<List<com.pennywiseai.tracker.ui.components.SplitItem>> = _pendingSplits.asStateFlow()
+
+    fun updatePendingSplits(splits: List<com.pennywiseai.tracker.ui.components.SplitItem>) {
+        _pendingSplits.value = splits
+    }
+
+    val distinctLoanPeople: StateFlow<List<String>> = loanRepository.getAllLoans()
+        .map { loans -> loans.map { it.personName }.distinct() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun updatePendingLoan(loan: PendingLoan?) {
+        _pendingLoan.value = loan
+    }
+
+    /** All known transaction groups for selection. */
+    val availableGroups: StateFlow<List<TransactionGroupEntity>> = transactionGroupRepository.getAllGroups()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** All known tag names for autocomplete in the add form. */
     val allTagNames: StateFlow<List<String>> = tagRepository.observeAllTagNames()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val isIncomeHiddenByDefault: StateFlow<Boolean> = userPreferencesRepository.isIncomeHiddenByDefault
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun unlockIncome(
+        activity: androidx.fragment.app.FragmentActivity,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (com.pennywiseai.tracker.utils.AmountPrivacy.incomeUnlocked) {
+            onSuccess()
+            return
+        }
+        appAuthManager.authenticate(
+            activity = activity,
+            title = appContext.getString(R.string.income_privacy_prompt_title),
+            onSuccess = {
+                com.pennywiseai.tracker.utils.AmountPrivacy.incomeUnlocked = true
+                onSuccess()
+            },
+            onError = { /* ignored */ }
+        )
+    }
 
     // When launched via "Duplicate", this holds the id of the source transaction
     // whose values should pre-fill the form. Null for a fresh add.
@@ -93,6 +158,47 @@ class AddViewModel @Inject constructor(
     // Transaction Tab State
     private val _transactionUiState = MutableStateFlow(TransactionUiState())
     val transactionUiState: StateFlow<TransactionUiState> = _transactionUiState.asStateFlow()
+
+    /** Merchant name suggestions filtered by what is currently typed. */
+    val merchantSuggestions: StateFlow<List<String>> = combine(
+        transactionRepository.getAllMerchants(),
+        _transactionUiState.map { it.merchant }.distinctUntilChanged()
+    ) { merchants, query ->
+        val q = query.trim()
+        if (q.isEmpty()) {
+            emptyList()
+        } else {
+            merchants
+                .filter { it.isNotBlank() && it.contains(q, ignoreCase = true) }
+                .distinct()
+                .take(8)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private suspend fun findCategoryForMerchant(merchantName: String): String? {
+        val trimmed = merchantName.trim()
+        if (trimmed.isEmpty()) return null
+        try {
+            val pastCategory = transactionRepository.getLatestCategoryForMerchant(trimmed)
+            if (pastCategory != null) {
+                return pastCategory
+            }
+        } catch (_: Exception) {}
+
+        return merchantMappingRepository.getCategoryForMerchant(trimmed)
+    }
+
+    fun selectMerchantSuggestion(merchant: String) {
+        updateTransactionMerchant(merchant)
+        viewModelScope.launch {
+            val category = findCategoryForMerchant(merchant)
+            if (category != null) {
+                _transactionUiState.update { currentState ->
+                    currentState.copy(category = category, categoryError = validateCategory(category))
+                }
+            }
+        }
+    }
     
     // Subscription Tab State
     private val _subscriptionUiState = MutableStateFlow(SubscriptionUiState())
@@ -142,7 +248,24 @@ class AddViewModel @Inject constructor(
                     date = draftDateTime ?: it.date
                 )
             }
-            selectAccount(draftBankName, draftAccountLast4)
+            if (draftBankName != null || draftAccountLast4 != null) {
+                selectAccount(draftBankName, draftAccountLast4)
+            } else if (sourceTransactionId == null) {
+                val cashAccount = accountBalanceRepository.ensureDefaultCashAccount(baseCurrency)
+                _transactionUiState.update { state ->
+                    if (state.selectedAccount == null) state.copy(selectedAccount = cashAccount) else state
+                }
+            }
+
+            // Ensure initial expense/credit transaction has category default tag
+            val current = _transactionUiState.value
+            if (current.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                if (!current.tags.any { it.equals("NEEDS", true) || it.equals("WANTS", true) }) {
+                    val cat = categoryRepository.getCategoryByName(current.category)
+                    val defTag = cat?.defaultTag ?: "WANTS"
+                    _transactionUiState.update { it.copy(tags = it.tags + defTag) }
+                }
+            }
         }
     }
 
@@ -217,11 +340,17 @@ class AddViewModel @Inject constructor(
     // type (#851), hidden ones excluded (#736) — same as the edit screen.
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val transactionCategories = _transactionUiState
-        .map { it.transactionType == TransactionType.INCOME }
+        .map { it.transactionType }
         .distinctUntilChanged()
-        .flatMapLatest { isIncome ->
-            if (isIncome) categoryRepository.getVisibleIncomeCategories()
-            else categoryRepository.getVisibleExpenseCategories()
+        .flatMapLatest { type ->
+            when (type) {
+                TransactionType.EXPENSE, TransactionType.TRANSFER, TransactionType.CREDIT ->
+                    categoryRepository.getVisibleExpenseCategories()
+                TransactionType.INCOME ->
+                    categoryRepository.getVisibleIncomeCategories()
+                TransactionType.INVESTMENT ->
+                    categoryRepository.getVisibleInvestmentCategories()
+            }
         }
         .stateIn(
             scope = viewModelScope,
@@ -229,13 +358,21 @@ class AddViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
-    // All accounts for selection in manual transaction entry
-    val accounts = accountBalanceRepository.getAllLatestBalances()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+    // All accounts for selection in manual transaction entry (excluding ignored and hidden accounts)
+    val accounts = combine(
+        accountBalanceRepository.getAllLatestBalances(),
+        ignoredAccountsStore.keysFlow,
+        trackingOnlyAccountsStore.keysFlow
+    ) { list, ignoredKeys, trackingOnlyKeys ->
+        list.filterNot {
+            val key = TrackingOnlyAccountsStore.keyFor(it.bankName, it.accountLast4)
+            key in ignoredKeys || key in trackingOnlyKeys
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
 
     val activeBudgetCategories = budgetGroupRepository.getActiveGroups()
         .map { groups ->
@@ -296,22 +433,39 @@ class AddViewModel @Inject constructor(
     }
     
     fun updateTransactionType(type: TransactionType) {
+        val targetCategory = when (type) {
+            TransactionType.INCOME -> "Income"
+            TransactionType.EXPENSE -> if (_transactionUiState.value.transactionType == TransactionType.TRANSFER || _transactionUiState.value.category.isBlank()) "Others" else _transactionUiState.value.category
+            TransactionType.INVESTMENT -> "Investment"
+            TransactionType.CREDIT -> if (_transactionUiState.value.transactionType == TransactionType.TRANSFER || _transactionUiState.value.category.isBlank()) "Shopping" else _transactionUiState.value.category
+            TransactionType.TRANSFER -> ""
+        }
+        val isExpOrCredit = type in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)
+
         _transactionUiState.update { currentState ->
             currentState.copy(
                 transactionType = type,
-                category = when (type) {
-                    TransactionType.INCOME -> "Income"
-                    TransactionType.EXPENSE -> "Others"
-                    TransactionType.INVESTMENT -> "Investment"
-                    TransactionType.CREDIT -> "Shopping"
-                    else -> currentState.category
-                },
+                category = targetCategory,
                 budgetImpactType = if (type != TransactionType.INCOME) null else currentState.budgetImpactType,
                 budgetCategory = if (type != TransactionType.INCOME) null else currentState.budgetCategory,
                 // The To account only applies to a transfer — drop it when leaving
                 // TRANSFER so a stale selection can't silently pre-fill a later one.
                 toAccount = if (type == TransactionType.TRANSFER) currentState.toAccount else null
             )
+        }
+
+        if (isExpOrCredit) {
+            viewModelScope.launch {
+                val cat = categoryRepository.getCategoryByName(targetCategory)
+                val defTag = cat?.defaultTag ?: "WANTS"
+                _transactionUiState.update { state ->
+                    if (!state.tags.any { it.equals("NEEDS", true) || it.equals("WANTS", true) }) {
+                        state.copy(tags = state.tags + defTag)
+                    } else {
+                        state
+                    }
+                }
+            }
         }
     }
     
@@ -331,14 +485,11 @@ class AddViewModel @Inject constructor(
         if (name.isEmpty()) return
         val typeAtRequest = _transactionUiState.value.transactionType
         merchantSuggestionJob = viewModelScope.launch {
-            val mapped = merchantMappingRepository.getCategoryForMerchant(name) ?: return@launch
+            val mapped = findCategoryForMerchant(name) ?: return@launch
             _transactionUiState.update { currentState ->
-                // Only fill when the form is still in the state we looked up for:
-                // same merchant, same type (a type change resets the category to a
-                // placeholder), and no category the user has since chosen.
-                if (currentState.merchant.trim() == name &&
-                    currentState.transactionType == typeAtRequest &&
-                    currentState.category in DEFAULT_CATEGORY_PLACEHOLDERS
+                // When merchant matches what's typed, update to the most recent category
+                if (currentState.merchant.trim().equals(name, ignoreCase = true) &&
+                    currentState.transactionType == typeAtRequest
                 ) {
                     currentState.copy(category = mapped, categoryError = validateCategory(mapped))
                 } else {
@@ -355,6 +506,20 @@ class AddViewModel @Inject constructor(
                 categoryError = validateCategory(category)
             )
         }
+        val isExpOrCredit = _transactionUiState.value.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)
+        if (isExpOrCredit) {
+            viewModelScope.launch {
+                val cat = categoryRepository.getCategoryByName(category)
+                val defTag = cat?.defaultTag ?: "WANTS"
+                _transactionUiState.update { state ->
+                    if (!state.tags.any { it.equals("NEEDS", true) || it.equals("WANTS", true) }) {
+                        state.copy(tags = state.tags + defTag)
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
     }
     
     /**
@@ -362,18 +527,21 @@ class AddViewModel @Inject constructor(
      * type and selects it. A same-name category of the other type is reported
      * on the field rather than selected, since the picker would filter it out.
      */
-    fun createAndSelectCategory(name: String, color: String, icon: String?, parentId: Long? = null, onDone: () -> Unit = {}) {
+    fun createAndSelectCategory(name: String, color: String, icon: String?, parentId: Long? = null, defaultTag: String? = null, onDone: () -> Unit = {}) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) { onDone(); return }
-        val isIncome = _transactionUiState.value.transactionType == TransactionType.INCOME
+        val txType = _transactionUiState.value.transactionType
+        val isIncome = txType == TransactionType.INCOME
+        val isInvestment = txType == TransactionType.INVESTMENT
         viewModelScope.launch {
             try {
                 val existing = categoryRepository.getCategoryByName(trimmed)
-                if (existing != null && existing.isIncome != isIncome) {
+                if (existing != null && (existing.isIncome != isIncome || existing.isInvestment != isInvestment)) {
                     _transactionUiState.update {
                         it.copy(
                             categoryError = UiText.Res(
-                                if (existing.isIncome) R.string.txn_detail_error_category_exists_income
+                                if (existing.isInvestment) R.string.category_investments
+                                else if (existing.isIncome) R.string.txn_detail_error_category_exists_income
                                 else R.string.txn_detail_error_category_exists_expense,
                                 listOf(trimmed)
                             )
@@ -389,7 +557,7 @@ class AddViewModel @Inject constructor(
                     return@launch
                 }
                 when {
-                    existing == null -> categoryRepository.createCategory(trimmed, color, isIncome, icon, parentId)
+                    existing == null -> categoryRepository.createCategory(trimmed, color, isIncome, isInvestment, icon, parentId, defaultTag)
                     // Re-adding a hidden category brings it back, so the selection
                     // is one the picker actually offers. The cascading toggle also
                     // restores its sub-categories / parent, like Settings does (#374).
@@ -439,9 +607,21 @@ class AddViewModel @Inject constructor(
     fun addTransactionTag(tag: String) {
         val trimmed = tag.trim()
         if (trimmed.isEmpty()) return
+        val isNeeds = trimmed.equals("NEEDS", ignoreCase = true)
+        val isWants = trimmed.equals("WANTS", ignoreCase = true)
+        val canonicalTag = if (isNeeds) "NEEDS" else if (isWants) "WANTS" else trimmed
         _transactionUiState.update { currentState ->
-            if (currentState.tags.any { it.equals(trimmed, ignoreCase = true) }) currentState
-            else currentState.copy(tags = currentState.tags + trimmed)
+            var newTags = currentState.tags
+            if (isNeeds) {
+                newTags = newTags.filterNot { it.equals("WANTS", ignoreCase = true) }
+            } else if (isWants) {
+                newTags = newTags.filterNot { it.equals("NEEDS", ignoreCase = true) }
+            }
+            if (newTags.any { it.equals(canonicalTag, ignoreCase = true) }) {
+                currentState.copy(tags = newTags)
+            } else {
+                currentState.copy(tags = newTags + canonicalTag)
+            }
         }
     }
 
@@ -449,6 +629,16 @@ class AddViewModel @Inject constructor(
         _transactionUiState.update { currentState ->
             currentState.copy(tags = currentState.tags.filterNot { it.equals(tag, ignoreCase = true) })
         }
+    }
+
+    fun setTransactionTags(tags: List<String>) {
+        val sanitized = if (tags.any { it.equals("NEEDS", ignoreCase = true) } &&
+            tags.any { it.equals("WANTS", ignoreCase = true) }) {
+            tags.filterNot { it.equals("WANTS", ignoreCase = true) }
+        } else {
+            tags
+        }
+        _transactionUiState.update { it.copy(tags = sanitized) }
     }
     
     fun updateTransactionRecurring(isRecurring: Boolean) {
@@ -484,6 +674,76 @@ class AddViewModel @Inject constructor(
         _transactionUiState.update { it.copy(budgetCategory = category) }
     }
 
+    fun setLocation(latitude: Double?, longitude: Double?, accuracy: Float? = null) {
+        _transactionUiState.update {
+            it.copy(latitude = latitude, longitude = longitude, locationAccuracy = accuracy)
+        }
+    }
+
+    fun getCurrentLocation(): Pair<Double, Double>? {
+        val loc = transactionLocationRepository.getCurrentLocation()
+        if (loc != null) {
+            return loc.latitude to loc.longitude
+        }
+        try {
+            val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+            if (lm != null) {
+                val providers = lm.getProviders(true)
+                var best: android.location.Location? = null
+                for (p in providers) {
+                    val l = try { lm.getLastKnownLocation(p) } catch (_: SecurityException) { null } ?: continue
+                    if (best == null || l.time > best.time) best = l
+                }
+                if (best != null) {
+                    return best.latitude to best.longitude
+                }
+            }
+        } catch (_: Exception) {}
+        return null
+    }
+
+    fun captureCurrentLocation() {
+        val loc = transactionLocationRepository.getCurrentLocation()
+        if (loc != null) {
+            setLocation(loc.latitude, loc.longitude, loc.accuracy)
+        } else {
+            try {
+                val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+                if (lm != null) {
+                    val providers = lm.getProviders(true)
+                    var best: android.location.Location? = null
+                    for (p in providers) {
+                        val l = try { lm.getLastKnownLocation(p) } catch (_: SecurityException) { null } ?: continue
+                        if (best == null || l.time > best.time) best = l
+                    }
+                    if (best != null) {
+                        setLocation(best.latitude, best.longitude, if (best.hasAccuracy()) best.accuracy else null)
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun removeLocation() {
+        setLocation(null, null, null)
+    }
+
+    fun setExcludedFromAnalytics(excluded: Boolean) {
+        _transactionUiState.update { it.copy(excludedFromAnalytics = excluded) }
+    }
+
+    fun selectGroup(groupId: Long?) {
+        _transactionUiState.update { it.copy(selectedGroupId = groupId) }
+    }
+
+    fun createAndSelectGroup(name: String, note: String? = null, onCreated: () -> Unit = {}) {
+        viewModelScope.launch {
+            val groupId = transactionGroupRepository.createGroup(name, note)
+            selectGroup(groupId)
+            onCreated()
+        }
+    }
+
     fun saveTransaction(onSuccess: () -> Unit) {
         val state = _transactionUiState.value
         val isTransfer = state.transactionType == TransactionType.TRANSFER
@@ -508,14 +768,31 @@ class AddViewModel @Inject constructor(
             val from = state.selectedAccount
             val to = state.toAccount
             when {
-                from == null || to == null ->
+                from == null || to == null -> {
                     _transactionUiState.update { it.copy(error = UiText.Res(R.string.add_error_transfer_select_accounts)) }
-                from.id == to.id ->
+                    return
+                }
+                from.id == to.id -> {
                     _transactionUiState.update { it.copy(error = UiText.Res(R.string.add_error_transfer_same_account)) }
-                from.currency != to.currency ->
+                    return
+                }
+                from.currency != to.currency -> {
                     _transactionUiState.update { it.copy(error = UiText.Res(R.string.add_error_transfer_currency)) }
-                else -> saveTransferInternal(state, from, to, onSuccess)
+                    return
+                }
             }
+        }
+
+        if (demoModeManager.isDemoActive) {
+            android.widget.Toast.makeText(appContext, "Transaction not created - Demo Mode on", android.widget.Toast.LENGTH_SHORT).show()
+            onSuccess()
+            return
+        }
+
+        if (isTransfer) {
+            val from = state.selectedAccount!!
+            val to = state.toAccount!!
+            saveTransferInternal(state, from, to, onSuccess)
             return
         }
 
@@ -528,7 +805,10 @@ class AddViewModel @Inject constructor(
 
                 val receiptPath = state.receiptUri?.let { receiptManager.saveReceipt(it) }
 
-                addTransactionUseCase.execute(
+                val isTrackingOnly = selectedAccount != null &&
+                    trackingOnlyAccountsStore.isTrackingOnly(selectedAccount.bankName, selectedAccount.accountLast4)
+
+                val newTxId = addTransactionUseCase.execute(
                     amount = amount,
                     merchant = state.merchant.trim(),
                     category = state.category,
@@ -543,8 +823,75 @@ class AddViewModel @Inject constructor(
                     currency = state.currency,
                     receiptPath = receiptPath,
                     budgetCategory = state.budgetCategory,
-                    budgetImpactType = state.budgetImpactType
+                    budgetImpactType = state.budgetImpactType,
+                    excludedFromAnalytics = state.excludedFromAnalytics || isTrackingOnly
                 )
+
+                if (state.merchant.isNotBlank()) {
+                    merchantMappingRepository.setMapping(state.merchant.trim(), state.category)
+                }
+
+                if (newTxId != -1L) {
+                    if (state.latitude != null && state.longitude != null) {
+                        transactionLocationRepository.saveLocation(
+                            newTxId,
+                            state.latitude,
+                            state.longitude,
+                            state.locationAccuracy
+                        )
+                    } else if (userPreferencesRepository.recordTransactionLocation.first()) {
+                        transactionLocationRepository.captureAndSaveCurrentLocation(newTxId)
+                    }
+
+                    if (state.selectedGroupId != null) {
+                        transactionGroupRepository.addTransactionToGroup(newTxId, state.selectedGroupId)
+                    }
+
+                    val loan = _pendingLoan.value
+                    if (loan != null) {
+                        val contribution = (loan.loanAmount ?: amount).let { input ->
+                            when {
+                                input <= BigDecimal.ZERO -> amount
+                                input > amount -> amount
+                                else -> input
+                            }
+                        }
+                        val oppositeDirection = if (loan.direction == LoanDirection.LENT) LoanDirection.BORROWED else LoanDirection.LENT
+                        val oppositeLoan = loanRepository.findActiveLoanForPerson(loan.personName, oppositeDirection, state.currency)
+                            ?.takeIf { it.remainingAmount.signum() > 0 }
+
+                        if (oppositeLoan != null) {
+                            loanRepository.recordRepayment(oppositeLoan.id, newTxId, contribution, loan.note)
+                        } else {
+                            val existingLoan = loanRepository.findActiveLoanForPerson(loan.personName, loan.direction, state.currency)
+                            if (existingLoan != null) {
+                                loanRepository.addToExistingLoan(existingLoan.id, contribution, newTxId, loan.note)
+                            } else {
+                                loanRepository.createLoan(
+                                    personName = loan.personName,
+                                    direction = loan.direction,
+                                    amount = contribution,
+                                    currency = state.currency,
+                                    note = loan.note,
+                                    sourceTransactionId = newTxId
+                                )
+                            }
+                        }
+                    }
+
+                    val splits = _pendingSplits.value
+                    if (splits.isNotEmpty()) {
+                        val splitEntities = splits.map { split ->
+                            com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity(
+                                id = split.id,
+                                transactionId = newTxId,
+                                category = split.category,
+                                amount = split.amount
+                            )
+                        }
+                        transactionRepository.saveSplits(newTxId, splitEntities)
+                    }
+                }
 
                 com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(appContext)
                 bookedFromSuggestion(selectedAccount)
@@ -589,7 +936,7 @@ class AddViewModel @Inject constructor(
             try {
                 _transactionUiState.update { it.copy(isLoading = true, error = null) }
 
-                addTransactionUseCase.executeTransfer(
+                val txId = addTransactionUseCase.executeTransfer(
                     amount = BigDecimal(state.amount),
                     date = state.date,
                     notes = state.notes.takeIf { it.isNotBlank() },
@@ -601,6 +948,27 @@ class AddViewModel @Inject constructor(
                     toBankName = to.bankName,
                     toLast4 = to.accountLast4
                 )
+
+                if (txId != -1L) {
+                    if (state.latitude != null && state.longitude != null) {
+                        transactionLocationRepository.saveLocation(
+                            txId,
+                            state.latitude,
+                            state.longitude,
+                            state.locationAccuracy
+                        )
+                    } else if (userPreferencesRepository.recordTransactionLocation.first()) {
+                        transactionLocationRepository.captureAndSaveCurrentLocation(txId)
+                    }
+
+                    if (state.selectedGroupId != null) {
+                        transactionGroupRepository.addTransactionToGroup(txId, state.selectedGroupId)
+                    }
+
+                    if (state.excludedFromAnalytics) {
+                        transactionRepository.setExcludedFromAnalytics(txId, true)
+                    }
+                }
                 // A suggestion saved as a transfer is handled too (#994).
                 // The SMS speaks for one leg: the receiving account for a credit, the paying one otherwise.
                 bookedFromSuggestion(if (draftType == TransactionType.INCOME) to else from)
@@ -829,7 +1197,12 @@ data class TransactionUiState(
     val currency: String = "INR",
     val receiptUri: Uri? = null,
     val budgetImpactType: BudgetImpactType? = null,
-    val budgetCategory: String? = null
+    val budgetCategory: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val locationAccuracy: Float? = null,
+    val excludedFromAnalytics: Boolean = false,
+    val selectedGroupId: Long? = null
 ) {
     val isValid: Boolean
         get() {

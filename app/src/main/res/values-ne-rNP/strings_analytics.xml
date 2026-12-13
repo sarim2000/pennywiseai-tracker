@@ -3,6 +3,19 @@
     <!-- ══ Analytics screen ══ -->
     <string name="analytics_title">विश्लेषण</string>
     <string name="analytics_trends">प्रवृत्ति</string>
+    <string name="trends_by_month">महिना अनुसार प्रवृत्ति</string>
+    <string name="trends_by_week">हप्ता अनुसार प्रवृत्ति</string>
+    <string name="trends_by_quarter">त्रैमासिक अनुसार प्रवृत्ति</string>
+    <string name="trends_by_year">वर्ष अनुसार प्रवृत्ति</string>
+    <string name="trends_show_transactions">लेनदेन देखाउनुहोस्</string>
+    <string name="trends_expenses">खर्चहरू</string>
+    <string name="trends_spends">खर्च</string>
+    <string name="trends_income">आम्दानी</string>
+    <string name="trends_investments">लगानी</string>
+    <string name="trends_credit">क्रेडिट</string>
+    <string name="trends_spending">खर्च</string>
+    <string name="trends_transfer">ट्रान्सफर</string>
+    <string name="trends_saved">बचत गरिएको</string>
     <string name="analytics_chart_line">रेखा</string>
     <string name="analytics_chart_bar">बार</string>
     <string name="analytics_chart_heatmap">तातो नक्सा</string>
@@ -24,9 +37,16 @@
     <string name="analytics_group_by_account">खाता अनुसार</string>
     <string name="analytics_group_by_tag">ट्याग अनुसार</string>
     <string name="analytics_group_by_day_of_week">हप्ताको दिन अनुसार</string>
+    <string name="analytics_group_by_pro">Pro</string>
+    <string name="analytics_income_locked_title">आम्दानी र लगानी लक गरिएको छ</string>
+    <string name="analytics_income_locked_subtitle">आम्दानी र लगानी विवरणहरू हेर्न बायोमेट्रिक्स वा PIN मार्फत अनलक गर्नुहोस्</string>
+    <string name="analytics_accounts_locked_title">खाता विवरण लक गरिएको छ</string>
+    <string name="analytics_accounts_locked_subtitle">खाता र मौज्दातहरू हेर्न बायोमेट्रिक्स वा PIN मार्फत अनलक गर्नुहोस्</string>
     <!-- Content description of the lock beside a Pro-only grouping -->
     <!-- Filters -->
     <string name="analytics_filter_clear">खाली गर्नुहोस्</string>
+    <string name="filter_set_as_default">पूर्वनिर्धारित रूपमा सेट गर्नुहोस्</string>
+    <string name="filter_set_default">पूर्वनिर्धारित सेट गर्नुहोस्</string>
     <string name="analytics_filter_all_profiles">सबै खाता</string>
     <string name="analytics_filter_currency">मुद्रा</string>
     <string name="analytics_filter_category">वर्ग</string>
@@ -42,6 +62,7 @@
         <item quantity="one">%1$d लेनदेन • सदस्यता</item>
         <item quantity="other">%1$d लेनदेन • सदस्यता</item>
     </plurals>
+    <string name="analytics_percent">%1$d%%</string>
     <!-- Whole-number percentage, e.g. "42%" -->
     <!-- Empty state -->
     <string name="analytics_empty_headline">अझै पर्याप्त डेटा छैन</string>
@@ -58,6 +79,7 @@
     <string name="analytics_summary_percent_of_total">कुलको %1$d%%</string>
     <!-- Pie charts -->
     <string name="analytics_pie_unknown">अज्ञात</string>
+    <string name="analytics_pie_percent">(%1$d%%)</string>
     <!-- Breakdown cards -->
     <string name="analytics_spending_by_category">वर्ग अनुसार खर्च</string>
     <string name="analytics_spending_by_tag">ट्याग अनुसार खर्च</string>
@@ -77,6 +99,7 @@
     <string name="budgets_delete_message">के तपाईं साँच्चै \"%1$s\" मेटाउन चाहनुहुन्छ? यो पूर्ववत गर्न सकिँदैन।</string>
     <string name="budgets_previous_month">अघिल्लो महिना</string>
     <string name="budgets_next_month">अर्को महिना</string>
+    <string name="budgets_percent">%1$d%%</string>
     <string name="budgets_edit">बजेट सम्पादन गर्नुहोस्</string>
     <string name="budgets_delete">बजेट मेटाउनुहोस्</string>
     <string name="budgets_more_options">थप विकल्पहरू</string>
@@ -102,6 +125,7 @@
         <item quantity="one">%1$d दिनमा रिसेट हुन्छ · दिन %2$d</item>
         <item quantity="other">%1$d दिनमा रिसेट हुन्छ · दिन %2$d</item>
     </plurals>
+    <string name="budgets_date_range">%1$s – %2$s</string>
     <!-- Date range, %1$s = start date, %2$s = end date -->
     <!-- %1$s = date range, %2$d = days -->
     <plurals name="budgets_runs_days_remaining">
@@ -125,7 +149,7 @@
     <string name="budget_edit_title_new">नयाँ बजेट</string>
     <string name="budget_edit_save">परिवर्तन सुरक्षित गर्नुहोस्</string>
     <string name="budget_edit_create">बजेट बनाउनुहोस्</string>
-    <string name="budget_edit_color">रङ</string>
+    <string name="budget_edit_color">रंग</string>
     <string name="budget_edit_period">बजेट अवधि</string>
     <string name="budget_edit_period_weekly">साप्ताहिक (दोहोरिने)</string>
     <string name="budget_edit_period_monthly">मासिक (दोहोरिने)</string>
@@ -137,6 +161,7 @@
     <string name="budget_edit_resets_on_day">हरेक महिनाको %1$d गते रिसेट हुन्छ</string>
     <string name="budget_edit_runs_once">एक पटक मात्र चल्छ, बाँकी रकम सर्दैन</string>
     <string name="budget_edit_current_window">हालको अवधि</string>
+    <string name="budget_edit_window_caption">%1$s – %2$s · %3$s</string>
     <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
     <string name="budget_edit_category_limits">वर्ग सीमाहरू (ऐच्छिक)</string>
     <string name="budget_edit_no_categories">कुनै वर्ग थपिएको छैन। यो बजेटले सबै खर्च ट्र्याक गर्नेछ।</string>
@@ -205,10 +230,12 @@
     <string name="category_edit_type_income">आम्दानी</string>
     <string name="category_edit_parent_label">मुख्य वर्ग (ऐच्छिक)</string>
     <string name="category_edit_parent_none">कुनै छैन</string>
-    <string name="category_edit_icon_label">आइकन (इमोजी, ऐच्छिक)</string>
-    <string name="category_edit_icon_placeholder">इमोजी छान्न ट्याप गर्नुहोस्</string>
+    <string name="category_edit_icon_label">आइकन (ऐच्छिक)</string>
+    <string name="category_edit_icon_placeholder">इमोजी वा अक्षरहरू टाइप गर्नुहोस्</string>
+    <string name="split_txn_toast_category_locked">वर्गहरू विभाजन गरिएका छन्। वर्ग रिसेट गर्न कृपया लेनदेन खोल्नुहोस्।</string>
+    <string name="category_edit_icon_palette_title">द्रुत इमोजी छनौट</string>
     <string name="category_edit_clear_icon">आइकन हटाउनुहोस्</string>
-    <string name="category_edit_color">रङ</string>
+    <string name="category_edit_color">रंग</string>
     <string name="category_edit_preview">पूर्वावलोकन</string>
     <string name="category_edit_add">थप्नुहोस्</string>
     <string name="category_edit_save">सुरक्षित गर्नुहोस्</string>
@@ -302,6 +329,7 @@
     <!-- %1$s = currency code -->
     <string name="mark_paid_helper_income">हामी %1$s आम्दानी दर्ता गर्छौं र तालिकालाई अर्को चक्रमा सार्छौं।</string>
     <string name="mark_paid_helper_expense">हामी खर्च दर्ता गर्छौं र तालिकालाई अर्को चक्रमा सार्छौं।</string>
+    <string name="mark_paid_candidate_subtitle">%1$s · %2$s</string>
     <!-- %1$s = relative date, %2$s = bank name -->
     <string name="mark_paid_link_payment">यो भुक्तानी लिंक गर्नुहोस्</string>
     <string name="mark_paid_or_mark_today">वा आजको मार्क गर्नुहोस्</string>
@@ -316,4 +344,15 @@
     <string name="analytics_forecast_for">%1$s को अनुमान</string>
     <string name="analytics_forecast_above_usual">सधैंभन्दा करिब %1$s बढी</string>
     <string name="analytics_forecast_stay_under">%2$s मा रहन दिनको %1$s भन्दा कम खर्च गर्नुहोस्।</string>
+    <string name="analytics_cumulative">सञ्चित</string>
+    <string name="analytics_cumulative_empty">हालका फिल्टरहरूसँग मिल्ने कुनै कारोबार छैन</string>
+    <string name="chart_zoom_in">जूम इन</string>
+    <string name="chart_zoom_out">जूम आउट</string>
+    <string name="chart_zoom_reset">रिसेट</string>
+    <string name="chart_dismiss_inspection">छनोट हटाउनुहोस्</string>
+    <string name="budgets_setup_fin_brain">Financial Brain प्रयोग गर्नुहोस्</string>
+    <string name="budgets_setup_fin_brain_body">आफ्नो Financial Brain (%1$s), आम्दानी इतिहास र Wants Wallet (वान्ट्स वालेट) बाट व्यक्तिगत मासिक सीमाहरू बनाउनुहोस्।</string>
+    <string name="budgets_finbrain_promo_title">पहिले Financial Brain सेट अप गर्नुहोस्</string>
+    <string name="budgets_finbrain_promo_body">Financial Brain ले तपाईंको सक्रिय मोडल, जीवनयापन खर्च र खर्च इतिहासबाट NEEDS (आवश्यकता), WANTS (इच्छा) र लगानीका अनुकूलित सीमाहरू गणना गर्छ — जुन स्थिर डिफल्टभन्दा धेरै सटीक हुन्छ।</string>
+    <string name="budgets_finbrain_promo_cta">Financial Brain सेट अप गर्नुहोस्</string>
 </resources>

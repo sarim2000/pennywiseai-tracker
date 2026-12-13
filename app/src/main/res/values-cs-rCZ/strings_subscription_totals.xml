@@ -2,4 +2,14 @@
 <resources>
     <!-- ══ Home subscriptions card: next due charge ══ -->
     <!-- %1$s is the merchant, %2$s is when it is due (one of the strings below). -->
+    <string name="home_subscriptions_next_due">Další: %1$s · %2$s</string>
+    <string name="home_subscriptions_due_today">dnes</string>
+    <string name="home_subscriptions_due_tomorrow">zítra</string>
+    <string name="home_subscriptions_due_overdue">po splatnosti</string>
+    <plurals name="home_subscriptions_due_in_days">
+        <item quantity="one">za %1$d den</item>
+        <item quantity="few">za %1$d dny</item>
+        <item quantity="many">za %1$d dní</item>
+        <item quantity="other">za %1$d dní</item>
+    </plurals>
 </resources>

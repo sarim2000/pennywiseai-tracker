@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    F-Droid-flavor manifest fragment.
+
+    ACCESS_BACKGROUND_LOCATION is declared ONLY in the fdroid flavor so the
+    optional "Record Transaction Location" setting can auto-capture location
+    when a bank SMS arrives in the background. The standard (Google Play)
+    flavor excludes this permission completely.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+
+</manifest>

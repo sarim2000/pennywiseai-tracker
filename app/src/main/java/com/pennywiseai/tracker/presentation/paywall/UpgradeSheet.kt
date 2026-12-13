@@ -368,6 +368,7 @@ private fun EyebrowChip(text: String, isAccent: Boolean) {
 @Composable
 private fun ProAvailableLine() {
     val address = remember { Constants.Links.PRO_PAGE_URL.removePrefix("https://") }
+    @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
 

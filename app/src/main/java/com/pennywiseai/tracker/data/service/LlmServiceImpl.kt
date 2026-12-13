@@ -10,6 +10,7 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.ThinkingConfig
 import com.google.ai.edge.litertlm.tool
 import com.pennywiseai.tracker.domain.service.LlmEvent
 import kotlinx.coroutines.flow.emitAll
@@ -44,6 +45,8 @@ class LlmServiceImpl @Inject constructor(
     // What the engine and the live conversation were built from, so a GPU that fails
     // its first reply can be swapped for the CPU in the middle of that send.
     private var modelPath: String? = null
+    private var useQwenTemplate: Boolean = true
+    private var disableThinking: Boolean = false
     private var conversationConfig: ConversationConfig? = null
 
     // Create / close / reset run on Dispatchers.IO from different callers; without
@@ -56,15 +59,39 @@ class LlmServiceImpl @Inject constructor(
 
     private val backendPrefs by lazy { context.getSharedPreferences("llm_backend", Context.MODE_PRIVATE) }
 
-    override suspend fun initialize(modelPath: String): Result<Unit> = withContext(Dispatchers.IO) {
-        lifecycle.withLock { initializeLocked(modelPath) }
+    override suspend fun initialize(modelPath: String): Result<Unit> =
+        initialize(modelPath, useQwenTemplate = true, disableThinking = false)
+
+    override suspend fun initialize(
+        modelPath: String,
+        useQwenTemplate: Boolean,
+        disableThinking: Boolean
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        lifecycle.withLock { initializeLocked(modelPath, useQwenTemplate, disableThinking) }
     }
 
-    private fun initializeLocked(modelPath: String): Result<Unit> {
+    private fun initializeLocked(
+        modelPath: String,
+        useQwenTemplate: Boolean,
+        disableThinking: Boolean
+    ): Result<Unit> {
         // A caller that queued behind another start (or the CPU retry) must not replace,
-        // and leak, the engine the live conversation runs on.
-        if (engine != null) return Result.success(Unit)
+        // and leak, the engine the live conversation runs on — unless the active model changed.
+        if (engine != null &&
+            this.modelPath == modelPath &&
+            this.useQwenTemplate == useQwenTemplate &&
+            this.disableThinking == disableThinking
+        ) {
+            return Result.success(Unit)
+        }
+        if (engine != null) {
+            takeConversation()?.closeQuietly()
+            closeEngine()
+            conversationConfig = null
+        }
         this.modelPath = modelPath
+        this.useQwenTemplate = useQwenTemplate
+        this.disableThinking = disableThinking
         return try {
             // GPU first; devices without a usable OpenCL/GPU delegate throw here, so fall back to CPU.
             // A buggy driver can instead crash natively, which no catch sees: the flag is
@@ -108,7 +135,13 @@ class LlmServiceImpl @Inject constructor(
             // leave a dead conversation behind for the next caller to close again.
             takeConversation()?.closeQuietly()
 
-            val config = chatConversationConfig(systemPrompt, history, withTools)
+            val config = chatConversationConfig(
+                systemPrompt = systemPrompt,
+                history = history,
+                withTools = withTools,
+                useQwenTemplate = useQwenTemplate,
+                disableThinking = disableThinking
+            )
             conversation = currentEngine.createConversation(config)
             conversationConfig = config
             Log.d(TAG, "Conversation created with ${history.size} history messages")
@@ -242,6 +275,9 @@ class LlmServiceImpl @Inject constructor(
 
     override fun isInitialized(): Boolean = engine != null
 
+    override fun isInitializedFor(modelPath: String): Boolean =
+        engine != null && this.modelPath == modelPath
+
     companion object {
         private const val TAG = "LlmServiceImpl"
         private const val KEY_GPU_FAILED = "gpu_failed"
@@ -250,7 +286,9 @@ class LlmServiceImpl @Inject constructor(
         internal fun chatConversationConfig(
             systemPrompt: String,
             history: List<Pair<String, Boolean>>,
-            withTools: Boolean
+            withTools: Boolean,
+            useQwenTemplate: Boolean = true,
+            disableThinking: Boolean = false
         ) = ConversationConfig(
             systemInstruction = Contents.of(systemPrompt),
             initialMessages = history.map { (message, isUser) ->
@@ -265,8 +303,9 @@ class LlmServiceImpl @Inject constructor(
                 topP = 0.95,
                 temperature = 0.8
             ),
-            // The model's built-in template can't read LiteRT-LM >= 0.18's message format.
-            chatTemplate = QwenChatTemplate.TEMPLATE
+            thinkingConfig = if (disableThinking) ThinkingConfig(enableThinking = false) else null,
+            // Qwen 2.5's baked-in template can't read LiteRT-LM >= 0.18's message format.
+            chatTemplate = if (useQwenTemplate) QwenChatTemplate.TEMPLATE else null
         )
     }
 }

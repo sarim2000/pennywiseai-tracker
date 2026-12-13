@@ -66,6 +66,7 @@ class SouthIndianBankParser : BaseIndianBankParser() {
         val balance = extractBalance(smsBody)
 
         // Parse date/time from message if available, otherwise use SMS timestamp
+        @Suppress("DEPRECATION")
         val dateTime = extractDateTime(smsBody) ?: Instant.fromEpochMilliseconds(timestamp)
             .toLocalDateTime(TimeZone.currentSystemDefault())
 

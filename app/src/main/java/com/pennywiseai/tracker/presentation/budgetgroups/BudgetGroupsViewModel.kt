@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
 import com.pennywiseai.tracker.data.database.entity.BudgetWithCategories
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.finbrain.FinancialBrainRepository
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.BudgetCategorySpending
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
@@ -23,6 +24,8 @@ import com.pennywiseai.tracker.data.repository.aggregateBudgetCategorySpending
 import com.pennywiseai.tracker.data.repository.overlaps
 import com.pennywiseai.tracker.data.repository.resolveBudgetWindow
 import com.pennywiseai.tracker.data.repository.windowsForMonth
+import com.pennywiseai.tracker.domain.finbrain.BudgetingModelCatalog
+import com.pennywiseai.tracker.domain.finbrain.FinBrainBudgetAllocator
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.utils.forTotals
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -55,6 +58,8 @@ data class BudgetGroupsUiState(
     val currency: String = "INR",
     val baseCurrency: String = "INR",
     val isUnifiedMode: Boolean = false,
+    val isFinBrainActive: Boolean = false,
+    val finBrainModelTitle: String = "",
     /**
      * True when the list is filtered to budgets whose window overlaps
      * the selected year-month. False shows every active budget. Toggled
@@ -69,7 +74,8 @@ class BudgetGroupsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val budgetGroupRepository: BudgetGroupRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
-    private val currencyConversionService: CurrencyConversionService
+    private val currencyConversionService: CurrencyConversionService,
+    private val financialBrainRepository: FinancialBrainRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BudgetGroupsUiState())
@@ -105,6 +111,21 @@ class BudgetGroupsViewModel @Inject constructor(
             }
         }
         loadBudgetData()
+        observeFinancialBrainStatus()
+    }
+
+    private fun observeFinancialBrainStatus() {
+        viewModelScope.launch {
+            financialBrainRepository.state.collect { fb ->
+                val profile = fb.snapshot.profile
+                val active = profile.enabled && (fb.isDemoMode || profile.isProfileComplete)
+                val modelTitle = BudgetingModelCatalog.specFor(profile.activeModel).title
+                _uiState.value = _uiState.value.copy(
+                    isFinBrainActive = active,
+                    finBrainModelTitle = modelTitle
+                )
+            }
+        }
     }
 
     private fun loadBudgetData() {
@@ -629,6 +650,30 @@ class BudgetGroupsViewModel @Inject constructor(
                 spendingName = res.getString(R.string.budget_group_default_spending),
                 fixedCostsName = res.getString(R.string.budget_group_default_fixed_costs),
                 investmentsName = res.getString(R.string.budget_group_default_investments)
+            )
+            com.pennywiseai.tracker.widget.BudgetWidgetUpdateWorker.enqueueOneShot(context)
+        }
+    }
+
+    fun runFinancialBrainBudgets() {
+        viewModelScope.launch {
+            val fb = financialBrainRepository.currentState()
+            val plan = FinBrainBudgetAllocator.allocate(
+                snapshot = fb.snapshot,
+                normalizedTransactions = fb.normalizedTransactions,
+                expenseCategoryNames = fb.expenseCategoryNames,
+                countCreditCardAsExpense = fb.countCreditCardAsExpense
+            )
+            val targetCurrency = fb.snapshot.currencyCode.ifBlank {
+                userPreferencesRepository.baseCurrency.first()
+            }
+            val res = context.inAppLanguage()
+            budgetGroupRepository.createFromFinBrainPlan(
+                baseCurrency = targetCurrency,
+                spendingName = res.getString(R.string.budget_group_default_spending),
+                fixedCostsName = res.getString(R.string.budget_group_default_fixed_costs),
+                investmentsName = res.getString(R.string.budget_group_default_investments),
+                plan = plan
             )
             com.pennywiseai.tracker.widget.BudgetWidgetUpdateWorker.enqueueOneShot(context)
         }

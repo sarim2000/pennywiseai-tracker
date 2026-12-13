@@ -1,0 +1,31 @@
+<resources>
+    <string name="home_section_financial_brain">Akili ya Kifedha</string>
+    <string name="settings_financial_brain_title">Je, ninaweza kununua hii?</string>
+    <string name="settings_financial_brain_subtitle">Pochi ya Matamanio nje ya mtandao, akiba ya dharura na ustahiki wa ununuzi</string>
+    <string name="settings_financial_brain_config_title">Mipangilio ya Akili ya Kifedha</string>
+    <string name="settings_financial_brain_config_subtitle">Wasifu, muundo wa bajeti na sheria za arifa</string>
+    <string name="settings_financial_brain_alerts_title">Arifa za Akili ya Kifedha</string>
+    <string name="settings_financial_brain_alerts_subtitle">Ukaguzi wa afya ya fedha, kasi ya matumizi na ushauri wa pesa taslimu</string>
+    <string name="settings_financial_brain_needs_permission">Ruhusa ya arifa inahitajika ili Akili ya Kifedha ikuarifu kuhusu masuala muhimu ya bajeti.</string>
+    <string name="fin_brain_channel_critical_name">Arifa Muhimu za Akili ya Kifedha</string>
+    <string name="fin_brain_channel_critical_desc">Maonyo ya papo hapo kwa akiba ndogo ya dharura, deni la matamanio au gharama kubwa zisizobadilika</string>
+    <string name="fin_brain_channel_advisory_name">Ushauri wa Akili ya Kifedha</string>
+    <string name="fin_brain_channel_advisory_desc">Tathmini ya kila mwezi, kasi ya matumizi, fedha zisizotumika na mafanikio mazuri</string>
+    <string name="fin_brain_back">Rudi</string>
+    <string name="fin_brain_settings">Mipangilio</string>
+    <string name="fin_brain_quick_setup_desc">Weka tarehe ya kuzaliwa, kiwango cha mji na pesa taslimu ndani ya sekunde 30 ili kufungua Pochi ya Matamanio na \'Je, ninaweza kununua hii?\'.</string>
+    <string name="fin_brain_quick_setup_button">Kamilisha Usanidi wa Haraka</string>
+    <string name="fin_brain_paused_title">Akili ya Kifedha Imesitishwa</string>
+    <string name="fin_brain_paused_desc">Gusa ili kuwasha tena ufuatiliaji wa afya ya kifedha na ukaguzi wa manunuzi.</string>
+    <string name="fin_brain_open">Fungua</string>
+    <string name="fin_brain_health_healthy">Salama</string>
+    <string name="fin_brain_health_watch">Angalizo</string>
+    <string name="fin_brain_health_critical">Hatari</string>
+    <string name="fin_brain_wants_wallet_label">Pochi ya Matamanio</string>
+    <string name="fin_brain_emergency_runway_label">Akiba ya Dharura</string>
+    <string name="fin_brain_wants_left">Pesa za matamanio bila hatia zilizobaki mwezi huu: %1$s</string>
+    <string name="fin_brain_wants_left_with_bills">Pesa za matamanio bila hatia zilizobaki mwezi huu: %1$s · %2$s zimetengwa kwa bili zinazokuja</string>
+    <string name="fin_brain_no_txns_title">Ongeza miamala michache kwanza</string>
+    <string name="fin_brain_no_txns_body">Financial Brain inahitaji historia yako ya matumizi na mapato ili kufanya kazi ipasavyo. Tumia programu kwa muda na uongeze miamala michache (au changanua SMS zako) kwanza!</string>
+    <string name="fin_brain_no_txns_action">Nimeelewa</string>
+</resources>

@@ -37,9 +37,75 @@ class ChatViewModel @Inject constructor(
     private val addTransactionUseCase: com.pennywiseai.tracker.domain.usecase.AddTransactionUseCase,
     private val deleteTransactionUseCase: com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase,
     private val transactionRepository: com.pennywiseai.tracker.data.repository.TransactionRepository,
-    private val modelDownloader: ModelDownloader
+    private val modelDownloader: ModelDownloader,
+    private val appAuthManager: com.pennywiseai.tracker.domain.security.AppAuthManager,
+    private val demoModeManager: com.pennywiseai.tracker.data.demo.DemoModeManager
 ) : ViewModel() {
 
+    val isIncomeHiddenByDefault: StateFlow<Boolean> = userPreferencesRepository.isIncomeHiddenByDefault
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val isDemoModeActive: StateFlow<Boolean> = demoModeManager.isDemoModeActive
+
+    fun unlockSensitiveData(
+        activity: androidx.fragment.app.FragmentActivity,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (com.pennywiseai.tracker.utils.AmountPrivacy.incomeUnlocked) {
+            onSuccess()
+            return
+        }
+        appAuthManager.authenticate(
+            activity = activity,
+            title = context.getString(R.string.income_privacy_prompt_title),
+            onSuccess = {
+                com.pennywiseai.tracker.utils.AmountPrivacy.incomeUnlocked = true
+                onSuccess()
+            },
+            onError = { /* ignored */ }
+        )
+    }
+
+
+    val selectedModel: StateFlow<Constants.AiModelSpec> = modelRepository.selectedModel
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Constants.ModelDownload.DEFAULT_MODEL)
+
+    val showAutoExperimentalCaution: StateFlow<Boolean> = userPreferencesRepository.isAutoChatCautionPending
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun dismissAutoExperimentalCaution() {
+        viewModelScope.launch {
+            userPreferencesRepository.markAutoChatCautionShown()
+        }
+    }
+
+    val modelOptions: StateFlow<List<ChatModelOption>> = combine(
+        modelRepository.modelStates,
+        modelDownloader.downloads
+    ) { states, downloads ->
+        Constants.ModelDownload.MODELS.map { spec ->
+            val state = states[spec.id] ?: ModelState.NOT_DOWNLOADED
+            ChatModelOption(
+                spec = spec,
+                isReady = state == ModelState.READY,
+                isDownloading = state == ModelState.DOWNLOADING || downloads.containsKey(spec.id)
+            )
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = Constants.ModelDownload.MODELS.map { spec ->
+            ChatModelOption(spec = spec, isReady = modelRepository.isModelVerified(spec), isDownloading = false)
+        }
+    )
+
+    fun selectModel(modelId: String) {
+        llmRepository.clearPendingAction()
+        viewModelScope.launch {
+            modelRepository.selectModel(modelId)
+            modelRepository.refreshAllModelStates()
+        }
+    }
 
     val downloadProgress: StateFlow<Int> = modelDownloader.progress
         .map { (it.downloadedBytes * 100 / it.totalBytes.coerceAtLeast(1)).toInt() }
@@ -51,7 +117,7 @@ class ChatViewModel @Inject constructor(
 
     val totalMB: StateFlow<Long> = modelDownloader.progress
         .map { it.totalBytes / BYTES_PER_MB }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Constants.ModelDownload.MODEL_SIZE_MB)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Constants.ModelDownload.DEFAULT_MODEL.sizeMb)
 
     
     private val _contextMessage = MutableStateFlow<ChatMessage?>(null)
@@ -152,7 +218,6 @@ class ChatViewModel @Inject constructor(
                 val message = when (failure) {
                     ModelDownloader.Failure.NO_SPACE -> R.string.chat_error_no_storage
                     ModelDownloader.Failure.NETWORK -> R.string.chat_error_download_failed
-                    ModelDownloader.Failure.INTEGRITY -> R.string.chat_error_integrity_failed
                     ModelDownloader.Failure.ROAMING -> R.string.chat_error_download_roaming
                     null -> return@collect
                 }
@@ -188,6 +253,11 @@ class ChatViewModel @Inject constructor(
         super.onCleared()
     }
 
+    private suspend fun isPrivacyLockedNow(): Boolean =
+        com.pennywiseai.tracker.utils.AmountPrivacy.shouldMaskIncome(
+            userPreferencesRepository.isIncomeHiddenByDefault.first()
+        )
+
     fun confirmPendingAction() {
         val action = pendingAction.value ?: return
         // One write per card: the flag disables the buttons, and a racing second
@@ -195,10 +265,16 @@ class ChatViewModel @Inject constructor(
         if (!_isConfirming.compareAndSet(expect = false, update = true)) return
         viewModelScope.launch {
             try {
+                if (isPrivacyLockedNow()) return@launch
                 val currency = userPreferencesRepository.baseCurrency.first()
                 val fmt = { a: java.math.BigDecimal -> com.pennywiseai.tracker.utils.CurrencyFormatter.formatCurrency(a, currency, maskIfHidden = false) }
                 when (action) {
                     is com.pennywiseai.tracker.data.model.PendingChatAction.Delete -> {
+                        if (transactionRepository.isTransactionFrozen(action.transaction)) {
+                            llmRepository.clearPendingAction()
+                            llmRepository.appendAssistantMessage(context.getString(R.string.freeze_period_blocked_delete_msg))
+                            return@launch
+                        }
                         deleteTransactionUseCase(action.transaction)
                         llmRepository.clearPendingAction()
                         val t = action.transaction
@@ -206,6 +282,11 @@ class ChatViewModel @Inject constructor(
                         return@launch
                     }
                     is com.pennywiseai.tracker.data.model.PendingChatAction.Update -> {
+                        if (transactionRepository.isTransactionFrozen(action.transaction)) {
+                            llmRepository.clearPendingAction()
+                            llmRepository.appendAssistantMessage(context.getString(R.string.freeze_period_blocked_edit_msg))
+                            return@launch
+                        }
                         action.newCategory?.let { transactionRepository.updateCategory(action.transaction.id, it) }
                         action.newMerchant?.let { m ->
                             val current = transactionRepository.getTransactionById(action.transaction.id) ?: action.transaction
@@ -252,6 +333,7 @@ class ChatViewModel @Inject constructor(
         llmRepository.clearPendingAction()
 
         viewModelScope.launch {
+            if (isPrivacyLockedNow()) return@launch
             _uiState.value = _uiState.value.copy(
                 isLoading = true,
                 error = null
@@ -313,13 +395,14 @@ class ChatViewModel @Inject constructor(
 
     fun checkAndResumeDownload() {
         viewModelScope.launch {
+            modelRepository.syncSelectedModel()
             if (modelDownloader.isRunning ||
                 modelDownloader.adoptLegacyDownload() ||
                 modelDownloader.resumeIfInterrupted()
             ) return@launch
             // No download to resume → resolve the model state, re-verifying a
             // present-but-unverified file before it is shown as READY.
-            modelRepository.refreshModelState()
+            modelRepository.refreshAllModelStates()
         }
     }
 
@@ -333,6 +416,12 @@ class ChatViewModel @Inject constructor(
 data class ChatUiState(
     val isLoading: Boolean = false,
     val error: UiText? = null
+)
+
+data class ChatModelOption(
+    val spec: Constants.AiModelSpec,
+    val isReady: Boolean,
+    val isDownloading: Boolean
 )
 
 data class ChatStats(

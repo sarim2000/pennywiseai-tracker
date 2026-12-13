@@ -1,5 +1,9 @@
 package com.pennywiseai.tracker.ui.screens.settings
 
+import com.pennywiseai.tracker.data.demo.DemoModeManager
+import com.pennywiseai.tracker.domain.security.AppAuthManager
+import androidx.fragment.app.FragmentActivity
+
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
@@ -38,6 +42,7 @@ import com.pennywiseai.tracker.data.backup.ImportStrategy
 import com.pennywiseai.tracker.backup.folder.FolderBackupWriter
 import com.pennywiseai.tracker.backup.folder.ScheduledFolderBackupScheduler
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
+import com.pennywiseai.tracker.data.repository.FreezePeriodRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.usecase.DeleteAllTransactionsUseCase
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
@@ -65,6 +70,7 @@ class SettingsViewModel @Inject constructor(
     private val unrecognizedSmsRepository: UnrecognizedSmsRepository,
     private val transactionRepository: TransactionRepository,
     private val deleteAllTransactionsUseCase: DeleteAllTransactionsUseCase,
+    private val deleteAllDataUseCase: com.pennywiseai.tracker.domain.usecase.DeleteAllDataUseCase,
     private val accountBalanceRepository: AccountBalanceRepository,
     private val backupExporter: BackupExporter,
     private val backupImporter: BackupImporter,
@@ -75,8 +81,40 @@ class SettingsViewModel @Inject constructor(
     private val modelDownloader: com.pennywiseai.tracker.data.manager.ModelDownloader,
     private val budgetGroupRepository: com.pennywiseai.tracker.data.repository.BudgetGroupRepository,
     private val currencyConversionService: com.pennywiseai.tracker.data.currency.CurrencyConversionService,
+    private val googleDriveOAuthManager: com.pennywiseai.tracker.backup.cloud.googledrive.GoogleDriveOAuthManager,
+    private val googleDriveApiClient: com.pennywiseai.tracker.backup.cloud.googledrive.GoogleDriveApiClient,
+    private val beancountExporter: com.pennywiseai.tracker.backup.beancount.BeancountExporter = com.pennywiseai.tracker.backup.beancount.BeancountExporter(),
     entitlementGate: EntitlementGate,
+    val demoModeManager: DemoModeManager,
+    val appAuthManager: AppAuthManager,
+    private val budgetThresholdAlertEvaluator: com.pennywiseai.tracker.worker.BudgetThresholdAlertEvaluator? = null,
+    private val ignoredAccountsStore: com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore? = null,
+    private val accountConnectionCoordinator: com.pennywiseai.tracker.email.data.AccountConnectionCoordinator? = null,
+    private val emailPreferencesStore: com.pennywiseai.tracker.email.data.EmailPreferencesStore? = null,
+    private val freezePeriodRepository: FreezePeriodRepository? = null
 ) : ViewModel() {
+
+    val isDemoModeEnabled: StateFlow<Boolean> = demoModeManager.isDemoModeActive
+
+    fun enableDemoMode() {
+        viewModelScope.launch {
+            demoModeManager.enableDemoMode()
+        }
+    }
+
+    fun disableDemoModeWithAuth(activity: FragmentActivity, onSuccess: () -> Unit = {}) {
+        appAuthManager.authenticate(
+            activity = activity,
+            title = "Exit Demo Mode",
+            subtitle = "Authenticate to return to your real data",
+            onSuccess = {
+                viewModelScope.launch {
+                    demoModeManager.disableDemoMode()
+                    onSuccess()
+                }
+            }
+        )
+    }
 
     /** Set while Settings asks whether to convert the budgets to a new base currency. */
     private val _budgetConversionPrompt = MutableStateFlow<BudgetConversionPrompt?>(null)
@@ -91,6 +129,22 @@ class SettingsViewModel @Inject constructor(
     
     // Download state
     // Starts from the cheap marker check, so a ready model doesn't flash "Download".
+    private val _selectedModel = MutableStateFlow(Constants.ModelDownload.DEFAULT_MODEL)
+    val selectedModel: StateFlow<Constants.AiModelSpec> = _selectedModel.asStateFlow()
+
+    private val _modelItems = MutableStateFlow(
+        Constants.ModelDownload.MODELS.map { spec ->
+            AiModelUiItem(
+                spec = spec,
+                downloadState = if (modelRepository.isModelVerified(spec)) DownloadState.COMPLETED else DownloadState.NOT_DOWNLOADED,
+                progressPercent = if (modelRepository.isModelVerified(spec)) 100 else 0,
+                downloadedMB = if (modelRepository.isModelVerified(spec)) spec.sizeMb else 0L,
+                totalMB = spec.sizeMb
+            )
+        }
+    )
+    val modelItems: StateFlow<List<AiModelUiItem>> = _modelItems.asStateFlow()
+
     private val _downloadState = MutableStateFlow(
         if (modelRepository.isModelVerified()) DownloadState.COMPLETED else DownloadState.NOT_DOWNLOADED
     )
@@ -111,6 +165,91 @@ class SettingsViewModel @Inject constructor(
     
     private val _exportedBackupFile = MutableStateFlow<File?>(null)
     val exportedBackupFile: StateFlow<File?> = _exportedBackupFile.asStateFlow()
+
+    private val _isBackupOperationInProgress = MutableStateFlow(false)
+    val isBackupOperationInProgress: StateFlow<Boolean> = _isBackupOperationInProgress.asStateFlow()
+
+    private val _backupOperationStatusText = MutableStateFlow<String?>(null)
+    val backupOperationStatusText: StateFlow<String?> = _backupOperationStatusText.asStateFlow()
+
+    val backupPassphrase: StateFlow<String?> = userPreferencesRepository.backupPassphrase
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val isGoogleDriveConnected: StateFlow<Boolean> = googleDriveOAuthManager.isConnectedFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val googleDriveEmail: StateFlow<String?> = googleDriveOAuthManager.accountEmailFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val googleDriveCustomClientId: StateFlow<String?> = googleDriveOAuthManager.customClientIdFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val googleDriveDefaultClientId: String = com.pennywiseai.tracker.backup.cloud.googledrive.GoogleDriveOAuthManager.DEFAULT_CLIENT_ID
+
+    val emailConnectionSummary: StateFlow<com.pennywiseai.tracker.email.data.ActiveConnectionSummary> =
+        (accountConnectionCoordinator?.activeConnectionFlow
+            ?: kotlinx.coroutines.flow.flowOf(
+                com.pennywiseai.tracker.email.data.ActiveConnectionSummary(
+                    mode = com.pennywiseai.tracker.email.model.ConnectionMode.NONE,
+                    accountEmail = null,
+                    hasGmailScope = false,
+                    isDriveAvailable = false
+                )
+            ))
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5000),
+                com.pennywiseai.tracker.email.data.ActiveConnectionSummary(
+                    mode = com.pennywiseai.tracker.email.model.ConnectionMode.NONE,
+                    accountEmail = null,
+                    hasGmailScope = false,
+                    isDriveAvailable = false
+                )
+            )
+
+    val emailSyncStrategy: StateFlow<com.pennywiseai.tracker.email.model.EmailSyncStrategy> =
+        (emailPreferencesStore?.syncStrategyFlow
+            ?: kotlinx.coroutines.flow.flowOf(com.pennywiseai.tracker.email.model.EmailSyncStrategy.DIRECT_POLLING))
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5000),
+                com.pennywiseai.tracker.email.model.EmailSyncStrategy.DIRECT_POLLING
+            )
+
+    val smsTrackingEnabled: StateFlow<Boolean> = userPreferencesRepository.smsTrackingEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    val emailTrackingEnabled: StateFlow<Boolean> =
+        (emailPreferencesStore?.emailTrackingEnabledFlow ?: kotlinx.coroutines.flow.flowOf(false))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val freezePeriods: StateFlow<List<com.pennywiseai.tracker.data.database.entity.FreezePeriodEntity>> =
+        (freezePeriodRepository?.observeAll() ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun setSmsTrackingEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setSmsTrackingEnabled(enabled)
+        }
+    }
+
+    fun setEmailTrackingEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            emailPreferencesStore?.setEmailTrackingEnabled(enabled)
+        }
+    }
+
+    private val _pendingPassphraseUri = MutableStateFlow<Uri?>(null)
+    val pendingPassphraseUri: StateFlow<Uri?> = _pendingPassphraseUri.asStateFlow()
+
+    private val _isPassphrasePromptVisible = MutableStateFlow(false)
+    val isPassphrasePromptVisible: StateFlow<Boolean> = _isPassphrasePromptVisible.asStateFlow()
+
+    private val _isInvalidPassphraseAttempt = MutableStateFlow(false)
+    val isInvalidPassphraseAttempt: StateFlow<Boolean> = _isInvalidPassphraseAttempt.asStateFlow()
+
+    private val _showSetPassphraseOnExportDialog = MutableStateFlow(false)
+    val showSetPassphraseOnExportDialog: StateFlow<Boolean> = _showSetPassphraseOnExportDialog.asStateFlow()
 
     // "Delete all transactions": null while the confirmation isn't open, else the
     // number of rows the delete would remove — observed, not snapshotted, so the
@@ -174,6 +313,53 @@ class SettingsViewModel @Inject constructor(
 
     val dailySummaryEnabled = userPreferencesRepository.dailySummaryEnabled
 
+    val budgetThresholdAlertEnabled = userPreferencesRepository.budgetThresholdAlertEnabled
+    val budgetThresholdPercent = userPreferencesRepository.budgetThresholdPercent
+    val goalProgressNotificationEnabled = userPreferencesRepository.goalProgressNotificationEnabled
+
+    fun setBudgetThresholdAlertEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setBudgetThresholdAlertEnabled(enabled)
+            if (enabled) {
+                budgetThresholdAlertEvaluator?.evaluateAndNotify()
+            }
+        }
+    }
+
+    fun setBudgetThresholdPercent(percent: Int) {
+        viewModelScope.launch {
+            userPreferencesRepository.setBudgetThresholdPercent(percent)
+            budgetThresholdAlertEvaluator?.evaluateAndNotify()
+        }
+    }
+
+    fun setGoalProgressNotificationEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setGoalProgressNotificationEnabled(enabled)
+        }
+    }
+
+    val tagsReviewEnabled = userPreferencesRepository.tagsReviewEnabled
+    val tagsReviewPeriod = userPreferencesRepository.tagsReviewPeriod
+    val unreviewedTagCount: StateFlow<Int> = combine(
+        transactionRepository.observeUnreviewedTagTransactions(),
+        ignoredAccountsStore?.keysFlow ?: flowOf(emptySet())
+    ) { rows, ignored ->
+        rows.count { !com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore.isIgnored(ignored, it.bankName, it.accountNumber) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    fun setTagsReviewEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setTagsReviewEnabled(enabled)
+        }
+    }
+
+    fun setTagsReviewPeriod(period: com.pennywiseai.tracker.data.preferences.TagsReviewPeriod) {
+        viewModelScope.launch {
+            userPreferencesRepository.setTagsReviewPeriod(period)
+        }
+    }
+
     // Replace UPI VPAs with contact names (gated by READ_CONTACTS).
     val useContactsForVpa = userPreferencesRepository.useContactsForVpa
 
@@ -206,6 +392,64 @@ class SettingsViewModel @Inject constructor(
     
     // Base currency state
     val baseCurrency = userPreferencesRepository.baseCurrency
+
+    val isIncomeHiddenByDefault = userPreferencesRepository.isIncomeHiddenByDefault
+    fun updateIsIncomeHiddenByDefault(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setIncomeHiddenByDefault(enabled)
+        }
+    }
+
+    fun disableIncomeLockWithAuth(activity: FragmentActivity, onSuccess: () -> Unit = {}) {
+        appAuthManager.authenticate(
+            activity = activity,
+            title = activity.getString(R.string.settings_hide_income_by_default_title),
+            subtitle = activity.getString(R.string.applock_prompt_subtitle),
+            onSuccess = {
+                updateIsIncomeHiddenByDefault(false)
+                onSuccess()
+            },
+            onError = { /* Keep enabled */ },
+            onFailed = { /* Keep enabled */ },
+            onCancel = { /* Keep enabled */ },
+            onNoScreenLock = {
+                updateIsIncomeHiddenByDefault(false)
+                onSuccess()
+            }
+        )
+    }
+
+    val recordTransactionLocation = userPreferencesRepository.recordTransactionLocation
+    fun updateRecordTransactionLocation(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setRecordTransactionLocation(enabled)
+        }
+    }
+
+    val isAiSectionShown: StateFlow<Boolean> = userPreferencesRepository.userPreferences
+        .map { "chat" !in it.hiddenNavTabs }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    fun updateIsAiSectionShown(shown: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setNavTabHidden("chat", !shown)
+        }
+    }
+
+    val isAutomationIntegrationEnabled = userPreferencesRepository.isAutomationIntegrationEnabled
+    val automationSecretKey = userPreferencesRepository.automationSecretKey
+
+    fun setAutomationIntegrationEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setAutomationIntegrationEnabled(enabled)
+        }
+    }
+
+    fun setAutomationSecretKey(key: String) {
+        viewModelScope.launch {
+            userPreferencesRepository.setAutomationSecretKey(key)
+        }
+    }
 
     // Number format style (digit grouping: Auto / Indian / International)
     val numberFormatStyle = userPreferencesRepository.numberFormatStyle
@@ -255,95 +499,80 @@ class SettingsViewModel @Inject constructor(
         if (watchingModelStatus) return
         watchingModelStatus = true
         viewModelScope.launch {
-            if (!modelDownloader.isRunning &&
-                !modelDownloader.adoptLegacyDownload() &&
-                !modelDownloader.resumeIfInterrupted()
-            ) checkModelFile()
+            modelRepository.syncSelectedModel()
+            modelDownloader.adoptLegacyDownload()
+            modelDownloader.resumeIfInterrupted()
+            modelRepository.refreshAllModelStates()
         }
-        // Mirror the shared downloader (it may have been started from Chat).
         viewModelScope.launch {
-            combine(modelDownloader.progress, modelRepository.modelState) { p, m -> p to m }.collect { (p, m) ->
-                if (m == ModelState.DOWNLOADING) {
-                    _downloadState.value = DownloadState.DOWNLOADING
-                    _downloadedMB.value = p.downloadedBytes / BYTES_PER_MB
-                    _totalMB.value = p.totalBytes / BYTES_PER_MB
-                    _downloadProgress.value = (p.downloadedBytes * 100 / p.totalBytes.coerceAtLeast(1)).toInt()
+            combine(
+                modelRepository.selectedModel,
+                modelRepository.modelStates,
+                modelDownloader.downloads
+            ) { selected, states, downloads ->
+                Triple(selected, states, downloads)
+            }.collect { (selected, states, downloads) ->
+                _selectedModel.value = selected
+                val items = Constants.ModelDownload.MODELS.map { spec ->
+                    val state = states[spec.id] ?: ModelState.NOT_DOWNLOADED
+                    val prog = downloads[spec.id]
+                    val dlState = when {
+                        state == ModelState.DOWNLOADING -> DownloadState.DOWNLOADING
+                        prog?.failure == com.pennywiseai.tracker.data.manager.ModelDownloader.Failure.NO_SPACE ->
+                            DownloadState.ERROR_INSUFFICIENT_SPACE
+                        prog?.failure != null -> DownloadState.FAILED
+                        state == ModelState.READY -> DownloadState.COMPLETED
+                        state == ModelState.ERROR -> DownloadState.FAILED
+                        else -> DownloadState.NOT_DOWNLOADED
+                    }
+                    val totalBytes = (prog?.totalBytes ?: spec.sizeBytes).coerceAtLeast(1L)
+                    val downloadedBytes = prog?.downloadedBytes ?: 0L
+                    val pct = when (dlState) {
+                        DownloadState.COMPLETED -> 100
+                        DownloadState.DOWNLOADING -> (downloadedBytes * 100 / totalBytes).toInt().coerceIn(0, 100)
+                        else -> 0
+                    }
+                    AiModelUiItem(
+                        spec = spec,
+                        downloadState = dlState,
+                        progressPercent = pct,
+                        downloadedMB = if (dlState == DownloadState.COMPLETED) spec.sizeMb else downloadedBytes / BYTES_PER_MB,
+                        totalMB = totalBytes / BYTES_PER_MB
+                    )
                 }
-                when {
-                    p.failure == com.pennywiseai.tracker.data.manager.ModelDownloader.Failure.NO_SPACE ->
-                        _downloadState.value = DownloadState.ERROR_INSUFFICIENT_SPACE
-                    p.failure != null -> _downloadState.value = DownloadState.FAILED
-                    m == ModelState.READY && _downloadState.value == DownloadState.DOWNLOADING -> {
-                        _downloadState.value = DownloadState.COMPLETED
-                        _downloadProgress.value = 100
-                        _downloadedMB.value = _totalMB.value
-                    }
-                    // Cancelled elsewhere (e.g. from Chat) while this screen was alive.
-                    m == ModelState.NOT_DOWNLOADED && _downloadState.value == DownloadState.DOWNLOADING -> {
-                        _downloadState.value = DownloadState.NOT_DOWNLOADED
-                        _downloadProgress.value = 0
-                        _downloadedMB.value = 0
-                        _totalMB.value = 0
-                    }
+                _modelItems.value = items
+
+                val activeItem = items.firstOrNull { it.spec.id == selected.id }
+                if (activeItem != null) {
+                    _downloadState.value = activeItem.downloadState
+                    _downloadProgress.value = activeItem.progressPercent
+                    _downloadedMB.value = activeItem.downloadedMB
+                    _totalMB.value = activeItem.totalMB
                 }
             }
         }
     }
 
-    private suspend fun checkModelFile() {
-        val modelFile = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), Constants.ModelDownload.MODEL_FILE_NAME)
-        Log.d("SettingsViewModel", "Checking model file at: ${modelFile.absolutePath}")
-        Log.d("SettingsViewModel", "Model file exists: ${modelFile.exists()}, size: ${modelFile.length()}, expected: ${Constants.ModelDownload.MODEL_SIZE_BYTES}")
-
-        // Drop an obviously-incomplete partial file before verifying.
-        // Allow 5% variance in file size as download sizes can vary slightly.
-        val minSize = (Constants.ModelDownload.MODEL_SIZE_BYTES * 0.95).toLong()
-        if (modelFile.exists() && modelFile.length() < minSize) {
-            Log.d("SettingsViewModel", "Partial model file found (${modelFile.length()} bytes), deleting")
-            modelFile.delete()
-        }
-
-        // Re-verify a present full-size file; a hash mismatch deletes it here. This MUST
-        // run before we set DownloadState so a rejected model is never reported COMPLETED.
-        modelRepository.refreshModelState()
-
-        // Mirror the real post-verification outcome into the Settings download state, so
-        // a deleted (hash-invalid) model shows NOT_DOWNLOADED rather than a stale COMPLETED.
-        if (modelRepository.isModelDownloaded()) {
-            _downloadState.value = DownloadState.COMPLETED
-            _totalMB.value = modelFile.length() / (1024 * 1024)
-            _downloadedMB.value = _totalMB.value
-            _downloadProgress.value = 100
-        } else {
-            _downloadState.value = DownloadState.NOT_DOWNLOADED
-            _downloadProgress.value = 0
-        }
-    }
-    
-    fun startModelDownload() = modelDownloader.start()
-
-    fun cancelDownload() {
-        modelDownloader.cancel()
-        _downloadState.value = DownloadState.NOT_DOWNLOADED
-        _downloadProgress.value = 0
-        _downloadedMB.value = 0
-        _totalMB.value = 0
-    }
-
-    fun deleteModel() {
+    fun selectAiModel(modelId: String) {
         viewModelScope.launch {
-            val modelFile = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), Constants.ModelDownload.MODEL_FILE_NAME)
-            if (modelFile.exists()) {
-                modelFile.delete()
-                _downloadState.value = DownloadState.NOT_DOWNLOADED
-                _downloadProgress.value = 0
-                _downloadedMB.value = 0
-                _totalMB.value = 0
-                // Clear any saved download ID
+            modelRepository.selectModel(modelId)
+        }
+    }
+
+    fun startModelDownload(modelId: String = _selectedModel.value.id) {
+        modelDownloader.start(Constants.ModelDownload.findById(modelId))
+    }
+
+    fun cancelDownload(modelId: String = _selectedModel.value.id) {
+        modelDownloader.cancel(modelId)
+    }
+
+    fun deleteModel(modelId: String = _selectedModel.value.id) {
+        viewModelScope.launch {
+            val spec = Constants.ModelDownload.findById(modelId)
+            if (modelRepository.deleteModel(spec)) {
                 userPreferencesRepository.clearActiveDownloadId()
-                // Update model repository state
-                modelRepository.updateModelState(ModelState.NOT_DOWNLOADED)
-                Log.d("SettingsViewModel", "Model deleted")
+                Log.d("SettingsViewModel", "Model deleted: ${spec.id}")
             }
         }
     }
@@ -365,56 +594,46 @@ class SettingsViewModel @Inject constructor(
         _deleteAllTransactionsRequested.value = true
     }
 
+    fun requestDeleteAllData() {
+        _deleteAllTransactionsRequested.value = true
+    }
+
     fun cancelDeleteAllTransactions() {
         _deleteAllTransactionsRequested.value = false
     }
 
-    /**
-     * Clears the transaction history. The delete and the balance settlement that
-     * follows it are one database transaction inside
-     * [DeleteAllTransactionsUseCase] — see there for what happens to each kind of
-     * account's balance and why.
-     */
-    private suspend fun onDeleteAllSucceeded(deleted: Int) {
-        // Clear first: clearing after the refresh could wipe what its worker just wrote.
-        com.pennywiseai.tracker.widget.RecentTransactionsWidgetDataStore.clear(context)
-        com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
-
-        // SMS ingestion runs independently and can commit a row straight after
-        // the delete's transaction commits. That isn't the delete failing — the
-        // authorised history did go — but reporting a clean sweep while rows
-        // exist would be a lie, so say what actually happened.
-        val arrived = transactionRepository.observeAllTransactionCount().first()
-        _deleteAllTransactionsResult.value = buildList {
-            add(
-                if (deleted == 0) UiText.Res(R.string.settings_delete_all_result_none)
-                else UiText.Plural(R.plurals.settings_delete_all_result_deleted, deleted)
-            )
-            if (arrived > 0) {
-                add(UiText.Plural(R.plurals.settings_delete_all_result_arrived, arrived))
-            }
-        }
+    fun cancelDeleteAllData() {
+        _deleteAllTransactionsRequested.value = false
     }
 
-    fun deleteAllTransactions(expectedCount: Int) {
+    fun clearDeleteAllDataResult() {
+        _deleteAllTransactionsResult.value = null
+    }
+
+    /**
+     * Wipes ALL user data from the app (database tables, balances, budgets, loans, rules,
+     * tags, backup profiles, safe to spend exclusions, etc.) leaving 0 data anywhere.
+     */
+    fun deleteAllData() {
         viewModelScope.launch {
             _isDeletingAllTransactions.value = true
             try {
-                when (val result = deleteAllTransactionsUseCase(expectedCount)) {
-                    is DeleteAllTransactionsUseCase.Result.CountChanged -> {
-                        // Nothing was removed; the dialog stays open showing the
-                        // new (observed) figure so the user re-authorises it.
+                when (val result = deleteAllDataUseCase()) {
+                    is com.pennywiseai.tracker.domain.usecase.DeleteAllDataUseCase.Result.Success -> {
+                        com.pennywiseai.tracker.widget.RecentTransactionsWidgetDataStore.clear(context)
+                        com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
                         _deleteAllTransactionsResult.value = listOf(
-                            UiText.Res(R.string.settings_delete_all_result_count_changed, listOf(result.actual))
+                            UiText.Res(R.string.settings_delete_all_result_success)
                         )
-                        return@launch
                     }
-                    is DeleteAllTransactionsUseCase.Result.Deleted -> {
-                        onDeleteAllSucceeded(result.deleted)
+                    is com.pennywiseai.tracker.domain.usecase.DeleteAllDataUseCase.Result.Error -> {
+                        _deleteAllTransactionsResult.value = listOf(
+                            UiText.Res(R.string.settings_delete_all_result_error, listOf(result.message))
+                        )
                     }
                 }
             } catch (e: Exception) {
-                Log.e("SettingsViewModel", "Delete all transactions failed", e)
+                Log.e("SettingsViewModel", "Delete all data failed", e)
                 _deleteAllTransactionsResult.value = listOf(
                     UiText.Res(R.string.settings_delete_all_result_error, listOf("${e.message}"))
                 )
@@ -423,6 +642,10 @@ class SettingsViewModel @Inject constructor(
                 _deleteAllTransactionsRequested.value = false
             }
         }
+    }
+
+    fun deleteAllTransactions(expectedCount: Int = 0) {
+        deleteAllData()
     }
 
     fun setCountCreditCardAsExpense(enabled: Boolean) {
@@ -537,11 +760,53 @@ class SettingsViewModel @Inject constructor(
         }
     }
     
-    fun exportBackup() {
+    fun setBackupPassphrase(passphrase: String?) {
         viewModelScope.launch {
+            userPreferencesRepository.setBackupPassphrase(passphrase)
+        }
+    }
+
+    fun onExportBackupClicked() {
+        viewModelScope.launch {
+            if (com.pennywiseai.tracker.utils.AmountPrivacy.isDataProtectedAndLocked(userPreferencesRepository.isIncomeHiddenByDefault.first())) {
+                _importExportMessage.value = UiText.Plain("Authentication required. Unlock sensitive data before creating backups.")
+                return@launch
+            }
+            val configuredPassphrase = userPreferencesRepository.backupPassphrase.first()
+            if (configuredPassphrase.isNullOrBlank()) {
+                _showSetPassphraseOnExportDialog.value = true
+            } else {
+                exportBackup(configuredPassphrase)
+            }
+        }
+    }
+
+    fun onDismissSetPassphraseExportDialog() {
+        _showSetPassphraseOnExportDialog.value = false
+    }
+
+    fun exportWithCustomPassphrase(passphrase: String?, saveToSettings: Boolean) {
+        _showSetPassphraseOnExportDialog.value = false
+        viewModelScope.launch {
+            if (saveToSettings && !passphrase.isNullOrBlank()) {
+                userPreferencesRepository.setBackupPassphrase(passphrase)
+            }
+            exportBackup(passphrase)
+        }
+    }
+
+    fun exportBackup(passphrase: String? = null) {
+        viewModelScope.launch {
+            if (com.pennywiseai.tracker.utils.AmountPrivacy.isDataProtectedAndLocked(userPreferencesRepository.isIncomeHiddenByDefault.first())) {
+                _importExportMessage.value = UiText.Plain("Authentication required. Unlock sensitive data before creating backups.")
+                return@launch
+            }
+            _isBackupOperationInProgress.value = true
+            _backupOperationStatusText.value = "Generating PennyWise backup..."
             try {
                 val result = backupExporter.exportBackup(
-                    includeReceipts = userPreferencesRepository.exportIncludeReceipts.first()
+                    includeReceipts = userPreferencesRepository.exportIncludeReceipts.first(),
+                    passphrase = passphrase
                 )
                 when (result) {
                     is ExportResult.Success -> {
@@ -557,12 +822,54 @@ class SettingsViewModel @Inject constructor(
             } catch (e: Exception) {
                 _importExportMessage.value = UiText.Res(R.string.settings_export_error, listOf("${e.message}"))
                 Log.e("SettingsViewModel", "Export error", e)
+            } finally {
+                _isBackupOperationInProgress.value = false
+                _backupOperationStatusText.value = null
+            }
+        }
+    }
+
+    fun exportBeancount(passphrase: String? = null, includeReceipts: Boolean = false) {
+        viewModelScope.launch {
+            if (com.pennywiseai.tracker.utils.AmountPrivacy.isDataProtectedAndLocked(userPreferencesRepository.isIncomeHiddenByDefault.first())) {
+                _importExportMessage.value = UiText.Plain("Authentication required. Unlock sensitive data before creating backups.")
+                return@launch
+            }
+            _isBackupOperationInProgress.value = true
+            _backupOperationStatusText.value = "Generating Beancount export..."
+            try {
+                val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+                val result = beancountExporter.exportToFile(
+                    cacheDir = exportDir,
+                    passphrase = passphrase,
+                    includeReceipts = includeReceipts
+                )
+                when (result) {
+                    is com.pennywiseai.tracker.backup.beancount.BeancountExporter.Result.Success -> {
+                        _exportedBackupFile.value = result.file
+                        _importExportMessage.value = UiText.Res(R.string.settings_backup_created_choose)
+                    }
+                    is com.pennywiseai.tracker.backup.beancount.BeancountExporter.Result.Error -> {
+                        _importExportMessage.value = UiText.Res(R.string.settings_export_failed, listOf(result.message))
+                        Log.e("SettingsViewModel", "Beancount export failed: ${result.message}")
+                    }
+                }
+            } catch (e: Exception) {
+                _importExportMessage.value = UiText.Res(R.string.settings_export_error, listOf("${e.message}"))
+                Log.e("SettingsViewModel", "Beancount export error", e)
+            } finally {
+                _isBackupOperationInProgress.value = false
+                _backupOperationStatusText.value = null
             }
         }
     }
     
     fun saveBackupToFile(uri: android.net.Uri) {
         viewModelScope.launch {
+            if (com.pennywiseai.tracker.utils.AmountPrivacy.isDataProtectedAndLocked(userPreferencesRepository.isIncomeHiddenByDefault.first())) {
+                _importExportMessage.value = UiText.Plain("Authentication required. Unlock sensitive data before saving backups.")
+                return@launch
+            }
             try {
                 _exportedBackupFile.value?.let { file ->
                     context.contentResolver.openOutputStream(uri)?.use { outputStream ->
@@ -581,8 +888,14 @@ class SettingsViewModel @Inject constructor(
     }
     
     fun shareBackup() {
-        _exportedBackupFile.value?.let { file ->
-            shareBackupFile(file)
+        viewModelScope.launch {
+            if (com.pennywiseai.tracker.utils.AmountPrivacy.isDataProtectedAndLocked(userPreferencesRepository.isIncomeHiddenByDefault.first())) {
+                _importExportMessage.value = UiText.Plain("Authentication required. Unlock sensitive data before sharing backups.")
+                return@launch
+            }
+            _exportedBackupFile.value?.let { file ->
+                shareBackupFile(file)
+            }
         }
     }
     
@@ -609,14 +922,168 @@ class SettingsViewModel @Inject constructor(
             Log.e("SettingsViewModel", "Error sharing backup file", e)
         }
     }
-    
-    fun importBackup(uri: android.net.Uri) {
+
+    fun connectGoogleDrive(context: Context, clientIdOverride: String? = null) {
         viewModelScope.launch {
             try {
-                _importExportMessage.value = UiText.Res(R.string.settings_importing_backup)
-                val result = backupImporter.importBackup(uri, ImportStrategy.MERGE)
+                if (!clientIdOverride.isNullOrBlank()) {
+                    googleDriveOAuthManager.setCustomClientId(clientIdOverride)
+                }
+                val intent = googleDriveOAuthManager.createAuthorizationIntent()
+                context.startActivity(intent)
+            } catch (e: Exception) {
+                _importExportMessage.value = UiText.Plain("Failed to start Google sign-in: ${e.message}")
+            }
+        }
+    }
+
+    fun disconnectGoogleDrive() {
+        viewModelScope.launch {
+            if (accountConnectionCoordinator != null) {
+                accountConnectionCoordinator.disconnectGoogleOAuth()
+            } else {
+                googleDriveOAuthManager.disconnect()
+            }
+        }
+    }
+
+    fun uploadBackupToGoogleDrive(file: File, fileName: String, folderName: String = "PennyWise Backups") {
+        viewModelScope.launch {
+            if (com.pennywiseai.tracker.utils.AmountPrivacy.isDataProtectedAndLocked(userPreferencesRepository.isIncomeHiddenByDefault.first())) {
+                _importExportMessage.value = UiText.Plain("Authentication required. Unlock sensitive data before uploading backups.")
+                return@launch
+            }
+            _isBackupOperationInProgress.value = true
+            _backupOperationStatusText.value = "Uploading backup to Google Drive..."
+            try {
+                val folderRes = googleDriveApiClient.getOrCreateFolder(folderName)
+                val folderId = when (folderRes) {
+                    is com.pennywiseai.tracker.backup.cloud.googledrive.GoogleDriveApiClient.Result.Success -> folderRes.data
+                    is com.pennywiseai.tracker.backup.cloud.googledrive.GoogleDriveApiClient.Result.Failure -> {
+                        _importExportMessage.value = UiText.Plain("Google Drive error: ${folderRes.message}")
+                        return@launch
+                    }
+                }
+
+                val uploadRes = googleDriveApiClient.uploadFile(file, fileName, folderId)
+                when (uploadRes) {
+                    is com.pennywiseai.tracker.backup.cloud.googledrive.GoogleDriveApiClient.Result.Success -> {
+                        _importExportMessage.value = UiText.Plain("Backup successfully uploaded to Google Drive folder '$folderName'")
+                        _exportedBackupFile.value = null
+                    }
+                    is com.pennywiseai.tracker.backup.cloud.googledrive.GoogleDriveApiClient.Result.Failure -> {
+                        _importExportMessage.value = UiText.Plain("Google Drive upload failed: ${uploadRes.message}")
+                    }
+                }
+            } catch (e: Exception) {
+                _importExportMessage.value = UiText.Plain("Google Drive upload failed: ${e.message}")
+            } finally {
+                _isBackupOperationInProgress.value = false
+                _backupOperationStatusText.value = null
+            }
+        }
+    }
+    
+    enum class DetectedBackupType {
+        PENNYWISE_BACKUP,
+        BEANCOUNT_LEDGER,
+        UNKNOWN
+    }
+
+    suspend fun detectBackupType(uri: android.net.Uri): DetectedBackupType = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+                val buffer = ByteArray(8192)
+                val read = stream.read(buffer)
+                if (read <= 0) return@withContext DetectedBackupType.UNKNOWN
+                buffer.copyOf(read)
+            } ?: return@withContext DetectedBackupType.UNKNOWN
+
+            // 1. Check if OpenPGP encrypted (.gpg)
+            if (com.pennywiseai.tracker.domain.security.GpgEncryption.isPgpEncrypted(bytes)) {
+                return@withContext DetectedBackupType.BEANCOUNT_LEDGER
+            }
+
+            // 2. Decode header as UTF-8
+            val text = String(bytes, Charsets.UTF_8).trim()
+
+            // 3. Native PennyWise JSON check
+            if (text.startsWith("{")) {
+                if (text.contains("\"_encrypted\"") || text.contains("\"format\"") || text.contains("PennyWise")) {
+                    return@withContext DetectedBackupType.PENNYWISE_BACKUP
+                }
+            }
+
+            // 4. Beancount directives check (dates, plugin, option, account roots)
+            val beancountPatterns = listOf(
+                Regex("""(?m)^\d{4}[-/]\d{2}[-/]\d{2}\s+([*!]|open|close|balance|commodity|custom|pad|event|note|document)\b"""),
+                Regex("""(?m)^(plugin|option|include)\s+"""),
+                Regex("""(?m)^\s*(Expenses|Assets|Liabilities|Income|Equity):""")
+            )
+
+            if (beancountPatterns.any { it.containsMatchIn(text) }) {
+                return@withContext DetectedBackupType.BEANCOUNT_LEDGER
+            }
+
+            if (text.startsWith("{")) {
+                return@withContext DetectedBackupType.PENNYWISE_BACKUP
+            }
+
+            // Fallback check: lines with comments or accounts
+            if (text.lines().any { line ->
+                val trimmed = line.trim()
+                trimmed.startsWith(";") || trimmed.startsWith("*") || trimmed.contains("Assets:") || trimmed.contains("Expenses:")
+            }) {
+                return@withContext DetectedBackupType.BEANCOUNT_LEDGER
+            }
+
+            DetectedBackupType.PENNYWISE_BACKUP
+        } catch (e: Exception) {
+            Log.e("SettingsViewModel", "Error detecting backup file type", e)
+            DetectedBackupType.UNKNOWN
+        }
+    }
+
+    fun handleImportUri(uri: android.net.Uri, onNavigateToBeancountReview: (androidx.navigation3.runtime.NavKey) -> Unit) {
+        viewModelScope.launch {
+            _isBackupOperationInProgress.value = true
+            _backupOperationStatusText.value = "Analyzing file content..."
+            try {
+                when (detectBackupType(uri)) {
+                    DetectedBackupType.BEANCOUNT_LEDGER -> {
+                        _isBackupOperationInProgress.value = false
+                        _backupOperationStatusText.value = null
+                        onNavigateToBeancountReview(com.pennywiseai.tracker.navigation.BeancountReview(uriString = uri.toString()))
+                    }
+                    DetectedBackupType.PENNYWISE_BACKUP -> {
+                        _backupOperationStatusText.value = "Restoring backup data..."
+                        importBackup(uri)
+                    }
+                    DetectedBackupType.UNKNOWN -> {
+                        _isBackupOperationInProgress.value = false
+                        _backupOperationStatusText.value = null
+                        _importExportMessage.value = UiText.Plain("Could not read or recognize the selected file format.")
+                    }
+                }
+            } catch (e: Exception) {
+                _isBackupOperationInProgress.value = false
+                _backupOperationStatusText.value = null
+                _importExportMessage.value = UiText.Plain("Import failed: ${e.message}")
+            }
+        }
+    }
+
+    fun importBackup(uri: android.net.Uri, passphrase: String? = null) {
+        viewModelScope.launch {
+            _isBackupOperationInProgress.value = true
+            _backupOperationStatusText.value = "Restoring backup data..."
+            try {
+                val result = backupImporter.importBackup(uri, ImportStrategy.MERGE, passphrase)
                 when (result) {
                     is ImportResult.Success -> {
+                        _isPassphrasePromptVisible.value = false
+                        _pendingPassphraseUri.value = null
+                        _isInvalidPassphraseAttempt.value = false
                         val counts = listOf(result.importedTransactions, result.importedCategories, result.skippedDuplicates)
                         _importExportMessage.value = if (result.skippedRows > 0) {
                             UiText.Res(R.string.settings_import_backup_success_with_skipped_rows, counts + result.skippedRows)
@@ -624,16 +1091,41 @@ class SettingsViewModel @Inject constructor(
                             UiText.Res(R.string.settings_import_backup_success, counts)
                         }
                     }
+                    is ImportResult.RequiresPassphrase -> {
+                        _pendingPassphraseUri.value = uri
+                        _isPassphrasePromptVisible.value = true
+                        _isInvalidPassphraseAttempt.value = result.isInvalidAttempt
+                        _importExportMessage.value = null
+                    }
                     is ImportResult.Error -> {
+                        _isPassphrasePromptVisible.value = false
+                        _pendingPassphraseUri.value = null
                         _importExportMessage.value = UiText.Res(R.string.settings_import_failed, listOf("${result.message}"))
                         Log.e("SettingsViewModel", "Import failed: ${result.message}")
                     }
                 }
             } catch (e: Exception) {
+                _isPassphrasePromptVisible.value = false
+                _pendingPassphraseUri.value = null
                 _importExportMessage.value = UiText.Res(R.string.settings_import_error, listOf("${e.message}"))
                 Log.e("SettingsViewModel", "Import error", e)
+            } finally {
+                _isBackupOperationInProgress.value = false
+                _backupOperationStatusText.value = null
             }
         }
+    }
+
+    fun onPassphraseEnteredForImport(enteredPassphrase: String) {
+        _pendingPassphraseUri.value?.let { uri ->
+            importBackup(uri, enteredPassphrase)
+        }
+    }
+
+    fun onDismissPassphrasePrompt() {
+        _isPassphrasePromptVisible.value = false
+        _pendingPassphraseUri.value = null
+        _isInvalidPassphraseAttempt.value = false
     }
     
     /**
@@ -642,8 +1134,8 @@ class SettingsViewModel @Inject constructor(
      */
     fun importCsv(uri: android.net.Uri) {
         viewModelScope.launch {
+            _isBackupOperationInProgress.value = true
             try {
-                _importExportMessage.value = UiText.Res(R.string.settings_importing_transactions)
                 when (val result = importCsvUseCase.execute(uri)) {
                     is com.pennywiseai.tracker.data.csv.ImportCsvUseCase.Result.Success -> {
                         _importExportMessage.value = if (result.failed > 0) {
@@ -663,6 +1155,8 @@ class SettingsViewModel @Inject constructor(
             } catch (e: Exception) {
                 _importExportMessage.value = UiText.Res(R.string.settings_import_error, listOf("${e.message}"))
                 Log.e("SettingsViewModel", "CSV import error", e)
+            } finally {
+                _isBackupOperationInProgress.value = false
             }
         }
     }
@@ -895,6 +1389,14 @@ class SettingsViewModel @Inject constructor(
 private const val BYTES_PER_MB = 1024L * 1024L
 
 data class BudgetConversionPrompt(val from: String, val to: String, val rate: java.math.BigDecimal)
+
+data class AiModelUiItem(
+    val spec: Constants.AiModelSpec,
+    val downloadState: DownloadState,
+    val progressPercent: Int,
+    val downloadedMB: Long,
+    val totalMB: Long
+)
 
 enum class DownloadState {
     NOT_DOWNLOADED,

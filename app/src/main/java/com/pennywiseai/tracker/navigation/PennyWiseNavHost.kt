@@ -3,9 +3,13 @@ package com.pennywiseai.tracker.navigation
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -104,20 +108,36 @@ private fun RouteArgs(key: NavKey, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner, content = content)
 }
 
-// M3 Expressive motion: spatial spring for the slide, effects spring for the
-// fade, both from the theme's MotionScheme.
+// Quick, non-bouncing navigation transitions (FastOutSlowInEasing).
+// targetContentZIndex = 1f ensures incoming content is on top and outgoing content doesn't capture touches.
 private fun enterSlide(m: MotionScheme): AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform = {
-    fadeIn(m.defaultEffectsSpec()) + slideInVertically(m.defaultSpatialSpec()) { it / 4 } togetherWith
-        fadeOut(m.fastEffectsSpec())
+    (fadeIn(tween(220, easing = FastOutSlowInEasing)) + slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 4 })
+        .togetherWith(fadeOut(tween(180, easing = FastOutSlowInEasing)))
+        .apply { targetContentZIndex = 1f }
 }
 private fun popSlide(m: MotionScheme): AnimatedContentTransitionScope<Scene<NavKey>>.() -> ContentTransform = {
-    fadeIn(m.defaultEffectsSpec()) togetherWith
-        fadeOut(m.fastEffectsSpec()) + slideOutVertically(m.fastSpatialSpec()) { it / 4 }
+    fadeIn(tween(220, easing = FastOutSlowInEasing))
+        .togetherWith(fadeOut(tween(180, easing = FastOutSlowInEasing)) + slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 4 })
+        .apply { targetContentZIndex = 1f }
+}
+
+/** Home and Transaction detail container morph (scale + fade + corner morph). */
+private fun detailMorph(m: MotionScheme): Map<String, Any> {
+    fun enter() = (fadeIn(tween(200, easing = FastOutSlowInEasing)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.95f))
+        .togetherWith(fadeOut(tween(160, easing = FastOutSlowInEasing)) + scaleOut(tween(220, easing = FastOutSlowInEasing), targetScale = 0.96f))
+        .apply { targetContentZIndex = 1f }
+    fun pop() = (fadeIn(tween(200, easing = FastOutSlowInEasing)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.96f))
+        .togetherWith(fadeOut(tween(160, easing = FastOutSlowInEasing)) + scaleOut(tween(220, easing = FastOutSlowInEasing), targetScale = 0.95f))
+        .apply { targetContentZIndex = 1f }
+    return NavDisplay.transitionSpec { enter() } +
+        NavDisplay.popTransitionSpec { pop() } +
+        NavDisplay.predictivePopTransitionSpec { pop() }
 }
 
 /** Home and Transaction detail cross-fade both ways (shared-element transaction rows). */
 private fun fadeOnly(m: MotionScheme): Map<String, Any> {
-    fun fade() = fadeIn(m.defaultEffectsSpec()) togetherWith fadeOut(m.fastEffectsSpec())
+    fun fade() = (fadeIn(tween(220, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(180, easing = FastOutSlowInEasing)))
+        .apply { targetContentZIndex = 1f }
     return NavDisplay.transitionSpec { fade() } +
         NavDisplay.popTransitionSpec { fade() } +
         NavDisplay.predictivePopTransitionSpec { fade() }
@@ -133,6 +153,7 @@ fun PennyWiseNavHost(
     val enterSlide = remember(motion) { enterSlide(motion) }
     val popSlide = remember(motion) { popSlide(motion) }
     val fadeOnly = remember(motion) { fadeOnly(motion) }
+    val detailMorph = remember(motion) { detailMorph(motion) }
     SharedTransitionLayout {
     CompositionLocalProvider(LocalSharedTransitionScope provides this@SharedTransitionLayout) {
     NavDisplay(
@@ -162,6 +183,9 @@ fun PennyWiseNavHost(
             com.pennywiseai.tracker.ui.screens.onboarding.OnBoardingScreen(
                 onOnboardingComplete = {
                     backStack.replaceLast(Home) { it == OnBoarding }
+                },
+                onSetupEmailSync = {
+                    backStack.navigate(EmailSync)
                 }
             )
         }
@@ -179,13 +203,65 @@ fun PennyWiseNavHost(
             )
         }
 
+        entry<SettingsPage> { key ->
+            com.pennywiseai.tracker.ui.screens.settings.SettingsSectionScreen(
+                section = key.section,
+                onNavigateBack = { backStack.pop(key) },
+                onNavigate = { backStack.navigate(it) },
+                highlightSetting = key.highlightSetting
+            )
+        }
+
         entry<Webhooks> { key ->
             com.pennywiseai.tracker.ui.screens.settings.webhooks.WebhooksScreen(
                 onNavigateBack = { backStack.pop(key) }
             )
         }
 
-        entry<TransactionDetail>(metadata = fadeOnly) { key ->
+        entry<BackupProfiles> { key ->
+            com.pennywiseai.tracker.ui.screens.settings.backup.BackupProfilesScreen(
+                onNavigateBack = { backStack.pop(key) }
+            )
+        }
+
+        entry<FreezePeriods> { key ->
+            com.pennywiseai.tracker.ui.screens.settings.freeze.FreezePeriodsScreen(
+                onNavigateBack = { backStack.pop(key) }
+            )
+        }
+
+        entry<EmailSync> { key ->
+            com.pennywiseai.tracker.ui.screens.settings.email.EmailSyncScreen(
+                onNavigateBack = { backStack.pop(key) }
+            )
+        }
+
+        entry<BeancountReview> { key ->
+            com.pennywiseai.tracker.presentation.beancount.BeancountReviewScreen(
+                onNavigateBack = { backStack.pop(key) }
+            )
+        }
+
+        entry<About> { key ->
+            com.pennywiseai.tracker.ui.screens.about.AboutScreen(
+                onNavigateBack = { backStack.pop(key) },
+                onNavigate = { backStack.navigate(it) }
+            )
+        }
+
+        entry<OpenSourceAndBeancount> { key ->
+            com.pennywiseai.tracker.ui.screens.about.OpenSourceAndBeancountScreen(
+                onNavigateBack = { backStack.pop(key) }
+            )
+        }
+
+        entry<AppJourney> { key ->
+            com.pennywiseai.tracker.ui.screens.about.AppJourneyScreen(
+                onNavigateBack = { backStack.pop(key) }
+            )
+        }
+
+        entry<TransactionDetail>(metadata = detailMorph) { key ->
             CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current) {
                 com.pennywiseai.tracker.presentation.transactions.TransactionDetailScreen(
                     transactionId = key.transactionId,
@@ -204,13 +280,24 @@ fun PennyWiseNavHost(
                     },
                     onCreateGoal = {
                         backStack.navigate(GoalEdit())
+                    },
+                    onNavigateToTransaction = { targetId ->
+                        backStack.navigate(TransactionDetail(targetId))
                     }
                 )
             }
         }
 
         entry<AddTransaction> { key ->
-            com.pennywiseai.tracker.presentation.add.AddScreen(
+            com.pennywiseai.tracker.presentation.add.TransactionEntryScreen(
+                onNavigateBack = {
+                    backStack.pop(key)
+                }
+            )
+        }
+
+        entry<AddSubscription> { key ->
+            com.pennywiseai.tracker.presentation.add.AddSubscriptionScreen(
                 onNavigateBack = {
                     backStack.pop(key)
                 }
@@ -260,6 +347,9 @@ fun PennyWiseNavHost(
                 else -> null
             }
             val accounts by rulesViewModel.accounts.collectAsStateWithLifecycle()
+            val categories by rulesViewModel.categories.collectAsStateWithLifecycle()
+            val merchants by rulesViewModel.merchants.collectAsStateWithLifecycle()
+            val availableTags by rulesViewModel.availableTags.collectAsStateWithLifecycle()
 
             com.pennywiseai.tracker.ui.screens.rules.CreateRuleScreen(
                 onNavigateBack = {
@@ -276,7 +366,11 @@ fun PennyWiseNavHost(
                 },
                 existingRule = prefillRule,
                 isEditing = isEditing,
-                allAccounts = accounts
+                allAccounts = accounts,
+                allCategories = categories,
+                allMerchants = merchants,
+                allTags = availableTags,
+                onGetCurrentLocation = { rulesViewModel.getCurrentLocation() }
             )
         }
 
@@ -309,6 +403,9 @@ fun PennyWiseNavHost(
                 },
                 onNavigateToGoalEdit = { goalId ->
                     backStack.navigate(GoalEdit(goalId))
+                },
+                onNavigateToFinBrain = {
+                    backStack.navigate(FinancialBrainEligibility)
                 }
             )
         }
@@ -419,6 +516,44 @@ fun PennyWiseNavHost(
                 onAddTransactionClick = {
                     backStack.navigate(AddTransaction())
                 }
+            )
+        }
+
+        entry<FinancialBrainEligibility> { key ->
+            val hasConfigInStack = backStack.any { it is FinancialBrainConfig }
+            com.pennywiseai.tracker.presentation.finbrain.FinancialBrainEligibilityScreen(
+                onNavigateBack = { backStack.pop(key) },
+                onNavigateToConfig = if (hasConfigInStack) {
+                    null
+                } else {
+                    { backStack.navigate(FinancialBrainConfig()) }
+                }
+            )
+        }
+
+        entry<FinancialBrainConfig> { key ->
+            val hasEligibilityInStack = backStack.any { it is FinancialBrainEligibility }
+            com.pennywiseai.tracker.presentation.finbrain.FinancialBrainConfigScreen(
+                onNavigateBack = { backStack.pop(key) },
+                onNavigateToEligibility = if (hasEligibilityInStack) {
+                    null
+                } else {
+                    { backStack.navigate(FinancialBrainEligibility) }
+                },
+                onNavigateToCategories = { backStack.navigate(Categories) },
+                scrollToAlerts = key.scrollToAlerts
+            )
+        }
+
+        entry<Categories> { key ->
+            com.pennywiseai.tracker.presentation.categories.CategoriesScreen(
+                onNavigateBack = { backStack.pop(key) }
+            )
+        }
+
+        entry<TagsReview> { key ->
+            com.pennywiseai.tracker.presentation.tagsreview.TagsReviewScreen(
+                onNavigateBack = { backStack.pop(key) }
             )
         }
         })

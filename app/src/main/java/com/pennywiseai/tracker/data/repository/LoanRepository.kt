@@ -11,14 +11,19 @@ import com.pennywiseai.tracker.data.database.entity.LoanShareEntity
 import com.pennywiseai.tracker.data.database.entity.LoanStatus
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.demo.DemoDataStore
+import com.pennywiseai.tracker.data.demo.DemoModeManager
 import com.pennywiseai.tracker.domain.loan.LoanMath
 import com.pennywiseai.tracker.domain.loan.SettledShareException
 import com.pennywiseai.tracker.domain.loan.SplitPerson
 import com.pennywiseai.tracker.domain.loan.SplitRules
 import com.pennywiseai.tracker.domain.loan.SplitShare
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.math.BigDecimal
@@ -26,26 +31,71 @@ import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class LoanRepository @Inject constructor(
     private val loanDao: LoanDao,
     private val transactionDao: TransactionDao,
-    private val database: PennyWiseDatabase
+    private val database: PennyWiseDatabase,
+    private val demoModeManager: DemoModeManager? = null,
+    private val demoDataStore: DemoDataStore? = null
 ) {
+    /** Compatibility constructor for unit tests. */
+    constructor(
+        loanDao: LoanDao,
+        transactionDao: TransactionDao,
+        database: PennyWiseDatabase
+    ) : this(loanDao, transactionDao, database, null, null)
+
+    private fun <T> withDemoBranch(
+        demoFlow: () -> Flow<T>,
+        realFlow: () -> Flow<T>
+    ): Flow<T> {
+        val dmm = demoModeManager ?: return realFlow()
+        return dmm.isDemoModeActive.flatMapLatest { isDemo ->
+            if (isDemo && demoDataStore != null) demoFlow() else realFlow()
+        }
+    }
+
     // Repayments read what's owed, then write the capped share: serialized so two
     // quick taps can't both see the same balance and over-repay (#831). All loan
     // writers are in this process, so a lock is enough.
     private val repaymentLock = Mutex()
 
-    fun getActiveLoans(): Flow<List<LoanEntity>> = loanDao.getActiveLoans()
+    fun getActiveLoans(): Flow<List<LoanEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.loans.map { it.filter { l -> l.status == LoanStatus.ACTIVE } } },
+        realFlow = { loanDao.getActiveLoans() }
+    )
 
-    fun getAllLoans(): Flow<List<LoanEntity>> = loanDao.getAllLoans()
+    fun getAllLoans(): Flow<List<LoanEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.loans },
+        realFlow = { loanDao.getAllLoans() }
+    )
 
-    fun getActiveLoanCount(): Flow<Int> = loanDao.getActiveLoanCount()
+    fun getActiveLoanCount(): Flow<Int> = withDemoBranch(
+        demoFlow = { demoDataStore!!.loans.map { it.count { l -> l.status == LoanStatus.ACTIVE } } },
+        realFlow = { loanDao.getActiveLoanCount() }
+    )
 
-    fun getTotalLentRemaining(): Flow<BigDecimal> = loanDao.getTotalLentRemaining()
+    fun getTotalLentRemaining(): Flow<BigDecimal> = withDemoBranch(
+        demoFlow = {
+            demoDataStore!!.loans.map { list ->
+                list.filter { it.status == LoanStatus.ACTIVE && it.direction == LoanDirection.LENT }
+                    .fold(BigDecimal.ZERO) { acc, l -> acc + l.remainingAmount }
+            }
+        },
+        realFlow = { loanDao.getTotalLentRemaining() }
+    )
 
-    fun getTotalBorrowedRemaining(): Flow<BigDecimal> = loanDao.getTotalBorrowedRemaining()
+    fun getTotalBorrowedRemaining(): Flow<BigDecimal> = withDemoBranch(
+        demoFlow = {
+            demoDataStore!!.loans.map { list ->
+                list.filter { it.status == LoanStatus.ACTIVE && it.direction == LoanDirection.BORROWED }
+                    .fold(BigDecimal.ZERO) { acc, l -> acc + l.remainingAmount }
+            }
+        },
+        realFlow = { loanDao.getTotalBorrowedRemaining() }
+    )
 
     /**
      * Expenses lent on ACTIVE loans in the window. A split bill (#346) appears
@@ -55,15 +105,45 @@ class LoanRepository @Inject constructor(
     fun getActiveLentTransactionsInPeriod(
         startDate: LocalDateTime,
         endDate: LocalDateTime
-    ): Flow<List<TransactionEntity>> = combine(
-        loanDao.getActiveLentTransactionsInPeriod(startDate, endDate),
-        loanDao.getActiveLentSharesInPeriod(startDate, endDate)
-    ) { linked, shared -> linked + shared.map { it.asLoanRow() } }
+    ): Flow<List<TransactionEntity>> = withDemoBranch(
+        demoFlow = {
+            combine(demoDataStore!!.loans, demoDataStore.transactions, demoDataStore.loanShares) { loans, txns, shares ->
+                val activeLentIds = loans.filter { it.status == LoanStatus.ACTIVE && it.direction == LoanDirection.LENT }
+                    .mapTo(HashSet()) { it.id }
+                val activeTxns = txns.filter { !it.isDeleted && it.duplicateOfId == null && it.dateTime in startDate..endDate }
+                val linked = activeTxns.filter { it.loanId != null && it.loanId in activeLentIds }
+                val byId = activeTxns.associateBy { it.id }
+                val sharedRows = shares.mapNotNull { share ->
+                    if (share.loanId !in activeLentIds) return@mapNotNull null
+                    byId[share.transactionId]?.copy(loanContribution = share.amount)
+                }
+                linked + sharedRows
+            }
+        },
+        realFlow = {
+            combine(
+                loanDao.getActiveLentTransactionsInPeriod(startDate, endDate),
+                loanDao.getActiveLentSharesInPeriod(startDate, endDate)
+            ) { linked, shared -> linked + shared.map { it.asLoanRow() } }
+        }
+    )
 
     fun getLentLoansSettledInPeriod(
         startDate: LocalDateTime,
         endDate: LocalDateTime
-    ): Flow<List<LoanEntity>> = loanDao.getLentLoansSettledInPeriod(startDate, endDate)
+    ): Flow<List<LoanEntity>> = withDemoBranch(
+        demoFlow = {
+            demoDataStore!!.loans.map { list ->
+                list.filter {
+                    it.direction == LoanDirection.LENT &&
+                        it.status == LoanStatus.SETTLED &&
+                        it.settledAt != null &&
+                        it.settledAt in startDate..endDate
+                }
+            }
+        },
+        realFlow = { loanDao.getLentLoansSettledInPeriod(startDate, endDate) }
+    )
 
     /**
      * Net loss on a settled LENT loan: principal minus what came back as INCOME repayments.
@@ -97,31 +177,84 @@ class LoanRepository @Inject constructor(
     }
 
     /** The loan's history; a split bill shows with this person's share as its loan part. */
-    fun getTransactionsForLoan(loanId: Long): Flow<List<TransactionEntity>> = combine(
-        loanDao.getTransactionsForLoan(loanId),
-        loanDao.getSharedTransactionsForLoan(loanId)
-    ) { linked, shared ->
-        (linked + shared.map { it.asLoanRow() }).distinctBy { it.id }.sortedBy { it.dateTime }
-    }
+    fun getTransactionsForLoan(loanId: Long): Flow<List<TransactionEntity>> = withDemoBranch(
+        demoFlow = {
+            combine(demoDataStore!!.transactions, demoDataStore.loanShares) { txns, shares ->
+                val active = txns.filter { !it.isDeleted && it.duplicateOfId == null }
+                val linked = active.filter { it.loanId == loanId }
+                val byId = active.associateBy { it.id }
+                val shared = shares.filter { it.loanId == loanId }.mapNotNull { s ->
+                    byId[s.transactionId]?.copy(loanContribution = s.amount)
+                }
+                (linked + shared).distinctBy { it.id }.sortedBy { it.dateTime }
+            }
+        },
+        realFlow = {
+            combine(
+                loanDao.getTransactionsForLoan(loanId),
+                loanDao.getSharedTransactionsForLoan(loanId)
+            ) { linked, shared ->
+                (linked + shared.map { it.asLoanRow() }).distinctBy { it.id }.sortedBy { it.dateTime }
+            }
+        }
+    )
 
     // Display/summing copy only: never write it back.
     private fun SharedTransaction.asLoanRow() = transaction.copy(loanContribution = shareAmount)
 
     // Only same-currency transactions can repay a loan (see getActiveLoanByPersonAndDirection).
-    fun getRecentUnlinkedRepayments(direction: LoanDirection, currency: String, limit: Int = 20): Flow<List<TransactionEntity>> {
-        // A repayment flows against the loan: money in for LENT, any money out for BORROWED (#876).
-        return loanDao.getRecentUnlinkedTransactions(moneyIn = direction == LoanDirection.LENT, currency = currency, limit = limit)
+    fun getRecentUnlinkedRepayments(direction: LoanDirection, currency: String, limit: Int = 20): Flow<List<TransactionEntity>> = withDemoBranch(
+        demoFlow = {
+            demoDataStore!!.transactions.map { list ->
+                val wantIn = direction == LoanDirection.LENT
+                list.filter {
+                    !it.isDeleted && it.duplicateOfId == null && it.loanId == null &&
+                        it.currency.equals(currency, ignoreCase = true) &&
+                        if (wantIn) it.transactionType == TransactionType.INCOME
+                        else it.transactionType in setOf(TransactionType.EXPENSE, TransactionType.CREDIT, TransactionType.TRANSFER)
+                }.take(limit)
+            }
+        },
+        realFlow = {
+            // A repayment flows against the loan: money in for LENT, any money out for BORROWED (#876).
+            loanDao.getRecentUnlinkedTransactions(moneyIn = direction == LoanDirection.LENT, currency = currency, limit = limit)
+        }
+    )
+
+    fun getRecentPersonNames(): Flow<List<String>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.loans.map { list -> list.map { it.personName }.distinct() } },
+        realFlow = { loanDao.getRecentPersonNames() }
+    )
+
+    suspend fun getLoanById(loanId: Long): LoanEntity? {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.loans.value.firstOrNull { it.id == loanId }
+        }
+        return loanDao.getLoanById(loanId)
     }
 
-    fun getRecentPersonNames(): Flow<List<String>> = loanDao.getRecentPersonNames()
+    suspend fun getOriginalTransactionForLoan(loanId: Long): TransactionEntity? {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            val active = demoDataStore.transactions.value.filter { !it.isDeleted && it.duplicateOfId == null }
+            val direct = active.firstOrNull { it.loanId == loanId }
+            if (direct != null) return direct
+            val sharedId = demoDataStore.loanShares.value.firstOrNull { it.loanId == loanId }?.transactionId
+            return sharedId?.let { sid -> active.firstOrNull { it.id == sid } }
+        }
+        return loanDao.getOriginalTransactionForLoan(loanId) ?: loanDao.getFirstSharedTransactionForLoan(loanId)
+    }
 
-    suspend fun getLoanById(loanId: Long): LoanEntity? = loanDao.getLoanById(loanId)
-
-    suspend fun getOriginalTransactionForLoan(loanId: Long): TransactionEntity? =
-        loanDao.getOriginalTransactionForLoan(loanId) ?: loanDao.getFirstSharedTransactionForLoan(loanId)
-
-    suspend fun findActiveLoanForPerson(personName: String, direction: LoanDirection, currency: String): LoanEntity? =
-        loanDao.getActiveLoanByPersonAndDirection(personName, direction.name, currency)
+    suspend fun findActiveLoanForPerson(personName: String, direction: LoanDirection, currency: String): LoanEntity? {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.loans.value.firstOrNull {
+                it.status == LoanStatus.ACTIVE &&
+                    it.direction == direction &&
+                    it.currency.equals(currency, ignoreCase = true) &&
+                    it.personName.equals(personName, ignoreCase = true)
+            }
+        }
+        return loanDao.getActiveLoanByPersonAndDirection(personName, direction.name, currency)
+    }
 
     /**
      * Merge [transactionId] into an existing loan, bumping its principal by the
@@ -351,13 +484,23 @@ class LoanRepository @Inject constructor(
     // ========== Split a bill (#346) ==========
 
     /** Each person's share of [transactionId], with their loan (null if it's gone). */
-    fun observeSplit(transactionId: Long): Flow<List<SplitPerson>> = combine(
-        loanDao.observeSharesForTransaction(transactionId),
-        loanDao.getAllLoans()
-    ) { shares, loans ->
-        val byId = loans.associateBy { it.id }
-        shares.map { SplitPerson(it, byId[it.loanId]) }
-    }
+    fun observeSplit(transactionId: Long): Flow<List<SplitPerson>> = withDemoBranch(
+        demoFlow = {
+            combine(demoDataStore!!.loanShares, demoDataStore.loans) { shares, loans ->
+                val byId = loans.associateBy { it.id }
+                shares.filter { it.transactionId == transactionId }.map { SplitPerson(it, byId[it.loanId]) }
+            }
+        },
+        realFlow = {
+            combine(
+                loanDao.observeSharesForTransaction(transactionId),
+                loanDao.getAllLoans()
+            ) { shares, loans ->
+                val byId = loans.associateBy { it.id }
+                shares.map { SplitPerson(it, byId[it.loanId]) }
+            }
+        }
+    )
 
     /**
      * Makes [shares] the people [transactionId] is split with. Each share is
@@ -479,6 +622,7 @@ class LoanRepository @Inject constructor(
      * loan behind the user's back. Settling stays an explicit action.
      */
     suspend fun refreshActiveLoans() = repaymentLock.withLock {
+        if (demoModeManager?.isDemoActive == true) return@withLock
         loanDao.getActiveLoans().first().forEach { listed ->
             val loan = loanDao.getLoanById(listed.id)?.takeIf { it.status == LoanStatus.ACTIVE } ?: return@forEach
             val remaining = remainingFor(loan)

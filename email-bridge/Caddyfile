@@ -1,0 +1,4 @@
+{$BRIDGE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy email-bridge:8788
+}

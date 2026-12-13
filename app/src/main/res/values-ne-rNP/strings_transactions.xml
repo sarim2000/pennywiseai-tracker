@@ -11,6 +11,7 @@
     </plurals>
     <string name="txn_export_total_transactions">कुल लेनदेन:</string>
     <string name="txn_export_date_range">मिति दायराः</string>
+    <string name="txn_export_date_range_value">%1$s - %2$s</string>
     <string name="txn_export_free_limit_notice">निःशुल्क निर्यात: %2$d मध्ये पहिलो %1$d पङ्क्ति</string>
     <string name="txn_export_unlock_all">सबै अनलक गर्नुहोस्</string>
     <plurals name="txn_export_success_message">
@@ -83,6 +84,7 @@
     <string name="txn_detail_exclude_analytics_title">विश्लेषणबाट हटाउनुहोस्</string>
     <string name="txn_detail_exclude_analytics_subtitle">इतिहास र बालान्समा रहन्छ, खर्चको तथ्याङ्कमा गनिँदैन</string>
     <string name="txn_detail_label_date_time">मिति र समय</string>
+    <string name="txn_detail_split_label">विभाजन</string>
     <plurals name="txn_detail_split_categories">
         <item quantity="one">बाँडिएको (%1$d वर्ग)</item>
         <item quantity="other">बाँडिएको (%1$d वर्ग)</item>
@@ -96,6 +98,8 @@
     </plurals>
     <string name="txn_detail_label_status">स्थिति</string>
     <string name="txn_detail_status_recurring">पुनरावृत्ती हुने</string>
+    <string name="txn_detail_status_one_time">एक पटक</string>
+    <string name="txn_detail_add_tag_hint">+ ट्यागहरू थप्नुहोस्</string>
     <string name="txn_detail_label_classification">वर्गीकरण</string>
     <string name="txn_detail_personal">व्यक्तिगत</string>
     <string name="txn_detail_business">व्यवसाय</string>
@@ -149,6 +153,13 @@
     <string name="txn_detail_budget_no_categories">कुनै बजेट वर्ग भेटिएन</string>
     <string name="txn_detail_add_category">वर्ग थप्नुहोस्</string>
     <string name="txn_detail_select_time">समय चयन गर्नुहोस्</string>
+    <string name="txn_detail_select_date">मिति छान्नुहोस्</string>
+    <string name="txn_detail_skip_to_time">मिति कायम राख्नुहोस् →</string>
+    <string name="txn_detail_edit_amount_title">रकम सम्पादन गर्नुहोस्</string>
+    <string name="txn_detail_edit_merchant_title">व्यापारी सम्पादन गर्नुहोस्</string>
+    <string name="txn_detail_pick_account_title">खाता छान्नुहोस्</string>
+    <string name="txn_detail_add_note">+ टिप्पणी थप्नुहोस्</string>
+    <string name="txn_detail_add_reference">+ सन्दर्भ थप्नुहोस्</string>
     <string name="txn_detail_loan_sheet_lent">%1$s सापटी दिइयो</string>
     <string name="txn_detail_loan_sheet_borrowed">%1$s सापटी लिइयो</string>
     <string name="txn_detail_loan_sheet_who_lent">तपाईंले कसको लागि तिर्नुभयो?</string>
@@ -398,6 +409,7 @@
     <string name="share_banner_dismiss">रद्ध गर्नुहोस्</string>
     <!-- Shared transaction components -->
     <string name="quick_category_title">वर्ग बदल्नुहोस्</string>
+    <string name="quick_category_auto_apply_all">"%1$s" बाट आउने सबै लेनदेनहरूमा स्वतः लागू गर्नुहोस्</string>
     <string name="quick_category_not_expense">खर्च होइन</string>
     <string name="quick_category_not_income">आम्दानी होइन</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
@@ -435,4 +447,99 @@
     <string name="tag_input_remove">%1$s हटाउनुहोस्</string>
     <string name="tag_input_add">ट्याग थप्नुहोस्</string>
     <string name="tag_input_create">\"%1$s\" बनाउनुहोस्</string>
+    <string name="txn_link_menu_refund">फिर्ता लिंक गर्नुहोस्</string>
+    <string name="txn_link_menu_expense">खर्च लिंक गर्नुहोस्</string>
+    <string name="txn_link_sheet_title_refunds">लिंक गरिएका फिर्ता लेनदेनहरू</string>
+    <string name="txn_link_sheet_title_expenses">लिंक गरिएका खर्च लेनदेनहरू</string>
+    <string name="txn_link_action_link_another">अर्को लिंक गर्नुहोस्</string>
+    <string name="txn_link_action_done">सम्पन्न</string>
+    <string name="txn_link_action_unlink">अनलिंक गर्नुहोस्</string>
+    <string name="txn_link_confirm_unlink_title">लेनदेन अनलिंक गर्ने?</string>
+    <string name="txn_link_confirm_unlink_message">यो लेनदेन अनलिंक हुनेछ र रकम पुन: गणना गरिनेछ।</string>
+    <string name="txn_link_picker_title">लिंक गर्न लेनदेन छान्नुहोस्</string>
+    <string name="txn_link_picker_search_hint">लेनदेन खोज्नुहोस्...</string>
+    <string name="txn_link_picker_show_past">विगतका लेनदेनहरू देखाइँदैछ</string>
+    <string name="txn_link_picker_future_only">भविष्यका लेनदेनहरू देखाइँदैछ</string>
+    <string name="txn_link_picker_no_candidates">कुनै योग्य लेनदेन भेटिएन</string>
+    <string name="txn_link_dialog_title">लिंक रकम</string>
+    <string name="txn_link_dialog_confirm">लिंक पुष्टि गर्नुहोस्</string>
+    <string name="txn_link_field_expense_amount">खर्च अफसेट</string>
+    <string name="txn_link_field_income_amount">आम्दानी अफसेट</string>
+    <string name="txn_link_reimbursement_earnings">शोधभर्ना कमाई</string>
+    <string name="txn_link_refund_earnings">फिर्ता कमाई</string>
+    <plurals name="txn_link_refund_count">
+        <item quantity="one">%1$d फिर्ता लेनदेन</item>
+        <item quantity="other">%1$d फिर्ता लेनदेनहरू</item>
+    </plurals>
+    <plurals name="txn_link_expense_count">
+        <item quantity="one">%1$d लिंक गरिएको खर्च</item>
+        <item quantity="other">%1$d लिंक गरिएका खर्चहरू</item>
+    </plurals>
+    <string name="txn_link_item_tag_refunded">मूल %1$s · %2$d लिंक गरिएको</string>
+    <string name="txn_link_item_tag_earnings">+%1$s कमाई</string>
+    <string name="txn_link_linked_badge">लिंक गरिएको</string>
+    <string name="txn_link_amount_max_error">उपलब्ध रकम भन्दा बढी हुन सक्दैन: %1$s</string>
+    <string name="txn_link_cannot_split_zero_effective">पूर्ण रूपमा सन्तुलित कारोबार विभाजन गर्न सकिँदैन</string>
+    <string name="txn_detail_undo">परिवर्तनहरू पूर्ववत गर्नुहोस्</string>
+    <string name="txn_detail_discard_title">परिवर्तनहरू खारेज गर्ने?</string>
+    <string name="txn_detail_discard_message">के तपाईं पक्का यो लेनदेन खारेज गर्न चाहनुहुन्छ? तपाईंका परिवर्तनहरू हराउनेछन्।</string>
+    <string name="txn_detail_discard_press_back_message">आफ्ना परिवर्तनहरू खारेज गर्न र बाहिर निस्कन फेरि पछाडि थिच्नुहोस्।</string>
+    <string name="txn_detail_discard_confirm">खारेज गर्नुहोस्</string>
+    <string name="txn_detail_discard_cancel">सम्पादन जारी राख्नुहोस्</string>
+    <string name="txn_detail_menu_see_duplicates">दोहोरिएका हेर्नुहोस्</string>
+    <plurals name="txn_detail_see_duplicates_count">
+        <item quantity="one">%1$d दोहोरिएको हेर्नुहोस्</item>
+        <item quantity="other">%1$d दोहोरिएका हेर्नुहोस्</item>
+    </plurals>
+    <string name="txn_detail_menu_merge_duplicates">दोहोरिएका मर्ज गर्नुहोस्</string>
+    <string name="txn_merge_picker_title">मर्ज गर्न कारोबारहरू छान्नुहोस्</string>
+    <string name="txn_merge_picker_no_candidates">मर्ज गर्न मिल्ने कुनै कारोबार भेटिएन</string>
+    <string name="txn_detail_duplicate_cannot_include">समावेश गर्न सकिँदैन किनकि यो कारोबार अर्को कारोबारको नक्कल (दोहोरिएको) हो</string>
+    <string name="txn_detail_promote_as_main">मुख्यको रूपमा बनाउनुहोस्</string>
+    <string name="txn_detail_mark_non_duplicate">गैर-दोहोरिएको भनी चिह्न लगाउनुहोस्</string>
+    <string name="txn_detail_duplicate_notice">यो रेकर्ड लिङ्क गरिएको दोहोरिएको कारोबार हो र ब्यालेन्स, बजेट वा विश्लेषणमा गनिँदैन।</string>
+    <string name="txn_detail_duplicates_sheet_title">लिङ्क गरिएका दोहोरिएका कारोबारहरू</string>
+    <string name="txn_detail_duplicates_sheet_subtitle">जाँच्न, सम्पादन गर्न, मुख्यको रूपमा बनाउन वा अनलिङ्क गर्न दोहोरिएकोमा ट्याप गर्नुहोस्।</string>
+    <string name="txn_detail_source_email">इमेल</string>
+    <string name="txn_detail_source_notification">एप सूचना</string>
+    <string name="txn_detail_source_sms">SMS</string>
+    <string name="txn_item_tag_duplicates">+%1$d डुप</string>
+    <string name="txn_detail_delete_with_duplicates_message">यस कारोबारमा %1$d लिङ्क गरिएका दोहोरिएका कारोबारहरू छन्। के तपाईं ती सबै मेटाउन चाहनुहुन्छ, वा अर्को दोहोरिएकोलाई प्राथमिक कारोबार बनाउन चाहनुहुन्छ?</string>
+    <string name="txn_detail_delete_all">सबै मेटाउनुहोस्</string>
+    <string name="txn_detail_delete_promote_next">अर्को दोहोरिएकोलाई मुख्य बनाउनुहोस्</string>
+    <string name="txn_detail_email_hide">इमेल लुकाउनुहोस्</string>
+    <string name="txn_detail_email_show">मूल इमेल देखाउनुहोस्</string>
+    <string name="txn_list_change_type">कारोबार प्रकार बदल्नुहोस्</string>
+    <string name="txn_entry_discard_title">परिवर्तनहरू खारेज गर्ने?</string>
+    <string name="txn_entry_discard_no">होइन</string>
+    <string name="txn_entry_discard_yes">हो</string>
+    <string name="tags_review_title">ट्याग समीक्षा</string>
+    <string name="tags_review_action_undo">पूर्ववत</string>
+    <string name="tags_review_action_save">सुरक्षित</string>
+    <string name="tags_review_action_mark_reviewed">समीक्षित चिह्न लगाउनुहोस्</string>
+    <string name="tags_review_info_cd">ट्यागहरू किन समीक्षा गर्ने?</string>
+    <string name="tags_review_edited_badge">परिवर्तित</string>
+    <string name="tags_review_tap_hint">NEEDS र WANTS बीच बदल्न कारोबार वा ट्यागमा ट्याप गर्नुहोस्</string>
+    <string name="tags_review_empty_title">सबै अद्यावधिक छ</string>
+    <string name="tags_review_empty_subtitle">समीक्षाको प्रतीक्षामा स्वतः-ट्याग गरिएका कुनै कारोबारहरू छैनन्।</string>
+    <string name="why_review_tags_title">ट्यागहरू किन समीक्षा गर्ने?</string>
+    <string name="why_review_tags_body">NEEDS बनाम WANTS वर्गीकरणले तपाईंको खर्च विवरण र Financial Brain का जानकारीहरू निर्देशित गर्छ।\n\nएउटै श्रेणी एक दिन NEED (आवश्यकता) र अर्को दिन WANT (इच्छा) हुन सक्ने भएकाले, स्वतः आफ्नो श्रेणीको डिफल्ट ट्याग पाएका कारोबारहरू छिटो जाँचका लागि यहाँ देखिन्छन्।\n\nयदि धेरै कारोबारहरू समीक्षा गर्न झन्झटिलो लाग्छ भने, तपाईं निश्चित व्यापारी वा ढाँचाहरूलाई स्वचालित रूपमा NEEDS वा WANTS ट्याग गर्न Automatic Rules सेट अप गर्न सक्नुहुन्छ — ती कारोबारहरू यहाँ छोडिनेछन्, र डिफल्ट ट्यागमा भर परेका कारोबारहरू मात्र बाँकी रहनेछन्।</string>
+    <string name="why_review_tags_got_it">बुझें</string>
+    <string name="notif_tags_review_channel_name">ट्याग समीक्षा</string>
+    <string name="notif_tags_review_channel_desc">स्वतः-ट्याग गरिएका NEEDS/WANTS कारोबारहरू समीक्षा गर्न राति १२:०० बजेका निर्धारित रिमाइन्डरहरू</string>
+    <string name="notif_tags_review_title">कारोबार ट्यागहरू समीक्षा गर्नुहोस्</string>
+    <plurals name="notif_tags_review_body_day">
+        <item quantity="one">हिजोको %1$d कारोबारले आफ्नो डिफल्ट ट्याग प्रयोग गर्‍यो। समीक्षा गर्न ट्याप गर्नुहोस्।</item>
+        <item quantity="other">हिजोका %1$d कारोबारहरूले डिफल्ट ट्याग प्रयोग गरे। समीक्षा गर्न ट्याप गर्नुहोस्।</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_week">
+        <item quantity="one">बितेको हप्ताको %1$d कारोबारले आफ्नो डिफल्ट ट्याग प्रयोग गर्‍यो। समीक्षा गर्न ट्याप गर्नुहोस्।</item>
+        <item quantity="other">बितेको हप्ताका %1$d कारोबारहरूले डिफल्ट ट्याग प्रयोग गरे। समीक्षा गर्न ट्याप गर्नुहोस्।</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_month">
+        <item quantity="one">बितेको महिनाको %1$d कारोबारले आफ्नो डिफल्ट ट्याग प्रयोग गर्‍यो। समीक्षा गर्न ट्याप गर्नुहोस्।</item>
+        <item quantity="other">बितेको महिनाका %1$d कारोबारहरूले डिफल्ट ट्याग प्रयोग गरे। समीक्षा गर्न ट्याप गर्नुहोस्।</item>
+    </plurals>
+    <string name="notif_tags_review_action_mark_all">सबैलाई समीक्षित चिह्न लगाउनुहोस्</string>
+    <string name="notif_tags_review_action_dismiss">खारेज गर्नुहोस्</string>
 </resources>

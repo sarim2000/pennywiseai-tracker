@@ -13,6 +13,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -47,6 +48,11 @@ internal val LightColorScheme = lightColorScheme(
     onSurface = md_theme_light_onSurface,
     surfaceVariant = md_theme_light_surfaceVariant,
     onSurfaceVariant = md_theme_light_onSurfaceVariant,
+    surfaceContainerLowest = md_theme_light_surfaceContainerLowest,
+    surfaceContainerLow = md_theme_light_surfaceContainerLow,
+    surfaceContainer = md_theme_light_surfaceContainer,
+    surfaceContainerHigh = md_theme_light_surfaceContainerHigh,
+    surfaceContainerHighest = md_theme_light_surfaceContainerHighest,
     inverseSurface = md_theme_light_inverseSurface,
     inverseOnSurface = md_theme_light_inverseOnSurface,
     inversePrimary = md_theme_light_inversePrimary,
@@ -87,34 +93,40 @@ internal val DarkColorScheme = darkColorScheme(
     scrim = md_theme_dark_scrim,
 )
 
+// Centralized app-level dark theme CompositionLocal
+val LocalDarkTheme = compositionLocalOf { false }
+
+@Composable
+fun isDarkTheme(): Boolean = LocalDarkTheme.current
+
 // Custom color extensions
 val ColorScheme.success: Color
     @Composable
-    get() = if (isSystemInDarkTheme()) success_dark else success_light
+    get() = if (isDarkTheme()) success_dark else success_light
 
 val ColorScheme.warning: Color
     @Composable
-    get() = if (isSystemInDarkTheme()) warning_dark else warning_light
+    get() = if (isDarkTheme()) warning_dark else warning_light
 
 val ColorScheme.income: Color
     @Composable
-    get() = if (isSystemInDarkTheme()) income_dark else income_light
+    get() = if (isDarkTheme()) income_dark else income_light
 
 val ColorScheme.expense: Color
     @Composable
-    get() = if (isSystemInDarkTheme()) expense_dark else expense_light
+    get() = if (isDarkTheme()) expense_dark else expense_light
 
 val ColorScheme.credit: Color
     @Composable
-    get() = if (isSystemInDarkTheme()) credit_dark else credit_light
+    get() = if (isDarkTheme()) credit_dark else credit_light
 
 val ColorScheme.transfer: Color
     @Composable
-    get() = if (isSystemInDarkTheme()) transfer_dark else transfer_light
+    get() = if (isDarkTheme()) transfer_dark else transfer_light
 
 val ColorScheme.investment: Color
     @Composable
-    get() = if (isSystemInDarkTheme()) investment_dark else investment_light
+    get() = if (isDarkTheme()) investment_dark else investment_light
 
 @Composable
 fun PennyWiseTheme(
@@ -180,7 +192,10 @@ fun PennyWiseTheme(
         AppFont.SN_PRO -> SNProFontFamily
     }
 
-    CompositionLocalProvider(LocalBlurEffects provides blurEffects) {
+    CompositionLocalProvider(
+        LocalBlurEffects provides blurEffects,
+        LocalDarkTheme provides darkTheme
+    ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             // Springy, overshooting spatial motion for every M3 component.

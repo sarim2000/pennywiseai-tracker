@@ -8,25 +8,28 @@ import androidx.room3.PrimaryKey
 import com.pennywiseai.tracker.data.webhook.WebhookSyncReason
 import java.time.LocalDateTime
 import java.util.UUID
+import kotlinx.serialization.Contextual
+import kotlinx.serialization.Serializable
 
 @Entity(tableName = "webhook_profiles")
+@Serializable
 data class WebhookProfileEntity(
     @PrimaryKey val id: String = UUID.randomUUID().toString(),
-    val name: String,
-    val url: String,
+    val name: String = "",
+    val url: String = "",
     @ColumnInfo(defaultValue = "1") val enabled: Boolean = true,
     @ColumnInfo(name = "range_preset") val rangePreset: WebhookRangePreset = WebhookRangePreset.SINCE_LAST_SUCCESS,
-    @ColumnInfo(name = "custom_start") val customStart: LocalDateTime? = null,
-    @ColumnInfo(name = "custom_end") val customEnd: LocalDateTime? = null,
+    @Contextual @ColumnInfo(name = "custom_start") val customStart: LocalDateTime? = null,
+    @Contextual @ColumnInfo(name = "custom_end") val customEnd: LocalDateTime? = null,
     @ColumnInfo(name = "data_types", defaultValue = "SUMMARY,TRANSACTIONS,BUDGETS,ACCOUNTS,SUBSCRIPTIONS")
     val dataTypes: String = "SUMMARY,TRANSACTIONS,BUDGETS,ACCOUNTS,SUBSCRIPTIONS",
     @ColumnInfo(name = "headers_json", defaultValue = "[]") val headersJson: String = "[]",
     @ColumnInfo(name = "currency", defaultValue = "INR") val currency: String = "INR",
     @ColumnInfo(name = "last_error") val lastError: String? = null,
     @ColumnInfo(name = "consecutive_failures", defaultValue = "0") val consecutiveFailures: Int = 0,
-    @ColumnInfo(name = "last_synced_at") val lastSyncedAt: LocalDateTime? = null,
-    @ColumnInfo(name = "created_at") val createdAt: LocalDateTime = LocalDateTime.now(),
-    @ColumnInfo(name = "updated_at") val updatedAt: LocalDateTime = LocalDateTime.now()
+    @Contextual @ColumnInfo(name = "last_synced_at") val lastSyncedAt: LocalDateTime? = null,
+    @Contextual @ColumnInfo(name = "created_at") val createdAt: LocalDateTime = LocalDateTime.now(),
+    @Contextual @ColumnInfo(name = "updated_at") val updatedAt: LocalDateTime = LocalDateTime.now()
 )
 
 @Entity(
@@ -73,4 +76,5 @@ data class WebhookDeliveredTransactionEntity(
 
 enum class WebhookDataType { SUMMARY, TRANSACTIONS, BUDGETS, ACCOUNTS, SUBSCRIPTIONS }
 enum class WebhookLogStatus { SUCCESS, FAILURE }
+@Serializable
 enum class WebhookRangePreset { SINCE_LAST_SUCCESS, TODAY, CURRENT_WEEK, CURRENT_MONTH, PREVIOUS_MONTH, LAST_30_DAYS, CUSTOM }

@@ -2,4 +2,12 @@
 <resources>
     <!-- ══ Home subscriptions card: next due charge ══ -->
     <!-- %1$s is the merchant, %2$s is when it is due (one of the strings below). -->
+    <string name="home_subscriptions_next_due">अगला: %1$s · %2$s</string>
+    <string name="home_subscriptions_due_today">आज</string>
+    <string name="home_subscriptions_due_tomorrow">कल</string>
+    <string name="home_subscriptions_due_overdue">अतिदेय</string>
+    <plurals name="home_subscriptions_due_in_days">
+        <item quantity="one">%1$d दिन में</item>
+        <item quantity="other">%1$d दिनों में</item>
+    </plurals>
 </resources>

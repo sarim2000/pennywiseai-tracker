@@ -44,13 +44,38 @@ complaint.
    `docs/parser-test-standards.md`.
 7. **New bank parsers** extend the correct base class (`BaseIndianBankParser` /
    `UAEBankParser` / `BankParser`) and are registered in `BankParserFactory` —
-   see `docs/adding-bank-parsers.md`.
+   see `docs/adding-bank-parsers.md`. New email parsers implement `EmailParser`
+   (or extend `BaseEmailParser`) in `parser-core/.../email/` and are registered
+   in `EmailParserRegistry`.
 8. **Migration SQL must run on the oldest SQLite we support.** minSdk 26 ships
    SQLite 3.18; Android 13 ships 3.32. The JVM and our new-Android emulators
    are newer and accept syntax old phones reject: 2.22.0's `HAVING` without
    `GROUP BY` (3.39+) crashed every launch on Android ≤13. Before merging or
    releasing a migration, run the update path on the `Api26_Migration` AVD —
    see `docs/database-migrations.md`.
+9. **Always update project documentation for feature or behavior changes.**
+   Purely technical refactors or internal code cleanup do not require doc
+   updates, but any feature addition, modification, removal, settings change,
+   or user-visible behavior change **must** update all affected markdown files
+   (e.g., `README.md`, `PRIVACY.md`, `docs/ai-access.md`,
+   `docs/FORK_FEATURES.md`, `docs/AI_DEVELOPER_GUIDE.md`, and `CLAUDE.md`).
+10. **Keep Demo Mode (`DemoDataStore` & repository demo branches) in sync.**
+   Whenever you add, modify, or expand any user-facing or demo-able feature
+   (transaction types, categories, duplicates, reimbursement/transfer links,
+   splits, loans, goals, budgets, groups, tags, cards, recurring templates,
+   locations, or profiles), update `DemoDataStore.kt` and all relevant
+   repository Demo Mode branches so Demo Mode showcases every capability
+   without leaking real DB rows or counting linked duplicates
+   (`duplicateOfId != null`) in analytics, totals, or AI chats/tools.
+11. **Keep all localized string resources (`values-*`) in sync.**
+   Whenever you add, rename, edit, or remove any translatable `<string>` or
+   `<plurals>` entry in `app/src/main/res/values/*.xml`, you **must** keep
+   all other localized `app/src/main/res/values-*` resource directories
+   (`values-ar-rSA`, `values-be-rBY`, `values-cs-rCZ`, `values-de-rDE`,
+   `values-es`, `values-fr-rFR`, `values-hi-rIN`, `values-ne-rNP`,
+   `values-pt-rBR`, `values-pt-rPT`, `values-ru-rRU`, `values-sw-rKE`,
+   `values-th-rTH`) in sync with matching keys, format placeholders
+   (`%1$s`, `%1$d`, etc.), and locale-appropriate plural forms.
 
 ## Verification — Definition of Done
 Run **`./init.sh`** before claiming a change is done — it runs the same
@@ -74,7 +99,8 @@ part of the gate — don't use them to verify.
 ## Architecture at a glance
 - **Stack:** Kotlin · Jetpack Compose + Material 3 · MVVM + Clean Architecture ·
   StateFlow (unidirectional data flow) · Hilt DI · Room · WorkManager (background
-  SMS scanning) · Google AI Edge LiteRT-LM (Qwen 2.5) for on-device AI.
+  SMS scanning) · Google AI Edge LiteRT-LM (`Qwen2.5-1.5B-Instruct`,
+  `Qwen3-0.6B`, `Gemma 3 1B-IT`) for on-device AI.
 - **Modules:** `app` (Android) · `parser-core` (pure-Kotlin bank SMS parsers, no
   Android deps) · `shared` (KMP) · `iosApp` · `pennywise-web`.
 - **UI:** Material You dynamic color (Android 12+), full light/dark with semantic
@@ -88,6 +114,7 @@ part of the gate — don't use them to verify.
 | Area | Doc | Read when |
 |---|---|---|
 | Architecture / layers | `docs/architecture.md` | Changing layer responsibilities, DI, data flow |
+| Fork deltas & invariants | `docs/AI_DEVELOPER_GUIDE.md` | Any task touching fork features (Privacy Lock, Demo, Linking, Backup/Beancount, Tracking-Only, Automation, Freeze Periods, Schema v76) |
 | Design system | `docs/design.md` | Any UI work — colors, typography, components |
 | State management | `docs/state-management.md` | ViewModels, StateFlow, UI state |
 | Backup & Restore | `docs/backup-format.md` | Touching backed-up entities or `data/backup/` |
@@ -96,6 +123,7 @@ part of the gate — don't use them to verify.
 | DB migrations | `docs/database-migrations.md` | Room schema changes |
 | Supported banks | `docs/BANK_SUPPORT.md`, `docs/supported-banks.json` | Which banks/patterns are covered (170 banks, 26 countries) |
 | AI access (MCP relay, dashboard) | `docs/ai-access.md`, `relay/README.md`, `docs/adr/0002-*` | Touching `aiaccess/`, the relay or the dashboard |
+| Email sync & self-hosted Email Bridge | `docs/email-transaction-sync-spec.md`, `docs/email-bridge-setup.md`, `docs/email-ntfy-setup.md`, `email-bridge/README.md` | Touching `email/`, `email-bridge/`, or Email Sync settings |
 | Roadmap / requirements | `docs/planned-features.md`, `docs/prd-unified-currency.md` | Feature scope / intent |
 
 **Subagents:** `backup-maintainer` (backup-serialized changes) ·

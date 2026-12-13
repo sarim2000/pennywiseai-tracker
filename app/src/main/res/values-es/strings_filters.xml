@@ -5,10 +5,12 @@
     <string name="filter_period_last_month">Mes pasado</string>
     <!-- FY = financial year (India: April to March) -->
     <string name="filter_period_current_fy">Año fiscal actual</string>
+    <string name="filter_period_last_fy">Año fiscal anterior</string>
     <string name="filter_period_all_time">Todo</string>
     <string name="filter_period_custom_range">Rango personalizado</string>
     <!-- Transaction type filter -->
     <string name="filter_type_all">Todo</string>
+    <string name="filter_type_all_types">Todos los tipos</string>
     <string name="filter_type_income">Ingreso</string>
     <string name="filter_type_expense">Gasto</string>
     <string name="filter_type_credit">Crédito</string>

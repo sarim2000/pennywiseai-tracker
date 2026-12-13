@@ -7,6 +7,16 @@ import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
+data class WinnerDuplicateCount(
+    @ColumnInfo(name = "winner_id") val winnerId: Long,
+    @ColumnInfo(name = "duplicate_count") val duplicateCount: Int
+)
+
+data class TransactionIdHashTuple(
+    @ColumnInfo(name = "id") val id: Long,
+    @ColumnInfo(name = "transaction_hash") val transactionHash: String
+)
+
 @Dao
 interface TransactionDao {
 
@@ -58,24 +68,111 @@ interface TransactionDao {
     }
     @Query("""
         SELECT * FROM transactions
-        WHERE (currency = :currency AND updated_at >= :start AND updated_at <= :end)
-        OR (currency != :currency AND id IN (
-            SELECT transaction_id FROM webhook_delivered_transactions WHERE profile_id = :profileId
-        ))
+        WHERE duplicate_of_id IS NULL AND (
+            (currency = :currency AND updated_at >= :start AND updated_at <= :end)
+            OR (currency != :currency AND id IN (
+                SELECT transaction_id FROM webhook_delivered_transactions WHERE profile_id = :profileId
+            ))
+        )
         ORDER BY updated_at, id
     """)
     suspend fun getWebhookChanges(start: LocalDateTime, end: LocalDateTime, currency: String, profileId: String = ""): List<TransactionEntity>
 
     @Query("""
-        SELECT * FROM transactions WHERE currency != :currency AND id IN (
+        SELECT * FROM transactions WHERE duplicate_of_id IS NULL AND currency != :currency AND id IN (
             SELECT transaction_id FROM webhook_delivered_transactions WHERE profile_id = :profileId
         ) ORDER BY updated_at, id
     """)
     suspend fun getWebhookCurrencyRemovals(currency: String, profileId: String): List<TransactionEntity>
 
     
-    @Query("SELECT * FROM transactions WHERE is_deleted = 0 ORDER BY date_time DESC")
-    fun getAllTransactions(): Flow<List<TransactionEntity>>
+    @Query("SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM transactions")
+    fun observeTransactionMutationSignal(): Flow<String?>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0 AND duplicate_of_id IS NULL")
+    suspend fun getTransactionCount(): Int
+
+    @Query("""
+        SELECT category FROM transactions
+        WHERE is_deleted = 0
+          AND duplicate_of_id IS NULL
+          AND LOWER(merchant_name) = LOWER(:merchantName)
+          AND category != ''
+        ORDER BY date_time DESC
+        LIMIT 1
+    """)
+    suspend fun getLatestCategoryForMerchant(merchantName: String): String?
+
+    @Query("SELECT * FROM transactions WHERE is_deleted = 0 AND duplicate_of_id IS NULL ORDER BY date_time DESC, id DESC LIMIT :limit")
+    fun getRecentTransactions(limit: Int): Flow<List<TransactionEntity>>
+
+    @Query("SELECT DISTINCT receipt_path FROM transactions WHERE is_deleted = 0 AND receipt_path IS NOT NULL")
+    suspend fun getAllActiveReceiptPathsSync(): List<String>
+
+    @Query("SELECT id, transaction_hash FROM transactions WHERE is_deleted = 0")
+    suspend fun getActiveIdHashPairsSync(): List<TransactionIdHashTuple>
+
+    @Query("SELECT id FROM transactions WHERE is_deleted = 0 AND duplicate_of_id IS NULL ORDER BY date_time DESC, id DESC")
+    suspend fun getActiveWinnerIdsOrdered(): List<Long>
+
+    @Query("SELECT id FROM transactions WHERE is_deleted = 0 ORDER BY date_time DESC, id DESC")
+    suspend fun getAllActiveIdsIncludingDuplicatesOrdered(): List<Long>
+
+    @Query("""
+        SELECT id FROM transactions
+        WHERE is_deleted = 0
+          AND duplicate_of_id IS NULL
+          AND date_time BETWEEN :startDate AND :endDate
+        ORDER BY date_time DESC, id DESC
+    """)
+    suspend fun getActiveWinnerIdsBetweenDates(
+        startDate: LocalDateTime,
+        endDate: LocalDateTime
+    ): List<Long>
+
+    @Query("SELECT * FROM transactions WHERE id IN (:ids) ORDER BY date_time DESC, id DESC")
+    suspend fun getTransactionsByIdsRaw(ids: List<Long>): List<TransactionEntity>
+
+    suspend fun loadTransactionsByIdsSafely(ids: List<Long>, initialChunkSize: Int = 100): List<TransactionEntity> {
+        if (ids.isEmpty()) return emptyList()
+        val result = ArrayList<TransactionEntity>(ids.size)
+        val pending = ArrayDeque<List<Long>>()
+        ids.chunked(initialChunkSize).forEach { pending.addLast(it) }
+        while (pending.isNotEmpty()) {
+            val chunk = pending.removeFirst()
+            try {
+                result.addAll(getTransactionsByIdsRaw(chunk))
+            } catch (e: IllegalStateException) {
+                if (chunk.size <= 1) throw e
+                val mid = chunk.size / 2
+                pending.addFirst(chunk.subList(mid, chunk.size))
+                pending.addFirst(chunk.subList(0, mid))
+            }
+        }
+        return result
+    }
+
+    @androidx.room3.Transaction
+    suspend fun getAllTransactionsChunked(): List<TransactionEntity> =
+        loadTransactionsByIdsSafely(getActiveWinnerIdsOrdered())
+
+    @androidx.room3.Transaction
+    suspend fun getAllTransactions(): List<TransactionEntity> =
+        getAllTransactionsChunked()
+
+    @androidx.room3.Transaction
+    suspend fun getAllActiveTransactionsIncludingDuplicatesSync(): List<TransactionEntity> =
+        loadTransactionsByIdsSafely(getAllActiveIdsIncludingDuplicatesOrdered())
+
+    @androidx.room3.Transaction
+    suspend fun getTransactionsBetweenDatesChunked(
+        startDate: LocalDateTime,
+        endDate: LocalDateTime
+    ): List<TransactionEntity> =
+        loadTransactionsByIdsSafely(getActiveWinnerIdsBetweenDates(startDate, endDate))
+
+    @Query("SELECT * FROM transactions WHERE is_deleted = 0 AND duplicate_of_id IN (:winnerIds) ORDER BY date_time ASC, id ASC")
+    suspend fun getDuplicatesForWinnerIds(winnerIds: List<Long>): List<TransactionEntity>
 
     @Query("SELECT * FROM transactions WHERE id = :transactionId")
     suspend fun getTransactionById(transactionId: Long): TransactionEntity?
@@ -83,6 +180,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
+        AND duplicate_of_id IS NULL
         AND date_time BETWEEN :startDate AND :endDate
         ORDER BY date_time DESC
     """)
@@ -104,6 +202,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
+        AND duplicate_of_id IS NULL
         AND date_time BETWEEN :startDate AND :endDate
         AND currency = :currency
         AND (:transactionType IS NULL OR transaction_type = :transactionType)
@@ -119,6 +218,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions 
         WHERE is_deleted = 0 
+        AND duplicate_of_id IS NULL
         AND transaction_type = :type 
         ORDER BY date_time DESC
     """)
@@ -127,6 +227,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions 
         WHERE is_deleted = 0 
+        AND duplicate_of_id IS NULL
         AND category = :category 
         ORDER BY date_time DESC
     """)
@@ -135,6 +236,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions 
         WHERE is_deleted = 0 
+        AND duplicate_of_id IS NULL
         AND (merchant_name LIKE '%' || :searchQuery || '%' 
         OR description LIKE '%' || :searchQuery || '%'
         OR reference LIKE '%' || :searchQuery || '%'
@@ -143,24 +245,25 @@ interface TransactionDao {
     """)
     fun searchTransactions(searchQuery: String): Flow<List<TransactionEntity>>
     
-    @Query("SELECT DISTINCT category FROM transactions WHERE is_deleted = 0 ORDER BY category ASC")
+    @Query("SELECT DISTINCT category FROM transactions WHERE is_deleted = 0 AND duplicate_of_id IS NULL ORDER BY category ASC")
     fun getAllCategories(): Flow<List<String>>
 
     @Query("""
         SELECT category FROM transactions
-        WHERE is_deleted = 0
+        WHERE is_deleted = 0 AND duplicate_of_id IS NULL
         GROUP BY category
         ORDER BY COUNT(*) DESC
     """)
     suspend fun getCategoriesByUsage(): List<String>
 
 
-    @Query("SELECT DISTINCT merchant_name FROM transactions WHERE is_deleted = 0 ORDER BY merchant_name ASC")
+    @Query("SELECT DISTINCT merchant_name FROM transactions WHERE is_deleted = 0 AND duplicate_of_id IS NULL ORDER BY merchant_name ASC")
     fun getAllMerchants(): Flow<List<String>>
     
     @Query("""
         SELECT SUM(amount) FROM transactions 
         WHERE is_deleted = 0 
+        AND duplicate_of_id IS NULL
         AND transaction_type = :type 
         AND date_time BETWEEN :startDate AND :endDate
     """)
@@ -199,8 +302,8 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions")
     fun observeAllTransactionCount(): Flow<Int>
 
-    /** Live count of transactions the user can see (soft-deleted rows excluded). */
-    @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0")
+    /** Live count of transactions the user can see (soft-deleted and duplicate rows excluded). */
+    @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0 AND duplicate_of_id IS NULL")
     fun observeActiveTransactionCount(): Flow<Int>
 
     /**
@@ -229,6 +332,12 @@ interface TransactionDao {
     @Query("""
         DELETE FROM transactions
         WHERE loan_id IS NULL AND group_id IS NULL AND is_deleted = 0
+          AND is_frozen = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM freeze_periods fp
+              WHERE fp.is_enabled = 1
+                AND datetime(date_time) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+          )
           AND id NOT IN (SELECT transaction_id FROM goal_contributions WHERE transaction_id IS NOT NULL)
           AND id NOT IN (SELECT transaction_id FROM loan_shares)
           AND sms_sender IS NOT NULL
@@ -238,8 +347,45 @@ interface TransactionDao {
     """)
     suspend fun deleteRebuildableSmsTransactions(notificationAliases: List<String>, from: LocalDateTime)
     
-    @Query("UPDATE transactions SET category = :newCategory, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE merchant_name = :merchantName COLLATE NOCASE")
+    @Query("UPDATE transactions SET duplicate_of_id = NULL WHERE duplicate_of_id IS NOT NULL AND duplicate_of_id NOT IN (SELECT id FROM transactions)")
+    suspend fun clearOrphanedDuplicateLinks()
+
+    @androidx.room3.Transaction
+    suspend fun deleteRebuildableSmsTransactionsAndRepair(notificationAliases: List<String>, from: LocalDateTime) {
+        deleteRebuildableSmsTransactions(notificationAliases, from)
+        clearOrphanedDuplicateLinks()
+    }
+
+    @Query("""
+        UPDATE transactions SET category = :newCategory, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime')
+        WHERE merchant_name = :merchantName COLLATE NOCASE AND duplicate_of_id IS NULL
+          AND is_frozen = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM freeze_periods fp
+              WHERE fp.is_enabled = 1
+                AND datetime(date_time) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+          )
+    """)
     suspend fun updateCategoryForMerchant(merchantName: String, newCategory: String)
+
+    @Query("""
+        SELECT id FROM transactions
+        WHERE merchant_name = :merchantName COLLATE NOCASE
+          AND category != :newCategory
+          AND is_deleted = 0
+          AND duplicate_of_id IS NULL
+          AND transaction_type IN ('EXPENSE', 'CREDIT')
+          AND is_frozen = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM freeze_periods fp
+              WHERE fp.is_enabled = 1
+                AND datetime(date_time) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+          )
+    """)
+    suspend fun getIdsForMerchantCategoryTagSync(merchantName: String, newCategory: String): List<Long>
+
+    @Query("SELECT * FROM transactions WHERE merchant_name = :merchantName COLLATE NOCASE AND is_deleted = 0 AND duplicate_of_id IS NULL")
+    suspend fun getActiveTransactionsForMerchant(merchantName: String): List<TransactionEntity>
 
     /**
      * [merchantName]'s live rows of [types] still in [category], minus loan-linked,
@@ -250,50 +396,202 @@ interface TransactionDao {
         WHERE merchant_name = :merchantName COLLATE NOCASE
           AND category = :category
           AND is_deleted = 0
+          AND duplicate_of_id IS NULL
           AND transaction_type IN (:types)
           AND loan_id IS NULL
           AND lent_shares_total IS NULL
+          AND is_frozen = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM freeze_periods fp
+              WHERE fp.is_enabled = 1
+                AND datetime(date_time) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+          )
           AND id NOT IN (SELECT transaction_id FROM transaction_splits)
     """)
     suspend fun getMovableMerchantRowIds(merchantName: String, category: String, types: List<String>): List<Long>
 
     /** Moves the rows of [ids] that are still in [from] to [to]; returns the count. */
-    @Query("UPDATE transactions SET category = :to, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE id IN (:ids) AND category = :from")
+    @Query("""
+        UPDATE transactions SET category = :to, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime')
+        WHERE id IN (:ids) AND category = :from
+          AND is_frozen = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM freeze_periods fp
+              WHERE fp.is_enabled = 1
+                AND datetime(date_time) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+          )
+    """)
     suspend fun moveCategory(ids: List<Long>, from: String, to: String): Int
 
-    @Query("UPDATE transactions SET category = :category, updated_at = :updatedAt WHERE id = :transactionId")
+    @Query("""
+        UPDATE transactions SET category = :category, updated_at = :updatedAt
+        WHERE id = :transactionId
+          AND is_frozen = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM freeze_periods fp
+              WHERE fp.is_enabled = 1
+                AND datetime(date_time) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+          )
+    """)
     suspend fun updateCategoryById(transactionId: Long, category: String, updatedAt: LocalDateTime)
 
     /** Flips only the "don't count" flag; 0 when it already had that value. */
-    @Query("UPDATE transactions SET excluded_from_analytics = :excluded, updated_at = :updatedAt WHERE id = :transactionId AND excluded_from_analytics != :excluded")
+    @Query("""
+        UPDATE transactions SET excluded_from_analytics = :excluded, updated_at = :updatedAt
+        WHERE id = :transactionId AND excluded_from_analytics != :excluded
+          AND is_frozen = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM freeze_periods fp
+              WHERE fp.is_enabled = 1
+                AND datetime(date_time) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+          )
+    """)
     suspend fun setExcludedFromAnalytics(transactionId: Long, excluded: Boolean, updatedAt: LocalDateTime): Int
 
-    @Query("SELECT COUNT(*) FROM transactions WHERE merchant_name = :merchantName COLLATE NOCASE AND id != :excludeId")
+    @Query("UPDATE transactions SET is_frozen = :frozen, updated_at = :updatedAt WHERE id = :transactionId")
+    suspend fun setFrozen(transactionId: Long, frozen: Boolean, updatedAt: LocalDateTime)
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE merchant_name = :merchantName COLLATE NOCASE AND id != :excludeId AND is_deleted = 0 AND duplicate_of_id IS NULL")
     suspend fun getTransactionCountForMerchant(merchantName: String, excludeId: Long): Int
 
-    @Query("SELECT COUNT(*) FROM transactions WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId")
+    @Query("SELECT COUNT(*) FROM transactions WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND duplicate_of_id IS NULL AND profile_id IS NOT NULL AND profile_id != :profileId")
     suspend fun countExplicitProfileMismatchForAccount(bankName: String, accountLast4: String, profileId: Long): Int
 
     // Non-deleted transactions still attributed to a bank + account. Used to detect a
     // phantom account left behind after GPay dedup — one with balance rows but no
     // surviving transactions (#456).
-    @Query("SELECT COUNT(*) FROM transactions WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0")
+    @Query("SELECT COUNT(*) FROM transactions WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND duplicate_of_id IS NULL")
     suspend fun countActiveTransactionsForAccount(bankName: String, accountLast4: String): Int
 
-    @Query("UPDATE transactions SET profile_id = :profileId, updated_at = :updatedAt WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId")
+    @Query("""
+        UPDATE transactions SET profile_id = :profileId, updated_at = :updatedAt
+        WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId
+          AND is_frozen = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM freeze_periods fp
+              WHERE fp.is_enabled = 1
+                AND datetime(date_time) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+          )
+    """)
     suspend fun setProfileForAccountTransactions(bankName: String, accountLast4: String, profileId: Long, updatedAt: LocalDateTime): Int
 
-    @Query("SELECT DISTINCT currency FROM transactions WHERE is_deleted = 0 ORDER BY currency")
+    @Query("SELECT DISTINCT currency FROM transactions WHERE is_deleted = 0 AND duplicate_of_id IS NULL ORDER BY currency")
     fun getAllCurrencies(): Flow<List<String>>
 
-    @Query("SELECT DISTINCT currency FROM transactions WHERE is_deleted = 0 AND date_time BETWEEN :startDate AND :endDate ORDER BY currency")
+    @Query("SELECT DISTINCT currency FROM transactions WHERE is_deleted = 0 AND duplicate_of_id IS NULL AND date_time BETWEEN :startDate AND :endDate ORDER BY currency")
     fun getCurrenciesForPeriod(startDate: LocalDateTime, endDate: LocalDateTime): Flow<List<String>>
 
+    @Query("""
+        SELECT * FROM transactions
+        WHERE sms_body = :smsBody
+          AND (sms_sender = :smsSender OR (:smsSender IS NULL AND sms_sender IS NULL))
+          AND date_time BETWEEN :startDate AND :endDate
+        ORDER BY is_deleted ASC, id ASC
+    """)
+    suspend fun getMatchingSmsInWindow(
+        smsBody: String,
+        smsSender: String?,
+        startDate: LocalDateTime,
+        endDate: LocalDateTime
+    ): List<TransactionEntity>
+
+    @Query("""
+        SELECT duplicate_of_id AS winner_id, COUNT(*) AS duplicate_count
+        FROM transactions
+        WHERE is_deleted = 0 AND duplicate_of_id IS NOT NULL
+        GROUP BY duplicate_of_id
+    """)
+    fun observeDuplicateCounts(): Flow<List<WinnerDuplicateCount>>
+
+    @Query("""
+        SELECT * FROM transactions
+        WHERE duplicate_of_id = :winnerId AND is_deleted = 0
+        ORDER BY date_time ASC, id ASC
+    """)
+    fun observeDuplicatesForTransaction(winnerId: Long): Flow<List<TransactionEntity>>
+
+    @Query("""
+        SELECT * FROM transactions
+        WHERE duplicate_of_id = :winnerId AND is_deleted = 0
+        ORDER BY date_time ASC, id ASC
+    """)
+    suspend fun getDuplicatesForTransaction(winnerId: Long): List<TransactionEntity>
+
+    @Query("SELECT sms_sender FROM transactions WHERE duplicate_of_id = :winnerId AND is_deleted = 0")
+    suspend fun getDuplicateSendersForWinner(winnerId: Long): List<String?>
+
+    @Query("""
+        UPDATE transactions SET updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime'), is_deleted = 1, transaction_hash = 'DELETED_' || id || '_' || transaction_hash
+        WHERE duplicate_of_id = :winnerId AND is_deleted = 0
+          AND is_frozen = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM freeze_periods fp
+              WHERE fp.is_enabled = 1
+                AND datetime(date_time) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+          )
+    """)
+    suspend fun softDeleteDuplicatesForWinner(winnerId: Long)
+
+    @Query("""
+        UPDATE transactions SET duplicate_of_id = :newWinnerId, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime')
+        WHERE duplicate_of_id = :oldWinnerId AND id != :newWinnerId AND is_deleted = 0
+          AND is_frozen = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM freeze_periods fp
+              WHERE fp.is_enabled = 1
+                AND datetime(date_time) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+          )
+    """)
+    suspend fun reassignDuplicatesOwner(oldWinnerId: Long, newWinnerId: Long)
+
+    @Query("""
+        UPDATE transactions SET duplicate_of_id = :duplicateOfId, updated_at = :updatedAt
+        WHERE id = :transactionId
+          AND is_frozen = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM freeze_periods fp
+              WHERE fp.is_enabled = 1
+                AND datetime(date_time) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+          )
+    """)
+    suspend fun updateDuplicateOfId(transactionId: Long, duplicateOfId: Long?, updatedAt: LocalDateTime)
+
+    @androidx.room3.Transaction
+    suspend fun promoteDuplicateToWinnerInDb(oldWinnerId: Long, newWinnerId: Long, now: LocalDateTime) {
+        updateDuplicateOfId(newWinnerId, null, now)
+        reassignDuplicatesOwner(oldWinnerId, newWinnerId)
+        updateDuplicateOfId(oldWinnerId, newWinnerId, now)
+    }
+
+    @androidx.room3.Transaction
+    suspend fun mergeAsDuplicateInDb(mainId: Long, chosenId: Long, now: LocalDateTime) {
+        reassignDuplicatesOwner(oldWinnerId = chosenId, newWinnerId = mainId)
+        updateDuplicateOfId(transactionId = chosenId, duplicateOfId = mainId, updatedAt = now)
+    }
+
     // Soft delete methods - also clear hash so it doesn't block new inserts with same details
-    @Query("UPDATE transactions SET updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime'), is_deleted = 1, transaction_hash = 'DELETED_' || id || '_' || transaction_hash WHERE id = :transactionId")
+    @Query("""
+        UPDATE transactions SET updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime'), is_deleted = 1, transaction_hash = 'DELETED_' || id || '_' || transaction_hash
+        WHERE id = :transactionId
+          AND is_frozen = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM freeze_periods fp
+              WHERE fp.is_enabled = 1
+                AND datetime(date_time) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+          )
+    """)
     suspend fun softDeleteTransaction(transactionId: Long)
 
-    @Query("UPDATE transactions SET updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime'), is_deleted = 1, transaction_hash = 'DELETED_' || id || '_' || transaction_hash WHERE transaction_hash = :transactionHash")
+    @Query("""
+        UPDATE transactions SET updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime'), is_deleted = 1, transaction_hash = 'DELETED_' || id || '_' || transaction_hash
+        WHERE transaction_hash = :transactionHash
+          AND is_frozen = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM freeze_periods fp
+              WHERE fp.is_enabled = 1
+                AND datetime(date_time) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+          )
+    """)
     suspend fun softDeleteByHash(transactionHash: String)
 
     // Method to check if transaction exists by hash (including deleted)
@@ -374,6 +672,12 @@ interface TransactionDao {
         UPDATE transactions
         SET amount = :amount, currency = :currency, updated_at = :now
         WHERE id = :id AND amount = :expectedAmount AND currency = :expectedCurrency
+          AND is_frozen = 0
+          AND NOT EXISTS (
+              SELECT 1 FROM freeze_periods fp
+              WHERE fp.is_enabled = 1
+                AND datetime(date_time) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+          )
           AND NOT EXISTS (SELECT 1 FROM transaction_splits WHERE transaction_id = :id)
           AND NOT EXISTS (SELECT 1 FROM loan_shares WHERE transaction_id = :id)
           AND (loan_id IS NULL OR currency = :currency)
@@ -420,6 +724,7 @@ interface TransactionDao {
                                        AND CAST(:amount AS REAL) + 0.01
           AND transaction_type = 'EXPENSE'
           AND is_deleted = 0
+          AND duplicate_of_id IS NULL
           AND date_time >= :since
           AND (transaction_hash NOT LIKE 'subpay-%' AND transaction_hash NOT LIKE 'autopay-%')
         ORDER BY date_time DESC
@@ -435,6 +740,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions 
         WHERE is_deleted = 0 
+        AND duplicate_of_id IS NULL
         AND date_time BETWEEN :startDate AND :endDate 
         ORDER BY date_time DESC
     """)
@@ -446,6 +752,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
+        AND duplicate_of_id IS NULL
         AND bank_name = :bankName
         AND (account_number = :accountLast4 OR account_number IS NULL)
         ORDER BY date_time DESC
@@ -464,6 +771,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
+        AND duplicate_of_id IS NULL
         AND bank_name = :bankName
         AND account_number = :accountLast4
     """)
@@ -482,6 +790,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
+        AND duplicate_of_id IS NULL
         AND transaction_type = 'TRANSFER'
         AND (from_account = :accountLast4 OR to_account = :accountLast4)
     """)
@@ -489,7 +798,8 @@ interface TransactionDao {
 
     @Query("""
         SELECT * FROM transactions
-        WHERE transaction_type = 'TRANSFER' AND transfer_pair_id IS NULL
+        WHERE duplicate_of_id IS NULL
+        AND transaction_type = 'TRANSFER' AND transfer_pair_id IS NULL
         AND (from_account IS NOT NULL OR to_account IS NOT NULL)
     """)
     suspend fun getUnlinkedTransfers(): List<TransactionEntity>
@@ -500,6 +810,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
+        AND duplicate_of_id IS NULL
         AND bank_name = :bankName
         AND account_number = :accountLast4
         AND date_time BETWEEN :startDate AND :endDate
@@ -596,13 +907,14 @@ interface TransactionDao {
         updatedAt: LocalDateTime
     ): Int
 
-    @Query("SELECT * FROM transactions WHERE reference = :reference AND is_deleted = 0 LIMIT 1")
+    @Query("SELECT * FROM transactions WHERE reference = :reference AND is_deleted = 0 AND duplicate_of_id IS NULL LIMIT 1")
     suspend fun getTransactionByReference(reference: String): TransactionEntity?
 
     @Query("""
         SELECT * FROM transactions
         WHERE reference = :reference
         AND is_deleted = 0
+        AND duplicate_of_id IS NULL
         ORDER BY date_time ASC
     """)
     suspend fun getTransactionsByReference(reference: String): List<TransactionEntity>
@@ -610,6 +922,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
+        AND duplicate_of_id IS NULL
         AND reference = :reference
         AND amount = :amount
         AND transaction_type = :transactionType
@@ -631,6 +944,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
+        AND duplicate_of_id IS NULL
         AND reference GLOB '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'
         ORDER BY reference ASC, date_time ASC
     """)
@@ -643,7 +957,8 @@ interface TransactionDao {
      */
     @Query("""
         SELECT * FROM transactions
-        WHERE amount = :amount
+        WHERE duplicate_of_id IS NULL
+        AND amount = :amount
         AND date_time BETWEEN :dateStart AND :dateEnd
     """)
     suspend fun getTransactionByAmountAndDateIncludingDeleted(
@@ -655,6 +970,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
+        AND duplicate_of_id IS NULL
         AND amount = :amount
         AND date_time BETWEEN :dateStart AND :dateEnd
     """)
@@ -673,6 +989,7 @@ interface TransactionDao {
     @Query("""
         SELECT * FROM transactions
         WHERE is_deleted = 0
+          AND duplicate_of_id IS NULL
           AND currency = :currency
           AND transaction_type IN (:types)
           AND date_time >= :from
@@ -693,6 +1010,57 @@ interface TransactionDao {
      * live rows matched as recurring that came from an SMS or bank alert. Manual
      * entries and in-app "mark paid" rows carry no `sms_body`.
      */
-    @Query("SELECT DISTINCT merchant_name FROM transactions WHERE is_deleted = 0 AND is_recurring = 1 AND sms_body IS NOT NULL AND currency = :currency")
+    @Query("SELECT DISTINCT merchant_name FROM transactions WHERE is_deleted = 0 AND duplicate_of_id IS NULL AND is_recurring = 1 AND sms_body IS NOT NULL AND currency = :currency")
     suspend fun getBankChargedRecurringMerchants(currency: String): List<String>
+
+    @Query("""
+        SELECT * FROM transactions
+        WHERE is_deleted = 0
+          AND duplicate_of_id IS NULL
+          AND transaction_type IN ('EXPENSE', 'CREDIT')
+          AND is_tag_reviewed = 0
+        ORDER BY date_time DESC
+    """)
+    fun observeUnreviewedTagTransactions(): Flow<List<TransactionEntity>>
+
+    @Query("""
+        SELECT COUNT(*) FROM transactions
+        WHERE is_deleted = 0
+          AND duplicate_of_id IS NULL
+          AND transaction_type IN ('EXPENSE', 'CREDIT')
+          AND is_tag_reviewed = 0
+    """)
+    fun observeUnreviewedTagCount(): Flow<Int>
+
+    @Query("""
+        SELECT * FROM transactions
+        WHERE is_deleted = 0
+          AND duplicate_of_id IS NULL
+          AND transaction_type IN ('EXPENSE', 'CREDIT')
+          AND is_tag_reviewed = 0
+          AND date_time >= :start
+          AND date_time < :endExclusive
+        ORDER BY date_time DESC
+    """)
+    suspend fun getUnreviewedTagTransactionsBetween(
+        start: LocalDateTime,
+        endExclusive: LocalDateTime
+    ): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET is_tag_reviewed = 1 WHERE id IN (:ids)")
+    suspend fun markTagsReviewedByIds(ids: List<Long>)
+
+    @Query("""
+        UPDATE transactions
+        SET is_tag_reviewed = 1
+        WHERE is_deleted = 0
+          AND transaction_type IN ('EXPENSE', 'CREDIT')
+          AND is_tag_reviewed = 0
+          AND date_time >= :start
+          AND date_time < :endExclusive
+    """)
+    suspend fun markTagsReviewedBetween(
+        start: LocalDateTime,
+        endExclusive: LocalDateTime
+    )
 }

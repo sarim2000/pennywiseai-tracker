@@ -49,6 +49,35 @@ class BackupModelsTest {
         assertEquals("synthetic-pair", restored.transferPairId)
     }
 
+    @Test
+    fun linkedDuplicateOfIdSurvivesBackupRoundtrip() {
+        val winner = TransactionEntity(
+            id = 10L,
+            amount = BigDecimal("499.00"),
+            merchantName = "Swiggy",
+            category = "Food & Dining",
+            transactionType = TransactionType.EXPENSE,
+            dateTime = LocalDateTime.of(2026, 12, 10, 12, 0),
+            transactionHash = "synthetic-winner-hash"
+        )
+        val duplicate = TransactionEntity(
+            id = 11L,
+            amount = BigDecimal("499.00"),
+            merchantName = "Swiggy Instamart",
+            category = "Food & Dining",
+            transactionType = TransactionType.EXPENSE,
+            dateTime = LocalDateTime.of(2026, 12, 10, 12, 2),
+            transactionHash = "email:synthetic-dup-hash",
+            duplicateOfId = 10L
+        )
+        val snapshot = DatabaseSnapshot(transactions = listOf(winner, duplicate))
+        val encoded = backupJson.encodeToString(snapshot)
+        val decoded = backupJson.decodeFromString<DatabaseSnapshot>(encoded)
+        assertEquals(2, decoded.transactions.size)
+        assertNull(decoded.transactions[0].duplicateOfId)
+        assertEquals(10L, decoded.transactions[1].duplicateOfId)
+    }
+
 
     @Test
     fun backupSerializationRoundtripWithAllFields() {
@@ -1133,5 +1162,197 @@ class BackupModelsTest {
             assertEquals(0L, transactionId)
             assertEquals(0, BigDecimal.ZERO.compareTo(amount))
         }
+    }
+    @Test
+    fun transactionLinksRoundTrip() {
+        val link = TransactionLinkEntity(
+            id = 1,
+            expenseId = 10,
+            incomeId = 20,
+            expenseAmount = BigDecimal("500.00"),
+            incomeAmount = BigDecimal("500.00")
+        )
+        val backup = PennyWiseBackup(
+            metadata = BackupMetadata(statistics = BackupStatistics(totalTransactionLinks = 1)),
+            database = DatabaseSnapshot(transactionLinks = listOf(link))
+        )
+        val json = backupJson.encodeToString(PennyWiseBackup.serializer(), backup)
+        val restored = backupJson.decodeFromString<PennyWiseBackup>(json)
+        assertEquals(listOf(link), restored.database.transactionLinks)
+        assertEquals(1, restored.metadata.statistics.totalTransactionLinks)
+
+        val minimal = backupJson.decodeFromString<PennyWiseBackup>("{\"database\": {\"transaction_links\": [{\"expenseId\": 10}]}}")
+        with(minimal.database.transactionLinks.single()) {
+            assertEquals(10L, expenseId)
+            assertEquals(0L, incomeId)
+            assertEquals(0, BigDecimal.ZERO.compareTo(expenseAmount))
+            assertEquals(0, BigDecimal.ZERO.compareTo(incomeAmount))
+        }
+    }
+    @Test
+    fun transactionLocationsRoundTrip() {
+        val location = TransactionLocationEntity(
+            id = 1,
+            transactionId = 42,
+            latitude = 37.7749,
+            longitude = -122.4194,
+            accuracy = 5.0f
+        )
+        val backup = PennyWiseBackup(
+            metadata = BackupMetadata(statistics = BackupStatistics(totalTransactionLocations = 1)),
+            database = DatabaseSnapshot(transactionLocations = listOf(location))
+        )
+        val json = backupJson.encodeToString(PennyWiseBackup.serializer(), backup)
+        val restored = backupJson.decodeFromString<PennyWiseBackup>(json)
+        assertEquals(listOf(location), restored.database.transactionLocations)
+        assertEquals(1, restored.metadata.statistics.totalTransactionLocations)
+
+        val minimal = backupJson.decodeFromString<PennyWiseBackup>("{\"database\": {\"transaction_locations\": [{\"transactionId\": 42}]}}")
+        with(minimal.database.transactionLocations.single()) {
+            assertEquals(42L, transactionId)
+            assertEquals(0.0, latitude, 0.0001)
+            assertEquals(0.0, longitude, 0.0001)
+            assertNull(accuracy)
+        }
+    }
+
+    @Test
+    fun compatibleFormatPrefixes_acceptsBothV1AndV2() {
+        assertTrue(PennyWiseBackup.isCompatibleFormat("PennyWise Backup v1.0"))
+        assertTrue(PennyWiseBackup.isCompatibleFormat("PennyWise Backup v1.1"))
+        assertTrue(PennyWiseBackup.isCompatibleFormat("PennyWise Backup v1.2"))
+        assertTrue(PennyWiseBackup.isCompatibleFormat("PennyWise Backup v1.3"))
+        assertTrue(PennyWiseBackup.isCompatibleFormat("PennyWise AI Backup v2.0"))
+        assertFalse(PennyWiseBackup.isCompatibleFormat("SomeOtherApp Backup v1.0"))
+    }
+
+    @Test
+    fun oldBackupMissingV2Fields_restoresWithDefaults() {
+        val oldBackupJson = """
+            {
+              "_format": "PennyWise Backup v1.3",
+              "database": {
+                "categories": [
+                  {"id": 1, "name": "Groceries", "color": "#FF0000", "icon": "shopping_cart", "is_income": false}
+                ],
+                "transactions": [
+                  {"id": 10, "amount": "250.00", "merchantName": "Supermarket", "category": "Groceries", "transactionType": "EXPENSE", "dateTime": "2024-05-01T12:00:00", "transactionHash": "hash1"}
+                ]
+              },
+              "preferences": {
+                "app": {
+                  "has_shown_scan_tutorial": true
+                }
+              }
+            }
+        """.trimIndent()
+
+        val restored = backupJson.decodeFromString<PennyWiseBackup>(oldBackupJson)
+        assertEquals("PennyWise Backup v1.3", restored.format)
+        assertTrue(PennyWiseBackup.isCompatibleFormat(restored.format))
+
+        // Ensure category defaults isInvestment to false
+        val cat = restored.database.categories.single()
+        assertEquals("Groceries", cat.name)
+        assertFalse(cat.isInvestment)
+
+        // Ensure new lists default to emptyList
+        assertTrue(restored.database.transactionLinks.isEmpty())
+        assertTrue(restored.database.transactionLocations.isEmpty())
+        assertTrue(restored.preferences.app.trackingOnlyAccounts.isEmpty())
+        assertTrue(restored.preferences.app.defaultTransactionTypes.isEmpty())
+        assertNull(restored.preferences.app.defaultPeriod)
+        assertFalse(restored.preferences.app.recordTransactionLocation)
+    }
+
+    @Test
+    fun trackingOnlyAccountsAndPreferencesRoundTrip() {
+        val backup = PennyWiseBackup(
+            preferences = PreferencesSnapshot(
+                app = AppPreferences(
+                    trackingOnlyAccounts = listOf("HDFC_1234", "SBI_5678"),
+                    defaultTransactionTypes = listOf("EXPENSE", "INCOME"),
+                    defaultPeriod = "THIS_MONTH",
+                    defaultTrendGranularity = "WEEKLY",
+                    defaultGroupBy = "CATEGORY",
+                    defaultCategories = listOf("Food", "Shopping"),
+                    defaultAccounts = listOf("HDFC_1234"),
+                    defaultTags = listOf("Tax"),
+                    recordTransactionLocation = true,
+                    hideStatusBar = true,
+                    isIncomeHiddenByDefault = false
+                )
+            )
+        )
+        val json = backupJson.encodeToString(PennyWiseBackup.serializer(), backup)
+        val restored = backupJson.decodeFromString<PennyWiseBackup>(json)
+        with(restored.preferences.app) {
+            assertEquals(listOf("HDFC_1234", "SBI_5678"), trackingOnlyAccounts)
+            assertEquals(listOf("EXPENSE", "INCOME"), defaultTransactionTypes)
+            assertEquals("THIS_MONTH", defaultPeriod)
+            assertEquals("WEEKLY", defaultTrendGranularity)
+            assertEquals("CATEGORY", defaultGroupBy)
+            assertEquals(listOf("Food", "Shopping"), defaultCategories)
+            assertEquals(listOf("HDFC_1234"), defaultAccounts)
+            assertEquals(listOf("Tax"), defaultTags)
+            assertTrue(recordTransactionLocation)
+            assertTrue(hideStatusBar)
+            assertFalse(isIncomeHiddenByDefault)
+        }
+    }
+
+    @Test
+    fun encryptedBackupEnvelope_encryptionAndDecryptionRoundTrip() {
+        val passphrase = "MySecretPassphrase123!".toCharArray()
+        val plainPayload = "{\"_format\":\"PennyWise AI Backup v2.0\",\"database\":{}}"
+
+        val envelope = com.pennywiseai.tracker.domain.security.BackupEncryption.encrypt(plainPayload, passphrase)
+        assertTrue(envelope.encrypted)
+        assertEquals(com.pennywiseai.tracker.data.backup.EncryptedBackupEnvelope.CURRENT_ENCRYPTED_FORMAT, envelope.format)
+        assertTrue(envelope.saltBase64.isNotBlank())
+        assertTrue(envelope.ivBase64.isNotBlank())
+        assertTrue(envelope.ciphertextBase64.isNotBlank())
+
+        val decrypted = com.pennywiseai.tracker.domain.security.BackupEncryption.decrypt(envelope, passphrase)
+        assertEquals(plainPayload, decrypted)
+    }
+
+    @Test(expected = com.pennywiseai.tracker.domain.security.InvalidBackupPassphraseException::class)
+    fun encryptedBackupEnvelope_invalidPassphraseThrows() {
+        val passphrase = "CorrectPassword".toCharArray()
+        val wrongPassphrase = "WrongPassword".toCharArray()
+        val plainPayload = "{\"_format\":\"PennyWise AI Backup v2.0\"}"
+
+        val envelope = com.pennywiseai.tracker.domain.security.BackupEncryption.encrypt(plainPayload, passphrase)
+        com.pennywiseai.tracker.domain.security.BackupEncryption.decrypt(envelope, wrongPassphrase)
+    }
+
+    @Test
+    fun oldBackupMissingTagsReviewFields_defaultsHistoricalReviewedAndPrefDefaults() {
+        val oldTxJson = """
+            {"amount":"250","merchantName":"Cafe","category":"Food & Dining",
+             "transactionType":"EXPENSE","dateTime":"2026-12-01T10:00:00",
+             "transactionHash":"legacy-tx-1"}
+        """.trimIndent()
+        val restoredTx = backupJson.decodeFromString<TransactionEntity>(oldTxJson)
+        assertTrue(restoredTx.isTagReviewed)
+
+        val oldPrefsJson = """{"app":{}}"""
+        val restoredPrefs = backupJson.decodeFromString<PreferencesSnapshot>(oldPrefsJson)
+        assertFalse(restoredPrefs.app.tagsReviewEnabled)
+        assertEquals("PAST_DAY", restoredPrefs.app.tagsReviewPeriod)
+
+        val roundTrip = PennyWiseBackup(
+            preferences = PreferencesSnapshot(
+                app = AppPreferences(
+                    tagsReviewEnabled = true,
+                    tagsReviewPeriod = "PAST_WEEK"
+                )
+            )
+        )
+        val encoded = backupJson.encodeToString(PennyWiseBackup.serializer(), roundTrip)
+        val decoded = backupJson.decodeFromString<PennyWiseBackup>(encoded)
+        assertTrue(decoded.preferences.app.tagsReviewEnabled)
+        assertEquals("PAST_WEEK", decoded.preferences.app.tagsReviewPeriod)
     }
 }

@@ -24,8 +24,10 @@
     <string name="biometric_error_security_update">Для биометрической аутентификации требуется обновление безопасности</string>
     <string name="biometric_error_unsupported">Биометрическая аутентификация не поддерживается на этом устройстве</string>
     <string name="biometric_error_unknown">Неизвестный биометрический статус</string>
+    <string name="sms_scan_auth_title">Подтвердите сканирование SMS</string>
+    <string name="sms_scan_auth_subtitle">Подтвердите личность с помощью отпечатка пальца или PIN-кода перед сканированием SMS</string>
     <!-- ══ SMS permission screen ══ -->
-    <string name="permission_title">Включить автоматическое обнаружение транзакций</string>
+    <string name="permission_title">Включить разрешение на SMS</string>
     <string name="permission_description">PennyWise может автоматически определять и классифицировать Ваши банковские операции из SMS сообщений, что экономит Ваше время и усилия.</string>
     <string name="permission_privacy_title">Ваши личные вопросы</string>
     <string name="permission_privacy_points">• Только транзакции обрабатываются\n• Все данные остаются на вашем устройстве\n• Личные сообщения не читаются\n• Вы можете отменить доступ в любое время в настройках</string>
@@ -33,7 +35,7 @@
     <string name="permission_notification_description">Разрешить PennyWise читать уведомления о транзакциях из поддерживаемых банковских приложений. Это помогает захватывать покупки, когда SMS отложен или недоступен.</string>
     <string name="permission_notification_enabled">Доступ к уведомлениям включен</string>
     <string name="permission_notification_open_settings">Открыть настройки доступа к уведомлениям</string>
-    <string name="permission_rationale">Без SMS-доступа вам нужно вручную добавить все ваши транзакции. Мы только читаем сообщения о банковских транзакциях, а не личные разговоры.</string>
+    <string name="permission_rationale">Возможно, ранее вы отклонили доступ к SMS, поэтому видите этот экран. Если вы хотите сканировать сообщения, нажмите \'Настройки\' ниже и предоставьте разрешение на SMS.</string>
     <string name="permission_enable_button">Включить автоматическое обнаружение</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">Нераспознанные СМС</string>
@@ -148,6 +150,7 @@
     <string name="import_statement_balance_statement">По выписке</string>
     <string name="import_statement_balance_app">По PennyWise</string>
     <string name="import_statement_balance_difference">Разница</string>
+    <string name="import_statement_balance_unknown">—</string>
     <string name="import_statement_balance_unknown_note">У PennyWise нет баланса по этому счету на %1$s или раньше, поэтому сравнивать пока не с чем.</string>
     <string name="import_statement_balance_match">Балансы совпадают.</string>
     <string name="import_statement_balance_set">Установить баланс %1$s</string>
@@ -255,7 +258,7 @@
     <string name="chat_downloading_model">Загрузка модели...</string>
     <string name="chat_model_required_title">Требуется модель ИИ</string>
     <string name="chat_model_required_body">Загрузите ИИ модель, чтобы начать чат</string>
-    <string name="chat_download_progress">%1$d MB / %2$d MB</string>
+    <string name="chat_download_progress">%1$d МБ / %2$d МБ</string>
     <string name="chat_download_with_size">Скачать (%1$d MB)</string>
     <string name="chat_download">Скачать</string>
     <string name="chat_cancel">Отмена</string>
@@ -419,6 +422,12 @@
     <string name="rules_batch_change_merchant">Торговец: %1$s → %2$s</string>
     <string name="rules_batch_change_type">Тип: %1$s → %2$s</string>
     <string name="rules_batch_change_description">Описание: %1$s → %2$s</string>
+    <string name="rules_batch_change_account">Счет: %1$s → %2$s</string>
+    <string name="rules_batch_change_reference">Ссылка: %1$s → %2$s</string>
+    <string name="rules_batch_change_recurring">Повторяющийся: %1$s → %2$s</string>
+    <string name="rules_batch_change_excluded">Исключить из аналитики: %1$s → %2$s</string>
+    <string name="rules_batch_change_currency">Валюта: %1$s → %2$s</string>
+    <string name="rules_batch_change_location">Местоположение: %1$s</string>
     <string name="rules_batch_none">(нет)</string>
     <string name="rules_batch_change_tags">Метки: %1$s</string>
     <string name="rules_batch_and_more">...и еще %1$d</string>
@@ -485,6 +494,12 @@
     <string name="rules_field_account">Счет</string>
     <string name="rules_field_description">Описание</string>
     <string name="rules_field_tags">Теги</string>
+    <string name="rules_field_location">Местоположение</string>
+    <string name="rules_field_reference">Ссылка / UTR</string>
+    <string name="rules_field_is_recurring">Повторяющийся</string>
+    <string name="rules_field_excluded_from_analytics">Исключить из аналитики</string>
+    <string name="rules_field_currency">Валюта</string>
+    <string name="rules_field_sms_sender">Отправитель SMS</string>
     <!-- Rule operators (condition chips) -->
     <string name="rules_op_before">до</string>
     <string name="rules_op_after">после</string>
@@ -497,6 +512,9 @@
     <string name="rules_op_equals">равно</string>
     <string name="rules_op_starts_with">начинается с</string>
     <string name="rules_op_contains">содержит</string>
+    <string name="rules_op_within_radius">в радиусе</string>
+    <string name="rules_op_is_empty">пусто</string>
+    <string name="rules_op_is_not_empty">не пусто</string>
     <!-- Transaction type labels (stored value stays the enum name) -->
     <string name="rules_type_income">Доход</string>
     <string name="rules_type_expense">Расход</string>
@@ -533,7 +551,23 @@
     <string name="rules_value_placeholder_sms_text">например, зарплата</string>
     <string name="rules_value_placeholder_category">например, Food &amp; Ресторан</string>
     <string name="rules_value_placeholder_bank">например, HDFC Bank</string>
+    <string name="rules_value_placeholder_reference">напр., UPI123456</string>
+    <string name="rules_value_placeholder_currency">напр., USD</string>
+    <string name="rules_value_placeholder_sms_sender">напр., HDFCBK</string>
+    <string name="rules_value_placeholder_description">напр., ежемесячная аренда</string>
     <string name="rules_value_placeholder_generic">Введите значение</string>
+    <string name="rules_yes">Да</string>
+    <string name="rules_no">Нет</string>
+    <string name="rules_select_boolean">Выберите значение:</string>
+    <string name="rules_location_coords_label">Широта, Долгота</string>
+    <string name="rules_location_coords_placeholder">напр., 12.97160, 77.59460</string>
+    <string name="rules_location_use_current">Использовать текущее местоположение</string>
+    <string name="rules_location_unavailable">Текущее местоположение недоступно</string>
+    <string name="rules_location_radius_label">Радиус</string>
+    <string name="rules_radius_50m">50 м</string>
+    <string name="rules_radius_200m">200 м</string>
+    <string name="rules_radius_500m">500 м</string>
+    <string name="rules_radius_1km">1 км</string>
     <!-- Action editor -->
     <string name="rules_action_type_label">Тип действия</string>
     <string name="rules_action_type_block">Заблокировать транзакцию</string>
@@ -571,6 +605,12 @@
     <string name="rules_preview_field_date">дата</string>
     <string name="rules_preview_field_account">счет</string>
     <string name="rules_preview_field_tags">тэги</string>
+    <string name="rules_preview_field_location">местоположение</string>
+    <string name="rules_preview_field_reference">ссылка</string>
+    <string name="rules_preview_field_is_recurring">повторяющийся</string>
+    <string name="rules_preview_field_excluded_from_analytics">исключено из аналитики</string>
+    <string name="rules_preview_field_currency">валюта</string>
+    <string name="rules_preview_field_sms_sender">отправитель SMS</string>
     <string name="rules_preview_field_generic">поле</string>
     <string name="rules_preview_op_before">до</string>
     <string name="rules_preview_op_after">после</string>
@@ -583,6 +623,9 @@
     <string name="rules_preview_op_starts_with">начинается с</string>
     <string name="rules_preview_op_is_any_of">любой из</string>
     <string name="rules_preview_op_is_not">не</string>
+    <string name="rules_preview_op_within_radius">находится рядом</string>
+    <string name="rules_preview_op_is_empty">пусто</string>
+    <string name="rules_preview_op_is_not_empty">не пусто</string>
     <string name="rules_preview_op_matches">совпадений</string>
     <string name="rules_preview_action_block">блокировать транзакцию</string>
     <string name="rules_preview_action_add_tag">добавить тег %1$s</string>
@@ -593,4 +636,26 @@
     <string name="rules_preview_action_clear">очистить %1$s</string>
     <!-- field, value -->
     <string name="rules_preview_action_set">установить %1$s на %2$s</string>
+    <string name="onboarding_enable_sms">Включить определение SMS</string>
+    <string name="onboarding_setup_email">Настроить синхронизацию почты</string>
+    <string name="onboarding_email_configured">Синхронизация почты настроена! Нажмите для управления.</string>
+    <string name="onboarding_enable_notifications">Включить отслеживание уведомлений приложений</string>
+    <string name="onboarding_notifications_enabled">Доступ к уведомлениям приложений включен! Нажмите для управления.</string>
+    <string name="onboarding_home_title">Настройте главный экран</string>
+    <string name="onboarding_home_body">Выберите, какие разделы показывать на вкладке «Главная», и расположите их в удобном для вас порядке.</string>
+    <string name="onboarding_home_menu_hint">Вы всегда можете изменить это позже через меню с тремя точками вверху справа (⋯) → «Редактировать главный экран».</string>
+    <string name="chat_model_size_hint_named">%1$s (%2$d MB) · используйте Wi-Fi</string>
+    <plurals name="chat_stats_named_model_messages">
+        <item quantity="one">%1$s • %2$d сообщение</item>
+        <item quantity="few">%1$s • %2$d сообщения</item>
+        <item quantity="many">%1$s • %2$d сообщений</item>
+        <item quantity="other">%1$s • %2$d сообщений</item>
+    </plurals>
+    <string name="chat_download_notification_named_title">Загрузка %1$s</string>
+    <string name="chat_download_notification_multi_title">Загрузка %1$s (+еще %2$d)</string>
+    <string name="chat_download_notification_progress">%1$d MB / %2$d MB (%3$d%%)</string>
+    <string name="chat_privacy_locked_title">Локальный ИИ-чат заблокирован</string>
+    <string name="chat_privacy_locked_subtitle">Разблокируйте, чтобы просматривать или спрашивать о своих доходах, инвестициях и транзакциях</string>
+    <string name="chat_unlock_all_app_data">Разблокировать все данные приложения</string>
+    <string name="rules_run_now_button">Запустить это правило сейчас</string>
 </resources>

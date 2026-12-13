@@ -61,6 +61,7 @@
         <item quantity="many">(%1$d сімвалаў)</item>
         <item quantity="other">(%1$d сімвала)</item>
     </plurals>
+    <string name="balance_history_sms_truncated">%1$s...</string>
     <!-- %1$s = first characters of the SMS -->
     <string name="balance_history_copy_sms">Скапіяваць тэкст SMS</string>
     <string name="balance_history_collapse_sms">Згарнуць зыходнае SMS</string>
@@ -153,6 +154,7 @@
     <string name="manage_accounts_reassign_move">Перанесці</string>
     <string name="manage_accounts_reassign_keep">Пакінуць як ёсць</string>
     <string name="manage_accounts_hidden_badge">Ігнаруецца</string>
+    <string name="manage_accounts_tracking_only_badge">Толькі адсочванне</string>
     <string name="manage_accounts_business_badge">Бізнес</string>
     <string name="manage_accounts_outstanding">Запазычанасць</string>
     <string name="manage_accounts_available">Даступна</string>
@@ -167,6 +169,10 @@
     <string name="manage_accounts_menu_history">Гісторыя</string>
     <string name="manage_accounts_menu_show">Не ігнараваць</string>
     <string name="manage_accounts_menu_hide">Ігнараваць гэты рахунак</string>
+    <string name="manage_accounts_menu_mark_tracking_only">Пазначыць як толькі адсочванне</string>
+    <string name="manage_accounts_menu_unmark_tracking_only">Зняць пазнаку толькі адсочвання</string>
+    <string name="manage_accounts_status_ignored">Ігнаруецца — цалкам ігнаруецца з усіх транзакцый і нідзе не выкарыстоўваецца</string>
+    <string name="manage_accounts_status_tracking_only">Толькі адсочванне — SMS па-ранейшаму запісвае транзакцыі для аўдыту, але ручны ўвод прапускаецца, а транзакцыі выключаюцца з вынікаў выдаткаў і аналітыкі.</string>
     <!-- Snackbar after ignoring an account; %1$s = account label -->
     <string name="manage_accounts_ignored_snackbar">%1$s ігнаруецца</string>
     <string name="manage_accounts_undo">Адрабіць</string>
@@ -212,12 +218,13 @@
     <string name="manage_accounts_unlinked_debit_card">Дэбетавая картка (не прывязана)</string>
     <!-- %1$s = formatted balance -->
     <string name="manage_accounts_last_balance">Апошні баланс: %1$s</string>
+    <string name="manage_accounts_card_sms">SMS: %1$s</string>
     <!-- %1$s = SMS text -->
     <string name="manage_accounts_card_sms_truncated">SMS: %1$s... (націсніце, каб разгарнуць)</string>
     <string name="manage_accounts_edit_card_title">Змяніць картку</string>
     <string name="manage_accounts_bank_label">Банк</string>
     <string name="manage_accounts_card_type_label">Тып карткі</string>
-    <string name="manage_accounts_card_type_debit">Дэбетавая</string>
+    <string name="manage_accounts_card_type_debit">Дэбет</string>
     <string name="manage_accounts_card_type_credit">Крэдытная</string>
     <string name="manage_accounts_nickname_label">Мянушка (неабавязкова)</string>
     <string name="manage_accounts_link_card_title">Прывязаць картку да рахунку</string>
@@ -275,7 +282,7 @@
     <string name="loan_detail_expected_return_label">Сума, якую чакаеце атрымаць назад</string>
     <string name="loan_detail_delete_title">Выдаліць пазыку</string>
     <string name="loan_detail_delete_message">Выдаліць гэтую пазыку? Звязаныя транзакцыі будуць адвязаны, але не выдалены.</string>
-    <string name="loan_detail_original_chip">Пачатковая</string>
+    <string name="loan_detail_original_chip">Пачатковы</string>
     <!-- %1$s = person name -->
     <string name="loan_detail_record_payment_from">Запісаць плацёж ад %1$s</string>
     <!-- %1$s = formatted remaining amount -->
@@ -295,6 +302,7 @@
     <string name="exchange_rates_hint">Націсніце на курс, каб задаць сваё значэнне. Свае курсы захоўваюцца пры абнаўленнях праз API.</string>
     <string name="exchange_rates_reset_all">Скінуць усе на аўта</string>
     <string name="exchange_rates_badge_custom">Свой</string>
+    <string name="exchange_rates_badge_api">API</string>
     <string name="exchange_rates_rate_label">Курс</string>
     <string name="exchange_rates_invalid_rate">Увядзіце правільны дадатны лік</string>
     <string name="exchange_rates_reset">Скінуць на аўта</string>

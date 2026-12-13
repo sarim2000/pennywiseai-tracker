@@ -47,6 +47,9 @@ sealed class BottomNavItem(
         /** Tabs the user can hide from the bar (#912). Home always stays. */
         val hideable: List<BottomNavItem> get() = all - Home
 
+        /** Routes hidden by default. All tabs are visible by default. */
+        val DEFAULT_HIDDEN_ROUTES: Set<String> get() = emptySet()
+
         /** The tabs to draw, given the routes the user hid. */
         fun visible(hiddenRoutes: Set<String>): List<BottomNavItem> =
             all.filter { it == Home || it.route !in hiddenRoutes }

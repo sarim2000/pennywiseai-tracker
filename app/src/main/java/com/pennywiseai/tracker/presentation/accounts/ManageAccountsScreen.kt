@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.presentation.accounts
 import com.pennywiseai.tracker.utils.AppDates
 
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
+import com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore
 
 import com.pennywiseai.tracker.R
 import androidx.compose.ui.res.pluralStringResource
@@ -128,10 +129,12 @@ fun ManageAccountsScreen(
         AccountItem(
             account = account,
             isHidden = isHidden,
+            isTrackingOnly = TrackingOnlyAccountsStore.keyFor(account.bankName, account.accountLast4) in uiState.trackingOnlyAccounts,
             onToggleVisibility = {
                 if (isHidden) viewModel.toggleAccountVisibility(account.bankName, account.accountLast4)
                 else ignoreAccount(account)
             },
+            onToggleTrackingOnly = { viewModel.toggleTrackingOnlyAccount(account.bankName, account.accountLast4) },
             onUpdateBalance = {
                 selectedAccount = account.bankName to account.accountLast4
                 selectedAccountEntity = account
@@ -337,8 +340,10 @@ fun ManageAccountsScreen(
                             account = account,
                             linkedCards = uiState.linkedCards[account.accountLast4] ?: emptyList(),
                             isHidden = false,
+                            isTrackingOnly = TrackingOnlyAccountsStore.keyFor(account.bankName, account.accountLast4) in uiState.trackingOnlyAccounts,
                             isUnanchored = (account.bankName to account.accountLast4) in uiState.unanchoredAccounts,
                             onToggleVisibility = { ignoreAccount(account) },
+                            onToggleTrackingOnly = { viewModel.toggleTrackingOnlyAccount(account.bankName, account.accountLast4) },
                             onUpdateBalance = {
                                 selectedAccount = account.bankName to account.accountLast4
                                 selectedAccountEntity = account
@@ -406,7 +411,9 @@ fun ManageAccountsScreen(
                         CreditCardItem(
                             card = card,
                             isHidden = false,
+                            isTrackingOnly = TrackingOnlyAccountsStore.keyFor(card.bankName, card.accountLast4) in uiState.trackingOnlyAccounts,
                             onToggleVisibility = { ignoreAccount(card) },
+                            onToggleTrackingOnly = { viewModel.toggleTrackingOnlyAccount(card.bankName, card.accountLast4) },
                             onUpdateBalance = {
                                 selectedAccount = card.bankName to card.accountLast4
                                 selectedAccountEntity = card
@@ -492,10 +499,12 @@ fun ManageAccountsScreen(
                                 account = account,
                                 linkedCards = uiState.linkedCards[account.accountLast4] ?: emptyList(),
                                 isHidden = true,
+                                isTrackingOnly = TrackingOnlyAccountsStore.keyFor(account.bankName, account.accountLast4) in uiState.trackingOnlyAccounts,
                                 isUnanchored = (account.bankName to account.accountLast4) in uiState.unanchoredAccounts,
                                 onToggleVisibility = {
                                     viewModel.toggleAccountVisibility(account.bankName, account.accountLast4)
                                 },
+                                onToggleTrackingOnly = { viewModel.toggleTrackingOnlyAccount(account.bankName, account.accountLast4) },
                                 onUpdateBalance = {
                                     selectedAccount = account.bankName to account.accountLast4
                                     selectedAccountEntity = account
@@ -534,9 +543,11 @@ fun ManageAccountsScreen(
                             CreditCardItem(
                                 card = card,
                                 isHidden = true,
+                                isTrackingOnly = TrackingOnlyAccountsStore.keyFor(card.bankName, card.accountLast4) in uiState.trackingOnlyAccounts,
                                 onToggleVisibility = {
                                     viewModel.toggleAccountVisibility(card.bankName, card.accountLast4)
                                 },
+                                onToggleTrackingOnly = { viewModel.toggleTrackingOnlyAccount(card.bankName, card.accountLast4) },
                                 onUpdateBalance = {
                                     selectedAccount = card.bankName to card.accountLast4
                                     selectedAccountEntity = card
@@ -724,7 +735,9 @@ fun ManageAccountsScreen(
 private fun CreditCardItem(
     card: com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity,
     isHidden: Boolean,
+    isTrackingOnly: Boolean = false,
     onToggleVisibility: () -> Unit,
+    onToggleTrackingOnly: () -> Unit = {},
     onUpdateBalance: () -> Unit,
     onViewHistory: () -> Unit,
     onDeleteAccount: () -> Unit,
@@ -811,6 +824,21 @@ private fun CreditCardItem(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (isHidden) {
+                            Text(
+                                text = stringResource(R.string.manage_accounts_status_ignored),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        } else if (isTrackingOnly) {
+                            Text(
+                                text = stringResource(R.string.manage_accounts_status_tracking_only),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -948,7 +976,7 @@ private fun CreditCardItem(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text(if (isHidden) stringResource(R.string.manage_accounts_menu_show) else stringResource(R.string.manage_accounts_menu_hide)) },
+                            text = { Text(if (isHidden) stringResource(R.string.manage_accounts_menu_show) else stringResource(R.string.manage_accounts_menu_hide))},
                             onClick = {
                                 showMenu = false
                                 onToggleVisibility()
@@ -956,6 +984,19 @@ private fun CreditCardItem(
                             leadingIcon = {
                                 Icon(
                                     if (isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = null
+                                )
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (isTrackingOnly) stringResource(R.string.manage_accounts_menu_unmark_tracking_only) else stringResource(R.string.manage_accounts_menu_mark_tracking_only))},
+                            onClick = {
+                                showMenu = false
+                                onToggleTrackingOnly()
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.TrackChanges,
                                     contentDescription = null
                                 )
                             }
@@ -1082,8 +1123,10 @@ private fun AccountItem(
     account: com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity,
     linkedCards: List<com.pennywiseai.tracker.data.database.entity.CardEntity> = emptyList(),
     isHidden: Boolean,
+    isTrackingOnly: Boolean = false,
     isUnanchored: Boolean = false,
     onToggleVisibility: () -> Unit,
+    onToggleTrackingOnly: () -> Unit = {},
     onUpdateBalance: () -> Unit,
     onViewHistory: () -> Unit,
     onUnlinkCard: (cardId: Long) -> Unit = {},
@@ -1191,6 +1234,21 @@ private fun AccountItem(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (isHidden) {
+                            Text(
+                                text = stringResource(R.string.manage_accounts_status_ignored),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        } else if (isTrackingOnly) {
+                            Text(
+                                text = stringResource(R.string.manage_accounts_status_tracking_only),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
                     }
                 }
 
@@ -1412,6 +1470,19 @@ private fun AccountItem(
                             leadingIcon = {
                                 Icon(
                                     if (isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = null
+                                )
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (isTrackingOnly) stringResource(R.string.manage_accounts_menu_unmark_tracking_only) else stringResource(R.string.manage_accounts_menu_mark_tracking_only))},
+                            onClick = {
+                                showMenu = false
+                                onToggleTrackingOnly()
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.TrackChanges,
                                     contentDescription = null
                                 )
                             }

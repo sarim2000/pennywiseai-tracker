@@ -4,11 +4,13 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.domain.model.rule.ActionType
 import com.pennywiseai.tracker.domain.model.rule.ConditionOperator
+import com.pennywiseai.tracker.domain.model.rule.LocationRuleChange
 import com.pennywiseai.tracker.domain.model.rule.LogicalOperator
 import com.pennywiseai.tracker.domain.model.rule.RuleAction
 import com.pennywiseai.tracker.domain.model.rule.RuleCondition
 import com.pennywiseai.tracker.domain.model.rule.TransactionField
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
+import com.pennywiseai.tracker.domain.model.rule.locationChange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -620,5 +622,147 @@ class RuleEngineTest {
         )
 
         assertEquals("Matched", result.category)
+    }
+
+    // --- Metadata parity & location & type/category mapping ---
+
+    @Test
+    fun `location within radius matches nearby and misses distant`() {
+        val rule = TransactionRule(
+            name = "Near Office",
+            conditions = listOf(
+                RuleCondition(TransactionField.LOCATION, ConditionOperator.WITHIN_RADIUS, "12.97160,77.59460|200")
+            ),
+            actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.SET, "Work"))
+        )
+
+        val (nearResult, nearApps) = engine.evaluateRules(
+            transaction(), null, listOf(rule), location = 12.97200 to 77.59480
+        )
+        assertEquals("Work", nearResult.category)
+        assertEquals(1, nearApps.size)
+
+        val (farResult, farApps) = engine.evaluateRules(
+            transaction(), null, listOf(rule), location = 13.05000 to 77.65000
+        )
+        assertEquals("", farResult.category)
+        assertTrue(farApps.isEmpty())
+    }
+
+    @Test
+    fun `location set and clear actions record changes and flow to downstream rules`() {
+        val setLocRule = TransactionRule(
+            name = "Assign Home Coords",
+            priority = 1,
+            conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.EQUALS, "Test")),
+            actions = listOf(RuleAction(TransactionField.LOCATION, ActionType.SET, "12.97160,77.59460"))
+        )
+        val nearHomeRule = TransactionRule(
+            name = "Categorize Home",
+            priority = 2,
+            conditions = listOf(RuleCondition(TransactionField.LOCATION, ConditionOperator.WITHIN_RADIUS, "12.97160,77.59460|100")),
+            actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.SET, "Home"))
+        )
+
+        val (result, apps) = engine.evaluateRules(transaction(), null, listOf(setLocRule, nearHomeRule))
+        assertEquals("Home", result.category)
+        val locChange = apps.locationChange()
+        assertEquals(LocationRuleChange.Set(12.97160, 77.59460), locChange)
+
+        val clearRule = TransactionRule(
+            name = "Clear Location",
+            conditions = listOf(RuleCondition(TransactionField.LOCATION, ConditionOperator.IS_NOT_EMPTY, "")),
+            actions = listOf(RuleAction(TransactionField.LOCATION, ActionType.CLEAR, ""))
+        )
+        val (_, clearApps) = engine.evaluateRules(
+            transaction(), null, listOf(clearRule), location = 12.97160 to 77.59460
+        )
+        assertEquals(LocationRuleChange.Clear, clearApps.locationChange())
+    }
+
+    @Test
+    fun `account set action updates bankName and accountNumber`() {
+        val rule = TransactionRule(
+            name = "Move to HDFC",
+            conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Test")),
+            actions = listOf(RuleAction(TransactionField.ACCOUNT, ActionType.SET, "HDFC Bank||4321"))
+        )
+
+        val (result, _) = engine.evaluateRules(transaction(), null, listOf(rule))
+        assertEquals("HDFC Bank", result.bankName)
+        assertEquals("4321", result.accountNumber)
+    }
+
+    @Test
+    fun `metadata fields recurring excluded reference currency and smsSender work in conditions and actions`() {
+        val tx = transaction().copy(
+            smsSender = "VM-HDFCBK",
+            reference = null,
+            currency = "INR",
+            isRecurring = false,
+            excludedFromAnalytics = false
+        )
+        val rule = TransactionRule(
+            name = "Metadata Rule",
+            conditions = listOf(
+                RuleCondition(TransactionField.SMS_SENDER, ConditionOperator.CONTAINS, "HDFC"),
+                RuleCondition(TransactionField.REFERENCE, ConditionOperator.IS_EMPTY, "", LogicalOperator.AND),
+                RuleCondition(TransactionField.CURRENCY, ConditionOperator.EQUALS, "INR", LogicalOperator.AND)
+            ),
+            actions = listOf(
+                RuleAction(TransactionField.IS_RECURRING, ActionType.SET, "true"),
+                RuleAction(TransactionField.EXCLUDED_FROM_ANALYTICS, ActionType.SET, "true"),
+                RuleAction(TransactionField.REFERENCE, ActionType.SET, "AUTO-REF"),
+                RuleAction(TransactionField.CURRENCY, ActionType.SET, "USD")
+            )
+        )
+
+        val (result, apps) = engine.evaluateRules(tx, null, listOf(rule))
+        assertEquals(true, result.isRecurring)
+        assertEquals(true, result.excludedFromAnalytics)
+        assertEquals("AUTO-REF", result.reference)
+        assertEquals("USD", result.currency)
+        assertEquals(4, apps.single().fieldsModified.size)
+    }
+
+    @Test
+    fun `type change resets incompatible category unless explicit category action is given`() {
+        val ruleOnlyType = TransactionRule(
+            name = "Mark Income",
+            conditions = listOf(RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Test")),
+            actions = listOf(RuleAction(TransactionField.TYPE, ActionType.SET, "INCOME"))
+        )
+        val check: (String, TransactionType) -> Boolean = { categoryName, type ->
+            when (type) {
+                TransactionType.INCOME -> categoryName in setOf("Salary", "Others")
+                TransactionType.EXPENSE -> categoryName in setOf("Food", "Others")
+                else -> true
+            }
+        }
+
+        val (resetResult, resetApps) = engine.evaluateRules(
+            transaction(category = "Food", transactionType = TransactionType.EXPENSE),
+            null,
+            listOf(ruleOnlyType),
+            categoryCompatibilityCheck = check
+        )
+        assertEquals(TransactionType.INCOME, resetResult.transactionType)
+        assertEquals("Income", resetResult.category)
+        assertEquals(2, resetApps.single().fieldsModified.size)
+
+        val ruleWithExplicitCategory = ruleOnlyType.copy(
+            actions = listOf(
+                RuleAction(TransactionField.TYPE, ActionType.SET, "INCOME"),
+                RuleAction(TransactionField.CATEGORY, ActionType.SET, "Salary")
+            )
+        )
+        val (explicitResult, _) = engine.evaluateRules(
+            transaction(category = "Food", transactionType = TransactionType.EXPENSE),
+            null,
+            listOf(ruleWithExplicitCategory),
+            categoryCompatibilityCheck = check
+        )
+        assertEquals(TransactionType.INCOME, explicitResult.transactionType)
+        assertEquals("Salary", explicitResult.category)
     }
 }

@@ -142,6 +142,7 @@
     <string name="manage_accounts_reassign_move">Bewegen</string>
     <string name="manage_accounts_reassign_keep">Behalten wie</string>
     <string name="manage_accounts_hidden_badge">Ignoriert</string>
+    <string name="manage_accounts_tracking_only_badge">Nur Tracking</string>
     <string name="manage_accounts_business_badge">Geschäftlich</string>
     <string name="manage_accounts_outstanding">Ausstehend</string>
     <string name="manage_accounts_available">Verfügbar</string>
@@ -156,6 +157,10 @@
     <string name="manage_accounts_menu_history">Verlauf</string>
     <string name="manage_accounts_menu_show">Nicht mehr ignorieren</string>
     <string name="manage_accounts_menu_hide">Dieses Konto ignorieren</string>
+    <string name="manage_accounts_menu_mark_tracking_only">Als nur Tracking markieren</string>
+    <string name="manage_accounts_menu_unmark_tracking_only">Tracking-Markierung entfernen</string>
+    <string name="manage_accounts_status_ignored">Ignoriert – wird bei allen Transaktionen vollständig ignoriert und nirgendwo verwendet</string>
+    <string name="manage_accounts_status_tracking_only">Nur Tracking – SMS erfasst weiterhin Transaktionen zur Prüfung, aber manuelle Eingaben entfallen und Transaktionen werden von Ausgabensummen und Analysen ausgeschlossen.</string>
     <!-- Snackbar after ignoring an account; %1$s = account label -->
     <string name="manage_accounts_ignored_snackbar">%1$s ignoriert</string>
     <string name="manage_accounts_undo">Rückgängig</string>
@@ -207,7 +212,7 @@
     <string name="manage_accounts_edit_card_title">Karte bearbeiten</string>
     <string name="manage_accounts_bank_label">Bank</string>
     <string name="manage_accounts_card_type_label">Kartentyp</string>
-    <string name="manage_accounts_card_type_debit">Lastschrift</string>
+    <string name="manage_accounts_card_type_debit">Debit</string>
     <string name="manage_accounts_card_type_credit">Gutschrift</string>
     <string name="manage_accounts_nickname_label">Spitzname (optional)</string>
     <string name="manage_accounts_link_card_title">Karte mit Konto verknüpfen</string>

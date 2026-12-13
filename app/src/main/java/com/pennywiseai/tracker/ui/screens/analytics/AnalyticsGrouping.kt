@@ -1,5 +1,7 @@
 package com.pennywiseai.tracker.ui.screens.analytics
 
+import androidx.annotation.StringRes
+import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.utils.Money
@@ -15,12 +17,12 @@ import java.util.Locale
  * views Analytics always had, and account stays free because its "By account"
  * list shipped free (#421). Tag and day of week are Pro.
  */
-enum class AnalyticsGroupBy(val isPro: Boolean) {
-    CATEGORY(false),
-    MERCHANT(false),
-    ACCOUNT(false),
-    TAG(true),
-    DAY_OF_WEEK(true);
+enum class AnalyticsGroupBy(val isPro: Boolean, @StringRes val labelRes: Int) {
+    CATEGORY(false, R.string.analytics_group_by_category),
+    MERCHANT(false, R.string.analytics_group_by_merchant),
+    ACCOUNT(false, R.string.analytics_group_by_account),
+    TAG(true, R.string.analytics_group_by_tag),
+    DAY_OF_WEEK(true, R.string.analytics_group_by_day_of_week);
 
     /** This grouping when the user may see it, else Category (a lapsed Pro user falls back). */
     fun allowedFor(isProEntitled: Boolean): AnalyticsGroupBy =

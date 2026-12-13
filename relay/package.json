@@ -2,23 +2,27 @@
   "name": "pennywise-ai-relay",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "npm run build && wrangler deploy",
+    "dev": "node --watch src/server.ts",
+    "start": "node dist/server.js",
+    "build": "npm --prefix dashboard run build && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "types": "wrangler types",
-    "build": "npm --prefix dashboard run build",
-    "pretest": "npm run build"
+    "pretest": "npm --prefix dashboard run build"
   },
   "dependencies": {
-    "@cloudflare/workers-oauth-provider": "^1.2.4"
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23",
+    "jose": "^6.3.0",
+    "ws": "^8.22.1"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.5.0",
-    "@cloudflare/workers-types": "^5.20261103.1",
+    "@types/node": "^26.6.11",
+    "@types/ws": "^8.18.2",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0",
-    "wrangler": "^4.156.2",
-    "ws": "^8.22.1"
+    "vitest": "^5.1.0"
   }
 }

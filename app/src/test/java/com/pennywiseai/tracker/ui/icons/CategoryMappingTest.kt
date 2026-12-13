@@ -27,11 +27,11 @@ class CategoryMappingTest {
 
         assertEquals("Groceries", getCategory("7-11"))
 
-        assertEquals("Transportation", getCategory("Airports of Thailand"))
-        assertEquals("Transportation", getCategory("Expressway"))
-        assertEquals("Transportation", getCategory("Grab A-123"))
-        assertEquals("Transportation", getCategory("SATS T1"))
-        assertEquals("Transportation", getCategory("Pyxbolt Services"))
+        assertEquals("Travel", getCategory("Airports of Thailand"))
+        assertEquals("Travel", getCategory("Expressway"))
+        assertEquals("Travel", getCategory("Grab A-123"))
+        assertEquals("Travel", getCategory("SATS T1"))
+        assertEquals("Travel", getCategory("Pyxbolt Services"))
 
         assertEquals("Shopping", getCategory("Uniqlo TRX"))
         assertEquals("Shopping", getCategory("Lyn"))
@@ -72,10 +72,10 @@ class CategoryMappingTest {
         assertEquals("Bills & Utilities", getCategory("Tamdeed Projects"))
         assertEquals("Bills & Utilities", getCategory("WWW.PAYSOLUT*WWW.PAYSOBANGKOK  TH"))
 
-        assertEquals("Banking", getCategory("My Fatoorah"))
-        assertEquals("Banking", getCategory("Transfer: 002 → 001"))
-        assertEquals("Banking", getCategory("Transfer from 001 to 002"))
-        assertEquals("Banking", getCategory("Transfer to 0001"))
+        assertEquals("Others", getCategory("My Fatoorah"))
+        assertEquals("Others", getCategory("Transfer: 002 → 001"))
+        assertEquals("Others", getCategory("Transfer from 001 to 002"))
+        assertEquals("Others", getCategory("Transfer to 0001"))
 
         // Test some should remain as Others (too generic)
         assertEquals("Others", getCategory("Twin Made"))
@@ -98,13 +98,13 @@ class CategoryMappingTest {
 
     @Test
     fun testGetTransactionIcon_withCategory_usesGivenCategory() {
-        // "7-11" derives as "Groceries", but override forces "Transportation"
-        val result = IconProvider.getTransactionIcon("7-11", "Transportation")
+        // "7-11" derives as "Groceries", but override forces "Travel"
+        val result = IconProvider.getTransactionIcon("7-11", "Travel")
         val iconResult: IconResource.VectorIcon = result as? IconResource.VectorIcon
             ?: throw AssertionError("Expected VectorIcon but got $result")
-        val transportInfo = CategoryMapping.categories["Transportation"]!!
-        assertEquals(transportInfo.icon, iconResult.icon)
-        assertEquals(transportInfo.color, iconResult.tint)
+        val travelInfo = CategoryMapping.categories["Travel"]!!
+        assertEquals(travelInfo.icon, iconResult.icon)
+        assertEquals(travelInfo.color, iconResult.tint)
     }
 
     @Test
@@ -130,7 +130,7 @@ class CategoryMappingTest {
     @Test
     fun testGetTransactionIcon_brandIconTakesPriority() {
         // "Starbucks" has a brand drawable → returns DrawableResource even with override
-        val result = IconProvider.getTransactionIcon("Starbucks", "Transportation")
+        val result = IconProvider.getTransactionIcon("Starbucks", "Travel")
         assertTrue(result is IconResource.DrawableResource, "Expected DrawableResource for a known brand")
     }
 

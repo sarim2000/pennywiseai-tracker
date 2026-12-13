@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.Flow
 private const val EFFECTIVE_CONTRIBUTIONS = """
     SELECT c.* FROM goal_contributions c
     LEFT JOIN transactions t ON t.id = c.transaction_id
-    WHERE (c.transaction_id IS NULL OR t.is_deleted = 0)
+    WHERE (c.transaction_id IS NULL OR (t.is_deleted = 0 AND t.duplicate_of_id IS NULL))
 """
 
 /** A transaction's id and merchant, for naming the goal contributions taken from it. */

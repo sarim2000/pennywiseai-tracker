@@ -134,12 +134,15 @@ fun SpendingBarChart(
             )
         }
 
-        // Bar geometry
+        // Bar geometry: distribute evenly across chart width when bar count is small
         val barCount = chartData.size
-        val totalSpacing = 8.dp.toPx() * (barCount - 1)
-        val barThickness = ((chartWidth - totalSpacing) / barCount).coerceAtMost(12.dp.toPx())
-        val actualTotalWidth = barThickness * barCount + totalSpacing
-        val startOffset = chartLeft + (chartWidth - actualTotalWidth) / 2f
+        val maxAllowedThickness = 24.dp.toPx()
+        val minSpacing = 8.dp.toPx()
+        val slotWidth = chartWidth / barCount
+        val barThickness = (slotWidth - minSpacing).coerceIn(6.dp.toPx(), maxAllowedThickness)
+        val totalContentWidth = barThickness * barCount + minSpacing * (barCount - 1)
+        val useSlots = slotWidth >= barThickness + minSpacing
+        val startOffset = if (useSlots) chartLeft else chartLeft + (chartWidth - totalContentWidth) / 2f
 
         // X-axis label thinning: measure a representative label to calculate step
         val sampleLabelMeasured = textMeasurer.measure(chartData.first().label, labelStyle)
@@ -148,9 +151,15 @@ fun SpendingBarChart(
         val maxLabels = (chartWidth / (typicalLabelWidth + minGap)).toInt().coerceAtLeast(2)
         val labelStep = if (barCount > maxLabels) ceil(barCount.toFloat() / maxLabels).toInt() else 1
 
+        var lastDrawnLabelEnd = -Float.MAX_VALUE
+
         chartData.forEachIndexed { index, bar ->
             val barHeight = ((bar.value / maxValue) * chartHeight * progress).toFloat()
-            val x = startOffset + index * (barThickness + 8.dp.toPx())
+            val x = if (useSlots) {
+                chartLeft + index * slotWidth + (slotWidth - barThickness) / 2f
+            } else {
+                startOffset + index * (barThickness + minSpacing)
+            }
             val barTop = chartBottom - barHeight
 
             // Draw bar
@@ -180,16 +189,18 @@ fun SpendingBarChart(
                 }
             }
 
-            // Draw x-axis label — only every Nth label to avoid overlap
-            if (index % labelStep == 0 || index == barCount - 1) {
-                val labelMeasured = textMeasurer.measure(bar.label, labelStyle)
-                val labelX = x + barThickness / 2f - labelMeasured.size.width / 2f
-                val labelY = chartBottom + 8.dp.toPx()
+            // Draw x-axis label — strictly prevent overlap
+            val labelMeasured = textMeasurer.measure(bar.label, labelStyle)
+            val labelWidth = labelMeasured.size.width.toFloat()
+            val labelX = x + barThickness / 2f - labelWidth / 2f
+            val labelY = chartBottom + 8.dp.toPx()
+            if (labelX >= lastDrawnLabelEnd + minGap && (index % labelStep == 0 || index == barCount - 1)) {
                 if (labelY + labelMeasured.size.height <= size.height) {
                     drawText(
                         textLayoutResult = labelMeasured,
-                        topLeft = Offset(mx(labelX, labelMeasured.size.width.toFloat()), labelY)
+                        topLeft = Offset(mx(labelX, labelWidth), labelY)
                     )
+                    lastDrawnLabelEnd = labelX + labelWidth
                 }
             }
         }

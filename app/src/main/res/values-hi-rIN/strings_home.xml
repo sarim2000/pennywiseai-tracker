@@ -20,6 +20,7 @@
     <string name="home_section_recent_transactions">हाल के लेन-देन</string>
     <string name="home_section_accounts">बैंक खाते</string>
     <string name="home_section_subscriptions">आने वाली सदस्यताएँ</string>
+    <string name="home_section_money_in_motion">धन का प्रवाह</string>
     <string name="home_section_activity">गतिविधि</string>
     <!-- Empty state -->
     <string name="home_empty_headline">अभी तक कोई लेनदेन नहीं</string>
@@ -41,6 +42,7 @@
     <string name="home_menu_edit_home">होम स्क्रीन बदलें</string>
     <string name="home_menu_discord">फ़ीडबैक के लिए Discord से जुड़ें</string>
     <string name="home_menu_rate">Play Store पर रेटिंग दें</string>
+    <string name="home_version">v%1$s</string>
     <!-- Edit home screen sheet -->
     <string name="home_edit_title">होम स्क्रीन बदलें</string>
     <string name="home_edit_description">अपने होम स्क्रीन पर सेक्शन्स को पुन: क्रमित या छुपाएँ।</string>
@@ -48,6 +50,7 @@
     <string name="home_edit_move_down">%1$s को नीचे ले जाएँ</string>
     <!-- Calculation breakdown dialog -->
     <string name="home_breakdown_title">गणना का विभाजन</string>
+    <string name="home_breakdown_period">%1$s 1-%2$d</string>
     <!-- Month name, then day range, e.g. "March 1-15" -->
     <string name="home_breakdown_formula">फ़ॉर्मूला: आय - खर्च = कुल संपत्ति\nहरा (+) = बचत | लाल (-) = ज़्यादा खर्च</string>
     <string name="home_breakdown_income">आय</string>
@@ -59,6 +62,7 @@
         <item quantity="other">%1$d एक्टिव सदस्यताएँ</item>
     </plurals>
     <string name="home_subscriptions_monthly_total">मासिक कुल: %1$s</string>
+    <string name="home_subscriptions_empty_tap_to_add">कोई नहीं। नई सदस्यता जोड़ने के लिए टैप करें</string>
     <plurals name="home_active_loans">
         <item quantity="one">%1$d एक्टिव उधार</item>
         <item quantity="other">%1$d एक्टिव उधार</item>
@@ -91,7 +95,7 @@
     <string name="profile_filter_all_accounts">सभी खाते</string>
     <string name="whats_new_got_it">समझ गया</string>
     <string name="whats_new_title">नया क्या है</string>
-    <string name="whats_new_version">वर्ज़न %1$s</string>
+    <string name="whats_new_version">संस्करण %1$s</string>
     <!-- Spotlight tutorial -->
     <string name="spotlight_scan_sms">लेन-देन के लिए अपने SMS संदेश स्कैन करने हेतु यहाँ टैप करें</string>
     <string name="spotlight_tap_to_dismiss">हटाने के लिए कहीं भी टैप करें</string>
@@ -127,6 +131,7 @@
     <string name="sms_scan_cancelled">स्कैन रद्द कर दिया गया</string>
     <string name="sms_scan_starting">स्कैन शुरू हो रहा है...</string>
     <string name="sms_scan_indicator">एसएमएस स्कैनिंग: %1$d/%2$d</string>
+    <string name="duration_hours_minutes">%1$dघं %2$dमि</string>
     <!-- Short elapsed/remaining durations -->
     <string name="duration_minutes_seconds">%1$dm %2$ds</string>
     <string name="duration_seconds">%1$ds</string>
@@ -156,12 +161,14 @@
     <string name="balance_card_accounts">खाते</string>
     <string name="balance_card_credit_cards">क्रेडिट कार्ड</string>
     <string name="balance_card_total">कुल</string>
+    <string name="balance_card_other_currency_note">* अन्य मुद्राओं के खाते इस कुल में शामिल नहीं हैं।</string>
     <string name="balance_card_spent_this_month">इस महीने खर्च</string>
     <string name="balance_card_change_currency">मुद्रा बदलें</string>
     <string name="balance_card_summary_income">आय</string>
     <string name="balance_card_summary_expenses">खर्च</string>
     <string name="balance_card_summary_lent">उधार दिया</string>
     <string name="balance_card_summary_saved">बचत</string>
+    <string name="budget_card_percent">%1$d%%</string>
     <!-- Budget card -->
     <string name="budget_card_over_budget">बजट से %1$s ज़्यादा</string>
     <string name="budget_card_remaining">%1$s बाकी</string>
@@ -208,6 +215,7 @@
         <item quantity="one">%1$d लेन-देन</item>
         <item quantity="other">%1$d लेन-देन</item>
     </plurals>
+    <string name="group_card_subtitle">%1$s · %2$s</string>
     <!-- Transaction count · latest date -->
     <!-- Cash flow card -->
     <string name="cash_flow_title">घूमता पैसा</string>
@@ -239,6 +247,7 @@
     <!-- Spending pie widget -->
     <string name="widget_pie_title">खर्च</string>
     <string name="widget_pie_content_description">श्रेणी के हिसाब से खर्च</string>
+    <string name="widget_pie_percent">%1$d%%</string>
     <string name="widget_pie_empty">इस महीने अभी तक कोई खर्च नहीं</string>
     <!-- Slice that groups the smallest categories -->
     <string name="widget_pie_other">अन्य</string>
@@ -265,6 +274,10 @@
     <!-- %1$s amount with currency, %2$s merchant -->
     <string name="notif_txn_title_spent">%2$s पर %1$s खर्च हुए</string>
     <string name="notif_txn_title_received">%2$s से %1$s मिले</string>
+    <string name="notif_suggestion_title_spent">%2$s पर %1$s खर्च किए?</string>
+    <string name="notif_suggestion_title_received">%2$s से %1$s प्राप्त हुए?</string>
+    <string name="notif_suggestion_text">%1$s से। जोड़ने के लिए टैप करें।</string>
+    <string name="notif_txn_title_other">%1$s · %2$s</string>
     <!-- An SMS from a sender the user has added from before (#994): not saved until they tap Add. -->
     <!-- Shown when the app couldn't tell the category; %1$s is the bank name -->
     <string name="notif_txn_ask_category">यह किस लिए था? · %1$s</string>
@@ -344,4 +357,12 @@
     <string name="safe_to_spend_choose_accounts">खाते चुनें</string>
     <string name="safe_to_spend_done">समाप्त</string>
     <string name="safe_to_spend_footnote">बिल आपकी एक्टिव सदस्यताओं से लिए जाते हैं। क्रेडिट कार्ड और लोन को खर्च करने लायक पैसा नहीं माना जाता।</string>
+    <string name="home_customize_banner_title">अपना होम लेआउट अनुकूलित करें</string>
+    <string name="home_customize_banner_body">नीचे दिए गए अनुभागों को पुन: क्रमित करने या छुपाने के लिए कभी भी ऊपर-दाएँ तीन-बिंदु मेनू (⋯) → होम स्क्रीन बदलें का उपयोग करें।</string>
+    <string name="home_customize_banner_action">अनुकूलित करें</string>
+    <string name="home_customize_banner_dismiss">खारिज करें</string>
+    <string name="email_scan_title">ईमेल स्कैन हो रहे हैं</string>
+    <string name="sms_and_email_scan_title">SMS और ईमेल स्कैन हो रहे हैं</string>
+    <string name="home_configure_tracking_toast">स्कैन करने के लिए SMS या ईमेल कॉन्फ़िगर करें</string>
+    <string name="home_resync_email_desc">आपकी कॉन्फ़िगर की गई ईमेल स्कैन अवधि के भीतर ईमेल को फिर से पढ़ता है।</string>
 </resources>

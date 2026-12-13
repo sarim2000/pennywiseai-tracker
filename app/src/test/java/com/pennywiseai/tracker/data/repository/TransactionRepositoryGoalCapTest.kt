@@ -100,4 +100,45 @@ class TransactionRepositoryGoalCapTest {
         repo.undoDeleteTransaction(snapshot)
         coVerify { dao.updateTransaction(match { !it.isDeleted && it.lentSharesTotal == null }) }
     }
+
+    @Test
+    fun promotingDuplicateSwapsWinnerInDb() = runBlocking {
+        val dup = txn("499").copy(id = 12L, duplicateOfId = 9L)
+        val winner = txn("499").copy(id = 9L, duplicateOfId = null)
+        val promoted = dup.copy(duplicateOfId = null)
+        coEvery { dao.getTransactionById(12L) } returnsMany listOf(dup, promoted)
+        coEvery { dao.getTransactionById(9L) } returns winner
+
+        val result = repo.promoteDuplicateToWinner(12L)
+
+        coVerify { dao.promoteDuplicateToWinnerInDb(oldWinnerId = 9L, newWinnerId = 12L, now = any()) }
+        org.junit.Assert.assertEquals(9L, result?.oldWinner?.id)
+        org.junit.Assert.assertEquals(12L, result?.newWinner?.id)
+    }
+
+    @Test
+    fun unlinkingDuplicateSetsDuplicateOfIdNullWithoutDemotingWinner() = runBlocking {
+        val dup = txn("499").copy(id = 12L, duplicateOfId = 9L)
+        val unlinked = dup.copy(duplicateOfId = null)
+        coEvery { dao.getTransactionById(12L) } returnsMany listOf(dup, unlinked)
+
+        val result = repo.unlinkDuplicateToRealTransaction(12L)
+
+        coVerify { dao.updateDuplicateOfId(12L, null, any()) }
+        coVerify(exactly = 0) { dao.promoteDuplicateToWinnerInDb(any(), any(), any()) }
+        org.junit.Assert.assertEquals(null, result?.duplicateOfId)
+    }
+
+    @Test
+    fun mergingTransactionAsDuplicateCascadesViaDao() = runBlocking {
+        val main = txn("499").copy(id = 9L, duplicateOfId = null)
+        val chosen = txn("499").copy(id = 15L, duplicateOfId = null)
+        coEvery { dao.getTransactionById(9L) } returns main
+        coEvery { dao.getTransactionById(15L) } returns chosen
+
+        val merged = repo.mergeTransactionAsDuplicate(mainId = 9L, chosenWinnerId = 15L)
+
+        coVerify { dao.mergeAsDuplicateInDb(mainId = 9L, chosenId = 15L, now = any()) }
+        org.junit.Assert.assertEquals(15L, merged?.id)
+    }
 }

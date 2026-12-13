@@ -2,7 +2,6 @@ package com.pennywiseai.tracker.ui.components.cards
 
 import com.pennywiseai.tracker.utils.AppDates
 
-import androidx.compose.ui.res.pluralStringResource
 import com.pennywiseai.tracker.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateContentSize
@@ -10,7 +9,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.pennywiseai.tracker.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +62,7 @@ import com.pennywiseai.tracker.ui.effects.frostedBlur
 import dev.chrisbanes.haze.HazeState
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.income_dark
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.ui.theme.income_light
 import com.pennywiseai.tracker.ui.theme.expense_dark
 import com.pennywiseai.tracker.ui.theme.expense_light
@@ -97,6 +97,8 @@ fun BalanceCard(
     onCurrencySelected: (String) -> Unit,
     onShowBreakdown: () -> Unit,
     isBalanceHidden: Boolean = false,
+    isIncomeHiddenByDefault: Boolean = false,
+    onUnlockIncome: (() -> Unit)? = null,
     onToggleBalanceVisibility: () -> Unit = {},
     accountBalances: List<AccountBalanceEntity> = emptyList(),
     creditCards: List<AccountBalanceEntity> = emptyList(),
@@ -116,7 +118,7 @@ fun BalanceCard(
         label = "chevronRotation"
     )
 
-    val isDark = isSystemInDarkTheme()
+    val isDark = isDarkTheme()
     val isPositive = monthlyChange >= BigDecimal.ZERO
     // Inverted for spending context: more spending (positive) = red, less spending (negative) = green
     val changeColor = if (monthlyChangePercent == 0) {
@@ -131,10 +133,15 @@ fun BalanceCard(
 
     val changeText = monthlyChangePercent?.let { percent ->
         when {
-            isBalanceHidden -> "••••"
             isPositive -> stringResource(R.string.balance_card_change_more_same_point, kotlin.math.abs(percent))
             else -> stringResource(R.string.balance_card_change_less_same_point, kotlin.math.abs(percent))
         }
+    }
+
+    val isIncomeMasked = AmountPrivacy.shouldMaskIncome(isIncomeHiddenByDefault)
+    val handleToggleVisibility = {
+        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        onToggleBalanceVisibility()
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
@@ -170,13 +177,8 @@ fun BalanceCard(
                             .padding(bottom = Spacing.xs)
                     ) {
                         SpendingAmountHeader(
-                            amountText = if (isBalanceHidden) "••••••" else CurrencyFormatter.formatCurrency(currentMonthExpenses, currency),
-                            amountStyle = PennyWiseText.amountLarge,
-                            isBalanceHidden = isBalanceHidden,
-                            onToggleBalanceVisibility = {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                onToggleBalanceVisibility()
-                            }
+                            amountText = CurrencyFormatter.formatCurrency(currentMonthExpenses, currency),
+                            amountStyle = PennyWiseText.amountLarge
                         )
 
                         Spacer(modifier = Modifier.height(Spacing.xs))
@@ -191,46 +193,16 @@ fun BalanceCard(
                         )
                         forecast?.let {
                             Spacer(modifier = Modifier.height(Spacing.sm))
-                            ForecastRow(it, isBalanceHidden)
-                        }
-
-                        // Balance line (only if accounts exist)
-                        if (accountBalances.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(Spacing.sm))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (isBalanceHidden) {
-                                        stringResource(R.string.balance_card_balance, "••••••")
-                                    } else {
-                                        stringResource(R.string.balance_card_balance, "${CurrencyFormatter.formatCurrency(totalBalance, currency)}${if (isApproximate) "*" else ""}")
-                                    },
-                                    style = PennyWiseText.amountSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (accountBalances.size > 1) {
-                                    Text(
-                                        text = pluralStringResource(R.plurals.balance_card_account_count, accountBalances.size, accountBalances.size),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
+                            ForecastRow(it)
                         }
                     }
                 } else {
                     // ── Expanded View ──
                     Column(modifier = Modifier.fillMaxWidth()) {
                         SpendingAmountHeader(
-                            amountText = if (isBalanceHidden) "••••••" else CurrencyFormatter.formatCurrency(currentMonthExpenses, currency),
+                            amountText = CurrencyFormatter.formatCurrency(currentMonthExpenses, currency),
                             amountStyle = PennyWiseText.heroAmount,
-                            isBalanceHidden = isBalanceHidden,
-                            onToggleBalanceVisibility = {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                onToggleBalanceVisibility()
-                            },
-                            supportingText = stringResource(R.string.balance_card_last_month_amount, if (isBalanceHidden) "••••" else CurrencyFormatter.formatCurrency(lastMonthSpending, currency))
+                            supportingText = stringResource(R.string.balance_card_last_month_amount, CurrencyFormatter.formatCurrency(lastMonthSpending, currency))
                         )
 
                         Spacer(modifier = Modifier.height(Spacing.sm))
@@ -245,7 +217,7 @@ fun BalanceCard(
                         )
                         forecast?.let {
                             Spacer(modifier = Modifier.height(Spacing.sm))
-                            ForecastRow(it, isBalanceHidden)
+                            ForecastRow(it)
                         }
                         // Spending sparkline
                         if (spendingHistory.isNotEmpty()) {
@@ -258,7 +230,7 @@ fun BalanceCard(
                                     .fillMaxWidth()
                                     .height(SPARKLINE_HEIGHT),
                                 currency = currency,
-                                isBalanceHidden = isBalanceHidden,
+                                isBalanceHidden = false,
                                 comparisonData = lastMonthSpendingHistory.ifEmpty { null },
                                 comparisonLineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
                             )
@@ -326,9 +298,12 @@ fun BalanceCard(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
                             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
-                            val incomeColor = if (isDark) income_dark else income_light
+                            val isIncomeMasked = AmountPrivacy.shouldMaskIncome(isIncomeHiddenByDefault)
+                            val incomeColor = if (isIncomeMasked) MaterialTheme.colorScheme.onSurface else if (isDark) income_dark else income_light
                             val expenseColor = if (isDark) expense_dark else expense_light
-                            val netColor = if (currentMonthTotal >= BigDecimal.ZERO) {
+                            val netColor = if (isIncomeMasked) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else if (currentMonthTotal >= BigDecimal.ZERO) {
                                 if (isDark) income_dark else income_light
                             } else {
                                 if (isDark) expense_dark else expense_light
@@ -336,25 +311,27 @@ fun BalanceCard(
 
                             SummaryItem(
                                 label = stringResource(R.string.balance_card_summary_income),
-                                value = if (isBalanceHidden) "••••" else CurrencyFormatter.formatCurrency(currentMonthIncome, currency),
-                                accentColor = incomeColor
+                                value = if (isIncomeMasked) "••••" else CurrencyFormatter.formatCurrency(currentMonthIncome, currency),
+                                accentColor = incomeColor,
+                                onClick = if (isIncomeMasked && onUnlockIncome != null) onUnlockIncome else null
                             )
                             SummaryItem(
                                 label = stringResource(R.string.balance_card_summary_expenses),
-                                value = if (isBalanceHidden) "••••" else CurrencyFormatter.formatCurrency(currentMonthExpenses, currency),
+                                value = CurrencyFormatter.formatCurrency(currentMonthExpenses, currency),
                                 accentColor = expenseColor
                             )
                             if (currentMonthLent > BigDecimal.ZERO) {
                                 SummaryItem(
                                     label = stringResource(R.string.balance_card_summary_lent),
-                                    value = if (isBalanceHidden) "••••" else CurrencyFormatter.formatCurrency(currentMonthLent, currency),
+                                    value = CurrencyFormatter.formatCurrency(currentMonthLent, currency),
                                     accentColor = MaterialTheme.colorScheme.tertiary
                                 )
                             }
                             SummaryItem(
                                 label = stringResource(R.string.balance_card_summary_saved),
-                                value = if (isBalanceHidden) "••••" else CurrencyFormatter.formatCurrency(currentMonthTotal, currency),
-                                accentColor = netColor
+                                value = if (isIncomeMasked) "••••" else CurrencyFormatter.formatCurrency(currentMonthTotal, currency),
+                                accentColor = netColor,
+                                onClick = if (isIncomeMasked && onUnlockIncome != null) onUnlockIncome else null
                             )
                         }
 
@@ -374,74 +351,95 @@ fun BalanceCard(
                             )
                             Spacer(modifier = Modifier.height(Spacing.sm))
 
-                            accountBalances.forEach { account ->
+                            if (isIncomeMasked) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onAccountClick(account.bankName, account.accountLast4) }
+                                        .clickable { onUnlockIncome?.invoke() }
                                         .padding(vertical = Spacing.xs),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        // Mobile-money wallets have no account number — show
-                                        // just the service name (no "•• 1234" suffix).
-                                        text = if (account.accountLast4 == AccountBalanceEntity.WALLET_ACCOUNT_MARKER) {
-                                            account.bankName
-                                        } else {
-                                            "${account.bankName} •• ${account.accountLast4}"
-                                        },
+                                        text = "•••••••• •• ••••",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        // Use the account's own (pre-converted) currency
-                                        // so an un-convertible balance shows honestly as
-                                        // "$400" rather than a raw amount mislabelled with
-                                        // the display currency ("MZN400").
-                                        text = if (isBalanceHidden) "••••••" else account.formatBalance(),
+                                        text = "••••••",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                            }
-
-                            // Credit Cards sub-section
-                            if (creditCards.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(Spacing.sm))
-                                Text(
-                                    text = stringResource(R.string.balance_card_credit_cards),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Spacer(modifier = Modifier.height(Spacing.sm))
-
-                                creditCards.forEach { card ->
+                            } else {
+                                accountBalances.forEach { account ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { onAccountClick(card.bankName, card.accountLast4) }
+                                            .clickable {
+                                                onAccountClick(account.bankName, account.accountLast4)
+                                            }
                                             .padding(vertical = Spacing.xs),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "${card.bankName} •• ${card.accountLast4}",
+                                            // Mobile-money wallets have no account number — show
+                                            // just the service name (no "•• 1234" suffix).
+                                            text = if (account.accountLast4 == AccountBalanceEntity.WALLET_ACCOUNT_MARKER) {
+                                                account.bankName
+                                            } else {
+                                                "${account.bankName} •• ${account.accountLast4}"
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            // Show the amount spent (outstanding) on the card, not
-                                            // the remaining credit limit — for a credit card
-                                            // `balance` is the outstanding debt. Format in the
-                                            // card's own currency (it may be unconverted). (#684)
-                                            text = if (isBalanceHidden) "••••••" else CurrencyFormatter.formatCurrency(card.balance, card.currency),
+                                            // Use the account's own (pre-converted) currency
+                                            // so an un-convertible balance shows honestly as
+                                            // "$400" rather than a raw amount mislabelled with
+                                            // the display currency ("MZN400").
+                                            text = account.formatBalance(),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
+                                    }
+                                }
+
+                                // Credit Cards sub-section
+                                if (creditCards.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(Spacing.sm))
+                                    Text(
+                                        text = stringResource(R.string.balance_card_credit_cards),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Spacer(modifier = Modifier.height(Spacing.sm))
+
+                                    creditCards.forEach { card ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onAccountClick(card.bankName, card.accountLast4) }
+                                                .padding(vertical = Spacing.xs),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${card.bankName} •• ${card.accountLast4}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = CurrencyFormatter.formatCurrency(card.balance, card.currency),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -453,7 +451,13 @@ fun BalanceCard(
                             )
                             Spacer(modifier = Modifier.height(Spacing.xs))
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (isIncomeMasked && onUnlockIncome != null) {
+                                            onUnlockIncome()
+                                        }
+                                    },
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -464,7 +468,7 @@ fun BalanceCard(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = if (isBalanceHidden) {
+                                    text = if (isIncomeMasked) {
                                         "••••••"
                                     } else {
                                         "${CurrencyFormatter.formatCurrency(totalBalance, currency)}${if (isApproximate) "*" else ""}"
@@ -507,8 +511,6 @@ fun BalanceCard(
 private fun SpendingAmountHeader(
     amountText: String,
     amountStyle: TextStyle,
-    isBalanceHidden: Boolean,
-    onToggleBalanceVisibility: () -> Unit,
     supportingText: String? = null
 ) {
     Text(
@@ -518,29 +520,12 @@ private fun SpendingAmountHeader(
         fontWeight = FontWeight.Medium
     )
     Spacer(modifier = Modifier.height(Spacing.xs))
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-    ) {
-        AnimatedCurrencyText(
-            text = amountText,
-            style = amountStyle,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        IconButton(
-            onClick = onToggleBalanceVisibility,
-            modifier = Modifier.size(Dimensions.Component.minTouchTarget),
-            shapes = IconButtonDefaults.shapes()
-        ) {
-            Icon(
-                imageVector = if (isBalanceHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                contentDescription = if (isBalanceHidden) stringResource(R.string.balance_show) else stringResource(R.string.balance_hide),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(Dimensions.Icon.medium)
-            )
-        }
-    }
+    AnimatedCurrencyText(
+        text = amountText,
+        style = amountStyle,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface
+    )
     supportingText?.let { text ->
         Text(
             text = text,
@@ -588,7 +573,7 @@ private fun SpendingMetaRow(
         }
         if (changeText != null) Surface(
             shape = RoundedCornerShape(Dimensions.CornerRadius.medium),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest
+            color = MaterialTheme.colorScheme.surfaceContainerLowest
         ) {
             Text(
                 text = changeText,
@@ -607,8 +592,8 @@ private fun SpendingMetaRow(
 /** "On track for ₹42,300 by 31 Oct", plus an "over usual" chip styled like the change chip. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ForecastRow(forecast: SpendForecast, isBalanceHidden: Boolean) {
-    val isDark = isSystemInDarkTheme()
+private fun ForecastRow(forecast: SpendForecast) {
+    val isDark = isDarkTheme()
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -617,7 +602,7 @@ private fun ForecastRow(forecast: SpendForecast, isBalanceHidden: Boolean) {
         Text(
             text = stringResource(
                 R.string.forecast_on_track,
-                if (isBalanceHidden) "••••" else CurrencyFormatter.formatCurrency(forecast.projected, forecast.currency),
+                CurrencyFormatter.formatCurrency(forecast.projected, forecast.currency),
                 forecast.periodEnd.format(SHORT_DATE)
             ),
             style = MaterialTheme.typography.bodySmall,
@@ -631,7 +616,7 @@ private fun ForecastRow(forecast: SpendForecast, isBalanceHidden: Boolean) {
                 Text(
                     text = stringResource(
                         R.string.forecast_over_usual,
-                        if (isBalanceHidden) "••••" else CurrencyFormatter.formatCurrency(over, forecast.currency)
+                        CurrencyFormatter.formatCurrency(over, forecast.currency)
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
@@ -692,9 +677,12 @@ private fun CurrencyChip(
 private fun SummaryItem(
     label: String,
     value: String,
-    accentColor: Color
+    accentColor: Color,
+    onClick: (() -> Unit)? = null
 ) {
-    Row {
+    Row(
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    ) {
         // Colored left-border accent bar
         Box(
             modifier = Modifier

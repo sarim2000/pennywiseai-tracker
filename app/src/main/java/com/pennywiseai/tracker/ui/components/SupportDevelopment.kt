@@ -56,6 +56,7 @@ fun SupportDevelopmentDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val vpa = stringResource(R.string.support_upi_vpa)
     val payeeName = stringResource(R.string.support_payee_name)
+    @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     val copiedMsg = stringResource(R.string.support_copied_toast)
     val noUpiAppMsg = stringResource(R.string.support_no_upi_app)

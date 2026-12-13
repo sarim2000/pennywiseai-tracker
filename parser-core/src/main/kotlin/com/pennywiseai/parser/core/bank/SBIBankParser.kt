@@ -681,7 +681,7 @@ class SBIBankParser : BaseIndianBankParser() {
         val umn = umnPattern.find(message)?.groupValues?.get(1)
 
         return UPIMandateInfo(
-            amount = amount!!,
+            amount = amount,
             nextDeductionDate = nextDeductionDate,
             merchant = merchant,
             umn = umn,

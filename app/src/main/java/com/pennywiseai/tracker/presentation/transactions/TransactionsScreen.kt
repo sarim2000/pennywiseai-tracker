@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.presentation.transactions
 
 import com.pennywiseai.tracker.R
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedVisibility
@@ -12,6 +13,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.pennywiseai.tracker.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -27,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
+import com.pennywiseai.tracker.ui.components.forTransactionType
 import androidx.compose.material.icons.Icons
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -48,6 +51,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -116,7 +122,10 @@ fun TransactionsScreen(
     // the list + FAB reserve matching clearance regardless of the back arrow. (#635)
     reserveBottomBarSpace: Boolean = false,
     onTransactionClick: (Long) -> Unit = {},
-    onAddTransactionClick: () -> Unit = {}
+    onAddTransactionClick: () -> Unit = {},
+    onNavigateToSecuritySettings: (() -> Unit)? = null,
+    onNavigateToAppearanceSetting: ((String) -> Unit)? = null,
+    onNavigateToSettings: (() -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
@@ -124,6 +133,9 @@ fun TransactionsScreen(
     val categoryFilter by viewModel.categoryFilter.collectAsState()
     val categoriesFilter by viewModel.categoriesFilter.collectAsState()
     val categoriesFromBudget by viewModel.categoriesFromBudget.collectAsStateWithLifecycle()
+    val typesFilter by viewModel.typesFilter.collectAsState()
+    val accountsFilter by viewModel.accountsFilter.collectAsState()
+    val tagsFilter by viewModel.tagsFilter.collectAsState()
     val transactionTypeFilter by viewModel.transactionTypeFilter.collectAsState()
     val deletedTransaction by viewModel.deletedTransaction.collectAsState()
     val categoriesMap by viewModel.categories.collectAsState()
@@ -143,6 +155,10 @@ fun TransactionsScreen(
     val accountOptions by viewModel.accountOptions.collectAsState()
     val tagFilter by viewModel.tagFilter.collectAsState()
     val availableTags by viewModel.availableTags.collectAsState()
+    val linkedSummaryMap by viewModel.linkedSummaryMap.collectAsState()
+    val duplicateCountsMap by viewModel.duplicateCountsMap.collectAsStateWithLifecycle()
+    val isIncomeHiddenByDefault by viewModel.isIncomeHiddenByDefault.collectAsState()
+    val context = LocalContext.current
 
     // Bulk-edit selection (#369)
     val selectedIds by viewModel.selectedIds.collectAsState()
@@ -156,6 +172,9 @@ fun TransactionsScreen(
     // Self-transfer suggestions (#385): map of txn-id → partner-id.
     val transferPartnerOf by viewModel.suggestedTransferPartnerOf.collectAsState()
 
+    val splitTransactionIds by viewModel.splitTransactionIds.collectAsStateWithLifecycle()
+    var pendingSplitEditTx by remember { mutableStateOf<TransactionEntity?>(null) }
+
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showExportDialog by remember { mutableStateOf(false) }
@@ -164,13 +183,12 @@ fun TransactionsScreen(
     // without making the entity Parcelable; we look up the live row from the
     // current list when rendering the sheet.
     var pendingCategoryEditId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingTypeEditId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingTypeChangeTxId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingTypeChangeTargetName by rememberSaveable { mutableStateOf<String?>(null) }
+    var showPendingTypeSplitSheet by rememberSaveable { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) } // Menu doesn't need saving
     var showDateRangePicker by rememberSaveable { mutableStateOf(false) }
-    var showPeriodMenu by remember { mutableStateOf(false) }
-    var showTypeMenu by remember { mutableStateOf(false) }
-    var showMoreFiltersMenu by remember { mutableStateOf(false) }
-    var showAccountMenu by remember { mutableStateOf(false) }
-    var showTagMenu by remember { mutableStateOf(false) }
 
     // Focus management for search field
     val searchFocusRequester = remember { FocusRequester() }
@@ -183,15 +201,26 @@ fun TransactionsScreen(
             availableCurrencies.size > 1 &&
             !selectedCurrency.equals(primaryVisibleCurrency, ignoreCase = true)
     
-    // Check if any filter is active (for showing "Clear all" button)
+    val defaultPeriod by viewModel.defaultPeriod.collectAsStateWithLifecycle()
+    val defaultTypes by viewModel.defaultTypes.collectAsStateWithLifecycle()
+    val defaultCategories by viewModel.defaultCategories.collectAsStateWithLifecycle()
+    val defaultAccounts by viewModel.defaultAccounts.collectAsStateWithLifecycle()
+    val defaultTags by viewModel.defaultTags.collectAsStateWithLifecycle()
+    val transactionTagsMap by viewModel.transactionTagsMap.collectAsStateWithLifecycle()
+
+    val isAllTypesSelected = typesFilter.isEmpty() || TransactionTypeFilter.ALL in typesFilter
+    val isAllTypesDefault = defaultTypes.isEmpty() || TransactionTypeFilter.ALL in defaultTypes
+    val isTypesDefault = if (isAllTypesSelected) isAllTypesDefault else (!isAllTypesDefault && typesFilter == defaultTypes)
+
+    // Check if any filter is active (for showing "Clear" and "Set as Default" buttons)
     val hasAnyActiveFilter = searchQuery.isNotEmpty() ||
-        selectedPeriod != TimePeriod.THIS_MONTH ||
+        selectedPeriod != defaultPeriod ||
         categoryFilter != null ||
-        categoriesFilter != null ||
-        transactionTypeFilter != TransactionTypeFilter.ALL ||
+        (categoriesFilter?.toSet() ?: emptySet()) != defaultCategories ||
+        !isTypesDefault ||
         selectedProfileId != null ||
-        accountFilter != null ||
-        tagFilter != null ||
+        (accountsFilter ?: emptySet()) != defaultAccounts ||
+        (tagsFilter ?: emptySet()) != defaultTags ||
         hasCurrencyFilter ||
         customDateRange != null
 
@@ -199,11 +228,37 @@ fun TransactionsScreen(
     val listState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState()
     }
-    val collapseThresholdPx = with(density) { 48.dp.roundToPx() }
-    val collapseTransactionHeader by remember(collapseThresholdPx) {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 ||
-                    listState.firstVisibleItemScrollOffset > collapseThresholdPx
+    val collapseThresholdPx = with(density) { 16.dp.roundToPx() }
+    var collapseTransactionHeader by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(uiState.transactions.size) {
+        if (uiState.transactions.isEmpty()) {
+            collapseTransactionHeader = false
+        }
+    }
+    // Drive header collapse/expand strictly from actual user scroll deltas rather than
+    // reactive `firstVisibleItemScrollOffset > threshold`, so expanding LazyColumn viewport
+    // when the filter bar collapses cannot clamp offset back and bounce the 6th row
+    // behind the opaque bottom bar.
+    val headerNestedScrollConnection = remember(listState, collapseThresholdPx) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (consumed.y < 0f &&
+                    (listState.firstVisibleItemIndex > 0 ||
+                        listState.firstVisibleItemScrollOffset > collapseThresholdPx)
+                ) {
+                    collapseTransactionHeader = true
+                } else if ((consumed.y > 0f || available.y > 8f) &&
+                    listState.firstVisibleItemIndex == 0 &&
+                    listState.firstVisibleItemScrollOffset <= collapseThresholdPx / 2
+                ) {
+                    collapseTransactionHeader = false
+                }
+                return Offset.Zero
+            }
         }
     }
 
@@ -237,7 +292,7 @@ fun TransactionsScreen(
 
     // Apply navigation filters only ONCE when actually navigating (not when returning from detail)
     LaunchedEffect(initialCategory, initialMerchant, initialPeriod, initialCurrency, initialCustomStartEpochDay, initialCustomEndEpochDay, initialAccount, initialTag, initialTransactionType) {
-        if (!processedNavParams && (initialCategory != null || initialMerchant != null || initialPeriod != null || initialCurrency != null || initialAccount != null || initialTag != null)) {
+        if (!processedNavParams && (initialCategory != null || initialMerchant != null || initialPeriod != null || initialCurrency != null || initialAccount != null || initialTag != null || initialTransactionType != null)) {
             viewModel.applyNavigationFilters(
                 initialCategory,
                 initialMerchant,
@@ -391,6 +446,21 @@ fun TransactionsScreen(
                     scrollBehaviorSmall = scrollBehaviorSmall,
                     scrollBehaviorLarge = scrollBehaviorLarge,
                     title = stringResource(R.string.txn_list_title),
+                    titleTrailingContent = {
+                        val isPrivacyLocked = com.pennywiseai.tracker.utils.AmountPrivacy.shouldMaskIncome(isIncomeHiddenByDefault)
+                        if (isIncomeHiddenByDefault) {
+                            com.pennywiseai.tracker.ui.components.PrivacyLockIconButton(
+                                isLocked = isPrivacyLocked,
+                                onLock = { com.pennywiseai.tracker.utils.AmountPrivacy.incomeUnlocked = false },
+                                onUnlock = {
+                                    (context as? androidx.fragment.app.FragmentActivity)?.let { act ->
+                                        viewModel.unlockIncome(act)
+                                    }
+                                },
+                                onLongClick = onNavigateToSecuritySettings
+                            )
+                        }
+                    },
                     hasBackButton = showBackButton,
                     navigationContent = {
                         IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
@@ -406,6 +476,14 @@ fun TransactionsScreen(
                                 Icon(
                                     imageVector = Icons.Default.FileDownload,
                                     contentDescription = stringResource(R.string.txn_list_export_csv)
+                                )
+                            }
+                        }
+                        if (onNavigateToSettings != null) {
+                            IconButton(onClick = onNavigateToSettings, shapes = IconButtonDefaults.shapes()) {
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = stringResource(R.string.settings_title)
                                 )
                             }
                         }
@@ -453,39 +531,71 @@ fun TransactionsScreen(
                 .fillMaxSize()
                 .hazeSource(hazeState)
                 .padding(top = paddingValues.calculateTopPadding())
+                .nestedScroll(headerNestedScrollConnection)
         ) {
         TransactionFilterHeader(
             searchQuery = searchQuery,
-            categoryFilter = categoryFilter,
             selectedPeriod = selectedPeriod,
             customRangeLabel = customRangeLabel,
             periodChipLabel = periodChipLabel,
-            transactionTypeFilter = transactionTypeFilter,
-            categoryLabel = categoryFilterLabel(categoryFilter, categoriesFilter, availableCategories),
-            hasCategoryFilter = categoryFilter != null || categoriesFilter != null,
-            selectedCategories = categoriesFilter?.toSet()
-                ?: categoryFilter?.let { setOf(it) }
-                ?: availableCategories.toSet(),
-            onCategoryToggled = { viewModel.toggleCategory(it, availableCategories) },
-            selectedProfileName = profiles.firstOrNull { it.id == selectedProfileId }?.displayName() ?: stringResource(R.string.txn_list_filter_profile),
-            hasProfileFilter = selectedProfileId != null,
-            hasAnyActiveFilter = hasAnyActiveFilter,
-            showSortMenu = showSortMenu,
-            showPeriodMenu = showPeriodMenu,
-            showTypeMenu = showTypeMenu,
-            showMoreFiltersMenu = showMoreFiltersMenu,
-            showAccountMenu = showAccountMenu,
-            showTagMenu = showTagMenu,
-            collapsed = collapseTransactionHeader && !showPeriodMenu && !showTypeMenu && !showMoreFiltersMenu && !showAccountMenu && !showTagMenu,
-            sortOption = sortOption,
             timePeriods = timePeriods,
+            onPeriodSelected = { period ->
+                if (period == TimePeriod.CUSTOM) {
+                    showDateRangePicker = true
+                } else {
+                    viewModel.selectPeriod(period)
+                }
+            },
+            typesFilter = typesFilter,
+            onToggleType = { typeFilter ->
+                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                viewModel.toggleType(typeFilter)
+            },
+            onClearTypes = {
+                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                viewModel.clearTypeFilter()
+            },
             availableCategories = availableCategories,
+            selectedCategories = categoriesFilter?.toSet() ?: categoryFilter?.let { setOf(it) },
+            onToggleCategory = { category ->
+                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                viewModel.toggleCategory(category)
+            },
+            onClearCategories = {
+                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                viewModel.clearCategoriesFilter()
+                viewModel.clearCategoryFilter()
+            },
+            availableTags = availableTags,
+            selectedTags = tagsFilter,
+            onToggleTag = { tag ->
+                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                viewModel.toggleTag(tag)
+            },
+            onClearTags = {
+                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                viewModel.clearTagFilter()
+            },
+            accountOptions = accountOptions,
+            selectedAccounts = accountsFilter,
+            onToggleAccount = { accountKey ->
+                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                viewModel.toggleAccount(accountKey)
+            },
+            onClearAccounts = {
+                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                viewModel.clearAccountFilter()
+            },
             profiles = profiles,
             selectedProfileId = selectedProfileId,
-            accountOptions = accountOptions,
-            accountFilter = accountFilter,
-            availableTags = availableTags,
-            tagFilter = tagFilter,
+            onProfileSelected = { profileId ->
+                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                viewModel.setSelectedProfile(profileId)
+            },
+            hasAnyActiveFilter = hasAnyActiveFilter,
+            showSortMenu = showSortMenu,
+            collapsed = collapseTransactionHeader,
+            sortOption = sortOption,
             onSearchQueryChange = viewModel::updateSearchQuery,
             onSortClick = { showSortMenu = true },
             onSortDismiss = { showSortMenu = false },
@@ -493,59 +603,17 @@ fun TransactionsScreen(
                 viewModel.setSortOption(option)
                 showSortMenu = false
             },
-            onPeriodClick = { showPeriodMenu = true },
-            onPeriodDismiss = { showPeriodMenu = false },
-            onPeriodSelected = { period ->
-                if (period == TimePeriod.CUSTOM) {
-                    showDateRangePicker = true
-                } else {
-                    viewModel.selectPeriod(period)
-                }
-                showPeriodMenu = false
-            },
-            onTypeClick = { showTypeMenu = true },
-            onTypeDismiss = { showTypeMenu = false },
-            onTransactionTypeSelected = { typeFilter ->
-                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                viewModel.setTransactionTypeFilter(typeFilter)
-                showTypeMenu = false
-            },
-            onMoreFiltersClick = { showMoreFiltersMenu = true },
-            onMoreFiltersDismiss = { showMoreFiltersMenu = false },
-            onCategorySelected = { category ->
-                if (category == null) {
-                    // "All categories" clears both the single and the ticked-list filter
-                    viewModel.clearCategoryFilter()
-                    viewModel.clearCategoriesFilter()
-                } else {
-                    viewModel.setCategoryFilter(category)
-                }
-                showMoreFiltersMenu = false
-            },
-            onProfileSelected = { profileId ->
-                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                viewModel.setSelectedProfile(profileId)
-                showMoreFiltersMenu = false
-            },
-            onAccountClick = { showAccountMenu = true },
-            onAccountDismiss = { showAccountMenu = false },
-            onAccountSelected = { accountKey ->
-                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                viewModel.setAccountFilter(accountKey)
-                showAccountMenu = false
-            },
-            onTagClick = { showTagMenu = true },
-            onTagDismiss = { showTagMenu = false },
-            onTagSelected = { tag ->
-                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                viewModel.setTagFilter(tag)
-                showTagMenu = false
-            },
             onResetFilters = viewModel::resetFilters,
+            onSaveFiltersAsDefault = viewModel::saveFiltersAsDefault,
+            onNavigateToAppearanceSetting = onNavigateToAppearanceSetting,
             focusRequester = searchFocusRequester,
+            defaultPeriod = defaultPeriod,
+            defaultTypes = defaultTypes,
+            defaultCategories = defaultCategories,
+            defaultTags = defaultTags,
+            defaultAccounts = defaultAccounts,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Dimensions.Padding.content)
                 .padding(top = Spacing.sm)
         )
         
@@ -558,7 +626,7 @@ fun TransactionsScreen(
                         start = Dimensions.Padding.content,
                         end = Dimensions.Padding.content,
                         top = Spacing.md,
-                        bottom = paddingValues.calculateBottomPadding() + bottomBarClearance
+                        bottom = paddingValues.calculateBottomPadding() + bottomBarClearance + Spacing.md
                     ),
                     verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
@@ -572,6 +640,8 @@ fun TransactionsScreen(
                             onCurrencySelected = { viewModel.selectCurrency(it) },
                             isUnifiedMode = isUnifiedMode,
                             isLoading = true,
+                            isIncomeHiddenByDefault = isIncomeHiddenByDefault,
+                            onUnlockIncome = { (context as? androidx.fragment.app.FragmentActivity)?.let { act -> viewModel.unlockIncome(act) } },
                             modifier = Modifier.padding(bottom = Spacing.sm)
                         )
                     }
@@ -595,7 +665,7 @@ fun TransactionsScreen(
                         start = Dimensions.Padding.content,
                         end = Dimensions.Padding.content,
                         top = Spacing.md,
-                        bottom = paddingValues.calculateBottomPadding() + bottomBarClearance
+                        bottom = paddingValues.calculateBottomPadding() + bottomBarClearance + Spacing.md
                     ),
                     verticalArrangement = Arrangement.spacedBy(Spacing.Layout.groupedListGap),
                     flingBehavior = rememberOverscrollFlingBehavior { listState }
@@ -627,6 +697,8 @@ fun TransactionsScreen(
                                 onCurrencySelected = { viewModel.selectCurrency(it) },
                                 isUnifiedMode = isUnifiedMode,
                                 isLoading = uiState.isLoading,
+                                isIncomeHiddenByDefault = isIncomeHiddenByDefault,
+                                onUnlockIncome = { (context as? androidx.fragment.app.FragmentActivity)?.let { act -> viewModel.unlockIncome(act) } },
                                 modifier = Modifier.padding(bottom = Spacing.sm)
                             )
                         }
@@ -701,14 +773,22 @@ fun TransactionsScreen(
                                     view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                     viewModel.toggleSelection(transaction.id)
                                 }
+                                val isSplit = splitTransactionIds.contains(transaction.id)
                                 if (selectionMode) {
                                     com.pennywiseai.tracker.ui.components.cards.TransactionItem(
                                         transaction = transaction,
+                                        tags = transactionTagsMap[transaction.id].orEmpty(),
                                         showDate = dateGroup == DateGroup.THIS_WEEK || dateGroup == DateGroup.EARLIER,
                                         listItemPosition = ListItemPosition.from(index, transactions.size),
                                         convertedAmount = convertedAmounts[transaction.id],
                                         displayCurrency = if (isUnifiedMode) selectedCurrency else null,
                                         profileAccountKeys = profileAccountKeys,
+                                        linkedSummary = linkedSummaryMap[transaction.id],
+                                        isIncomeHiddenByDefault = isIncomeHiddenByDefault,
+                                        onUnlockIncome = { (context as? androidx.fragment.app.FragmentActivity)?.let { act -> viewModel.unlockIncome(act) } },
+                                        isSplit = isSplit,
+                                        duplicateCount = duplicateCountsMap[transaction.id] ?: 0,
+                                        onSplitClick = { pendingSplitEditTx = it },
                                         onClick = { viewModel.toggleSelection(transaction.id) },
                                         onLongClick = longPressToggle,
                                         containerColor = rowContainerColor
@@ -717,16 +797,29 @@ fun TransactionsScreen(
                                     Column {
                                         SwipeToEditCategory(
                                             transaction = transaction,
-                                            onRequestEdit = { pendingCategoryEditId = it.id }
+                                            enabled = true,
+                                            onRequestEdit = { pendingTypeEditId = it.id }
                                         ) {
                                             com.pennywiseai.tracker.ui.components.cards.TransactionItem(
                                                 transaction = transaction,
+                                                tags = transactionTagsMap[transaction.id].orEmpty(),
                                                 showDate = dateGroup == DateGroup.THIS_WEEK || dateGroup == DateGroup.EARLIER,
                                                 listItemPosition = ListItemPosition.from(index, transactions.size),
                                                 convertedAmount = convertedAmounts[transaction.id],
                                                 displayCurrency = if (isUnifiedMode) selectedCurrency else null,
                                                 profileAccountKeys = profileAccountKeys,
+                                                linkedSummary = linkedSummaryMap[transaction.id],
+                                                isIncomeHiddenByDefault = isIncomeHiddenByDefault,
+                                                onUnlockIncome = { (context as? androidx.fragment.app.FragmentActivity)?.let { act -> viewModel.unlockIncome(act) } },
+                                                isSplit = isSplit,
+                                                duplicateCount = duplicateCountsMap[transaction.id] ?: 0,
+                                                onSplitClick = { pendingSplitEditTx = it },
                                                 onClick = { onTransactionClick(transaction.id) },
+                                                onCategoryClick = {
+                                                    if (it.transactionType != TransactionType.TRANSFER) {
+                                                        pendingCategoryEditId = it.id
+                                                    }
+                                                },
                                                 onLongClick = longPressToggle
                                             )
                                         }
@@ -780,6 +873,122 @@ fun TransactionsScreen(
         )
     }
 
+    // Quick Split Editor Sheet
+    pendingSplitEditTx?.let { txn ->
+        val splitsFlow = remember(txn.id) { viewModel.observeSplitsForTransaction(txn.id) }
+        val rawSplits by splitsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+        val splitItems = remember(rawSplits) {
+            rawSplits.map { com.pennywiseai.tracker.ui.components.SplitItem(id = it.id, category = it.category, amount = it.amount) }
+        }
+        val availableCats by viewModel.categories.collectAsStateWithLifecycle()
+        com.pennywiseai.tracker.ui.components.SplitEditorModalSheet(
+            transaction = txn,
+            initialSplits = splitItems,
+            availableCategories = availableCats.values.toList().forTransactionType(txn.transactionType).map { it.name },
+            onSave = { updatedSplits ->
+                viewModel.saveSplits(txn.id, updatedSplits)
+            },
+            onDismiss = { pendingSplitEditTx = null }
+        )
+    }
+
+    pendingTypeEditId?.let { id ->
+        val transaction = uiState.transactions.firstOrNull { it.id == id }
+        if (transaction == null) {
+            LaunchedEffect(id) { pendingTypeEditId = null }
+        } else {
+            val isSplit = splitTransactionIds.contains(transaction.id)
+            val rawSplits by remember(transaction.id, isSplit) {
+                if (isSplit) viewModel.observeSplitsForTransaction(transaction.id)
+                else kotlinx.coroutines.flow.flowOf(emptyList())
+            }.collectAsStateWithLifecycle(initialValue = null)
+            com.pennywiseai.tracker.presentation.transactions.components.TransactionTypePickerSheet(
+                currentType = transaction.transactionType,
+                onTypeSelected = { newType ->
+                    pendingTypeEditId = null
+                    if (newType == transaction.transactionType) return@TransactionTypePickerSheet
+                    if (newType == TransactionType.TRANSFER) {
+                        // Transfer requires no category.
+                        viewModel.updateTransactionTypeToTransfer(transaction)
+                    } else {
+                        val targetCats = categoriesMap.values.toList().forTransactionType(newType).map { it.name }
+                        val currentSplits = rawSplits.orEmpty()
+                        val isSupported = if (isSplit) {
+                            rawSplits != null && currentSplits.isNotEmpty() && currentSplits.all { it.category in targetCats }
+                        } else {
+                            transaction.category in targetCats
+                        }
+                        if (isSupported) {
+                            viewModel.updateTransactionTypePreservingCategoryOrSplits(transaction, newType)
+                        } else {
+                            // Hold type change until user selects a valid category/split; dismissing aborts it.
+                            pendingTypeChangeTxId = transaction.id
+                            pendingTypeChangeTargetName = newType.name
+                        }
+                    }
+                },
+                onDismiss = { pendingTypeEditId = null }
+            )
+        }
+    }
+
+    val pendingTypeTarget = pendingTypeChangeTargetName?.let { runCatching { TransactionType.valueOf(it) }.getOrNull() }
+    val pendingTypeChangeTxn = pendingTypeChangeTxId?.let { id -> uiState.transactions.firstOrNull { it.id == id } }
+    if (pendingTypeChangeTxId != null && (pendingTypeChangeTxn == null || pendingTypeTarget == null)) {
+        LaunchedEffect(pendingTypeChangeTxId, pendingTypeChangeTargetName) {
+            pendingTypeChangeTxId = null
+            pendingTypeChangeTargetName = null
+            showPendingTypeSplitSheet = false
+        }
+    } else if (pendingTypeChangeTxn != null && pendingTypeTarget != null && !showPendingTypeSplitSheet) {
+        val candidateCategories = categoriesMap.values.toList().forTransactionType(pendingTypeTarget)
+        QuickCategoryPickerSheet(
+            currentCategory = "",
+            categories = candidateCategories,
+            onCategorySelected = { },
+            autoApplyMerchant = pendingTypeChangeTxn.merchantName,
+            onCategorySelectedWithAutoApply = { newCat, autoApply ->
+                viewModel.updateTransactionTypeWithCategory(pendingTypeChangeTxn, pendingTypeTarget, newCat, autoApply)
+                pendingTypeChangeTxId = null
+                pendingTypeChangeTargetName = null
+            },
+            onSplitSelected = {
+                showPendingTypeSplitSheet = true
+            },
+            isSplit = false,
+            onDismiss = {
+                pendingTypeChangeTxId = null
+                pendingTypeChangeTargetName = null
+            }
+        )
+    } else if (pendingTypeChangeTxn != null && pendingTypeTarget != null && showPendingTypeSplitSheet) {
+        val candidateCategoryNames = categoriesMap.values.toList().forTransactionType(pendingTypeTarget).map { it.name }
+        val firstCat = candidateCategoryNames.firstOrNull() ?: ""
+        val secondCat = candidateCategoryNames.firstOrNull { it != firstCat } ?: firstCat
+        val half = (pendingTypeChangeTxn.amount / java.math.BigDecimal(2)).setScale(2, java.math.RoundingMode.HALF_UP)
+        val remaining = pendingTypeChangeTxn.amount - half
+        val initialProposedSplits = listOf(
+            com.pennywiseai.tracker.ui.components.SplitItem(id = 0, category = firstCat, amount = half),
+            com.pennywiseai.tracker.ui.components.SplitItem(id = 0, category = secondCat, amount = remaining)
+        )
+        com.pennywiseai.tracker.ui.components.SplitEditorModalSheet(
+            transaction = pendingTypeChangeTxn,
+            initialSplits = initialProposedSplits,
+            availableCategories = candidateCategoryNames,
+            onSave = { updatedSplits ->
+                viewModel.updateTransactionTypeWithSplits(pendingTypeChangeTxn, pendingTypeTarget, updatedSplits, firstCat)
+                showPendingTypeSplitSheet = false
+                pendingTypeChangeTxId = null
+                pendingTypeChangeTargetName = null
+            },
+            onDismiss = {
+                showPendingTypeSplitSheet = false
+                pendingTypeChangeTxId = null
+                pendingTypeChangeTargetName = null
+            }
+        )
+    }
+
     pendingCategoryEditId?.let { id ->
         val transaction = uiState.transactions.firstOrNull { it.id == id }
         if (transaction == null) {
@@ -787,13 +996,20 @@ fun TransactionsScreen(
             // Drop the pending edit so we don't keep an orphan sheet alive.
             LaunchedEffect(id) { pendingCategoryEditId = null }
         } else {
+            val isSplit = splitTransactionIds.contains(transaction.id)
             QuickCategoryPickerSheet(
                 transaction = transaction,
-                categories = categoriesMap.values.toList(),
-                onCategorySelected = { name ->
-                    viewModel.updateCategory(transaction, name)
+                categories = categoriesMap.values.toList().forTransactionType(transaction.transactionType),
+                onCategorySelected = { name, autoApply ->
+                    viewModel.updateCategory(transaction, name, autoApply)
                     pendingCategoryEditId = null
                 },
+                onSplitSelected = {
+                    val txnToSplit = transaction
+                    pendingCategoryEditId = null
+                    pendingSplitEditTx = txnToSplit
+                },
+                isSplit = isSplit,
                 onDismiss = { pendingCategoryEditId = null }
             )
         }
@@ -972,6 +1188,7 @@ private fun BulkGroupPickerSheet(
 @Composable
 private fun SwipeToEditCategory(
     transaction: TransactionEntity,
+    enabled: Boolean = true,
     onRequestEdit: (TransactionEntity) -> Unit,
     content: @Composable () -> Unit
 ) {
@@ -994,7 +1211,7 @@ private fun SwipeToEditCategory(
     SwipeToDismissBox(
         state = dismissState,
         enableDismissFromStartToEnd = false,
-        enableDismissFromEndToStart = true,
+        enableDismissFromEndToStart = enabled,
         // The swipe is purely a gesture trigger: fire the edit, then animate back to rest.
         onDismiss = onDismiss,
         backgroundContent = {
@@ -1015,13 +1232,13 @@ private fun SwipeToEditCategory(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Category,
+                        imageVector = Icons.Default.SwapHoriz,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                     Spacer(Modifier.width(Spacing.sm))
                     Text(
-                        text = stringResource(R.string.txn_list_change_category),
+                        text = stringResource(R.string.txn_list_change_type),
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         style = MaterialTheme.typography.labelLarge
                     )
@@ -1082,56 +1299,46 @@ private fun TransactionDateHeader(
 @Composable
 private fun TransactionFilterHeader(
     searchQuery: String,
-    categoryFilter: String?,
     selectedPeriod: TimePeriod,
     customRangeLabel: String?,
     periodChipLabel: String,
-    transactionTypeFilter: TransactionTypeFilter,
-    categoryLabel: String?,
-    hasCategoryFilter: Boolean,
-    selectedProfileName: String,
-    hasProfileFilter: Boolean,
-    hasAnyActiveFilter: Boolean,
-    showSortMenu: Boolean,
-    showPeriodMenu: Boolean,
-    showTypeMenu: Boolean,
-    showMoreFiltersMenu: Boolean,
-    showAccountMenu: Boolean,
-    showTagMenu: Boolean,
-    collapsed: Boolean,
-    sortOption: SortOption,
     timePeriods: List<TimePeriod>,
+    onPeriodSelected: (TimePeriod) -> Unit,
+    typesFilter: Set<TransactionTypeFilter>,
+    onToggleType: (TransactionTypeFilter) -> Unit,
+    onClearTypes: () -> Unit,
     availableCategories: List<String>,
+    selectedCategories: Set<String>?,
+    onToggleCategory: (String) -> Unit,
+    onClearCategories: () -> Unit,
+    availableTags: List<String>,
+    selectedTags: Set<String>?,
+    onToggleTag: (String) -> Unit,
+    onClearTags: () -> Unit,
+    accountOptions: List<com.pennywiseai.tracker.presentation.common.AccountOption>,
+    selectedAccounts: Set<String>?,
+    onToggleAccount: (String) -> Unit,
+    onClearAccounts: () -> Unit,
     profiles: List<ProfileEntity>,
     selectedProfileId: Long?,
-    accountOptions: List<com.pennywiseai.tracker.presentation.common.AccountOption>,
-    accountFilter: String?,
-    availableTags: List<String>,
-    tagFilter: String?,
+    onProfileSelected: (Long?) -> Unit,
+    hasAnyActiveFilter: Boolean,
+    showSortMenu: Boolean,
+    collapsed: Boolean,
+    sortOption: SortOption,
     onSearchQueryChange: (String) -> Unit,
     onSortClick: () -> Unit,
     onSortDismiss: () -> Unit,
     onSortSelected: (SortOption) -> Unit,
-    onPeriodClick: () -> Unit,
-    onPeriodDismiss: () -> Unit,
-    onPeriodSelected: (TimePeriod) -> Unit,
-    onTypeClick: () -> Unit,
-    onTypeDismiss: () -> Unit,
-    onTransactionTypeSelected: (TransactionTypeFilter) -> Unit,
-    onMoreFiltersClick: () -> Unit,
-    onMoreFiltersDismiss: () -> Unit,
-    onCategorySelected: (String?) -> Unit,
-    selectedCategories: Set<String>,
-    onCategoryToggled: (String) -> Unit,
-    onProfileSelected: (Long?) -> Unit,
-    onAccountClick: () -> Unit,
-    onAccountDismiss: () -> Unit,
-    onAccountSelected: (String?) -> Unit,
-    onTagClick: () -> Unit,
-    onTagDismiss: () -> Unit,
-    onTagSelected: (String?) -> Unit,
     onResetFilters: () -> Unit,
+    onSaveFiltersAsDefault: () -> Unit = {},
+    onNavigateToAppearanceSetting: ((String) -> Unit)? = null,
     focusRequester: FocusRequester,
+    defaultPeriod: TimePeriod = TimePeriod.THIS_MONTH,
+    defaultTypes: Set<TransactionTypeFilter> = emptySet(),
+    defaultCategories: Set<String> = emptySet(),
+    defaultTags: Set<String> = emptySet(),
+    defaultAccounts: Set<String> = emptySet(),
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -1139,14 +1346,16 @@ private fun TransactionFilterHeader(
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Dimensions.Padding.content),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TransactionSearchBar(
                 query = searchQuery,
                 onQueryChange = onSearchQueryChange,
-                categoryFilter = categoryFilter,
+                categoryFilter = null,
                 focusRequester = focusRequester,
                 trailingContent = {
                     Box {
@@ -1208,249 +1417,145 @@ private fun TransactionFilterHeader(
             enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
             exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top)
         ) {
-            LazyRow(
+            val filterListState = rememberLazyListState()
+            var openMenuKey by remember { mutableStateOf<String?>(null) }
+            val isAnyMenuOpen = openMenuKey != null
+            var showActionChips by remember { mutableStateOf(false) }
+            var wasShowingActionChips by remember { mutableStateOf(false) }
+
+            LaunchedEffect(isAnyMenuOpen, hasAnyActiveFilter) {
+                if (!isAnyMenuOpen) {
+                    showActionChips = hasAnyActiveFilter
+                }
+            }
+
+            LaunchedEffect(showActionChips) {
+                if (showActionChips && !wasShowingActionChips) {
+                    filterListState.scrollToItem(
+                        index = filterListState.firstVisibleItemIndex + 2,
+                        scrollOffset = filterListState.firstVisibleItemScrollOffset
+                    )
+                } else if (!showActionChips && wasShowingActionChips) {
+                    filterListState.scrollToItem(
+                        index = (filterListState.firstVisibleItemIndex - 2).coerceAtLeast(0),
+                        scrollOffset = filterListState.firstVisibleItemScrollOffset
+                    )
+                }
+                wasShowingActionChips = showActionChips
+            }
+
+            FilterRowWithScrollIndicators(
+                state = filterListState,
+                hasActionChips = showActionChips,
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
-                item {
-                    Box {
-                        ExpressiveFilterChip(
-                            selected = true,
-                            text = periodChipLabel,
-                            icon = Icons.Default.CalendarMonth,
-                            onClick = onPeriodClick
-                        )
-
-                        DropdownMenu(
-                            expanded = showPeriodMenu,
-                            onDismissRequest = onPeriodDismiss
-                        ) {
-                            timePeriods.forEachIndexed { index, period ->
-                                SelectableDropdownMenuItem(
-                                    selected = selectedPeriod == period,
-                                    text = { Text(period.label) },
-                                    shapes = MenuDefaults.itemShape(index, timePeriods.size),
-                                    colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                                    selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
-                                    onClick = { onPeriodSelected(period) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    Box {
-                        ExpressiveFilterChip(
-                            selected = transactionTypeFilter != TransactionTypeFilter.ALL,
-                            text = transactionTypeFilter.shortLabel(),
-                            icon = transactionTypeFilter.filterIcon(),
-                            onClick = onTypeClick
-                        )
-
-                        DropdownMenu(
-                            expanded = showTypeMenu,
-                            onDismissRequest = onTypeDismiss,
-                            shape = MaterialTheme.shapes.large
-                        ) {
-                            val typeFilters = TransactionTypeFilter.entries.filter { it.inTransactionsList }
-                            typeFilters.forEachIndexed { index, typeFilter ->
-                                SelectableDropdownMenuItem(
-                                    selected = transactionTypeFilter == typeFilter,
-                                    text = { Text(typeFilter.label) },
-                                    shapes = MenuDefaults.itemShape(index, typeFilters.size),
-                                    colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = typeFilter.filterIcon(),
-                                            contentDescription = null
-                                        )
-                                    },
-                                    selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
-                                    onClick = { onTransactionTypeSelected(typeFilter) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    Box {
-                        ExpressiveFilterChip(
-                            selected = hasCategoryFilter || hasProfileFilter,
-                            text = moreFiltersLabel(
-                                categoryLabel = categoryLabel,
-                                selectedProfileName = selectedProfileName,
-                                hasCategoryFilter = hasCategoryFilter,
-                                hasProfileFilter = hasProfileFilter
-                            ),
-                            icon = Icons.Default.Tune,
-                            onClick = onMoreFiltersClick,
-                            enabled = availableCategories.isNotEmpty() || profiles.isNotEmpty() ||
-                                    hasCategoryFilter || hasProfileFilter
-                        )
-
-                        DropdownMenu(
-                            expanded = showMoreFiltersMenu,
-                            onDismissRequest = onMoreFiltersDismiss
-                        ) {
-                            SelectableDropdownMenuItem(
-                                selected = !hasCategoryFilter,
-                                text = { Text(stringResource(R.string.txn_list_all_categories)) },
-                                shapes = MenuDefaults.itemShape(0, 1),
-                                colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                                leadingIcon = { Icon(Icons.Default.Category, contentDescription = null) },
-                                selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
-                                onClick = { onCategorySelected(null) }
-                            )
-                            // Tick/untick to include or exclude (#786); the menu stays
-                            // open so several can be changed in one go.
-                            // Kept as checkbox rows, not CheckableDropdownMenuItem: every category
-                            // is ticked by default, and the expressive item swaps the category icon
-                            // for a check, leaving a wall of identical rows.
-                            availableCategories.forEach { category ->
-                                DropdownMenuItem(
-                                    text = { Text(categoryLabel(category), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    leadingIcon = {
-                                        Checkbox(
-                                            checked = category in selectedCategories,
-                                            onCheckedChange = null
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        CategoryIcon(category = category, size = Dimensions.Icon.small)
-                                    },
-                                    onClick = { onCategoryToggled(category) }
-                                )
-                            }
-                            if (profiles.isNotEmpty()) {
-                                HorizontalDivider()
-                            }
-                            SelectableDropdownMenuItem(
-                                selected = selectedProfileId == null,
-                                text = { Text(stringResource(R.string.txn_list_all_profiles)) },
-                                shapes = MenuDefaults.itemShape(0, profiles.size + 1),
-                                colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                                leadingIcon = { Icon(Icons.Outlined.AccountBalance, contentDescription = null) },
-                                selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
-                                onClick = { onProfileSelected(null) }
-                            )
-                            profiles.forEachIndexed { index, profile ->
-                                SelectableDropdownMenuItem(
-                                    selected = selectedProfileId == profile.id,
-                                    text = { Text(profile.displayName(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    shapes = MenuDefaults.itemShape(index + 1, profiles.size + 1),
-                                    colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                                    leadingIcon = {
-                                        Icon(
-                                            profileIcon(profile),
-                                            contentDescription = null
-                                        )
-                                    },
-                                    selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
-                                    onClick = { onProfileSelected(profile.id) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (availableTags.isNotEmpty() || tagFilter != null) {
+                if (showActionChips) {
                     item {
-                        Box {
-                            ExpressiveFilterChip(
-                                selected = tagFilter != null,
-                                text = tagFilter ?: stringResource(R.string.txn_list_filter_tag),
-                                icon = Icons.Default.Sell,
-                                onClick = onTagClick
-                            )
-
-                            DropdownMenu(
-                                expanded = showTagMenu,
-                                onDismissRequest = onTagDismiss
-                            ) {
-                                SelectableDropdownMenuItem(
-                                    selected = tagFilter == null,
-                                    text = { Text(stringResource(R.string.txn_list_all_tags)) },
-                                    shapes = MenuDefaults.itemShape(0, availableTags.size + 1),
-                                    colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                                    leadingIcon = { Icon(Icons.Default.Sell, contentDescription = null) },
-                                    selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
-                                    onClick = { onTagSelected(null) }
+                        AssistChip(
+                            onClick = onResetFilters,
+                            label = { Text(stringResource(R.string.analytics_filter_clear)) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(Dimensions.Icon.small)
                                 )
-                                availableTags.forEachIndexed { index, tag ->
-                                    SelectableDropdownMenuItem(
-                                        selected = tagFilter?.equals(tag, ignoreCase = true) == true,
-                                        text = { Text(tag, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        shapes = MenuDefaults.itemShape(index + 1, availableTags.size + 1),
-                                        colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                                        leadingIcon = { Icon(Icons.Default.Sell, contentDescription = null) },
-                                        selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
-                                        onClick = { onTagSelected(tag) }
-                                    )
-                                }
-                            }
-                        }
+                            },
+                            colors = AssistChipDefaults.assistChipColors(
+                                labelColor = MaterialTheme.colorScheme.error,
+                                leadingIconContentColor = MaterialTheme.colorScheme.error
+                            )
+                        )
+                    }
+                    item {
+                        val isDark = com.pennywiseai.tracker.ui.theme.isDarkTheme()
+                        val setAsDefaultColor = if (isDark) Color(0xFF4ADE80) else Color(0xFF15803D)
+                        AssistChip(
+                            onClick = onSaveFiltersAsDefault,
+                            label = { Text(stringResource(R.string.filter_set_as_default)) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(Dimensions.Icon.small)
+                                )
+                            },
+                            colors = AssistChipDefaults.assistChipColors(
+                                labelColor = setAsDefaultColor,
+                                leadingIconContentColor = setAsDefaultColor
+                            )
+                        )
                     }
                 }
 
-                if (accountOptions.isNotEmpty()) {
-                    item {
-                        Box {
-                            val selectedAccountLabel =
-                                accountOptions.firstOrNull { it.key == accountFilter }?.label
-                            ExpressiveFilterChip(
-                                selected = accountFilter != null,
-                                text = selectedAccountLabel ?: stringResource(R.string.txn_list_filter_account),
-                                icon = Icons.Outlined.AccountBalanceWallet,
-                                onClick = onAccountClick
-                            )
+                item {
+                    PeriodFilterChip(
+                        selectedPeriod = selectedPeriod,
+                        periodChipLabel = periodChipLabel,
+                        timePeriods = timePeriods,
+                        onPeriodSelected = onPeriodSelected,
+                        defaultPeriod = defaultPeriod,
+                        hasCustomRange = customRangeLabel != null,
+                        onMenuToggle = { open -> openMenuKey = if (open) "period" else null }
+                    )
+                }
 
-                            DropdownMenu(
-                                expanded = showAccountMenu,
-                                onDismissRequest = onAccountDismiss
-                            ) {
-                                SelectableDropdownMenuItem(
-                                    selected = accountFilter == null,
-                                    text = { Text(stringResource(R.string.txn_list_all_accounts)) },
-                                    shapes = MenuDefaults.itemShape(0, accountOptions.size + 1),
-                                    colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                                    leadingIcon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = null) },
-                                    selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
-                                    onClick = { onAccountSelected(null) }
-                                )
-                                accountOptions.forEachIndexed { index, option ->
-                                    SelectableDropdownMenuItem(
-                                        selected = accountFilter == option.key,
-                                        text = { Text(option.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        shapes = MenuDefaults.itemShape(index + 1, accountOptions.size + 1),
-                                        colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                                        leadingIcon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = null) },
-                                        selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
-                                        onClick = { onAccountSelected(option.key) }
-                                    )
-                                }
-                            }
-                        }
+                item {
+                    TransactionTypeFilterChip(
+                        selectedTypes = typesFilter,
+                        onToggleType = onToggleType,
+                        onClearTypes = onClearTypes,
+                        defaultTypes = defaultTypes,
+                        onMenuToggle = { open -> openMenuKey = if (open) "type" else null }
+                    )
+                }
+
+                item {
+                    CategoryFilterChip(
+                        availableCategories = availableCategories,
+                        selectedCategories = selectedCategories,
+                        onToggleCategory = onToggleCategory,
+                        onClearCategories = onClearCategories,
+                        defaultCategories = defaultCategories,
+                        onMenuToggle = { open -> openMenuKey = if (open) "category" else null }
+                    )
+                }
+
+                item {
+                    TagFilterChip(
+                        availableTags = availableTags,
+                        selectedTags = selectedTags,
+                        onToggleTag = onToggleTag,
+                        onClearTags = onClearTags,
+                        defaultTags = defaultTags,
+                        onMenuToggle = { open -> openMenuKey = if (open) "tag" else null }
+                    )
+                }
+
+                item {
+                    AccountFilterChip(
+                        accountOptions = accountOptions,
+                        selectedAccounts = selectedAccounts,
+                        onToggleAccount = onToggleAccount,
+                        onClearAccounts = onClearAccounts,
+                        defaultAccounts = defaultAccounts,
+                        onMenuToggle = { open -> openMenuKey = if (open) "account" else null }
+                    )
+                }
+
+                if (profiles.isNotEmpty()) {
+                    item {
+                        ProfileFilterChip(
+                            profiles = profiles,
+                            selectedProfileId = selectedProfileId,
+                            onProfileSelected = onProfileSelected,
+                            onMenuToggle = { open -> openMenuKey = if (open) "profile" else null }
+                        )
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun moreFiltersLabel(
-    categoryLabel: String?,
-    selectedProfileName: String,
-    hasCategoryFilter: Boolean,
-    hasProfileFilter: Boolean
-): String {
-    return when {
-        hasCategoryFilter && hasProfileFilter -> stringResource(R.string.txn_list_filters_two)
-        hasCategoryFilter -> categoryLabel ?: stringResource(R.string.txn_list_filter_category)
-        hasProfileFilter -> selectedProfileName
-        else -> stringResource(R.string.txn_list_filters)
     }
 }
 

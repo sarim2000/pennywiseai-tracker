@@ -1,58 +1,123 @@
-import { AuthorizationError, CimdFetchError, OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
-import { authorizePage, messagePage } from "./pages";
-import { TOOLS, TOOL_NAMES } from "./tools";
-
-export { Phone } from "./phone";
-
-type Props = { deviceId: string };
-type Ctx = ExecutionContext & { props: Props };
-type HelperEnv = Env & { OAUTH_PROVIDER: OAuthHelpers };
+import type { IncomingMessage } from "node:http";
+import type { Duplex } from "node:stream";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono, type Context } from "hono";
+import { WebSocketServer } from "ws";
+import { PAIR_TTL_SECONDS, type RelayDb } from "./db.js";
+import type { PhoneHub } from "./hub.js";
+import {
+	AuthorizationError,
+	CimdFetchError,
+	OAuthService,
+	randomBase64Url,
+	randomHex,
+	sha256Hex,
+} from "./oauth.js";
+import { authorizePage, messagePage } from "./pages.js";
+import { RateLimiter, resolveClientIp } from "./ratelimit.js";
+import type { SafeFetcher } from "./ssrf.js";
+import { TOOL_NAMES, TOOLS } from "./tools.js";
 
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26"];
-const PAIR_TTL_SECONDS = 300;
 const DASHBOARD_CLIENT = "PennyWise dashboard";
-
-// The dashboard shows phone data, so it gets a strict policy: own scripts only, no framing, no referrer.
-async function dashboardAsset(request: Request, env: Env): Promise<Response> {
-	const res = await env.ASSETS.fetch(request);
-	const out = new Response(res.body, res);
-	out.headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
-	out.headers.set("X-Frame-Options", "DENY");
-	out.headers.set("Referrer-Policy", "no-referrer");
-	out.headers.set("X-Content-Type-Options", "nosniff");
-	return out;
-}
 
 const INSTRUCTIONS =
 	"Read-only access to the user's PennyWise expense data, answered live by their phone. " +
 	"Amounts always come with a currency code: never add or compare amounts in different currencies as one number. " +
 	"Dates are YYYY-MM-DD in the user's local time. If a tool says PennyWise isn't connected, tell the user how to connect and stop.";
 
-// ── MCP (Streamable HTTP, stateless JSON). Every request here carries a valid OAuth token. ──
-const mcpHandler = {
-	async fetch(request: Request, env: Env, ctx: Ctx): Promise<Response> {
-		if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
-		const { deviceId } = ctx.props;
-		if (!(await env.MCP_LIMIT.limit({ key: deviceId })).success) return rpcError(null, -32000, "Too many requests, slow down.", 429);
+export type RelayAppOptions = {
+	baseUrl: string;
+	db: RelayDb;
+	hub: PhoneHub;
+	publicDir: string;
+	trustProxy?: boolean;
+	fetcher?: SafeFetcher;
+};
 
-		// "Phone offline" is normally the AI session being off, so it stays a tool message. But a phone
-		// that's gone (reset, reinstalled, silent 30 days) never comes back on this connection: drop it
-		// and answer 401, so the AI app takes the user to sign in again with a fresh pairing code.
-		if (await env.PHONE.getByName(deviceId).isStale()) {
-			const oauth = (env as HelperEnv).OAUTH_PROVIDER;
-			for (const grant of await allGrants(oauth, deviceId)) await oauth.revokeGrant(grant.id, deviceId);
-			return signInAgain(request);
+export function createRelayApp(options: RelayAppOptions) {
+	const { db, hub, publicDir, trustProxy = false } = options;
+	const oauth = new OAuthService(options.baseUrl, db, options.fetcher);
+	const limiter = new RateLimiter();
+	const wss = new WebSocketServer({ noServer: true });
+	const app = new Hono();
+
+	const sweepTimer = setInterval(() => {
+		db.purgeExpired();
+		limiter.prune();
+	}, 10 * 60 * 1000);
+	sweepTimer.unref();
+
+	// ── Health & Landing ──────────────────────────────────────────────────────────────────────
+	app.get("/healthz", (c) => c.text("ok"));
+	app.get("/", (c) => c.text("PennyWise AI relay. Passes questions to your phone; stores none of them.\n"));
+
+	// ── OAuth 2.1 & MCP Discovery ─────────────────────────────────────────────────────────────
+	app.get("/.well-known/oauth-protected-resource/mcp", (c) => c.json(oauth.protectedResourceMetadata()));
+	app.get("/.well-known/oauth-protected-resource", (c) => c.json(oauth.protectedResourceMetadata()));
+	app.get("/.well-known/oauth-authorization-server", (c) => c.json(oauth.authorizationServerMetadata()));
+
+	app.post("/oauth/register", async (c) => {
+		let body: unknown;
+		try {
+			body = await c.req.json();
+		} catch {
+			return c.json({ error: "invalid_client_metadata", error_description: "Invalid JSON body." }, 400);
+		}
+		const { status, payload } = await oauth.registerClient(body);
+		return c.json(payload, status as 201 | 400);
+	});
+
+	app.post("/oauth/token", (c) => oauth.handleToken(c));
+
+	app.get("/authorize", async (c) => handleAuthorizeGet(c, oauth));
+	app.post("/authorize", async (c) => handleAuthorizePost(c, oauth, db, limiter, trustProxy));
+
+	// ── Dashboard (static assets + strict CSP) ────────────────────────────────────────────────
+	app.get("/dashboard", (c) => c.redirect(`${new URL(c.req.url).origin}/dashboard/`, 301));
+	app.use("/dashboard/*", async (c, next) => {
+		c.header(
+			"Content-Security-Policy",
+			"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+		);
+		c.header("X-Frame-Options", "DENY");
+		c.header("Referrer-Policy", "no-referrer");
+		c.header("X-Content-Type-Options", "nosniff");
+		await next();
+	});
+	app.get("/dashboard/*", serveStatic({ root: publicDir }));
+
+	// ── MCP (Streamable HTTP, stateless JSON) ─────────────────────────────────────────────────
+	app.all("/mcp", async (c) => {
+		if (c.req.method !== "POST") {
+			return new Response(null, { status: 405, headers: { Allow: "POST" } });
+		}
+		const auth = oauth.authenticateBearer(c);
+		if (!auth) return oauth.unauthorizedResponse();
+
+		const { deviceId } = auth;
+		if (!limiter.limit(`mcp:${deviceId}`, 120, 60_000)) {
+			return rpcError(null, -32000, "Too many requests, slow down.", 429);
+		}
+
+		if (db.isDeviceStale(deviceId)) {
+			db.revokeAllGrantsForDevice(deviceId);
+			return oauth.unauthorizedResponse(
+				"This connection's phone is no longer linked. Sign in again with a pairing code from PennyWise.",
+			);
 		}
 
 		let msg: { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
 		try {
-			msg = await request.json();
+			msg = await c.req.json();
 		} catch {
 			return rpcError(null, -32700, "Parse error");
 		}
-		if (Array.isArray(msg) || typeof msg !== "object" || msg === null) return rpcError(null, -32600, "Invalid request");
+		if (Array.isArray(msg) || typeof msg !== "object" || msg === null) {
+			return rpcError(null, -32600, "Invalid request");
+		}
 		const { id, method, params = {} } = msg;
-		if (id === undefined) return new Response(null, { status: 202 }); // notifications need no answer
+		if (id === undefined) return new Response(null, { status: 202 });
 
 		switch (method) {
 			case "initialize": {
@@ -71,212 +136,185 @@ const mcpHandler = {
 			case "tools/call": {
 				const name = String(params.name ?? "");
 				if (!TOOL_NAMES.has(name)) return rpcError(id, -32602, `Unknown tool: ${name}`);
-				const result = await env.PHONE.getByName(deviceId).callTool(name, params.arguments ?? {});
+				const result = await hub.callTool(deviceId, name, params.arguments ?? {});
 				return rpcResult(id, result);
 			}
 			default:
 				return rpcError(id, -32601, `Method not found: ${method}`);
 		}
-	},
-};
+	});
 
-// ── Everything else: sign-in page, phone registration, pairing, the phone's line. ──
-const defaultHandler = {
-	async fetch(request: Request, env: HelperEnv): Promise<Response> {
-		const url = new URL(request.url);
-		const path = url.pathname;
-		const oauth = env.OAUTH_PROVIDER;
-
-		if (path === "/authorize") return authorize(request, env, oauth);
-		if (path === "/dashboard") return Response.redirect(`${url.origin}/dashboard/`, 301);
-		if (path.startsWith("/dashboard/")) return dashboardAsset(request, env);
-
-		if (path === "/device" && request.method === "POST") {
-			if (!(await env.REGISTER_LIMIT.limit({ key: clientIp(request) })).success) return json({ error: "rate_limited" }, 429);
-			const deviceId = randomHex(16);
-			const secret = randomBase64Url(32);
-			await env.PHONE.getByName(deviceId).init(await sha256(secret));
-			return json({ deviceId, secret }, 201);
+	// ── Phone Device API ──────────────────────────────────────────────────────────────────────
+	app.post("/device", (c) => {
+		const ip = resolveClientIp(c, trustProxy);
+		if (!limiter.limit(`register:${ip}`, 5, 60_000)) {
+			return c.json({ error: "rate_limited" }, 429);
 		}
+		const deviceId = randomHex(16);
+		const secret = randomBase64Url(32);
+		db.registerDevice(deviceId, sha256Hex(secret));
+		return c.json({ deviceId, secret }, 201);
+	});
 
-		if (path.startsWith("/device/") || (path === "/device" && request.method === "DELETE")) {
-			const deviceId = await authenticateDevice(request, env);
-			if (!deviceId) return json({ error: "unauthorized" }, 401);
-			const phone = env.PHONE.getByName(deviceId);
+	app.delete("/device", (c) => {
+		const deviceId = authenticateDeviceHeader(c.req.header("authorization"), db);
+		if (!deviceId) return c.json({ error: "unauthorized" }, 401);
+		hub.disconnectDevice(deviceId, 4001, "reset");
+		db.wipeDevice(deviceId);
+		return new Response(null, { status: 204 });
+	});
 
-			if (path === "/device" && request.method === "DELETE") {
-				for (const grant of await allGrants(oauth, deviceId)) await oauth.revokeGrant(grant.id, deviceId);
-				await phone.wipe();
-				return new Response(null, { status: 204 });
-			}
-			if (path === "/device/connect") return phone.fetch(request);
-			if (path === "/device/pair" && request.method === "POST") {
-				const code = await newPairingCode(env, deviceId);
-				return json({ code, expiresIn: PAIR_TTL_SECONDS });
-			}
-			if (path === "/device/connections" && request.method === "GET") {
-				const items = (await allGrants(oauth, deviceId)).map((g) => ({
-					id: g.id,
-					clientName: (g.metadata as { clientName?: string } | null)?.clientName ?? "AI app",
-					createdAt: g.createdAt,
-				}));
-				return json({ connections: items });
-			}
-			const revoke = path.match(/^\/device\/connections\/([A-Za-z0-9_-]+)$/);
-			if (revoke && request.method === "DELETE") {
-				await oauth.revokeGrant(revoke[1], deviceId);
-				return new Response(null, { status: 204 });
-			}
+	app.get("/device/connect", (c) => {
+		const deviceId = authenticateDeviceHeader(c.req.header("authorization"), db);
+		if (!deviceId) return c.json({ error: "unauthorized" }, 401);
+		return c.text("Expected WebSocket", 426);
+	});
+
+	app.post("/device/pair", (c) => {
+		const deviceId = authenticateDeviceHeader(c.req.header("authorization"), db);
+		if (!deviceId) return c.json({ error: "unauthorized" }, 401);
+		const code = db.issuePairCode(deviceId);
+		return c.json({ code, expiresIn: PAIR_TTL_SECONDS });
+	});
+
+	app.get("/device/connections", (c) => {
+		const deviceId = authenticateDeviceHeader(c.req.header("authorization"), db);
+		if (!deviceId) return c.json({ error: "unauthorized" }, 401);
+		const items = db.listGrants(deviceId).map((g) => ({
+			id: g.grantId,
+			clientName: g.clientName,
+			createdAt: g.createdAt,
+		}));
+		return c.json({ connections: items });
+	});
+
+	app.delete("/device/connections/:id", (c) => {
+		const deviceId = authenticateDeviceHeader(c.req.header("authorization"), db);
+		if (!deviceId) return c.json({ error: "unauthorized" }, 401);
+		const id = c.req.param("id");
+		if (!/^[A-Za-z0-9_-]+$/.test(id)) return c.json({ error: "invalid_id" }, 400);
+		db.revokeGrant(id, deviceId);
+		return new Response(null, { status: 204 });
+	});
+
+	function handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
+		const url = new URL(req.url ?? "/", oauth.baseUrl);
+		if (url.pathname !== "/device/connect") {
+			socket.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+			socket.destroy();
+			return;
 		}
-
-		if (path === "/") return new Response("PennyWise AI relay. Passes questions to your phone; stores none of them.\n");
-		return new Response("Not found", { status: 404 });
-	},
-};
-
-async function authorize(request: Request, env: Env, oauth: OAuthHelpers): Promise<Response> {
-	try {
-		if (request.method === "GET") {
-			const authRequest = await oauth.parseAuthRequest(request);
-			const details = await oauth.describeConsent(authRequest);
-			const consent = await oauth.beginConsent(authRequest);
-			consent.headers.set("Content-Type", "text/html; charset=utf-8");
-			const firstParty = details.clientName === DASHBOARD_CLIENT && details.redirectUri === `${new URL(request.url).origin}/dashboard/`;
-			return new Response(authorizePage(details, consent.handle, firstParty), { headers: consent.headers });
-		}
-		if (request.method !== "POST") return new Response(null, { status: 405 });
-
-		// The page submits in the background (X-PennyWise-Submit) and then replaces itself with the
-		// redirect, so the sign-in page doesn't stay in the browser's history. A plain form post still works.
-		const inPage = request.headers.get("X-PennyWise-Submit") === "1";
-		const go = (url: string, headers: Headers) => {
-			if (inPage) { headers.set("Content-Type", "application/json"); return new Response(JSON.stringify({ redirectTo: url }), { headers }); }
-			headers.set("Location", url);
-			return new Response(null, { status: 302, headers });
-		};
-		const fail = (title: string, message: string, status = 400) =>
-			inPage ? json({ error: message }, status) : messagePage(title, message, status);
-
-		const badCode = () => fail("That code didn't work", inPage
-			? "That code didn't work. Codes last 5 minutes and work once; get a new one in PennyWise."
-			: "Codes last 5 minutes and work once. Go back, get a new code in PennyWise and try again.");
-
-		const form = await request.formData();
-		const handle = String(form.get("handle") ?? "");
-		if (form.get("decision") !== "approve") {
-			const denied = await oauth.denyConsent(request, handle);
-			return go(denied.headers.get("Location") ?? "/", denied.headers);
-		}
-		if (!(await env.PAIR_LIMIT.limit({ key: clientIp(request) })).success) {
-			return fail("Too many attempts", "Too many attempts. Wait a minute, then try again.", 429);
-		}
-		const code = String(form.get("code") ?? "").trim();
-		const deviceId = /^\d{6}$/.test(code) ? await env.OAUTH_KV.get(`pair:${code}`) : null;
+		const deviceId = authenticateDeviceHeader(req.headers.authorization, db);
 		if (!deviceId) {
-			// The handle is still unused, so the same page can try again.
-			return badCode();
+			socket.write("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
+			socket.destroy();
+			return;
 		}
-		// KV can't do check-and-delete, so the phone's object decides which request gets the code.
-		const consumed = await env.PHONE.getByName(deviceId).consumePairCode(code);
-		await env.OAUTH_KV.delete(`pair:${code}`);
-		if (!consumed) return badCode();
-		const approved = await oauth.approveConsent(request, handle);
-		const client = await oauth.lookupClient(approved.request.clientId);
-		const { redirectTo } = await oauth.completeAuthorization({
-			request: approved.request,
-			userId: deviceId,
-			metadata: { clientName: client?.clientName ?? "AI app" },
-			scope: approved.request.scope,
-			props: { deviceId } satisfies Props,
-			// The same AI app on web and phone are separate connections; a new dashboard sign-in replaces the old one.
-			revokeExistingGrants: client?.clientName === DASHBOARD_CLIENT,
+		wss.handleUpgrade(req, socket, head, (ws) => {
+			hub.attachSocket(deviceId, ws);
 		});
-		return go(redirectTo, approved.headers);
+	}
+
+	function close(): void {
+		clearInterval(sweepTimer);
+		hub.closeAll();
+		wss.close();
+	}
+
+	return { app, handleUpgrade, close };
+}
+
+async function handleAuthorizeGet(c: Context, oauth: OAuthService): Promise<Response> {
+	try {
+		const req = await oauth.parseAuthRequest(new URL(c.req.url));
+		const details = oauth.describeConsent(req);
+		const handle = oauth.beginConsent(c, req);
+		const firstParty =
+			details.clientName === DASHBOARD_CLIENT && req.redirectUri === `${oauth.baseUrl}/dashboard/`;
+		return c.html(authorizePage(details, handle, firstParty));
 	} catch (error) {
-		if (error instanceof AuthorizationError && error.redirectTo) return Response.redirect(error.redirectTo, 302);
-		if (error instanceof AuthorizationError) return messagePage("Can't connect", error.description ?? "This sign-in request isn't valid.");
-		if (error instanceof CimdFetchError) return messagePage("Can't connect", "This AI app could not be verified.");
-		throw error;
+		return handleAuthorizeError(error);
 	}
 }
 
-async function newPairingCode(env: Env, deviceId: string): Promise<string> {
-	for (;;) {
-		const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
-		const code = n.toString().padStart(6, "0");
-		if ((await env.OAUTH_KV.get(`pair:${code}`)) === null) {
-			await env.OAUTH_KV.put(`pair:${code}`, deviceId, { expirationTtl: PAIR_TTL_SECONDS });
-			await env.PHONE.getByName(deviceId).issuePairCode(code, Date.now() + PAIR_TTL_SECONDS * 1000);
-			return code;
+async function handleAuthorizePost(
+	c: Context,
+	oauth: OAuthService,
+	db: RelayDb,
+	limiter: RateLimiter,
+	trustProxy: boolean,
+): Promise<Response> {
+	try {
+		const inPage = c.req.header("x-pennywise-submit") === "1";
+		const go = (url: string) => {
+			if (inPage) return c.json({ redirectTo: url });
+			return c.redirect(url, 302);
+		};
+		const fail = (title: string, message: string, status = 400) =>
+			inPage ? c.json({ error: message }, status as 400 | 429) : messagePage(title, message, status);
+		const badCode = () =>
+			fail(
+				"That code didn't work",
+				inPage
+					? "That code didn't work. Codes last 5 minutes and work once; get a new one in PennyWise."
+					: "Codes last 5 minutes and work once. Go back, get a new code in PennyWise and try again.",
+			);
+
+		const body = await c.req.parseBody();
+		const handle = typeof body.handle === "string" ? body.handle : "";
+		const decision = typeof body.decision === "string" ? body.decision : "";
+
+		if (!oauth.verifyConsentBrowser(c, handle)) {
+			throw new AuthorizationError("invalid_request", "This sign-in page has expired or was already used. Start connecting again.");
 		}
+		if (decision !== "approve") {
+			return go(oauth.denyConsent(c, handle));
+		}
+
+		const ip = resolveClientIp(c, trustProxy);
+		if (!limiter.limit(`pair:${ip}`, 10, 60_000)) {
+			return fail("Too many attempts", "Too many attempts. Wait a minute, then try again.", 429);
+		}
+
+		const code = typeof body.code === "string" ? body.code.trim() : "";
+		if (!/^\d{6}$/.test(code)) return badCode();
+
+		const deviceId = db.consumePairCode(code);
+		if (!deviceId) return badCode();
+
+		// Look up client name before consuming consent so grant metadata has the verified client name.
+		const row = db.sqlite
+			.prepare("SELECT client_id FROM oauth_consents WHERE handle = ?")
+			.get(handle) as { client_id: string } | undefined;
+		const client = row ? await oauth.lookupClient(row.client_id) : null;
+		const clientName = client?.clientName ?? "AI app";
+		const redirectTo = oauth.completeAuthorization(c, handle, deviceId, clientName, clientName === DASHBOARD_CLIENT);
+		return go(redirectTo);
+	} catch (error) {
+		return handleAuthorizeError(error);
 	}
+}
+
+function handleAuthorizeError(error: unknown): Response {
+	if (error instanceof AuthorizationError && error.redirectTo) {
+		return Response.redirect(error.redirectTo, 302);
+	}
+	if (error instanceof AuthorizationError) {
+		return messagePage("Can't connect", error.description || "This sign-in request isn't valid.");
+	}
+	if (error instanceof CimdFetchError) {
+		return messagePage("Can't connect", "This AI app could not be verified.");
+	}
+	throw error;
 }
 
 /** `Authorization: Device <deviceId>.<secret>` */
-async function authenticateDevice(request: Request, env: Env): Promise<string | null> {
-	const m = (request.headers.get("Authorization") ?? "").match(/^Device ([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/);
+function authenticateDeviceHeader(header: string | undefined, db: RelayDb): string | null {
+	const m = (header ?? "").match(/^Device ([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/);
 	if (!m) return null;
-	return (await env.PHONE.getByName(m[1]).verify(await sha256(m[2]))) ? m[1] : null;
+	return db.verifyDevice(m[1], sha256Hex(m[2])) ? m[1] : null;
 }
 
-/** The same 401 the OAuth provider sends for a bad token, which makes MCP clients start sign-in. */
-function signInAgain(request: Request): Response {
-	const metadata = `${new URL(request.url).origin}/.well-known/oauth-protected-resource/mcp`;
-	const description = "This connection's phone is no longer linked. Sign in again with a pairing code from PennyWise.";
-	return new Response(JSON.stringify({ error: "invalid_token", error_description: description }), {
-		status: 401,
-		headers: {
-			"Content-Type": "application/json",
-			"Cache-Control": "no-store",
-			"WWW-Authenticate": `Bearer realm="OAuth", resource_metadata="${metadata}", error="invalid_token", scope="read"`,
-		},
-	});
-}
-
-async function allGrants(oauth: OAuthHelpers, userId: string) {
-	const out = [];
-	let cursor: string | undefined;
-	do {
-		const page = await oauth.listUserGrants(userId, { cursor });
-		out.push(...page.items);
-		cursor = page.cursor;
-	} while (cursor);
-	return out;
-}
-
-const rpcResult = (id: string | number | null, result: unknown) => json({ jsonrpc: "2.0", id, result });
+const rpcResult = (id: string | number | null, result: unknown) => Response.json({ jsonrpc: "2.0", id, result });
 const rpcError = (id: string | number | null, code: number, message: string, status = 200) =>
-	json({ jsonrpc: "2.0", id, error: { code, message } }, status);
-const json = (body: unknown, status = 200) => Response.json(body, { status });
-const clientIp = (r: Request) => r.headers.get("CF-Connecting-IP") ?? "unknown";
-
-async function sha256(s: string): Promise<string> {
-	const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-	return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-const randomHex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
-const randomBase64Url = (n: number) =>
-	btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-
-// The provider is built on first request because the public origin comes from env.
-let provider: OAuthProvider<Env> | undefined;
-export default {
-	fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-		provider ??= new OAuthProvider<Env>({
-			apiRoute: "/mcp",
-			apiHandler: mcpHandler as never,
-			defaultHandler: defaultHandler as never,
-			authorizeEndpoint: "/authorize",
-			tokenEndpoint: "/oauth/token",
-			clientRegistrationEndpoint: "/oauth/register",
-			clientIdMetadataDocumentEnabled: true,
-			scopesSupported: ["read", "offline_access"],
-			requiredScopes: ["read"],
-			resourceMetadata: { resource: `${env.BASE_URL}/mcp`, authorization_servers: [env.BASE_URL] },
-			accessTokenTTL: 60 * 60,
-			refreshTokenTTL: 365 * 24 * 60 * 60,
-			refreshTokenIdleTTL: 90 * 24 * 60 * 60,
-		});
-		return provider.fetch(request, env, ctx);
-	},
-} satisfies ExportedHandler<Env>;
+	Response.json({ jsonrpc: "2.0", id, error: { code, message } }, { status });

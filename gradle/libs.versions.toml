@@ -1,5 +1,5 @@
 [versions]
-agp = "9.5.0"
+agp = "9.5.1"
 appUpdate = "2.1.0"
 biometric = "1.4.0-alpha07"
 coreSplashscreen = "1.2.0"
@@ -41,6 +41,9 @@ haze = "2.1.0"
 composeCharts = "1.0.0"
 billingKtx = "9.1.0"
 leakcanary = "3.0-alpha-9"
+bouncycastle = "1.72"
+zip4j = "2.11.5"
+screenshotValidationApi = "0.0.1-alpha17"
 
 [libraries]
 leakcanary-android = { module = "com.squareup.leakcanary:leakcanary-android", version.ref = "leakcanary" }
@@ -106,6 +109,9 @@ haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
 haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
 compose-charts = { module = "io.github.ehsannarmani:compose-charts", version.ref = "composeCharts" }
 billing-ktx = { module = "com.android.billingclient:billing-ktx", version.ref = "billingKtx" }
+bcpg-jdk15to18 = { module = "org.bouncycastle:bcpg-jdk15to18", version.ref = "bouncycastle" }
+zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
+screenshot-validation-api = { group = "com.android.tools.screenshot", name = "screenshot-validation-api", version.ref = "screenshotValidationApi" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

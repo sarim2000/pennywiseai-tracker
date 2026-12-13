@@ -1,5 +1,7 @@
 package com.pennywiseai.tracker.presentation.transactions
 
+import com.pennywiseai.tracker.domain.security.AppAuthManager
+
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.R
 import androidx.annotation.StringRes
@@ -14,10 +16,15 @@ import com.pennywiseai.tracker.data.database.entity.expandWithChildren
 import com.pennywiseai.tracker.data.database.entity.parentNameOf
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.MerchantAliasRepository
+import com.pennywiseai.tracker.data.repository.MerchantMappingRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.data.repository.TransactionLinkRepository
+import com.pennywiseai.tracker.data.repository.LinkedTransactionSummary
 import com.pennywiseai.tracker.presentation.common.TimePeriod
 import com.pennywiseai.tracker.presentation.common.TransactionTypeFilter
+import com.pennywiseai.tracker.presentation.common.isCategoryCompatibleWithType
+import com.pennywiseai.tracker.presentation.common.isCategoryNameCompatibleWithType
 import com.pennywiseai.tracker.presentation.common.getCycleAwareDateRange
 import com.pennywiseai.tracker.presentation.common.getDateRangeForPeriod
 import com.pennywiseai.tracker.presentation.common.CurrencyGroupedTotals
@@ -61,18 +68,23 @@ class TransactionsViewModel @Inject constructor(
     private val categoryRepository: CategoryRepository,
     private val tagRepository: TagRepository,
     private val merchantAliasRepository: MerchantAliasRepository,
+    private val merchantMappingRepository: MerchantMappingRepository,
     private val transactionSplitDao: TransactionSplitDao,
     private val userPreferencesRepository: com.pennywiseai.tracker.data.preferences.UserPreferencesRepository,
     private val currencyConversionService: CurrencyConversionService,
     private val accountBalanceRepository: AccountBalanceRepository,
     private val cardRepository: com.pennywiseai.tracker.data.repository.CardRepository,
     private val ignoredAccountsStore: IgnoredAccountsStore,
+    private val trackingOnlyAccountsStore: com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore,
     private val profileRepository: ProfileRepository,
     private val transactionGroupRepository: TransactionGroupRepository,
     private val deleteTransactionUseCase: DeleteTransactionUseCase,
     private val restoreTransactionUseCase: RestoreTransactionUseCase,
+    private val transactionLinkRepository: TransactionLinkRepository,
+    private val biometricAuthManager: com.pennywiseai.tracker.domain.security.BiometricAuthManager,
     private val savedStateHandle: androidx.lifecycle.SavedStateHandle,
-    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    private val appAuthManager: AppAuthManager
 ) : ViewModel() {
 
     // Keep home-screen widgets in sync with edits made here (delete/undo,
@@ -83,8 +95,38 @@ class TransactionsViewModel @Inject constructor(
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
+    val linkedSummaryMap: StateFlow<Map<Long, LinkedTransactionSummary>> =
+        transactionLinkRepository.observeLinkedSummaryMap()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val duplicateCountsMap: StateFlow<Map<Long, Int>> =
+        transactionRepository.observeDuplicateCounts()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val isIncomeHiddenByDefault: StateFlow<Boolean> = userPreferencesRepository.isIncomeHiddenByDefault
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun unlockIncome(
+        activity: androidx.fragment.app.FragmentActivity,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (com.pennywiseai.tracker.utils.AmountPrivacy.incomeUnlocked) {
+            onSuccess()
+            return
+        }
+        appAuthManager.authenticate(
+            activity = activity,
+            title = context.getString(R.string.income_privacy_prompt_title),
+            onSuccess = {
+                com.pennywiseai.tracker.utils.AmountPrivacy.incomeUnlocked = true
+                onSuccess()
+            },
+            onError = { /* ignored */ }
+        )
+    }
+
     // transactionId -> tag names, kept in sync for in-memory tag search.
-    private val transactionTagsMap: StateFlow<Map<Long, List<String>>> =
+    val transactionTagsMap: StateFlow<Map<Long, List<String>>> =
         tagRepository.observeTransactionTagNames()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
@@ -94,9 +136,62 @@ class TransactionsViewModel @Inject constructor(
         merchantAliasRepository.getAllAliases()
             .map { list -> list.associate { it.merchantName to it.alias } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val splitTransactionIds: StateFlow<Set<Long>> = transactionRepository.observeAllSplits()
+        .map { splits -> splits.mapTo(HashSet()) { it.transactionId } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    fun observeSplitsForTransaction(transactionId: Long) =
+        transactionRepository.getSplitsForTransaction(transactionId)
+
+    fun saveSplits(transactionId: Long, splits: List<com.pennywiseai.tracker.ui.components.SplitItem>) {
+        viewModelScope.launch {
+            if (splits.isEmpty()) {
+                transactionRepository.removeSplits(transactionId)
+            } else {
+                val entities = splits.map {
+                    com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity(
+                        id = it.id,
+                        transactionId = transactionId,
+                        category = it.category,
+                        amount = it.amount
+                    )
+                }
+                transactionRepository.saveSplits(transactionId, entities)
+            }
+            refreshWidgets()
+        }
+    }
     
     private val _selectedPeriod = MutableStateFlow(TimePeriod.THIS_MONTH)
     val selectedPeriod: StateFlow<TimePeriod> = _selectedPeriod.asStateFlow()
+
+    val defaultPeriod: StateFlow<TimePeriod> = userPreferencesRepository.defaultPeriod
+        .map { name ->
+            try { TimePeriod.valueOf(name) } catch (_: Exception) { TimePeriod.THIS_MONTH }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, TimePeriod.THIS_MONTH)
+
+    val defaultTypes: StateFlow<Set<TransactionTypeFilter>> = userPreferencesRepository.defaultTransactionTypes
+        .map { strings ->
+            if (strings.contains("ALL") || strings.isEmpty()) {
+                emptySet()
+            } else {
+                strings.mapNotNull { name ->
+                    try { TransactionTypeFilter.valueOf(name) } catch (_: Exception) { null }
+                }.toSet()
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val defaultCategories: StateFlow<Set<String>> = userPreferencesRepository.defaultCategories
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val defaultAccounts: StateFlow<Set<String>> = userPreferencesRepository.defaultAccounts
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val defaultTags: StateFlow<Set<String>> = userPreferencesRepository.defaultTags
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     /** Drives the period chip's date label (#686). */
     val budgetCycleStartDay: StateFlow<Int> = userPreferencesRepository.budgetCycleStartDay
@@ -114,8 +209,16 @@ class TransactionsViewModel @Inject constructor(
     private val _categoriesFromBudget = MutableStateFlow(false)
     val categoriesFromBudget: StateFlow<Boolean> = _categoriesFromBudget.asStateFlow()
 
-    private val _transactionTypeFilter = MutableStateFlow(TransactionTypeFilter.ALL)
-    val transactionTypeFilter: StateFlow<TransactionTypeFilter> = _transactionTypeFilter.asStateFlow()
+    private val _typesFilter = MutableStateFlow<Set<TransactionTypeFilter>>(emptySet())
+    val typesFilter: StateFlow<Set<TransactionTypeFilter>> = _typesFilter.asStateFlow()
+
+    val transactionTypeFilter: StateFlow<TransactionTypeFilter> = _typesFilter.map { types ->
+        when {
+            types.isEmpty() || TransactionTypeFilter.ALL in types -> TransactionTypeFilter.ALL
+            types.size == 1 -> types.first()
+            else -> TransactionTypeFilter.ALL
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TransactionTypeFilter.ALL)
 
     private val _selectedProfileId = MutableStateFlow<Long?>(null)
     val selectedProfileId: StateFlow<Long?> = _selectedProfileId.asStateFlow()
@@ -125,21 +228,37 @@ class TransactionsViewModel @Inject constructor(
     val profileAccountKeys: StateFlow<Map<Long, Set<String>>> = _profileAccountKeys.asStateFlow()
 
     // Account filter — null means "All accounts". Key is "bankName_accountLast4".
-    private val _accountFilter = MutableStateFlow<String?>(null)
-    val accountFilter: StateFlow<String?> = _accountFilter.asStateFlow()
+    private val _accountsFilter = MutableStateFlow<Set<String>?>(null)
+    val accountsFilter: StateFlow<Set<String>?> = _accountsFilter.asStateFlow()
 
-    // Tag filter — null means "All tags". Matches any transaction that carries the tag.
-    private val _tagFilter = MutableStateFlow<String?>(null)
-    val tagFilter: StateFlow<String?> = _tagFilter.asStateFlow()
+    val accountFilter: StateFlow<String?> = _accountsFilter.map {
+        it?.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    // Tag filter — null means "All tags". Matches any transaction that carries any of the tags.
+    private val _tagsFilter = MutableStateFlow<Set<String>?>(null)
+    val tagsFilter: StateFlow<Set<String>?> = _tagsFilter.asStateFlow()
+
+    val tagFilter: StateFlow<String?> = _tagsFilter.map {
+        it?.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val availableTags: StateFlow<List<String>> = tagRepository.observeAllTagNames()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Pickable account options for the account filter dropdown (alias-preferred labels).
+    // Pickable account options for the account filter dropdown (alias-preferred labels, excluding ignored and hidden accounts).
     val accountOptions: StateFlow<List<AccountOption>> =
-        accountBalanceRepository.getAllLatestBalances()
-            .map { accountOptions(it) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        combine(
+            accountBalanceRepository.getAllLatestBalances(),
+            _ignoredAccountKeys,
+            trackingOnlyAccountsStore.keysFlow
+        ) { balances, ignored, trackingOnly ->
+            val visibleBalances = balances.filter { account ->
+                val key = "${account.bankName}_${account.accountLast4}"
+                key !in ignored && key !in trackingOnly
+            }
+            accountOptions(visibleBalances)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val profiles: StateFlow<List<ProfileEntity>> = profileRepository.observeAllProfiles()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -324,12 +443,11 @@ class TransactionsViewModel @Inject constructor(
         _selectedIds,
         _uiState,
         _selectedCurrency,
-        _isUnifiedMode
-    ) { ids, state, currency, isUnified ->
+        _isUnifiedMode,
+        linkedSummaryMap
+    ) { ids, state, currency, isUnified, linkMap ->
         val selected = state.transactions.filter { it.id in ids }
-        Triple(selected, currency, isUnified)
-    }.mapLatest { (selected, currency, isUnified) ->
-        resolveTotals(calculateCurrencyGroupedTotals(selected), currency, isUnified)
+        resolveTotals(calculateCurrencyGroupedTotals(selected, linkMap), currency, isUnified)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -351,6 +469,42 @@ class TransactionsViewModel @Inject constructor(
     fun clearSelection() { _selectedIds.value = emptySet() }
 
     init {
+        viewModelScope.launch {
+            defaultPeriod.collect { def ->
+                if (!hasAppliedInitialFilters && appliedNavigationParams == null) {
+                    _selectedPeriod.value = def
+                }
+            }
+        }
+        viewModelScope.launch {
+            defaultTypes.collect { def ->
+                if (!hasAppliedInitialFilters && appliedNavigationParams == null) {
+                    _typesFilter.value = def
+                }
+            }
+        }
+        viewModelScope.launch {
+            defaultCategories.collect { def ->
+                if (!hasAppliedInitialFilters && appliedNavigationParams == null && def.isNotEmpty()) {
+                    _categoriesFilter.value = def.toList()
+                }
+            }
+        }
+        viewModelScope.launch {
+            defaultAccounts.collect { def ->
+                if (!hasAppliedInitialFilters && appliedNavigationParams == null && def.isNotEmpty()) {
+                    _accountsFilter.value = def
+                }
+            }
+        }
+        viewModelScope.launch {
+            defaultTags.collect { def ->
+                if (!hasAppliedInitialFilters && appliedNavigationParams == null && def.isNotEmpty()) {
+                    _tagsFilter.value = def
+                }
+            }
+        }
+
         // Prune selected ids that fall out of the visible list (filter change,
         // search, delete from elsewhere). Otherwise a bulk op would silently
         // skip rows the user thinks they had selected.
@@ -375,8 +529,12 @@ class TransactionsViewModel @Inject constructor(
         if (ids.isEmpty()) return
         viewModelScope.launch {
             val previous = _uiState.value.transactions
-                .filter { it.id in ids }
+                .filter { it.id in ids && !transactionRepository.isTransactionFrozen(it) }
                 .associate { it.id to it.category }
+            if (previous.isEmpty()) {
+                _bulkSnack.value = BulkSnack(UiText.Res(R.string.freeze_period_blocked_edit_msg))
+                return@launch
+            }
             previous.keys.forEach { id ->
                 transactionRepository.updateCategory(id, newCategory)
             }
@@ -456,6 +614,10 @@ class TransactionsViewModel @Inject constructor(
             val all = _uiState.value.transactions
             val a = all.firstOrNull { it.id == aId } ?: return@launch
             val b = all.firstOrNull { it.id == bId } ?: return@launch
+            if (transactionRepository.isTransactionFrozen(a) || transactionRepository.isTransactionFrozen(b)) {
+                _bulkSnack.value = BulkSnack(UiText.Res(R.string.freeze_period_blocked_edit_msg))
+                return@launch
+            }
 
             // Source of the money = the EXPENSE row's account.
             // Destination = the INCOME row's account.
@@ -537,7 +699,12 @@ class TransactionsViewModel @Inject constructor(
         val ids = _selectedIds.value
         if (ids.isEmpty()) return
         viewModelScope.launch {
-            val snapshot = _uiState.value.transactions.filter { it.id in ids }
+            val snapshot = _uiState.value.transactions
+                .filter { it.id in ids && !transactionRepository.isTransactionFrozen(it) }
+            if (snapshot.isEmpty()) {
+                _bulkSnack.value = BulkSnack(UiText.Res(R.string.freeze_period_blocked_delete_msg))
+                return@launch
+            }
             deleteTransactionUseCase(snapshot)
             refreshWidgets()
             clearSelection()
@@ -689,8 +856,8 @@ class TransactionsViewModel @Inject constructor(
 
         return when (currentPeriod) {
             TimePeriod.ALL -> true
-            TimePeriod.CURRENT_FY -> {
-                val dateRange = getDateRangeForPeriod(TimePeriod.CURRENT_FY)
+            TimePeriod.CURRENT_FY, TimePeriod.LAST_FY -> {
+                val dateRange = getDateRangeForPeriod(currentPeriod)
                 if (dateRange != null) {
                     val (fyStart, _) = dateRange
                     fyStart.isBefore(scanStartDate)
@@ -765,9 +932,12 @@ class TransactionsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             availableTags.collect { tags ->
-                val current = _tagFilter.value
-                if (current != null && tags.none { it.equals(current, ignoreCase = true) }) {
-                    _tagFilter.value = null
+                val current = _tagsFilter.value
+                if (current != null) {
+                    val valid = current.filter { c -> tags.any { it.equals(c, ignoreCase = true) } }.toSet()
+                    if (valid != current) {
+                        _tagsFilter.value = if (valid.isEmpty()) null else valid
+                    }
                 }
             }
         }
@@ -801,6 +971,7 @@ class TransactionsViewModel @Inject constructor(
             selectedPeriod.map { "period" },
             budgetCycleStartDay.map { "cycle" },
             categoriesFilter.map { "categories" },
+            _typesFilter.map { "types" },
             customDateRange.map { "customDate" }
         )
             .transformLatest { _ ->
@@ -818,21 +989,30 @@ class TransactionsViewModel @Inject constructor(
                     LocalDate.now() to LocalDate.now()
                 }
                 // Get all transactions without category filter applied
-                getFilteredTransactions("", period, null, categories, TransactionTypeFilter.ALL, cycleRange)
+                getFilteredTransactions("", period, null, categories, _typesFilter.value, cycleRange)
                     .flatMapLatest { transactions ->
                         // Include split categories, not just each row's parent: a
                         // category that exists only inside a split is still one the
                         // user can filter on, and the auto-clear below must not
                         // discard it (#749). Observed, so a split edit refreshes the chips.
-                        transactionSplitDao.observeSplitsForActiveTransactions()
+                        transactionRepository.observeAllSplits()
                             .map { allSplits ->
                                 val ids = transactions.mapTo(HashSet()) { it.id }
                                 val splits = allSplits.filter { it.transactionId in ids }
                                 // Parents of present sub-categories are filterable too (#374),
                                 // and the auto-clear below must not drop them.
                                 val present = (transactions.map { it.category } + splits.map { it.category }).distinct()
-                                val parentOf = this@TransactionsViewModel.categories.value.values.toList().parentNameOf()
-                                (present + present.mapNotNull { parentOf[it] }).distinct().sorted()
+                                val allCats = this@TransactionsViewModel.categories.value
+                                val parentOf = allCats.values.toList().parentNameOf()
+                                val activeTypes = _typesFilter.value
+                                val compatibleDefined = allCats.values.filter { cat ->
+                                    activeTypes.isEmpty() || TransactionTypeFilter.ALL in activeTypes || activeTypes.any { type -> isCategoryCompatibleWithType(cat, type) }
+                                }.map { it.name }
+                                val compatiblePresent = (present + present.mapNotNull { parentOf[it] }).distinct().filter { catName ->
+                                    if (activeTypes.isEmpty() || TransactionTypeFilter.ALL in activeTypes) true
+                                    else isCategoryNameCompatibleWithType(catName, allCats, activeTypes.first()) || activeTypes.any { isCategoryNameCompatibleWithType(catName, allCats, it) }
+                                }
+                                (compatiblePresent + compatibleDefined).distinct().sorted()
                             }
                     }
                     .flowOn(Dispatchers.Default)
@@ -848,6 +1028,18 @@ class TransactionsViewModel @Inject constructor(
             }
             .launchIn(viewModelScope)
 
+        trackingOnlyAccountsStore.keysFlow
+            .onEach { trackingOnly ->
+                val current = _accountsFilter.value
+                if (current != null) {
+                    val valid = current.filter { it !in trackingOnly }.toSet()
+                    if (valid != current) {
+                        _accountsFilter.value = if (valid.isEmpty()) null else valid
+                    }
+                }
+            }
+            .launchIn(viewModelScope)
+
         // Manually combine all flows using transformLatest
         merge(
             searchQuery.debounce(300).map { "search" },
@@ -855,21 +1047,21 @@ class TransactionsViewModel @Inject constructor(
             budgetCycleStartDay.map { "cycle" },
             categoryFilter.map { "category" },
             categoriesFilter.map { "categories" },
-            transactionTypeFilter.map { "typeFilter" },
+            _typesFilter.map { "typesFilter" },
             _selectedProfileId.map { "profileFilter" },
             _profileAccountKeys.map { "profileAccountKeys" },
-            // Re-filter the moment an account is ignored, rather than at the
-            // next app start (#826).
             _ignoredAccountKeys.map { "ignoredAccounts" },
-            _accountFilter.map { "accountFilter" },
-            tagFilter.map { "tagFilter" },
+            trackingOnlyAccountsStore.keysFlow.map { "trackingOnlyAccounts" },
+            _accountsFilter.map { "accountsFilter" },
+            _tagsFilter.map { "tagsFilter" },
             selectedCurrency.map { "currency" },
             _isUnifiedMode.map { "unifiedMode" },
             sortOption.map { "sort" },
             customDateRange.map { "customDate" },
             transactionTagsMap.map { "tags" },
             categories.map { "categoryIndex" },
-            merchantAliases.map { "aliases" }
+            merchantAliases.map { "aliases" },
+            linkedSummaryMap.map { "links" }
         )
             .transformLatest { trigger ->
                 // Get current values from all StateFlows
@@ -877,13 +1069,13 @@ class TransactionsViewModel @Inject constructor(
                 val period = selectedPeriod.value
                 val category = categoryFilter.value
                 val categories = categoriesFilter.value
-                val typeFilter = transactionTypeFilter.value
+                val types = _typesFilter.value
                 val sort = sortOption.value
                 val isUnified = _isUnifiedMode.value
 
                 val profileId = _selectedProfileId.value
-                val accountKey = _accountFilter.value
-                val tag = _tagFilter.value
+                val accounts = _accountsFilter.value
+                val tags = _tagsFilter.value
 
                 // Resolve the cycle window up-front so the inner (non-suspend)
                 // filter helper can reuse it for the cycle-following periods.
@@ -898,20 +1090,22 @@ class TransactionsViewModel @Inject constructor(
                 // Get filtered transactions (without currency filter first).
                 // The list is computed off the main thread and published whole below;
                 // transformLatest cancels a stale computation before starting the next.
-                getFilteredTransactions(query, period, category, categories, typeFilter, cycleRange)
+                getFilteredTransactions(query, period, category, categories, types, cycleRange)
                     .map { allTransactions ->
-                        // Apply profile, account, then tag filters
-                        val profileAndAccountFiltered = filterTransactionsByAccount(
-                            filterByProfile(allTransactions, profileId),
-                            accountKey
-                        )
-                        val transactions = if (tag != null) {
-                            profileAndAccountFiltered.filter { tx ->
+                        // Apply profile, accounts, then tags filters
+                        val profileFiltered = filterByProfile(allTransactions, profileId)
+                        val accountFiltered = if (!accounts.isNullOrEmpty()) {
+                            profileFiltered.filter { "${it.bankName}_${it.accountNumber}" in accounts }
+                        } else {
+                            profileFiltered
+                        }
+                        val transactions = if (!tags.isNullOrEmpty()) {
+                            accountFiltered.filter { tx ->
                                 transactionTagsMap.value[tx.id]
-                                    ?.any { it.equals(tag, ignoreCase = true) } == true
+                                    ?.any { t -> tags.any { it.equals(t, ignoreCase = true) } } == true
                             }
                         } else {
-                            profileAndAccountFiltered
+                            accountFiltered
                         }
                         val sorted = if (isUnified) {
                             // Show all transactions regardless of currency
@@ -956,7 +1150,7 @@ class TransactionsViewModel @Inject constructor(
                             transactions = sorted,
                             grouped = groupTransactionsByDate(sorted),
                             // Calculate totals for filtered transactions
-                            totals = calculateCurrencyGroupedTotals(sorted)
+                            totals = calculateCurrencyGroupedTotals(sorted, linkedSummaryMap.value)
                         )
                     }
                     .flowOn(Dispatchers.Default)
@@ -998,10 +1192,233 @@ class TransactionsViewModel @Inject constructor(
         _searchQuery.value = query
     }
 
-    fun updateCategory(transaction: TransactionEntity, newCategory: String) {
-        if (transaction.category == newCategory) return
+    fun updateCategory(transaction: TransactionEntity, newCategory: String, autoApplyToAll: Boolean = false) {
         viewModelScope.launch {
-            transactionRepository.updateCategory(transaction.id, newCategory)
+            if (transactionRepository.isTransactionFrozen(transaction)) {
+                _bulkSnack.value = BulkSnack(UiText.Res(R.string.freeze_period_blocked_edit_msg))
+                return@launch
+            }
+            transactionRepository.removeSplits(transaction.id)
+            if (autoApplyToAll) {
+                val merchantKey = transaction.merchantName.lowercase().trim()
+                merchantMappingRepository.setMapping(merchantKey, newCategory)
+                transactionRepository.updateCategoryForMerchant(transaction.merchantName, newCategory)
+            } else {
+                transactionRepository.updateCategory(transaction.id, newCategory)
+            }
+            refreshWidgets()
+        }
+    }
+
+    /** Converts [transaction] to TRANSFER directly without requiring a category. */
+    fun updateTransactionTypeToTransfer(transaction: TransactionEntity) {
+        if (transaction.transactionType == TransactionType.TRANSFER) return
+        viewModelScope.launch {
+            if (transactionRepository.isTransactionFrozen(transaction)) {
+                _bulkSnack.value = BulkSnack(UiText.Res(R.string.freeze_period_blocked_edit_msg))
+                return@launch
+            }
+            transactionRepository.removeSplits(transaction.id)
+            val updated = transaction.copy(
+                transactionType = TransactionType.TRANSFER,
+                budgetImpactType = null,
+                budgetCategory = null,
+                updatedAt = LocalDateTime.now()
+            )
+            transactionRepository.updateTransaction(updated)
+            accountBalanceRepository.applyTransactionBalanceShift(original = transaction, updated = updated)
+            transactionRepository.stripMandatoryBudgetTags(listOf(transaction.id))
+            refreshWidgets()
+        }
+    }
+
+    /** Changes [transaction]'s type while keeping its existing category and/or splits intact. */
+    fun updateTransactionTypePreservingCategoryOrSplits(
+        transaction: TransactionEntity,
+        newType: TransactionType
+    ) {
+        if (newType == transaction.transactionType) return
+        viewModelScope.launch {
+            if (transactionRepository.isTransactionFrozen(transaction)) {
+                _bulkSnack.value = BulkSnack(UiText.Res(R.string.freeze_period_blocked_edit_msg))
+                return@launch
+            }
+            val updated = applyTypeCopy(transaction, newType, transaction.category)
+            transactionRepository.updateTransaction(updated)
+            accountBalanceRepository.applyTransactionBalanceShift(original = transaction, updated = updated)
+            val hasSplits = splitTransactionIds.value.contains(transaction.id)
+            if (newType !in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                transactionRepository.stripMandatoryBudgetTags(listOf(transaction.id))
+            } else if (!hasSplits) {
+                transactionRepository.syncMandatoryCategoryTag(listOf(transaction.id), transaction.category)
+            }
+            refreshWidgets()
+        }
+    }
+
+    /** Changes [transaction]'s type and assigns an explicitly selected [newCategory]. */
+    fun updateTransactionTypeWithCategory(
+        transaction: TransactionEntity,
+        newType: TransactionType,
+        newCategory: String,
+        autoApplyToAll: Boolean = false
+    ) {
+        viewModelScope.launch {
+            if (transactionRepository.isTransactionFrozen(transaction)) {
+                _bulkSnack.value = BulkSnack(UiText.Res(R.string.freeze_period_blocked_edit_msg))
+                return@launch
+            }
+            transactionRepository.removeSplits(transaction.id)
+            val updated = applyTypeCopy(transaction, newType, newCategory)
+            transactionRepository.updateTransaction(updated)
+            accountBalanceRepository.applyTransactionBalanceShift(original = transaction, updated = updated)
+            if (newType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                transactionRepository.syncMandatoryCategoryTag(listOf(transaction.id), newCategory)
+            } else {
+                transactionRepository.stripMandatoryBudgetTags(listOf(transaction.id))
+            }
+
+            if (autoApplyToAll && transaction.merchantName.isNotBlank()) {
+                val visibleCategories = categoryRepository.getVisibleCategories().first()
+                val targetCatEntity = visibleCategories.firstOrNull { it.name.equals(newCategory, ignoreCase = true) }
+                if (targetCatEntity != null && targetCatEntity.isIncome == (newType == TransactionType.INCOME)) {
+                    merchantMappingRepository.setMapping(transaction.merchantName.lowercase().trim(), newCategory)
+                }
+                val siblings = transactionRepository.getActiveTransactionsForMerchant(transaction.merchantName)
+                    .filter { it.id != transaction.id && !transactionRepository.isTransactionFrozen(it) }
+                for (sibling in siblings) {
+                    transactionRepository.removeSplits(sibling.id)
+                    val updatedSibling = applyTypeCopy(sibling, newType, newCategory)
+                    transactionRepository.updateTransaction(updatedSibling)
+                    accountBalanceRepository.applyTransactionBalanceShift(original = sibling, updated = updatedSibling)
+                    if (newType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                        transactionRepository.syncMandatoryCategoryTag(listOf(sibling.id), newCategory)
+                    } else {
+                        transactionRepository.stripMandatoryBudgetTags(listOf(sibling.id))
+                    }
+                }
+            }
+            refreshWidgets()
+        }
+    }
+
+    /** Changes [transaction]'s type and saves new [splits] valid for [newType]. */
+    fun updateTransactionTypeWithSplits(
+        transaction: TransactionEntity,
+        newType: TransactionType,
+        splits: List<com.pennywiseai.tracker.ui.components.SplitItem>,
+        defaultCategory: String
+    ) {
+        if (splits.isEmpty()) {
+            updateTransactionTypeWithCategory(transaction, newType, defaultCategory)
+            return
+        }
+        viewModelScope.launch {
+            if (transactionRepository.isTransactionFrozen(transaction)) {
+                _bulkSnack.value = BulkSnack(UiText.Res(R.string.freeze_period_blocked_edit_msg))
+                return@launch
+            }
+            transactionRepository.removeSplits(transaction.id)
+            val primaryCategory = splits.firstOrNull()?.category ?: defaultCategory
+            val updated = applyTypeCopy(transaction, newType, primaryCategory)
+            transactionRepository.updateTransaction(updated)
+            accountBalanceRepository.applyTransactionBalanceShift(original = transaction, updated = updated)
+            val entities = splits.map {
+                com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity(
+                    transactionId = transaction.id,
+                    category = it.category,
+                    amount = it.amount
+                )
+            }
+            transactionRepository.saveSplits(transaction.id, entities)
+            if (newType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                transactionRepository.syncMandatoryCategoryTag(listOf(transaction.id), primaryCategory)
+            } else {
+                transactionRepository.stripMandatoryBudgetTags(listOf(transaction.id))
+            }
+            refreshWidgets()
+        }
+    }
+
+    private fun applyTypeCopy(
+        source: TransactionEntity,
+        newType: TransactionType,
+        newCategory: String
+    ): TransactionEntity = if (newType != TransactionType.INCOME) {
+        source.copy(
+            transactionType = newType,
+            category = newCategory,
+            budgetImpactType = null,
+            budgetCategory = null,
+            fromBankName = if (newType == TransactionType.TRANSFER) source.fromBankName else null,
+            fromAccount = if (newType == TransactionType.TRANSFER) source.fromAccount else null,
+            toBankName = if (newType == TransactionType.TRANSFER) source.toBankName else null,
+            toAccount = if (newType == TransactionType.TRANSFER) source.toAccount else null,
+            updatedAt = LocalDateTime.now()
+        )
+    } else {
+        source.copy(
+            transactionType = newType,
+            category = newCategory,
+            fromBankName = null,
+            fromAccount = null,
+            toBankName = null,
+            toAccount = null,
+            updatedAt = LocalDateTime.now()
+        )
+    }
+
+    fun updateTransactionType(transaction: TransactionEntity, newType: TransactionType) {
+        if (newType == transaction.transactionType) return
+        viewModelScope.launch {
+            if (transactionRepository.isTransactionFrozen(transaction)) {
+                _bulkSnack.value = BulkSnack(UiText.Res(R.string.freeze_period_blocked_edit_msg))
+                return@launch
+            }
+            val allCats = categoryRepository.getAllCategories().first()
+            val existingCat = allCats.firstOrNull { it.name.equals(transaction.category, ignoreCase = true) }
+            val isSupported = when (newType) {
+                TransactionType.EXPENSE, TransactionType.TRANSFER, TransactionType.CREDIT ->
+                    if (existingCat != null) !existingCat.isIncome && !existingCat.isInvestment
+                    else transaction.category !in listOf("Salary", "Income", "Interest", "Refund", "Reimbursement", "Rewards", "Mutual Funds", "Crypto", "Fixed Deposits", "Direct Stocks", "Sovereign Gold Bonds", "Corporate Bonds", "Real Estate", "F&O", "PPF/NSC/NPS")
+                TransactionType.INCOME ->
+                    if (existingCat != null) existingCat.isIncome
+                    else transaction.category in listOf("Salary", "Income", "Interest", "Refund", "Reimbursement", "Rewards")
+                TransactionType.INVESTMENT ->
+                    if (existingCat != null) existingCat.isInvestment
+                    else transaction.category in listOf("Investments", "Mutual Funds", "Crypto", "Fixed Deposits", "Direct Stocks", "Sovereign Gold Bonds", "Corporate Bonds", "Real Estate", "F&O", "PPF/NSC/NPS")
+            }
+            val defaultCat = when (newType) {
+                TransactionType.INVESTMENT -> "Mutual Funds"
+                TransactionType.INCOME -> "Income"
+                TransactionType.EXPENSE, TransactionType.TRANSFER, TransactionType.CREDIT -> "Others"
+            }
+            val finalCat = if (isSupported) transaction.category else defaultCat
+
+            transactionRepository.removeSplits(transaction.id)
+            val updated = if (newType != TransactionType.INCOME) {
+                transaction.copy(
+                    transactionType = newType,
+                    category = finalCat,
+                    budgetImpactType = null,
+                    budgetCategory = null,
+                    updatedAt = LocalDateTime.now()
+                )
+            } else {
+                transaction.copy(
+                    transactionType = newType,
+                    category = finalCat,
+                    updatedAt = LocalDateTime.now()
+                )
+            }
+            transactionRepository.updateTransaction(updated)
+
+            if (newType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                transactionRepository.syncMandatoryCategoryTag(listOf(transaction.id), finalCat)
+            } else {
+                transactionRepository.stripMandatoryBudgetTags(listOf(transaction.id))
+            }
+            refreshWidgets()
         }
     }
 
@@ -1018,21 +1435,85 @@ class TransactionsViewModel @Inject constructor(
     }
     
     fun setTransactionTypeFilter(filter: TransactionTypeFilter) {
-        _transactionTypeFilter.value = filter
+        if (filter == TransactionTypeFilter.ALL) {
+            _typesFilter.value = emptySet()
+            pruneIncompatibleCategories(emptySet())
+        } else {
+            val next = setOf(filter)
+            _typesFilter.value = next
+            pruneIncompatibleCategories(next)
+        }
+    }
+
+    fun toggleType(type: TransactionTypeFilter) {
+        val current = _typesFilter.value
+        val next = if (type in current) current - type else current + type
+        _typesFilter.value = next
+        pruneIncompatibleCategories(next)
+    }
+
+    fun clearTypeFilter() {
+        _typesFilter.value = emptySet()
+        pruneIncompatibleCategories(emptySet())
+    }
+
+    fun setTypesFilter(types: Set<TransactionTypeFilter>) {
+        _typesFilter.value = types
+        pruneIncompatibleCategories(types)
+    }
+
+    private fun pruneIncompatibleCategories(activeTypes: Set<TransactionTypeFilter>) {
+        if (activeTypes.isEmpty() || TransactionTypeFilter.ALL in activeTypes) return
+        val currentCats = _categoriesFilter.value ?: _categoryFilter.value?.let { listOf(it) } ?: return
+        viewModelScope.launch {
+            val allCats = categoryRepository.getAllCategories().first()
+            val compatibleCats = allCats.filter { cat ->
+                activeTypes.any { type -> isCategoryCompatibleWithType(cat, type) }
+            }.map { it.name }.toSet()
+            val pruned = currentCats.filter { it in compatibleCats || it.equals("Others", ignoreCase = true) }
+            _categoriesFilter.value = if (pruned.isEmpty() || pruned.size == compatibleCats.size) null else pruned
+            if (_categoryFilter.value != null && _categoryFilter.value !in compatibleCats && !_categoryFilter.value.equals("Others", ignoreCase = true)) {
+                _categoryFilter.value = null
+            }
+        }
     }
 
     /** Sets the account filter; null clears it ("All accounts"). */
     fun setAccountFilter(accountKey: String?) {
-        _accountFilter.value = accountKey
+        _accountsFilter.value = accountKey?.takeIf { it.isNotBlank() }?.let { setOf(it) }
+    }
+
+    fun toggleAccount(accountKey: String) {
+        val current = _accountsFilter.value ?: emptySet()
+        val next = if (accountKey in current) current - accountKey else current + accountKey
+        _accountsFilter.value = if (next.isEmpty()) null else next
+    }
+
+    fun clearAccountFilter() {
+        _accountsFilter.value = null
+    }
+
+    fun setAccountsFilter(accounts: Set<String>?) {
+        _accountsFilter.value = accounts?.takeIf { it.isNotEmpty() }
     }
 
     /** Sets the tag filter; null clears it ("All tags"). */
     fun setTagFilter(tag: String?) {
-        _tagFilter.value = tag?.takeIf { it.isNotBlank() }
+        _tagsFilter.value = tag?.takeIf { it.isNotBlank() }?.let { setOf(it) }
+    }
+
+    fun toggleTag(tag: String) {
+        val current = _tagsFilter.value ?: emptySet()
+        val next = if (tag in current) current - tag else current + tag
+        _tagsFilter.value = if (next.isEmpty()) null else next
     }
 
     fun clearTagFilter() {
-        _tagFilter.value = null
+        _tagsFilter.value = null
+    }
+
+    fun setTagsFilter(tags: Set<String>?) {
+        _tagsFilter.value = tags?.takeIf { it.isNotEmpty() }
     }
     
     fun setSelectedProfile(profileId: Long?) {
@@ -1095,6 +1576,10 @@ class TransactionsViewModel @Inject constructor(
 
     fun deleteTransaction(transaction: TransactionEntity) {
         viewModelScope.launch {
+            if (transactionRepository.isTransactionFrozen(transaction)) {
+                _bulkSnack.value = BulkSnack(UiText.Res(R.string.freeze_period_blocked_delete_msg))
+                return@launch
+            }
             _deletedTransaction.value = transaction
             deleteTransactionUseCase(transaction)
             refreshWidgets()
@@ -1130,10 +1615,11 @@ class TransactionsViewModel @Inject constructor(
         clearCategoriesFilter()
         updateSearchQuery("")
         clearCustomDateRange()
-        selectPeriod(TimePeriod.THIS_MONTH)
-        setTransactionTypeFilter(TransactionTypeFilter.ALL)
-        setAccountFilter(null)
-        clearTagFilter()
+        selectPeriod(defaultPeriod.value)
+        setTypesFilter(defaultTypes.value)
+        _categoriesFilter.value = defaultCategories.value.ifEmpty { null }?.toList()
+        _accountsFilter.value = defaultAccounts.value.ifEmpty { null }
+        _tagsFilter.value = defaultTags.value.ifEmpty { null }
         _selectedProfileId.value = null  // reset local state only; does not update the shared DataStore preference
         setSortOption(SortOption.DATE_NEWEST)
         if (!_isUnifiedMode.value) {
@@ -1142,11 +1628,32 @@ class TransactionsViewModel @Inject constructor(
             }
         }
     }
+
+    fun saveFiltersAsDefault() {
+        viewModelScope.launch {
+            if (_selectedPeriod.value != TimePeriod.CUSTOM) {
+                userPreferencesRepository.updateDefaultPeriod(_selectedPeriod.value.name)
+            }
+            val typesToSave = if (_typesFilter.value.isEmpty() || TransactionTypeFilter.ALL in _typesFilter.value) {
+                setOf("ALL")
+            } else {
+                _typesFilter.value.map { it.name }.toSet()
+            }
+            userPreferencesRepository.updateDefaultTransactionTypes(typesToSave)
+            userPreferencesRepository.updateDefaultCategories((_categoriesFilter.value ?: emptyList()).toSet())
+            userPreferencesRepository.updateDefaultAccounts(_accountsFilter.value ?: emptySet())
+            userPreferencesRepository.updateDefaultTags(_tagsFilter.value ?: emptySet())
+        }
+    }
     
-    /** A navigated type name, or All when absent, unknown or not listable (Spending). */
-    private fun navigatedType(type: String?): TransactionTypeFilter =
-        TransactionTypeFilter.entries.firstOrNull { it.name == type && it.inTransactionsList }
-            ?: TransactionTypeFilter.ALL
+    /** Navigated type names (can be comma-separated), or emptySet (All) when absent or unknown. */
+    private fun navigatedTypes(type: String?): Set<TransactionTypeFilter> {
+        if (type.isNullOrBlank()) return emptySet()
+        val parsed = type.split(",").mapNotNull { name ->
+            TransactionTypeFilter.entries.firstOrNull { it.name == name.trim() && it.inTransactionsList }
+        }.toSet()
+        return if (TransactionTypeFilter.ALL in parsed) emptySet() else parsed
+    }
 
     private fun decodeUrlParam(value: String): String {
         return if (value.contains("+") || value.contains("%")) {
@@ -1169,8 +1676,8 @@ class TransactionsViewModel @Inject constructor(
             // Only apply filters once, when first navigating to the screen
             clearCategoryFilter()
             updateSearchQuery("")
-            selectPeriod(TimePeriod.THIS_MONTH)
-            setTransactionTypeFilter(navigatedType(type))
+            selectPeriod(defaultPeriod.value)
+            setTypesFilter(navigatedTypes(type))
             setSortOption(SortOption.DATE_NEWEST)
             setAccountFilter(account)
             setTagFilter(tag)
@@ -1210,6 +1717,7 @@ class TransactionsViewModel @Inject constructor(
             "THIS_MONTH" -> selectPeriod(TimePeriod.THIS_MONTH)
             "LAST_MONTH" -> selectPeriod(TimePeriod.LAST_MONTH)
             "CURRENT_FY" -> selectPeriod(TimePeriod.CURRENT_FY)
+            "LAST_FY" -> selectPeriod(TimePeriod.LAST_FY)
             "ALL" -> selectPeriod(TimePeriod.ALL)
             "CUSTOM" -> if (startDateEpochDay != null && endDateEpochDay != null) {
                 setCustomDateRange(
@@ -1250,8 +1758,8 @@ class TransactionsViewModel @Inject constructor(
         // Reset filters for new navigation
         clearCategoryFilter()
         updateSearchQuery("")
-        selectPeriod(TimePeriod.THIS_MONTH)
-        setTransactionTypeFilter(navigatedType(type))
+        selectPeriod(defaultPeriod.value)
+        setTypesFilter(navigatedTypes(type))
         setSortOption(SortOption.DATE_NEWEST)
         setAccountFilter(account)
         setTagFilter(tag)
@@ -1340,28 +1848,24 @@ class TransactionsViewModel @Inject constructor(
      * Clears the multiple categories filter.
      */
     fun clearCategoriesFilter() {
+        _categoryFilter.value = null
         _categoriesFilter.value = null
         _categoriesFromBudget.value = false
     }
 
     /**
-     * Include/exclude one category in the list filter (#786). The effective
-     * selection starts as "everything available"; unticking narrows it, and
-     * ticking the last one back returns to no filter. An empty selection is
-     * never stored — it would show nothing and read as a broken list.
+     * Toggle a category in the multi-select filter.
      */
-    fun toggleCategory(category: String, available: List<String>) {
-        val current = _categoriesFilter.value
-            ?: _categoryFilter.value?.let { listOf(it) }
-            ?: available
+    fun toggleCategory(category: String) {
+        val current = _categoriesFilter.value ?: _categoryFilter.value?.let { listOf(it) } ?: emptyList()
         val next = if (category in current) current - category else current + category
         _categoryFilter.value = null
         _categoriesFromBudget.value = false
-        _categoriesFilter.value = when {
-            next.isEmpty() -> null
-            next.toSet() == available.toSet() -> null
-            else -> next.filter { it in available }
-        }
+        _categoriesFilter.value = if (next.isEmpty()) null else next
+    }
+
+    fun toggleCategory(category: String, available: List<String>) {
+        toggleCategory(category)
     }
 
     /** Converted amounts for transactions in foreign currencies (unified mode). */
@@ -1403,20 +1907,9 @@ class TransactionsViewModel @Inject constructor(
         period: TimePeriod,
         category: String?,
         categories: List<String>?,
-        typeFilter: TransactionTypeFilter,
-        // Resolved at the call site (which is in a coroutine) so the inner
-        // (non-suspend) Flow builder can branch on THIS_MONTH. For other
-        // periods this is ignored.
+        typesFilter: Set<TransactionTypeFilter>,
         cycleRange: Pair<LocalDate, LocalDate>
     ): Flow<List<TransactionEntity>> {
-        // Start with the base flow based on category filter
-        // A single category (the Analytics tap-through) is just the one-element case
-        // of the budget filter below, and has to share its split handling: a
-        // transaction split into Groceries + Dining keeps its parent category, so
-        // matching on `category` alone found nothing for either — and the
-        // available-categories auto-clear then dropped the filter and showed
-        // everything (#749).
-        // A parent category includes its sub-categories (#374).
         val effectiveCategories = (categories?.takeIf { it.isNotEmpty() } ?: category?.let { listOf(it) })
             ?.let { this.categories.value.values.toList().expandWithChildren(it) }
         val range = periodRange(period, cycleRange)
@@ -1426,18 +1919,13 @@ class TransactionsViewModel @Inject constructor(
             val (rangeStart, rangeEnd) = range
             val (queryStart, queryEnd) = dateQueryWindow(rangeStart, rangeEnd)
             transactionRepository.getTransactionsBetweenDates(queryStart, queryEnd).map { transactions ->
-                // The exact filter: the query window is deliberately wider, see dateQueryWindow.
                 transactions.filter { it.dateTime in rangeStart..rangeEnd }
             }
         }
 
-        // Apply the category filter. A transaction is included if its main category OR
-        // any of its split categories matches.
         val categoriesFilteredFlow = if (effectiveCategories != null) {
             baseFlow.flatMapLatest { transactions ->
-                // Observe the splits rather than snapshot them, so editing a split while
-                // this list is open re-evaluates the filter instead of leaving it stale.
-                transactionSplitDao.observeSplitsForActiveTransactions()
+                transactionRepository.observeAllSplits()
                     .map { allSplits ->
                         val splitsByTxId = allSplits.groupBy { it.transactionId }
                         transactions.filter { tx ->
@@ -1451,9 +1939,11 @@ class TransactionsViewModel @Inject constructor(
         }
         
         // Apply transaction type filter
+        val allowedTypes = if (typesFilter.isEmpty() || TransactionTypeFilter.ALL in typesFilter) null
+        else typesFilter.flatMap { it.transactionTypes ?: emptySet() }.toSet()
+
         val typeFilteredFlow = categoriesFilteredFlow.map { transactions ->
-            val types = typeFilter.transactionTypes
-            if (types == null) transactions else transactions.filter { it.transactionType in types }
+            if (allowedTypes == null) transactions else transactions.filter { it.transactionType in allowedTypes }
         }
         
         // Apply search filter
@@ -1502,6 +1992,23 @@ class TransactionsViewModel @Inject constructor(
             }
         }
     }
+
+    private fun getFilteredTransactions(
+        searchQuery: String,
+        period: TimePeriod,
+        category: String?,
+        categories: List<String>?,
+        typeFilter: TransactionTypeFilter,
+        cycleRange: Pair<LocalDate, LocalDate>
+    ): Flow<List<TransactionEntity>> =
+        getFilteredTransactions(
+            searchQuery,
+            period,
+            category,
+            categories,
+            if (typeFilter == TransactionTypeFilter.ALL) emptySet() else setOf(typeFilter),
+            cycleRange
+        )
     
     /** The inclusive date-time range [period] covers, or null when it covers all history. */
     private fun periodRange(
@@ -1560,7 +2067,10 @@ class TransactionsViewModel @Inject constructor(
     
 }
 
-internal fun calculateCurrencyGroupedTotals(transactions: List<TransactionEntity>): CurrencyGroupedTotals {
+internal fun calculateCurrencyGroupedTotals(
+    transactions: List<TransactionEntity>,
+    linkedSummaryMap: Map<Long, LinkedTransactionSummary> = emptyMap()
+): CurrencyGroupedTotals {
     // Loan disbursements/repayments and analytics-excluded transactions still
     // appear in the list (it's the full ledger) but must not count toward the
     // period's Income/Expense/etc. totals — loans are tracked in the Loans
@@ -1579,23 +2089,46 @@ internal fun calculateCurrencyGroupedTotals(transactions: List<TransactionEntity
                 it.transactionType == TransactionType.INCOME &&
                     it.budgetImpactType == BudgetImpactType.DEDUCT_SPENT
             }
-            .sumOf { it.amount }
+            .sumOf { linkedSummaryMap[it.id]?.netIncome(it.amount) ?: it.amount }
 
-        val income = currencyTransactions
+        val baseIncome = currencyTransactions
             .filter {
                 it.transactionType == TransactionType.INCOME &&
                     it.budgetImpactType != BudgetImpactType.DEDUCT_SPENT
             }
-            .sumOf { it.amount }
+            .sumOf { linkedSummaryMap[it.id]?.netIncome(it.amount) ?: it.amount }
 
-        val rawExpenses = currencyTransactions
+        var rawExpenses = BigDecimal.ZERO
+        var reimbursementEarnings = BigDecimal.ZERO
+
+        currencyTransactions
             .filter { it.transactionType == TransactionType.EXPENSE }
-            .sumOf { it.amount }
+            .forEach { tx ->
+                val summary = linkedSummaryMap[tx.id]
+                val net = summary?.netExpense(tx.amount) ?: tx.amount
+                if (net < BigDecimal.ZERO) {
+                    reimbursementEarnings += (summary?.reimbursementEarnings(tx.amount) ?: -net)
+                } else {
+                    rawExpenses += net
+                }
+            }
+
         val expenses = (rawExpenses - refundTotal).coerceAtLeast(BigDecimal.ZERO)
 
-        val credit = currencyTransactions
+        var rawCredit = BigDecimal.ZERO
+        currencyTransactions
             .filter { it.transactionType == TransactionType.CREDIT }
-            .sumOf { it.amount }
+            .forEach { tx ->
+                val summary = linkedSummaryMap[tx.id]
+                val net = summary?.netExpense(tx.amount) ?: tx.amount
+                if (net < BigDecimal.ZERO) {
+                    reimbursementEarnings += (summary?.reimbursementEarnings(tx.amount) ?: -net)
+                } else {
+                    rawCredit += net
+                }
+            }
+
+        val income = baseIncome + reimbursementEarnings
 
         val transfer = currencyTransactions
             .filter { it.transactionType == TransactionType.TRANSFER }
@@ -1612,7 +2145,7 @@ internal fun calculateCurrencyGroupedTotals(transactions: List<TransactionEntity
             currency = currency,
             income = income,
             expenses = expenses,
-            credit = credit,
+            credit = rawCredit,
             transfer = transfer,
             investment = investment,
             transactionCount = currencyTransactions.size

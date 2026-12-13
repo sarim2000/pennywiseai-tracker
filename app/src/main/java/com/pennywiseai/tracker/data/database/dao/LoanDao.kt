@@ -60,17 +60,17 @@ interface LoanDao {
     @Query("SELECT * FROM loans WHERE person_name = :personName AND direction = :direction AND currency = :currency AND status = 'ACTIVE' LIMIT 1")
     suspend fun getActiveLoanByPersonAndDirection(personName: String, direction: String, currency: String): LoanEntity?
 
-    @Query("SELECT * FROM transactions WHERE loan_id = :loanId AND is_deleted = 0 ORDER BY date_time ASC")
+    @Query("SELECT * FROM transactions WHERE loan_id = :loanId AND is_deleted = 0 AND duplicate_of_id IS NULL ORDER BY date_time ASC")
     fun getTransactionsForLoan(loanId: Long): Flow<List<TransactionEntity>>
 
-    @Query("SELECT * FROM transactions WHERE loan_id = :loanId AND is_deleted = 0 ORDER BY date_time ASC LIMIT 1")
+    @Query("SELECT * FROM transactions WHERE loan_id = :loanId AND is_deleted = 0 AND duplicate_of_id IS NULL ORDER BY date_time ASC LIMIT 1")
     suspend fun getOriginalTransactionForLoan(loanId: Long): TransactionEntity?
 
     // No currency filter here on purpose: linked transactions can't change
     // currency (TransactionDetailViewModel.saveChanges blocks it), and filtering
     // would drop a loan's own principal from unlinkTransaction's recount.
     // LoanMath splits these into principal and repayments.
-    @Query("SELECT * FROM transactions WHERE loan_id = :loanId AND is_deleted = 0")
+    @Query("SELECT * FROM transactions WHERE loan_id = :loanId AND is_deleted = 0 AND duplicate_of_id IS NULL")
     suspend fun getLinkedTransactions(loanId: Long): List<TransactionEntity>
 
     @Query("SELECT COALESCE(SUM(remaining_amount), 0) FROM loans WHERE direction = 'LENT' AND status = 'ACTIVE'")
@@ -92,6 +92,7 @@ interface LoanDao {
           AND l.status = 'ACTIVE'
           AND t.transaction_type = 'EXPENSE'
           AND t.is_deleted = 0
+          AND t.duplicate_of_id IS NULL
           AND t.date_time BETWEEN :startDate AND :endDate
         ORDER BY t.date_time DESC
     """)
@@ -126,7 +127,7 @@ interface LoanDao {
 
     @Query("""
         SELECT * FROM transactions
-        WHERE loan_id IS NULL AND is_deleted = 0
+        WHERE loan_id IS NULL AND is_deleted = 0 AND duplicate_of_id IS NULL
         AND id NOT IN (SELECT transaction_id FROM loan_shares)
         AND (transaction_type = 'INCOME') = :moneyIn
         AND currency = :currency
@@ -169,7 +170,7 @@ interface LoanDao {
     @Query("""
         SELECT t.*, s.amount AS share_amount FROM transactions t
         INNER JOIN loan_shares s ON s.transaction_id = t.id
-        WHERE s.loan_id = :loanId AND t.is_deleted = 0
+        WHERE s.loan_id = :loanId AND t.is_deleted = 0 AND t.duplicate_of_id IS NULL
         ORDER BY t.date_time ASC
     """)
     fun getSharedTransactionsForLoan(loanId: Long): Flow<List<SharedTransaction>>
@@ -177,7 +178,7 @@ interface LoanDao {
     @Query("""
         SELECT t.* FROM transactions t
         INNER JOIN loan_shares s ON s.transaction_id = t.id
-        WHERE s.loan_id = :loanId AND t.is_deleted = 0
+        WHERE s.loan_id = :loanId AND t.is_deleted = 0 AND t.duplicate_of_id IS NULL
         ORDER BY t.date_time ASC LIMIT 1
     """)
     suspend fun getFirstSharedTransactionForLoan(loanId: Long): TransactionEntity?
@@ -191,6 +192,7 @@ interface LoanDao {
           AND l.status = 'ACTIVE'
           AND t.transaction_type = 'EXPENSE'
           AND t.is_deleted = 0
+          AND t.duplicate_of_id IS NULL
           AND t.date_time BETWEEN :startDate AND :endDate
         ORDER BY t.date_time DESC
     """)

@@ -1,6 +1,10 @@
 package com.example.ui
 
 import com.pennywiseai.parser.core.ParsedTransaction
+import com.pennywiseai.parser.core.email.EmailParseResult
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import com.example.ui.SharedComponents.commonHead
 import com.example.ui.SharedComponents.commonStyles
 import com.example.ui.SharedComponents.siteHeader
@@ -57,6 +61,15 @@ object ParseViews {
                         .parsed-info .info-label { color: var(--muted); }
                         .parsed-info .info-value { color: var(--text); font-weight: 500; }
                         .parsed-info .no-transaction { color: var(--muted); font-style: italic; }
+                        .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+                        .tab-btn { padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; font-weight: 600; font-size: 14px; }
+                        .tab-btn.active { border-color: var(--mint); color: var(--mint); background: rgba(91,217,165,.08); }
+                        .tab-panel { display: none; }
+                        .tab-panel.active { display: block; }
+                        .file-upload-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+                        .file-label { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border: 1px dashed var(--line); border-radius: 10px; cursor: pointer; font-size: 13px; color: var(--text); background: var(--surface-2); }
+                        .file-status { color: var(--muted); font-size: 13px; font-family: var(--mono); }
+                        .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
                         @media (max-width: 640px) {
                           .row { grid-template-columns: 1fr; }
                         }
@@ -69,32 +82,100 @@ object ParseViews {
 
                 div(classes = "container") {
                     proBanner()
-                    h1 { +"SMS Parser Tool" }
-                    p(classes = "muted") { +"Test bank SMS parsing with instant feedback. Report issues to help improve accuracy." }
+                    h1 { +"SMS & Email Parser Tool" }
+                    p(classes = "muted") { +"Test bank SMS and email parsing with instant feedback. Report issues to help improve accuracy." }
 
-                    form {
-                        attributes["hx-post"] = "/htmx/parse"
-                        attributes["hx-target"] = "#result"
-                        attributes["hx-swap"] = "innerHTML"
-                        attributes["hx-indicator"] = "#indicator"
-
-                        label { htmlFor = "sender"; +"Sender ID" }
-                        input(type = InputType.text, name = "sender") {
-                            id = "sender"; placeholder = "e.g., VM-HDFC, AD-SBIBK-S"; required = true
+                    div(classes = "tabs") {
+                        button(type = ButtonType.button, classes = "tab-btn active") {
+                            id = "tab-sms"
+                            attributes["onclick"] = "switchParseTab('sms')"
+                            +"SMS"
                         }
-
-                        label { htmlFor = "smsBody"; +"Message Body" }
-                        textArea {
-                            id = "smsBody"; name = "smsBody"; placeholder = "Paste SMS body here"; required = true
+                        button(type = ButtonType.button, classes = "tab-btn") {
+                            id = "tab-email"
+                            attributes["onclick"] = "switchParseTab('email')"
+                            +"Email"
                         }
-
-                        input(type = InputType.hidden, name = "timestamp") { id = "timestamp" }
-
-                        button(type = ButtonType.submit) { +"Parse" }
-                        span("spinner") { id = "indicator" }
                     }
 
-                    div(classes = "card") { id = "result"; p { +"Result will appear here." } }
+                    div(classes = "tab-panel active") {
+                        id = "panel-sms"
+                        form {
+                            attributes["hx-post"] = "/htmx/parse"
+                            attributes["hx-target"] = "#result"
+                            attributes["hx-swap"] = "innerHTML"
+                            attributes["hx-indicator"] = "#indicator"
+
+                            label { htmlFor = "sender"; +"Sender ID" }
+                            input(type = InputType.text, name = "sender") {
+                                id = "sender"; placeholder = "e.g., VM-HDFC, AD-SBIBK-S"; required = true
+                            }
+
+                            label { htmlFor = "smsBody"; +"Message Body" }
+                            textArea {
+                                id = "smsBody"; name = "smsBody"; placeholder = "Paste SMS body here"; required = true
+                            }
+
+                            input(type = InputType.hidden, name = "timestamp") { id = "timestamp" }
+
+                            button(type = ButtonType.submit) { +"Parse" }
+                            span("spinner") { id = "indicator" }
+                        }
+
+                        div(classes = "card") { id = "result"; p { +"Result will appear here." } }
+                    }
+
+                    div(classes = "tab-panel") {
+                        id = "panel-email"
+                        form {
+                            id = "emailParseForm"
+                            attributes["hx-post"] = "/htmx/parse-email"
+                            attributes["hx-target"] = "#emailResult"
+                            attributes["hx-swap"] = "innerHTML"
+                            attributes["hx-indicator"] = "#emailIndicator"
+
+                            div(classes = "file-upload-row") {
+                                label(classes = "file-label") {
+                                    htmlFor = "emlFileInput"
+                                    +"Upload .eml file"
+                                }
+                                input(type = InputType.file, classes = "visually-hidden") {
+                                    id = "emlFileInput"
+                                    attributes["accept"] = ".eml,.txt,message/rfc822"
+                                }
+                                span(classes = "file-status") {
+                                    id = "emlFileStatus"
+                                    +"Or paste raw HTML / .eml below"
+                                }
+                            }
+
+                            label { htmlFor = "emailSender"; +"From (Optional for .eml)" }
+                            input(type = InputType.text, name = "sender") {
+                                id = "emailSender"; placeholder = "e.g., alerts@hdfcbank.bank.in"
+                            }
+
+                            label { htmlFor = "emailSubject"; +"Subject (Optional for .eml)" }
+                            input(type = InputType.text, name = "subject") {
+                                id = "emailSubject"; placeholder = "e.g., Account update for your Bank A/c"
+                            }
+
+                            label { htmlFor = "rawEmail"; +"Email HTML or Raw .eml" }
+                            textArea {
+                                id = "rawEmail"
+                                name = "rawEmail"
+                                rows = "9"
+                                placeholder = "Paste raw HTML snippet, quoted-printable body, or full .eml message"
+                                required = true
+                            }
+
+                            input(type = InputType.hidden, name = "timestamp") { id = "emailTimestamp" }
+
+                            button(type = ButtonType.submit) { +"Parse Email" }
+                            span("spinner") { id = "emailIndicator" }
+                        }
+
+                        div(classes = "card") { id = "emailResult"; p { +"Email result will appear here." } }
+                    }
 
                     // Report Modal
                     div(classes = "modal") {
@@ -163,9 +244,22 @@ object ParseViews {
                         unsafe { +"""
                             (function(){
                               var ts = document.getElementById('timestamp');
-                              function setTs(){ ts && (ts.value = Date.now()); }
+                              var emailTs = document.getElementById('emailTimestamp');
+                              function setTs(){
+                                var now = Date.now();
+                                if (ts) ts.value = now;
+                                if (emailTs) emailTs.value = now;
+                              }
                               setTs();
                               document.addEventListener('htmx:configRequest', function(){ setTs(); });
+
+                              window.switchParseTab = function(tab) {
+                                var isEmail = (tab === 'email');
+                                document.getElementById('tab-sms').classList.toggle('active', !isEmail);
+                                document.getElementById('tab-email').classList.toggle('active', isEmail);
+                                document.getElementById('panel-sms').classList.toggle('active', !isEmail);
+                                document.getElementById('panel-email').classList.toggle('active', isEmail);
+                              };
 
                               // Parse URL parameters (supports both hash and query params)
                               function parseUrlParams() {
@@ -224,6 +318,34 @@ object ParseViews {
                                 }
 
                                 // Clear URL parameters after processing (cleaner URL)
+                                if (params.tab === 'email') {
+                                  window.switchParseTab('email');
+                                }
+
+                                var emlInput = document.getElementById('emlFileInput');
+                                if (emlInput) {
+                                  emlInput.addEventListener('change', function(evt) {
+                                    var file = evt.target.files && evt.target.files[0];
+                                    if (!file) return;
+                                    var statusEl = document.getElementById('emlFileStatus');
+                                    if (statusEl) statusEl.textContent = 'Loaded: ' + file.name;
+                                    var reader = new FileReader();
+                                    reader.onload = function(loadEvent) {
+                                      var content = (loadEvent.target && typeof loadEvent.target.result === 'string') ? loadEvent.target.result : '';
+                                      var rawField = document.getElementById('rawEmail');
+                                      if (rawField) {
+                                        rawField.value = content;
+                                      }
+                                      var emailForm = document.getElementById('emailParseForm');
+                                      if (emailForm && typeof htmx !== 'undefined') {
+                                        setTs();
+                                        htmx.trigger(emailForm, 'submit');
+                                      }
+                                    };
+                                    reader.readAsText(file);
+                                  });
+                                }
+
                                 if (Object.keys(params).length > 0) {
                                   const cleanUrl = window.location.pathname;
                                   window.history.replaceState({}, document.title, cleanUrl);
@@ -414,6 +536,82 @@ object ParseViews {
             put("type", parsed.type.name)
             parsed.merchant?.let { put("merchant", it) }
         }) else "" }
+    }
+
+    private val webDateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+
+    fun FlowContent.renderEmailParseResult(
+        result: EmailParseResult,
+        senderInput: String = "",
+        subjectInput: String = "",
+        rawEmailInput: String = ""
+    ) {
+        val parsed = result.transaction
+        if (parsed == null) {
+            div {
+                p { +"No email transaction detected." }
+                if (result.normalizedText.isNotBlank()) {
+                    details {
+                        summary { +"Extracted Plain Text" }
+                        pre { +result.normalizedText }
+                    }
+                }
+            }
+            return
+        }
+
+        val formattedTime = Instant.ofEpochMilli(parsed.timestamp)
+            .atZone(ZoneId.systemDefault())
+            .format(webDateTimeFormatter)
+        val timeNote = if (result.usedBodyDateOnly) " (body date)" else ""
+
+        div {
+            h3 { +"Parsed Email Transaction" }
+            div(classes = "row") { div { +"Bank" }; div { +parsed.bankName } }
+            div(classes = "row") { div { +"Type" }; div { +parsed.type.name } }
+            div(classes = "row") { div { +"Amount" }; div { +"${parsed.currency} ${parsed.amount.toPlainString()}" } }
+            if (parsed.merchant != null) {
+                div(classes = "row") { div { +"Merchant" }; div { +parsed.merchant!! } }
+            }
+            if (parsed.reference != null) {
+                div(classes = "row") { div { +"Reference" }; div { +parsed.reference!! } }
+            }
+            if (parsed.accountLast4 != null) {
+                div(classes = "row") { div { +"Account Last 4" }; div { +parsed.accountLast4!! } }
+            }
+            if (parsed.fromAccount != null) {
+                div(classes = "row") { div { +"From Account" }; div { +parsed.fromAccount!! } }
+            }
+            if (parsed.toAccount != null) {
+                div(classes = "row") { div { +"To Account" }; div { +parsed.toAccount!! } }
+            }
+            div(classes = "row") { div { +"Date / Time" }; div { +"$formattedTime$timeNote" } }
+            div(classes = "row") { div { +"From Card" }; div { +(if (parsed.isFromCard) "Yes" else "No") } }
+
+            details {
+                summary { +"Extracted Plain Text" }
+                pre { +result.normalizedText }
+            }
+
+            button(classes = "report-btn") {
+                attributes["onclick"] = "showReportModal()"
+                +"Report Issue"
+            }
+        }
+
+        val resolvedSender = parsed.sender.ifBlank { senderInput }.ifBlank { "email" }
+        val resolvedMessage = buildString {
+            if (subjectInput.isNotBlank()) append("Subject: ").append(subjectInput).append('\n')
+            append(result.normalizedText.ifBlank { rawEmailInput })
+        }
+        input(type = InputType.hidden) { id = "parsed_sender"; value = resolvedSender }
+        input(type = InputType.hidden) { id = "parsed_message"; value = resolvedMessage }
+        input(type = InputType.hidden) { id = "parsed_result"; value = Json.encodeToString(JsonObject.serializer(), buildJsonObject {
+            put("amount", parsed.amount.toDouble())
+            put("currency", parsed.currency)
+            put("type", parsed.type.name)
+            parsed.merchant?.let { put("merchant", it) }
+        }) }
     }
 }
 

@@ -20,6 +20,7 @@
     <string name="home_section_recent_transactions">Poslední transakce</string>
     <string name="home_section_accounts">Bankovací účty</string>
     <string name="home_section_subscriptions">Nadcházející předplatné</string>
+    <string name="home_section_money_in_motion">Peníze v pohybu</string>
     <string name="home_section_activity">Aktivita</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Zatím žádné transakce</string>
@@ -50,7 +51,7 @@
     <!-- Calculation breakdown dialog -->
     <string name="home_breakdown_title">Rozdělení výpočtu</string>
     <!-- Month name, then day range, e.g. "March 1-15" -->
-    <string name="home_breakdown_period">%1$s 1 -%2$d</string>
+    <string name="home_breakdown_period">%1$s 1-%2$d</string>
     <string name="home_breakdown_formula">Formulář: Příjmy - výdaje = čisté jmění\nZelená (+) = Úspory | Červená (-) = překročení výdajů</string>
     <string name="home_breakdown_income">Výnosy</string>
     <string name="home_breakdown_expenses">Výdaje</string>
@@ -63,6 +64,7 @@
         <item quantity="other">%1$d aktivních odběrů</item>
     </plurals>
     <string name="home_subscriptions_monthly_total">Měsíční součet: %1$s</string>
+    <string name="home_subscriptions_empty_tap_to_add">Žádné. Klepnutím přidáte nové předplatné</string>
     <plurals name="home_active_loans">
         <item quantity="one">%1$d aktivní úvěr</item>
         <item quantity="few">%1$d aktivních úvěrů</item>
@@ -90,7 +92,7 @@
     <string name="nav_home">Domů</string>
     <string name="nav_transactions">Časová osa</string>
     <string name="nav_analytics">Analytici</string>
-    <string name="nav_chat">Konverzace</string>
+    <string name="nav_chat">Chat</string>
     <!-- ══ Shared components ══ -->
     <string name="expandable_list_view_less">Zobrazit méně</string>
     <string name="expandable_list_view_all_more">Zobrazit vše (%1$d další)</string>
@@ -171,6 +173,7 @@
     <string name="balance_card_accounts">Účty</string>
     <string name="balance_card_credit_cards">Kreditní karty</string>
     <string name="balance_card_total">Celkem</string>
+    <string name="balance_card_other_currency_note">* Účty v jiných měnách nejsou v tomto součtu zahrnuty.</string>
     <string name="balance_card_spent_this_month">Tento měsíc utraceno</string>
     <string name="balance_card_change_currency">Změnit měnu</string>
     <string name="balance_card_summary_income">Příjmy</string>
@@ -295,6 +298,10 @@
     <!-- %1$s amount with currency, %2$s merchant -->
     <string name="notif_txn_title_spent">Utraceno %1$s · %2$s</string>
     <string name="notif_txn_title_received">Přijato %1$s od %2$s</string>
+    <string name="notif_suggestion_title_spent">Utraceno %1$s v %2$s?</string>
+    <string name="notif_suggestion_title_received">Přijato %1$s od %2$s?</string>
+    <string name="notif_suggestion_text">Od %1$s. Klepnutím přidejte.</string>
+    <string name="notif_txn_title_other">%1$s · %2$s</string>
     <!-- An SMS from a sender the user has added from before (#994): not saved until they tap Add. -->
     <!-- Shown when the app couldn't tell the category; %1$s is the bank name -->
     <string name="notif_txn_ask_category">Za co to bylo? · %1$s</string>
@@ -384,4 +391,12 @@
     <string name="safe_to_spend_choose_accounts">Vybrat účty</string>
     <string name="safe_to_spend_done">Hotovo</string>
     <string name="safe_to_spend_footnote">Platby vycházejí z vašich aktivních předplatných. Kreditní karty a půjčky se nepočítají jako peníze k utracení.</string>
+    <string name="home_customize_banner_title">Přizpůsobte si rozvržení Domů</string>
+    <string name="home_customize_banner_body">Kdykoli použijte nabídku se třemi tečkami vpravo nahoře (⋯) → Upravit domácí obrazovku pro změnu pořadí nebo skrytí sekcí níže.</string>
+    <string name="home_customize_banner_action">Přizpůsobit</string>
+    <string name="home_customize_banner_dismiss">Zavřít</string>
+    <string name="email_scan_title">Prohledávání e-mailů</string>
+    <string name="sms_and_email_scan_title">Prohledávání SMS a e-mailů</string>
+    <string name="home_configure_tracking_toast">Nastavte SMS nebo e-mail pro prohledávání</string>
+    <string name="home_resync_email_desc">Znovu načte e-maily v rámci vašeho nastaveného období prohledávání e-mailů.</string>
 </resources>

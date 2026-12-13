@@ -63,6 +63,8 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
         fun ignoredAccountsStore(): IgnoredAccountsStore
         fun unrecognizedSmsRepository(): UnrecognizedSmsRepository
         fun userPreferencesRepository(): com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
+        fun financialBrainRealtimeEvaluator(): com.pennywiseai.tracker.worker.FinancialBrainRealtimeEvaluator
+        fun budgetThresholdAlertEvaluator(): com.pennywiseai.tracker.worker.BudgetThresholdAlertEvaluator
     }
 
     companion object {
@@ -695,11 +697,21 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
         timestamp: Long
     ) {
         try {
+            val receiverEntryPoint = EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                SmsBroadcastReceiverEntryPoint::class.java
+            )
+            if (!receiverEntryPoint.userPreferencesRepository().getSmsTrackingEnabled()) {
+                Log.d(TAG, "SMS tracking is disabled in settings; ignoring incoming SMS")
+                return
+            }
             // Use the shared processor to parse and save the transaction
-            val result = processor.processAndSaveTransaction(sender, body, timestamp)
+            val result = processor.processAndSaveTransaction(sender, body, timestamp, isLiveSms = true)
             if (!result.success || result.transactionId == null) {
                 Log.d(TAG, "Transaction not saved: ${result.reason}")
-                suggestFromLearnedSender(context, sender, body, timestamp)
+                if (!result.mergedDuplicate && !result.intentionallySkipped) {
+                    suggestFromLearnedSender(context, sender, body, timestamp)
+                }
                 return
             }
             Log.d(TAG, "Transaction saved with ID: ${result.transactionId}")
@@ -710,6 +722,8 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             )
             val repository = entryPoint.transactionRepository()
             val saved = repository.getTransactionById(result.transactionId) ?: return
+            runCatching { entryPoint.financialBrainRealtimeEvaluator().evaluateAndNotifyIfNeeded() }
+            runCatching { entryPoint.budgetThresholdAlertEvaluator().evaluateAndNotify() }
             // The same bill as last month (or week, or year)? Offer to track it.
             // Capped (one offer per merchant per 90 days, one a day): a missed offer
             // isn't lost, the Subscriptions screen lists it under "Suggested".

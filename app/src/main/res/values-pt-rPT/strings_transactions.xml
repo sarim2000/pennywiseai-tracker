@@ -64,7 +64,7 @@
     <string name="txn_detail_action_edit">Alterar</string>
     <string name="txn_detail_action_delete">excluir</string>
     <string name="txn_detail_action_save">Salvar</string>
-    <string name="txn_detail_action_ok">Certo</string>
+    <string name="txn_detail_action_ok">OK</string>
     <string name="txn_detail_action_confirm">Confirmar</string>
     <string name="txn_detail_more_actions">Mais ações</string>
     <string name="txn_detail_menu_add_to_group">Adicionar ao grupo</string>
@@ -84,6 +84,7 @@
     <string name="txn_detail_exclude_analytics_title">Excluir da análise</string>
     <string name="txn_detail_exclude_analytics_subtitle">Fica no histórico e no saldo, mas não conta nas estatísticas de despesas</string>
     <string name="txn_detail_label_date_time">Data &amp; Hora</string>
+    <string name="txn_detail_split_label">Dividir</string>
     <plurals name="txn_detail_split_categories">
         <item quantity="one">Dividir (categoria%1$d)</item>
         <item quantity="other">Divisão (categorias%1$d)</item>
@@ -97,8 +98,10 @@
     </plurals>
     <string name="txn_detail_label_status">SItuação</string>
     <string name="txn_detail_status_recurring">Recorrentes</string>
+    <string name="txn_detail_status_one_time">Pontual</string>
+    <string name="txn_detail_add_tag_hint">+ Adicionar etiquetas</string>
     <string name="txn_detail_label_classification">Classificação</string>
-    <string name="txn_detail_personal">pessoal</string>
+    <string name="txn_detail_personal">Pessoal</string>
     <string name="txn_detail_business">Empresas</string>
     <string name="txn_detail_label_account">conta</string>
     <string name="txn_detail_label_from">De</string>
@@ -150,6 +153,13 @@
     <string name="txn_detail_budget_no_categories">Nenhuma categoria de orçamento encontrada</string>
     <string name="txn_detail_add_category">Adicionar categoria</string>
     <string name="txn_detail_select_time">Selecione o horário</string>
+    <string name="txn_detail_select_date">Selecionar data</string>
+    <string name="txn_detail_skip_to_time">Manter data →</string>
+    <string name="txn_detail_edit_amount_title">Editar valor</string>
+    <string name="txn_detail_edit_merchant_title">Editar comerciante</string>
+    <string name="txn_detail_pick_account_title">Selecionar conta</string>
+    <string name="txn_detail_add_note">+ Adicionar nota</string>
+    <string name="txn_detail_add_reference">+ Adicionar referência</string>
     <string name="txn_detail_loan_sheet_lent">Emprestou %1$s</string>
     <string name="txn_detail_loan_sheet_borrowed">%1$s Emprestado</string>
     <string name="txn_detail_loan_sheet_who_lent">Por quem você pagou?</string>
@@ -259,7 +269,7 @@
     <string name="add_field_category">Categoria</string>
     <string name="add_clear">Limpar</string>
     <string name="add_save">Salvar</string>
-    <string name="add_ok">Certo</string>
+    <string name="add_ok">OK</string>
     <string name="add_cancel">cancelar</string>
     <string name="add_select_time">Selecione o horário</string>
     <string name="add_txn_from_account">Da conta</string>
@@ -399,6 +409,7 @@
     <string name="share_banner_dismiss">Descartar</string>
     <!-- Shared transaction components -->
     <string name="quick_category_title">Alterar categoria</string>
+    <string name="quick_category_auto_apply_all">Aplicar automaticamente a todas as transações de "%1$s"</string>
     <string name="quick_category_not_expense">Não é uma despesa</string>
     <string name="quick_category_not_income">Não é uma receita</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
@@ -413,7 +424,7 @@
     <!-- %1$s amount with currency, %2$s category -->
     <string name="quick_add_saved">Guardado: %1$s · %2$s</string>
     <string name="date_range_title">Selecione Intervalo de Datas</string>
-    <string name="date_range_ok">Certo</string>
+    <string name="date_range_ok">OK</string>
     <string name="date_range_cancel">cancelar</string>
     <string name="filter_row_more">Mais filtros</string>
     <plurals name="filter_row_more_active">
@@ -436,4 +447,99 @@
     <string name="tag_input_remove">Remover %1$s</string>
     <string name="tag_input_add">Adicionar tag</string>
     <string name="tag_input_create">Criar \"%1$s\"</string>
+    <string name="txn_link_menu_refund">Associar reembolso</string>
+    <string name="txn_link_menu_expense">Associar despesa</string>
+    <string name="txn_link_sheet_title_refunds">Transações de reembolso associadas</string>
+    <string name="txn_link_sheet_title_expenses">Transações de despesa associadas</string>
+    <string name="txn_link_action_link_another">Associar outra</string>
+    <string name="txn_link_action_done">Concluído</string>
+    <string name="txn_link_action_unlink">Desassociar</string>
+    <string name="txn_link_confirm_unlink_title">Desassociar transação?</string>
+    <string name="txn_link_confirm_unlink_message">Esta transação será desassociada e os valores serão recalculados.</string>
+    <string name="txn_link_picker_title">Selecionar transação para associar</string>
+    <string name="txn_link_picker_search_hint">Pesquisar transações...</string>
+    <string name="txn_link_picker_show_past">A mostrar transações passadas</string>
+    <string name="txn_link_picker_future_only">A mostrar transações futuras</string>
+    <string name="txn_link_picker_no_candidates">Nenhuma transação elegível encontrada</string>
+    <string name="txn_link_dialog_title">Associar valor</string>
+    <string name="txn_link_dialog_confirm">Confirmar associação</string>
+    <string name="txn_link_field_expense_amount">Compensação de despesa</string>
+    <string name="txn_link_field_income_amount">Compensação de rendimento</string>
+    <string name="txn_link_reimbursement_earnings">Ganhos de reembolso</string>
+    <string name="txn_link_refund_earnings">Ganhos de estorno</string>
+    <plurals name="txn_link_refund_count">
+        <item quantity="one">%1$d transação de reembolso</item>
+        <item quantity="other">%1$d transações de reembolso</item>
+    </plurals>
+    <plurals name="txn_link_expense_count">
+        <item quantity="one">%1$d despesa associada</item>
+        <item quantity="other">%1$d despesas associadas</item>
+    </plurals>
+    <string name="txn_link_item_tag_refunded">Original %1$s · %2$d associados</string>
+    <string name="txn_link_item_tag_earnings">+%1$s ganhos</string>
+    <string name="txn_link_linked_badge">Associado</string>
+    <string name="txn_link_amount_max_error">Não pode exceder o valor disponível: %1$s</string>
+    <string name="txn_link_cannot_split_zero_effective">Não é possível dividir uma transação totalmente compensada</string>
+    <string name="txn_detail_undo">Desfazer alterações</string>
+    <string name="txn_detail_discard_title">Descartar alterações?</string>
+    <string name="txn_detail_discard_message">Tem a certeza de que pretende descartar esta transação? As suas alterações serão perdidas.</string>
+    <string name="txn_detail_discard_press_back_message">Prima voltar novamente para descartar as suas alterações e sair.</string>
+    <string name="txn_detail_discard_confirm">Descartar</string>
+    <string name="txn_detail_discard_cancel">Continuar a editar</string>
+    <string name="txn_detail_menu_see_duplicates">Ver duplicados</string>
+    <plurals name="txn_detail_see_duplicates_count">
+        <item quantity="one">Ver %1$d duplicado</item>
+        <item quantity="other">Ver %1$d duplicados</item>
+    </plurals>
+    <string name="txn_detail_menu_merge_duplicates">Unir duplicados</string>
+    <string name="txn_merge_picker_title">Selecionar transações a unir</string>
+    <string name="txn_merge_picker_no_candidates">Nenhuma transação correspondente encontrada para unir</string>
+    <string name="txn_detail_duplicate_cannot_include">Não é possível incluir porque a transação é um duplicado de outra transação</string>
+    <string name="txn_detail_promote_as_main">Promover a principal</string>
+    <string name="txn_detail_mark_non_duplicate">Marcar como não duplicado</string>
+    <string name="txn_detail_duplicate_notice">Este registo é um duplicado associado e não conta para saldos, orçamentos ou análises.</string>
+    <string name="txn_detail_duplicates_sheet_title">Duplicados associados</string>
+    <string name="txn_detail_duplicates_sheet_subtitle">Toque num duplicado para inspecionar, editar, promover a principal ou desassociar.</string>
+    <string name="txn_detail_source_email">E-mail</string>
+    <string name="txn_detail_source_notification">Notificação de aplicação</string>
+    <string name="txn_detail_source_sms">SMS</string>
+    <string name="txn_item_tag_duplicates">+%1$d dup</string>
+    <string name="txn_detail_delete_with_duplicates_message">Esta transação tem %1$d duplicado(s) associado(s). Pretende eliminar todos ou promover o próximo duplicado a transação principal?</string>
+    <string name="txn_detail_delete_all">Eliminar tudo</string>
+    <string name="txn_detail_delete_promote_next">Promover próximo duplicado</string>
+    <string name="txn_detail_email_hide">Ocultar e-mail</string>
+    <string name="txn_detail_email_show">Mostrar e-mail original</string>
+    <string name="txn_list_change_type">Alterar tipo de transação</string>
+    <string name="txn_entry_discard_title">Descartar alterações?</string>
+    <string name="txn_entry_discard_no">Não</string>
+    <string name="txn_entry_discard_yes">Sim</string>
+    <string name="tags_review_title">Revisão de etiquetas</string>
+    <string name="tags_review_action_undo">DESFAZER</string>
+    <string name="tags_review_action_save">GUARDAR</string>
+    <string name="tags_review_action_mark_reviewed">Marcar como revista</string>
+    <string name="tags_review_info_cd">Porquê rever etiquetas?</string>
+    <string name="tags_review_edited_badge">Alterada</string>
+    <string name="tags_review_tap_hint">Toque numa transação ou etiqueta para alternar entre NEEDS e WANTS</string>
+    <string name="tags_review_empty_title">Tudo em dia</string>
+    <string name="tags_review_empty_subtitle">Não existem transações com etiqueta automática a aguardar revisão.</string>
+    <string name="why_review_tags_title">Porquê rever etiquetas?</string>
+    <string name="why_review_tags_body">A classificação NEEDS vs. WANTS orienta a sua discriminação de despesas e as informações do Financial Brain.\n\nComo a mesma categoria pode ser uma necessidade (NEEDS) num dia e um desejo (WANTS) noutro, as transações que receberam automaticamente a etiqueta predefinida da respetiva categoria aparecem aqui para uma verificação rápida.\n\nSe rever muitas transações parecer trabalhoso, pode configurar Automatic Rules (Regras Automáticas) para etiquetar automaticamente comerciantes ou padrões específicos com NEEDS ou WANTS — essas transações serão ignoradas aqui, ficando apenas as que ainda dependem de etiquetas predefinidas.</string>
+    <string name="why_review_tags_got_it">Percebi</string>
+    <string name="notif_tags_review_channel_name">Revisão de etiquetas</string>
+    <string name="notif_tags_review_channel_desc">Lembretes agendados às 00:00 para rever transações com etiqueta automática NEEDS/WANTS</string>
+    <string name="notif_tags_review_title">Rever etiquetas de transações</string>
+    <plurals name="notif_tags_review_body_day">
+        <item quantity="one">%1$d transação de ontem utilizou a sua etiqueta predefinida. Toque para rever.</item>
+        <item quantity="other">%1$d transações de ontem utilizaram etiquetas predefinidas. Toque para rever.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_week">
+        <item quantity="one">%1$d transação da última semana utilizou a sua etiqueta predefinida. Toque para rever.</item>
+        <item quantity="other">%1$d transações da última semana utilizaram etiquetas predefinidas. Toque para rever.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_month">
+        <item quantity="one">%1$d transação do último mês utilizou a sua etiqueta predefinida. Toque para rever.</item>
+        <item quantity="other">%1$d transações do último mês utilizaram etiquetas predefinidas. Toque para rever.</item>
+    </plurals>
+    <string name="notif_tags_review_action_mark_all">Marcar todas como revistas</string>
+    <string name="notif_tags_review_action_dismiss">Ignorar</string>
 </resources>

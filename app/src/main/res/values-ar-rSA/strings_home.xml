@@ -20,7 +20,7 @@
     <string name="home_section_recent_transactions">المعاملات الأخيرة</string>
     <string name="home_section_accounts">الحسابات البنكية</string>
     <string name="home_section_subscriptions">الاشتراكات القادمة</string>
-    <string name="home_section_money_in_motion">نقود متحركة</string>
+    <string name="home_section_money_in_motion">حركة الأموال</string>
     <string name="home_section_activity">النشاط</string>
     <!-- Empty state -->
     <string name="home_empty_headline">لا توجد معاملات بعد</string>
@@ -66,6 +66,7 @@
         <item quantity="other">اشتراكات نشطة %1$d</item>
     </plurals>
     <string name="home_subscriptions_monthly_total">المجموع الشهري: %1$s</string>
+    <string name="home_subscriptions_empty_tap_to_add">لا يوجد. انقر لإضافة اشتراك جديد</string>
     <plurals name="home_active_loans">
         <item quantity="zero">%1$d قروض نشطة</item>
         <item quantity="one">%1$d قرض نشط</item>
@@ -151,7 +152,7 @@
     <string name="sms_scan_starting">بدء الفحص...</string>
     <string name="sms_scan_indicator">يتم فحص الرسائل: %1$d/%2$d</string>
     <!-- Short elapsed/remaining durations -->
-    <string name="duration_hours_minutes">%1$dساعة %2$dدقيقة</string>
+    <string name="duration_hours_minutes">%1$d س %2$d د</string>
     <string name="duration_minutes_seconds">%1$dm %2$ds</string>
     <string name="duration_seconds">%1$ds</string>
     <!-- ══ Shared cards ══ -->
@@ -184,7 +185,7 @@
     <string name="balance_card_accounts">الحسابات</string>
     <string name="balance_card_credit_cards">بطاقات الائتمان</string>
     <string name="balance_card_total">الإجمالي</string>
-    <string name="balance_card_other_currency_note">* لا يشمل هذا المجموع الحسابات بعملات أخرى.</string>
+    <string name="balance_card_other_currency_note">* الحسابات بالعملات الأخرى غير مشمولة في هذا الإجمالي.</string>
     <string name="balance_card_spent_this_month">أنفق هذا الشهر</string>
     <string name="balance_card_change_currency">تغيير العملة</string>
     <string name="balance_card_summary_income">الدخل</string>
@@ -324,7 +325,7 @@
     <!-- An SMS from a sender the user has added from before (#994): not saved until they tap Add. -->
     <string name="notif_suggestion_title_spent">هل أنفقت %1$s في %2$s؟</string>
     <string name="notif_suggestion_title_received">هل استلمت %1$s من %2$s؟</string>
-    <string name="notif_suggestion_text">من %1$s. اضغط لإضافتها.</string>
+    <string name="notif_suggestion_text">من %1$s. انقر للإضافة.</string>
     <string name="notif_txn_title_other">%1$s · %2$s</string>
     <!-- Shown when the app couldn't tell the category; %1$s is the bank name -->
     <string name="notif_txn_ask_category">على ماذا صرفتها؟ · %1$s</string>
@@ -424,4 +425,12 @@
     <string name="safe_to_spend_choose_accounts">اختيار الحسابات</string>
     <string name="safe_to_spend_done">تم</string>
     <string name="safe_to_spend_footnote">تأتي الفواتير من اشتراكاتك النشطة. لا تُحتسب البطاقات الائتمانية والقروض أموالًا قابلة للإنفاق.</string>
+    <string name="home_customize_banner_title">خصّص تخطيط الشاشة الرئيسية</string>
+    <string name="home_customize_banner_body">استخدم قائمة النقاط الثلاث في أعلى اليمين (⋯) ← تعديل الشاشة الرئيسية في أي وقت لإعادة ترتيب الأقسام أدناه أو إخفائها.</string>
+    <string name="home_customize_banner_action">تخصيص</string>
+    <string name="home_customize_banner_dismiss">تجاهل</string>
+    <string name="email_scan_title">جارٍ فحص رسائل البريد الإلكتروني</string>
+    <string name="sms_and_email_scan_title">جارٍ فحص SMS والبريد الإلكتروني</string>
+    <string name="home_configure_tracking_toast">هيّئ SMS أو البريد الإلكتروني للفحص</string>
+    <string name="home_resync_email_desc">يعيد قراءة رسائل البريد الإلكتروني ضمن فترة فحص البريد الإلكتروني المُعدّة.</string>
 </resources>

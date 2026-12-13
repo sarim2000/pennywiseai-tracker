@@ -11,10 +11,10 @@
     <string name="ai_access_unlock">Pro बाट अनलक गर्नुहोस्</string>
     <string name="ai_access_session_title">AI सत्र</string>
     <string name="ai_access_session_off">बन्द छ। PennyWise कति समय जोडिएर रहने छान्नुहोस्, वा Quick Settings मा PennyWise AI टाइल प्रयोग गर्नुहोस्।</string>
-    <string name="ai_access_session_minutes">%d मिनेट</string>
+    <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">चालु · %1$d:%2$02d बाँकी</string>
     <string name="ai_access_session_connecting">जोडिँदै… · %1$d:%2$02d बाँकी</string>
-    <string name="ai_access_extend">+15 मिनेट</string>
+    <string name="ai_access_extend">+15 min</string>
     <string name="ai_access_stop">रोक्नुहोस्</string>
     <string name="ai_access_connect_title">AI app जोड्नुहोस्</string>
     <string name="ai_access_connect_step1">1. Claude वा ChatGPT मा यो URL सहित custom connector थप्नुहोस्:</string>
@@ -56,4 +56,10 @@
     <string name="ai_session_notification_connecting">जोडिँदै…</string>
     <string name="ai_session_tile_on">चालु</string>
     <string name="ai_session_tile_off">बन्द</string>
+    <string name="ai_access_caution_title">AI सावधानी</string>
+    <string name="ai_access_caution_body">तपाईंको कारोबार डेटाबेस तपाईंको उपकरणमा स्थानीय रूपमा सुरक्षित हुन्छ, र PennyWise १००% खुला स्रोत (open source) र जाँचयोग्य छ।\n\nयदि तपाईं यो वैकल्पिक सुविधा सेट अप गरी प्रयोग गर्न रोज्नुहुन्छ भने, सक्रिय सत्रको समयमा तपाईंले प्रश्न सोध्दा प्रत्येक पटक तपाईंको कारोबार, ब्यालेन्स र बजेटको सारांश तपाईंले जडान गर्नुभएको अनलाइन AI सहायक (जस्तै ChatGPT वा Claude) मा सो प्रदायकको गोपनीयता नीतिअनुसार पठाइनेछ।\n\nहामी गोप्य रूपमा डेटा पठाएर कहिल्यै तपाईंको विश्वास तोड्दैनौं — यदि तपाईंले छान्नुभएको AI सहायकसँग सो डेटा साझा गर्न बुझ्नुभएको र सहमत हुनुहुन्छ भने मात्र तल «स्वीकार गर्नुहोस्» मा ट्याप गर्नुहोस्।</string>
+    <string name="ai_access_caution_accept">स्वीकार गर्नुहोस्</string>
+    <string name="ai_access_caution_decline">अस्वीकार गर्नुहोस्</string>
+    <string name="ai_access_relay_badge">विज्ञहरूका लागि मात्र</string>
+    <string name="ai_access_relay_subtitle">अधिकांश प्रयोगकर्तालाई यो आवश्यक पर्दैन — एप स्वतः सुरक्षित रूपमा जडान हुन्छ।</string>
 </resources>

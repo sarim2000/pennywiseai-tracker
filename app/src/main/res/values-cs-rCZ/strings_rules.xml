@@ -24,8 +24,10 @@
     <string name="biometric_error_security_update">Pro biometrické ověření je vyžadována aktualizace zabezpečení</string>
     <string name="biometric_error_unsupported">Biometrické ověření není v tomto zařízení podporováno</string>
     <string name="biometric_error_unknown">Neznámý biometrický status</string>
+    <string name="sms_scan_auth_title">Potvrdit skenování SMS</string>
+    <string name="sms_scan_auth_subtitle">Před skenováním SMS se ověřte otiskem prstu nebo PINem telefonu</string>
     <!-- ══ SMS permission screen ══ -->
-    <string name="permission_title">Povolit automatickou detekci transakcí</string>
+    <string name="permission_title">Povolit oprávnění pro SMS</string>
     <string name="permission_description">PennyWise může automaticky rozpoznat a kategorizovat vaše bankovní transakce pomocí SMS zpráv, ušetřit vám čas a úsilí.</string>
     <string name="permission_privacy_title">Záleží na vašem soukromí</string>
     <string name="permission_privacy_points">• Pouze transakční zprávy jsou zpracovávány\n• Všechna data zůstávají na vašem zařízení\n• Žádné osobní zprávy nejsou čteny\n• Přístup můžete odvolat kdykoliv v Nastavení</string>
@@ -33,7 +35,7 @@
     <string name="permission_notification_description">Povolit PennyWise číst oznámení o transakcích z podporovaných bankovních aplikací. To pomáhá zachytávat nákupy, když je SMS zpožděna nebo není dostupná.</string>
     <string name="permission_notification_enabled">Přístup k oznámením povolen</string>
     <string name="permission_notification_open_settings">Otevřít nastavení přístupu k oznámením</string>
-    <string name="permission_rationale">Bez přístupu k SMS budete muset ručně přidat všechny transakce. Přečteme pouze zprávy o bankovních transakcích, nikoli osobní konverzace.</string>
+    <string name="permission_rationale">Dříve jste pravděpodobně zamítli přístup k SMS, proto se zobrazuje tato obrazovka. Pokud si přejete zprávy skenovat, klepněte níže na \'Nastavení\' a povolte oprávnění k SMS.</string>
     <string name="permission_enable_button">Povolit automatické rozpoznávání</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">Nerozpoznané SMS</string>
@@ -148,6 +150,7 @@
     <string name="import_statement_balance_statement">Podle výpisu</string>
     <string name="import_statement_balance_app">Podle PennyWise</string>
     <string name="import_statement_balance_difference">Rozdíl</string>
+    <string name="import_statement_balance_unknown">—</string>
     <string name="import_statement_balance_unknown_note">PennyWise nemá pro tento účet žádný zůstatek k %1$s ani dříve, takže zatím není s čím porovnávat.</string>
     <string name="import_statement_balance_match">Zůstatky se shodují.</string>
     <string name="import_statement_balance_set">Nastavit zůstatek na %1$s</string>
@@ -204,7 +207,7 @@
     <string name="onboarding_language_device">Jazyk zařízení</string>
     <string name="onboarding_currency_hint">Používá se pro součty a rozpočty. Změnit ji můžete v Nastavení.</string>
     <string name="onboarding_avatar_title">Vybrat avatar</string>
-    <string name="onboarding_avatar_cd">%1$d</string>
+    <string name="onboarding_avatar_cd">Avatar %1$d</string>
     <string name="onboarding_photo_selected_cd">Fotografie vybrána</string>
     <string name="onboarding_background_color_title">Vybrat barvu pozadí</string>
     <string name="onboarding_selected_cd">Vybrané</string>
@@ -278,8 +281,8 @@
         <item quantity="many">Qwen 2.5 1,5 B • %1$d zpráv</item>
         <item quantity="other">Qwen 2.5 1,5 B • %1$d zpráv</item>
     </plurals>
-    <string name="chat_stats_tokens">%1$s tokeny</string>
-    <string name="chat_stats_tokens_of_max">%1$s / %2$s tokeny</string>
+    <string name="chat_stats_tokens">%1$s tokenů</string>
+    <string name="chat_stats_tokens_of_max">%1$s / %2$s tokenů</string>
     <string name="chat_stats_system_tokens">Systém: %1$s</string>
     <string name="chat_context_usage">Využití kontextu</string>
     <string name="chat_context_percent">%1$d%%</string>
@@ -352,7 +355,7 @@
     <string name="rules_summary_rent">Platby s klíčovými slovy nájemného</string>
     <string name="rules_summary_emi">Klíčová slova EMI/úvěru</string>
     <string name="rules_summary_investment">Vzájemné fondy, klíčová slova o akciích</string>
-    <string name="rules_summary_subscription">Netflix, Spotify, atd.</string>
+    <string name="rules_summary_subscription">Netflix, Spotify atd.</string>
     <string name="rules_summary_fuel">Transakce s benzinovým čerpadlem</string>
     <string name="rules_summary_healthcare">Nemocnice, klíčová slova lékárny</string>
     <string name="rules_summary_transfer">Samopřevody, kontra</string>
@@ -419,6 +422,12 @@
     <string name="rules_batch_change_merchant">Obchodník: %1$s → %2$s</string>
     <string name="rules_batch_change_type">Typ: %1$s → %2$s</string>
     <string name="rules_batch_change_description">Popis: %1$s → %2$s</string>
+    <string name="rules_batch_change_account">Účet: %1$s → %2$s</string>
+    <string name="rules_batch_change_reference">Reference: %1$s → %2$s</string>
+    <string name="rules_batch_change_recurring">Opakující se: %1$s → %2$s</string>
+    <string name="rules_batch_change_excluded">Vyloučit z analýzy: %1$s → %2$s</string>
+    <string name="rules_batch_change_currency">Měna: %1$s → %2$s</string>
+    <string name="rules_batch_change_location">Poloha: %1$s</string>
     <string name="rules_batch_none">(nic)</string>
     <string name="rules_batch_change_tags">Tagy: %1$s</string>
     <string name="rules_batch_and_more">...a %1$d další</string>
@@ -485,6 +494,12 @@
     <string name="rules_field_account">Účet</string>
     <string name="rules_field_description">L 343, 22.12.2009, s. 1).</string>
     <string name="rules_field_tags">Štítky</string>
+    <string name="rules_field_location">Poloha</string>
+    <string name="rules_field_reference">Reference / UTR</string>
+    <string name="rules_field_is_recurring">Opakující se</string>
+    <string name="rules_field_excluded_from_analytics">Vyloučit z analýzy</string>
+    <string name="rules_field_currency">Měna</string>
+    <string name="rules_field_sms_sender">Odesílatel SMS</string>
     <!-- Rule operators (condition chips) -->
     <string name="rules_op_before">před</string>
     <string name="rules_op_after">po</string>
@@ -497,6 +512,9 @@
     <string name="rules_op_equals">rovná se</string>
     <string name="rules_op_starts_with">začíná</string>
     <string name="rules_op_contains">obsahuje</string>
+    <string name="rules_op_within_radius">v okruhu</string>
+    <string name="rules_op_is_empty">je prázdné</string>
+    <string name="rules_op_is_not_empty">není prázdné</string>
     <!-- Transaction type labels (stored value stays the enum name) -->
     <string name="rules_type_income">Výnosy</string>
     <string name="rules_type_expense">Výdaje</string>
@@ -533,7 +551,23 @@
     <string name="rules_value_placeholder_sms_text">např. plat</string>
     <string name="rules_value_placeholder_category">Např. Potraviny &amp; jídlo</string>
     <string name="rules_value_placeholder_bank">např. HDFC Bank</string>
+    <string name="rules_value_placeholder_reference">např. UPI123456</string>
+    <string name="rules_value_placeholder_currency">např. USD</string>
+    <string name="rules_value_placeholder_sms_sender">např. HDFCBK</string>
+    <string name="rules_value_placeholder_description">např. měsíční nájem</string>
     <string name="rules_value_placeholder_generic">Zadejte hodnotu</string>
+    <string name="rules_yes">Ano</string>
+    <string name="rules_no">Ne</string>
+    <string name="rules_select_boolean">Vyberte hodnotu:</string>
+    <string name="rules_location_coords_label">Zeměpisná šířka, délka</string>
+    <string name="rules_location_coords_placeholder">např. 12.97160, 77.59460</string>
+    <string name="rules_location_use_current">Použít aktuální polohu</string>
+    <string name="rules_location_unavailable">Aktuální poloha není k dispozici</string>
+    <string name="rules_location_radius_label">Poloměr</string>
+    <string name="rules_radius_50m">50 m</string>
+    <string name="rules_radius_200m">200 m</string>
+    <string name="rules_radius_500m">500 m</string>
+    <string name="rules_radius_1km">1 km</string>
     <!-- Action editor -->
     <string name="rules_action_type_label">Typ akce</string>
     <string name="rules_action_type_block">Zablokovat transakci</string>
@@ -571,6 +605,12 @@
     <string name="rules_preview_field_date">datum</string>
     <string name="rules_preview_field_account">účet</string>
     <string name="rules_preview_field_tags">štítky</string>
+    <string name="rules_preview_field_location">poloha</string>
+    <string name="rules_preview_field_reference">reference</string>
+    <string name="rules_preview_field_is_recurring">opakující se</string>
+    <string name="rules_preview_field_excluded_from_analytics">vyloučeno z analýzy</string>
+    <string name="rules_preview_field_currency">měna</string>
+    <string name="rules_preview_field_sms_sender">odesílatel SMS</string>
     <string name="rules_preview_field_generic">pole</string>
     <string name="rules_preview_op_before">je před</string>
     <string name="rules_preview_op_after">je po</string>
@@ -583,6 +623,9 @@
     <string name="rules_preview_op_starts_with">začíná</string>
     <string name="rules_preview_op_is_any_of">je kterýkoli z</string>
     <string name="rules_preview_op_is_not">není</string>
+    <string name="rules_preview_op_within_radius">je poblíž</string>
+    <string name="rules_preview_op_is_empty">je prázdné</string>
+    <string name="rules_preview_op_is_not_empty">není prázdné</string>
     <string name="rules_preview_op_matches">zápasy</string>
     <string name="rules_preview_action_block">blokovat transakci</string>
     <string name="rules_preview_action_add_tag">přidat značku %1$s</string>
@@ -593,4 +636,26 @@
     <string name="rules_preview_action_clear">vyčistit %1$s</string>
     <!-- field, value -->
     <string name="rules_preview_action_set">nastavit %1$s na %2$s</string>
+    <string name="onboarding_enable_sms">Povolit detekci SMS</string>
+    <string name="onboarding_setup_email">Nastavit synchronizaci e-mailů</string>
+    <string name="onboarding_email_configured">Synchronizace e-mailů je nastavena! Klepnutím ji můžete spravovat.</string>
+    <string name="onboarding_enable_notifications">Povolit sledování oznámení aplikací</string>
+    <string name="onboarding_notifications_enabled">Přístup k oznámením aplikací je povolen! Klepnutím jej můžete spravovat.</string>
+    <string name="onboarding_home_title">Přizpůsobte si domácí obrazovku</string>
+    <string name="onboarding_home_body">Vyberte, které sekce se mají zobrazit na kartě Domů, a uspořádejte je v pořadí, které vám vyhovuje.</string>
+    <string name="onboarding_home_menu_hint">Vždy to můžete později změnit v nabídce se třemi tečkami vpravo nahoře (⋯) → Upravit domácí obrazovku.</string>
+    <string name="chat_model_size_hint_named">%1$s (%2$d MB) · použijte Wi-Fi</string>
+    <plurals name="chat_stats_named_model_messages">
+        <item quantity="one">%1$s • %2$d zpráva</item>
+        <item quantity="few">%1$s • %2$d zprávy</item>
+        <item quantity="many">%1$s • %2$d zprávy</item>
+        <item quantity="other">%1$s • %2$d zpráv</item>
+    </plurals>
+    <string name="chat_download_notification_named_title">Stahování %1$s</string>
+    <string name="chat_download_notification_multi_title">Stahování %1$s (+%2$d dalších)</string>
+    <string name="chat_download_notification_progress">%1$d MB / %2$d MB (%3$d%%)</string>
+    <string name="chat_privacy_locked_title">Místní AI chat je uzamčen</string>
+    <string name="chat_privacy_locked_subtitle">Odemkněte, abyste mohli zobrazit nebo se ptát na své příjmy, investice a transakce</string>
+    <string name="chat_unlock_all_app_data">Odemknout všechna data aplikace</string>
+    <string name="rules_run_now_button">Spustit toto pravidlo nyní</string>
 </resources>

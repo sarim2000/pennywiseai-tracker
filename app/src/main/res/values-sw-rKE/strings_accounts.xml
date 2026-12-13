@@ -47,7 +47,7 @@
     <string name="balance_history_source_transaction">Muamala</string>
     <string name="balance_history_source_sms">SMS ya Salio</string>
     <string name="balance_history_source_card_link">Kuunganisha Kadi</string>
-    <string name="balance_history_source_manual">Kwa mkono</string>
+    <string name="balance_history_source_manual">Mwongozo</string>
     <string name="balance_history_edit_balance">Hariri salio</string>
     <string name="balance_history_delete_balance">Futa salio</string>
     <string name="balance_history_new_balance">Salio Jipya</string>
@@ -57,6 +57,7 @@
         <item quantity="one">(herufi %1$d)</item>
         <item quantity="other">(herufi %1$d)</item>
     </plurals>
+    <string name="balance_history_sms_truncated">%1$s...</string>
     <!-- %1$s = first characters of the SMS -->
     <string name="balance_history_copy_sms">Nakili maandishi ya SMS</string>
     <string name="balance_history_collapse_sms">Kunja chanzo cha SMS</string>
@@ -141,6 +142,7 @@
     <string name="manage_accounts_reassign_move">Hamisha</string>
     <string name="manage_accounts_reassign_keep">Acha ilivyo</string>
     <string name="manage_accounts_hidden_badge">Imepuuzwa</string>
+    <string name="manage_accounts_tracking_only_badge">Ufuatiliaji tu</string>
     <string name="manage_accounts_business_badge">Biashara</string>
     <string name="manage_accounts_outstanding">Deni</string>
     <string name="manage_accounts_available">Inapatikana</string>
@@ -155,6 +157,10 @@
     <string name="manage_accounts_menu_history">Historia</string>
     <string name="manage_accounts_menu_show">Acha kupuuza</string>
     <string name="manage_accounts_menu_hide">Puuza akaunti hii</string>
+    <string name="manage_accounts_menu_mark_tracking_only">Weka kama ufuatiliaji tu</string>
+    <string name="manage_accounts_menu_unmark_tracking_only">Ondoa alama ya ufuatiliaji tu</string>
+    <string name="manage_accounts_status_ignored">Imepuuzwa - imepuuzwa kabisa kwenye miamala yote na haitatumika popote</string>
+    <string name="manage_accounts_status_tracking_only">Ufuatiliaji tu - SMS bado inarekodi miamala kwa ukaguzi, lakini uingizaji kwa mikono umeachwa, na miamala haijumuishwi katika jumla ya matumizi na uchanganuzi.</string>
     <!-- Snackbar after ignoring an account; %1$s = account label -->
     <string name="manage_accounts_ignored_snackbar">%1$s imepuuzwa</string>
     <string name="manage_accounts_undo">Tendua</string>
@@ -185,7 +191,7 @@
     <!-- %1$s = currency code -->
     <string name="manage_accounts_threshold_label">Kiwango (%1$s)</string>
     <string name="manage_accounts_rename_title">Badilisha jina la akaunti</string>
-    <string name="manage_accounts_alias_label">Jina mbadala</string>
+    <string name="manage_accounts_alias_label">Jina bandia</string>
     <string name="manage_accounts_alias_placeholder">k.m. Akaunti ya mshahara</string>
     <string name="manage_accounts_alias_hint">Acha wazi ili kuondoa jina mbadala.</string>
     <string name="manage_accounts_new_balance">Salio Jipya</string>
@@ -200,11 +206,13 @@
     <string name="manage_accounts_unlinked_debit_card">Kadi ya Debit (Haijaunganishwa)</string>
     <!-- %1$s = formatted balance -->
     <string name="manage_accounts_last_balance">Salio la Mwisho: %1$s</string>
+    <string name="manage_accounts_card_sms">SMS: %1$s</string>
     <!-- %1$s = SMS text -->
     <string name="manage_accounts_card_sms_truncated">SMS: %1$s... (gusa ili kupanua)</string>
     <string name="manage_accounts_edit_card_title">Hariri kadi</string>
     <string name="manage_accounts_bank_label">Benki</string>
     <string name="manage_accounts_card_type_label">Aina ya kadi</string>
+    <string name="manage_accounts_card_type_debit">Debiti</string>
     <string name="manage_accounts_card_type_credit">Mkopo</string>
     <string name="manage_accounts_nickname_label">Jina la utani (si lazima)</string>
     <string name="manage_accounts_link_card_title">Unganisha Kadi na Akaunti</string>
@@ -282,6 +290,7 @@
     <string name="exchange_rates_hint">Gusa kiwango ili uweke thamani yako. Viwango ulivyoweka mwenyewe vinabaki hata API ikisasisha.</string>
     <string name="exchange_rates_reset_all">Rudisha Zote kuwa Otomatiki</string>
     <string name="exchange_rates_badge_custom">Yako</string>
+    <string name="exchange_rates_badge_api">API</string>
     <string name="exchange_rates_rate_label">Kiwango cha Ubadilishaji</string>
     <string name="exchange_rates_invalid_rate">Weka namba sahihi iliyo juu ya sifuri</string>
     <string name="exchange_rates_reset">Rudisha kuwa Otomatiki</string>

@@ -51,7 +51,8 @@ fun ParsedTransaction.toEntity(): TransactionEntity {
         currency = currency,
         fromAccount = fromAccount,
         toAccount = toAccount,
-        reference = reference
+        reference = reference,
+        isTagReviewed = entityType !in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)
     )
 }
 
@@ -124,8 +125,13 @@ private fun normalizeMerchantName(name: String): String {
  * Delegates to SharedCategoryMapping (single source of truth).
  */
 private fun determineCategory(merchant: String?, type: TransactionType): String {
-    val merchantName = merchant ?: return "Others"
-    return BuiltinCategoryNames.current(SharedCategoryMapping.determineCategory(merchantName, type.name))
+    val merchantName = merchant ?: return if (type == TransactionType.INVESTMENT) BuiltinCategoryNames.current("Investments") else "Others"
+    val resolved = BuiltinCategoryNames.current(SharedCategoryMapping.determineCategory(merchantName, type.name))
+    return if (type == TransactionType.INVESTMENT && resolved == BuiltinCategoryNames.current("Others")) {
+        BuiltinCategoryNames.current("Investments")
+    } else {
+        resolved
+    }
 }
 
 /**

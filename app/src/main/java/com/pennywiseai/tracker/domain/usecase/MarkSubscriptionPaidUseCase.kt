@@ -128,6 +128,7 @@ class MarkSubscriptionPaidUseCase @Inject constructor(
             isRecurring = true,
             createdAt = LocalDateTime.now(),
             updatedAt = LocalDateTime.now(),
+            isTagReviewed = txnType !in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)
         )
 
         // Insert the payment and move the funding account's balance atomically.

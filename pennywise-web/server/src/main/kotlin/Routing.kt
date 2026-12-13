@@ -11,8 +11,10 @@ import kotlinx.html.*
 import io.ktor.server.plugins.cors.routing.*
 import com.pennywiseai.parser.core.bank.BankParserRegistry
 import com.pennywiseai.parser.core.bank.*
+import com.pennywiseai.parser.core.email.EmailParserFactory
 import com.example.ui.ParseViews.respondParsePage
 import com.example.ui.ParseViews.renderParseResult
+import com.example.ui.ParseViews.renderEmailParseResult
 import com.example.ui.BankViews
 import com.example.ui.BankViews.respondBankPage
 import com.example.ui.BankViews.respondBanksIndex
@@ -124,6 +126,45 @@ fun Application.configureRouting() {
             val parsed = parser?.parse(smsBody, sender, ts)
 
             call.respondHtml(HttpStatusCode.OK) { body { renderParseResult(parsed, sender, smsBody) } }
+        }
+
+        // HTMX endpoint for testing email HTML or raw .eml parsing
+        post("/htmx/parse-email") {
+            val params = call.receiveParameters()
+            val sender = params["sender"]?.trim().orEmpty()
+            val subject = params["subject"]?.trim().orEmpty()
+            val rawEmail = params["rawEmail"]?.trim().orEmpty()
+            val tsStr = params["timestamp"]?.trim()
+            val ts = tsStr?.toLongOrNull() ?: System.currentTimeMillis()
+
+            if (rawEmail.isEmpty()) {
+                call.respondHtml(HttpStatusCode.BadRequest) {
+                    body {
+                        div {
+                            p { +"Email HTML or .eml content is required." }
+                        }
+                    }
+                }
+                return@post
+            }
+
+            val result = EmailParserFactory.parseEmailDetailed(
+                subject = subject,
+                body = rawEmail,
+                sender = sender,
+                timestamp = ts
+            )
+
+            call.respondHtml(HttpStatusCode.OK) {
+                body {
+                    renderEmailParseResult(
+                        result = result,
+                        senderInput = sender,
+                        subjectInput = subject,
+                        rawEmailInput = rawEmail
+                    )
+                }
+            }
         }
     }
 }

@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.util.Log
 import com.pennywiseai.tracker.core.Constants
+import com.pennywiseai.tracker.core.Constants.AiModelSpec
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.ModelRepository
 import com.pennywiseai.tracker.data.repository.ModelState
@@ -19,30 +20,23 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Downloads the on-device chat model over HTTPS, for Chat and Settings alike.
- *
- * This replaces Android's DownloadManager, which holds any download above the
- * device's "recommended max over mobile" size until Wi-Fi — and the model is
- * 1.5 GB, so on mobile data it sat paused forever however the request was set
- * up. Here the bytes stream into a `.part` file and continue with an HTTP Range
- * request after a network drop or the process being killed ([ResumableFetch]);
- * nothing is trusted until [ModelRepository.finalizeDownloadedModel] has checked
- * the pinned SHA-256. Like the old request, it never downloads while roaming.
- *
- * ponytail: runs in the app process, not a foreground service, so it pauses if
- * Android kills the app in the background and resumes from the `.part` when
- * Chat or Settings is next opened. A foreground service (dataSync) would keep
- * it going, at the cost of a Play Console foreground-service declaration.
+ * Downloads on-device chat models over HTTPS, for Chat and Settings alike.
+ * Supports downloading multiple models independently with HTTP Range resume.
  */
 @Singleton
 class ModelDownloader @Inject constructor(
@@ -51,48 +45,72 @@ class ModelDownloader @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
-    enum class Failure { NO_SPACE, NETWORK, INTEGRITY, ROAMING }
+    enum class Failure { NO_SPACE, NETWORK, ROAMING }
 
     data class Progress(
+        val modelId: String = Constants.ModelDownload.DEFAULT_MODEL.id,
         val downloadedBytes: Long = 0,
-        val totalBytes: Long = Constants.ModelDownload.MODEL_SIZE_BYTES,
+        val totalBytes: Long = Constants.ModelDownload.DEFAULT_MODEL.sizeBytes,
         val failure: Failure? = null,
     )
 
-    private val _progress = MutableStateFlow(Progress())
-    val progress: StateFlow<Progress> = _progress.asStateFlow()
+    private val _downloads = MutableStateFlow<Map<String, Progress>>(emptyMap())
+    val downloads: StateFlow<Map<String, Progress>> = _downloads.asStateFlow()
 
-    private var job: Job? = null
-    val isRunning: Boolean get() = job?.isActive == true
+    private val _activeModelIds = MutableStateFlow<Set<String>>(emptySet())
+    val activeModelIds: StateFlow<Set<String>> = _activeModelIds.asStateFlow()
 
-    private fun partFile() = File(modelRepository.getModelFile().path + PART_SUFFIX)
+    val progress: StateFlow<Progress> = combine(
+        _downloads,
+        modelRepository.selectedModel
+    ) { map, selected ->
+        map[selected.id] ?: Progress(modelId = selected.id, totalBytes = selected.sizeBytes)
+    }.stateIn(
+        scope = scope,
+        started = SharingStarted.Eagerly,
+        initialValue = Progress()
+    )
 
-    /**
-     * Starts, or continues from the `.part` file. A no-op while already running.
-     * After a cancel, the new download waits for the old one to finish unwinding
-     * (it deletes its `.part` on the way out), so the two never share the file.
-     */
-    fun start() {
-        if (isRunning) return
-        val previous = job
-        job = scope.launch(Dispatchers.IO) {
+    private val jobs = ConcurrentHashMap<String, Job>()
+
+    val isRunning: Boolean get() = jobs.values.any { it.isActive }
+
+    fun isRunning(modelId: String): Boolean = jobs[modelId]?.isActive == true
+
+    private fun partFile(model: AiModelSpec) = File(modelRepository.getModelFile(model).path + PART_SUFFIX)
+
+    private fun pausedMarkerFile(model: AiModelSpec) = File(partFile(model).path + PAUSED_SUFFIX)
+
+    fun start(model: AiModelSpec = modelRepository.getSelectedModel()) {
+        if (isRunning(model.id)) return
+        pausedMarkerFile(model).delete()
+        val previous = jobs[model.id]
+        _activeModelIds.update { it + model.id }
+        val partLength = partFile(model).length()
+        updateProgress(Progress(modelId = model.id, downloadedBytes = partLength, totalBytes = model.sizeBytes))
+        modelRepository.updateModelState(model.id, ModelState.DOWNLOADING)
+        ModelDownloadService.start(context)
+        val job = scope.launch(Dispatchers.IO) {
             previous?.join()
-            download()
+            download(model)
         }
+        jobs[model.id] = job
     }
 
-    /** Picks up a download the process was killed in the middle of; true if one is running. */
+    /** Picks up any interrupted `.part` downloads that were not explicitly cancelled by the user. */
     fun resumeIfInterrupted(): Boolean {
-        if (!isRunning && partFile().exists()) start()
-        return isRunning
+        var any = false
+        for (model in Constants.ModelDownload.MODELS) {
+            if (!isRunning(model.id) && partFile(model).exists() && !pausedMarkerFile(model).exists()) {
+                start(model)
+                any = true
+            } else if (isRunning(model.id)) {
+                any = true
+            }
+        }
+        return any
     }
 
-    /**
-     * Older versions queued the model with DownloadManager, which writes the final
-     * file name directly. A finished one is left for the normal verification; an
-     * unfinished one is cancelled, its partial file deleted, and the download
-     * restarted here. Returns true if a download is now running.
-     */
     suspend fun adoptLegacyDownload(): Boolean {
         val id = userPreferencesRepository.getActiveDownloadId() ?: return false
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -108,33 +126,46 @@ class ModelDownloader @Inject constructor(
         return true
     }
 
-    /** Stops the download and discards what it fetched. */
-    fun cancel() {
-        val running = job?.takeIf { it.isActive } ?: return
-        running.cancel(DiscardDownload())
-        _progress.value = Progress()
-        modelRepository.updateModelState(ModelState.NOT_DOWNLOADED)
+    /**
+     * Stops the active download for [modelId] while preserving the partial `.part` file
+     * on disk so HTTP Range resume picks up from the same byte offset next time.
+     */
+    fun cancel(modelId: String = modelRepository.getSelectedModel().id) {
+        val model = Constants.ModelDownload.findById(modelId)
+        val part = partFile(model)
+        if (part.exists()) {
+            runCatching {
+                part.parentFile?.mkdirs()
+                pausedMarkerFile(model).createNewFile()
+            }
+        }
+        jobs[modelId]?.takeIf { it.isActive }?.cancel(PauseDownload())
+        _activeModelIds.update { it - modelId }
+        _downloads.update { it - modelId }
+        modelRepository.updateModelState(modelId, ModelState.NOT_DOWNLOADED)
     }
 
-    private suspend fun download() {
-        val part = partFile()
+    private suspend fun download(model: AiModelSpec) {
+        val part = partFile(model)
         try {
-            if (!hasSpaceFor(part)) {
-                fail(Failure.NO_SPACE)
+            if (!hasSpaceFor(part, model)) {
+                fail(model, Failure.NO_SPACE)
                 return
             }
-            modelRepository.updateModelState(ModelState.DOWNLOADING)
-            _progress.value = Progress(downloadedBytes = part.length())
+            modelRepository.updateModelState(model.id, ModelState.DOWNLOADING)
+            updateProgress(Progress(modelId = model.id, downloadedBytes = part.length(), totalBytes = model.sizeBytes))
             val fetch = ResumableFetch(
-                url = Constants.ModelDownload.MODEL_URL,
-                expectedBytes = Constants.ModelDownload.MODEL_SIZE_BYTES,
-                onProgress = { downloaded, total -> _progress.value = Progress(downloaded, total) },
+                url = model.url,
+                expectedBytes = model.sizeBytes,
+                onProgress = { downloaded, total ->
+                    updateProgress(Progress(modelId = model.id, downloadedBytes = downloaded, totalBytes = total))
+                },
             )
 
             var attempt = 0
             while (true) {
                 if (isRoaming()) {
-                    fail(Failure.ROAMING)
+                    fail(model, Failure.ROAMING)
                     return
                 }
                 val before = part.length()
@@ -142,48 +173,58 @@ class ModelDownloader @Inject constructor(
                     fetch.into(part)
                     break
                 } catch (e: DiskFullException) {
-                    fail(Failure.NO_SPACE)
+                    fail(model, Failure.NO_SPACE)
                     return
                 } catch (e: IOException) {
-                    // Progress since the last failure earns a fresh set of retries.
                     if (part.length() > before) attempt = 0
                     if (++attempt > MAX_ATTEMPTS) {
-                        Log.w(TAG, "Model download failed", e)
-                        fail(Failure.NETWORK)
+                        Log.w(TAG, "Model download failed (${model.id})", e)
+                        fail(model, Failure.NETWORK)
                         return
                     }
                     delay(RETRY_DELAY_MS * attempt)
                 }
             }
 
-            val target = modelRepository.getModelFile()
+            val target = modelRepository.getModelFile(model)
             target.delete()
             if (!part.renameTo(target)) {
-                fail(Failure.NETWORK)
+                fail(model, Failure.NETWORK)
                 return
             }
-            modelRepository.updateModelState(ModelState.LOADING)
-            if (!modelRepository.finalizeDownloadedModel()) {
-                modelRepository.updateModelState(ModelState.ERROR)
-                _progress.value = Progress(failure = Failure.INTEGRITY)
+            pausedMarkerFile(model).delete()
+            modelRepository.updateModelState(model.id, ModelState.LOADING)
+            if (modelRepository.finalizeDownloadedModel(model)) {
+                _downloads.update { it - model.id }
+                // If the currently selected model isn't downloaded yet, switch to the newly ready one.
+                if (!modelRepository.isModelDownloaded()) {
+                    modelRepository.selectModel(model.id)
+                }
+                userPreferencesRepository.onModelDownloadedEnableChatTab()
+            } else {
+                fail(model, Failure.NETWORK)
             }
         } catch (e: CancellationException) {
-            if (e is DiscardDownload) withContext(NonCancellable) { part.delete() }
             throw e
+        } finally {
+            withContext(NonCancellable) {
+                _activeModelIds.update { it - model.id }
+            }
         }
     }
 
-    /** Room for what's still to come, with the same 2× headroom a fresh download needs. */
-    private fun hasSpaceFor(part: File): Boolean {
+    private fun updateProgress(p: Progress) {
+        _downloads.update { it + (p.modelId to p) }
+    }
+
+    private fun hasSpaceFor(part: File, model: AiModelSpec): Boolean {
         val dir = part.parentFile ?: return true
         dir.mkdirs()
-        return dir.usableSpace >= Constants.ModelDownload.REQUIRED_SPACE_BYTES - part.length()
+        return dir.usableSpace >= model.requiredSpaceBytes - part.length()
     }
 
     private fun isRoaming(): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        // NET_CAPABILITY_NOT_ROAMING only exists from Android 9; before that every
-        // network lacks it, so use the older per-network roaming flag there.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             @Suppress("DEPRECATION")
             return cm.activeNetworkInfo?.isRoaming == true
@@ -192,17 +233,20 @@ class ModelDownloader @Inject constructor(
         return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
     }
 
-    private fun fail(failure: Failure) {
-        _progress.value = _progress.value.copy(failure = failure)
-        modelRepository.updateModelState(ModelState.NOT_DOWNLOADED)
+    private fun fail(model: AiModelSpec, failure: Failure) {
+        updateProgress(
+            (_downloads.value[model.id] ?: Progress(modelId = model.id, totalBytes = model.sizeBytes))
+                .copy(failure = failure)
+        )
+        modelRepository.updateModelState(model.id, ModelState.NOT_DOWNLOADED)
     }
 
-    /** Cancellation cause meaning "the user cancelled: delete the partial file". */
-    private class DiscardDownload : CancellationException("Model download cancelled")
+    private class PauseDownload : CancellationException("Model download cancelled")
 
     private companion object {
         const val TAG = "ModelDownloader"
         const val PART_SUFFIX = ".part"
+        const val PAUSED_SUFFIX = ".paused"
         const val MAX_ATTEMPTS = 5
         const val RETRY_DELAY_MS = 3_000L
     }

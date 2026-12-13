@@ -73,7 +73,11 @@ fun GreetingCard(
     // subtitle falls back to the calendar month's end. The "X days left in
     // <month>" line then tracks the cycle (e.g. "4 days left in October" on
     // Oct 20 with startDay=25, where the cycle ends Oct 24).
-    cycleEnd: LocalDate? = null
+    cycleEnd: LocalDate? = null,
+    isPrivacyLocked: Boolean = false,
+    onLock: (() -> Unit)? = null,
+    onUnlock: (() -> Unit)? = null,
+    onSecurityClick: (() -> Unit)? = null
 ) {
     val today = LocalDate.now()
     val (daysLeft, hour) = remember(today, cycleEnd) {
@@ -129,50 +133,17 @@ fun GreetingCard(
                         radius = (size.minDimension - stroke) / 2f,
                         style = Stroke(width = stroke, pathEffect = dash)
                     )
-                }
-                .clickable(onClick = if (isProEntitled) onAvatarClick else onUpgradeClick),
+                },
             contentAlignment = Alignment.Center
         ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(avatarBackground),
-            contentAlignment = Alignment.Center
-        ) {
-            val avatarResId = profileImageUri?.let { AvatarHelper.resolveAvatarDrawable(it) }
-            if (avatarResId != null) {
-                Image(
-                    painter = painterResource(id = avatarResId),
-                    contentDescription = userName,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            } else if (profileImageUri != null) {
-                AsyncImage(
-                    model = profileImageUri,
-                    contentDescription = userName,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                val initials = remember(userName) {
-                    val parts = userName.trim().split("\\s+".toRegex())
-                    if (parts.size >= 2) {
-                        "${parts.first().first()}${parts.last().first()}".uppercase()
-                    } else {
-                        userName.trim().take(2).uppercase()
-                    }
-                }
-                Text(
-                    text = initials,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-        }
+            Image(
+                painter = painterResource(id = R.drawable.share_card_logo),
+                contentDescription = "Pennywise-AI",
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
         }
 
         Spacer(modifier = Modifier.width(Spacing.sm))
@@ -183,7 +154,7 @@ fun GreetingCard(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = userName.ifBlank { stringResource(R.string.greeting_default_user_name) },
+                text = "Pennywise-AI",
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.SemiBold
                 ),
@@ -195,6 +166,16 @@ fun GreetingCard(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // Privacy lock button beside profile/bank toggle
+        if (onLock != null && onUnlock != null) {
+            PrivacyLockIconButton(
+                isLocked = isPrivacyLocked,
+                onLock = onLock,
+                onUnlock = onUnlock,
+                onLongClick = onSecurityClick
             )
         }
 

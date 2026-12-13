@@ -11,10 +11,10 @@
     <string name="ai_access_unlock">ปลดล็อกด้วย Pro</string>
     <string name="ai_access_session_title">เซสชัน AI</string>
     <string name="ai_access_session_off">ปิดอยู่ เลือกว่าจะให้ PennyWise เชื่อมต่อนานแค่ไหน หรือใช้ไทล์ PennyWise AI ในการตั้งค่าด่วน</string>
-    <string name="ai_access_session_minutes">%d นาที</string>
+    <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">เปิดอยู่ · เหลือ %1$d:%2$02d</string>
     <string name="ai_access_session_connecting">กำลังเชื่อมต่อ… · เหลือ %1$d:%2$02d</string>
-    <string name="ai_access_extend">+15 นาที</string>
+    <string name="ai_access_extend">+15 min</string>
     <string name="ai_access_stop">หยุด</string>
     <string name="ai_access_connect_title">เชื่อมต่อแอป AI</string>
     <string name="ai_access_connect_step1">1. ใน Claude หรือ ChatGPT ให้เพิ่มคอนเน็กเตอร์แบบกำหนดเองด้วย URL นี้:</string>
@@ -56,4 +56,10 @@
     <string name="ai_session_notification_connecting">กำลังเชื่อมต่อ…</string>
     <string name="ai_session_tile_on">เปิด</string>
     <string name="ai_session_tile_off">ปิด</string>
+    <string name="ai_access_caution_title">คำเตือนเกี่ยวกับ AI</string>
+    <string name="ai_access_caution_body">ฐานข้อมูลธุรกรรมของคุณจัดเก็บไว้ในเครื่องของคุณเท่านั้น และ PennyWise เป็นโอเพนซอร์ส 100% ที่ตรวจสอบได้\n\nหากคุณเลือกตั้งค่าและใช้งานฟีเจอร์เสริมนี้ สรุปธุรกรรม ยอดคงเหลือ และงบประมาณของคุณจะถูกส่งไปยังผู้ช่วย AI ออนไลน์ที่คุณเชื่อมต่อ (เช่น ChatGPT หรือ Claude) ทุกครั้งที่คุณถามคำถามระหว่างเซสชันที่เปิดใช้งาน ภายใต้นโยบายความเป็นส่วนตัวของผู้ให้บริการรายนั้น\n\nเราไม่เคยทำลายความไว้วางใจของคุณด้วยการส่งข้อมูลอย่างเงียบๆ — แตะ ยอมรับ ด้านล่างเฉพาะเมื่อคุณเข้าใจและยินยอมให้แชร์ข้อมูลนั้นกับผู้ช่วย AI ที่คุณเลือก</string>
+    <string name="ai_access_caution_accept">ยอมรับ</string>
+    <string name="ai_access_caution_decline">ปฏิเสธ</string>
+    <string name="ai_access_relay_badge">สำหรับผู้เชี่ยวชาญเท่านั้น</string>
+    <string name="ai_access_relay_subtitle">ผู้ใช้ส่วนใหญ่ไม่จำเป็นต้องใช้ส่วนนี้ — แอปเชื่อมต่ออย่างปลอดภัยได้ทันที</string>
 </resources>

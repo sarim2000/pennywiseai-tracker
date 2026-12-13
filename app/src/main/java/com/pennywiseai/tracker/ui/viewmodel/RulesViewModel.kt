@@ -9,6 +9,12 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.billing.EntitlementGate
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.billing.FreeTierLimits
+import com.pennywiseai.tracker.data.database.entity.CategoryEntity
+import com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore
+import com.pennywiseai.tracker.data.repository.CategoryRepository
+import com.pennywiseai.tracker.data.repository.TagRepository
+import com.pennywiseai.tracker.data.repository.TransactionLocationRepository
+import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.rules.RuleSharingCodec
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
@@ -35,6 +41,11 @@ class RulesViewModel @Inject constructor(
     private val initializeRuleTemplatesUseCase: InitializeRuleTemplatesUseCase,
     private val applyRulesToPastTransactionsUseCase: ApplyRulesToPastTransactionsUseCase,
     private val accountBalanceRepository: AccountBalanceRepository,
+    private val categoryRepository: CategoryRepository,
+    private val transactionRepository: TransactionRepository,
+    private val tagRepository: TagRepository,
+    private val transactionLocationRepository: TransactionLocationRepository,
+    private val trackingOnlyAccountsStore: TrackingOnlyAccountsStore,
     entitlementGate: EntitlementGate,
 ) : ViewModel() {
 
@@ -66,6 +77,9 @@ class RulesViewModel @Inject constructor(
     fun clearSharingMessage() {
         _sharingMessage.value = null
     }
+
+    fun getCurrentLocation(): Pair<Double, Double>? =
+        transactionLocationRepository.getCurrentLocation()?.let { it.latitude to it.longitude }
 
     /**
      * Says so up-front when there is nothing to export, so the file picker
@@ -99,30 +113,52 @@ class RulesViewModel @Inject constructor(
     /**
      * Non-hidden accounts from `hidden_accounts` SharedPreferences key.
      */
-    val accounts: StateFlow<List<AccountInfo>> = accountBalanceRepository.getAllLatestBalances()
-        .map { balances ->
-            val hiddenAccounts = sharedPrefs.getStringSet("hidden_accounts", emptySet()) ?: emptySet()
-            balances
-                .filter { balance ->
-                    val key = "${balance.bankName}_${balance.accountLast4}"
-                    !hiddenAccounts.contains(key)
-                }
-                .map { balance ->
-                    AccountInfo(
-                        bankName = balance.bankName,
-                        accountLast4 = balance.accountLast4,
-                        displayName = balance.displayLabel,
-                        isCreditCard = balance.isCreditCard,
-                        accountType = balance.accountType
-                    )
-                }
-                .distinctBy { "${it.bankName}_${it.accountLast4}" }
-        }
+    val categories: StateFlow<List<CategoryEntity>> = categoryRepository.getAllCategories()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+
+    val merchants: StateFlow<List<String>> = transactionRepository.getAllMerchants()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    val availableTags: StateFlow<List<String>> = tagRepository.observeAllTagNames()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    val accounts: StateFlow<List<AccountInfo>> = combine(
+        accountBalanceRepository.getAllLatestBalances(),
+        trackingOnlyAccountsStore.keysFlow
+    ) { balances, trackingKeys ->
+        val hiddenAccounts = sharedPrefs.getStringSet("hidden_accounts", emptySet()) ?: emptySet()
+        balances
+            .filter { balance ->
+                val key = "${balance.bankName}_${balance.accountLast4}"
+                !hiddenAccounts.contains(key) && !trackingKeys.contains(key)
+            }
+            .map { balance ->
+                AccountInfo(
+                    bankName = balance.bankName,
+                    accountLast4 = balance.accountLast4,
+                    displayName = balance.displayLabel,
+                    isCreditCard = balance.isCreditCard,
+                    accountType = balance.accountType
+                )
+            }
+            .distinctBy { "${it.bankName}_${it.accountLast4}" }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
 
     init {
         initializeRules()

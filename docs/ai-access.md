@@ -5,14 +5,15 @@ PennyWise Pro can let AI apps — and a big-screen dashboard on a computer — r
 ## Connect Claude or ChatGPT (once)
 
 1. On your phone: **Settings → AI Features → Connect Claude / ChatGPT**.
-2. In Claude (claude.ai → Settings → Connectors → Add custom connector) or ChatGPT (Settings → Connectors), add the URL shown in the app: `https://ai.pennywise.zynth.dev/mcp`.
-3. When it asks you to sign in, tap **Get pairing code** in PennyWise and enter the 6-digit code. Codes last 5 minutes and work once.
+2. Read and tap **Accept** on the **AI Caution** notice (which reminds you that while your transaction database is stored locally and the app is 100% open source, connecting an online AI assistant shares queried summaries with that provider under its privacy policy; pressing Back navigates away without enabling the screen).
+3. In Claude (claude.ai → Settings → Connectors → Add custom connector) or ChatGPT (Settings → Connectors), add the URL shown in the app: `https://ai.pennywise.zynth.dev/mcp`.
+4. When it asks you to sign in, tap **Get pairing code** in PennyWise and enter the 6-digit code. Codes last 5 minutes and work once.
 
 The connection then shows under **Connected apps**, where you can disconnect it any time. Connectors added on claude.ai also work in the Claude phone and desktop apps.
 
 ## Ask questions
 
-1. Start an **AI session** in the app (15, 30 or 60 minutes), or tap the **PennyWise AI** tile in Quick Settings. A notification shows while it's on, with **+15 min** and **Stop**.
+1. Start an **AI session** in the app (5, 15 or 30 minutes), or tap the **PennyWise AI** tile in Quick Settings. A notification shows while it's on, with **+15 min** and **Stop**.
 2. Ask the AI app anything, for example “What did I spend on food last month?” or “Which subscriptions renew this week?”.
 
 Outside a session the AI app gets a message telling you to start one. Nothing can reach your data then.
@@ -25,12 +26,12 @@ Open `https://ai.pennywise.zynth.dev/dashboard/` on a computer, click **Connect 
 
 ## What AI apps can and can't see
 
-- **Can read:** transactions (date, merchant or payee, category, type, amount and currency, bank and last 4 digits of the account), account balances and card dues, and active subscriptions — across your whole history and all profiles.
-- **Never get:** SMS text, full account numbers, UPI or reference numbers, notes, receipts, budgets, goals, loans or settings.
+- **Can read:** transactions (date, merchant or payee, category and split-category breakdowns, type, amount, net amount after reimbursement offsets, lent split-bill shares, currency, bank and last 4 digits of the account, tags, transaction group, profile, location coordinates if recorded), account balances, aliases, profiles, and card dues/statement days (tracking-only accounts stay hidden unless explicitly requested), active subscriptions and manual recurring templates, and your financial plan (active budgets with spending progress, savings goals, and personal loans/splits) — across your whole history and all profiles.
+- **Never get:** SMS text, full account numbers, UPI or reference numbers, notes/descriptions, receipts, ignored accounts, or settings.
 - **Can't change anything.** Every tool is read-only.
 - Amounts always come with their currency; totals are never added across currencies.
 - The AI app's provider (for example Anthropic or OpenAI) sees the answers it receives, under its own privacy policy.
 
-## Use your own relay
+## Custom relay server (Advanced — Experts Only)
 
-For full control, run the open-source relay on your own Cloudflare account ([relay/README.md](../relay/README.md#self-hosting)), then in the app open **Use your own relay** and enter its `https://` address. Switching relays disconnects every AI app; connect them again with the new address.
+Most users do not need this—the app connects through the default relay out of the box. For full control, developers and experts can self-host the open-source relay anywhere using Docker ([relay/README.md](../relay/README.md#self-hosting-on-a-vm-with-docker)), then in the app expand **Custom relay server (Advanced)** (`Experts Only`) and enter its `https://` address. Switching relays disconnects every AI app; connect them again with the new address.

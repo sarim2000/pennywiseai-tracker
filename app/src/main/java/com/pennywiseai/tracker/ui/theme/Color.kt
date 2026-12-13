@@ -26,6 +26,11 @@ val md_theme_light_surface = Color(0xFFFAFAFA)  // Very light gray for cards
 val md_theme_light_onSurface = Color(0xFF1C1B1F)
 val md_theme_light_surfaceVariant = Color(0xFFF5F5F5)  // Light gray for secondary cards
 val md_theme_light_onSurfaceVariant = Color(0xFF49454F)
+val md_theme_light_surfaceContainerLowest = Color(0xFFFFFFFF)
+val md_theme_light_surfaceContainerLow = Color(0xFFFAFAFA)  // Very light gray, almost blending with white background like AMOLED
+val md_theme_light_surfaceContainer = Color(0xFFF5F5F5)
+val md_theme_light_surfaceContainerHigh = Color(0xFFEEEEF2)
+val md_theme_light_surfaceContainerHighest = Color(0xFFE8E8ED)
 val md_theme_light_inverseSurface = Color(0xFF313033)
 val md_theme_light_inverseOnSurface = Color(0xFFF4EFF4)
 val md_theme_light_inversePrimary = Color(0xFF90CAF9)  // Light blue
@@ -72,15 +77,15 @@ val warning_dark = Color(0xFFFFB74D)  // Lighter orange for dark mode
 
 // Transaction Type Colors
 // Using distinct colors that work well on both light and dark backgrounds
-val income_light = Color(0xFF00796B)  // Teal 700 - good on white
-val income_dark = Color(0xFF80CBC4)   // Teal 200 - readable on dark backgrounds
-val expense_light = Color(0xFFC62828) // Red 800 - good on white
+val income_light = Color(0xFF15803D)  // Green 700 - rich dark green, matching Set as Default button
+val income_dark = Color(0xFF4ADE80)   // Green 400 - vibrant true green, readable on dark backgrounds
+val expense_light = Color(0xFFBA1A1A) // Error red - matching Clear button, good contrast on white
 val expense_dark = Color(0xFFE57373)  // Red 300 - readable on dark backgrounds
 val credit_light = Color(0xFFEF6C00)  // Orange 800 for credit card - good on white
 val credit_dark = Color(0xFFFFD54F)   // Amber 300 for credit card - readable on dark
 val transfer_light = Color(0xFF303F9F) // Indigo 700 for transfers - good on white
 val transfer_dark = Color(0xFF9FA8DA)  // Indigo 200 for transfers - readable on dark
-val investment_light = Color(0xFF37474F) // Blue Grey 800 for investments - good on white
+val investment_light = Color(0xFF334155) // Slate 700 for investments - high contrast on white
 val investment_dark = Color(0xFF90A4AE)  // Blue Grey 300 for investments - readable on dark
 
 // Loan Colors (Amber / Warm)
@@ -97,6 +102,17 @@ val category_bills = Color(0xFF42A5F5)  // Light Blue
 val category_entertainment = Color(0xFFEC407A)  // Pink
 val category_health = Color(0xFF26A69A)  // Teal
 val category_other = Color(0xFF78909C)  // Blue Grey
+
+// Needs & Wants Tag Colors
+val tag_needs_dark = Color(0xFFBAE6FD)      // Sky 200 - light cyan/blue with whiteness
+val tag_needs_light = Color(0xFF0369A1)     // Sky 700 - rich deep blue
+val tag_on_needs_dark = Color(0xFF003258)   // Dark navy blue on light cyan
+val tag_on_needs_light = Color(0xFFFFFFFF)  // White on deep blue
+
+val tag_wants_dark = Color(0xFFFEF9C3)      // Yellow 100 - pastel yellow towards white
+val tag_wants_light = Color(0xFF9A6B00)     // Dark ochre yellow
+val tag_on_wants_dark = Color(0xFF422006)   // Dark warm brown on pastel yellow
+val tag_on_wants_light = Color(0xFFFFFFFF)  // White on dark ochre yellow
 
 // Budget Progress Colors
 // Green: under 50% spent (safe)

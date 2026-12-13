@@ -1,0 +1,31 @@
+<resources>
+    <string name="home_section_financial_brain">Финансовый мозг</string>
+    <string name="settings_financial_brain_title">Могу ли я это купить?</string>
+    <string name="settings_financial_brain_subtitle">Офлайн-кошелек желаний, подушка безопасности и проверка покупок</string>
+    <string name="settings_financial_brain_config_title">Настройки Финансового мозга</string>
+    <string name="settings_financial_brain_config_subtitle">Профиль, модель бюджета и правила оповещений</string>
+    <string name="settings_financial_brain_alerts_title">Оповещения Финансового мозга</string>
+    <string name="settings_financial_brain_alerts_subtitle">Проверка финансового здоровья, темпы трат и советы по свободным средствам</string>
+    <string name="settings_financial_brain_needs_permission">Разрешение на уведомления необходимо, чтобы Финансовый мозг мог предупреждать о критических показателях.</string>
+    <string name="fin_brain_channel_critical_name">Критические оповещения Финансового мозга</string>
+    <string name="fin_brain_channel_critical_desc">Срочные предупреждения при низкой подушке безопасности, долге по желаниям или высоких расходах</string>
+    <string name="fin_brain_channel_advisory_name">Советы Финансового мозга</string>
+    <string name="fin_brain_channel_advisory_desc">Ежемесячные отчеты, темпы расходов, свободные средства и финансовые достижения</string>
+    <string name="fin_brain_back">Назад</string>
+    <string name="fin_brain_settings">Настройки</string>
+    <string name="fin_brain_quick_setup_desc">Укажите дату рождения, город и свободные деньги за 30 секунд, чтобы разблокировать Кошелек желаний и проверку покупок.</string>
+    <string name="fin_brain_quick_setup_button">Завершить быструю настройку</string>
+    <string name="fin_brain_paused_title">Финансовый мозг приостановлен</string>
+    <string name="fin_brain_paused_desc">Нажмите, чтобы возобновить мониторинг бюджета и оценку покупок.</string>
+    <string name="fin_brain_open">Открыть</string>
+    <string name="fin_brain_health_healthy">Отлично</string>
+    <string name="fin_brain_health_watch">Внимание</string>
+    <string name="fin_brain_health_critical">Критично</string>
+    <string name="fin_brain_wants_wallet_label">Кошелек желаний</string>
+    <string name="fin_brain_emergency_runway_label">Подушка безопасности</string>
+    <string name="fin_brain_wants_left">Остаток на желания без чувства вины в этом месяце: %1$s</string>
+    <string name="fin_brain_wants_left_with_bills">Остаток на желания без чувства вины в этом месяце: %1$s · %2$s зарезервировано на будущие счета</string>
+    <string name="fin_brain_no_txns_title">Сначала добавьте несколько транзакций</string>
+    <string name="fin_brain_no_txns_body">Финансовому мозгу нужна история ваших расходов и доходов для корректной работы. Попользуйтесь приложением немного и сначала добавьте несколько транзакций (или просканируйте SMS)!</string>
+    <string name="fin_brain_no_txns_action">Понятно</string>
+</resources>

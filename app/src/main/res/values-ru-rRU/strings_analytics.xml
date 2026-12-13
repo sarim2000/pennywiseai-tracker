@@ -3,6 +3,19 @@
     <!-- ══ Analytics screen ══ -->
     <string name="analytics_title">Аналитика</string>
     <string name="analytics_trends">Тенденции</string>
+    <string name="trends_by_month">Тенденции по месяцам</string>
+    <string name="trends_by_week">Тенденции по неделям</string>
+    <string name="trends_by_quarter">Тенденции по кварталам</string>
+    <string name="trends_by_year">Тенденции по годам</string>
+    <string name="trends_show_transactions">Показать транзакции</string>
+    <string name="trends_expenses">Расходы</string>
+    <string name="trends_spends">Траты</string>
+    <string name="trends_income">Доходы</string>
+    <string name="trends_investments">Инвестиции</string>
+    <string name="trends_credit">Кредит</string>
+    <string name="trends_spending">Расходы</string>
+    <string name="trends_transfer">Перевод</string>
+    <string name="trends_saved">Сэкономлено</string>
     <string name="analytics_chart_line">Линия</string>
     <string name="analytics_chart_bar">Столбец</string>
     <string name="analytics_chart_heatmap">Тепловая карта</string>
@@ -24,9 +37,16 @@
     <string name="analytics_group_by_account">По счетам</string>
     <string name="analytics_group_by_tag">По тегам</string>
     <string name="analytics_group_by_day_of_week">По дням недели</string>
+    <string name="analytics_group_by_pro">Pro</string>
+    <string name="analytics_income_locked_title">Доходы и инвестиции заблокированы</string>
+    <string name="analytics_income_locked_subtitle">Разблокируйте с помощью биометрии или PIN-кода, чтобы просмотреть подробности о доходах и инвестициях</string>
+    <string name="analytics_accounts_locked_title">Данные счета заблокированы</string>
+    <string name="analytics_accounts_locked_subtitle">Разблокируйте с помощью биометрии или PIN-кода, чтобы просмотреть счета и балансы</string>
     <!-- Content description of the lock beside a Pro-only grouping -->
     <!-- Filters -->
     <string name="analytics_filter_clear">Очистить</string>
+    <string name="filter_set_as_default">Установить по умолчанию</string>
+    <string name="filter_set_default">Сделать по умолчанию</string>
     <string name="analytics_filter_all_profiles">Все счета</string>
     <string name="analytics_filter_currency">Валюта</string>
     <string name="analytics_filter_category">Категория</string>
@@ -224,8 +244,10 @@
     <string name="category_edit_type_income">Доход</string>
     <string name="category_edit_parent_label">Родительская категория (опционально)</string>
     <string name="category_edit_parent_none">Нет</string>
-    <string name="category_edit_icon_label">Значок (emoji, необязательно)</string>
-    <string name="category_edit_icon_placeholder">Нажмите, чтобы выбрать эмодзи</string>
+    <string name="category_edit_icon_label">Значок (необязательно)</string>
+    <string name="category_edit_icon_placeholder">Введите эмодзи или буквы</string>
+    <string name="split_txn_toast_category_locked">Категории разделены. Откройте транзакцию, чтобы сбросить категорию.</string>
+    <string name="category_edit_icon_palette_title">Быстрый выбор эмодзи</string>
     <string name="category_edit_clear_icon">Очистить иконку</string>
     <string name="category_edit_color">Цвет</string>
     <string name="category_edit_preview">Предпросмотр</string>
@@ -346,4 +368,15 @@
     <string name="analytics_forecast_for">Прогноз на %1$s</string>
     <string name="analytics_forecast_above_usual">Примерно на %1$s больше обычного</string>
     <string name="analytics_forecast_stay_under">Тратьте меньше %1$s в день, чтобы уложиться в %2$s.</string>
+    <string name="analytics_cumulative">Накопительно</string>
+    <string name="analytics_cumulative_empty">Нет транзакций, соответствующих текущим фильтрам</string>
+    <string name="chart_zoom_in">Приблизить</string>
+    <string name="chart_zoom_out">Отдалить</string>
+    <string name="chart_zoom_reset">Сбросить</string>
+    <string name="chart_dismiss_inspection">Снять выделение</string>
+    <string name="budgets_setup_fin_brain">Использовать Финансовый мозг</string>
+    <string name="budgets_setup_fin_brain_body">Создайте персональные месячные лимиты на основе вашего Финансового мозга (%1$s), истории доходов и Кошелька желаний.</string>
+    <string name="budgets_finbrain_promo_title">Сначала настройте Финансовый мозг</string>
+    <string name="budgets_finbrain_promo_body">Финансовый мозг рассчитывает индивидуальные лимиты на Потребности (Needs), Желания (Wants) и Инвестиции на основе вашей активной модели, расходов на жизнь и истории трат — намного точнее статичных значений по умолчанию.</string>
+    <string name="budgets_finbrain_promo_cta">Настроить Финансовый мозг</string>
 </resources>

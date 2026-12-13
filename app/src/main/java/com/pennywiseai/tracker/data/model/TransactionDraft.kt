@@ -60,7 +60,7 @@ data class TransactionDraft(
                 else -> TransactionType.EXPENSE
             }
 
-            val ofType = categories.filter { it.isIncome == (type == TransactionType.INCOME) && !it.isHidden }
+            val ofType = categories.filter { it.isIncome == (type == TransactionType.INCOME) && !it.isInvestment && !it.isHidden }
             val wanted = (args["category"] as? String)?.trim().orEmpty()
             val category = ofType.firstOrNull { it.name.equals(wanted, ignoreCase = true) }?.name
                 ?: fallbackCategory(merchant)?.takeIf { f -> ofType.any { it.name == f } }

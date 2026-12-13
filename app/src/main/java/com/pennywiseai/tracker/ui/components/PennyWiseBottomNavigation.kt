@@ -191,14 +191,16 @@ fun PennyWiseBottomNavigation(
                     )
                     AnimatedVisibility(
                         visible = dockAction != null,
-                        enter = fadeIn() + expandHorizontally(
-                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-                            expandFrom = Alignment.Start
-                        ),
-                        exit = fadeOut() + shrinkHorizontally(
-                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-                            shrinkTowards = Alignment.Start
-                        )
+                        enter = fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) +
+                            androidx.compose.animation.scaleIn(
+                                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                initialScale = 0.85f
+                            ),
+                        exit = fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) +
+                            androidx.compose.animation.scaleOut(
+                                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                targetScale = 0.85f
+                            )
                     ) {
                         shownAction?.let { action ->
                             DockedActionButton(

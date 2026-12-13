@@ -1,6 +1,7 @@
 node_modules/
-.wrangler/
-.dev.vars
+dist/
+data/
+.env
 .fake-phone.json
 .fake-phone-local.json
 public/dashboard/

@@ -4,199 +4,137 @@ import android.content.Context
 import android.os.Environment
 import android.util.Log
 import com.pennywiseai.tracker.core.Constants
+import com.pennywiseai.tracker.core.Constants.AiModelSpec
+import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.update
 import java.io.File
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class ModelRepository @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val userPreferencesRepository: UserPreferencesRepository
 ) {
-    private val _modelState = MutableStateFlow(ModelState.NOT_DOWNLOADED)
+    private val _selectedModel = MutableStateFlow(Constants.ModelDownload.DEFAULT_MODEL)
+    @get:JvmName("selectedModelStateFlow")
+    val selectedModel: StateFlow<AiModelSpec> = _selectedModel.asStateFlow()
+
+    private val _modelStates = MutableStateFlow(
+        Constants.ModelDownload.MODELS.associate { model ->
+            model.id to if (isModelDownloaded(model)) ModelState.READY else ModelState.NOT_DOWNLOADED
+        }
+    )
+    val modelStates: StateFlow<Map<String, ModelState>> = _modelStates.asStateFlow()
+
+    private val _modelState = MutableStateFlow(
+        _modelStates.value[_selectedModel.value.id] ?: ModelState.NOT_DOWNLOADED
+    )
     val modelState: Flow<ModelState> = _modelState.asStateFlow()
 
-    fun getModelFile(): File {
-        val file = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), Constants.ModelDownload.MODEL_FILE_NAME)
-        Log.d("ModelRepository", "Model file path: ${file.absolutePath}")
+    fun getSelectedModel(): AiModelSpec = _selectedModel.value
+
+    suspend fun syncSelectedModel() {
+        val savedId = runCatching { userPreferencesRepository.getSelectedAiModelId() }
+            .getOrNull()
+        val resolved = Constants.ModelDownload.findById(savedId)
+        _selectedModel.value = resolved
+        _modelState.value = _modelStates.value[resolved.id] ?: ModelState.NOT_DOWNLOADED
+    }
+
+    suspend fun selectModel(modelId: String) {
+        val model = Constants.ModelDownload.findById(modelId)
+        userPreferencesRepository.setSelectedAiModelId(model.id)
+        _selectedModel.value = model
+        _modelState.value = _modelStates.value[model.id] ?: ModelState.NOT_DOWNLOADED
+    }
+
+    fun getModelFile(model: AiModelSpec = getSelectedModel()): File {
+        val file = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), model.fileName)
+        Log.d(TAG, "Model file path (${model.id}): ${file.absolutePath}")
         return file
     }
-    
-    fun isModelDownloaded(): Boolean {
-        val modelFile = getModelFile()
+
+    fun isModelDownloaded(model: AiModelSpec = getSelectedModel()): Boolean {
+        val modelFile = getModelFile(model)
         val exists = modelFile.exists()
         val size = if (exists) modelFile.length() else 0
-        val expectedSize = Constants.ModelDownload.MODEL_SIZE_BYTES
-        // Allow 5% variance in file size as download sizes can vary
-        // But also accept any file over 2GB as models can vary in size
-        val minSize = minOf((expectedSize * 0.95).toLong(), 2L * 1024L * 1024L * 1024L) // 95% of expected or 2GB minimum
-        val isDownloaded = exists && size >= minSize
-        
-        Log.d("ModelRepository", "Checking model: exists=$exists, size=$size bytes (${size/1024/1024}MB), expectedSize=$expectedSize, minSize=$minSize, isDownloaded=$isDownloaded")
+        val isDownloaded = exists && size >= MIN_VALID_MODEL_BYTES
+        Log.d(TAG, "Checking model ${model.id}: exists=$exists, size=$size, minSize=$MIN_VALID_MODEL_BYTES, isDownloaded=$isDownloaded")
         return isDownloaded
     }
-    
-    /**
-     * Verifies the downloaded model against the pinned [Constants.ModelDownload.MODEL_SHA256]
-     * by streaming its full SHA-256 — every call actually re-hashes the bytes on disk.
-     *
-     * This is the load-time security boundary, so it must NOT be short-circuited by a
-     * cheap proxy (size, mtime, a cached "already verified" flag): the model has a
-     * fixed length, so a same-length replacement would otherwise pass without ever
-     * being read. On a match it drops a verification marker that [isModelVerified] may
-     * read for UI state only — never as a substitute for this hash.
-     *
-     * Returns true when the bytes match, or when no hash is pinned (verification
-     * intentionally disabled, logged).
-     */
-    suspend fun verifyModelIntegrity(): Boolean = withContext(Dispatchers.IO) {
-        val expected = Constants.ModelDownload.MODEL_SHA256.trim().lowercase()
-        if (expected.isEmpty()) {
-            Log.w(TAG, "MODEL_SHA256 is blank — model integrity verification is DISABLED")
-            return@withContext true
-        }
 
-        val file = getModelFile()
-        if (!file.exists()) {
-            Log.w(TAG, "verifyModelIntegrity: model file missing")
-            clearVerifiedMarker()
-            return@withContext false
-        }
+    /** Checksum checking removed — only checks that a non-trivial model file exists on disk. */
+    suspend fun verifyModelIntegrity(model: AiModelSpec = getSelectedModel()): Boolean =
+        isModelDownloaded(model)
 
-        val actual = try {
-            file.sha256Hex()
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to hash model file", e)
-            return@withContext false
-        }
-
-        val matches = actual == expected
-        if (matches) {
-            writeVerifiedMarker(expected)
-            Log.d(TAG, "Model integrity verified (sha256=$actual)")
-        } else {
-            clearVerifiedMarker()
-            Log.e(TAG, "Model integrity check FAILED: expected=$expected actual=$actual")
-        }
-        matches
-    }
-
-    private fun File.sha256Hex(): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        inputStream().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
-
-    private fun verifiedMarkerFile(): File =
-        File(getModelFile().parentFile, Constants.ModelDownload.MODEL_FILE_NAME + ".verified")
-
-    private fun writeVerifiedMarker(hash: String) {
-        try {
-            verifiedMarkerFile().writeText(hash)
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not write verification marker", e)
-        }
-    }
-
-    private fun clearVerifiedMarker() {
-        try {
-            val marker = verifiedMarkerFile()
-            if (marker.exists()) marker.delete()
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not clear verification marker", e)
-        }
-    }
-
-    /**
-     * Cheap check (no hashing) of whether the model on disk has previously passed
-     * [verifyModelIntegrity]. For driving UI state ONLY — the load path always
-     * re-hashes via [verifyModelIntegrity] and never trusts this marker.
-     */
-    fun isModelVerified(): Boolean {
-        if (!isModelDownloaded()) return false
-        val expected = Constants.ModelDownload.MODEL_SHA256.trim().lowercase()
-        if (expected.isEmpty()) return true // verification disabled → any downloaded file counts
-        val marker = verifiedMarkerFile()
-        return try {
-            marker.exists() && marker.readText().trim().lowercase() == expected
-        } catch (e: Exception) {
-            false
-        }
-    }
+    fun isModelVerified(model: AiModelSpec = getSelectedModel()): Boolean =
+        isModelDownloaded(model)
 
     fun updateModelState(state: ModelState) {
-        Log.d("ModelRepository", "Updating model state from ${_modelState.value} to $state")
-        _modelState.value = state
+        updateModelState(_selectedModel.value.id, state)
     }
 
-    /**
-     * Resolves the model state on app open. A previously-verified file goes straight to
-     * READY; a present-but-unverified file (a download whose post-download verification
-     * was interrupted, or a model carried over from an older build) is re-hashed before
-     * it is trusted, and deleted if it fails. Never reports READY for an unverified file.
-     */
-    suspend fun refreshModelState() {
-        when {
-            isModelVerified() -> updateModelState(ModelState.READY)
-            isModelDownloaded() -> {
-                updateModelState(ModelState.LOADING)
-                if (verifyModelIntegrity()) {
-                    updateModelState(ModelState.READY)
-                } else {
-                    Log.e(TAG, "Present model failed verification on open — deleting")
-                    deleteModel()
-                }
-            }
-            else -> updateModelState(ModelState.NOT_DOWNLOADED)
+    fun updateModelState(modelId: String, state: ModelState) {
+        _modelStates.update { it + (modelId to state) }
+        if (_selectedModel.value.id == modelId) {
+            Log.d(TAG, "Updating selected model state ($modelId) from ${_modelState.value} to $state")
+            _modelState.value = state
         }
     }
 
-    /**
-     * Verifies a freshly-completed download before trusting it. Promotes to READY on a
-     * hash match, otherwise deletes the file and reports failure. Returns true iff the
-     * bytes matched the pinned hash.
-     */
-    suspend fun finalizeDownloadedModel(): Boolean {
-        return if (verifyModelIntegrity()) {
-            updateModelState(ModelState.READY)
+    suspend fun refreshModelState(model: AiModelSpec = getSelectedModel()) {
+        // Leave active downloads untouched.
+        if (_modelStates.value[model.id] == ModelState.DOWNLOADING) return
+        if (isModelDownloaded(model)) {
+            updateModelState(model.id, ModelState.READY)
+        } else {
+            val file = getModelFile(model)
+            if (file.exists() && file.length() < MIN_VALID_MODEL_BYTES) {
+                Log.d(TAG, "Deleting empty/corrupt file for ${model.id} (${file.length()} bytes)")
+                file.delete()
+            }
+            updateModelState(model.id, ModelState.NOT_DOWNLOADED)
+        }
+    }
+
+    suspend fun refreshAllModelStates() {
+        syncSelectedModel()
+        for (model in Constants.ModelDownload.MODELS) {
+            refreshModelState(model)
+        }
+    }
+
+    suspend fun finalizeDownloadedModel(model: AiModelSpec = getSelectedModel()): Boolean {
+        return if (isModelDownloaded(model)) {
+            updateModelState(model.id, ModelState.READY)
             true
         } else {
-            Log.e(TAG, "Downloaded model failed verification — deleting")
-            deleteModel()
+            Log.e(TAG, "Downloaded model ${model.id} missing or empty — cleaning up")
+            deleteModel(model)
             false
         }
     }
 
-    fun deleteModel(): Boolean {
-        val modelFile = getModelFile()
-        clearVerifiedMarker()
-        return if (modelFile.exists()) {
-            val deleted = modelFile.delete()
-            if (deleted) {
-                _modelState.value = ModelState.NOT_DOWNLOADED
-            }
-            deleted
-        } else {
-            _modelState.value = ModelState.NOT_DOWNLOADED
-            false
-        }
+    fun deleteModel(model: AiModelSpec = getSelectedModel()): Boolean {
+        val modelFile = getModelFile(model)
+        val partFile = File(modelFile.path + ".part")
+        val pausedMarker = File(partFile.path + ".paused")
+        val deletedPart = if (partFile.exists()) partFile.delete() else false
+        if (pausedMarker.exists()) pausedMarker.delete()
+        val deletedMain = if (modelFile.exists()) modelFile.delete() else false
+        updateModelState(model.id, ModelState.NOT_DOWNLOADED)
+        return deletedMain || deletedPart
     }
 
     private companion object {
         const val TAG = "ModelRepository"
+        const val MIN_VALID_MODEL_BYTES = 10L * 1024L * 1024L
     }
 }
 

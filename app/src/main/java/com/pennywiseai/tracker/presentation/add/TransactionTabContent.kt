@@ -19,17 +19,32 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import com.pennywiseai.tracker.utils.LocationUtils
+import com.pennywiseai.tracker.utils.findFragmentActivity
+import com.pennywiseai.tracker.utils.FOREGROUND_LOCATION_PERMISSIONS
+import com.pennywiseai.tracker.utils.LocationPermissionRationaleDialog
+import com.pennywiseai.tracker.utils.hasForegroundLocationPermission
+import com.pennywiseai.tracker.utils.shouldShowForegroundLocationRationale
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,7 +109,8 @@ private fun AccountSelectorCard(
     placeholder: String,
     shape: androidx.compose.ui.graphics.Shape,
     onClick: () -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    isPrivacyLocked: Boolean = false
 ) {
     Card(
         onClick = onClick,
@@ -118,15 +134,20 @@ private fun AccountSelectorCard(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Column(modifier = Modifier.weight(1f)) {
+                val isNonCashMasked = isPrivacyLocked && account != null && account.getAccountType() != AccountType.CASH
                 Text(
-                    text = account?.let { it.alias?.takeIf { a -> a.isNotBlank() } ?: it.bankName }
-                        ?: placeholder,
+                    text = when {
+                        isNonCashMasked -> com.pennywiseai.tracker.utils.AmountPrivacy.MASK
+                        account != null -> account.alias?.takeIf { a -> a.isNotBlank() } ?: account.bankName
+                        else -> placeholder
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (account != null)
                         MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (account != null &&
+                    !isNonCashMasked &&
                     account.accountLast4 != AccountBalanceEntity.WALLET_ACCOUNT_MARKER) {
                     Text(
                         text = "••${account.accountLast4}",
@@ -168,14 +189,43 @@ fun TransactionTabContent(
     val categories by viewModel.transactionCategories.collectAsStateWithLifecycle()
     var showAddCategoryDialog by remember { mutableStateOf(false) }
     val accounts by viewModel.accounts.collectAsState()
+    val isIncomeHiddenByDefault by viewModel.isIncomeHiddenByDefault.collectAsStateWithLifecycle(false)
+    val isPrivacyLocked = com.pennywiseai.tracker.utils.AmountPrivacy.shouldMaskIncome(isIncomeHiddenByDefault)
+    val availableGroups by viewModel.availableGroups.collectAsState()
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showCategoryMenu by remember { mutableStateOf(false) }
+    var showLocationDialog by remember { mutableStateOf(false) }
+    var showGroupSheet by remember { mutableStateOf(false) }
     // Which account picker is open (null = closed). For a TRANSFER this routes the
     // chosen account to either the FROM or TO card; for other types only FROM is used.
     var accountPickerTarget by remember { mutableStateOf<AccountPickerTarget?>(null) }
     var showCurrencyMenu by remember { mutableStateOf(false) }
+
+    var amountFieldValue by remember {
+        mutableStateOf(
+            TextFieldValue(
+                text = uiState.amount,
+                selection = TextRange(uiState.amount.length)
+            )
+        )
+    }
+    LaunchedEffect(uiState.amount) {
+        if (uiState.amount != amountFieldValue.text) {
+            amountFieldValue = TextFieldValue(
+                text = uiState.amount,
+                selection = TextRange(uiState.amount.length)
+            )
+        }
+    }
+
+    val amountFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(100)
+        amountFieldValue = amountFieldValue.copy(selection = TextRange(amountFieldValue.text.length))
+        amountFocusRequester.requestFocus()
+    }
 
     val isTransfer = uiState.transactionType == TransactionType.TRANSFER
 
@@ -226,14 +276,21 @@ fun TransactionTabContent(
                 }
 
                 TextField(
-                    value = uiState.amount,
-                    onValueChange = viewModel::updateTransactionAmount,
+                    value = amountFieldValue,
+                    onValueChange = { next ->
+                        amountFieldValue = next
+                        if (next.text != uiState.amount) {
+                            viewModel.updateTransactionAmount(next.text)
+                        }
+                    },
                     label = { Text(stringResource(R.string.add_field_amount), fontWeight = FontWeight.SemiBold) },
                     textStyle = MaterialTheme.typography.headlineSmall,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     isError = uiState.amountError != null,
                     supportingText = uiState.amountError?.let { { Text(it.asString()) } },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(amountFocusRequester),
                     singleLine = true,
                     shape = fullShape,
                     colors = filledFieldColors()
@@ -248,18 +305,54 @@ fun TransactionTabContent(
                 verticalArrangement = Arrangement.spacedBy(1.5.dp)
             ) {
                 if (!isTransfer) {
-                    TextField(
-                        value = uiState.merchant,
-                        onValueChange = viewModel::updateTransactionMerchant,
-                        label = { Text(stringResource(R.string.add_field_merchant), fontWeight = FontWeight.SemiBold) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = topShape,
-                        leadingIcon = { Icon(Icons.Default.Store, contentDescription = null) },
-                        isError = uiState.merchantError != null,
-                        supportingText = uiState.merchantError?.let { { Text(it.asString()) } },
-                        colors = filledFieldColors()
-                    )
+                    val merchantSuggestions by viewModel.merchantSuggestions.collectAsStateWithLifecycle()
+                    var showMerchantSuggestions by remember { mutableStateOf(false) }
+
+                    ExposedDropdownMenuBox(
+                        expanded = showMerchantSuggestions && merchantSuggestions.isNotEmpty(),
+                        onExpandedChange = { showMerchantSuggestions = it },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        TextField(
+                            value = uiState.merchant,
+                            onValueChange = {
+                                viewModel.updateTransactionMerchant(it)
+                                showMerchantSuggestions = true
+                            },
+                            label = { Text(stringResource(R.string.add_field_merchant), fontWeight = FontWeight.SemiBold) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                            shape = topShape,
+                            leadingIcon = { Icon(Icons.Default.Store, contentDescription = null) },
+                            isError = uiState.merchantError != null,
+                            supportingText = uiState.merchantError?.let { { Text(it.asString()) } },
+                            colors = filledFieldColors()
+                        )
+
+                        ExposedDropdownMenu(
+                            expanded = showMerchantSuggestions && merchantSuggestions.isNotEmpty(),
+                            onDismissRequest = { showMerchantSuggestions = false }
+                        ) {
+                            merchantSuggestions.forEach { suggestion ->
+                                DropdownMenuItem(
+                                    text = { Text(suggestion) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.History,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(Dimensions.Icon.small)
+                                        )
+                                    },
+                                    onClick = {
+                                        viewModel.selectMerchantSuggestion(suggestion)
+                                        showMerchantSuggestions = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
 
                 TextField(
@@ -455,14 +548,16 @@ fun TransactionTabContent(
                         placeholder = stringResource(R.string.add_txn_from_account),
                         shape = topShape,
                         onClick = { accountPickerTarget = AccountPickerTarget.FROM },
-                        onClear = { viewModel.updateSelectedAccount(null) }
+                        onClear = { viewModel.updateSelectedAccount(null) },
+                        isPrivacyLocked = isPrivacyLocked
                     )
                     AccountSelectorCard(
                         account = uiState.toAccount,
                         placeholder = stringResource(R.string.add_txn_to_account),
                         shape = bottomShape,
                         onClick = { accountPickerTarget = AccountPickerTarget.TO },
-                        onClear = { viewModel.updateToAccount(null) }
+                        onClear = { viewModel.updateToAccount(null) },
+                        isPrivacyLocked = isPrivacyLocked
                     )
                 }
             } else {
@@ -476,7 +571,8 @@ fun TransactionTabContent(
                         placeholder = stringResource(R.string.add_txn_select_account),
                         shape = topShape,
                         onClick = { accountPickerTarget = AccountPickerTarget.FROM },
-                        onClear = { viewModel.updateSelectedAccount(null) }
+                        onClear = { viewModel.updateSelectedAccount(null) },
+                        isPrivacyLocked = isPrivacyLocked
                     )
 
                     // Category field
@@ -528,13 +624,14 @@ fun TransactionTabContent(
             if (showAddCategoryDialog) {
                 CategoryEditDialog(
                     defaultIsIncome = uiState.transactionType == TransactionType.INCOME,
+                    defaultIsInvestment = uiState.transactionType == TransactionType.INVESTMENT,
                     lockType = true,
                     parentOptions = categories,
                     onDismiss = { showAddCategoryDialog = false },
-                    onSave = { name, color, _, icon, parentId ->
+                    onSave = { name, color, _, _, icon, parentId, defaultTag ->
                         // Close only once the category is created and selected, so the
                         // modal dialog blocks Save / type changes until it lands.
-                        viewModel.createAndSelectCategory(name, color, icon, parentId) { showAddCategoryDialog = false }
+                        viewModel.createAndSelectCategory(name, color, icon, parentId, defaultTag) { showAddCategoryDialog = false }
                     }
                 )
             }
@@ -575,7 +672,12 @@ fun TransactionTabContent(
                     AccountPickerTarget.TO -> uiState.toAccount
                     else -> uiState.selectedAccount
                 }
-                val groupedAccounts = accounts.groupBy { it.getAccountType() }
+                val visibleAccounts = if (isPrivacyLocked) {
+                    accounts.filter { it.getAccountType() == AccountType.CASH }
+                } else {
+                    accounts
+                }
+                val groupedAccounts = visibleAccounts.groupBy { it.getAccountType() }
                 groupedAccounts.forEach { (accountType, accountList) ->
                     DropdownMenuItem(
                         text = {
@@ -598,7 +700,7 @@ fun TransactionTabContent(
                                 Column {
                                     Text(account.displayLabel)
                                     Text(
-                                        CurrencyFormatter.formatCurrency(account.balance, account.currency),
+                                        if (isPrivacyLocked) com.pennywiseai.tracker.utils.AmountPrivacy.MASK else CurrencyFormatter.formatCurrency(account.balance, account.currency),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -644,6 +746,163 @@ fun TransactionTabContent(
                 onReceiptRemoved = { viewModel.updateReceiptUri(null) },
                 onCreateCameraUri = { viewModel.createCameraUri() }
             )
+
+            // ── Location ──
+            val hasLocation = uiState.latitude != null && uiState.longitude != null
+            Card(
+                onClick = { showLocationDialog = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.LocationOn,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (hasLocation) {
+                                "%.4f, %.4f".format(Locale.US, uiState.latitude, uiState.longitude)
+                            } else {
+                                stringResource(R.string.txn_detail_location_add)
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (hasLocation) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = if (hasLocation) {
+                                stringResource(R.string.txn_detail_location_title)
+                            } else {
+                                stringResource(R.string.txn_detail_location_add_desc)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (hasLocation) {
+                        IconButton(
+                            onClick = { viewModel.removeLocation() },
+                            modifier = Modifier.size(24.dp),
+                            shapes = IconButtonDefaults.shapes()
+                        ) {
+                            Icon(
+                                Icons.Default.Clear,
+                                contentDescription = stringResource(R.string.add_clear),
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ── Group ──
+            val selectedGroup = availableGroups.find { it.id == uiState.selectedGroupId }
+            Card(
+                onClick = { showGroupSheet = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.FolderOpen,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = selectedGroup?.name ?: stringResource(R.string.txn_detail_menu_add_to_group),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (selectedGroup != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (selectedGroup != null) {
+                            Text(
+                                text = stringResource(R.string.txn_detail_group_title),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (selectedGroup != null) {
+                        IconButton(
+                            onClick = { viewModel.selectGroup(null) },
+                            modifier = Modifier.size(24.dp),
+                            shapes = IconButtonDefaults.shapes()
+                        ) {
+                            Icon(
+                                Icons.Default.Clear,
+                                contentDescription = stringResource(R.string.add_clear),
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Icon(
+                        Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // ── Exclude from Analytics ──
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { viewModel.setExcludedFromAnalytics(!uiState.excludedFromAnalytics) }
+                        .padding(Spacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    Icon(
+                        Icons.Outlined.VisibilityOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.txn_detail_exclude_analytics_title),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.txn_detail_exclude_analytics_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = uiState.excludedFromAnalytics,
+                        onCheckedChange = null
+                    )
+                }
+            }
 
             // Bottom padding for save button overlay
             Spacer(modifier = Modifier.height(72.dp + Spacing.lg))
@@ -744,6 +1003,260 @@ fun TransactionTabContent(
                 TextButton(onClick = { showTimePicker = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.add_cancel)) }
             }
         )
+    }
+
+    // Location Dialog
+    if (showLocationDialog) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        var showMapPicker by remember { mutableStateOf(false) }
+        var showLocationPermissionRationaleDialog by remember { mutableStateOf(false) }
+        var rawInput by remember {
+            mutableStateOf(
+                if (uiState.latitude != null && uiState.longitude != null)
+                    "%.5f, %.5f".format(Locale.US, uiState.latitude, uiState.longitude)
+                else ""
+            )
+        }
+        var inputError by remember { mutableStateOf<String?>(null) }
+        val invalidStr = stringResource(R.string.txn_detail_location_invalid)
+        val unableToGetLocStr = stringResource(R.string.location_unable_to_get)
+
+        fun populateCurrentLocation() {
+            val coords = viewModel.getCurrentLocation()
+            if (coords != null) {
+                rawInput = "%.5f, %.5f".format(Locale.US, coords.first, coords.second)
+                inputError = null
+            } else {
+                inputError = unableToGetLocStr
+            }
+        }
+
+        val locationPermissionLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestMultiplePermissions()
+        ) { _ ->
+            if (hasForegroundLocationPermission(context)) {
+                populateCurrentLocation()
+            } else {
+                showLocationPermissionRationaleDialog = true
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showLocationDialog = false },
+            title = { Text(stringResource(R.string.txn_detail_location_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    OutlinedTextField(
+                        value = rawInput,
+                        onValueChange = {
+                            rawInput = it
+                            inputError = null
+                        },
+                        label = { Text(stringResource(R.string.txn_detail_location_dialog_hint)) },
+                        isError = inputError != null,
+                        supportingText = inputError?.let { { Text(it) } },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                if (hasForegroundLocationPermission(context)) {
+                                    populateCurrentLocation()
+                                } else if (shouldShowForegroundLocationRationale(context.findFragmentActivity())) {
+                                    showLocationPermissionRationaleDialog = true
+                                } else {
+                                    locationPermissionLauncher.launch(FOREGROUND_LOCATION_PERMISSIONS)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes()
+                        ) {
+                            Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(Dimensions.Icon.small))
+                            Spacer(Modifier.width(Spacing.xs))
+                            Text(stringResource(R.string.txn_detail_location_use_current))
+                        }
+
+                        OutlinedButton(
+                            onClick = { showMapPicker = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes()
+                        ) {
+                            Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(Dimensions.Icon.small))
+                            Spacer(Modifier.width(Spacing.xs))
+                            Text(stringResource(R.string.txn_detail_location_pick_on_map))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val parsed = LocationUtils.parseCoordinates(rawInput)
+                        if (parsed != null) {
+                            viewModel.setLocation(parsed.first, parsed.second)
+                            showLocationDialog = false
+                        } else {
+                            inputError = invalidStr
+                        }
+                    },
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(stringResource(R.string.add_save))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showLocationDialog = false },
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Text(stringResource(R.string.add_cancel))
+                }
+            }
+        )
+
+        if (showMapPicker) {
+            val parsedCoords = LocationUtils.parseCoordinates(rawInput)
+            com.pennywiseai.tracker.ui.components.MapPickerBottomSheet(
+                initialLatitude = parsedCoords?.first ?: uiState.latitude,
+                initialLongitude = parsedCoords?.second ?: uiState.longitude,
+                onLocationPicked = { lat, lng ->
+                    rawInput = "%.5f, %.5f".format(Locale.US, lat, lng)
+                    inputError = null
+                },
+                onDismiss = { showMapPicker = false }
+            )
+        }
+
+        if (showLocationPermissionRationaleDialog) {
+            LocationPermissionRationaleDialog(
+                onDismiss = { showLocationPermissionRationaleDialog = false }
+            )
+        }
+    }
+
+    // Group Selection Bottom Sheet
+    if (showGroupSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showGroupSheet = false }
+        ) {
+            var showCreateField by remember { mutableStateOf(false) }
+            var newGroupName by remember { mutableStateOf("") }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.lg, vertical = Spacing.md)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                Text(
+                    text = stringResource(R.string.txn_detail_group_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+
+                if (uiState.selectedGroupId != null) {
+                    val currentGroup = availableGroups.find { it.id == uiState.selectedGroupId }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.txn_detail_group_current, currentGroup?.name ?: ""),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        TextButton(
+                            onClick = {
+                                viewModel.selectGroup(null)
+                                showGroupSheet = false
+                            },
+                            shapes = ButtonDefaults.shapes()
+                        ) {
+                            Text(stringResource(R.string.txn_detail_group_remove), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(bottom = Spacing.xs))
+                }
+
+                val otherGroups = availableGroups.filter { it.id != uiState.selectedGroupId }
+                if (otherGroups.isNotEmpty()) {
+                    Text(
+                        text = if (uiState.selectedGroupId != null) stringResource(R.string.txn_detail_group_move_to) else stringResource(R.string.txn_detail_menu_add_to_group),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    otherGroups.forEach { group ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    viewModel.selectGroup(group.id)
+                                    showGroupSheet = false
+                                }
+                                .padding(vertical = Spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.FolderOpen,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(Dimensions.Icon.medium)
+                            )
+                            Text(
+                                text = group.name,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(Spacing.xs))
+                }
+
+                if (showCreateField) {
+                    OutlinedTextField(
+                        value = newGroupName,
+                        onValueChange = { newGroupName = it },
+                        label = { Text(stringResource(R.string.txn_detail_group_name)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    if (newGroupName.isNotBlank()) {
+                                        viewModel.createAndSelectGroup(newGroupName.trim(), null) {
+                                            showGroupSheet = false
+                                        }
+                                    }
+                                },
+                                enabled = newGroupName.isNotBlank(),
+                                shapes = IconButtonDefaults.shapes()
+                            ) {
+                                Icon(Icons.Default.Check, contentDescription = stringResource(R.string.txn_detail_group_create))
+                            }
+                        }
+                    )
+                } else {
+                    TextButton(
+                        onClick = { showCreateField = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(Dimensions.Icon.small)
+                        )
+                        Spacer(modifier = Modifier.width(Spacing.xs))
+                        Text(stringResource(R.string.txn_detail_group_create_new))
+                    }
+                }
+            }
+        }
     }
 }
 

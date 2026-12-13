@@ -50,18 +50,19 @@ Your bank already texts you every transaction — PennyWise turns those SMS into
 
 **Key Differentiators**
 
-- **🔒 Private by Design** — All AI processing and transaction storage happen on your phone; no accounts, no analytics, no servers collecting your data
+- **🔒 Private & Open Source** — Local database storage, on-device AI chat models, zero ads or telemetry SDKs, and 100% open-source auditable code (network access is only used for optional user-configured features like Email Sync, Google Drive backup, exchange rates, or AI Access)
 - **⚡ Zero Setup** — Just grant SMS permission, no accounts to create, works instantly
 - **🆓 Free & Open Source** — AGPL v3 licensed, no ads, no trackers; an optional **[PennyWise Pro](#pennywise-pro)** upgrade (unlimited rules, PDF statement imports, CSV export, account merge, scheduled backups) supports the solo developer
 
 **Core Features**
 
 - **🤖 Smart SMS Parsing** — <!-- BANKS_SUMMARY -->172 banks across 26 countries<!-- /BANKS_SUMMARY --> with real-time detection of incoming SMS
+- **📧 Email Transaction Sync *(HDFC Bank)*** — Optional Gmail OAuth 2.0, IMAP + App Password, or self-hosted Email Bridge ingestion (currently supporting **HDFC Bank**, with an expandable bank list in Email Sync settings), with cross-channel linked duplicates so you never miss or double-count transactions
 - **🌍 Multi-Currency** — Native support for INR, USD, AED, THB, NPR, ETB, and more with exchange rate management
-- **💬 On-Device AI Assistant** — Ask "What did I spend on food?" — powered by Qwen 2.5, runs entirely on your phone
+- **💬 On-Device AI Assistant** — Ask "What did I spend on food?" — choose from Qwen2.5-1.5B-Instruct, Qwen3-0.6B, or Gemma 3 1B-IT, running entirely on your phone
 - **🏷️ Auto-Categorization & Smart Rules** — Pattern-based rules that auto-categorize transactions
 - **💰 Budget Tracking** — Multiple budget groups (Limit/Target/Expected types), daily allowance, category-level budgets
-- **📊 Analytics & Charts** — Bar charts, line trends, heatmaps, category breakdowns, top merchants, custom date ranges
+- **📊 Analytics & Charts** — Bar charts, zoomable & touch-inspectable line trends, cumulative running-total graphs, category breakdowns, top merchants, custom date ranges
 - **🏦 Multi-Account & Balance Tracking** — Track multiple bank accounts with live balance from SMS and balance history
 - **🔄 Subscription Detection** — Automatic recurring payment detection with due date alerts
 - **🎨 Custom Categories** — Create your own with custom colors and icons
@@ -208,17 +209,18 @@ More banks being added regularly! [Request your bank →](https://github.com/sar
 
 ## Privacy First
 
-All AI processing happens on your device, powered by Google AI Edge LiteRT-LM running Qwen 2.5. Your SMS and transactions are parsed, stored, and analyzed **locally** — there are no accounts, **no analytics, crash-reporting, or telemetry SDKs** (no Firebase / Crashlytics / Sentry / Google Analytics — verify in `app/build.gradle.kts`), and no PennyWise server ever receives your financial data. The whole codebase is open source (AGPL v3) so every claim below is checkable.
+All AI processing happens on your device, powered by Google AI Edge LiteRT-LM running your choice of `Qwen2.5-1.5B-Instruct`, `Qwen3-0.6B`, or `Gemma 3 1B-IT`. Your SMS and transactions are parsed, stored, and analyzed **locally** — there are no accounts, **no analytics, crash-reporting, or telemetry SDKs** (no Firebase / Crashlytics / Sentry / Google Analytics — verify in `app/build.gradle.kts`), and no PennyWise server ever receives your financial data. The whole codebase is open source (AGPL v3) so every claim below is checkable.
 
 ### Network access — every outbound call the app can make
 
 1. **Google Play services** *(Play Store build only)* — Google Play Billing (optional Pro subscription), In-App Updates, and In-App Review. These are Google's SDKs (declared `standardImplementation`), and they do their own background connectivity to Google — this is the most likely source of any "background data" you notice, especially on a single-currency setup. **The [F-Droid](https://f-droid.org/) build strips all three and is fully Google-free.**
 2. **Exchange rates** — fetched from `open.er-api.com`. Automatic currency conversion runs **only when you hold more than one currency** (same-currency conversions make no call), but opening the currency picker also fetches the current rate list. Either way the request carries just a 3-letter currency code and a static `User-Agent` — no SMS, transactions, or device identifier — and results are cached locally. (`ExchangeRateProvider.kt`)
-3. **On-device AI model** — a one-time ~1.5 GB download from Cloudflare R2, **only if you open the AI chat and choose to download it**. The bytes are SHA-256 pinned; after that the AI runs 100% offline. (`Constants.MODEL_URL`)
+3. **On-device AI model** — optional download (557 MB – 1,524 MB depending on the model chosen) from public Hugging Face repositories, **only if you open Settings → AI Features or AI chat and choose to download a model**. Downloads run via an ongoing foreground service notification with Cancel/Resume support; after that the local AI runs 100% offline. (`Constants.ModelDownload.MODELS`, `ModelDownloadService.kt`)
 4. **Report a parsing problem** — when you use this flow it opens `pennywise.zynth.dev` with the SMS text, its sender, and an RSA-encrypted device identifier (your Android ID plus a timestamp) pre-filled, and parses them server-side to show a preview. Nothing is sent unless you start this yourself. (`SmsReportUrlBuilder.kt`, `DeviceEncryption.kt`)
-5. **Links** (Discord, GitHub, Play Store, user guide, backup docs) open your browser — no background data.
+5. **Email Sync & Google Drive Backup** *(optional, off by default)* — if configured in Settings, PennyWise connects directly over HTTPS/TLS to Google OAuth + Gmail/Drive APIs, your configured IMAP server (`imap.gmail.com:993` by default), or your own self-hosted Email Bridge (`email-bridge/`). Passwords and tokens are sealed in Android Keystore and excluded from backups. (`GoogleDriveOAuthManager.kt`, `ImapClient.kt`, `EmailBridgeClient.kt`, `EmailSyncManager.kt`)
+6. **Links** (Discord, GitHub, Play Store, user guide, backup docs) open your browser — no background data.
 
-Everything else stays on your phone.
+All source code is open and auditable in this repository.
 
 ## Screenshots
 

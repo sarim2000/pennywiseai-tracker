@@ -81,7 +81,7 @@ fun SectionHeaderV2(
                     text = title,
                     style = PennyWiseText.sectionHeader,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = Int.MAX_VALUE,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!subtitle.isNullOrBlank()) {
@@ -89,7 +89,7 @@ fun SectionHeaderV2(
                         text = subtitle,
                         style = PennyWiseText.metadata,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = Int.MAX_VALUE,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

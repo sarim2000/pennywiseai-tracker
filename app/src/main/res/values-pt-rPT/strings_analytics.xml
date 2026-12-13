@@ -3,6 +3,19 @@
     <!-- ══ Analytics screen ══ -->
     <string name="analytics_title">Análises</string>
     <string name="analytics_trends">Tendências</string>
+    <string name="trends_by_month">Tendências por mês</string>
+    <string name="trends_by_week">Tendências por semana</string>
+    <string name="trends_by_quarter">Tendências por trimestre</string>
+    <string name="trends_by_year">Tendências por ano</string>
+    <string name="trends_show_transactions">Mostrar transações</string>
+    <string name="trends_expenses">Despesas</string>
+    <string name="trends_spends">Gastos</string>
+    <string name="trends_income">Rendimentos</string>
+    <string name="trends_investments">Investimentos</string>
+    <string name="trends_credit">Crédito</string>
+    <string name="trends_spending">Gastos</string>
+    <string name="trends_transfer">Transferência</string>
+    <string name="trends_saved">Poupado</string>
     <string name="analytics_chart_line">Linha</string>
     <string name="analytics_chart_bar">Barras</string>
     <string name="analytics_chart_heatmap">Mapa de calor</string>
@@ -24,9 +37,16 @@
     <string name="analytics_group_by_account">Por conta</string>
     <string name="analytics_group_by_tag">Por etiqueta</string>
     <string name="analytics_group_by_day_of_week">Por dia da semana</string>
+    <string name="analytics_group_by_pro">Pro</string>
+    <string name="analytics_income_locked_title">Rendimentos e investimentos bloqueados</string>
+    <string name="analytics_income_locked_subtitle">Desbloqueie com biometria ou PIN para ver detalhes de rendimentos e investimentos</string>
+    <string name="analytics_accounts_locked_title">Detalhes da conta bloqueados</string>
+    <string name="analytics_accounts_locked_subtitle">Desbloqueie com biometria ou PIN para ver contas e saldos</string>
     <!-- Content description of the lock beside a Pro-only grouping -->
     <!-- Filters -->
     <string name="analytics_filter_clear">Limpar</string>
+    <string name="filter_set_as_default">Definir como predefinição</string>
+    <string name="filter_set_default">Definir predefinição</string>
     <string name="analytics_filter_all_profiles">Todas as Contas</string>
     <string name="analytics_filter_currency">moeda</string>
     <string name="analytics_filter_category">Categoria</string>
@@ -69,7 +89,7 @@
     <string name="budgets_add">Adicionar Orçamento</string>
     <string name="budgets_action_cancel">cancelar</string>
     <string name="budgets_action_delete">excluir</string>
-    <string name="budgets_action_ok">Certo</string>
+    <string name="budgets_action_ok">OK</string>
     <string name="budgets_setup_title">Configure o seu orçamento</string>
     <string name="budgets_setup_body">Organize seus gastos em orçamentos para controlar para onde seu dinheiro vai.</string>
     <string name="budgets_setup_smart_defaults">Usar padrões inteligentes</string>
@@ -210,8 +230,10 @@
     <string name="category_edit_type_income">Rendimento</string>
     <string name="category_edit_parent_label">Categoria pai (opcional)</string>
     <string name="category_edit_parent_none">Nenhuma</string>
-    <string name="category_edit_icon_label">Ícone (emoji, opcional)</string>
-    <string name="category_edit_icon_placeholder">Toque para escolher um emoji</string>
+    <string name="category_edit_icon_label">Ícone (opcional)</string>
+    <string name="category_edit_icon_placeholder">Escreva um emoji ou letras</string>
+    <string name="split_txn_toast_category_locked">As categorias estão divididas. Abra a transação para redefinir a categoria.</string>
+    <string name="category_edit_icon_palette_title">Escolha rápida de emoji</string>
     <string name="category_edit_clear_icon">Ícone limpar</string>
     <string name="category_edit_color">Cor</string>
     <string name="category_edit_preview">Pré-visualizar</string>
@@ -236,7 +258,7 @@
     <string name="subscriptions_reactivate">Reativar</string>
     <string name="subscriptions_action_delete">excluir</string>
     <string name="subscriptions_action_cancel">cancelar</string>
-    <string name="subscriptions_action_ok">Certo</string>
+    <string name="subscriptions_action_ok">OK</string>
     <string name="subscriptions_delete_title">Excluir assinatura?</string>
     <string name="subscriptions_delete_permanently_message">Excluir permanentemente \'%1$s\'? Isso não pode ser desfeito.</string>
     <string name="subscriptions_delete_message">\"%1$s\" será permanentemente removido. Isso não pode ser desfeito.</string>
@@ -322,4 +344,15 @@
     <string name="analytics_forecast_for">Previsão para %1$s</string>
     <string name="analytics_forecast_above_usual">Cerca de %1$s acima do habitual</string>
     <string name="analytics_forecast_stay_under">Gaste menos de %1$s por dia para ficar nos %2$s.</string>
+    <string name="analytics_cumulative">Acumulado</string>
+    <string name="analytics_cumulative_empty">Nenhuma transação corresponde aos filtros atuais</string>
+    <string name="chart_zoom_in">Ampliar</string>
+    <string name="chart_zoom_out">Reduzir</string>
+    <string name="chart_zoom_reset">Repor</string>
+    <string name="chart_dismiss_inspection">Limpar seleção</string>
+    <string name="budgets_setup_fin_brain">Usar Financial Brain</string>
+    <string name="budgets_setup_fin_brain_body">Gere limites mensais personalizados a partir do seu Financial Brain (%1$s), histórico de rendimentos e Wants Wallet (Carteira de Desejos).</string>
+    <string name="budgets_finbrain_promo_title">Configure o Financial Brain primeiro</string>
+    <string name="budgets_finbrain_promo_body">O Financial Brain calcula limites personalizados de Necessidades, Desejos e Investimentos com base no seu modelo ativo, custo de vida e histórico de despesas — muito mais rigoroso do que valores predefinidos estáticos.</string>
+    <string name="budgets_finbrain_promo_cta">Configurar Financial Brain</string>
 </resources>

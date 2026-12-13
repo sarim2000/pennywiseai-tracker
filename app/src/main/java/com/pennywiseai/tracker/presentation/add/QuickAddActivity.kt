@@ -328,7 +328,8 @@ class QuickAddActivity : FragmentActivity() {
                     date = LocalDateTime.now(),
                     bankName = account?.bankName,
                     accountLast4 = account?.accountLast4,
-                    currency = currency
+                    currency = currency,
+                    isTagReviewed = false
                 )
             }.onFailure { Log.e(TAG, "Quick add failed", it) }.isSuccess
             // Apart from the save: a refresh that fails mustn't report a saved

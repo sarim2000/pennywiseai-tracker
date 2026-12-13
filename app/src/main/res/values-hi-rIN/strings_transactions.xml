@@ -11,6 +11,7 @@
     </plurals>
     <string name="txn_export_total_transactions">कुल लेन-देन:</string>
     <string name="txn_export_date_range">तारीख सीमा:</string>
+    <string name="txn_export_date_range_value">%1$s - %2$s</string>
     <string name="txn_export_free_limit_notice">फ़्री एक्सपोर्ट: %2$d में से पहली %1$d पंक्तियाँ</string>
     <string name="txn_export_unlock_all">सब अनलॉक करें</string>
     <plurals name="txn_export_success_message">
@@ -83,6 +84,7 @@
     <string name="txn_detail_exclude_analytics_title">विश्लेषण से बाहर रखें</string>
     <string name="txn_detail_exclude_analytics_subtitle">हिस्ट्री और बाकी राशि में रहेगा, खर्च के आँकड़ों में नहीं गिना जाएगा</string>
     <string name="txn_detail_label_date_time">तारीख और समय</string>
+    <string name="txn_detail_split_label">विभाजन</string>
     <plurals name="txn_detail_split_categories">
         <item quantity="one">बँटवारा (%1$d श्रेणी)</item>
         <item quantity="other">बँटवारा (%1$d श्रेणियाँ)</item>
@@ -96,8 +98,10 @@
     </plurals>
     <string name="txn_detail_label_status">स्थिति</string>
     <string name="txn_detail_status_recurring">दोहराव</string>
+    <string name="txn_detail_status_one_time">एक बार</string>
+    <string name="txn_detail_add_tag_hint">+ टैग जोड़ें</string>
     <string name="txn_detail_label_classification">वर्गीकरण</string>
-    <string name="txn_detail_personal">निजी</string>
+    <string name="txn_detail_personal">व्यक्तिगत</string>
     <string name="txn_detail_business">बिज़नेस</string>
     <string name="txn_detail_label_account">खाता</string>
     <string name="txn_detail_label_from">से</string>
@@ -149,6 +153,13 @@
     <string name="txn_detail_budget_no_categories">कोई बजट श्रेणी नहीं मिली</string>
     <string name="txn_detail_add_category">श्रेणी जोड़ें</string>
     <string name="txn_detail_select_time">समय चुनें</string>
+    <string name="txn_detail_select_date">तारीख चुनें</string>
+    <string name="txn_detail_skip_to_time">तारीख रखें →</string>
+    <string name="txn_detail_edit_amount_title">राशि संपादित करें</string>
+    <string name="txn_detail_edit_merchant_title">व्यापारी संपादित करें</string>
+    <string name="txn_detail_pick_account_title">खाता चुनें</string>
+    <string name="txn_detail_add_note">+ नोट जोड़ें</string>
+    <string name="txn_detail_add_reference">+ संदर्भ जोड़ें</string>
     <string name="txn_detail_loan_sheet_lent">%1$s उधार दिए</string>
     <string name="txn_detail_loan_sheet_borrowed">%1$s उधार लिए</string>
     <string name="txn_detail_loan_sheet_who_lent">आपने किसके लिए पैसे दिए?</string>
@@ -398,6 +409,7 @@
     <string name="share_banner_dismiss">नामंजूर करें</string>
     <!-- Shared transaction components -->
     <string name="quick_category_title">श्रेणी बदलें</string>
+    <string name="quick_category_auto_apply_all">"%1$s" से आने वाले सभी लेन-देन पर स्वतः लागू करें</string>
     <string name="quick_category_not_expense">खर्च नहीं है</string>
     <string name="quick_category_not_income">आय नहीं है</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
@@ -435,4 +447,99 @@
     <string name="tag_input_remove">%1$s हटाएँ</string>
     <string name="tag_input_add">टैग जोड़ें</string>
     <string name="tag_input_create">\"%1$s\" बनाएँ</string>
+    <string name="txn_link_menu_refund">रिफ़ंड लिंक करें</string>
+    <string name="txn_link_menu_expense">खर्च लिंक करें</string>
+    <string name="txn_link_sheet_title_refunds">लिंक किए गए रिफ़ंड लेन-देन</string>
+    <string name="txn_link_sheet_title_expenses">लिंक किए गए खर्च लेन-देन</string>
+    <string name="txn_link_action_link_another">दूसरा लिंक करें</string>
+    <string name="txn_link_action_done">पूर्ण</string>
+    <string name="txn_link_action_unlink">अनलिंक करें</string>
+    <string name="txn_link_confirm_unlink_title">लेन-देन अनलिंक करें?</string>
+    <string name="txn_link_confirm_unlink_message">यह लेन-देन अनलिंक हो जाएगा और राशियों की पुनर्गणना की जाएगी।</string>
+    <string name="txn_link_picker_title">लिंक करने के लिए लेन-देन चुनें</string>
+    <string name="txn_link_picker_search_hint">लेन-देन खोजें...</string>
+    <string name="txn_link_picker_show_past">पिछले लेन-देन दिखाए जा रहे हैं</string>
+    <string name="txn_link_picker_future_only">भविष्य के लेन-देन दिखाए जा रहे हैं</string>
+    <string name="txn_link_picker_no_candidates">कोई पात्र लेन-देन नहीं मिला</string>
+    <string name="txn_link_dialog_title">लिंक राशि</string>
+    <string name="txn_link_dialog_confirm">लिंक की पुष्टि करें</string>
+    <string name="txn_link_field_expense_amount">खर्च ऑफ़सेट</string>
+    <string name="txn_link_field_income_amount">आय ऑफ़सेट</string>
+    <string name="txn_link_reimbursement_earnings">प्रतिपूर्ति कमाई</string>
+    <string name="txn_link_refund_earnings">रिफ़ंड कमाई</string>
+    <plurals name="txn_link_refund_count">
+        <item quantity="one">%1$d रिफ़ंड लेन-देन</item>
+        <item quantity="other">%1$d रिफ़ंड लेन-देन</item>
+    </plurals>
+    <plurals name="txn_link_expense_count">
+        <item quantity="one">%1$d लिंक किया गया खर्च</item>
+        <item quantity="other">%1$d लिंक किए गए खर्च</item>
+    </plurals>
+    <string name="txn_link_item_tag_refunded">मूल %1$s · %2$d लिंक किए गए</string>
+    <string name="txn_link_item_tag_earnings">+%1$s कमाई</string>
+    <string name="txn_link_linked_badge">लिंक किया गया</string>
+    <string name="txn_link_amount_max_error">उपलब्ध राशि से अधिक नहीं हो सकता: %1$s</string>
+    <string name="txn_link_cannot_split_zero_effective">पूरी तरह से संतुलित लेन-देन को विभाजित नहीं किया जा सकता</string>
+    <string name="txn_detail_undo">बदलाव पूर्ववत करें</string>
+    <string name="txn_detail_discard_title">बदलाव खारिज करें?</string>
+    <string name="txn_detail_discard_message">क्या आप वाकई इस लेन-देन को खारिज करना चाहते हैं? आपके बदलाव खो जाएंगे।</string>
+    <string name="txn_detail_discard_press_back_message">अपने बदलाव खारिज करने और बाहर निकलने के लिए फिर से वापस दबाएँ।</string>
+    <string name="txn_detail_discard_confirm">खारिज करें</string>
+    <string name="txn_detail_discard_cancel">संपादन जारी रखें</string>
+    <string name="txn_detail_menu_see_duplicates">डुप्लिकेट देखें</string>
+    <plurals name="txn_detail_see_duplicates_count">
+        <item quantity="one">%1$d डुप्लिकेट देखें</item>
+        <item quantity="other">%1$d डुप्लिकेट देखें</item>
+    </plurals>
+    <string name="txn_detail_menu_merge_duplicates">डुप्लिकेट मर्ज करें</string>
+    <string name="txn_merge_picker_title">मर्ज करने के लिए लेन-देन चुनें</string>
+    <string name="txn_merge_picker_no_candidates">मर्ज करने के लिए कोई मेल खाने वाला लेन-देन नहीं मिला</string>
+    <string name="txn_detail_duplicate_cannot_include">शामिल नहीं किया जा सकता क्योंकि यह लेन-देन किसी अन्य लेन-देन का डुप्लिकेट है</string>
+    <string name="txn_detail_promote_as_main">मुख्य के रूप में प्रमोट करें</string>
+    <string name="txn_detail_mark_non_duplicate">गैर-डुप्लिकेट के रूप में चिह्नित करें</string>
+    <string name="txn_detail_duplicate_notice">यह रिकॉर्ड एक लिंक किया गया डुप्लिकेट है और शेष राशि, बजट या विश्लेषण में गिना नहीं जाता है।</string>
+    <string name="txn_detail_duplicates_sheet_title">लिंक किए गए डुप्लिकेट</string>
+    <string name="txn_detail_duplicates_sheet_subtitle">जांचने, संपादित करने, मुख्य के रूप में प्रमोट करने या अनलिंक करने के लिए किसी डुप्लिकेट पर टैप करें।</string>
+    <string name="txn_detail_source_email">ईमेल</string>
+    <string name="txn_detail_source_notification">ऐप सूचना</string>
+    <string name="txn_detail_source_sms">SMS</string>
+    <string name="txn_item_tag_duplicates">+%1$d डुप</string>
+    <string name="txn_detail_delete_with_duplicates_message">इस लेन-देन में %1$d लिंक किए गए डुप्लिकेट हैं। क्या आप उन सभी को हटाना चाहते हैं, या अगले डुप्लिकेट को प्राथमिक लेन-देन बनाना चाहते हैं?</string>
+    <string name="txn_detail_delete_all">सभी हटाएँ</string>
+    <string name="txn_detail_delete_promote_next">अगला डुप्लिकेट प्रमोट करें</string>
+    <string name="txn_detail_email_hide">ईमेल छिपाएँ</string>
+    <string name="txn_detail_email_show">मूल ईमेल दिखाएँ</string>
+    <string name="txn_list_change_type">लेन-देन प्रकार बदलें</string>
+    <string name="txn_entry_discard_title">बदलाव त्यागें?</string>
+    <string name="txn_entry_discard_no">नहीं</string>
+    <string name="txn_entry_discard_yes">हाँ</string>
+    <string name="tags_review_title">टैग समीक्षा</string>
+    <string name="tags_review_action_undo">पूर्ववत करें</string>
+    <string name="tags_review_action_save">सहेजें</string>
+    <string name="tags_review_action_mark_reviewed">समीक्षित चिह्नित करें</string>
+    <string name="tags_review_info_cd">टैग की समीक्षा क्यों करें?</string>
+    <string name="tags_review_edited_badge">बदला गया</string>
+    <string name="tags_review_tap_hint">NEEDS और WANTS के बीच बदलने के लिए किसी लेन-देन या टैग पर टैप करें</string>
+    <string name="tags_review_empty_title">सब कुछ अप-टू-डेट है</string>
+    <string name="tags_review_empty_subtitle">कोई भी स्वतः-टैग किया गया लेन-देन समीक्षा की प्रतीक्षा में नहीं है।</string>
+    <string name="why_review_tags_title">टैग की समीक्षा क्यों करें?</string>
+    <string name="why_review_tags_body">NEEDS बनाम WANTS वर्गीकरण आपके खर्च विवरण और Financial Brain की अंतर्दृष्टि को संचालित करता है।\n\nचूँकि एक ही श्रेणी एक दिन NEED (ज़रूरत) और दूसरे दिन WANT (इच्छा) हो सकती है, इसलिए जिन लेन-देन को स्वचालित रूप से उनकी श्रेणी का डिफ़ॉल्ट टैग मिला है वे त्वरित जांच के लिए यहाँ दिखते हैं।\n\nयदि कई लेन-देन की समीक्षा करना थकाऊ लगता है, तो आप विशिष्ट व्यापारियों या पैटर्न को स्वचालित रूप से NEEDS या WANTS से टैग करने के लिए Automatic Rules सेट कर सकते हैं — वे लेन-देन यहाँ छोड़ दिए जाएँगे, और केवल डिफ़ॉल्ट टैग पर निर्भर लेन-देन ही बचेंगे।</string>
+    <string name="why_review_tags_got_it">समझ गया</string>
+    <string name="notif_tags_review_channel_name">टैग समीक्षा</string>
+    <string name="notif_tags_review_channel_desc">स्वतः-टैग किए गए NEEDS/WANTS लेन-देन की समीक्षा के लिए रात 12:00 बजे के निर्धारित रिमाइंडर</string>
+    <string name="notif_tags_review_title">लेन-देन टैग की समीक्षा करें</string>
+    <plurals name="notif_tags_review_body_day">
+        <item quantity="one">कल के %1$d लेन-देन ने अपने डिफ़ॉल्ट टैग का उपयोग किया। समीक्षा के लिए टैप करें।</item>
+        <item quantity="other">कल के %1$d लेन-देन ने डिफ़ॉल्ट टैग का उपयोग किया। समीक्षा के लिए टैप करें।</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_week">
+        <item quantity="one">पिछले सप्ताह के %1$d लेन-देन ने अपने डिफ़ॉल्ट टैग का उपयोग किया। समीक्षा के लिए टैप करें।</item>
+        <item quantity="other">पिछले सप्ताह के %1$d लेन-देन ने डिफ़ॉल्ट टैग का उपयोग किया। समीक्षा के लिए टैप करें।</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_month">
+        <item quantity="one">पिछले महीने के %1$d लेन-देन ने अपने डिफ़ॉल्ट टैग का उपयोग किया। समीक्षा के लिए टैप करें।</item>
+        <item quantity="other">पिछले महीने के %1$d लेन-देन ने डिफ़ॉल्ट टैग का उपयोग किया। समीक्षा के लिए टैप करें।</item>
+    </plurals>
+    <string name="notif_tags_review_action_mark_all">सभी को समीक्षित चिह्नित करें</string>
+    <string name="notif_tags_review_action_dismiss">खारिज करें</string>
 </resources>

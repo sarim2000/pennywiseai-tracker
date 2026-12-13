@@ -68,6 +68,9 @@ class DeleteTransactionUseCaseTest {
         override fun webhookDeliveredTransactionDao(): WebhookDeliveredTransactionDao = error("unused")
         override fun webhookCursorDao(): WebhookCursorDao = error("unused")
         override fun goalDao(): com.pennywiseai.tracker.data.database.dao.GoalDao = error("unused")
+        override fun transactionLinkDao(): com.pennywiseai.tracker.data.database.dao.TransactionLinkDao = error("unused")
+        override fun transactionLocationDao(): com.pennywiseai.tracker.data.database.dao.TransactionLocationDao = error("unused")
+        override fun freezePeriodDao(): com.pennywiseai.tracker.data.database.dao.FreezePeriodDao = error("unused")
         override suspend fun clearAllTables() {}
     }
 
@@ -98,6 +101,32 @@ class DeleteTransactionUseCaseTest {
                     }
                     null
                 }
+                "getDuplicatesForTransaction" -> {
+                    val winnerId = args[0] as Long
+                    transactions.values.filter { !it.isDeleted && it.duplicateOfId == winnerId }.sortedBy { it.id }
+                }
+                "softDeleteDuplicatesForWinner" -> {
+                    val winnerId = args[0] as Long
+                    transactions.values.filter { !it.isDeleted && it.duplicateOfId == winnerId }.forEach { dup ->
+                        val updated = dup.copy(isDeleted = true)
+                        transactions[dup.id] = updated
+                        deletedRepoTransactions.add(updated)
+                    }
+                    null
+                }
+                "reassignDuplicatesOwner" -> {
+                    val oldWinnerId = args[0] as Long
+                    val newWinnerId = args[1] as Long
+                    transactions.values.filter { !it.isDeleted && it.duplicateOfId == oldWinnerId && it.id != newWinnerId }.forEach { sib ->
+                        transactions[sib.id] = sib.copy(duplicateOfId = newWinnerId)
+                    }
+                    null
+                }
+                "updateTransaction" -> {
+                    val updated = args[0] as TransactionEntity
+                    transactions[updated.id] = updated
+                    null
+                }
                 else -> null
             }
         } as TransactionDao
@@ -120,6 +149,13 @@ class DeleteTransactionUseCaseTest {
             override suspend fun applyDeleteBalanceShift(transaction: TransactionEntity) {
                 balanceShiftTransactions.add(transaction)
             }
+            override suspend fun applyTransactionBalanceShift(
+                original: TransactionEntity?,
+                updated: TransactionEntity?,
+                bypassDemo: Boolean
+            ) {
+                updated?.let { balanceShiftTransactions.add(it) }
+            }
         }
 
         // Subclass TransactionRepository with stub for test isolation
@@ -131,6 +167,9 @@ class DeleteTransactionUseCaseTest {
             splitDao,
             object : com.pennywiseai.tracker.data.preferences.UserPreferencesRepository(mockContext) {}, io.mockk.mockk(relaxed = true), io.mockk.mockk(relaxed = true)) {
             override suspend fun getTransactionById(id: Long): TransactionEntity? = transactions[id]
+            override suspend fun updateTransaction(transaction: TransactionEntity, bypassDemo: Boolean) {
+                transactions[transaction.id] = transaction
+            }
             override suspend fun deleteTransaction(transaction: TransactionEntity, hardDelete: Boolean) {
                 val current = transactions[transaction.id]
                 if (current != null) {
@@ -212,5 +251,44 @@ class DeleteTransactionUseCaseTest {
         assertEquals(2, balanceShiftTransactions.size)
         assertEquals(1001L, deletedRepoTransactions[0].id)
         assertEquals(1002L, deletedRepoTransactions[1].id)
+    }
+
+    @Test
+    fun `invoke on linked duplicate deletes without shifting account balance`() = runBlocking {
+        val linkedDup = sampleTxn.copy(id = 2001L, duplicateOfId = 1001L)
+        transactions[2001L] = linkedDup
+
+        deleteTransactionUseCase(linkedDup)
+
+        assertEquals(1, deletedRepoTransactions.size)
+        assertEquals(2001L, deletedRepoTransactions.first().id)
+        assertEquals(0, balanceShiftTransactions.size)
+    }
+
+    @Test
+    fun `deleteWinnerAndAllDuplicates soft deletes winner and all linked duplicates`() = runBlocking {
+        val dup1 = sampleTxn.copy(id = 2001L, duplicateOfId = 1001L)
+        val dup2 = sampleTxn.copy(id = 2002L, duplicateOfId = 1001L)
+        transactions[2001L] = dup1
+        transactions[2002L] = dup2
+
+        deleteTransactionUseCase.deleteWinnerAndAllDuplicates(sampleTxn)
+
+        assertEquals(setOf(1001L, 2001L, 2002L), deletedRepoTransactions.map { it.id }.toSet())
+        assertEquals(listOf(1001L), balanceShiftTransactions.map { it.id })
+    }
+
+    @Test
+    fun `deleteWinnerAndPromoteNext promotes oldest duplicate and reassigns siblings`() = runBlocking {
+        val dup1 = sampleTxn.copy(id = 2001L, duplicateOfId = 1001L)
+        val dup2 = sampleTxn.copy(id = 2002L, duplicateOfId = 1001L)
+        transactions[2001L] = dup1
+        transactions[2002L] = dup2
+
+        deleteTransactionUseCase.deleteWinnerAndPromoteNext(sampleTxn)
+
+        assertTrue(transactions[1001L]!!.isDeleted)
+        assertEquals(null, transactions[2001L]!!.duplicateOfId)
+        assertEquals(2001L, transactions[2002L]!!.duplicateOfId)
     }
 }

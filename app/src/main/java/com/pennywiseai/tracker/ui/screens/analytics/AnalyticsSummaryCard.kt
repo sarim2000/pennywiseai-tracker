@@ -7,9 +7,11 @@ import com.pennywiseai.tracker.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,6 +31,7 @@ import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.domain.spending.SpendForecast
 import java.math.BigDecimal
 import com.pennywiseai.tracker.ui.icons.categoryLabel
+import com.pennywiseai.tracker.utils.AmountPrivacy
 
 @Composable
 fun AnalyticsSummaryCard(
@@ -40,6 +43,8 @@ fun AnalyticsSummaryCard(
     currency: String,
     isLoading: Boolean = false,
     forecast: SpendForecast? = null,
+    isAmountMasked: Boolean = false,
+    onUnlock: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     // Animate alpha on load: 0 → 1
@@ -68,16 +73,31 @@ fun AnalyticsSummaryCard(
                 verticalAlignment = Alignment.Top
             ) {
                 // Total Amount - bolder typography
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.analytics_summary_total),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        letterSpacing = 1.sp
-                    )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(if (isAmountMasked && onUnlock != null) Modifier.clickable(onClick = onUnlock) else Modifier)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.analytics_summary_total),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            letterSpacing = 1.sp
+                        )
+                        if (isAmountMasked) {
+                            Spacer(modifier = Modifier.width(Spacing.xxs))
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Unlock",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(2.dp))
-                    val formattedTotal = CurrencyFormatter.formatCurrency(totalAmount, currency)
+                    val formattedTotal = if (isAmountMasked) AmountPrivacy.MASK else CurrencyFormatter.formatCurrency(totalAmount, currency)
                     val isLongAmount = formattedTotal.length > 14
                     Text(
                         text = formattedTotal,
@@ -146,7 +166,9 @@ fun AnalyticsSummaryCard(
                     )
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
-                            text = if (transactionCount > 0) {
+                            text = if (isAmountMasked) {
+                                AmountPrivacy.MASK
+                            } else if (transactionCount > 0) {
                                 CurrencyFormatter.formatCurrency(averageAmount, currency)
                             } else {
                                 CurrencyFormatter.formatCurrency(BigDecimal.ZERO, currency)
@@ -165,7 +187,7 @@ fun AnalyticsSummaryCard(
                 }
 
                 // Top Category Pill
-                if (topCategory != null && topCategoryPercentage > 0) {
+                if (!isAmountMasked && topCategory != null && topCategoryPercentage > 0) {
                     val categoryInfo = CategoryMapping.categories[topCategory]
                         ?: CategoryMapping.categories["Others"]!!
 
@@ -202,7 +224,9 @@ fun AnalyticsSummaryCard(
                 }
             }
 
-            forecast?.let { ForecastSection(it) }
+            if (!isAmountMasked) {
+                forecast?.let { ForecastSection(it) }
+            }
         }
     }
 }
@@ -236,7 +260,7 @@ private fun ForecastSection(forecast: SpendForecast) {
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(Spacing.sm)
             )
             .padding(horizontal = Spacing.smd, vertical = Spacing.sm),

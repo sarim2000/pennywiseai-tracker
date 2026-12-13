@@ -3,6 +3,19 @@
     <!-- ══ Analytics screen ══ -->
     <string name="analytics_title">Analytik</string>
     <string name="analytics_trends">Trends</string>
+    <string name="trends_by_month">Trends nach Monat</string>
+    <string name="trends_by_week">Trends nach Woche</string>
+    <string name="trends_by_quarter">Trends nach Quartal</string>
+    <string name="trends_by_year">Trends nach Jahr</string>
+    <string name="trends_show_transactions">Transaktionen anzeigen</string>
+    <string name="trends_expenses">Ausgaben</string>
+    <string name="trends_spends">Ausgaben</string>
+    <string name="trends_income">Einnahmen</string>
+    <string name="trends_investments">Investitionen</string>
+    <string name="trends_credit">Gutschrift</string>
+    <string name="trends_spending">Ausgaben</string>
+    <string name="trends_transfer">Umbuchung</string>
+    <string name="trends_saved">Gespart</string>
     <string name="analytics_chart_line">Linie</string>
     <string name="analytics_chart_bar">Balken</string>
     <string name="analytics_chart_heatmap">Heatmap</string>
@@ -24,9 +37,16 @@
     <string name="analytics_group_by_account">Nach Konto</string>
     <string name="analytics_group_by_tag">Nach Tag</string>
     <string name="analytics_group_by_day_of_week">Nach Wochentag</string>
+    <string name="analytics_group_by_pro">Pro</string>
+    <string name="analytics_income_locked_title">Einnahmen und Investitionen gesperrt</string>
+    <string name="analytics_income_locked_subtitle">Mit Biometrie oder PIN entsperren, um Einnahmen- und Investitionsdetails anzuzeigen</string>
+    <string name="analytics_accounts_locked_title">Kontodetails gesperrt</string>
+    <string name="analytics_accounts_locked_subtitle">Mit Biometrie oder PIN entsperren, um Konten und Salden anzuzeigen</string>
     <!-- Content description of the lock beside a Pro-only grouping -->
     <!-- Filters -->
     <string name="analytics_filter_clear">Leeren</string>
+    <string name="filter_set_as_default">Als Standard festlegen</string>
+    <string name="filter_set_default">Standard festlegen</string>
     <string name="analytics_filter_all_profiles">Alle Konten</string>
     <string name="analytics_filter_currency">Währung</string>
     <string name="analytics_filter_category">Kategorie</string>
@@ -69,7 +89,7 @@
     <string name="budgets_add">Budget hinzufügen</string>
     <string name="budgets_action_cancel">Abbrechen</string>
     <string name="budgets_action_delete">Löschen</string>
-    <string name="budgets_action_ok">Ok</string>
+    <string name="budgets_action_ok">OK</string>
     <string name="budgets_setup_title">Budget einrichten</string>
     <string name="budgets_setup_body">Organisieren Sie Ihre Ausgaben in Budgets, um zu verfolgen, wohin Ihr Geld geht.</string>
     <string name="budgets_setup_smart_defaults">Smart-Standard verwenden</string>
@@ -210,8 +230,10 @@
     <string name="category_edit_type_income">Einkommen</string>
     <string name="category_edit_parent_label">Übergeordnete Kategorie (optional)</string>
     <string name="category_edit_parent_none">Keine</string>
-    <string name="category_edit_icon_label">Symbol (Emoji, optional)</string>
-    <string name="category_edit_icon_placeholder">Tippen, um einen Emoji auszuwählen</string>
+    <string name="category_edit_icon_label">Symbol (optional)</string>
+    <string name="category_edit_icon_placeholder">Emoji oder Buchstaben eingeben</string>
+    <string name="split_txn_toast_category_locked">Kategorien sind aufgeteilt. Bitte öffnen Sie die Transaktion, um die Kategorie zurückzusetzen.</string>
+    <string name="category_edit_icon_palette_title">Schnellwahl-Emoji</string>
     <string name="category_edit_clear_icon">Symbol löschen</string>
     <string name="category_edit_color">Farbe</string>
     <string name="category_edit_preview">Vorschau</string>
@@ -236,7 +258,7 @@
     <string name="subscriptions_reactivate">Reaktivieren</string>
     <string name="subscriptions_action_delete">Löschen</string>
     <string name="subscriptions_action_cancel">Abbrechen</string>
-    <string name="subscriptions_action_ok">Ok</string>
+    <string name="subscriptions_action_ok">OK</string>
     <string name="subscriptions_delete_title">Abonnement löschen?</string>
     <string name="subscriptions_delete_permanently_message">\'%1$s\' dauerhaft löschen? Dies kann nicht rückgängig gemacht werden.</string>
     <string name="subscriptions_delete_message">\"%1$s\" wird dauerhaft entfernt. Dies kann nicht rückgängig gemacht werden.</string>
@@ -322,4 +344,15 @@
     <string name="analytics_forecast_for">Prognose für %1$s</string>
     <string name="analytics_forecast_above_usual">Etwa %1$s über Ihrem üblichen Wert</string>
     <string name="analytics_forecast_stay_under">Geben Sie weniger als %1$s pro Tag aus, um bei %2$s zu bleiben.</string>
+    <string name="analytics_cumulative">Kumuliert</string>
+    <string name="analytics_cumulative_empty">Keine Transaktionen entsprechen den aktuellen Filtern</string>
+    <string name="chart_zoom_in">Vergrößern</string>
+    <string name="chart_zoom_out">Verkleinern</string>
+    <string name="chart_zoom_reset">Zurücksetzen</string>
+    <string name="chart_dismiss_inspection">Auswahl aufheben</string>
+    <string name="budgets_setup_fin_brain">Financial Brain verwenden</string>
+    <string name="budgets_setup_fin_brain_body">Erstellen Sie personalisierte Monatslimits aus Ihrem Financial Brain (%1$s), Ihrem Einkommensverlauf und Ihrem Wants Wallet.</string>
+    <string name="budgets_finbrain_promo_title">Zuerst Financial Brain einrichten</string>
+    <string name="budgets_finbrain_promo_body">Financial Brain berechnet maßgeschneiderte Limits für Bedarf, Wünsche und Investitionen aus Ihrem aktiven Modell, Ihren Lebenshaltungskosten und Ihrem Ausgabenverlauf – deutlich genauer als statische Standardwerte.</string>
+    <string name="budgets_finbrain_promo_cta">Financial Brain einrichten</string>
 </resources>

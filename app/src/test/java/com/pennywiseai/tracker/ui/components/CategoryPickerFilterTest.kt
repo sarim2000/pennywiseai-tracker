@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.ui.components
 
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -28,4 +29,8 @@ class CategoryPickerFilterTest {
     @Test
     fun `income pickers show income categories`() =
         assertEquals(listOf("Salary"), all.forPicker(isIncome = true).map { it.name })
+
+    @Test
+    fun `credit transactions offer expense categories rather than income categories`() =
+        assertEquals(listOf("Food", "Fruit"), all.forTransactionType(TransactionType.CREDIT).map { it.name })
 }

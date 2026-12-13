@@ -34,7 +34,8 @@ class RuleActionExecutabilityTest {
         smsBody = "irrelevant",
         transactionHash = "hash",
         description = "lunch",
-        bankName = "Kotak"
+        bankName = "Kotak",
+        reference = "REF123"
     )
 
     /** A value that would be a visible change for [field], so a no-op is detectable. */
@@ -42,6 +43,11 @@ class RuleActionExecutabilityTest {
         when {
             actionType == ActionType.CLEAR -> ""
             field == TransactionField.TYPE -> TransactionType.INCOME.name
+            field == TransactionField.ACCOUNT -> "HDFC Bank||9999"
+            field == TransactionField.LOCATION -> "12.97160,77.59460"
+            field == TransactionField.IS_RECURRING -> "true"
+            field == TransactionField.EXCLUDED_FROM_ANALYTICS -> "true"
+            field == TransactionField.CURRENCY -> "USD"
             else -> "CHANGED"
         }
 
@@ -73,13 +79,15 @@ class RuleActionExecutabilityTest {
                             ),
                             actions = listOf(action)
                         )
-                    )
+                    ),
+                    location = 10.0 to 20.0
                 )
 
-                val recordedTagMod = applications.flatMap { it.fieldsModified }.any {
-                    it.field == TransactionField.TAGS && it.actionType == actionType
+                val recordedNonEntityMod = applications.flatMap { it.fieldsModified }.any {
+                    (it.field == TransactionField.TAGS || it.field == TransactionField.LOCATION) &&
+                        it.actionType == actionType
                 }
-                val engineCarriedOut = result != transaction || recordedTagMod
+                val engineCarriedOut = result != transaction || recordedNonEntityMod
                 assertEquals(
                     "$field + $actionType: supportedActionTypes says " +
                         "${actionType in supportedActionTypes(field)} but the engine " +

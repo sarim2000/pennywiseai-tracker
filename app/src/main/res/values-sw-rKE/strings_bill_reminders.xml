@@ -3,4 +3,10 @@
     <!-- "Bill due tomorrow" reminder for subscriptions -->
     <!-- %1$s: the subscription's name, e.g. "Rent" -->
     <!-- %1$s: amount with currency; %2$s: billing cycle, e.g. "Monthly" -->
+    <string name="bill_reminder_channel_name">Vikumbusho vya bili</string>
+    <string name="bill_reminder_channel_description">Taarifa ya mapema siku moja kabla ya usajili au bili kulipwa</string>
+    <string name="bill_reminder_title">%1$s inapaswa kulipwa kesho</string>
+    <string name="bill_reminder_text">%1$s · %2$s</string>
+    <string name="bill_reminder_action_paid">Weka alama kuwa imelipwa</string>
+    <string name="bill_reminder_action_skip">Ruka wakati huu</string>
 </resources>

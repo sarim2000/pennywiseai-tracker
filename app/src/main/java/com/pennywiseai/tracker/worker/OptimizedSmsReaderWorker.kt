@@ -7,22 +7,30 @@ import kotlinx.coroutines.sync.withLock
 
 import com.pennywiseai.tracker.receiver.BankNotificationConfig
 import com.pennywiseai.tracker.R
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Process
 import android.os.Trace
 import android.provider.Telephony
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.hilt.work.HiltWorker
 import androidx.work.*
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.bank.*
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.CardType
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
+import com.pennywiseai.tracker.data.manager.EmailChannelTag
+import com.pennywiseai.tracker.data.manager.TransactionConflictMerger
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
+import com.pennywiseai.tracker.email.conflict.EmailConflictNotifier
+import com.pennywiseai.tracker.email.conflict.EmailConflictStore
 import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
 import com.pennywiseai.tracker.data.mapper.DeferredBalanceInput
 import com.pennywiseai.tracker.data.mapper.toEntity
@@ -34,10 +42,13 @@ import com.pennywiseai.tracker.data.manager.SmsScanParamsInput
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.*
+import com.pennywiseai.tracker.domain.model.rule.LocationRuleChange
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
+import com.pennywiseai.tracker.domain.model.rule.locationChange
 import com.pennywiseai.tracker.domain.model.rule.tagChanges
 import com.pennywiseai.tracker.domain.repository.RuleRepository
 import com.pennywiseai.tracker.domain.service.RuleEngine
+import com.pennywiseai.tracker.presentation.common.isCategoryNameCompatibleWithType
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -87,7 +98,12 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
     private val ignoredAccountsStore: IgnoredAccountsStore,
     private val ruleEngine: RuleEngine,
     private val tagRepository: TagRepository,
-    private val generateIncomeAutopayUseCase: com.pennywiseai.tracker.domain.usecase.GenerateIncomeAutopayUseCase
+    private val transactionLocationRepository: TransactionLocationRepository,
+    private val generateIncomeAutopayUseCase: com.pennywiseai.tracker.domain.usecase.GenerateIncomeAutopayUseCase,
+    private val categoryRepository: com.pennywiseai.tracker.data.repository.CategoryRepository,
+    private val emailConflictStore: EmailConflictStore,
+    private val emailConflictNotifier: EmailConflictNotifier,
+    private val freezePeriodDao: com.pennywiseai.tracker.data.database.dao.FreezePeriodDao
 ) : CoroutineWorker(appContext, workerParams) {
     private val bankAccountMerges = BankAccountMergeStore(appContext)
 
@@ -202,12 +218,22 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
     /** Category name to its income flag, for [mappingFits]; preloaded with the mappings. */
     private var categoryIsIncome: Map<String, Boolean> = emptyMap()
 
+    /** Full category entities keyed by name for rule type-category compatibility checks. */
+    private var categoryMap: Map<String, CategoryEntity> = emptyMap()
+
     /**
      * Rules preloaded by transaction type at scan start.
      * Previously: getActiveRulesByType DB call per transaction.
      * Now: one call per TransactionType (4 total), zero DB calls per transaction.
      */
     private var ruleCache: Map<TransactionType, List<TransactionRule>> = emptyMap()
+    private var activeFreezePeriods: List<com.pennywiseai.tracker.data.database.entity.FreezePeriodEntity> = emptyList()
+
+    private fun isTimeFrozen(timestamp: LocalDateTime): Boolean =
+        activeFreezePeriods.any { !timestamp.isBefore(it.startDateTime) && !timestamp.isAfter(it.endDateTime) }
+
+    private fun isTxFrozen(tx: com.pennywiseai.tracker.data.database.entity.TransactionEntity): Boolean =
+        tx.isFrozen || isTimeFrozen(tx.dateTime)
 
     /**
      * Typed accounts as they were before a force resync wiped their rebuildable
@@ -236,7 +262,8 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         val sender: String,
         val timestamp: Long,
         val body: String,
-        val type: Int
+        val type: Int,
+        val isRcs: Boolean = false
     )
 
     /**
@@ -363,18 +390,46 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
     // ─── Entry point ──────────────────────────────────────────────────────────
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val hasPermission = ContextCompat.checkSelfPermission(
+            applicationContext,
+            Manifest.permission.READ_SMS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasPermission) {
+            Log.w(TAG, "Cannot run SMS scan: READ_SMS permission not granted")
+            return@withContext Result.failure()
+        }
+
+        if (!userPreferencesRepository.getHasCompletedSmsScanAuth()) {
+            Log.w(TAG, "Cannot run SMS scan: initial SMS biometric authentication not completed")
+            return@withContext Result.failure()
+        }
+
         Process.setThreadPriority(Process.THREAD_PRIORITY_FOREGROUND)
         thirtyDaysAgoMillis = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+        runCatching {
+            setForeground(
+                ScanNotificationHelper.createForegroundInfo(
+                    context = applicationContext,
+                    workId = id,
+                    notificationId = ScanNotificationHelper.SMS_NOTIFICATION_ID,
+                    title = applicationContext.getString(R.string.sms_scan_title),
+                    processed = 0,
+                    total = 0,
+                    estimatedRemainingMs = 0L
+                )
+            )
+        }
 
         Trace.beginSection("SmsWorker.doWork")
         try {
             val forceResync = inputData.getBoolean(INPUT_FORCE_RESYNC, false)
             val rescanAll = inputData.getBoolean(INPUT_RESCAN_ALL, false)
-            Log.i(TAG, "Starting SMS worker (forceResync=$forceResync, rescanAll=$rescanAll)")
+            val isDbEmpty = transactionRepository.countAllTransactions() == 0
+            Log.i(TAG, "Starting SMS worker (forceResync=$forceResync, rescanAll=$rescanAll, isDbEmpty=$isDbEmpty)")
 
             // The window is computed before any delete: a rebuild may only drop
             // rows it will re-read.
-            val (scanStartTime, needsFullScan) = computeScanParams(forceResync || rescanAll)
+            val (scanStartTime, needsFullScan) = computeScanParams(forceResync || rescanAll || isDbEmpty)
 
             if (forceResync) {
                 rebuildStartedAt = LocalDateTime.now()
@@ -414,10 +469,13 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
             Trace.beginSection("preloadCaches")
             try {
                 merchantMappingCache = merchantMappingRepository.getAllMappingsAsMap()
-                categoryIsIncome = database.categoryDao().getAllCategoriesList().associate { it.name to it.isIncome }
+                val allCategories = database.categoryDao().getAllCategoriesList()
+                categoryIsIncome = allCategories.associate { it.name to it.isIncome }
+                categoryMap = allCategories.associateBy { it.name }
                 ruleCache = TransactionType.entries.associateWith { type ->
                     ruleRepository.getActiveRulesByType(type)
                 }
+                activeFreezePeriods = freezePeriodDao.getEnabledSync()
             } finally {
                 Trace.endSection()
             }
@@ -535,6 +593,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         val saver = launch(Dispatchers.IO) {
             Process.setThreadPriority(Process.THREAD_PRIORITY_FOREGROUND)
             val unrecognizedBatch = ArrayList<SmsMessage>(UNRECOGNIZED_BATCH_SIZE)
+            val seenInboxTimestamps = HashMap<Pair<String, String>, MutableList<Long>>()
             var widgetNeedsUpdate = false
             var lastReportTime = 0L
 
@@ -559,7 +618,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                             stats.parsed.incrementAndGet()
                             Trace.beginSection("saveTransaction")
                             try {
-                                when (saveTransaction(result.parsed, result.sms, stats, balanceUpdates)) {
+                                when (saveTransaction(result.parsed, result.sms, stats, balanceUpdates, seenInboxTimestamps)) {
                                     SaveOutcome.SAVED -> {
                                         stats.saved.incrementAndGet()
                                         widgetNeedsUpdate = true
@@ -756,13 +815,15 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         sms: SmsMessage
     ) = BankAccountMergeStore.mutationMutex.withLock {
         val suffix = info.accountLast4?.let { bankAccountMerges.resolveSuffix(info.bankName, currency, it) }
+        val balanceTimestamp = info.asOfDate?.toJavaLocalDateTime() ?: sms.timestamp.toLocalDateTime()
+        if (isTimeFrozen(balanceTimestamp)) return@withLock
         // Balance-only notifications bypass saveTransaction, so apply the same account gates here.
         if (!ignoredAccountsStore.isIgnored(info.bankName, suffix)) {
             accountBalanceRepository.insertBalanceUpdate(
                 bankName = info.bankName,
                 accountLast4 = suffix ?: "XXXX",
                 balance = info.balance,
-                timestamp = info.asOfDate?.toJavaLocalDateTime() ?: sms.timestamp.toLocalDateTime(),
+                timestamp = balanceTimestamp,
                 currency = currency
             )
         }
@@ -774,13 +835,25 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         parsedInput: ParsedTransaction,
         sms: SmsMessage,
         stats: ProcessingStats,
-        balanceUpdates: SendChannel<DeferredBalanceUpdate>
+        balanceUpdates: SendChannel<DeferredBalanceUpdate>,
+        seenInboxTimestamps: HashMap<Pair<String, String>, MutableList<Long>>
     ): SaveOutcome = try {
         var pendingBalance: DeferredBalanceUpdate? = null
         val outcome = BankAccountMergeStore.mutationMutex.withLock {
             coroutineScope {
-                val parsed = bankAccountMerges.resolve(parsedInput)
+                val resolvedParsed = bankAccountMerges.resolve(parsedInput)
+                val smsIdSuffix = if (sms.isRcs) "rcs_${sms.id}" else "sms_${sms.id}"
+                val parsed = resolvedParsed.copy(
+                    transactionHash = "${resolvedParsed.generateTransactionId()}_$smsIdSuffix"
+                )
                 val entity = parsed.toEntity()
+                if (isTimeFrozen(entity.dateTime)) return@coroutineScope SaveOutcome.SKIPPED
+
+                // Track exact physical inbox message occurrences in this scan so genuine identical-text
+                // SMS remain separate while a ±1 min rescan matches 1-to-1 with Inbox count.
+                val timestampsForSms = seenInboxTimestamps.getOrPut(sms.sender to sms.body) { mutableListOf() }
+                timestampsForSms.add(sms.timestamp)
+                val inboxCountInWindow = timestampsForSms.count { kotlin.math.abs(it - sms.timestamp) <= 60_000L }
 
                 // Same gate as the live receiver, including the linked account
                 // behind a debit card (#826), so a rescan can't re-import what the
@@ -806,88 +879,165 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 val mapped = if (customCategory != null) entity.copy(category = customCategory) else entity
 
                 val activeRules = ruleCache[mapped.transactionType] ?: emptyList()
-                val isBlocked = ruleEngine.shouldBlockTransaction(mapped, sms.body, activeRules) != null
+                val compatibilityCheck: (String, TransactionType) -> Boolean = { categoryName, type ->
+                    isCategoryNameCompatibleWithType(categoryName, categoryMap, type)
+                }
 
                 if (hashDeferred.await() != null) return@coroutineScope SaveOutcome.SKIPPED
 
-                // Same charge already booked from the bank's app notification. Only
-                // banks that can arrive by notification pay for the lookup.
+                // Check exact 1-to-1 rescan window (±1 min) against stored rows with matching body+sender.
+                // Older parser versions used legacy hashes without `_sms_<id>`, and live broadcasts use `_t<ts>`.
+                val windowMatches = transactionRepository.getMatchingSmsInWindow(
+                    smsBody = sms.body,
+                    smsSender = entity.smsSender,
+                    startDate = entity.dateTime.minusMinutes(1),
+                    endDate = entity.dateTime.plusMinutes(1)
+                )
+                if (windowMatches.size >= inboxCountInWindow) {
+                    val stored = windowMatches.getOrNull(inboxCountInWindow - 1) ?: windowMatches.firstOrNull()
+                    if (stored != null && !stored.isDeleted && !isTxFrozen(stored) && TransactionDeduplication.isParseArtifact(stored, entity)) {
+                        transactionRepository.correctParsedAmount(stored, entity)
+                    }
+                    return@coroutineScope SaveOutcome.SKIPPED
+                }
+
+                var linkedDuplicateOfId: Long? = null
+                var supersededEmailWinner: com.pennywiseai.tracker.data.database.entity.TransactionEntity? = null
+
+                // Notification <-> SMS deduplication (link as duplicate instead of discarding)
                 if (entity.bankName in BankNotificationConfig.notificationBankNames) {
-                    // Deleted rows count too: a charge the user deleted after
-                    // its notification booked it must not return via the SMS.
                     val nearby = transactionRepository.getTransactionByAmountAndDateIncludingDeleted(
                         entity.amount,
                         entity.dateTime.minusMinutes(2),
                         entity.dateTime.plusMinutes(2)
-                    )
-                    if (TransactionDeduplication.isBookedByOtherChannel(
-                            entity, nearby, BankNotificationConfig.notificationAliases
+                    ).filter { it.duplicateOfId == null }
+                    val notifMatch = nearby.firstOrNull { candidate ->
+                        TransactionDeduplication.isBookedByOtherChannel(
+                            entity, listOf(candidate), BankNotificationConfig.notificationAliases
                         )
-                    ) {
-                        return@coroutineScope SaveOutcome.SKIPPED
+                    }
+                    if (notifMatch != null) {
+                        if (notifMatch.isDeleted) return@coroutineScope SaveOutcome.SKIPPED
+                        linkedDuplicateOfId = notifMatch.duplicateOfId ?: notifMatch.id
                     }
                 }
 
-                // The raw SMS is the stable identity: the hash includes the parsed
-                // amount, so it shifts whenever a parser fix changes that amount.
-                //  - a soft-deleted row means the user deleted it — don't resurrect (#703)
-                //  - an active row means it's already booked — don't insert it twice,
-                //    and repair an amount an older parser got wrong (#886)
-                entity.smsBody?.let { body ->
-                    transactionRepository.getAnyBySms(body, entity.smsSender)?.let { stored ->
-                        if (!stored.isDeleted && TransactionDeduplication.isParseArtifact(stored, entity)) {
-                            transactionRepository.correctParsedAmount(stored, entity)
+                // Bidirectional SMS <-> Email automatic smart deduplication with cluster channel safeguard
+                if (linkedDuplicateOfId == null) {
+                    val emailCandidates = TransactionDeduplication.selectSortedCrossChannelCandidates(
+                        incoming = entity,
+                        candidates = transactionRepository.getTransactionByAmountAndDateIncludingDeleted(
+                            entity.amount,
+                            entity.dateTime.minusHours(48),
+                            entity.dateTime.plusHours(48)
+                        ).filter { it.duplicateOfId == null }
+                    )
+
+                    val incomingLinked = if (!entity.bankName.isNullOrBlank() && !entity.accountNumber.isNullOrBlank()) {
+                        setOfNotNull(cardRepository.getCard(entity.bankName, entity.accountNumber)?.accountLast4)
+                    } else emptySet()
+
+                    var confidentEmailMatch: com.pennywiseai.tracker.data.database.entity.TransactionEntity? = null
+                    for (candidate in emailCandidates) {
+                        if (!candidate.isDeleted && transactionRepository.hasClusterChannelPartner(candidate, incomingIsEmail = false)) {
+                            continue
                         }
-                        return@coroutineScope SaveOutcome.SKIPPED
+                        val existingLinked = if (!candidate.bankName.isNullOrBlank() && !candidate.accountNumber.isNullOrBlank()) {
+                            setOfNotNull(cardRepository.getCard(candidate.bankName, candidate.accountNumber)?.accountLast4)
+                        } else emptySet()
+
+                        val verdict = TransactionDeduplication.evaluateSmsEmailMatch(
+                            existing = candidate,
+                            incoming = entity,
+                            incomingIsEmail = false,
+                            incomingDateOnlyPrecision = false,
+                            existingLinkedAccounts = existingLinked,
+                            incomingLinkedAccounts = incomingLinked
+                        )
+                        if (verdict is TransactionDeduplication.CrossChannelVerdict.ConfidentDuplicate) {
+                            confidentEmailMatch = candidate
+                            break
+                        }
+                    }
+
+                    if (confidentEmailMatch != null) {
+                        val existing = confidentEmailMatch
+                        if (existing.isDeleted) return@coroutineScope SaveOutcome.SKIPPED
+                        if (EmailChannelTag.isEmailSender(existing.smsSender) && !isTxFrozen(existing)) {
+                            // SMS always takes priority over Email automatically: SMS becomes the
+                            // winner and the previously stored Email row becomes a linked duplicate.
+                            supersededEmailWinner = existing
+                        } else {
+                            linkedDuplicateOfId = existing.duplicateOfId ?: existing.id
+                        }
                     }
                 }
 
+                val isBlocked = linkedDuplicateOfId == null && ruleEngine.shouldBlockTransaction(
+                    transaction = mapped,
+                    smsText = sms.body,
+                    rules = activeRules
+                ) != null
                 if (isBlocked) {
                     stats.blocked.incrementAndGet()
                     return@coroutineScope SaveOutcome.SKIPPED
                 }
 
-                val (withRules, ruleApps) = ruleEngine.evaluateRules(mapped, sms.body, activeRules)
+                val (withRules, ruleApps) = ruleEngine.evaluateRules(
+                    transaction = mapped,
+                    smsText = sms.body,
+                    rules = activeRules,
+                    categoryCompatibilityCheck = compatibilityCheck
+                )
 
                 val matchedSub = subscriptionRepository.matchTransactionToSubscription(withRules)
                 // The schedule advances only once the row commits (below) — a skipped
                 // duplicate or failed insert must leave next_payment_date alone.
-                val finalEntity = if (matchedSub != null) withRules.copy(isRecurring = true) else withRules
-
-                val duplicate = transactionRepository.findPotentialDuplicates(finalEntity).firstOrNull()
-                if (duplicate != null) {
-                    if (TransactionDeduplication.shouldReplaceWithIncoming(duplicate, finalEntity)) {
-                        val replacement = finalEntity.copy(
-                            id = duplicate.id,
-                            transactionHash = duplicate.transactionHash,
-                            isRecurring = duplicate.isRecurring || finalEntity.isRecurring,
-                            createdAt = duplicate.createdAt,
-                            // Loan and split-bill (#346) links belong to the row, not the SMS.
-                            loanId = duplicate.loanId,
-                            loanContribution = duplicate.loanContribution,
-                            lentSharesTotal = duplicate.lentSharesTotal
-                        )
-                        transactionRepository.updateTransaction(replacement)
-                        accountBalanceRepository.removeSmsTransactionBalances(duplicate.id, rebuildStartedAt)
-                        replaceRuleApplications(duplicate.id, ruleApps)
-                        pendingBalance = parsedInput.atEnqueuedAccount(parsed, replacement)?.let {
-                            DeferredBalanceUpdate(it, duplicate.id)
-                        }
-                        return@coroutineScope SaveOutcome.UPDATED_DUPLICATE
-                    }
-                    return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
+                val ruleSetsNeedsOrWants = ruleApps.tagChanges().first.any {
+                    it.equals("NEEDS", ignoreCase = true) || it.equals("WANTS", ignoreCase = true)
                 }
+                val needsReviewType = withRules.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)
+                // Check 12-digit UPI duplicate across providers (e.g. GPay SMS + Bank SMS)
+                if (linkedDuplicateOfId == null && supersededEmailWinner == null) {
+                    val upiWinner = transactionRepository.findPotentialDuplicates(withRules)
+                        .firstOrNull { !it.isDeleted && it.duplicateOfId == null }
+                    if (upiWinner != null) {
+                        if (EmailChannelTag.isEmailSender(upiWinner.smsSender) && !isTxFrozen(upiWinner)) {
+                            supersededEmailWinner = upiWinner
+                        } else {
+                            linkedDuplicateOfId = upiWinner.id
+                        }
+                    }
+                }
+                val effectiveSub = if (linkedDuplicateOfId == null && supersededEmailWinner?.isRecurring != true) matchedSub else null
+                val finalEntity = withRules.copy(
+                    isRecurring = if (matchedSub != null && linkedDuplicateOfId == null) true else withRules.isRecurring,
+                    isTagReviewed = !needsReviewType || ruleSetsNeedsOrWants || linkedDuplicateOfId != null,
+                    duplicateOfId = linkedDuplicateOfId
+                )
 
                 // One transaction: a charge that commits without its schedule advance
                 // would leave the bill due forever — a re-scan skips the row by hash.
                 val rowId = database.withTransaction {
                     transactionRepository.insertTransaction(finalEntity).also { id ->
-                        if (id != -1L) matchedSub?.let { subscriptionRepository.recordCharge(it, finalEntity.dateTime.toLocalDate()) }
+                        if (id != -1L && finalEntity.duplicateOfId == null) {
+                            effectiveSub?.let { subscriptionRepository.recordCharge(it, finalEntity.dateTime.toLocalDate()) }
+                        }
                     }
                 }
                 if (rowId == -1L) return@coroutineScope SaveOutcome.SKIPPED
 
-                saveRuleApplications(rowId, ruleApps)
+                saveRuleApplications(rowId, ruleApps, finalEntity.category, finalEntity.transactionType)
+                if (finalEntity.duplicateOfId != null) {
+                    return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
+                }
+                if (supersededEmailWinner != null) {
+                    transactionRepository.demoteWinnerToNewWinner(
+                        oldWinnerId = supersededEmailWinner.id,
+                        newWinnerId = rowId
+                    )
+                    accountBalanceRepository.removeSmsTransactionBalances(supersededEmailWinner.id, rebuildStartedAt)
+                }
                 pendingBalance = parsedInput.atEnqueuedAccount(parsed, finalEntity)?.let {
                     DeferredBalanceUpdate(it, rowId)
                 }
@@ -905,23 +1055,50 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
 
     private suspend fun replaceRuleApplications(
         transactionId: Long,
-        ruleApps: List<com.pennywiseai.tracker.domain.model.rule.RuleApplication>
+        ruleApps: List<com.pennywiseai.tracker.domain.model.rule.RuleApplication>,
+        category: String? = null,
+        transactionType: TransactionType? = null
     ) {
         ruleRepository.deleteRuleApplicationsForTransaction(transactionId.toString())
-        saveRuleApplications(transactionId, ruleApps)
+        saveRuleApplications(transactionId, ruleApps, category, transactionType)
     }
 
     private suspend fun saveRuleApplications(
         transactionId: Long,
-        ruleApps: List<com.pennywiseai.tracker.domain.model.rule.RuleApplication>
+        ruleApps: List<com.pennywiseai.tracker.domain.model.rule.RuleApplication>,
+        category: String? = null,
+        transactionType: TransactionType? = null
     ) {
-        if (ruleApps.isEmpty()) return
-        ruleRepository.saveRuleApplications(
-            ruleApps.map { it.copy(transactionId = transactionId.toString()) }
-        )
+        if (ruleApps.isNotEmpty()) {
+            ruleRepository.saveRuleApplications(
+                ruleApps.map { it.copy(transactionId = transactionId.toString()) }
+            )
+        }
         // ADD_TAG / REMOVE_TAG live in the tag table, not on the row (#748).
-        val (add, remove) = ruleApps.tagChanges()
+        val (ruleAdd, ruleRemove) = if (ruleApps.isNotEmpty()) ruleApps.tagChanges() else emptyList<String>() to emptyList<String>()
+        val add = ruleAdd.toMutableList()
+        val remove = ruleRemove.toMutableList()
+
+        if (transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+            val hasNeeds = add.any { it.equals("NEEDS", ignoreCase = true) }
+            val hasWants = add.any { it.equals("WANTS", ignoreCase = true) }
+            if (!hasNeeds && !hasWants && category != null) {
+                val cat = categoryRepository.getCategoryByName(category)
+                val defaultTag = cat?.defaultTag ?: "WANTS"
+                add.add(defaultTag)
+            }
+        }
+
         if (add.isNotEmpty() || remove.isNotEmpty()) tagRepository.applyTagChanges(transactionId, add, remove)
+        when (val locChange = ruleApps.locationChange()) {
+            is LocationRuleChange.Set -> transactionLocationRepository.saveLocation(
+                transactionId,
+                locChange.latitude,
+                locChange.longitude
+            )
+            LocationRuleChange.Clear -> transactionLocationRepository.deleteLocation(transactionId)
+            null -> {}
+        }
     }
 
     // ─── Balance update ───────────────────────────────────────────────────────
@@ -1143,27 +1320,79 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         transactionRepository.getActiveSmsDuplicateRows()
             .groupBy { it.smsBody to (it.smsSender ?: "") }
             .values
-            .forEach { group ->
-                val keep = group.minBy { it.id }
-                val newest = group.maxBy { it.id }
-                // One transaction per SMS: an interrupted run must not leave a
-                // duplicate soft-deleted with its balance rows or rule
-                // applications behind — once deleted it no longer shows up here.
-                database.withTransaction {
-                    if (TransactionDeduplication.isParseArtifact(keep, newest)) {
-                        transactionRepository.correctParsedAmount(keep, newest)
+            .forEach { rows ->
+                // Cluster into ±1 min windows and verify Inbox count so genuine identical-text
+                // SMS received at different times (or multiple within seconds) are never collapsed.
+                val sorted = rows.sortedBy { it.dateTime }
+                val clusters = mutableListOf<MutableList<com.pennywiseai.tracker.data.database.entity.TransactionEntity>>()
+                for (row in sorted) {
+                    val lastCluster = clusters.lastOrNull()
+                    if (lastCluster != null &&
+                        kotlin.math.abs(java.time.Duration.between(lastCluster.last().dateTime, row.dateTime).seconds) <= 60
+                    ) {
+                        lastCluster.add(row)
+                    } else {
+                        clusters.add(mutableListOf(row))
                     }
-                    group.filter { it.id != keep.id }.forEach { dup ->
-                        // Goal contributions on the duplicate move to [keep] (#914); a
-                        // duplicate whose split shares can't move is kept (#346).
-                        if (!transactionRepository.deleteDuplicate(dup.id, keep.id)) return@forEach
-                        accountBalanceRepository.deleteBalancesForTransaction(dup.id)
-                        ruleRepository.deleteRuleApplicationsForTransaction(dup.id.toString())
-                        removed++
+                }
+                clusters.filter { it.size > 1 }.forEach { group ->
+                    val sender = group.first().smsSender
+                    val body = group.first().smsBody ?: return@forEach
+                    val zone = java.time.ZoneId.systemDefault()
+                    val minMs = group.minOf { it.dateTime }.atZone(zone).toInstant().toEpochMilli() - 60_000L
+                    val maxMs = group.maxOf { it.dateTime }.atZone(zone).toInstant().toEpochMilli() + 60_000L
+                    val inboxCount = countMatchingInboxSms(sender, body, minMs, maxMs)
+                    if (inboxCount < 0 || inboxCount >= group.size) return@forEach
+
+                    val toRemoveCount = group.size - maxOf(1, inboxCount)
+                    val keep = group.minBy { it.id }
+                    val newest = group.maxBy { it.id }
+                    database.withTransaction {
+                        if (!isTxFrozen(keep) && TransactionDeduplication.isParseArtifact(keep, newest)) {
+                            transactionRepository.correctParsedAmount(keep, newest)
+                        }
+                        group.filter { it.id != keep.id && !isTxFrozen(it) }
+                            .sortedByDescending { it.id }
+                            .take(toRemoveCount)
+                            .forEach { dup ->
+                                if (!transactionRepository.deleteDuplicate(dup.id, keep.id)) return@forEach
+                                accountBalanceRepository.deleteBalancesForTransaction(dup.id)
+                                ruleRepository.deleteRuleApplicationsForTransaction(dup.id.toString())
+                                removed++
+                            }
                     }
                 }
             }
         return removed
+    }
+
+    private fun countMatchingInboxSms(sender: String?, body: String, startMs: Long, endMs: Long): Int {
+        return try {
+            var count = 0
+            val selection = buildString {
+                append("${Telephony.Sms.TYPE} = ? AND ${Telephony.Sms.DATE} BETWEEN ? AND ? AND ${Telephony.Sms.BODY} = ?")
+                if (sender != null) append(" AND ${Telephony.Sms.ADDRESS} = ?")
+            }
+            val args = buildList {
+                add(Telephony.Sms.MESSAGE_TYPE_INBOX.toString())
+                add(startMs.toString())
+                add(endMs.toString())
+                add(body)
+                if (sender != null) add(sender)
+            }.toTypedArray()
+            applicationContext.contentResolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(Telephony.Sms._ID),
+                selection,
+                args,
+                null
+            )?.use { c ->
+                count = c.count
+            } ?: return -1
+            count
+        } catch (_: Exception) {
+            -1
+        }
     }
 
     private suspend fun cleanupExistingGPayDuplicates(): Int {
@@ -1205,11 +1434,14 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
 
     // ─── Progress ─────────────────────────────────────────────────────────────
 
+    private var lastForegroundUpdateMs = 0L
+
     private suspend fun reportProgress(stats: ProcessingStats) {
         try {
             val p   = stats.processed.get()
             val mps = stats.msgPerSec()
             val eta = stats.etaSec()
+            val remainingMs = eta * TimeConstants.MILLIS_PER_SECOND
             setProgress(workDataOf(
                 PROGRESS_TOTAL                    to stats.total,
                 PROGRESS_PROCESSED                to p,
@@ -1217,12 +1449,29 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 PROGRESS_SAVED                    to stats.saved.get(),
                 PROGRESS_BLOCKED                  to stats.blocked.get(),
                 PROGRESS_TIME_ELAPSED             to stats.elapsedMs(),
-                PROGRESS_ESTIMATED_TIME_REMAINING to (eta * TimeConstants.MILLIS_PER_SECOND),
+                PROGRESS_ESTIMATED_TIME_REMAINING to remainingMs,
                 PROGRESS_ETA_SECONDS              to eta,
                 PROGRESS_MSG_PER_SEC              to mps,
                 PROGRESS_CURRENT_BATCH            to p,
                 PROGRESS_TOTAL_BATCHES            to stats.total
             ))
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastForegroundUpdateMs >= 750L || p == 1 || p == stats.total) {
+                lastForegroundUpdateMs = nowMs
+                runCatching {
+                    setForeground(
+                        ScanNotificationHelper.createForegroundInfo(
+                            context = applicationContext,
+                            workId = id,
+                            notificationId = ScanNotificationHelper.SMS_NOTIFICATION_ID,
+                            title = applicationContext.getString(R.string.sms_scan_title),
+                            processed = p,
+                            total = stats.total,
+                            estimatedRemainingMs = remainingMs
+                        )
+                    )
+                }
+            }
         } catch (_: Exception) {}
     }
 
@@ -1373,7 +1622,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                     var text = getRcsMessageText(messageId) ?: continue
                     if (text.trim().startsWith("{")) text = extractTextFromRcsJson(text) ?: continue
 
-                    feed.send(SmsMessage(messageId, sender, date * 1000, text, Telephony.Sms.MESSAGE_TYPE_INBOX))
+                    feed.send(SmsMessage(messageId, sender, date * 1000, text, Telephony.Sms.MESSAGE_TYPE_INBOX, isRcs = true))
                     count++
                 }
             }

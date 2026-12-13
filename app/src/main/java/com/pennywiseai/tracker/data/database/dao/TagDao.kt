@@ -29,8 +29,8 @@ interface TagDao {
     @Query("DELETE FROM tags")
     suspend fun deleteAllTags()
 
-    /** Removes tags that are no longer referenced by any transaction. */
-    @Query("DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tag_id FROM transaction_tag_cross_ref)")
+    /** Removes tags that are no longer referenced by any transaction (except system tags NEEDS and WANTS). */
+    @Query("DELETE FROM tags WHERE name NOT IN ('NEEDS', 'WANTS') AND id NOT IN (SELECT DISTINCT tag_id FROM transaction_tag_cross_ref)")
     suspend fun deleteOrphanTags()
 
     // ── Cross references ─────────────────────────────────────────────────

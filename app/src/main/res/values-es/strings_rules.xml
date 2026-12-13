@@ -22,8 +22,10 @@
     <string name="biometric_error_security_update">Se necesita una actualización de seguridad para la autenticación biométrica</string>
     <string name="biometric_error_unsupported">La autenticación biométrica no es compatible con este dispositivo</string>
     <string name="biometric_error_unknown">Estado biométrico desconocido</string>
+    <string name="sms_scan_auth_title">Confirmar escaneo de SMS</string>
+    <string name="sms_scan_auth_subtitle">Autentícate con huella digital o PIN del teléfono antes de escanear los SMS</string>
     <!-- ══ SMS permission screen ══ -->
-    <string name="permission_title">Activa la detección automática de transacciones</string>
+    <string name="permission_title">Activar permiso de SMS</string>
     <string name="permission_description">PennyWise puede detectar y clasificar automáticamente tus transacciones bancarias a partir de los SMS, y así ahorrarte tiempo y esfuerzo.</string>
     <string name="permission_privacy_title">Tu privacidad importa</string>
     <string name="permission_privacy_points">• Solo se procesan los mensajes de transacciones\n• Todos los datos se quedan en tu dispositivo\n• No se leen mensajes personales\n• Puedes revocar el acceso cuando quieras en Ajustes</string>
@@ -31,7 +33,7 @@
     <string name="permission_notification_description">Permite que PennyWise lea las notificaciones de transacciones de las apps bancarias compatibles. Así se registran las compras cuando el SMS llega tarde o no llega.</string>
     <string name="permission_notification_enabled">Acceso a notificaciones activado</string>
     <string name="permission_notification_open_settings">Abrir ajustes de acceso a notificaciones</string>
-    <string name="permission_rationale">Sin acceso a los SMS, tendrás que agregar todas tus transacciones a mano. Solo leemos los mensajes de transacciones bancarias, no tus conversaciones personales.</string>
+    <string name="permission_rationale">Es posible que hayas denegado el acceso a SMS anteriormente, por eso ves esta pantalla. Si deseas escanear tus mensajes, toca \'Configuración\' abajo y permite el permiso de SMS.</string>
     <string name="permission_enable_button">Activar detección automática</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">SMS no reconocidos</string>
@@ -140,12 +142,14 @@
     <string name="import_statement_balance_statement">Según el estado de cuenta</string>
     <string name="import_statement_balance_app">Según PennyWise</string>
     <string name="import_statement_balance_difference">Diferencia</string>
+    <string name="import_statement_balance_unknown">—</string>
     <string name="import_statement_balance_unknown_note">PennyWise no tiene un saldo para esta cuenta en o antes del %1$s, así que aún no hay con qué compararlo.</string>
     <string name="import_statement_balance_match">Los saldos coinciden.</string>
     <string name="import_statement_balance_set">Fijar saldo en %1$s</string>
     <string name="import_statement_balance_set_note">Saldo del estado de cuenta más lo que PennyWise registró después de que terminó el estado de cuenta.</string>
     <string name="import_statement_balance_applied">Saldo actualizado a %1$s.</string>
     <string name="import_statement_balance_newer">Tu banco informó un saldo más reciente después de este estado de cuenta, así que PennyWise conserva ese.</string>
+    <string name="upgrade_title">PennyWise Pro</string>
     <!-- ══ Upgrade sheet (Pro) — wording is Play-policy reviewed (#802); keep as-is ══ -->
     <string name="upgrade_subtitle_member">Todas las funciones Pro activas</string>
     <string name="upgrade_subtitle_upgrade">Todo desbloqueado con una clave de licencia</string>
@@ -183,6 +187,7 @@
     <string name="upgrade_license_error_invalid">Esa clave no es válida. Revisa si hay errores y vuelve a intentarlo.</string>
     <string name="upgrade_license_error_active_elsewhere">Esta clave ya está activa en otro dispositivo.</string>
     <string name="upgrade_license_error_offline">No se pudo conectar con el servidor de licencias. Revisa tu conexión y vuelve a intentarlo.</string>
+    <string name="onboarding_logo_cd">PennyWise</string>
     <!-- ══ Onboarding ══ -->
     <string name="onboarding_welcome_title">Te damos la bienvenida a PennyWise</string>
     <string name="onboarding_welcome_body">Tu control de gastos con AI que detecta automáticamente las transacciones de tus SMS.</string>
@@ -194,6 +199,7 @@
     <string name="onboarding_language_device">Idioma del dispositivo</string>
     <string name="onboarding_currency_hint">Se usa para totales y presupuestos. Puedes cambiarla en Ajustes.</string>
     <string name="onboarding_avatar_title">Elige un avatar</string>
+    <string name="onboarding_avatar_cd">Avatar %1$d</string>
     <string name="onboarding_photo_selected_cd">Foto seleccionada</string>
     <string name="onboarding_background_color_title">Elige un color de fondo</string>
     <string name="onboarding_selected_cd">Seleccionado</string>
@@ -238,6 +244,7 @@
     <string name="chat_downloading_model">Descargando modelo...</string>
     <string name="chat_model_required_title">Se necesita el modelo de AI</string>
     <string name="chat_model_required_body">Descarga el modelo de AI para empezar a chatear</string>
+    <string name="chat_download_progress">%1$d MB / %2$d MB</string>
     <string name="chat_download_with_size">Descargar (%1$d MB)</string>
     <string name="chat_download">Descargar</string>
     <string name="chat_cancel">Cancelar</string>
@@ -258,8 +265,11 @@
         <item quantity="one">Qwen 2.5 1.5B • %1$d mensaje</item>
         <item quantity="other">Qwen 2.5 1.5B • %1$d mensajes</item>
     </plurals>
+    <string name="chat_stats_tokens">%1$s tókenes</string>
+    <string name="chat_stats_tokens_of_max">%1$s / %2$s tókenes</string>
     <string name="chat_stats_system_tokens">Sistema: %1$s</string>
     <string name="chat_context_usage">Uso del contexto</string>
+    <string name="chat_context_percent">%1$d%%</string>
     <string name="chat_collapse">Contraer</string>
     <string name="chat_expand">Expandir</string>
     <string name="chat_thinking_reading">Leyendo…</string>
@@ -329,6 +339,7 @@
     <string name="rules_summary_rent">Pagos con palabras clave de alquiler</string>
     <string name="rules_summary_emi">Palabras clave de EMI/préstamo</string>
     <string name="rules_summary_investment">Palabras clave de fondos de inversión y acciones</string>
+    <string name="rules_summary_subscription">Netflix, Spotify, etc.</string>
     <string name="rules_summary_fuel">Transacciones en gasolineras</string>
     <string name="rules_summary_healthcare">Palabras clave de hospital y farmacia</string>
     <string name="rules_summary_transfer">Transferencias propias, contra</string>
@@ -383,6 +394,12 @@
     <string name="rules_batch_change_merchant">Comercio: %1$s → %2$s</string>
     <string name="rules_batch_change_type">Tipo: %1$s → %2$s</string>
     <string name="rules_batch_change_description">Descripción: %1$s → %2$s</string>
+    <string name="rules_batch_change_account">Cuenta: %1$s → %2$s</string>
+    <string name="rules_batch_change_reference">Referencia: %1$s → %2$s</string>
+    <string name="rules_batch_change_recurring">Recurrente: %1$s → %2$s</string>
+    <string name="rules_batch_change_excluded">Excluir de análisis: %1$s → %2$s</string>
+    <string name="rules_batch_change_currency">Moneda: %1$s → %2$s</string>
+    <string name="rules_batch_change_location">Ubicación: %1$s</string>
     <string name="rules_batch_none">(ninguno)</string>
     <string name="rules_batch_change_tags">Etiquetas: %1$s</string>
     <string name="rules_batch_and_more">...y %1$d más</string>
@@ -447,6 +464,12 @@
     <string name="rules_field_account">Cuenta</string>
     <string name="rules_field_description">Descripción</string>
     <string name="rules_field_tags">Etiquetas</string>
+    <string name="rules_field_location">Ubicación</string>
+    <string name="rules_field_reference">Referencia / UTR</string>
+    <string name="rules_field_is_recurring">Recurrente</string>
+    <string name="rules_field_excluded_from_analytics">Excluir de análisis</string>
+    <string name="rules_field_currency">Moneda</string>
+    <string name="rules_field_sms_sender">Remitente del SMS</string>
     <!-- Rule operators (condition chips) -->
     <string name="rules_op_before">antes de</string>
     <string name="rules_op_after">después de</string>
@@ -459,6 +482,9 @@
     <string name="rules_op_equals">es igual a</string>
     <string name="rules_op_starts_with">empieza con</string>
     <string name="rules_op_contains">contiene</string>
+    <string name="rules_op_within_radius">dentro del radio</string>
+    <string name="rules_op_is_empty">está vacío</string>
+    <string name="rules_op_is_not_empty">no está vacío</string>
     <!-- Transaction type labels (stored value stays the enum name) -->
     <string name="rules_type_income">Ingreso</string>
     <string name="rules_type_expense">Gasto</string>
@@ -495,7 +521,23 @@
     <string name="rules_value_placeholder_sms_text">p. ej., sueldo</string>
     <string name="rules_value_placeholder_category">p. ej., Comida y restaurantes</string>
     <string name="rules_value_placeholder_bank">p. ej., HDFC Bank</string>
+    <string name="rules_value_placeholder_reference">ej., UPI123456</string>
+    <string name="rules_value_placeholder_currency">ej., USD</string>
+    <string name="rules_value_placeholder_sms_sender">ej., HDFCBK</string>
+    <string name="rules_value_placeholder_description">ej., alquiler mensual</string>
     <string name="rules_value_placeholder_generic">Ingresa un valor</string>
+    <string name="rules_yes">Sí</string>
+    <string name="rules_no">No</string>
+    <string name="rules_select_boolean">Selecciona un valor:</string>
+    <string name="rules_location_coords_label">Latitud, Longitud</string>
+    <string name="rules_location_coords_placeholder">ej., 12.97160, 77.59460</string>
+    <string name="rules_location_use_current">Usar ubicación actual</string>
+    <string name="rules_location_unavailable">Ubicación actual no disponible</string>
+    <string name="rules_location_radius_label">Radio</string>
+    <string name="rules_radius_50m">50 m</string>
+    <string name="rules_radius_200m">200 m</string>
+    <string name="rules_radius_500m">500 m</string>
+    <string name="rules_radius_1km">1 km</string>
     <!-- Action editor -->
     <string name="rules_action_type_label">Tipo de acción</string>
     <string name="rules_action_type_block">Bloquear transacción</string>
@@ -517,6 +559,7 @@
     <string name="rules_preview_conditions_and">%1$s Y %2$s</string>
     <string name="rules_preview_conditions_or">%1$s O %2$s</string>
     <string name="rules_preview_actions_and">%1$s y %2$s</string>
+    <string name="rules_preview_condition">%1$s %2$s %3$s</string>
     <!-- field, operator, value -->
     <string name="rules_preview_field_amount">monto</string>
     <string name="rules_preview_field_type">tipo</string>
@@ -532,6 +575,12 @@
     <string name="rules_preview_field_date">fecha</string>
     <string name="rules_preview_field_account">cuenta</string>
     <string name="rules_preview_field_tags">etiquetas</string>
+    <string name="rules_preview_field_location">ubicación</string>
+    <string name="rules_preview_field_reference">referencia</string>
+    <string name="rules_preview_field_is_recurring">recurrente</string>
+    <string name="rules_preview_field_excluded_from_analytics">excluido de análisis</string>
+    <string name="rules_preview_field_currency">moneda</string>
+    <string name="rules_preview_field_sms_sender">remitente de SMS</string>
     <string name="rules_preview_field_generic">campo</string>
     <string name="rules_preview_op_before">es antes de</string>
     <string name="rules_preview_op_after">es después de</string>
@@ -544,6 +593,9 @@
     <string name="rules_preview_op_starts_with">empieza con</string>
     <string name="rules_preview_op_is_any_of">es alguno de</string>
     <string name="rules_preview_op_is_not">no es</string>
+    <string name="rules_preview_op_within_radius">está cerca</string>
+    <string name="rules_preview_op_is_empty">está vacío</string>
+    <string name="rules_preview_op_is_not_empty">no está vacío</string>
     <string name="rules_preview_op_matches">coincide con</string>
     <string name="rules_preview_action_block">bloquear la transacción</string>
     <string name="rules_preview_action_add_tag">agregar la etiqueta %1$s</string>
@@ -554,4 +606,24 @@
     <string name="rules_preview_action_clear">vaciar %1$s</string>
     <!-- field, value -->
     <string name="rules_preview_action_set">cambiar %1$s a %2$s</string>
+    <string name="onboarding_enable_sms">Activar detección por SMS</string>
+    <string name="onboarding_setup_email">Configurar sincronización de correo</string>
+    <string name="onboarding_email_configured">¡Sincronización de correo configurada! Toca para administrar.</string>
+    <string name="onboarding_enable_notifications">Activar seguimiento de notificaciones de apps</string>
+    <string name="onboarding_notifications_enabled">¡Acceso a notificaciones de apps activado! Toca para administrar.</string>
+    <string name="onboarding_home_title">Personaliza tu pantalla de Inicio</string>
+    <string name="onboarding_home_body">Elige qué secciones mostrar en tu pestaña Inicio y ordénalas como prefieras.</string>
+    <string name="onboarding_home_menu_hint">Siempre puedes cambiar esto más tarde desde el menú de tres puntos arriba a la derecha (⋯) → Editar pantalla de inicio.</string>
+    <string name="chat_model_size_hint_named">%1$s (%2$d MB) · usar Wi-Fi</string>
+    <plurals name="chat_stats_named_model_messages">
+        <item quantity="one">%1$s • %2$d mensaje</item>
+        <item quantity="other">%1$s • %2$d mensajes</item>
+    </plurals>
+    <string name="chat_download_notification_named_title">Descargando %1$s</string>
+    <string name="chat_download_notification_multi_title">Descargando %1$s (+%2$d más)</string>
+    <string name="chat_download_notification_progress">%1$d MB / %2$d MB (%3$d%%)</string>
+    <string name="chat_privacy_locked_title">Chat de AI local bloqueado</string>
+    <string name="chat_privacy_locked_subtitle">Desbloquea para ver o consultar sobre tus ingresos, inversiones y transacciones</string>
+    <string name="chat_unlock_all_app_data">Desbloquear todos los datos de la app</string>
+    <string name="rules_run_now_button">Ejecutar esta regla ahora</string>
 </resources>

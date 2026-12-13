@@ -46,6 +46,7 @@
     <string name="goal_edit_failed">Не удалось сохранить цель. Проверьте данные и попробуйте снова.</string>
     <string name="goal_edit_create">Создать цель</string>
     <string name="goal_edit_save">Сохранить</string>
+    <string name="goal_action_ok">ОК</string>
     <string name="goal_action_cancel">Отмена</string>
     <!-- Detail -->
     <string name="goal_detail_left">Осталось</string>
@@ -90,6 +91,7 @@
     <string name="goal_toward_goals">На цели</string>
     <string name="goal_toward_remove">Убрать из %1$s</string>
     <string name="goal_currency_locked_by_goal">Чтобы изменить валюту, сначала уберите эту транзакцию из ее целей</string>
+    <string name="goals_line_join">%1$s · %2$s</string>
     <!-- Compact goal rows: Home card and widgets -->
     <string name="goals_left">Осталось %1$s</string>
     <plurals name="goals_months_short">

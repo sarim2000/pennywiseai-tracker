@@ -11,6 +11,7 @@
     </plurals>
     <string name="txn_export_total_transactions">Jumla ya miamala:</string>
     <string name="txn_export_date_range">Kipindi:</string>
+    <string name="txn_export_date_range_value">%1$s - %2$s</string>
     <string name="txn_export_free_limit_notice">Uhamishaji wa bure: safu %1$d za kwanza kati ya %2$d</string>
     <string name="txn_export_unlock_all">Fungua zote</string>
     <plurals name="txn_export_success_message">
@@ -83,6 +84,7 @@
     <string name="txn_detail_exclude_analytics_title">Usijumuishe kwenye takwimu</string>
     <string name="txn_detail_exclude_analytics_subtitle">Inabaki kwenye historia &amp; salio, haihesabiwi kwenye takwimu za matumizi</string>
     <string name="txn_detail_label_date_time">Tarehe &amp; Saa</string>
+    <string name="txn_detail_split_label">Gawa</string>
     <plurals name="txn_detail_split_categories">
         <item quantity="one">Imegawanywa (kategoria %1$d)</item>
         <item quantity="other">Imegawanywa (kategoria %1$d)</item>
@@ -96,6 +98,8 @@
     </plurals>
     <string name="txn_detail_label_status">Hali</string>
     <string name="txn_detail_status_recurring">Unajirudia</string>
+    <string name="txn_detail_status_one_time">Mara moja</string>
+    <string name="txn_detail_add_tag_hint">+ Ongeza lebo</string>
     <string name="txn_detail_label_classification">Uainishaji</string>
     <string name="txn_detail_personal">Binafsi</string>
     <string name="txn_detail_business">Biashara</string>
@@ -149,6 +153,13 @@
     <string name="txn_detail_budget_no_categories">Hakuna kategoria za bajeti zilizopatikana</string>
     <string name="txn_detail_add_category">Ongeza kategoria</string>
     <string name="txn_detail_select_time">Chagua Saa</string>
+    <string name="txn_detail_select_date">Chagua Tarehe</string>
+    <string name="txn_detail_skip_to_time">Baki na Tarehe →</string>
+    <string name="txn_detail_edit_amount_title">Hariri Kiasi</string>
+    <string name="txn_detail_edit_merchant_title">Hariri Muuzaji</string>
+    <string name="txn_detail_pick_account_title">Chagua Akaunti</string>
+    <string name="txn_detail_add_note">+ Ongeza dokezo</string>
+    <string name="txn_detail_add_reference">+ Ongeza rejeleo</string>
     <string name="txn_detail_loan_sheet_lent">Umekopesha %1$s</string>
     <string name="txn_detail_loan_sheet_borrowed">Umekopa %1$s</string>
     <string name="txn_detail_loan_sheet_who_lent">Ulimlipia nani?</string>
@@ -398,6 +409,7 @@
     <string name="share_banner_dismiss">Ondoa</string>
     <!-- Shared transaction components -->
     <string name="quick_category_title">Badilisha kategoria</string>
+    <string name="quick_category_auto_apply_all">Tumia kiotomatiki kwa miamala yote kutoka "%1$s"</string>
     <string name="quick_category_not_expense">Si matumizi</string>
     <string name="quick_category_not_income">Si mapato</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
@@ -435,4 +447,99 @@
     <string name="tag_input_remove">Ondoa %1$s</string>
     <string name="tag_input_add">Ongeza lebo</string>
     <string name="tag_input_create">Unda \"%1$s\"</string>
+    <string name="txn_link_menu_refund">Unganisha marejesho</string>
+    <string name="txn_link_menu_expense">Unganisha gharama</string>
+    <string name="txn_link_sheet_title_refunds">Miamala ya marejesho iliyounganishwa</string>
+    <string name="txn_link_sheet_title_expenses">Miamala ya gharama iliyounganishwa</string>
+    <string name="txn_link_action_link_another">Unganisha nyingine</string>
+    <string name="txn_link_action_done">Imekamilika</string>
+    <string name="txn_link_action_unlink">Tenganisha</string>
+    <string name="txn_link_confirm_unlink_title">Tenganisha muamala?</string>
+    <string name="txn_link_confirm_unlink_message">Muamala huu utatenganishwa na kiasi kitahesabiwa upya.</string>
+    <string name="txn_link_picker_title">Chagua muamala wa kuunganisha</string>
+    <string name="txn_link_picker_search_hint">Tafuta miamala...</string>
+    <string name="txn_link_picker_show_past">Inaonyesha miamala iliyopita</string>
+    <string name="txn_link_picker_future_only">Inaonyesha miamala ijayo</string>
+    <string name="txn_link_picker_no_candidates">Hakuna miamala inayofaa iliyopatikana</string>
+    <string name="txn_link_dialog_title">Kiasi cha kuunganisha</string>
+    <string name="txn_link_dialog_confirm">Thibitisha Muunganisho</string>
+    <string name="txn_link_field_expense_amount">Fidia ya gharama</string>
+    <string name="txn_link_field_income_amount">Fidia ya mapato</string>
+    <string name="txn_link_reimbursement_earnings">Mapato ya Malipo</string>
+    <string name="txn_link_refund_earnings">Mapato ya Marejesho</string>
+    <plurals name="txn_link_refund_count">
+        <item quantity="one">Muamala %1$d wa Marejesho</item>
+        <item quantity="other">Miamala %1$d ya Marejesho</item>
+    </plurals>
+    <plurals name="txn_link_expense_count">
+        <item quantity="one">Gharama %1$d Iliyounganishwa</item>
+        <item quantity="other">Gharama %1$d Zilizounganishwa</item>
+    </plurals>
+    <string name="txn_link_item_tag_refunded">Asili %1$s · %2$d zimeunganishwa</string>
+    <string name="txn_link_item_tag_earnings">+%1$s Mapato</string>
+    <string name="txn_link_linked_badge">Imeunganishwa</string>
+    <string name="txn_link_amount_max_error">Haiwezi kuzidi kiasi kinachopatikana: %1$s</string>
+    <string name="txn_link_cannot_split_zero_effective">Haiwezi kugawanya muamala uliolinganizwa kikamilifu</string>
+    <string name="txn_detail_undo">Tendua mabadiliko</string>
+    <string name="txn_detail_discard_title">Tupa mabadiliko?</string>
+    <string name="txn_detail_discard_message">Je, una uhakika unataka kutupa muamala huu? Mabadiliko yako yatapotea.</string>
+    <string name="txn_detail_discard_press_back_message">Bonyeza nyuma tena ili kutupa mabadiliko yako na kutoka.</string>
+    <string name="txn_detail_discard_confirm">Tupa</string>
+    <string name="txn_detail_discard_cancel">Endelea kuhariri</string>
+    <string name="txn_detail_menu_see_duplicates">Angalia Nakala</string>
+    <plurals name="txn_detail_see_duplicates_count">
+        <item quantity="one">Angalia Nakala %1$d</item>
+        <item quantity="other">Angalia Nakala %1$d</item>
+    </plurals>
+    <string name="txn_detail_menu_merge_duplicates">Unganisha Nakala</string>
+    <string name="txn_merge_picker_title">Chagua miamala ya kuunganisha</string>
+    <string name="txn_merge_picker_no_candidates">Hakuna miamala inayolingana iliyopatikana ya kuunganisha</string>
+    <string name="txn_detail_duplicate_cannot_include">Haiwezi kujumuishwa kwa kuwa muamala ni nakala ya muamala mwingine</string>
+    <string name="txn_detail_promote_as_main">Pandisha Kuwa Kuu</string>
+    <string name="txn_detail_mark_non_duplicate">Weka Alama Kuwa Si Nakala</string>
+    <string name="txn_detail_duplicate_notice">Rekodi hii ni nakala iliyounganishwa na haihesabiwi katika salio, bajeti, au uchanganuzi.</string>
+    <string name="txn_detail_duplicates_sheet_title">Nakala Zilizounganishwa</string>
+    <string name="txn_detail_duplicates_sheet_subtitle">Gusa nakala ili kukagua, kuhariri, kupandisha kuwa kuu, au kutenganisha.</string>
+    <string name="txn_detail_source_email">Barua Pepe</string>
+    <string name="txn_detail_source_notification">Arifa ya Programu</string>
+    <string name="txn_detail_source_sms">SMS</string>
+    <string name="txn_item_tag_duplicates">+%1$d nakala</string>
+    <string name="txn_detail_delete_with_duplicates_message">Muamala huu una nakala %1$d zilizounganishwa. Je, ungependa kuzifuta zote, au kupandisha nakala inayofuata kuwa muamala mkuu?</string>
+    <string name="txn_detail_delete_all">Futa zote</string>
+    <string name="txn_detail_delete_promote_next">Pandisha nakala inayofuata</string>
+    <string name="txn_detail_email_hide">Ficha barua pepe</string>
+    <string name="txn_detail_email_show">Onyesha barua pepe halisi</string>
+    <string name="txn_list_change_type">Badilisha Aina ya Muamala</string>
+    <string name="txn_entry_discard_title">Tupa mabadiliko?</string>
+    <string name="txn_entry_discard_no">Hapana</string>
+    <string name="txn_entry_discard_yes">Ndiyo</string>
+    <string name="tags_review_title">Ukaguzi wa Lebo</string>
+    <string name="tags_review_action_undo">TENDUA</string>
+    <string name="tags_review_action_save">HIFADHI</string>
+    <string name="tags_review_action_mark_reviewed">Weka Alama Kuwa Imekaguliwa</string>
+    <string name="tags_review_info_cd">Kwa nini kukagua lebo?</string>
+    <string name="tags_review_edited_badge">Imebadilishwa</string>
+    <string name="tags_review_tap_hint">Gusa muamala au lebo ili kubadilisha kati ya NEEDS na WANTS</string>
+    <string name="tags_review_empty_title">Yote yamekaguliwa</string>
+    <string name="tags_review_empty_subtitle">Hakuna miamala iliyowekewa lebo kiotomatiki inayosubiri kukaguliwa.</string>
+    <string name="why_review_tags_title">Kwa Nini Kukagua Lebo?</string>
+    <string name="why_review_tags_body">Uainishaji wa NEEDS dhidi ya WANTS huongoza mgawanyo wako wa matumizi na maarifa ya Financial Brain.\n\nKwa sababu kategoria ileile inaweza kuwa hitaji (NEEDS) siku moja na tamanio (WANTS) siku nyingine, miamala iliyopokea kiotomatiki lebo chaguo-msingi ya kategoria yake huonekana hapa kwa ukaguzi wa haraka.\n\nIkiwa kukagua miamala mingi kunaonekana kuchosha, unaweza kusanidi Automatic Rules (Kanuni za Kiotomatiki) ili kuwekea lebo kiotomatiki wafanyabiashara au mifumo mahususi kwa NEEDS au WANTS — miamala hiyo itarukwa hapa, ikiacha tu ile ambayo bado inategemea lebo chaguo-msingi.</string>
+    <string name="why_review_tags_got_it">Nimeelewa</string>
+    <string name="notif_tags_review_channel_name">Ukaguzi wa Lebo</string>
+    <string name="notif_tags_review_channel_desc">Vikumbusho vilivyoratibiwa saa 12:00 usiku wa manane kukagua miamala iliyowekewa lebo ya NEEDS/WANTS kiotomatiki</string>
+    <string name="notif_tags_review_title">Kagua Lebo za Miamala</string>
+    <plurals name="notif_tags_review_body_day">
+        <item quantity="one">Muamala %1$d wa jana ulitumia lebo yake chaguo-msingi. Gusa ili kukagua.</item>
+        <item quantity="other">Miamala %1$d ya jana ilitumia lebo chaguo-msingi. Gusa ili kukagua.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_week">
+        <item quantity="one">Muamala %1$d wa wiki iliyopita ulitumia lebo yake chaguo-msingi. Gusa ili kukagua.</item>
+        <item quantity="other">Miamala %1$d ya wiki iliyopita ilitumia lebo chaguo-msingi. Gusa ili kukagua.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_month">
+        <item quantity="one">Muamala %1$d wa mwezi uliopita ulitumia lebo yake chaguo-msingi. Gusa ili kukagua.</item>
+        <item quantity="other">Miamala %1$d ya mwezi uliopita ilitumia lebo chaguo-msingi. Gusa ili kukagua.</item>
+    </plurals>
+    <string name="notif_tags_review_action_mark_all">Weka alama zote kuwa zimekaguliwa</string>
+    <string name="notif_tags_review_action_dismiss">Ondoa</string>
 </resources>

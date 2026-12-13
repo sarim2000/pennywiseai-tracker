@@ -317,7 +317,7 @@ class RuleTemplateService @Inject constructor() {
                 RuleAction(
                     field = TransactionField.CATEGORY,
                     actionType = ActionType.SET,
-                    value = "Transportation"
+                    value = "Travel"
                 )
             ),
             isActive = false

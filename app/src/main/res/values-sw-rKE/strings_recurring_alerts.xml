@@ -5,4 +5,19 @@
     <!-- Confirmation after tapping "Track as … bill". %1$s merchant, %2$s billing cycle (recurring_alert_cycle_*), %3$s next due date, e.g. "24 Nov" -->
     <!-- Transaction alert line when a charge may be a subscription at a new price; nothing changes until "Update price". %1$s subscription, %2$s old amount, %3$s new amount -->
     <!-- Confirmation after tapping "Update price". %1$s subscription, %2$s new amount, %3$s next due date, e.g. "24 Nov" -->
+    <string name="recurring_alert_track_weekly">Fuatilia kama bili ya kila wiki</string>
+    <string name="recurring_alert_track_monthly">Fuatilia kama bili ya kila mwezi</string>
+    <string name="recurring_alert_track_quarterly">Fuatilia kama bili ya kila robo mwaka</string>
+    <string name="recurring_alert_track_semi_annual">Fuatilia kama bili ya nusu mwaka</string>
+    <string name="recurring_alert_track_annual">Fuatilia kama bili ya kila mwaka</string>
+    <string name="recurring_alert_cycle_weekly">kila wiki</string>
+    <string name="recurring_alert_cycle_monthly">kila mwezi</string>
+    <string name="recurring_alert_cycle_quarterly">kila robo mwaka</string>
+    <string name="recurring_alert_cycle_semi_annual">nusu mwaka</string>
+    <string name="recurring_alert_cycle_annual">kila mwaka</string>
+    <string name="recurring_alert_tracking">Inafuatilia %1$s · %2$s · inayofuata tarehe %3$s</string>
+    <string name="recurring_alert_price_up">Bei ya %1$s imepanda? %2$s → %3$s</string>
+    <string name="recurring_alert_price_down">Bei ya %1$s imeshuka? %2$s → %3$s</string>
+    <string name="recurring_alert_update_price">Sasisha bei</string>
+    <string name="recurring_alert_price_updated">%1$s sasa ni %2$s · inayofuata tarehe %3$s</string>
 </resources>

@@ -44,6 +44,7 @@
     <string name="goal_edit_failed">Não foi possível salvar a meta. Confira os dados e tente de novo.</string>
     <string name="goal_edit_create">Criar meta</string>
     <string name="goal_edit_save">Salvar</string>
+    <string name="goal_action_ok">OK</string>
     <string name="goal_action_cancel">Cancelar</string>
     <!-- Detail -->
     <string name="goal_detail_left">Falta</string>
@@ -88,6 +89,7 @@
     <string name="goal_toward_goals">Para metas</string>
     <string name="goal_toward_remove">Remover de %1$s</string>
     <string name="goal_currency_locked_by_goal">Remova esta transação das metas antes de mudar a moeda</string>
+    <string name="goals_line_join">%1$s · %2$s</string>
     <!-- Compact goal rows: Home card and widgets -->
     <string name="goals_left">Faltam %1$s</string>
     <plurals name="goals_months_short">

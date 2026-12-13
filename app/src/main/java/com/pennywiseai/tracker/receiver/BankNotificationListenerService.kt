@@ -37,6 +37,8 @@ class BankNotificationListenerService : NotificationListenerService() {
         fun bankNotificationRepository(): BankNotificationRepository
         fun transactionRepository(): TransactionRepository
         fun trackedNotificationAppsStore(): TrackedNotificationAppsStore
+        fun financialBrainRealtimeEvaluator(): com.pennywiseai.tracker.worker.FinancialBrainRealtimeEvaluator
+        fun budgetThresholdAlertEvaluator(): com.pennywiseai.tracker.worker.BudgetThresholdAlertEvaluator
     }
 
     companion object {
@@ -109,42 +111,28 @@ class BankNotificationListenerService : NotificationListenerService() {
                 // dedup here. Layer 2: same bank + merchant + amount within a
                 // ±2-minute window — catches the same charge whose sender code
                 // or body text differs between the SMS and the notification.
-                val parsed = BankParserFactory.getParsers(senderAlias)
-                    .firstNotNullOfOrNull { it.parse(body, senderAlias, timestamp) }
-                if (parsed != null) {
-                    val incoming = parsed.toEntity()
-                    val hashMatch = incoming.transactionHash
-                        ?.let { transactionRepository.getTransactionByHash(it) } != null
-                    val eventTime = LocalDateTime.ofInstant(
-                        Instant.ofEpochMilli(timestamp), ZoneId.systemDefault()
-                    )
-                    val nearby = transactionRepository.getTransactionByAmountAndDate(
-                        parsed.amount,
-                        eventTime.minusMinutes(2),
-                        eventTime.plusMinutes(2)
-                    )
-                    if (hashMatch || nearby.any { TransactionDeduplication.isSameCharge(it, incoming) }) {
-                        Log.d(TAG, "Notification matches existing transaction (dedup)")
-                        notificationId?.let { notificationRepository.markProcessed(it, null) }
-                        return@launch
-                    }
-                }
-
                 val result = processor.processAndSaveTransaction(
                     sender = senderAlias,
                     body = body,
-                    timestamp = timestamp
+                    timestamp = timestamp,
+                    transactionHashOverride = BankNotificationConfig.notificationHash(
+                        senderAlias = senderAlias,
+                        body = body,
+                        timestamp = timestamp
+                    )
                 )
-                if (result.success || result.intentionallySkipped) {
-                    // An ignored account is settled, not failed — leaving it
-                    // unprocessed would have it re-parsed by every retry run
-                    // and never cleared (#826).
+                if (result.success || result.intentionallySkipped || result.mergedDuplicate) {
+                    // An ignored account or linked duplicate is settled, not failed — leaving it
+                    // unprocessed would have it re-parsed by every retry run and never cleared (#826).
                     notificationId?.let {
                         notificationRepository.markProcessed(it, result.transactionId)
                     }
                 }
                 if (!result.success) {
-                    Log.d(TAG, "Notification skipped: ${result.reason}")
+                    Log.d(TAG, "Notification skipped or linked: ${result.reason}")
+                } else {
+                    runCatching { entryPoint.financialBrainRealtimeEvaluator().evaluateAndNotifyIfNeeded() }
+                    runCatching { entryPoint.budgetThresholdAlertEvaluator().evaluateAndNotify() }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to process bank notification", e)

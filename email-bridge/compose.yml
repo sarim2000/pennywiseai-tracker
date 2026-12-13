@@ -1,0 +1,36 @@
+services:
+  email-bridge:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "8788"
+      DB_PATH: /data/email-bridge.db
+    ports:
+      - "${BRIDGE_BIND_ADDR:-127.0.0.1:8788}:8788"
+    volumes:
+      - email_bridge_data:/data
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["caddy"]
+    restart: unless-stopped
+    depends_on:
+      email-bridge:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      BRIDGE_DOMAIN: ${BRIDGE_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  email_bridge_data:
+  caddy_data:
+  caddy_config:

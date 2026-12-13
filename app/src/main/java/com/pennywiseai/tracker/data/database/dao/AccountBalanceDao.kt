@@ -164,7 +164,12 @@ interface AccountBalanceDao {
             (transaction_id IS NOT NULL
              AND transaction_id NOT IN (SELECT id FROM transactions))
             OR
-            (transaction_id IS NULL AND source_type IS NULL)
+            (transaction_id IS NULL AND source_type IS NULL
+             AND NOT EXISTS (
+                 SELECT 1 FROM freeze_periods fp
+                 WHERE fp.is_enabled = 1
+                   AND datetime(timestamp) BETWEEN datetime(fp.start_date_time) AND datetime(fp.end_date_time)
+             ))
     """)
     suspend fun deleteRebuildableBalances()
     

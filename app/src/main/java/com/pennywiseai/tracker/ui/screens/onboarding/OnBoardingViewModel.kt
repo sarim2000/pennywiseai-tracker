@@ -1,19 +1,34 @@
 package com.pennywiseai.tracker.ui.screens.onboarding
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.telephony.TelephonyManager
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.asFlow
 import androidx.lifecycle.viewModelScope
 import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.workDataOf
+import androidx.fragment.app.FragmentActivity
+import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.manager.SmsScanManager
+import com.pennywiseai.tracker.data.preferences.HomeSection
+import com.pennywiseai.tracker.data.preferences.HomeSectionLayout
 import com.pennywiseai.tracker.data.preferences.UserPreferences
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
+import com.pennywiseai.tracker.domain.security.AppAuthManager
+import com.pennywiseai.tracker.email.data.EmailPreferencesStore
+import com.pennywiseai.tracker.email.model.ConnectionMode
+import com.pennywiseai.tracker.email.model.EmailSyncStrategy
 import com.pennywiseai.tracker.ui.components.AvatarHelper
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.utils.CurrencyFormatter
@@ -25,7 +40,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,16 +60,16 @@ import javax.inject.Inject
 internal fun detectCurrency(countries: List<String?>, supported: Collection<String>): String =
     countries.firstNotNullOfOrNull { country ->
         // Blank/unknown regions throw; regions without a currency (e.g. AQ) return null.
-        runCatching { Currency.getInstance(Locale("", country.orEmpty().uppercase()))?.currencyCode }
+        runCatching { Currency.getInstance(Locale.Builder().setRegion(country.orEmpty().uppercase()).build())?.currencyCode }
             .getOrNull()?.takeIf { it in supported }
     } ?: UserPreferences().baseCurrency
 
 enum class OnBoardingStep {
     WELCOME,
-    PROFILE,
     PERMISSIONS,
     SMS_SCAN,
-    ACCOUNT_SETUP
+    ACCOUNT_SETUP,
+    HOME_CUSTOMIZATION
 }
 
 data class OnBoardingUiState(
@@ -65,6 +83,8 @@ data class OnBoardingUiState(
     val currencyPicked: Boolean = false,
     val smsPermissionGranted: Boolean = false,
     val smsPermissionSkipped: Boolean = false,
+    val emailSyncConfigured: Boolean = false,
+    val notificationAccessGranted: Boolean = false,
     val isScanning: Boolean = false,
     val scanTotal: Int = 0,
     val scanProcessed: Int = 0,
@@ -75,14 +95,30 @@ data class OnBoardingUiState(
     val scanCompleted: Boolean = false,
     val accounts: List<AccountBalanceEntity> = emptyList(),
     val selectedAccountKey: String? = null,
+    val homeSectionLayout: List<Pair<HomeSection, Boolean>> = HomeSectionLayout.DEFAULT,
     val isCompleting: Boolean = false
-)
+) {
+    val hasAnyTrackingEnabled: Boolean
+        get() = smsPermissionGranted || emailSyncConfigured || notificationAccessGranted
+
+    /** Only steps the user will actually visit given current permission & account state. */
+    val visibleSteps: List<OnBoardingStep>
+        get() = buildList {
+            add(OnBoardingStep.WELCOME)
+            add(OnBoardingStep.PERMISSIONS)
+            if (smsPermissionGranted || emailSyncConfigured) add(OnBoardingStep.SMS_SCAN)
+            if (accounts.isNotEmpty()) add(OnBoardingStep.ACCOUNT_SETUP)
+            add(OnBoardingStep.HOME_CUSTOMIZATION)
+        }
+}
 
 @HiltViewModel
 class OnBoardingViewModel @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
     private val smsScanManager: SmsScanManager,
     private val accountBalanceRepository: AccountBalanceRepository,
+    private val appAuthManager: AppAuthManager,
+    private val emailPreferencesStore: EmailPreferencesStore,
     @param:ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -90,6 +126,11 @@ class OnBoardingViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(OnBoardingUiState(selectedCurrency = detectCurrency()))
     val uiState: StateFlow<OnBoardingUiState> = _uiState.asStateFlow()
+
+    init {
+        refreshDetectionStatuses()
+        observeEmailSyncConfig()
+    }
 
     val avatarDrawables = AvatarHelper.avatarDrawables
 
@@ -164,6 +205,48 @@ class OnBoardingViewModel @Inject constructor(
         }
     }
 
+    fun refreshDetectionStatuses() {
+        val smsGranted = runCatching {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_SMS
+            ) == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
+        val notifGranted = runCatching {
+            NotificationManagerCompat
+                .getEnabledListenerPackages(context)
+                .contains(context.packageName)
+        }.getOrDefault(false)
+        _uiState.update {
+            it.copy(
+                smsPermissionGranted = smsGranted,
+                notificationAccessGranted = notifGranted
+            )
+        }
+    }
+
+    private fun observeEmailSyncConfig() {
+        combine(
+            emailPreferencesStore.emailTrackingEnabledFlow,
+            combine(emailPreferencesStore.connectionModeFlow, emailPreferencesStore.imapConfigFlow) { mode, imap ->
+                mode != ConnectionMode.NONE || (imap.hasPassword && imap.email.isNotBlank())
+            },
+            emailPreferencesStore.syncStrategyFlow,
+            emailPreferencesStore.bridgeConfigFlow
+        ) { enabled, hasAccount, strategy, bridge ->
+            enabled && (
+                hasAccount ||
+                    ((strategy == EmailSyncStrategy.EMAIL_BRIDGE || strategy == EmailSyncStrategy.NTFY_WAKEUP) &&
+                        bridge.baseUrl.isNotBlank())
+                )
+        }.onEach { configured ->
+            _uiState.update { it.copy(emailSyncConfigured = configured) }
+            if (configured) {
+                loadAccounts()
+            }
+        }.launchIn(viewModelScope)
+    }
+
     fun skipSmsPermission() {
         _uiState.update { it.copy(smsPermissionSkipped = true) }
     }
@@ -173,94 +256,173 @@ class OnBoardingViewModel @Inject constructor(
     }
 
     fun goToNextStep() {
-        val currentStep = _uiState.value.currentStep
-        val nextStep = when (currentStep) {
-            OnBoardingStep.WELCOME -> OnBoardingStep.PROFILE
-            OnBoardingStep.PROFILE -> OnBoardingStep.PERMISSIONS
-            OnBoardingStep.PERMISSIONS -> {
-                if (_uiState.value.smsPermissionGranted) {
-                    OnBoardingStep.SMS_SCAN
-                } else {
-                    // Skip scan step if permissions not granted
-                    OnBoardingStep.ACCOUNT_SETUP
-                }
-            }
-            OnBoardingStep.SMS_SCAN -> OnBoardingStep.ACCOUNT_SETUP
-            OnBoardingStep.ACCOUNT_SETUP -> OnBoardingStep.ACCOUNT_SETUP // Already last
-        }
+        val state = _uiState.value
+        val steps = state.visibleSteps
+        val idx = steps.indexOf(state.currentStep)
+        val nextStep = if (idx >= 0 && idx < steps.lastIndex) steps[idx + 1] else state.currentStep
         _uiState.update { it.copy(currentStep = nextStep) }
     }
 
     fun goToPreviousStep() {
-        val currentStep = _uiState.value.currentStep
-        val previousStep = when (currentStep) {
-            OnBoardingStep.WELCOME -> OnBoardingStep.WELCOME
-            OnBoardingStep.PROFILE -> OnBoardingStep.WELCOME
-            OnBoardingStep.PERMISSIONS -> OnBoardingStep.PROFILE
-            OnBoardingStep.SMS_SCAN -> OnBoardingStep.PERMISSIONS
-            OnBoardingStep.ACCOUNT_SETUP -> {
-                if (_uiState.value.smsPermissionGranted) {
-                    OnBoardingStep.SMS_SCAN
-                } else {
-                    OnBoardingStep.PERMISSIONS
-                }
-            }
-        }
+        val state = _uiState.value
+        val steps = state.visibleSteps
+        val idx = steps.indexOf(state.currentStep)
+        val previousStep = if (idx > 0) steps[idx - 1] else state.currentStep
         _uiState.update { it.copy(currentStep = previousStep) }
     }
 
-    fun startSmsScan() {
-        smsScanManager.startSmsLoggingScan()
-        _uiState.update { it.copy(isScanning = true, scanCompleted = false) }
-        observeScanProgress()
+    fun startSmsScanWithAuth(activity: FragmentActivity) {
+        viewModelScope.launch {
+            val state = _uiState.value
+            if (!state.smsPermissionGranted && state.emailSyncConfigured) {
+                performStartSmsScan()
+                return@launch
+            }
+            if (userPreferencesRepository.getHasCompletedSmsScanAuth()) {
+                performStartSmsScan()
+            } else {
+                appAuthManager.authenticate(
+                    activity = activity,
+                    title = activity.getString(R.string.sms_scan_auth_title),
+                    subtitle = activity.getString(R.string.sms_scan_auth_subtitle),
+                    onSuccess = {
+                        viewModelScope.launch {
+                            userPreferencesRepository.setHasCompletedSmsScanAuth(true)
+                            performStartSmsScan()
+                        }
+                    },
+                    onNoScreenLock = {
+                        viewModelScope.launch {
+                            userPreferencesRepository.setHasCompletedSmsScanAuth(true)
+                            performStartSmsScan()
+                        }
+                    }
+                )
+            }
+        }
     }
 
-    private fun observeScanProgress() {
-        val workManager = WorkManager.getInstance(context)
+    fun startSmsScan() {
         viewModelScope.launch {
-            workManager.getWorkInfosForUniqueWorkLiveData(OptimizedSmsReaderWorker.WORK_NAME)
-                .asFlow()
-                .collect { workInfos ->
-                    val workInfo = workInfos.firstOrNull() ?: return@collect
+            val state = _uiState.value
+            if (!state.smsPermissionGranted && state.emailSyncConfigured) {
+                performStartSmsScan()
+                return@launch
+            }
+            if (!userPreferencesRepository.getHasCompletedSmsScanAuth()) {
+                return@launch
+            }
+            performStartSmsScan()
+        }
+    }
 
-                    val progress = workInfo.progress
-                    val total = progress.getInt(OptimizedSmsReaderWorker.PROGRESS_TOTAL, 0)
-                    val processed = progress.getInt(OptimizedSmsReaderWorker.PROGRESS_PROCESSED, 0)
-                    val parsed = progress.getInt(OptimizedSmsReaderWorker.PROGRESS_PARSED, 0)
-                    val saved = progress.getInt(OptimizedSmsReaderWorker.PROGRESS_SAVED, 0)
-                    val elapsed = progress.getLong(OptimizedSmsReaderWorker.PROGRESS_TIME_ELAPSED, 0L)
-                    val remaining = progress.getLong(OptimizedSmsReaderWorker.PROGRESS_ESTIMATED_TIME_REMAINING, 0L)
+    private fun performStartSmsScan() {
+        val state = _uiState.value
+        val runSms = state.smsPermissionGranted
+        val runEmail = state.emailSyncConfigured
+        if (!runSms && !runEmail) return
 
-                    when (workInfo.state) {
-                        WorkInfo.State.RUNNING -> {
-                            _uiState.update {
-                                it.copy(
-                                    isScanning = true,
-                                    scanTotal = total,
-                                    scanProcessed = processed,
-                                    scanParsed = parsed,
-                                    scanSaved = saved,
-                                    scanTimeElapsed = elapsed,
-                                    scanEstimatedRemaining = remaining
-                                )
-                            }
+        if (runSms) {
+            smsScanManager.startSmsLoggingScan()
+        }
+        val workManager = runCatching { WorkManager.getInstance(context) }.getOrNull()
+        if (runEmail && workManager != null) {
+            val emailReq = OneTimeWorkRequestBuilder<com.pennywiseai.tracker.email.sync.EmailRescanWorker>()
+                .setInputData(workDataOf(com.pennywiseai.tracker.email.sync.EmailRescanWorker.KEY_MODE to com.pennywiseai.tracker.email.sync.EmailRescanWorker.MODE_FORCE_RESYNC))
+                .addTag(com.pennywiseai.tracker.email.sync.EmailRescanWorker.WORK_NAME)
+                .build()
+            workManager.enqueueUniqueWork(
+                com.pennywiseai.tracker.email.sync.EmailRescanWorker.WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                emailReq
+            )
+        }
+        _uiState.update { it.copy(isScanning = true, scanCompleted = false, scanTotal = 0, scanProcessed = 0, scanParsed = 0, scanSaved = 0) }
+        if (workManager != null) {
+            observeCombinedScanProgress(workManager, watchSms = runSms, watchEmail = runEmail)
+        }
+    }
+
+    private fun observeCombinedScanProgress(
+        workManager: WorkManager,
+        watchSms: Boolean,
+        watchEmail: Boolean
+    ) {
+        viewModelScope.launch {
+            val smsFlow = if (watchSms) {
+                workManager.getWorkInfosForUniqueWorkLiveData(OptimizedSmsReaderWorker.WORK_NAME).asFlow()
+            } else {
+                kotlinx.coroutines.flow.flowOf(emptyList())
+            }
+            val emailFlow = if (watchEmail) {
+                workManager.getWorkInfosForUniqueWorkLiveData(com.pennywiseai.tracker.email.sync.EmailRescanWorker.WORK_NAME).asFlow()
+            } else {
+                kotlinx.coroutines.flow.flowOf(emptyList())
+            }
+
+            combine(smsFlow, emailFlow) { smsInfos, emailInfos ->
+                smsInfos.firstOrNull() to emailInfos.firstOrNull()
+            }.collect { (smsWork, emailWork) ->
+                var total = 0
+                var processed = 0
+                var parsed = 0
+                var saved = 0
+                var elapsed = 0L
+                var remaining = 0L
+                var anyActive = false
+                var allFinished = true
+
+                listOfNotNull(
+                    smsWork.takeIf { watchSms },
+                    emailWork.takeIf { watchEmail }
+                ).forEach { info ->
+                    val data = if (info.state == WorkInfo.State.SUCCEEDED) info.outputData else info.progress
+                    total += data.getInt(OptimizedSmsReaderWorker.PROGRESS_TOTAL, 0)
+                    processed += data.getInt(OptimizedSmsReaderWorker.PROGRESS_PROCESSED, 0)
+                    parsed += data.getInt(OptimizedSmsReaderWorker.PROGRESS_PARSED, 0)
+                    saved += data.getInt(OptimizedSmsReaderWorker.PROGRESS_SAVED, 0)
+                    elapsed = maxOf(elapsed, data.getLong(OptimizedSmsReaderWorker.PROGRESS_TIME_ELAPSED, 0L))
+                    remaining = maxOf(remaining, data.getLong(OptimizedSmsReaderWorker.PROGRESS_ESTIMATED_TIME_REMAINING, 0L))
+
+                    when (info.state) {
+                        WorkInfo.State.RUNNING, WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> {
+                            anyActive = true
+                            allFinished = false
                         }
-                        WorkInfo.State.SUCCEEDED -> {
-                            // `progress` is already empty once the work has
-                            // finished, so fall back to the last counts seen
-                            // while it ran — never to zero.
-                            _uiState.update { it.completedWith(workInfo.outputData) }
-                            loadAccounts()
-                        }
-                        WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
-                            _uiState.update {
-                                it.copy(isScanning = false, scanCompleted = true)
-                            }
-                            loadAccounts()
-                        }
-                        else -> { /* ENQUEUED, BLOCKED */ }
+                        else -> Unit
                     }
                 }
+
+                if ((watchSms && smsWork == null) || (watchEmail && emailWork == null)) {
+                    allFinished = false
+                }
+
+                if (anyActive || !allFinished) {
+                    _uiState.update { state ->
+                        state.copy(
+                            isScanning = true,
+                            scanTotal = maxOf(state.scanTotal, total),
+                            scanProcessed = maxOf(state.scanProcessed, processed),
+                            scanParsed = maxOf(state.scanParsed, parsed),
+                            scanSaved = maxOf(state.scanSaved, saved),
+                            scanTimeElapsed = elapsed,
+                            scanEstimatedRemaining = remaining
+                        )
+                    }
+                } else {
+                    _uiState.update { state ->
+                        state.copy(
+                            isScanning = false,
+                            scanCompleted = true,
+                            scanTotal = if (total > 0) total else state.scanTotal,
+                            scanProcessed = if (processed > 0) processed else state.scanProcessed,
+                            scanParsed = if (parsed > 0) parsed else state.scanParsed,
+                            scanSaved = if (saved > 0) saved else state.scanSaved
+                        )
+                    }
+                    loadAccounts()
+                }
+            }
         }
     }
 
@@ -285,19 +447,23 @@ class OnBoardingViewModel @Inject constructor(
         _uiState.update { it.copy(selectedAccountKey = accountKey) }
     }
 
+    fun moveHomeSection(section: HomeSection, delta: Int) {
+        _uiState.update { state ->
+            state.copy(homeSectionLayout = HomeSectionLayout.move(state.homeSectionLayout, section, delta))
+        }
+    }
+
+    fun setHomeSectionVisible(section: HomeSection, visible: Boolean) {
+        _uiState.update { state ->
+            state.copy(homeSectionLayout = HomeSectionLayout.setVisible(state.homeSectionLayout, section, visible))
+        }
+    }
+
     fun completeOnboarding(onComplete: () -> Unit) {
         _uiState.update { it.copy(isCompleting = true) }
         viewModelScope.launch {
             val state = _uiState.value
-            userPreferencesRepository.updateUserName(state.userName.trim())
-            if (state.profileImageUri != null) {
-                userPreferencesRepository.updateProfileImageUri(state.profileImageUri.toString())
-            } else if (state.selectedAvatarIndex in avatarDrawables.indices) {
-                userPreferencesRepository.updateProfileImageUri("avatar://${state.selectedAvatarIndex}")
-            }
-            if (state.selectedBackgroundColor >= 0 && state.selectedBackgroundColor < backgroundColors.size) {
-                userPreferencesRepository.updateProfileBackgroundColor(backgroundColors[state.selectedBackgroundColor])
-            }
+            userPreferencesRepository.updateHomeSectionLayout { state.homeSectionLayout }
             if (state.selectedAccountKey != null) {
                 userPreferencesRepository.updateMainAccountKey(state.selectedAccountKey)
             }

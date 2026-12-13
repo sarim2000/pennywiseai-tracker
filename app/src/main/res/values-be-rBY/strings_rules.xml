@@ -24,8 +24,10 @@
     <string name="biometric_error_security_update">Для біяметрычнай аўтэнтыфікацыі патрэбна абнаўленне бяспекі</string>
     <string name="biometric_error_unsupported">Біяметрычная аўтэнтыфікацыя не падтрымліваецца на гэтай прыладзе</string>
     <string name="biometric_error_unknown">Невядомы стан біяметрыі</string>
+    <string name="sms_scan_auth_title">Пацвердзіце сканаванне SMS</string>
+    <string name="sms_scan_auth_subtitle">Пацвердзіце асобу з дапамогай адбітка пальца або PIN-кода перад сканаваннем SMS</string>
     <!-- ══ SMS permission screen ══ -->
-    <string name="permission_title">Уключыце аўтаматычнае распазнаванне транзакцый</string>
+    <string name="permission_title">Уключыць дазвол на SMS</string>
     <string name="permission_description">PennyWise можа сам знаходзіць банкаўскія транзакцыі ў SMS і раскладваць іх па катэгорыях, эканомячы ваш час.</string>
     <string name="permission_privacy_title">Ваша прыватнасць важная</string>
     <string name="permission_privacy_points">• Апрацоўваюцца толькі паведамленні пра транзакцыі\n• Усе даныя застаюцца на прыладзе\n• Асабістыя паведамленні не чытаюцца\n• Доступ можна адклікаць у любы час у наладах</string>
@@ -33,7 +35,7 @@
     <string name="permission_notification_description">Дазвольце PennyWise чытаць апавяшчэнні пра транзакцыі з падтрымліваемых банкаўскіх праграм. Гэта дапамагае ўлічваць пакупкі, калі SMS затрымліваецца або не прыходзіць.</string>
     <string name="permission_notification_enabled">Доступ да апавяшчэнняў уключаны</string>
     <string name="permission_notification_open_settings">Адкрыць налады доступу да апавяшчэнняў</string>
-    <string name="permission_rationale">Без доступу да SMS усе транзакцыі давядзецца дадаваць уручную. Мы чытаем толькі банкаўскія паведамленні пра транзакцыі, а не асабістую перапіску.</string>
+    <string name="permission_rationale">Відаць, раней вы адхілілі доступ да SMS, таму бачыце гэты экран. Калі вы хочаце сканаваць свае паведамленні, націсніце \'Налады\' ніжэй і дазвольце доступ да SMS.</string>
     <string name="permission_enable_button">Уключыць аўтараспазнаванне</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">Нераспазнаныя SMS</string>
@@ -148,12 +150,14 @@
     <string name="import_statement_balance_statement">У выпісцы</string>
     <string name="import_statement_balance_app">У PennyWise</string>
     <string name="import_statement_balance_difference">Розніца</string>
+    <string name="import_statement_balance_unknown">—</string>
     <string name="import_statement_balance_unknown_note">У PennyWise няма балансу гэтага рахунку на %1$s ці раней, таму пакуль няма з чым параўнаць.</string>
     <string name="import_statement_balance_match">Балансы супадаюць.</string>
     <string name="import_statement_balance_set">Задаць баланс %1$s</string>
     <string name="import_statement_balance_set_note">Баланс з выпіскі плюс тое, што PennyWise запісаў пасля заканчэння выпіскі.</string>
     <string name="import_statement_balance_applied">Баланс абноўлены: %1$s.</string>
     <string name="import_statement_balance_newer">Пасля гэтай выпіскі банк паведаміў пра навейшы баланс, таму PennyWise пакідае яго.</string>
+    <string name="upgrade_title">PennyWise Pro</string>
     <!-- ══ Upgrade sheet (Pro) — wording is Play-policy reviewed (#802); keep as-is ══ -->
     <string name="upgrade_subtitle_member">Усе магчымасці Pro актыўныя</string>
     <string name="upgrade_subtitle_upgrade">Усё адкрываецца ліцэнзійным ключом</string>
@@ -191,6 +195,7 @@
     <string name="upgrade_license_error_invalid">Ключ несапраўдны. Праверце, ці няма памылак, і паспрабуйце яшчэ раз.</string>
     <string name="upgrade_license_error_active_elsewhere">Гэты ключ ужо актываваны на іншай прыладзе.</string>
     <string name="upgrade_license_error_offline">Не ўдалося звязацца з серверам ліцэнзій. Праверце падключэнне і паспрабуйце яшчэ раз.</string>
+    <string name="onboarding_logo_cd">PennyWise</string>
     <!-- ══ Onboarding ══ -->
     <string name="onboarding_welcome_title">Вітаем у PennyWise</string>
     <string name="onboarding_welcome_body">Ваш памочнік з AI для ўліку выдаткаў, які сам знаходзіць транзакцыі ў SMS.</string>
@@ -276,10 +281,11 @@
         <item quantity="many">Qwen 2.5 1.5B • %1$d паведамленняў</item>
         <item quantity="other">Qwen 2.5 1.5B • %1$d паведамлення</item>
     </plurals>
-    <string name="chat_stats_tokens">Токенаў: %1$s</string>
+    <string name="chat_stats_tokens">%1$s токенаў</string>
     <string name="chat_stats_tokens_of_max">%1$s / %2$s токенаў</string>
     <string name="chat_stats_system_tokens">Сістэма: %1$s</string>
     <string name="chat_context_usage">Выкарыстанне кантэксту</string>
+    <string name="chat_context_percent">%1$d%%</string>
     <string name="chat_collapse">Згарнуць</string>
     <string name="chat_expand">Разгарнуць</string>
     <string name="chat_thinking_reading">Чытаю…</string>
@@ -328,6 +334,7 @@
     <string name="rules_menu_import">Імпартаваць правілы</string>
     <string name="rules_menu_reset">Скінуць да стандартных</string>
     <string name="rules_create_cd">Стварыць правіла</string>
+    <string name="rules_ok">ОК</string>
     <string name="rules_cancel">Скасаваць</string>
     <string name="rules_close">Закрыць</string>
     <string name="rules_reset_title">Скінуць правілы</string>
@@ -348,7 +355,7 @@
     <string name="rules_summary_rent">Плацяжы са словамі пра арэнду</string>
     <string name="rules_summary_emi">Словы пра EMI/крэдыт</string>
     <string name="rules_summary_investment">Словы пра ПІФы, акцыі</string>
-    <string name="rules_summary_subscription">Netflix, Spotify і г. д.</string>
+    <string name="rules_summary_subscription">Netflix, Spotify і г.д.</string>
     <string name="rules_summary_fuel">Транзакцыі на АЗС</string>
     <string name="rules_summary_healthcare">Словы пра бальніцы, аптэкі</string>
     <string name="rules_summary_transfer">Пераводы паміж сваімі рахункамі</string>
@@ -415,6 +422,12 @@
     <string name="rules_batch_change_merchant">Прадавец: %1$s → %2$s</string>
     <string name="rules_batch_change_type">Тып: %1$s → %2$s</string>
     <string name="rules_batch_change_description">Апісанне: %1$s → %2$s</string>
+    <string name="rules_batch_change_account">Рахунак: %1$s → %2$s</string>
+    <string name="rules_batch_change_reference">Спасылка: %1$s → %2$s</string>
+    <string name="rules_batch_change_recurring">Перыядычны: %1$s → %2$s</string>
+    <string name="rules_batch_change_excluded">Выключыць з аналітыкі: %1$s → %2$s</string>
+    <string name="rules_batch_change_currency">Валюта: %1$s → %2$s</string>
+    <string name="rules_batch_change_location">Месцазнаходжанне: %1$s</string>
     <string name="rules_batch_none">(няма)</string>
     <string name="rules_batch_change_tags">Тэгі: %1$s</string>
     <string name="rules_batch_and_more">...і яшчэ %1$d</string>
@@ -481,6 +494,12 @@
     <string name="rules_field_account">Рахунак</string>
     <string name="rules_field_description">Апісанне</string>
     <string name="rules_field_tags">Тэгі</string>
+    <string name="rules_field_location">Месцазнаходжанне</string>
+    <string name="rules_field_reference">Спасылка / UTR</string>
+    <string name="rules_field_is_recurring">Перыядычны</string>
+    <string name="rules_field_excluded_from_analytics">Выключыць з аналітыкі</string>
+    <string name="rules_field_currency">Валюта</string>
+    <string name="rules_field_sms_sender">Адпраўнік SMS</string>
     <!-- Rule operators (condition chips) -->
     <string name="rules_op_before">да</string>
     <string name="rules_op_after">пасля</string>
@@ -493,6 +512,9 @@
     <string name="rules_op_equals">роўна</string>
     <string name="rules_op_starts_with">пачынаецца з</string>
     <string name="rules_op_contains">змяшчае</string>
+    <string name="rules_op_within_radius">у радыусе</string>
+    <string name="rules_op_is_empty">пуста</string>
+    <string name="rules_op_is_not_empty">не пуста</string>
     <!-- Transaction type labels (stored value stays the enum name) -->
     <string name="rules_type_income">Даход</string>
     <string name="rules_type_expense">Выдатак</string>
@@ -529,7 +551,23 @@
     <string name="rules_value_placeholder_sms_text">напр., заробак</string>
     <string name="rules_value_placeholder_category">напр., Ежа і рэстараны</string>
     <string name="rules_value_placeholder_bank">напр., HDFC Bank</string>
+    <string name="rules_value_placeholder_reference">напрыклад, UPI123456</string>
+    <string name="rules_value_placeholder_currency">напрыклад, USD</string>
+    <string name="rules_value_placeholder_sms_sender">напрыклад, HDFCBK</string>
+    <string name="rules_value_placeholder_description">напрыклад, штомесячная арэнда</string>
     <string name="rules_value_placeholder_generic">Увядзіце значэнне</string>
+    <string name="rules_yes">Так</string>
+    <string name="rules_no">Не</string>
+    <string name="rules_select_boolean">Выберыце значэнне:</string>
+    <string name="rules_location_coords_label">Шырата, Даўгата</string>
+    <string name="rules_location_coords_placeholder">напрыклад, 12.97160, 77.59460</string>
+    <string name="rules_location_use_current">Выкарыстоўваць бягучае месцазнаходжанне</string>
+    <string name="rules_location_unavailable">Бягучае месцазнаходжанне недаступнае</string>
+    <string name="rules_location_radius_label">Радыус</string>
+    <string name="rules_radius_50m">50 м</string>
+    <string name="rules_radius_200m">200 м</string>
+    <string name="rules_radius_500m">500 м</string>
+    <string name="rules_radius_1km">1 км</string>
     <!-- Action editor -->
     <string name="rules_action_type_label">Тып дзеяння</string>
     <string name="rules_action_type_block">Блакіраваць транзакцыю</string>
@@ -551,6 +589,7 @@
     <string name="rules_preview_conditions_and">%1$s І %2$s</string>
     <string name="rules_preview_conditions_or">%1$s АБО %2$s</string>
     <string name="rules_preview_actions_and">%1$s і %2$s</string>
+    <string name="rules_preview_condition">%1$s %2$s %3$s</string>
     <!-- field, operator, value -->
     <string name="rules_preview_field_amount">сума</string>
     <string name="rules_preview_field_type">тып</string>
@@ -566,6 +605,12 @@
     <string name="rules_preview_field_date">дата</string>
     <string name="rules_preview_field_account">рахунак</string>
     <string name="rules_preview_field_tags">тэгі</string>
+    <string name="rules_preview_field_location">месцазнаходжанне</string>
+    <string name="rules_preview_field_reference">спасылка</string>
+    <string name="rules_preview_field_is_recurring">перыядычны</string>
+    <string name="rules_preview_field_excluded_from_analytics">выключана з аналітыкі</string>
+    <string name="rules_preview_field_currency">валюта</string>
+    <string name="rules_preview_field_sms_sender">адпраўнік SMS</string>
     <string name="rules_preview_field_generic">поле</string>
     <string name="rules_preview_op_before">раней за</string>
     <string name="rules_preview_op_after">пазней за</string>
@@ -578,6 +623,9 @@
     <string name="rules_preview_op_starts_with">пачынаецца з</string>
     <string name="rules_preview_op_is_any_of">адно з</string>
     <string name="rules_preview_op_is_not">не роўна</string>
+    <string name="rules_preview_op_within_radius">паблізу</string>
+    <string name="rules_preview_op_is_empty">пуста</string>
+    <string name="rules_preview_op_is_not_empty">не пуста</string>
     <string name="rules_preview_op_matches">адпавядае</string>
     <string name="rules_preview_action_block">блакіраваць транзакцыю</string>
     <string name="rules_preview_action_add_tag">дадаць тэг %1$s</string>
@@ -588,4 +636,26 @@
     <string name="rules_preview_action_clear">ачысціць поле «%1$s»</string>
     <!-- field, value -->
     <string name="rules_preview_action_set">задаць полю «%1$s» значэнне %2$s</string>
+    <string name="onboarding_enable_sms">Уключыць выяўленне SMS</string>
+    <string name="onboarding_setup_email">Наладзіць сінхранізацыю пошты</string>
+    <string name="onboarding_email_configured">Сінхранізацыя пошты наладжана! Націсніце для кіравання.</string>
+    <string name="onboarding_enable_notifications">Уключыць адсочванне апавяшчэнняў праграм</string>
+    <string name="onboarding_notifications_enabled">Доступ да апавяшчэнняў уключаны! Націсніце для кіравання.</string>
+    <string name="onboarding_home_title">Наладзьце свой галоўны экран</string>
+    <string name="onboarding_home_body">Выберыце, якія раздзелы паказваць на ўкладцы «Галоўная», і размесціце іх у зручным для вас парадку.</string>
+    <string name="onboarding_home_menu_hint">Вы заўсёды можаце змяніць гэта пазней праз меню з трох кропак уверсе справа (⋯) → «Змяніць галоўны экран».</string>
+    <string name="chat_model_size_hint_named">%1$s (%2$d MB) · выкарыстоўвайце Wi-Fi</string>
+    <plurals name="chat_stats_named_model_messages">
+        <item quantity="one">%1$s • %2$d паведамленне</item>
+        <item quantity="few">%1$s • %2$d паведамленні</item>
+        <item quantity="many">%1$s • %2$d паведамленняў</item>
+        <item quantity="other">%1$s • %2$d паведамленняў</item>
+    </plurals>
+    <string name="chat_download_notification_named_title">Спампоўка %1$s</string>
+    <string name="chat_download_notification_multi_title">Спампоўка %1$s (+яшчэ %2$d)</string>
+    <string name="chat_download_notification_progress">%1$d MB / %2$d MB (%3$d%%)</string>
+    <string name="chat_privacy_locked_title">Лакальны AI-чат заблакіраваны</string>
+    <string name="chat_privacy_locked_subtitle">Разблакіруйце, каб праглядаць або пытацца пра свае даходы, інвестыцыі і транзакцыі</string>
+    <string name="chat_unlock_all_app_data">Разблакіраваць усе даныя праграмы</string>
+    <string name="rules_run_now_button">Запусціць гэта правіла зараз</string>
 </resources>

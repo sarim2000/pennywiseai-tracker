@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.pennywiseai.tracker.ui.components
 
 import android.os.Build
@@ -22,7 +24,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -73,6 +78,7 @@ fun CustomTitleTopAppBar(
     isHomeScreen: Boolean = false,
     hasBackButton: Boolean = false,
     actionContent: @Composable () -> Unit = {},
+    titleTrailingContent: @Composable () -> Unit = {},
     navigationContent: @Composable () -> Unit = {},
     extraInfoCard: @Composable () -> Unit = {},
     userName: String = "",
@@ -92,6 +98,7 @@ fun CustomTitleTopAppBar(
             hasBackButton = hasBackButton,
             collapsedFraction = collapsedFraction,
             actionContent = actionContent,
+            titleTrailingContent = titleTrailingContent,
             navigationContent = navigationContent,
             extraInfoCard = extraInfoCard,
             hazeState = hazeState,
@@ -107,6 +114,7 @@ fun CustomTitleTopAppBar(
         isHomeScreen = isHomeScreen,
         hasBackButton = hasBackButton,
         actionContent = actionContent,
+        titleTrailingContent = titleTrailingContent,
         navigationContent = navigationContent,
         userName = userName,
         profileImageUri = profileImageUri,
@@ -129,6 +137,7 @@ private fun LargerTopAppBar(
     collapsedFraction: Float,
     extraInfoCard: @Composable () -> Unit = {},
     actionContent: @Composable () -> Unit = {},
+    titleTrailingContent: @Composable () -> Unit = {},
     navigationContent: @Composable () -> Unit = {},
     hazeState: HazeState,
     blurEffects: Boolean = true,
@@ -138,6 +147,7 @@ private fun LargerTopAppBar(
         title = {
             TitleForLargeTopAppBar(
                 title = title,
+                titleTrailingContent = titleTrailingContent,
                 isHomeScreen = isHomeScreen,
                 modifier = modifier,
                 extraInfoCard = extraInfoCard,
@@ -157,16 +167,18 @@ private fun LargerTopAppBar(
             }
         },
         actions = {
-            BlurredAnimatedVisibility(
-                visible = !isHomeScreen,
-                enter = fadeIn() + scaleIn(),
-                exit = fadeOut() + scaleOut()
-            ) {
-                // Lay multiple actions (e.g. Edit + overflow) out horizontally. The
-                // visibility wrapper renders into a Box, not a RowScope, so without
-                // this Row the icons stack on top of each other in the expanded bar.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    actionContent()
+            if (!isHomeScreen) {
+                BlurredAnimatedVisibility(
+                    visible = true,
+                    enter = fadeIn() + scaleIn(),
+                    exit = fadeOut() + scaleOut()
+                ) {
+                    // Lay multiple actions (e.g. Edit + overflow) out horizontally. The
+                    // visibility wrapper renders into a Box, not a RowScope, so without
+                    // this Row the icons stack on top of each other in the expanded bar.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        actionContent()
+                    }
                 }
             }
         },
@@ -192,7 +204,7 @@ private fun LargerTopAppBar(
                     )
                 )
             )
-            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout))
             .alpha(1f - collapsedFraction)
     )
 }
@@ -201,6 +213,7 @@ private fun LargerTopAppBar(
 private fun TitleForLargeTopAppBar(
     modifier: Modifier = Modifier,
     title: String,
+    titleTrailingContent: @Composable () -> Unit = {},
     isHomeScreen: Boolean,
     extraInfoCard: @Composable () -> Unit = {},
 ) {
@@ -213,14 +226,19 @@ private fun TitleForLargeTopAppBar(
             enter = fadeIn() + scaleIn(),
             exit = fadeOut() + scaleOut()
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMediumEmphasized,
-                textAlign = TextAlign.Start,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = modifier
                     .fillMaxWidth()
                     .padding(start = Spacing.smd)
-            )
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineMediumEmphasized,
+                    textAlign = TextAlign.Start
+                )
+                titleTrailingContent()
+            }
         }
         extraInfoCard()
     }
@@ -235,6 +253,7 @@ private fun RegularTopAppBar(
     isHomeScreen: Boolean,
     hasBackButton: Boolean = false,
     actionContent: @Composable () -> Unit = {},
+    titleTrailingContent: @Composable () -> Unit = {},
     navigationContent: @Composable () -> Unit = {},
     userName: String = "",
     profileImageUri: String? = null,
@@ -243,8 +262,9 @@ private fun RegularTopAppBar(
     hazeState: HazeState,
     blurEffects: Boolean = true
 ) {
+    val isVisible = if (isHomeScreen) collapsedFraction > 0.85f else collapsedFraction > 0.01f
     BlurredAnimatedVisibility(
-        visible = collapsedFraction > 0.01f,
+        visible = isVisible,
         enter = fadeIn(),
         exit = fadeOut()
     ) {
@@ -286,7 +306,7 @@ private fun RegularTopAppBar(
                     SolidColor(MaterialTheme.colorScheme.background)
                 }
             )
-            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout))
             .alpha(collapsedFraction)
 
         if (isHomeScreen) {
@@ -302,7 +322,11 @@ private fun RegularTopAppBar(
                 },
                 colors = barColors,
                 navigationIcon = navigationIcon,
-                actions = { actionContent() },
+                actions = {
+                    if (collapsedFraction > 0.85f) {
+                        actionContent()
+                    }
+                },
                 scrollBehavior = scrollBehaviorSmall,
                 windowInsets = WindowInsets(0.dp),
                 modifier = barModifier
@@ -316,11 +340,17 @@ private fun RegularTopAppBar(
             // title visibly off to the right.
             CenterAlignedTopAppBar(
                 title = {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        textAlign = TextAlign.Center,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge,
+                            textAlign = TextAlign.Center,
+                        )
+                        titleTrailingContent()
+                    }
                 },
                 colors = barColors,
                 navigationIcon = navigationIcon,
@@ -333,63 +363,28 @@ private fun RegularTopAppBar(
     }
 }
 
-/** Home's start-aligned title: avatar plus the user's name. */
+/** Home's start-aligned title: app logo plus app title. */
 @Composable
 private fun HomeBarTitle(
-    userName: String,
-    profileImageUri: String?,
-    profileBackgroundColor: Int,
+    userName: String = "",
+    profileImageUri: String? = null,
+    profileBackgroundColor: Int = 0,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.padding(start = Spacing.xs)
     ) {
-        Box(
+        Image(
+            painter = painterResource(id = R.drawable.share_card_logo),
+            contentDescription = "Pennywise-AI",
             modifier = Modifier
                 .size(Dimensions.Icon.large)
-                .clip(CircleShape)
-                .background(
-                    if (profileBackgroundColor != 0) Color(profileBackgroundColor)
-                    else MaterialTheme.colorScheme.primaryContainer
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            val avatarResId = profileImageUri?.let { AvatarHelper.resolveAvatarDrawable(it) }
-            if (avatarResId != null) {
-                Image(
-                    painter = painterResource(id = avatarResId),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            } else if (profileImageUri != null) {
-                AsyncImage(
-                    model = profileImageUri,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                val initials = remember(userName) {
-                    val parts = userName.trim().split("\\s+".toRegex())
-                    if (parts.size >= 2) {
-                        "${parts.first().first()}${parts.last().first()}".uppercase()
-                    } else {
-                        userName.trim().take(2).uppercase()
-                    }
-                }
-                Text(
-                    text = initials,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-        }
+                .clip(CircleShape),
+            contentScale = ContentScale.Crop
+        )
         Spacer(modifier = Modifier.width(Spacing.smd))
         Text(
-            text = userName.ifBlank { "PennyWise" },
+            text = "Pennywise-AI",
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Start,
         )

@@ -11,10 +11,10 @@
     <string name="ai_access_unlock">Открыть с Pro</string>
     <string name="ai_access_session_title">AI-сессия</string>
     <string name="ai_access_session_off">Выключена. Выберите, на сколько подключить PennyWise, или используйте плитку PennyWise AI в быстрых настройках.</string>
-    <string name="ai_access_session_minutes">%d мин</string>
+    <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">Включена · осталось %1$d:%2$02d</string>
     <string name="ai_access_session_connecting">Подключение… · осталось %1$d:%2$02d</string>
-    <string name="ai_access_extend">+15 мин</string>
+    <string name="ai_access_extend">+15 min</string>
     <string name="ai_access_stop">Остановить</string>
     <string name="ai_access_connect_title">Подключить AI-приложение</string>
     <string name="ai_access_connect_step1">1. В Claude или ChatGPT добавьте свой коннектор с этим URL:</string>
@@ -56,4 +56,10 @@
     <string name="ai_session_notification_connecting">Подключение…</string>
     <string name="ai_session_tile_on">Вкл</string>
     <string name="ai_session_tile_off">Выкл</string>
+    <string name="ai_access_caution_title">Предупреждение об ИИ</string>
+    <string name="ai_access_caution_body">Ваша база транзакций хранится локально на устройстве, а PennyWise — на 100% приложение с открытым исходным кодом, доступным для аудита.\n\nЕсли вы решите настроить и использовать эту дополнительную функцию, сводки ваших транзакций, балансов и бюджетов будут отправляться подключенному вами онлайн ИИ-ассистенту (например, ChatGPT или Claude) каждый раз, когда вы задаете вопрос во время активной сессии, в соответствии с политикой конфиденциальности этого провайдера.\n\nМы никогда не подводим ваше доверие, отправляя данные скрытно — нажмите «Принять» ниже только в том случае, если понимаете и соглашаетесь передавать эти данные выбранному ИИ-ассистенту.</string>
+    <string name="ai_access_caution_accept">Принять</string>
+    <string name="ai_access_caution_decline">Отклонить</string>
+    <string name="ai_access_relay_badge">Только для экспертов</string>
+    <string name="ai_access_relay_subtitle">Большинству пользователей это не нужно — приложение безопасно подключается сразу из коробки.</string>
 </resources>

@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +74,8 @@ fun BrandIcon(
             ),
         contentAlignment = Alignment.Center
     ) {
+        val isLightBg = androidx.core.graphics.ColorUtils.calculateLuminance(backgroundColor.toArgb()) > 0.5
+        val contentColor = if (isLightBg) Color.Black else Color.White
         when (iconResource) {
             is IconResource.DrawableResource -> {
                 // Brand logo from drawable
@@ -87,11 +90,11 @@ fun BrandIcon(
                 Icon(
                     imageVector = iconResource.icon,
                     contentDescription = merchantName,
-                    tint = if (showBackground) Color.White else iconResource.tint,
+                    tint = if (showBackground) contentColor else iconResource.tint,
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            is IconResource.Emoji -> EmojiGlyph(iconResource.emoji, size * 0.5f)
+            is IconResource.Emoji -> EmojiGlyph(iconResource.emoji, size * 0.5f, color = contentColor)
         }
     }
 }
@@ -111,6 +114,8 @@ fun LetterAvatar(
         Color(it.toColorInt()) 
     } ?: generateColorFromString(merchantName)
     
+    val isLightBg = androidx.core.graphics.ColorUtils.calculateLuminance(backgroundColor.toArgb()) > 0.5
+    val contentColor = if (isLightBg) Color.Black else Color.White
     Box(
         modifier = modifier
             .size(size)
@@ -120,7 +125,7 @@ fun LetterAvatar(
     ) {
         Text(
             text = letter,
-            color = Color.White,
+            color = contentColor,
             fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.bodyLarge
         )
@@ -144,24 +149,44 @@ fun CategoryIcon(
         return
     }
     val categoryInfo = CategoryMapping.categories[category]
-        ?: CategoryMapping.categories["Others"]!!
-
-    Icon(
-        imageVector = categoryInfo.icon,
-        contentDescription = categoryLabel(category),
-        tint = tint ?: CategoryMapping.colorFor(category),
-        modifier = modifier.size(size)
-    )
+    if (categoryInfo != null) {
+        Icon(
+            imageVector = categoryInfo.icon,
+            contentDescription = categoryLabel(category),
+            tint = tint ?: CategoryMapping.colorFor(category),
+            modifier = modifier.size(size)
+        )
+    } else {
+        val letter = category.trim().firstOrNull()?.uppercase()
+        if (letter != null) {
+            Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+                Text(
+                    text = letter,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = tint ?: CategoryMapping.colorFor(category)
+                )
+            }
+        } else {
+            val fallback = CategoryMapping.categories["Others"]!!
+            Icon(
+                imageVector = fallback.icon,
+                contentDescription = categoryLabel(category),
+                tint = tint ?: CategoryMapping.colorFor(category),
+                modifier = modifier.size(size)
+            )
+        }
+    }
 }
 
 /** An emoji drawn at a font size that fills [box] like a glyph would (#760). */
 @Composable
-fun EmojiGlyph(emoji: String, box: Dp) {
+fun EmojiGlyph(emoji: String, box: Dp, color: Color = Color.Unspecified) {
     val fontSize = with(LocalDensity.current) { box.toSp() }
     Text(
         text = emoji,
         fontSize = fontSize,
         lineHeight = fontSize,
+        color = color,
         maxLines = 1,
         softWrap = false,
         textAlign = TextAlign.Center
@@ -196,4 +221,35 @@ private fun String.toColorInt(): Int {
     // Remove # if present and parse hex
     val hex = this.removePrefix("#")
     return android.graphics.Color.parseColor("#$hex")
+}
+
+/** Checks whether a single grapheme cluster contains an emoji codepoint. */
+fun isEmoji(grapheme: String): Boolean {
+    return grapheme.codePoints().anyMatch { cp ->
+        (cp in 0x1F300..0x1FAFF) ||
+        (cp in 0x2600..0x27BF) ||
+        (cp in 0x2300..0x23FF) ||
+        (cp in 0x2B00..0x2BFF) ||
+        (cp in 0x1F000..0x1F2FF) ||
+        (cp in 0x1F900..0x1F9FF) ||
+        (cp in 0x1FA70..0x1FAFF) ||
+        (Character.getType(cp) == Character.SURROGATE.toInt()) ||
+        (Character.getType(cp) == Character.OTHER_SYMBOL.toInt())
+    }
+}
+
+/** Extracts the first user-perceived emoji from [text], or null if none found. */
+fun extractFirstEmoji(text: String): String? {
+    if (text.isEmpty()) return null
+    val it = java.text.BreakIterator.getCharacterInstance()
+    it.setText(text)
+    var start = it.first()
+    var end = it.next()
+    while (end != java.text.BreakIterator.DONE) {
+        val grapheme = text.substring(start, end)
+        if (isEmoji(grapheme)) return grapheme
+        start = end
+        end = it.next()
+    }
+    return null
 }

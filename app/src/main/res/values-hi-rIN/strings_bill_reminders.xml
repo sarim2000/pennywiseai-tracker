@@ -3,4 +3,10 @@
     <!-- "Bill due tomorrow" reminder for subscriptions -->
     <!-- %1$s: the subscription's name, e.g. "Rent" -->
     <!-- %1$s: amount with currency; %2$s: billing cycle, e.g. "Monthly" -->
+    <string name="bill_reminder_channel_name">बिल अनुस्मारक</string>
+    <string name="bill_reminder_channel_description">सदस्यता या बिल देय होने से एक दिन पहले सूचना</string>
+    <string name="bill_reminder_title">%1$s कल देय है</string>
+    <string name="bill_reminder_text">%1$s · %2$s</string>
+    <string name="bill_reminder_action_paid">भुगतान किया गया चिह्नित करें</string>
+    <string name="bill_reminder_action_skip">इस बार छोड़ें</string>
 </resources>

@@ -20,6 +20,7 @@
     <string name="home_section_recent_transactions">Letzte Transaktionen</string>
     <string name="home_section_accounts">Bankkonten</string>
     <string name="home_section_subscriptions">Nächste Abonnements</string>
+    <string name="home_section_money_in_motion">Geld in Bewegung</string>
     <string name="home_section_activity">Aktivität</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Noch keine Transaktionen</string>
@@ -61,6 +62,7 @@
         <item quantity="other">%1$d aktive Abonnements</item>
     </plurals>
     <string name="home_subscriptions_monthly_total">Monatlich insgesamt: %1$s</string>
+    <string name="home_subscriptions_empty_tap_to_add">Keine. Tippen, um ein neues Abonnement hinzuzufügen</string>
     <plurals name="home_active_loans">
         <item quantity="one">%1$d aktiver Kredit</item>
         <item quantity="other">%1$d aktive Kredite</item>
@@ -93,6 +95,7 @@
     <string name="profile_filter_all_accounts">Alle Konten</string>
     <string name="whats_new_got_it">Verstanden</string>
     <string name="whats_new_title">Neuigkeiten</string>
+    <string name="whats_new_version">Version %1$s</string>
     <!-- Spotlight tutorial -->
     <string name="spotlight_scan_sms">Tippen Sie hier, um Ihre SMS-Nachrichten auf Transaktionen zu scannen</string>
     <string name="spotlight_tap_to_dismiss">Tippen Sie irgendwo zum Verwerfen</string>
@@ -129,7 +132,7 @@
     <string name="sms_scan_starting">Scan wird gestartet...</string>
     <string name="sms_scan_indicator">Scanne SMS: %1$d/%2$d</string>
     <!-- Short elapsed/remaining durations -->
-    <string name="duration_hours_minutes">%1$dh %2$dm</string>
+    <string name="duration_hours_minutes">%1$d Std. %2$d Min.</string>
     <string name="duration_minutes_seconds">%1$dm %2$ds</string>
     <string name="duration_seconds">%1$ds</string>
     <!-- ══ Shared cards ══ -->
@@ -158,6 +161,7 @@
     <string name="balance_card_accounts">Konten</string>
     <string name="balance_card_credit_cards">Kreditkarten</string>
     <string name="balance_card_total">Gesamt</string>
+    <string name="balance_card_other_currency_note">* Konten in anderen Währungen sind in dieser Gesamtsumme nicht enthalten.</string>
     <string name="balance_card_spent_this_month">Diesen Monat ausgegeben</string>
     <string name="balance_card_change_currency">Währung ändern</string>
     <string name="balance_card_summary_income">Einkommen</string>
@@ -270,6 +274,10 @@
     <!-- %1$s amount with currency, %2$s merchant -->
     <string name="notif_txn_title_spent">%1$s bei %2$s ausgegeben</string>
     <string name="notif_txn_title_received">%1$s von %2$s erhalten</string>
+    <string name="notif_suggestion_title_spent">%1$s bei %2$s ausgegeben?</string>
+    <string name="notif_suggestion_title_received">%1$s von %2$s erhalten?</string>
+    <string name="notif_suggestion_text">Von %1$s. Tippen zum Hinzufügen.</string>
+    <string name="notif_txn_title_other">%1$s · %2$s</string>
     <!-- An SMS from a sender the user has added from before (#994): not saved until they tap Add. -->
     <!-- Shown when the app couldn't tell the category; %1$s is the bank name -->
     <string name="notif_txn_ask_category">Wofür war das? · %1$s</string>
@@ -349,4 +357,12 @@
     <string name="safe_to_spend_choose_accounts">Konten auswählen</string>
     <string name="safe_to_spend_done">Fertig</string>
     <string name="safe_to_spend_footnote">Die Rechnungen stammen aus Ihren aktiven Abonnements. Kreditkarten und Darlehen zählen nicht als verfügbares Geld.</string>
+    <string name="home_customize_banner_title">Startbildschirm-Layout anpassen</string>
+    <string name="home_customize_banner_body">Nutzen Sie jederzeit das Drei-Punkte-Menü oben rechts (⋯) → Startbildschirm bearbeiten, um die Bereiche unten neu anzuordnen oder auszublenden.</string>
+    <string name="home_customize_banner_action">Anpassen</string>
+    <string name="home_customize_banner_dismiss">Verwerfen</string>
+    <string name="email_scan_title">E-Mails werden gescannt</string>
+    <string name="sms_and_email_scan_title">SMS &amp; E-Mails werden gescannt</string>
+    <string name="home_configure_tracking_toast">SMS oder E-Mail zum Scannen einrichten</string>
+    <string name="home_resync_email_desc">Liest E-Mails innerhalb Ihres festgelegten E-Mail-Scan-Zeitraums erneut ein.</string>
 </resources>

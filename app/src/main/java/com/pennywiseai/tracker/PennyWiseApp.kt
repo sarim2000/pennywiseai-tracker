@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -37,9 +38,11 @@ import com.pennywiseai.tracker.navigation.navigate
 import com.pennywiseai.tracker.ui.theme.PennyWiseTheme
 import com.pennywiseai.tracker.ui.ShakeToHideAmounts
 import com.pennywiseai.tracker.ui.viewmodel.AppLockViewModel
+import com.pennywiseai.tracker.ui.viewmodel.EmailConflictViewModel
 import com.pennywiseai.tracker.ui.viewmodel.ThemeViewModel
 import com.pennywiseai.tracker.widget.WidgetRefresher
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PennyWiseApp(
     themeViewModel: ThemeViewModel? = null,
@@ -51,17 +54,26 @@ fun PennyWiseApp(
     sharedText: String? = null,
     onSharedTextHandled: (() -> Unit)? = null,
     widgetDestination: NavKey? = null,
-    onWidgetDestinationHandled: (() -> Unit)? = null
+    onWidgetDestinationHandled: (() -> Unit)? = null,
+    emailConflictViewModel: EmailConflictViewModel? = null
 ) {
     val owner = androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current ?: error("No ViewModelStoreOwner")
     val actualThemeViewModel: ThemeViewModel = themeViewModel ?: hiltViewModel(viewModelStoreOwner = owner, key = null)
     val actualAppLockViewModel: AppLockViewModel = appLockViewModel ?: hiltViewModel(viewModelStoreOwner = owner, key = null)
+    val actualConflictViewModel: EmailConflictViewModel = emailConflictViewModel ?: hiltViewModel(viewModelStoreOwner = owner, key = null)
 
     val themeUiState by actualThemeViewModel.themeUiState.collectAsStateWithLifecycle()
     val appLockUiState by actualAppLockViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    val darkTheme = themeUiState.isDarkTheme ?: isSystemInDarkTheme()
+    val isSystemDark = isSystemInDarkTheme()
+    val darkTheme = themeUiState.isDarkTheme ?: isSystemDark
+
+    LaunchedEffect(themeUiState.isDarkTheme) {
+        if (themeUiState.isDarkTheme == null) {
+            actualThemeViewModel.updateDarkTheme(isSystemDark)
+        }
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -72,6 +84,7 @@ fun PennyWiseApp(
             // (coverForLock), and a split-screen half can start without resuming.
             if (event == Lifecycle.Event.ON_START) {
                 actualAppLockViewModel.refreshLockState()
+                actualConflictViewModel.onAppOpened()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -246,6 +259,18 @@ fun PennyWiseApp(
                         }
                 )
             }
+
+            val pinPromptRequest by actualAppLockViewModel.appAuthManager.pinPromptRequest.collectAsStateWithLifecycle()
+            if (pinPromptRequest != null) {
+                com.pennywiseai.tracker.ui.components.security.CustomPinPromptSheet(
+                    title = pinPromptRequest!!.title,
+                    subtitle = pinPromptRequest!!.subtitle,
+                    appAuthManager = actualAppLockViewModel.appAuthManager,
+                    onSuccess = { actualAppLockViewModel.appAuthManager.onPinPromptSuccess() },
+                    onDismiss = { actualAppLockViewModel.appAuthManager.dismissPinPrompt() }
+                )
+            }
+
         }
     }
 }

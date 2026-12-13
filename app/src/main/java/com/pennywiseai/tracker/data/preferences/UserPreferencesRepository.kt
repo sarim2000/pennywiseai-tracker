@@ -2,8 +2,10 @@ package com.pennywiseai.tracker.data.preferences
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -13,6 +15,18 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.pennywiseai.tracker.data.share.ShareCardConfig
 import com.pennywiseai.tracker.data.share.ShareHero
 import com.pennywiseai.tracker.data.share.SharePeriod
+import com.pennywiseai.tracker.domain.finbrain.AlertToggles
+import com.pennywiseai.tracker.domain.finbrain.BudgetingModelId
+import com.pennywiseai.tracker.domain.finbrain.CeilingCategoryMapping
+import com.pennywiseai.tracker.domain.finbrain.CityCostSnapshot
+import com.pennywiseai.tracker.domain.finbrain.CityCostSource
+import com.pennywiseai.tracker.domain.finbrain.CityTier
+import com.pennywiseai.tracker.domain.finbrain.FinBrainProfile
+import com.pennywiseai.tracker.domain.finbrain.SinkingFundItem
+import com.pennywiseai.tracker.utils.AntiTheftSensitivity
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import com.pennywiseai.tracker.data.preferences.HomeSection
 import com.pennywiseai.tracker.data.preferences.HomeSectionLayout
 import com.pennywiseai.tracker.widget.WidgetRefresher
@@ -59,6 +73,17 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
  */
 const val DAILY_SUMMARY_DEFAULT = false
 
+enum class TagsReviewPeriod {
+    PAST_DAY,
+    PAST_WEEK,
+    PAST_MONTH;
+
+    companion object {
+        fun fromName(raw: String?): TagsReviewPeriod =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: PAST_DAY
+    }
+}
+
 @Singleton
 open class UserPreferencesRepository @Inject constructor(
     @ApplicationContext private val context: Context
@@ -69,12 +94,23 @@ open class UserPreferencesRepository @Inject constructor(
         val THEME_STYLE = stringPreferencesKey("theme_style")
         val ACCENT_COLOR = stringPreferencesKey("accent_color")
         val IS_AMOLED_MODE = booleanPreferencesKey("is_amoled_mode")
+        val HIDE_STATUS_BAR = booleanPreferencesKey("hide_status_bar")
         val APP_FONT = stringPreferencesKey("app_font")
         val HAS_SKIPPED_SMS_PERMISSION = booleanPreferencesKey("has_skipped_sms_permission")
+        val HAS_COMPLETED_SMS_SCAN_AUTH = booleanPreferencesKey("has_completed_sms_scan_auth")
         val DEVELOPER_MODE_ENABLED = booleanPreferencesKey("developer_mode_enabled")
         val COUNT_CREDIT_AS_EXPENSE = booleanPreferencesKey("count_credit_as_expense")
         val DAILY_SUMMARY_ENABLED = booleanPreferencesKey("daily_summary_enabled")
+        val BUDGET_THRESHOLD_ALERT_ENABLED = booleanPreferencesKey("budget_threshold_alert_enabled")
+        val BUDGET_THRESHOLD_PERCENT = intPreferencesKey("budget_threshold_percent")
+        val BUDGET_NOTIFIED_CYCLES = stringSetPreferencesKey("budget_notified_cycles")
+        val GOAL_PROGRESS_NOTIFICATION_ENABLED = booleanPreferencesKey("goal_progress_notification_enabled")
+        val GOAL_PROGRESS_LAST_NOTIFIED_MONTH = stringPreferencesKey("goal_progress_last_notified_month")
+        val TAGS_REVIEW_ENABLED = booleanPreferencesKey("tags_review_enabled")
+        val TAGS_REVIEW_PERIOD = stringPreferencesKey("tags_review_period")
+        val TAGS_REVIEW_LAST_NOTIFIED_WINDOW_END = longPreferencesKey("tags_review_last_notified_window_end")
         val SYSTEM_PROMPT = stringPreferencesKey("system_prompt")
+        val SELECTED_AI_MODEL_ID = stringPreferencesKey("selected_ai_model_id")
         val HAS_SHOWN_SCAN_TUTORIAL = booleanPreferencesKey("has_shown_scan_tutorial")
         val ACTIVE_DOWNLOAD_ID = longPreferencesKey("active_download_id")
         val SMS_SCAN_MONTHS = intPreferencesKey("sms_scan_months")
@@ -83,6 +119,7 @@ open class UserPreferencesRepository @Inject constructor(
         val SMS_SCAN_CUSTOM_DATE = longPreferencesKey("sms_scan_custom_date")
         val LAST_SCAN_TIMESTAMP = longPreferencesKey("last_scan_timestamp")
         val LAST_SCAN_PERIOD = intPreferencesKey("last_scan_period")
+        val SMS_TRACKING_ENABLED = booleanPreferencesKey("sms_tracking_enabled")
         val BASE_CURRENCY = stringPreferencesKey("base_currency")
 
         // Share card — which single figure the card leads with, and over what window
@@ -161,6 +198,7 @@ open class UserPreferencesRepository @Inject constructor(
         val BALANCE_HIDDEN = booleanPreferencesKey("balance_hidden")
         val SHAKE_TO_HIDE_AMOUNTS = booleanPreferencesKey("shake_to_hide_amounts")
         val SHAKE_TO_HIDE_HINT_SHOWN = booleanPreferencesKey("shake_to_hide_hint_shown")
+        val ANTI_THEFT_SENSITIVITY = stringPreferencesKey("anti_theft_sensitivity")
 
         // Selected Profile
         val SELECTED_PROFILE_ID = longPreferencesKey("selected_profile_id")
@@ -173,6 +211,8 @@ open class UserPreferencesRepository @Inject constructor(
 
         // Routes of the bottom-bar tabs the user hid (#912)
         val HIDDEN_NAV_TABS = stringSetPreferencesKey("hidden_nav_tabs")
+        val AUTO_CHAT_CAUTION_PENDING = booleanPreferencesKey("auto_chat_caution_pending")
+        val HAS_SHOWN_AUTO_CHAT_CAUTION = booleanPreferencesKey("has_shown_auto_chat_caution")
 
         // Number Format Style (digit grouping: Auto / Indian / International)
         val NUMBER_FORMAT_STYLE = stringPreferencesKey("number_format_style")
@@ -182,11 +222,20 @@ open class UserPreferencesRepository @Inject constructor(
         val ANALYTICS_CHART_TYPE = stringPreferencesKey("analytics_chart_type")
         val ANALYTICS_GROUP_BY = stringPreferencesKey("analytics_group_by")
 
+        // Default Filters
+        val DEFAULT_TRANSACTION_TYPES = stringSetPreferencesKey("default_transaction_types")
+        val DEFAULT_PERIOD = stringPreferencesKey("default_period")
+        val DEFAULT_TREND_GRANULARITY = stringPreferencesKey("default_trend_granularity")
+        val DEFAULT_CATEGORIES = stringSetPreferencesKey("default_categories")
+        val DEFAULT_ACCOUNTS = stringSetPreferencesKey("default_accounts")
+        val DEFAULT_TAGS = stringSetPreferencesKey("default_tags")
+
         // Cover Style
         val COVER_STYLE = stringPreferencesKey("cover_style")
 
         // Home screen section order / visibility (#770) — see HomeSectionLayout
         val HOME_SECTIONS = stringPreferencesKey("home_sections")
+        val HOME_CUSTOMIZE_BANNER_DISMISSED = booleanPreferencesKey("home_customize_banner_dismissed")
 
         // Accounts left out of Home's "Safe to spend", as "bankName_last4" keys
         val SAFE_TO_SPEND_EXCLUDED = stringSetPreferencesKey("safe_to_spend_excluded_accounts")
@@ -216,12 +265,109 @@ open class UserPreferencesRepository @Inject constructor(
         // the daily folder backup defaults OFF (photos make every copy large).
         val EXPORT_INCLUDE_RECEIPTS = booleanPreferencesKey("export_include_receipts")
         val FOLDER_BACKUP_INCLUDE_RECEIPTS = booleanPreferencesKey("folder_backup_include_receipts")
+        val IS_INCOME_HIDDEN_BY_DEFAULT = booleanPreferencesKey("is_income_hidden_by_default")
+        val RECORD_TRANSACTION_LOCATION = booleanPreferencesKey("record_transaction_location")
+        val AUTH_METHOD = stringPreferencesKey("auth_method")
+        val DEMO_MODE_ENABLED = booleanPreferencesKey("demo_mode_enabled")
+        val AUTOMATION_INTEGRATION_ENABLED = booleanPreferencesKey("automation_integration_enabled")
+        val AUTOMATION_SECRET_KEY = stringPreferencesKey("automation_secret_key")
+        val BACKUP_PASSPHRASE = stringPreferencesKey("backup_passphrase")
+        val BACKUP_PROFILES_JSON = stringPreferencesKey("backup_profiles_json")
+
+        // Financial Brain
+        val FIN_BRAIN_ENABLED = booleanPreferencesKey("fin_brain_enabled")
+        val FIN_BRAIN_ONLINE_ENRICHMENT_ENABLED = booleanPreferencesKey("fin_brain_online_enrichment_enabled")
+        val FIN_BRAIN_BIRTHDATE_EPOCH_DAY = longPreferencesKey("fin_brain_birthdate_epoch_day")
+        val FIN_BRAIN_CITY_NAME = stringPreferencesKey("fin_brain_city_name")
+        val FIN_BRAIN_CITY_COUNTRY = stringPreferencesKey("fin_brain_city_country")
+        val FIN_BRAIN_CITY_TIER = intPreferencesKey("fin_brain_city_tier")
+        val FIN_BRAIN_IS_MANUAL_TIER = booleanPreferencesKey("fin_brain_is_manual_tier")
+        val FIN_BRAIN_CITY_COST_JSON = stringPreferencesKey("fin_brain_city_cost_json")
+        val FIN_BRAIN_LIQUID_CASH = doublePreferencesKey("fin_brain_liquid_cash")
+        val FIN_BRAIN_LIQUID_CASH_UPDATED_AT = longPreferencesKey("fin_brain_liquid_cash_updated_at")
+        val FIN_BRAIN_TUNING_BANNER_DISMISSED = booleanPreferencesKey("fin_brain_tuning_banner_dismissed")
+        val FIN_BRAIN_CASH_NUDGE_DISMISSED_AT = longPreferencesKey("fin_brain_cash_nudge_dismissed_at")
+        val FIN_BRAIN_ACTIVE_MODEL = stringPreferencesKey("fin_brain_active_model")
+        val FIN_BRAIN_HOUSING_CATEGORIES = stringSetPreferencesKey("fin_brain_housing_categories")
+        val FIN_BRAIN_DEBT_EMI_CATEGORIES = stringSetPreferencesKey("fin_brain_debt_emi_categories")
+        val FIN_BRAIN_ALERT_CRITICAL = booleanPreferencesKey("fin_brain_alert_critical")
+        val FIN_BRAIN_ALERT_MID_MONTH = booleanPreferencesKey("fin_brain_alert_mid_month")
+        val FIN_BRAIN_ALERT_IDLE_CASH = booleanPreferencesKey("fin_brain_alert_idle_cash")
+        val FIN_BRAIN_ALERT_POSITIVE = booleanPreferencesKey("fin_brain_alert_positive")
+        val FIN_BRAIN_ALERT_SCORECARD = booleanPreferencesKey("fin_brain_alert_scorecard")
+        val FIN_BRAIN_COOLDOWNS_JSON = stringPreferencesKey("fin_brain_cooldowns_json")
+        val FIN_BRAIN_SINKING_FUNDS_JSON = stringPreferencesKey("fin_brain_sinking_funds_json")
     }
 
     private companion object {
         // F-Droid support nudge: at most one contextual prompt per this many days.
         const val SUPPORT_NUDGE_COOLDOWN_DAYS = 30L
+        val finBrainJson = Json { ignoreUnknownKeys = true }
     }
+
+    @Serializable
+    private data class CityCostSnapshotDto(
+        val cityName: String,
+        val country: String,
+        val tierLevel: Int,
+        val costOfLivingIndex: Double? = null,
+        val rentIndex: Double? = null,
+        val groceriesIndex: Double? = null,
+        val restaurantIndex: Double? = null,
+        val source: String = CityCostSource.BUNDLED.name,
+        val updatedAtEpochMs: Long = 0L
+    )
+
+    private fun decodeCityCostSnapshot(raw: String?): CityCostSnapshot? {
+        if (raw.isNullOrBlank()) return null
+        return try {
+            val dto = finBrainJson.decodeFromString<CityCostSnapshotDto>(raw)
+            CityCostSnapshot(
+                cityName = dto.cityName,
+                country = dto.country,
+                tier = CityTier.fromLevel(dto.tierLevel),
+                costOfLivingIndex = dto.costOfLivingIndex,
+                rentIndex = dto.rentIndex,
+                groceriesIndex = dto.groceriesIndex,
+                restaurantIndex = dto.restaurantIndex,
+                source = try {
+                    CityCostSource.valueOf(dto.source)
+                } catch (_: Exception) {
+                    CityCostSource.BUNDLED
+                },
+                updatedAtEpochMs = dto.updatedAtEpochMs
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun encodeCityCostSnapshot(snapshot: CityCostSnapshot): String {
+        val dto = CityCostSnapshotDto(
+            cityName = snapshot.cityName,
+            country = snapshot.country,
+            tierLevel = snapshot.tier.level,
+            costOfLivingIndex = snapshot.costOfLivingIndex,
+            rentIndex = snapshot.rentIndex,
+            groceriesIndex = snapshot.groceriesIndex,
+            restaurantIndex = snapshot.restaurantIndex,
+            source = snapshot.source.name,
+            updatedAtEpochMs = snapshot.updatedAtEpochMs
+        )
+        return finBrainJson.encodeToString(dto)
+    }
+
+    private fun decodeSinkingFunds(raw: String?): List<SinkingFundItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            finBrainJson.decodeFromString<List<SinkingFundItem>>(raw)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun encodeSinkingFunds(items: List<SinkingFundItem>): String =
+        finBrainJson.encodeToString(items)
 
     val userPreferences: Flow<UserPreferences> = context.dataStore.data
         .map { preferences ->
@@ -235,10 +381,12 @@ open class UserPreferencesRepository @Inject constructor(
                     try { AccentColor.valueOf(it) } catch (_: Exception) { AccentColor.SURFACE }
                 } ?: AccentColor.SURFACE,
                 isAmoledMode = preferences[PreferencesKeys.IS_AMOLED_MODE] ?: false,
+                hideStatusBar = preferences[PreferencesKeys.HIDE_STATUS_BAR] ?: false,
                 appFont = preferences[PreferencesKeys.APP_FONT]?.let {
                     try { AppFont.valueOf(it) } catch (_: Exception) { AppFont.SYSTEM }
                 } ?: AppFont.SYSTEM,
                 hasSkippedSmsPermission = preferences[PreferencesKeys.HAS_SKIPPED_SMS_PERMISSION] ?: false,
+                hasCompletedSmsScanAuth = preferences[PreferencesKeys.HAS_COMPLETED_SMS_SCAN_AUTH] ?: false,
                 isDeveloperModeEnabled = preferences[PreferencesKeys.DEVELOPER_MODE_ENABLED] ?: false,
                 hasShownScanTutorial = preferences[PreferencesKeys.HAS_SHOWN_SCAN_TUTORIAL] ?: false,
                 smsScanMonths = preferences[PreferencesKeys.SMS_SCAN_MONTHS] ?: 3,
@@ -247,20 +395,52 @@ open class UserPreferencesRepository @Inject constructor(
                 unifiedCurrencyMode = preferences[PreferencesKeys.UNIFIED_CURRENCY_MODE] ?: false,
                 displayCurrency = preferences[PreferencesKeys.DISPLAY_CURRENCY]
                     ?: preferences[PreferencesKeys.BASE_CURRENCY] ?: "INR",
-                blurEffectsEnabled = preferences[PreferencesKeys.BLUR_EFFECTS_ENABLED] ?: true,
+                blurEffectsEnabled = preferences[PreferencesKeys.BLUR_EFFECTS_ENABLED] ?: false,
                 navBarStyle = preferences[PreferencesKeys.NAV_BAR_STYLE]?.let {
-                    try { NavBarStyle.valueOf(it) } catch (_: Exception) { NavBarStyle.FLOATING }
-                } ?: NavBarStyle.FLOATING,
-                hiddenNavTabs = preferences[PreferencesKeys.HIDDEN_NAV_TABS] ?: emptySet(),
+                    try { NavBarStyle.valueOf(it) } catch (_: Exception) { NavBarStyle.NORMAL }
+                } ?: NavBarStyle.NORMAL,
+                hiddenNavTabs = preferences[PreferencesKeys.HIDDEN_NAV_TABS]
+                    ?: com.pennywiseai.tracker.presentation.navigation.BottomNavItem.DEFAULT_HIDDEN_ROUTES,
                 coverStyle = preferences[PreferencesKeys.COVER_STYLE]?.let {
-                    try { CoverStyle.valueOf(it) } catch (_: Exception) { CoverStyle.AURORA }
-                } ?: CoverStyle.AURORA,
+                    try { CoverStyle.valueOf(it) } catch (_: Exception) { CoverStyle.FOREST }
+                } ?: CoverStyle.FOREST,
                 userName = preferences[PreferencesKeys.USER_NAME] ?: "User",
                 profileImageUri = preferences[PreferencesKeys.PROFILE_IMAGE_URI]
                     ?: if (preferences[PreferencesKeys.HAS_COMPLETED_ONBOARDING] == true) "avatar://0" else null,
                 profileBackgroundColor = preferences[PreferencesKeys.PROFILE_BACKGROUND_COLOR] ?: 0,
                 hasCompletedOnboarding = preferences[PreferencesKeys.HAS_COMPLETED_ONBOARDING] ?: false,
-                mainAccountKey = preferences[PreferencesKeys.MAIN_ACCOUNT_KEY]
+                mainAccountKey = preferences[PreferencesKeys.MAIN_ACCOUNT_KEY],
+                defaultTransactionTypes = preferences[PreferencesKeys.DEFAULT_TRANSACTION_TYPES] ?: setOf("ALL"),
+                defaultPeriod = preferences[PreferencesKeys.DEFAULT_PERIOD] ?: "THIS_MONTH",
+                defaultTrendGranularity = preferences[PreferencesKeys.DEFAULT_TREND_GRANULARITY] ?: "WEEKLY",
+                defaultGroupBy = preferences[PreferencesKeys.ANALYTICS_GROUP_BY] ?: "CATEGORY",
+                defaultCategories = preferences[PreferencesKeys.DEFAULT_CATEGORIES] ?: emptySet(),
+                defaultAccounts = preferences[PreferencesKeys.DEFAULT_ACCOUNTS] ?: emptySet(),
+                defaultTags = preferences[PreferencesKeys.DEFAULT_TAGS] ?: emptySet(),
+                finBrainEnabled = preferences[PreferencesKeys.FIN_BRAIN_ENABLED] ?: false,
+                finBrainOnlineEnrichmentEnabled = preferences[PreferencesKeys.FIN_BRAIN_ONLINE_ENRICHMENT_ENABLED] ?: true,
+                finBrainBirthdateEpochDay = preferences[PreferencesKeys.FIN_BRAIN_BIRTHDATE_EPOCH_DAY],
+                finBrainCityName = preferences[PreferencesKeys.FIN_BRAIN_CITY_NAME],
+                finBrainCityCountry = preferences[PreferencesKeys.FIN_BRAIN_CITY_COUNTRY],
+                finBrainCityTier = preferences[PreferencesKeys.FIN_BRAIN_CITY_TIER] ?: 2,
+                finBrainIsManualTier = preferences[PreferencesKeys.FIN_BRAIN_IS_MANUAL_TIER] ?: false,
+                finBrainCityCostJson = preferences[PreferencesKeys.FIN_BRAIN_CITY_COST_JSON],
+                finBrainLiquidCash = preferences[PreferencesKeys.FIN_BRAIN_LIQUID_CASH],
+                finBrainActiveModel = preferences[PreferencesKeys.FIN_BRAIN_ACTIVE_MODEL]
+                    ?: BudgetingModelId.AUTO_ADAPTIVE.name,
+                finBrainHousingCategories = preferences[PreferencesKeys.FIN_BRAIN_HOUSING_CATEGORIES] ?: emptySet(),
+                finBrainDebtEmiCategories = preferences[PreferencesKeys.FIN_BRAIN_DEBT_EMI_CATEGORIES] ?: emptySet(),
+                finBrainAlertCritical = preferences[PreferencesKeys.FIN_BRAIN_ALERT_CRITICAL] ?: true,
+                finBrainAlertMidMonth = preferences[PreferencesKeys.FIN_BRAIN_ALERT_MID_MONTH] ?: true,
+                finBrainAlertIdleCash = preferences[PreferencesKeys.FIN_BRAIN_ALERT_IDLE_CASH] ?: true,
+                finBrainAlertPositive = preferences[PreferencesKeys.FIN_BRAIN_ALERT_POSITIVE] ?: true,
+                finBrainAlertScorecard = preferences[PreferencesKeys.FIN_BRAIN_ALERT_SCORECARD] ?: true,
+                finBrainSinkingFundsJson = preferences[PreferencesKeys.FIN_BRAIN_SINKING_FUNDS_JSON],
+                budgetThresholdAlertEnabled = preferences[PreferencesKeys.BUDGET_THRESHOLD_ALERT_ENABLED] ?: false,
+                budgetThresholdPercent = preferences[PreferencesKeys.BUDGET_THRESHOLD_PERCENT] ?: 80,
+                goalProgressNotificationEnabled = preferences[PreferencesKeys.GOAL_PROGRESS_NOTIFICATION_ENABLED] ?: false,
+                tagsReviewEnabled = preferences[PreferencesKeys.TAGS_REVIEW_ENABLED] ?: false,
+                tagsReviewPeriod = TagsReviewPeriod.fromName(preferences[PreferencesKeys.TAGS_REVIEW_PERIOD]).name
             )
         }
 
@@ -318,7 +498,7 @@ open class UserPreferencesRepository @Inject constructor(
     suspend fun updateDarkThemeEnabled(enabled: Boolean?) {
         context.dataStore.edit { preferences ->
             if (enabled == null) {
-                preferences.remove(PreferencesKeys.DARK_THEME_ENABLED)
+                preferences.safeRemove(PreferencesKeys.DARK_THEME_ENABLED)
             } else {
                 preferences[PreferencesKeys.DARK_THEME_ENABLED] = enabled
             }
@@ -346,6 +526,14 @@ open class UserPreferencesRepository @Inject constructor(
     suspend fun updateAmoledMode(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.IS_AMOLED_MODE] = enabled
+        }
+    }
+
+    val hideStatusBar: Flow<Boolean> = userPreferences.map { it.hideStatusBar }
+
+    suspend fun updateHideStatusBar(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.HIDE_STATUS_BAR] = enabled
         }
     }
 
@@ -382,6 +570,84 @@ open class UserPreferencesRepository @Inject constructor(
             preferences[PreferencesKeys.DAILY_SUMMARY_ENABLED] = enabled
         }
     }
+
+    val budgetThresholdAlertEnabled: Flow<Boolean> = context.dataStore.data
+        .map { preferences -> preferences[PreferencesKeys.BUDGET_THRESHOLD_ALERT_ENABLED] ?: false }
+
+    suspend fun setBudgetThresholdAlertEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.BUDGET_THRESHOLD_ALERT_ENABLED] = enabled
+        }
+    }
+
+    val budgetThresholdPercent: Flow<Int> = context.dataStore.data
+        .map { preferences -> preferences[PreferencesKeys.BUDGET_THRESHOLD_PERCENT] ?: 80 }
+
+    suspend fun setBudgetThresholdPercent(percent: Int) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.BUDGET_THRESHOLD_PERCENT] = percent
+        }
+    }
+
+    suspend fun isBudgetCycleNotified(key: String): Boolean {
+        val prefs = context.dataStore.data.first()
+        return prefs[PreferencesKeys.BUDGET_NOTIFIED_CYCLES]?.contains(key) == true
+    }
+
+    suspend fun markBudgetCycleNotified(key: String) {
+        context.dataStore.edit { preferences ->
+            val current = preferences[PreferencesKeys.BUDGET_NOTIFIED_CYCLES] ?: emptySet()
+            val updated = (current + key).toList().takeLast(100).toSet()
+            preferences[PreferencesKeys.BUDGET_NOTIFIED_CYCLES] = updated
+        }
+    }
+
+    val goalProgressNotificationEnabled: Flow<Boolean> = context.dataStore.data
+        .map { preferences -> preferences[PreferencesKeys.GOAL_PROGRESS_NOTIFICATION_ENABLED] ?: false }
+
+    suspend fun setGoalProgressNotificationEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.GOAL_PROGRESS_NOTIFICATION_ENABLED] = enabled
+        }
+    }
+
+    suspend fun getGoalProgressLastNotifiedMonth(): String? {
+        return context.dataStore.data.first()[PreferencesKeys.GOAL_PROGRESS_LAST_NOTIFIED_MONTH]
+    }
+
+    suspend fun setGoalProgressLastNotifiedMonth(ym: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.GOAL_PROGRESS_LAST_NOTIFIED_MONTH] = ym
+        }
+    }
+
+    val tagsReviewEnabled: Flow<Boolean> = context.dataStore.data
+        .map { preferences -> preferences[PreferencesKeys.TAGS_REVIEW_ENABLED] ?: false }
+
+    suspend fun setTagsReviewEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.TAGS_REVIEW_ENABLED] = enabled
+        }
+    }
+
+    val tagsReviewPeriod: Flow<TagsReviewPeriod> = context.dataStore.data
+        .map { preferences -> TagsReviewPeriod.fromName(preferences[PreferencesKeys.TAGS_REVIEW_PERIOD]) }
+
+    suspend fun setTagsReviewPeriod(period: TagsReviewPeriod) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.TAGS_REVIEW_PERIOD] = period.name
+        }
+    }
+
+    suspend fun getTagsReviewLastNotifiedWindowEnd(): Long? {
+        return context.dataStore.data.first()[PreferencesKeys.TAGS_REVIEW_LAST_NOTIFIED_WINDOW_END]
+    }
+
+    suspend fun setTagsReviewLastNotifiedWindowEnd(epochMillis: Long) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.TAGS_REVIEW_LAST_NOTIFIED_WINDOW_END] = epochMillis
+        }
+    }
     
     suspend fun updateSystemPrompt(prompt: String) {
         context.dataStore.edit { preferences ->
@@ -393,6 +659,20 @@ open class UserPreferencesRepository @Inject constructor(
         .map { preferences ->
             preferences[PreferencesKeys.SYSTEM_PROMPT]
         }
+
+    val selectedAiModelId: Flow<String> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.SELECTED_AI_MODEL_ID]
+                ?: com.pennywiseai.tracker.core.Constants.ModelDownload.DEFAULT_MODEL.id
+        }
+
+    suspend fun getSelectedAiModelId(): String = selectedAiModelId.first()
+
+    suspend fun setSelectedAiModelId(modelId: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.SELECTED_AI_MODEL_ID] = modelId
+        }
+    }
     
     suspend fun markScanTutorialShown() {
         context.dataStore.edit { preferences ->
@@ -414,7 +694,7 @@ open class UserPreferencesRepository @Inject constructor(
     
     suspend fun clearActiveDownloadId() {
         context.dataStore.edit { preferences ->
-            preferences.remove(PreferencesKeys.ACTIVE_DOWNLOAD_ID)
+            preferences.safeRemove(PreferencesKeys.ACTIVE_DOWNLOAD_ID)
         }
     }
     
@@ -496,6 +776,17 @@ open class UserPreferencesRepository @Inject constructor(
         }
     }
 
+    val smsTrackingEnabled: Flow<Boolean> = context.dataStore.data
+        .map { preferences -> preferences[PreferencesKeys.SMS_TRACKING_ENABLED] ?: true }
+
+    suspend fun getSmsTrackingEnabled(): Boolean = smsTrackingEnabled.first()
+
+    suspend fun setSmsTrackingEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.SMS_TRACKING_ENABLED] = enabled
+        }
+    }
+
     /**
      * The user's saved share-card layout. Defaults have every section on: the preview
      * shows exactly what will be sent, so an opinionated default is safe and means the
@@ -546,6 +837,14 @@ open class UserPreferencesRepository @Inject constructor(
     /** Marked on the user's action, not on display — same reasoning as [markSharePromptHandled]. */
     suspend fun markPaydaySuggestionHandled() {
         context.dataStore.edit { it[PreferencesKeys.PAYDAY_SUGGESTION_HANDLED] = true }
+    }
+
+    /** Whether the top-of-Home layout customization reminder banner was dismissed. */
+    val homeCustomizeBannerDismissed: Flow<Boolean> = context.dataStore.data
+        .map { it[PreferencesKeys.HOME_CUSTOMIZE_BANNER_DISMISSED] ?: false }
+
+    suspend fun dismissHomeCustomizeBanner() {
+        context.dataStore.edit { it[PreferencesKeys.HOME_CUSTOMIZE_BANNER_DISMISSED] = true }
     }
 
     /** Recurring-bill suggestions marked "Not recurring"; they never come back. */
@@ -688,6 +987,21 @@ open class UserPreferencesRepository @Inject constructor(
     suspend fun updateHasShownScanTutorial(shown: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.HAS_SHOWN_SCAN_TUTORIAL] = shown
+        }
+    }
+
+    val hasCompletedSmsScanAuth: Flow<Boolean> = context.dataStore.data
+        .map { preferences -> preferences[PreferencesKeys.HAS_COMPLETED_SMS_SCAN_AUTH] ?: false }
+
+    suspend fun getHasCompletedSmsScanAuth(): Boolean {
+        return context.dataStore.data
+            .map { preferences -> preferences[PreferencesKeys.HAS_COMPLETED_SMS_SCAN_AUTH] ?: false }
+            .first()
+    }
+
+    suspend fun setHasCompletedSmsScanAuth(completed: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.HAS_COMPLETED_SMS_SCAN_AUTH] = completed
         }
     }
     
@@ -938,7 +1252,7 @@ open class UserPreferencesRepository @Inject constructor(
     suspend fun updateMonthlyBudgetLimit(amount: java.math.BigDecimal?) {
         context.dataStore.edit { preferences ->
             if (amount == null) {
-                preferences.remove(PreferencesKeys.MONTHLY_BUDGET_LIMIT)
+                preferences.safeRemove(PreferencesKeys.MONTHLY_BUDGET_LIMIT)
             } else {
                 preferences[PreferencesKeys.MONTHLY_BUDGET_LIMIT] = amount.toPlainString()
             }
@@ -1050,6 +1364,18 @@ open class UserPreferencesRepository @Inject constructor(
         }
     }
 
+    /** Motion/Anti-Theft sensitivity: Sensitive (default) responds faster to grabs and light shakes. */
+    val antiTheftSensitivity: Flow<AntiTheftSensitivity> = context.dataStore.data
+        .map { preferences ->
+            AntiTheftSensitivity.fromString(preferences[PreferencesKeys.ANTI_THEFT_SENSITIVITY])
+        }
+
+    suspend fun setAntiTheftSensitivity(sensitivity: AntiTheftSensitivity) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.ANTI_THEFT_SENSITIVITY] = sensitivity.name
+        }
+    }
+
     /** True only the first time it's called: the first shake explains the gesture. */
     suspend fun claimShakeToHideHint(): Boolean {
         var first = false
@@ -1081,7 +1407,7 @@ open class UserPreferencesRepository @Inject constructor(
     suspend fun setUpiId(id: String?) {
         context.dataStore.edit { preferences ->
             val trimmed = id?.trim().orEmpty()
-            if (trimmed.isEmpty()) preferences.remove(PreferencesKeys.UPI_ID) else preferences[PreferencesKeys.UPI_ID] = trimmed
+            if (trimmed.isEmpty()) preferences.safeRemove(PreferencesKeys.UPI_ID) else preferences[PreferencesKeys.UPI_ID] = trimmed
         }
     }
 
@@ -1092,7 +1418,7 @@ open class UserPreferencesRepository @Inject constructor(
     suspend fun updateSelectedProfileId(profileId: Long?) {
         context.dataStore.edit { preferences ->
             if (profileId == null) {
-                preferences.remove(PreferencesKeys.SELECTED_PROFILE_ID)
+                preferences.safeRemove(PreferencesKeys.SELECTED_PROFILE_ID)
             } else {
                 preferences[PreferencesKeys.SELECTED_PROFILE_ID] = profileId
             }
@@ -1104,7 +1430,7 @@ open class UserPreferencesRepository @Inject constructor(
     // Blur Effects
     val blurEffectsEnabled: Flow<Boolean> = context.dataStore.data
         .map { preferences ->
-            preferences[PreferencesKeys.BLUR_EFFECTS_ENABLED] ?: true
+            preferences[PreferencesKeys.BLUR_EFFECTS_ENABLED] ?: false
         }
 
     suspend fun updateBlurEffectsEnabled(enabled: Boolean) {
@@ -1124,10 +1450,54 @@ open class UserPreferencesRepository @Inject constructor(
     // toggles of two tabs can't overwrite each other.
     suspend fun setNavTabHidden(route: String, hidden: Boolean) {
         context.dataStore.edit { preferences ->
-            val current = preferences[PreferencesKeys.HIDDEN_NAV_TABS] ?: emptySet()
+            val current = preferences[PreferencesKeys.HIDDEN_NAV_TABS]
+                ?: com.pennywiseai.tracker.presentation.navigation.BottomNavItem.DEFAULT_HIDDEN_ROUTES
             preferences[PreferencesKeys.HIDDEN_NAV_TABS] =
                 if (hidden) current + route else current - route
+            // Manually turning Chat ON in Appearance already shows the Experimental AI dialog,
+            // so mark the one-time first-visit caution as shown too.
+            if (route == com.pennywiseai.tracker.presentation.navigation.BottomNavItem.Chat.route && !hidden) {
+                applyAutoChatCautionShown(preferences)
+            }
         }
+    }
+
+    val isAutoChatCautionPending: Flow<Boolean> = context.dataStore.data
+        .map { preferences -> isAutoChatCautionPending(preferences) }
+
+    /**
+     * Automatically turns on the Chat bottom-bar tab when a local AI model finishes
+     * downloading, and schedules the one-time Experimental AI popup on first visit
+     * to the Chat tab if it hasn't been shown yet for this install.
+     */
+    suspend fun onModelDownloadedEnableChatTab() {
+        context.dataStore.edit { preferences ->
+            applyModelDownloadedEnableChatTab(preferences)
+        }
+    }
+
+    suspend fun markAutoChatCautionShown() {
+        context.dataStore.edit { preferences ->
+            applyAutoChatCautionShown(preferences)
+        }
+    }
+
+    internal fun isAutoChatCautionPending(preferences: androidx.datastore.preferences.core.Preferences): Boolean =
+        preferences[PreferencesKeys.HAS_SHOWN_AUTO_CHAT_CAUTION] != true
+
+    internal fun applyModelDownloadedEnableChatTab(preferences: androidx.datastore.preferences.core.MutablePreferences) {
+        val chatRoute = com.pennywiseai.tracker.presentation.navigation.BottomNavItem.Chat.route
+        val current = preferences[PreferencesKeys.HIDDEN_NAV_TABS]
+            ?: com.pennywiseai.tracker.presentation.navigation.BottomNavItem.DEFAULT_HIDDEN_ROUTES
+        preferences[PreferencesKeys.HIDDEN_NAV_TABS] = current - chatRoute
+        if (preferences[PreferencesKeys.HAS_SHOWN_AUTO_CHAT_CAUTION] != true) {
+            preferences[PreferencesKeys.AUTO_CHAT_CAUTION_PENDING] = true
+        }
+    }
+
+    internal fun applyAutoChatCautionShown(preferences: androidx.datastore.preferences.core.MutablePreferences) {
+        preferences[PreferencesKeys.HAS_SHOWN_AUTO_CHAT_CAUTION] = true
+        preferences[PreferencesKeys.AUTO_CHAT_CAUTION_PENDING] = false
     }
 
     suspend fun updateHiddenNavTabs(routes: Set<String>) {
@@ -1154,6 +1524,73 @@ open class UserPreferencesRepository @Inject constructor(
 
     fun getAnalyticsGroupBy(): Flow<String?> = context.dataStore.data
         .map { preferences -> preferences[PreferencesKeys.ANALYTICS_GROUP_BY] }
+
+    // Default Filters
+    val defaultTransactionTypes: Flow<Set<String>> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.DEFAULT_TRANSACTION_TYPES] ?: setOf("ALL")
+        }
+
+    suspend fun updateDefaultTransactionTypes(types: Set<String>) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.DEFAULT_TRANSACTION_TYPES] = if (types.isEmpty()) setOf("ALL") else types
+        }
+    }
+
+    val defaultPeriod: Flow<String> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.DEFAULT_PERIOD] ?: "THIS_MONTH"
+        }
+
+    suspend fun updateDefaultPeriod(period: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.DEFAULT_PERIOD] = period
+        }
+    }
+
+    val defaultTrendGranularity: Flow<String> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.DEFAULT_TREND_GRANULARITY] ?: "WEEKLY"
+        }
+
+    suspend fun updateDefaultTrendGranularity(granularity: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.DEFAULT_TREND_GRANULARITY] = granularity
+        }
+    }
+
+    val defaultCategories: Flow<Set<String>> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.DEFAULT_CATEGORIES] ?: emptySet()
+        }
+
+    suspend fun updateDefaultCategories(categories: Set<String>) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.DEFAULT_CATEGORIES] = categories
+        }
+    }
+
+    val defaultAccounts: Flow<Set<String>> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.DEFAULT_ACCOUNTS] ?: emptySet()
+        }
+
+    suspend fun updateDefaultAccounts(accounts: Set<String>) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.DEFAULT_ACCOUNTS] = accounts
+        }
+    }
+
+    val defaultTags: Flow<Set<String>> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.DEFAULT_TAGS] ?: emptySet()
+        }
+
+    suspend fun updateDefaultTags(tags: Set<String>) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.DEFAULT_TAGS] = tags
+        }
+    }
 
     // Cover Style
     suspend fun updateCoverStyle(style: CoverStyle) {
@@ -1197,7 +1634,7 @@ open class UserPreferencesRepository @Inject constructor(
     suspend fun updateProfileImageUri(uri: String?) {
         context.dataStore.edit { preferences ->
             if (uri == null) {
-                preferences.remove(PreferencesKeys.PROFILE_IMAGE_URI)
+                preferences.safeRemove(PreferencesKeys.PROFILE_IMAGE_URI)
             } else {
                 preferences[PreferencesKeys.PROFILE_IMAGE_URI] = uri
             }
@@ -1219,7 +1656,7 @@ open class UserPreferencesRepository @Inject constructor(
     suspend fun updateMainAccountKey(accountKey: String?) {
         context.dataStore.edit { preferences ->
             if (accountKey == null) {
-                preferences.remove(PreferencesKeys.MAIN_ACCOUNT_KEY)
+                preferences.safeRemove(PreferencesKeys.MAIN_ACCOUNT_KEY)
             } else {
                 preferences[PreferencesKeys.MAIN_ACCOUNT_KEY] = accountKey
             }
@@ -1280,6 +1717,393 @@ open class UserPreferencesRepository @Inject constructor(
     suspend fun setFolderBackupIncludeReceipts(include: Boolean) {
         context.dataStore.edit { it[PreferencesKeys.FOLDER_BACKUP_INCLUDE_RECEIPTS] = include }
     }
+
+    val isIncomeHiddenByDefault: Flow<Boolean> = context.dataStore.data
+        .map { it[PreferencesKeys.IS_INCOME_HIDDEN_BY_DEFAULT] ?: true }
+
+    suspend fun setIncomeHiddenByDefault(hidden: Boolean) {
+        context.dataStore.edit { it[PreferencesKeys.IS_INCOME_HIDDEN_BY_DEFAULT] = hidden }
+    }
+
+    val recordTransactionLocation: Flow<Boolean> = context.dataStore.data
+        .map { it[PreferencesKeys.RECORD_TRANSACTION_LOCATION] ?: false }
+
+    suspend fun setRecordTransactionLocation(enabled: Boolean) {
+        context.dataStore.edit { it[PreferencesKeys.RECORD_TRANSACTION_LOCATION] = enabled }
+    }
+
+    val authMethod: Flow<String> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.AUTH_METHOD] ?: "DEVICE_CREDENTIAL"
+        }
+
+    suspend fun setAuthMethod(method: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.AUTH_METHOD] = method
+        }
+    }
+
+    val isDemoModeEnabled: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.DEMO_MODE_ENABLED] ?: false
+        }
+
+    suspend fun setDemoModeEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.DEMO_MODE_ENABLED] = enabled
+        }
+    }
+
+    val isAutomationIntegrationEnabled: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.AUTOMATION_INTEGRATION_ENABLED] ?: true
+        }
+
+    suspend fun setAutomationIntegrationEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.AUTOMATION_INTEGRATION_ENABLED] = enabled
+        }
+    }
+
+    val automationSecretKey: Flow<String> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.AUTOMATION_SECRET_KEY] ?: ""
+        }
+
+    suspend fun setAutomationSecretKey(key: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.AUTOMATION_SECRET_KEY] = key.trim()
+        }
+    }
+
+    val backupPassphrase: Flow<String?> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.BACKUP_PASSPHRASE]?.takeIf { it.isNotBlank() }
+        }
+
+    suspend fun setBackupPassphrase(passphrase: String?) {
+        context.dataStore.edit { preferences ->
+            if (passphrase.isNullOrBlank()) {
+                preferences.safeRemove(PreferencesKeys.BACKUP_PASSPHRASE)
+            } else {
+                preferences[PreferencesKeys.BACKUP_PASSPHRASE] = passphrase
+            }
+        }
+    }
+
+    val backupProfilesJson: Flow<String?> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.BACKUP_PROFILES_JSON]
+        }
+
+    suspend fun setBackupProfilesJson(json: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.BACKUP_PROFILES_JSON] = json
+        }
+    }
+
+    val finBrainProfile: Flow<FinBrainProfile> = context.dataStore.data
+        .map { preferences ->
+            val modelId = preferences[PreferencesKeys.FIN_BRAIN_ACTIVE_MODEL]?.let { raw ->
+                try {
+                    BudgetingModelId.valueOf(raw)
+                } catch (_: Exception) {
+                    BudgetingModelId.AUTO_ADAPTIVE
+                }
+            } ?: BudgetingModelId.AUTO_ADAPTIVE
+            val snapshot = decodeCityCostSnapshot(preferences[PreferencesKeys.FIN_BRAIN_CITY_COST_JSON])
+            FinBrainProfile(
+                enabled = preferences[PreferencesKeys.FIN_BRAIN_ENABLED] ?: false,
+                onlineEnrichmentEnabled = preferences[PreferencesKeys.FIN_BRAIN_ONLINE_ENRICHMENT_ENABLED] ?: true,
+                birthdate = preferences[PreferencesKeys.FIN_BRAIN_BIRTHDATE_EPOCH_DAY]?.let { LocalDate.ofEpochDay(it) },
+                cityName = preferences[PreferencesKeys.FIN_BRAIN_CITY_NAME],
+                cityCountry = preferences[PreferencesKeys.FIN_BRAIN_CITY_COUNTRY],
+                cityTier = CityTier.fromLevel(preferences[PreferencesKeys.FIN_BRAIN_CITY_TIER] ?: 2),
+                isManualTier = preferences[PreferencesKeys.FIN_BRAIN_IS_MANUAL_TIER] ?: false,
+                cityCostSnapshot = snapshot,
+                liquidCash = preferences[PreferencesKeys.FIN_BRAIN_LIQUID_CASH],
+                liquidCashUpdatedAtEpochMs = preferences[PreferencesKeys.FIN_BRAIN_LIQUID_CASH_UPDATED_AT],
+                activeModel = modelId,
+                ceilingMapping = CeilingCategoryMapping(
+                    housingCategories = preferences[PreferencesKeys.FIN_BRAIN_HOUSING_CATEGORIES] ?: emptySet(),
+                    debtEmiCategories = preferences[PreferencesKeys.FIN_BRAIN_DEBT_EMI_CATEGORIES] ?: emptySet()
+                ),
+                alerts = AlertToggles(
+                    criticalEnabled = preferences[PreferencesKeys.FIN_BRAIN_ALERT_CRITICAL] ?: true,
+                    midMonthEnabled = preferences[PreferencesKeys.FIN_BRAIN_ALERT_MID_MONTH] ?: true,
+                    idleCashEnabled = preferences[PreferencesKeys.FIN_BRAIN_ALERT_IDLE_CASH] ?: true,
+                    positiveEnabled = preferences[PreferencesKeys.FIN_BRAIN_ALERT_POSITIVE] ?: true,
+                    scorecardEnabled = preferences[PreferencesKeys.FIN_BRAIN_ALERT_SCORECARD] ?: true
+                ),
+                sinkingFunds = decodeSinkingFunds(preferences[PreferencesKeys.FIN_BRAIN_SINKING_FUNDS_JSON])
+            )
+        }
+
+    val finBrainCooldownsJson: Flow<String?> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.FIN_BRAIN_COOLDOWNS_JSON]
+        }
+
+    val finBrainTuningBannerDismissed: Flow<Boolean> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.FIN_BRAIN_TUNING_BANNER_DISMISSED] ?: false
+        }
+
+    val finBrainCashNudgeDismissedAt: Flow<Long?> = context.dataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.FIN_BRAIN_CASH_NUDGE_DISMISSED_AT]
+        }
+
+    suspend fun dismissFinBrainTuningBanner() {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.FIN_BRAIN_TUNING_BANNER_DISMISSED] = true
+        }
+    }
+
+    suspend fun dismissFinBrainCashNudge() {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.FIN_BRAIN_CASH_NUDGE_DISMISSED_AT] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun setFinBrainEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.FIN_BRAIN_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setFinBrainOnlineEnrichmentEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.FIN_BRAIN_ONLINE_ENRICHMENT_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setFinBrainBirthdate(date: LocalDate?) {
+        context.dataStore.edit { preferences ->
+            if (date == null) {
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_BIRTHDATE_EPOCH_DAY)
+            } else {
+                preferences[PreferencesKeys.FIN_BRAIN_BIRTHDATE_EPOCH_DAY] = date.toEpochDay()
+            }
+        }
+    }
+
+    suspend fun setFinBrainCitySelection(
+        cityName: String?,
+        country: String?,
+        tier: CityTier,
+        isManualTier: Boolean,
+        snapshot: CityCostSnapshot? = null
+    ) {
+        context.dataStore.edit { preferences ->
+            if (cityName.isNullOrBlank()) {
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CITY_NAME)
+            } else {
+                preferences[PreferencesKeys.FIN_BRAIN_CITY_NAME] = cityName
+            }
+            if (country.isNullOrBlank()) {
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CITY_COUNTRY)
+            } else {
+                preferences[PreferencesKeys.FIN_BRAIN_CITY_COUNTRY] = country
+            }
+            preferences[PreferencesKeys.FIN_BRAIN_CITY_TIER] = tier.level
+            preferences[PreferencesKeys.FIN_BRAIN_IS_MANUAL_TIER] = isManualTier
+            if (snapshot == null) {
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CITY_COST_JSON)
+            } else {
+                preferences[PreferencesKeys.FIN_BRAIN_CITY_COST_JSON] = encodeCityCostSnapshot(snapshot)
+            }
+        }
+    }
+
+    suspend fun setFinBrainManualTier(tier: CityTier) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.FIN_BRAIN_CITY_TIER] = tier.level
+            preferences[PreferencesKeys.FIN_BRAIN_IS_MANUAL_TIER] = true
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CITY_NAME)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CITY_COUNTRY)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CITY_COST_JSON)
+        }
+    }
+
+    suspend fun setFinBrainCityCostSnapshot(snapshot: CityCostSnapshot?) {
+        context.dataStore.edit { preferences ->
+            if (snapshot == null) {
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CITY_COST_JSON)
+            } else {
+                preferences[PreferencesKeys.FIN_BRAIN_CITY_COST_JSON] = encodeCityCostSnapshot(snapshot)
+                preferences[PreferencesKeys.FIN_BRAIN_CITY_TIER] = snapshot.tier.level
+            }
+        }
+    }
+
+    suspend fun setFinBrainLiquidCash(amount: Double?) {
+        context.dataStore.edit { preferences ->
+            if (amount == null) {
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_LIQUID_CASH)
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_LIQUID_CASH_UPDATED_AT)
+            } else {
+                preferences[PreferencesKeys.FIN_BRAIN_LIQUID_CASH] = amount.coerceAtLeast(0.0)
+                preferences[PreferencesKeys.FIN_BRAIN_LIQUID_CASH_UPDATED_AT] = System.currentTimeMillis()
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CASH_NUDGE_DISMISSED_AT)
+            }
+        }
+    }
+
+    suspend fun setFinBrainActiveModel(modelId: BudgetingModelId) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.FIN_BRAIN_ACTIVE_MODEL] = modelId.name
+        }
+    }
+
+    suspend fun setFinBrainHousingCategories(categories: Set<String>) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.FIN_BRAIN_HOUSING_CATEGORIES] = categories
+        }
+    }
+
+    suspend fun setFinBrainDebtEmiCategories(categories: Set<String>) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.FIN_BRAIN_DEBT_EMI_CATEGORIES] = categories
+        }
+    }
+
+    suspend fun setFinBrainAlertToggles(toggles: AlertToggles) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.FIN_BRAIN_ALERT_CRITICAL] = toggles.criticalEnabled
+            preferences[PreferencesKeys.FIN_BRAIN_ALERT_MID_MONTH] = toggles.midMonthEnabled
+            preferences[PreferencesKeys.FIN_BRAIN_ALERT_IDLE_CASH] = toggles.idleCashEnabled
+            preferences[PreferencesKeys.FIN_BRAIN_ALERT_POSITIVE] = toggles.positiveEnabled
+            preferences[PreferencesKeys.FIN_BRAIN_ALERT_SCORECARD] = toggles.scorecardEnabled
+        }
+    }
+
+    suspend fun setFinBrainCooldownsJson(json: String?) {
+        context.dataStore.edit { preferences ->
+            if (json.isNullOrBlank()) {
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_COOLDOWNS_JSON)
+            } else {
+                preferences[PreferencesKeys.FIN_BRAIN_COOLDOWNS_JSON] = json
+            }
+        }
+    }
+
+    suspend fun setFinBrainSinkingFunds(items: List<SinkingFundItem>) {
+        context.dataStore.edit { preferences ->
+            if (items.isEmpty()) {
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_SINKING_FUNDS_JSON)
+            } else {
+                preferences[PreferencesKeys.FIN_BRAIN_SINKING_FUNDS_JSON] = encodeSinkingFunds(items)
+            }
+        }
+    }
+
+    suspend fun restoreFinBrainPreferences(
+        enabled: Boolean,
+        onlineEnrichmentEnabled: Boolean,
+        birthdateEpochDay: Long?,
+        cityName: String?,
+        cityCountry: String?,
+        cityTier: Int,
+        isManualTier: Boolean,
+        cityCostJson: String?,
+        liquidCash: Double?,
+        activeModel: String,
+        housingCategories: Set<String>,
+        debtEmiCategories: Set<String>,
+        alertCritical: Boolean,
+        alertMidMonth: Boolean,
+        alertIdleCash: Boolean,
+        alertPositive: Boolean,
+        alertScorecard: Boolean,
+        sinkingFundsJson: String? = null
+    ) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.FIN_BRAIN_ENABLED] = enabled
+            preferences[PreferencesKeys.FIN_BRAIN_ONLINE_ENRICHMENT_ENABLED] = onlineEnrichmentEnabled
+            if (birthdateEpochDay != null) {
+                preferences[PreferencesKeys.FIN_BRAIN_BIRTHDATE_EPOCH_DAY] = birthdateEpochDay
+            } else {
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_BIRTHDATE_EPOCH_DAY)
+            }
+            if (!cityName.isNullOrBlank()) {
+                preferences[PreferencesKeys.FIN_BRAIN_CITY_NAME] = cityName
+            } else {
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CITY_NAME)
+            }
+            if (!cityCountry.isNullOrBlank()) {
+                preferences[PreferencesKeys.FIN_BRAIN_CITY_COUNTRY] = cityCountry
+            } else {
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CITY_COUNTRY)
+            }
+            preferences[PreferencesKeys.FIN_BRAIN_CITY_TIER] = cityTier
+            preferences[PreferencesKeys.FIN_BRAIN_IS_MANUAL_TIER] = isManualTier
+            if (!cityCostJson.isNullOrBlank()) {
+                preferences[PreferencesKeys.FIN_BRAIN_CITY_COST_JSON] = cityCostJson
+            } else {
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CITY_COST_JSON)
+            }
+            if (liquidCash != null) {
+                preferences[PreferencesKeys.FIN_BRAIN_LIQUID_CASH] = liquidCash
+            } else {
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_LIQUID_CASH)
+            }
+            preferences[PreferencesKeys.FIN_BRAIN_ACTIVE_MODEL] = activeModel
+            preferences[PreferencesKeys.FIN_BRAIN_HOUSING_CATEGORIES] = housingCategories
+            preferences[PreferencesKeys.FIN_BRAIN_DEBT_EMI_CATEGORIES] = debtEmiCategories
+            preferences[PreferencesKeys.FIN_BRAIN_ALERT_CRITICAL] = alertCritical
+            preferences[PreferencesKeys.FIN_BRAIN_ALERT_MID_MONTH] = alertMidMonth
+            preferences[PreferencesKeys.FIN_BRAIN_ALERT_IDLE_CASH] = alertIdleCash
+            preferences[PreferencesKeys.FIN_BRAIN_ALERT_POSITIVE] = alertPositive
+            preferences[PreferencesKeys.FIN_BRAIN_ALERT_SCORECARD] = alertScorecard
+            if (!sinkingFundsJson.isNullOrBlank()) {
+                preferences[PreferencesKeys.FIN_BRAIN_SINKING_FUNDS_JSON] = sinkingFundsJson
+            } else {
+                preferences.safeRemove(PreferencesKeys.FIN_BRAIN_SINKING_FUNDS_JSON)
+            }
+        }
+    }
+
+    /**
+     * Wipes all user data preferences, filters, exclusions, backup profiles, and linked accounts.
+     */
+    suspend fun clearUserData() {
+        context.dataStore.edit { preferences ->
+            preferences.safeRemove(PreferencesKeys.SAFE_TO_SPEND_EXCLUDED)
+            preferences.safeRemove(PreferencesKeys.MAIN_ACCOUNT_KEY)
+            preferences.safeRemove(PreferencesKeys.BACKUP_PROFILES_JSON)
+            preferences.safeRemove(PreferencesKeys.BACKUP_PASSPHRASE)
+            preferences.safeRemove(PreferencesKeys.SCHEDULED_FOLDER_BACKUP_ENABLED)
+            preferences.safeRemove(PreferencesKeys.SCHEDULED_FOLDER_BACKUP_TREE_URI)
+            preferences.safeRemove(PreferencesKeys.SCHEDULED_FOLDER_BACKUP_LAST_TIMESTAMP)
+            preferences.safeRemove(PreferencesKeys.DEFAULT_TRANSACTION_TYPES)
+            preferences.safeRemove(PreferencesKeys.DEFAULT_PERIOD)
+            preferences.safeRemove(PreferencesKeys.DEFAULT_TREND_GRANULARITY)
+            preferences.safeRemove(PreferencesKeys.DEFAULT_CATEGORIES)
+            preferences.safeRemove(PreferencesKeys.DEFAULT_ACCOUNTS)
+            preferences.safeRemove(PreferencesKeys.DEFAULT_TAGS)
+            preferences.safeRemove(PreferencesKeys.SELECTED_PROFILE_ID)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_ENABLED)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_ONLINE_ENRICHMENT_ENABLED)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_BIRTHDATE_EPOCH_DAY)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CITY_NAME)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CITY_COUNTRY)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CITY_TIER)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_IS_MANUAL_TIER)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_CITY_COST_JSON)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_LIQUID_CASH)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_ACTIVE_MODEL)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_HOUSING_CATEGORIES)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_DEBT_EMI_CATEGORIES)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_ALERT_CRITICAL)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_ALERT_MID_MONTH)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_ALERT_IDLE_CASH)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_ALERT_POSITIVE)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_ALERT_SCORECARD)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_COOLDOWNS_JSON)
+            preferences.safeRemove(PreferencesKeys.FIN_BRAIN_SINKING_FUNDS_JSON)
+        }
+    }
 }
 
 data class UserPreferences(
@@ -1288,8 +2112,10 @@ data class UserPreferences(
     val themeStyle: ThemeStyle = ThemeStyle.DYNAMIC,
     val accentColor: AccentColor = AccentColor.SURFACE,
     val isAmoledMode: Boolean = false,
+    val hideStatusBar: Boolean = false,
     val appFont: AppFont = AppFont.SYSTEM,
     val hasSkippedSmsPermission: Boolean = false,
+    val hasCompletedSmsScanAuth: Boolean = false,
     val isDeveloperModeEnabled: Boolean = false,
     val hasShownScanTutorial: Boolean = false,
     val smsScanMonths: Int = 3,
@@ -1297,10 +2123,10 @@ data class UserPreferences(
     val baseCurrency: String = "INR",
     val unifiedCurrencyMode: Boolean = false,
     val displayCurrency: String = "INR",
-    val blurEffectsEnabled: Boolean = true,
-    val navBarStyle: NavBarStyle = NavBarStyle.FLOATING,
+    val blurEffectsEnabled: Boolean = false,
+    val navBarStyle: NavBarStyle = NavBarStyle.NORMAL,
     val hiddenNavTabs: Set<String> = emptySet(),
-    val coverStyle: CoverStyle = CoverStyle.AURORA,
+    val coverStyle: CoverStyle = CoverStyle.FOREST,
     val userName: String = "User",
     val profileImageUri: String? = null,
     val profileBackgroundColor: Int = 0,
@@ -1308,8 +2134,48 @@ data class UserPreferences(
     val mainAccountKey: String? = null,
     val selectedProfileId: Long? = null,
     /** Day of the month (1..31) the budget cycle starts on. 1 = calendar month. */
-    val budgetCycleStartDay: Int = 1
+    val budgetCycleStartDay: Int = 1,
+    val defaultTransactionTypes: Set<String> = setOf("ALL"),
+    val defaultPeriod: String = "THIS_MONTH",
+    val defaultTrendGranularity: String = "WEEKLY",
+    val defaultGroupBy: String = "CATEGORY",
+    val defaultCategories: Set<String> = emptySet(),
+    val defaultAccounts: Set<String> = emptySet(),
+    val defaultTags: Set<String> = emptySet(),
+    val finBrainEnabled: Boolean = false,
+    val finBrainOnlineEnrichmentEnabled: Boolean = true,
+    val finBrainBirthdateEpochDay: Long? = null,
+    val finBrainCityName: String? = null,
+    val finBrainCityCountry: String? = null,
+    val finBrainCityTier: Int = 2,
+    val finBrainIsManualTier: Boolean = false,
+    val finBrainCityCostJson: String? = null,
+    val finBrainLiquidCash: Double? = null,
+    val finBrainActiveModel: String = "AUTO_ADAPTIVE",
+    val finBrainHousingCategories: Set<String> = emptySet(),
+    val finBrainDebtEmiCategories: Set<String> = emptySet(),
+    val finBrainAlertCritical: Boolean = true,
+    val finBrainAlertMidMonth: Boolean = true,
+    val finBrainAlertIdleCash: Boolean = true,
+    val finBrainAlertPositive: Boolean = true,
+    val finBrainAlertScorecard: Boolean = true,
+    val finBrainSinkingFundsJson: String? = null,
+    val budgetThresholdAlertEnabled: Boolean = false,
+    val budgetThresholdPercent: Int = 80,
+    val goalProgressNotificationEnabled: Boolean = false,
+    val tagsReviewEnabled: Boolean = false,
+    val tagsReviewPeriod: String = TagsReviewPeriod.PAST_DAY.name
 )
+
+/**
+ * Removes [key] without returning a non-null `T` from [MutablePreferences.remove], preventing
+ * Kotlin JVM unboxing NullPointerExceptions when primitive keys (`Long`, `Double`, `Int`) are absent.
+ */
+private fun <T> MutablePreferences.safeRemove(key: Preferences.Key<T>) {
+    if (contains(key)) {
+        remove(key)
+    }
+}
 
 /** A website-sold Pro license as persisted in DataStore. */
 data class StoredLicense(

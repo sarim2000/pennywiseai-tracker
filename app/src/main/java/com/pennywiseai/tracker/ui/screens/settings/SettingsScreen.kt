@@ -2,10 +2,8 @@ package com.pennywiseai.tracker.ui.screens.settings
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.pennywiseai.tracker.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,30 +11,41 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.toShape
+import androidx.graphics.shapes.RoundedPolygon
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import kotlinx.coroutines.launch
+import com.pennywiseai.tracker.BuildConfig
 import com.pennywiseai.tracker.R
-import com.pennywiseai.tracker.core.Constants
+import com.pennywiseai.tracker.navigation.About
+import com.pennywiseai.tracker.navigation.AppJourney
 import com.pennywiseai.tracker.navigation.Appearance
 import com.pennywiseai.tracker.navigation.Faq
 import com.pennywiseai.tracker.navigation.SettingsPage
@@ -44,6 +53,7 @@ import com.pennywiseai.tracker.navigation.SettingsSection
 import com.pennywiseai.tracker.presentation.paywall.UpgradeSheet
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
+import com.pennywiseai.tracker.ui.components.PreferenceSwitch
 import com.pennywiseai.tracker.ui.components.SupportDevelopmentDialog
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
@@ -51,249 +61,275 @@ import com.pennywiseai.tracker.ui.components.cards.IconTile
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import com.pennywiseai.tracker.ui.effects.TurningShape
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
+import com.pennywiseai.tracker.ui.effects.reveal
+import com.pennywiseai.tracker.ui.effects.springClick
+import com.pennywiseai.tracker.ui.effects.tonal
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
-import com.pennywiseai.tracker.ui.theme.blue_dark
-import com.pennywiseai.tracker.ui.theme.blue_light
-import com.pennywiseai.tracker.ui.theme.green_dark
-import com.pennywiseai.tracker.ui.theme.green_light
-import com.pennywiseai.tracker.ui.theme.grey_dark
-import com.pennywiseai.tracker.ui.theme.grey_light
-import com.pennywiseai.tracker.ui.theme.indigo_dark
-import com.pennywiseai.tracker.ui.theme.indigo_light
-import com.pennywiseai.tracker.ui.theme.orange_dark
-import com.pennywiseai.tracker.ui.theme.orange_light
-import com.pennywiseai.tracker.ui.theme.pink_dark
-import com.pennywiseai.tracker.ui.theme.pink_light
-import com.pennywiseai.tracker.ui.theme.purple_dark
-import com.pennywiseai.tracker.ui.theme.purple_light
-import com.pennywiseai.tracker.ui.theme.red_dark
-import com.pennywiseai.tracker.ui.theme.red_light
-import com.pennywiseai.tracker.ui.theme.teal_dark
-import com.pennywiseai.tracker.ui.theme.teal_light
-import com.pennywiseai.tracker.ui.theme.yellow_dark
-import com.pennywiseai.tracker.ui.theme.yellow_light
+import com.pennywiseai.tracker.ui.viewmodel.ThemeViewModel
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import kotlinx.coroutines.launch
 
-/** The Settings hub: one row per page, so everything is two taps away (#1056). */
+private data class BentoItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val color: Color,
+    val shape: RoundedPolygon,
+    val onClick: () -> Unit
+)
+
+/**
+ * Expressive Settings Hub: vibrant Bento grid of colorful rounded rectangles
+ * with spring physics, quick toggles, and header typography (#1056).
+ */
 @Composable
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigate: (NavKey) -> Unit,
     modifier: Modifier = Modifier,
     settingsViewModel: SettingsViewModel = hiltViewModel(),
+    themeViewModel: ThemeViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val isProEntitled by settingsViewModel.isProEntitled.collectAsStateWithLifecycle()
+    val isIncomeHiddenByDefault by settingsViewModel.isIncomeHiddenByDefault.collectAsStateWithLifecycle(false)
+    val themeUiState by themeViewModel.themeUiState.collectAsStateWithLifecycle()
     var showUpgradeSheet by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
-    // F-Droid builds have no Play billing, so they show a "Support development"
-    // tip jar instead of the (un-buyable) Pro upsell. Play builds keep Pro.
-    val isFdroidBuild = com.pennywiseai.tracker.BuildConfig.IS_FDROID_BUILD
+    val isFdroidBuild = BuildConfig.IS_FDROID_BUILD
+
+    fun open(section: SettingsSection) = onNavigate(SettingsPage(section))
+
+    val bentoItems = listOf(
+        BentoItem(
+            id = "tracking",
+            title = stringResource(R.string.settings_tracking_title),
+            subtitle = stringResource(R.string.settings_tracking_summary),
+            icon = Icons.Default.Sms,
+            color = Color(0xFFF97316), // Vibrant Orange
+            shape = androidx.compose.material3.MaterialShapes.Cookie9Sided,
+            onClick = { open(SettingsSection.TRACKING) }
+        ),
+        BentoItem(
+            id = "accounts",
+            title = stringResource(R.string.settings_accounts_categories_title),
+            subtitle = stringResource(R.string.settings_accounts_categories_summary),
+            icon = Icons.Default.AccountBalance,
+            color = Color(0xFFEF4444), // Coral Red
+            shape = androidx.compose.material3.MaterialShapes.Sunny,
+            onClick = { open(SettingsSection.ACCOUNTS) }
+        ),
+        BentoItem(
+            id = "planning",
+            title = stringResource(R.string.settings_planning_title),
+            subtitle = stringResource(R.string.settings_planning_summary),
+            icon = Icons.Default.AccountBalanceWallet,
+            color = Color(0xFF10B981), // Emerald Green
+            shape = androidx.compose.material3.MaterialShapes.Clover4Leaf,
+            onClick = { open(SettingsSection.PLANNING) }
+        ),
+        BentoItem(
+            id = "appearance",
+            title = stringResource(R.string.settings_appearance_title),
+            subtitle = stringResource(R.string.settings_appearance_subtitle),
+            icon = Icons.Default.Palette,
+            color = Color(0xFFA855F7), // Purple
+            shape = androidx.compose.material3.MaterialShapes.Flower,
+            onClick = { onNavigate(Appearance()) }
+        ),
+        BentoItem(
+            id = "security",
+            title = stringResource(R.string.settings_security_section),
+            subtitle = stringResource(R.string.settings_security_summary),
+            icon = Icons.Default.Lock,
+            color = Color(0xFFEC4899), // Rose Pink
+            shape = androidx.compose.material3.MaterialShapes.Cookie6Sided,
+            onClick = { open(SettingsSection.SECURITY) }
+        ),
+        BentoItem(
+            id = "data",
+            title = stringResource(R.string.settings_data_section),
+            subtitle = stringResource(R.string.settings_data_summary),
+            icon = Icons.Default.Backup,
+            color = Color(0xFF6366F1), // Indigo
+            shape = androidx.compose.material3.MaterialShapes.Pentagon,
+            onClick = { open(SettingsSection.DATA) }
+        ),
+        BentoItem(
+            id = "ai",
+            title = stringResource(R.string.settings_ai_section),
+            subtitle = stringResource(R.string.settings_ai_summary),
+            icon = Icons.Default.AutoAwesome,
+            color = Color(0xFFEAB308), // Gold/Amber
+            shape = androidx.compose.material3.MaterialShapes.Sunny,
+            onClick = { open(SettingsSection.AI) }
+        ),
+        BentoItem(
+            id = "notifications",
+            title = stringResource(R.string.settings_notifications_section),
+            subtitle = stringResource(R.string.settings_notifications_summary),
+            icon = Icons.Default.Notifications,
+            color = Color(0xFF0EA5E9), // Sky Blue
+            shape = androidx.compose.material3.MaterialShapes.Cookie9Sided,
+            onClick = { open(SettingsSection.NOTIFICATIONS) }
+        ),
+        BentoItem(
+            id = "developer",
+            title = stringResource(R.string.settings_developer_section),
+            subtitle = stringResource(R.string.settings_developer_summary),
+            icon = Icons.Default.Code,
+            color = Color(0xFF64748B), // Slate Grey
+            shape = androidx.compose.material3.MaterialShapes.Cookie9Sided,
+            onClick = { open(SettingsSection.DEVELOPER) }
+        ),
+        BentoItem(
+            id = "faq",
+            title = stringResource(R.string.faq_title),
+            subtitle = stringResource(R.string.settings_help_faq_subtitle),
+            icon = Icons.AutoMirrored.Filled.Help,
+            color = Color(0xFFF43F5E), // Crimson
+            shape = androidx.compose.material3.MaterialShapes.Heart,
+            onClick = { onNavigate(Faq) }
+        )
+    )
 
     SettingsPageScaffold(
         title = stringResource(R.string.settings_title),
         onNavigateBack = onNavigateBack,
-        modifier = modifier,
+        modifier = modifier
     ) {
-        // Top of Settings on purpose: highest-discoverability slot.
-        SettingsGroup {
-            if (isFdroidBuild) {
-                SettingsNavItem(
-                    icon = Icons.Default.Favorite,
-                    iconBgColor = yellow_light,
-                    iconTint = yellow_dark,
-                    title = stringResource(R.string.support_title),
-                    subtitle = stringResource(R.string.support_subtitle),
-                    onClick = { showSupportDialog = true },
-                    position = ListItemPosition.Single,
-                )
-            } else {
-                // Row content adapts to entitlement state — paid users see
-                // "Active" so the row reads as status, free users see "Upgrade"
-                // so it reads as a call-to-action.
-                SettingsNavItem(
-                    icon = Icons.Default.AutoAwesome,
-                    iconBgColor = yellow_light,
-                    iconTint = yellow_dark,
-                    title = if (isProEntitled) stringResource(R.string.settings_pro_title_active) else stringResource(R.string.settings_pro_title_upgrade),
-                    subtitle = if (isProEntitled) {
-                        stringResource(R.string.settings_pro_subtitle_active)
+        val isDark = isDarkTheme()
+        val isDarkEffective = themeUiState.isDarkTheme ?: isDark
+        val isAmoled = themeUiState.isAmoledMode && isDarkEffective
+        val themeLabel = when {
+            isAmoled -> stringResource(R.string.settings_quick_amoled)
+            isDarkEffective -> stringResource(R.string.settings_theme_dark)
+            else -> stringResource(R.string.settings_theme_light)
+        }
+        val themeIcon = when {
+            isAmoled -> Icons.Default.Contrast
+            isDarkEffective -> Icons.Default.DarkMode
+            else -> Icons.Default.LightMode
+        }
+
+        // ── Quick Toggles Bar ──
+        SectionHeaderV2(
+            title = stringResource(R.string.settings_quick_toggles),
+            topSpacing = Spacing.xs
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .reveal(1),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            QuickToggleTile(
+                label = themeLabel,
+                icon = themeIcon,
+                active = isDarkEffective,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    when {
+                        !isDarkEffective -> {
+                            themeViewModel.updateDarkTheme(true)
+                            themeViewModel.updateAmoledMode(false)
+                        }
+                        !isAmoled -> {
+                            themeViewModel.updateDarkTheme(true)
+                            themeViewModel.updateAmoledMode(true)
+                        }
+                        else -> {
+                            themeViewModel.updateDarkTheme(false)
+                            themeViewModel.updateAmoledMode(false)
+                        }
+                    }
+                }
+            )
+            val activity = context as? androidx.fragment.app.FragmentActivity
+            QuickToggleTile(
+                label = "Lock Data",
+                icon = if (isIncomeHiddenByDefault) Icons.Default.Lock else Icons.Default.LockOpen,
+                active = isIncomeHiddenByDefault,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    if (!isIncomeHiddenByDefault) {
+                        settingsViewModel.updateIsIncomeHiddenByDefault(true)
+                        AmountPrivacy.lockAll()
                     } else {
-                        stringResource(R.string.settings_pro_subtitle_upgrade)
-                    },
-                    onClick = { showUpgradeSheet = true },
-                    position = ListItemPosition.Single,
-                )
+                        activity?.let { act ->
+                            settingsViewModel.disableIncomeLockWithAuth(act)
+                        } ?: settingsViewModel.updateIsIncomeHiddenByDefault(false)
+                    }
+                }
+            )
+        }
+
+        // ── Who Made This Hero Card ──
+        SettingsGroup {
+            SettingsNavItem(
+                icon = Icons.Default.Explore,
+                iconBgColor = Color(0xFFFEF08A),
+                iconTint = Color(0xFFCA8A04),
+                title = stringResource(R.string.about_journey_title),
+                subtitle = stringResource(R.string.about_journey_subtitle),
+                onClick = { onNavigate(AppJourney) },
+                position = ListItemPosition.Single
+            )
+        }
+
+        // ── All Settings Sections ──
+        SectionHeaderV2(
+            title = stringResource(R.string.settings_bento_all_sections),
+            topSpacing = Spacing.sm
+        )
+
+        bentoItems.chunked(2).forEachIndexed { rowIndex, pair ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(148.dp)
+                    .reveal(rowIndex + 2),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                pair.forEach { item ->
+                    BentoCard(
+                        title = item.title,
+                        subtitle = item.subtitle,
+                        icon = item.icon,
+                        color = item.color,
+                        shape = item.shape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        isDark = isDarkEffective,
+                        onClick = item.onClick
+                    )
+                }
+                if (pair.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
 
-        fun open(section: SettingsSection) = onNavigate(SettingsPage(section))
-
-        SectionHeaderV2(title = stringResource(R.string.settings_hub_money))
-        SettingsGroup {
-            SettingsNavItem(
-                icon = Icons.Default.Sms,
-                iconBgColor = orange_light,
-                iconTint = orange_dark,
-                title = stringResource(R.string.settings_tracking_title),
-                subtitle = stringResource(R.string.settings_tracking_summary),
-                onClick = { open(SettingsSection.TRACKING) },
-                position = ListItemPosition.Top
-            )
-            SettingsNavItem(
-                icon = Icons.Default.AccountBalance,
-                iconBgColor = red_light,
-                iconTint = red_dark,
-                title = stringResource(R.string.settings_accounts_categories_title),
-                subtitle = stringResource(R.string.settings_accounts_categories_summary),
-                onClick = { open(SettingsSection.ACCOUNTS) },
-                position = ListItemPosition.Middle
-            )
-            SettingsNavItem(
-                icon = Icons.Default.AccountBalanceWallet,
-                iconBgColor = green_light,
-                iconTint = green_dark,
-                title = stringResource(R.string.settings_planning_title),
-                subtitle = stringResource(R.string.settings_planning_summary),
-                onClick = { open(SettingsSection.PLANNING) },
-                position = ListItemPosition.Middle
-            )
-            SettingsNavItem(
-                icon = Icons.Default.CurrencyExchange,
-                iconBgColor = teal_light,
-                iconTint = teal_dark,
-                title = stringResource(R.string.settings_currency_section),
-                subtitle = stringResource(R.string.settings_currency_summary),
-                onClick = { open(SettingsSection.CURRENCY) },
-                position = ListItemPosition.Bottom
-            )
-        }
-
-        SectionHeaderV2(title = stringResource(R.string.settings_personalization_section))
-        SettingsGroup {
-            SettingsNavItem(
-                icon = Icons.Default.Palette,
-                iconBgColor = orange_light,
-                iconTint = orange_dark,
-                title = stringResource(R.string.settings_appearance_title),
-                subtitle = stringResource(R.string.settings_appearance_subtitle),
-                onClick = { onNavigate(Appearance) },
-                position = ListItemPosition.Top
-            )
-            SettingsNavItem(
-                icon = Icons.Default.Language,
-                iconBgColor = blue_light,
-                iconTint = blue_dark,
-                title = stringResource(R.string.settings_formats_title),
-                subtitle = stringResource(R.string.settings_formats_summary),
-                onClick = { open(SettingsSection.FORMATS) },
-                position = ListItemPosition.Middle
-            )
-            SettingsNavItem(
-                icon = Icons.Default.Notifications,
-                iconBgColor = indigo_light,
-                iconTint = indigo_dark,
-                title = stringResource(R.string.settings_notifications_section),
-                subtitle = stringResource(R.string.settings_notifications_summary),
-                onClick = { open(SettingsSection.NOTIFICATIONS) },
-                position = ListItemPosition.Bottom
-            )
-        }
-
-        SectionHeaderV2(title = stringResource(R.string.settings_hub_privacy_data))
-        SettingsGroup {
-            SettingsNavItem(
-                icon = Icons.Default.Lock,
-                iconBgColor = red_light,
-                iconTint = red_dark,
-                title = stringResource(R.string.settings_security_section),
-                subtitle = stringResource(R.string.settings_security_summary),
-                onClick = { open(SettingsSection.SECURITY) },
-                position = ListItemPosition.Top
-            )
-            SettingsNavItem(
-                icon = Icons.Default.Backup,
-                iconBgColor = purple_light,
-                iconTint = purple_dark,
-                title = stringResource(R.string.settings_data_section),
-                subtitle = stringResource(R.string.settings_data_summary),
-                onClick = { open(SettingsSection.DATA) },
-                position = ListItemPosition.Bottom
-            )
-        }
-
-        SectionHeaderV2(title = stringResource(R.string.settings_hub_advanced))
-        SettingsGroup {
-            SettingsNavItem(
-                icon = Icons.Default.AutoAwesome,
-                iconBgColor = yellow_light,
-                iconTint = yellow_dark,
-                title = stringResource(R.string.settings_ai_section),
-                subtitle = stringResource(R.string.settings_ai_summary),
-                onClick = { open(SettingsSection.AI) },
-                position = ListItemPosition.Top
-            )
-            SettingsNavItem(
-                icon = Icons.Default.Code,
-                iconBgColor = grey_light,
-                iconTint = grey_dark,
-                title = stringResource(R.string.settings_developer_section),
-                subtitle = stringResource(R.string.settings_developer_summary),
-                onClick = { open(SettingsSection.DEVELOPER) },
-                position = ListItemPosition.Bottom
-            )
-        }
-
-        SectionHeaderV2(title = stringResource(R.string.settings_support_section))
-        SettingsGroup {
-            SettingsNavItem(
-                icon = Icons.AutoMirrored.Filled.Help,
-                iconBgColor = pink_light,
-                iconTint = pink_dark,
-                title = stringResource(R.string.settings_help_faq_title),
-                subtitle = stringResource(R.string.settings_help_faq_subtitle),
-                onClick = { onNavigate(Faq) },
-                position = ListItemPosition.Top
-            )
-            SettingsNavItem(
-                icon = Icons.AutoMirrored.Filled.MenuBook,
-                iconBgColor = teal_light,
-                iconTint = teal_dark,
-                title = stringResource(R.string.settings_user_guide_title),
-                subtitle = stringResource(R.string.settings_user_guide_subtitle),
-                onClick = {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Constants.Links.USER_GUIDE_URL)))
-                },
-                position = ListItemPosition.Middle,
-                trailingIcon = Icons.AutoMirrored.Filled.OpenInNew
-            )
-            SettingsNavItem(
-                icon = Icons.Default.BugReport,
-                iconBgColor = blue_light,
-                iconTint = blue_dark,
-                title = stringResource(R.string.settings_report_issue_title),
-                subtitle = stringResource(R.string.settings_report_issue_subtitle),
-                onClick = {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/sarim2000/pennywiseai-tracker/issues/new/choose"))
-                    context.startActivity(intent)
-                },
-                position = ListItemPosition.Bottom,
-                trailingIcon = Icons.AutoMirrored.Filled.OpenInNew
-            )
-        }
-
-        // App Version
-        Spacer(modifier = Modifier.height(Spacing.sm))
-        Text(
-            text = stringResource(R.string.settings_app_version, com.pennywiseai.tracker.BuildConfig.VERSION_NAME),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center
+        // ── About PennyWise Full-Width Bottom Card ──
+        Spacer(modifier = Modifier.height(Spacing.xs))
+        BentoCard(
+            title = stringResource(R.string.settings_about_title),
+            subtitle = stringResource(R.string.settings_about_subtitle),
+            icon = Icons.Default.Info,
+            color = Color(0xFF6366F1), // Indigo
+            shape = androidx.compose.material3.MaterialShapes.Cookie12Sided,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(116.dp)
+                .reveal(bentoItems.size / 2 + 2),
+            isDark = isDarkEffective,
+            onClick = { onNavigate(About) }
         )
         Spacer(modifier = Modifier.height(Spacing.md))
     }
@@ -307,13 +343,130 @@ fun SettingsScreen(
     }
 }
 
-// ── Reusable Settings Components ──
-//
-// Row chrome — tonal surface, grouped-corner shape, padding, minimum height,
-// the tinted icon circle, title/subtitle typography — lives in the shared
-// `GroupedList` / `GroupedRow` / `IconTile` / `RowLabels` primitives, so a
-// settings row and a grouped row on any other screen are literally the same
-// object. These wrappers only add the settings-specific trailing affordance.
+/**
+ * Bento Grid colorful rounded card with rotating watermark shape.
+ */
+@Composable
+private fun BentoCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    color: Color,
+    shape: RoundedPolygon,
+    modifier: Modifier = Modifier,
+    badge: String? = null,
+    isDark: Boolean = isDarkTheme(),
+    onClick: () -> Unit
+) {
+    val (bg, fg) = tonal(color, isDark)
+    Box(
+        modifier = modifier
+            .springClick(shape = RoundedCornerShape(28.dp), onClick = onClick)
+            .background(bg, RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(28.dp))
+            .padding(Spacing.md)
+    ) {
+        // Rotating background watermark
+        TurningShape(
+            shape = shape,
+            color = fg.copy(alpha = 0.10f),
+            size = 110.dp,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(28.dp, 28.dp),
+            periodMs = 36_000
+        )
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .background(fg.copy(alpha = 0.16f), shape.toShape()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+                }
+                if (badge != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = fg,
+                        contentColor = bg
+                    ) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(Spacing.xs))
+
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = fg.copy(alpha = 0.85f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact Quick Toggle tile with bouncy spring feedback.
+ */
+@Composable
+private fun QuickToggleTile(
+    label: String,
+    icon: ImageVector,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val bg = if (active) cs.primaryContainer else cs.surfaceContainerHigh
+    val fg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+    Row(
+        modifier = modifier
+            .height(60.dp)
+            .springClick(shape = RoundedCornerShape(20.dp), onClick = onClick)
+            .background(bg, RoundedCornerShape(20.dp))
+            .padding(horizontal = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+    ) {
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
 
 /** The frame shared by the hub and its pages; [intro] says what a page is for. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -323,10 +476,14 @@ internal fun SettingsPageScaffold(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
     intro: String? = null,
+    heroIcon: ImageVector? = null,
+    heroColor: Color? = null,
+    heroShape: RoundedPolygon? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val hazeState = remember { HazeState() }
+    val isDark = isDarkTheme()
 
     PennyWiseScaffold(
         modifier = modifier,
@@ -335,7 +492,7 @@ internal fun SettingsPageScaffold(
             CustomTitleTopAppBar(
                 scrollBehaviorSmall = scrollBehavior,
                 scrollBehaviorLarge = scrollBehavior,
-                title = title,
+                title = "",
                 hasBackButton = true,
                 navigationContent = { SettingsNavigationContent(onNavigateBack) },
                 hazeState = hazeState
@@ -353,23 +510,28 @@ internal fun SettingsPageScaffold(
                 .padding(Dimensions.Padding.content),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
+            if (title.isNotEmpty()) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = Spacing.xs)
+                )
+            }
             if (intro != null) {
-                Row(
-                    modifier = Modifier.padding(bottom = Spacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    Icon(
-                        Icons.Default.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(Dimensions.Icon.inline)
-                    )
-                    Text(
-                        text = intro,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = intro,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Normal,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.xs, vertical = Spacing.xs)
+                )
+                Spacer(modifier = Modifier.height(Spacing.xs))
             }
             content()
         }
@@ -399,7 +561,6 @@ internal fun SettingsNavItem(
         IconTile(icon = icon, containerColor = iconBgColor, contentColor = iconTint)
         RowLabels(title = title, subtitle = subtitle)
         if (trailingText != null) {
-            // Capped so a long account name can't squeeze the labels away; its last digits stay visible.
             Text(
                 text = trailingText,
                 style = MaterialTheme.typography.labelLarge,
@@ -409,32 +570,32 @@ internal fun SettingsNavItem(
                 modifier = Modifier.widthIn(max = Dimensions.Component.rowValueMaxWidth)
             )
         }
-        // The chevron is a hint, not a control — at 20dp it stops competing
-        // with the leading icon for attention the way a 24dp one did.
         Icon(
-            trailingIcon,
+            imageVector = trailingIcon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(Dimensions.Icon.inline)
+            modifier = Modifier.size(Dimensions.Icon.inline),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
 
 @Composable
 internal fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
     icon: ImageVector,
     iconBgColor: Color,
     iconTint: Color,
-    title: String,
-    subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     position: ListItemPosition,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier
 ) {
     GroupedRow(
         position = position,
         enabled = enabled,
+        modifier = modifier,
         onClick = { onCheckedChange(!checked) }
     ) {
         IconTile(icon = icon, containerColor = iconBgColor, contentColor = iconTint)
@@ -536,29 +697,11 @@ internal fun SettingsChoiceSheet(
 
 @Composable
 private fun SettingsNavigationContent(onNavigateBack: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .animateContentSize()
-            .padding(start = Spacing.md)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onNavigateBack,
-            ),
-    ) {
-        IconButton(
-            onClick = onNavigateBack,
-            colors = IconButtonDefaults.iconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                contentColor = MaterialTheme.colorScheme.onBackground
-            ),
-            shapes = IconButtonDefaults.shapes()
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.settings_back),
-                modifier = Modifier.size(Dimensions.Icon.inline)
-            )
-        }
+    IconButton(onClick = onNavigateBack) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = stringResource(R.string.appearance_back),
+            tint = MaterialTheme.colorScheme.onSurface
+        )
     }
 }

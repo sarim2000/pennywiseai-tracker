@@ -6,6 +6,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
@@ -18,6 +19,7 @@ enum class TimePeriod(@StringRes val labelRes: Int) {
     THIS_MONTH(R.string.filter_period_this_month),
     LAST_MONTH(R.string.filter_period_last_month),
     CURRENT_FY(R.string.filter_period_current_fy),
+    LAST_FY(R.string.filter_period_last_fy),
     ALL(R.string.filter_period_all_time),
     CUSTOM(R.string.filter_period_custom_range);
 
@@ -63,6 +65,47 @@ enum class TransactionTypeFilter(@StringRes val labelRes: Int) {
         get() = this != SPENDING
 }
 
+/**
+ * Checks whether [category] belongs to / is valid for [type].
+ * Categories marked isInvestment belong to INVESTMENT.
+ * Categories marked isIncome belong to INCOME.
+ * Categories not marked income or investment belong to EXPENSE, CREDIT, SPENDING.
+ * "Others" or ALL allows all categories.
+ */
+fun isCategoryCompatibleWithType(category: CategoryEntity, type: TransactionTypeFilter): Boolean =
+    when (type) {
+        TransactionTypeFilter.ALL -> true
+        TransactionTypeFilter.EXPENSE, TransactionTypeFilter.CREDIT, TransactionTypeFilter.SPENDING ->
+            !category.isIncome && !category.isInvestment
+        TransactionTypeFilter.INCOME -> category.isIncome && !category.isInvestment
+        TransactionTypeFilter.INVESTMENT -> category.isInvestment
+        TransactionTypeFilter.TRANSFER -> true
+    }
+
+fun isCategoryNameCompatibleWithType(
+    categoryName: String,
+    categoryMap: Map<String, CategoryEntity>,
+    type: TransactionTypeFilter
+): Boolean {
+    if (type == TransactionTypeFilter.ALL || categoryName.equals("Others", ignoreCase = true) || categoryName.isBlank()) return true
+    val entity = categoryMap[categoryName] ?: return true
+    return isCategoryCompatibleWithType(entity, type)
+}
+
+fun TransactionType.toFilter(): TransactionTypeFilter = when (this) {
+    TransactionType.INCOME -> TransactionTypeFilter.INCOME
+    TransactionType.EXPENSE -> TransactionTypeFilter.EXPENSE
+    TransactionType.CREDIT -> TransactionTypeFilter.CREDIT
+    TransactionType.TRANSFER -> TransactionTypeFilter.TRANSFER
+    TransactionType.INVESTMENT -> TransactionTypeFilter.INVESTMENT
+}
+
+fun isCategoryNameCompatibleWithType(
+    categoryName: String,
+    categoryMap: Map<String, CategoryEntity>,
+    type: TransactionType
+): Boolean = isCategoryNameCompatibleWithType(categoryName, categoryMap, type.toFilter())
+
 val TimePeriod.label: String
     @Composable @ReadOnlyComposable get() = stringResource(labelRes)
 
@@ -92,6 +135,19 @@ fun getDateRangeForPeriod(period: TimePeriod): Pair<LocalDate, LocalDate>? {
                 LocalDate.of(currentYear - 1, 4, 1)  // Apr 1 of previous year
             }
             fyStart to today
+        }
+        TimePeriod.LAST_FY -> {
+            // Last Financial Year: April 1 of previous FY to March 31 of current FY start
+            val currentYear = today.year
+            val currentMonth = today.monthValue
+            val lastFyStartYear = if (currentMonth >= 4) {
+                currentYear - 1
+            } else {
+                currentYear - 2
+            }
+            val fyStart = LocalDate.of(lastFyStartYear, 4, 1)
+            val fyEnd = LocalDate.of(lastFyStartYear + 1, 3, 31)
+            fyStart to fyEnd
         }
         TimePeriod.ALL -> {
             // Use a reasonable date range for "All Time" - 10 years back to today

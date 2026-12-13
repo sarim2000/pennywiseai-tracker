@@ -1,4 +1,8 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package com.pennywiseai.tracker.data.repository
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 
 import com.pennywiseai.tracker.data.database.entity.nameForBuiltin
 import com.pennywiseai.tracker.data.database.dao.BudgetDao
@@ -298,8 +302,7 @@ class BudgetGroupRepository @Inject constructor(
                 BudgetBucketInput(builtin("Shopping"), amount(3000)),
                 BudgetBucketInput(builtin("Entertainment"), amount(2000)),
                 BudgetBucketInput(builtin("Personal Care"), amount(1000)),
-                BudgetBucketInput(builtin("Transportation"), amount(3000)),
-                BudgetBucketInput(builtin("Travel"), amount(5000)),
+                BudgetBucketInput(builtin("Travel"), amount(8000)),
                 BudgetBucketInput(builtin("Others"), amount(3000))
             ),
             displayOrder = 0
@@ -332,6 +335,59 @@ class BudgetGroupRepository @Inject constructor(
                 BudgetBucketInput(
                     name = "Investments",
                     amount = amount(15000),
+                    matchType = TransactionType.INVESTMENT.name
+                )
+            ),
+            displayOrder = 2
+        )
+    }
+
+    /**
+     * Creates the 3-group budget plan using allocations computed by [FinBrainBudgetAllocator]
+     * from the user's active Financial Brain model and real spending history.
+     */
+    suspend fun createFromFinBrainPlan(
+        baseCurrency: String,
+        spendingName: String,
+        fixedCostsName: String,
+        investmentsName: String,
+        plan: com.pennywiseai.tracker.domain.finbrain.FinBrainBudgetPlan
+    ) {
+        val categories = categoryDao.getAllCategoriesList()
+        fun resolveName(name: String) = categories.nameForBuiltin(name)
+        fun toMoney(value: Double) = BigDecimal.valueOf(value).setScale(0, RoundingMode.HALF_UP)
+
+        createGroup(
+            name = spendingName,
+            groupType = BudgetGroupType.LIMIT,
+            color = "#1565C0",
+            currency = baseCurrency,
+            buckets = plan.spendingAllocations.map { (cat, amt) ->
+                BudgetBucketInput(resolveName(cat), toMoney(amt))
+            },
+            displayOrder = 0
+        )
+
+        createGroup(
+            name = fixedCostsName,
+            groupType = BudgetGroupType.EXPECTED,
+            color = "#4CAF50",
+            currency = baseCurrency,
+            buckets = plan.fixedCostAllocations.map { (cat, amt) ->
+                BudgetBucketInput(resolveName(cat), toMoney(amt))
+            },
+            displayOrder = 1
+        )
+
+        createGroup(
+            name = investmentsName,
+            groupType = BudgetGroupType.TARGET,
+            color = "#00D09C",
+            currency = baseCurrency,
+            buckets = listOf(
+                BudgetBucketInput(
+                    name = "Investments",
+                    amount = toMoney(plan.investmentsTarget),
                     matchType = TransactionType.INVESTMENT.name
                 )
             ),

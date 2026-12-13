@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.domain.service
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.domain.model.rule.*
+import com.pennywiseai.tracker.utils.LocationUtils
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -25,21 +26,30 @@ class RuleEngine @Inject constructor() {
     fun evaluateRules(
         transaction: TransactionEntity,
         smsText: String?,
-        rules: List<TransactionRule>
+        rules: List<TransactionRule>,
+        location: Pair<Double, Double>? = null,
+        categoryCompatibilityCheck: ((categoryName: String, type: TransactionType) -> Boolean)? = null
     ): Pair<TransactionEntity, List<RuleApplication>> {
         val sortedRules = rules
             .filter { it.isActive }
             .sortedBy { it.priority }
 
         var modifiedTransaction = transaction
+        var currentLocation = location
         val applications = mutableListOf<RuleApplication>()
 
         for (rule in sortedRules) {
-            if (evaluateConditions(modifiedTransaction, smsText, rule.conditions)) {
-                val (newTransaction, fieldMods) = applyActions(modifiedTransaction, rule.actions)
+            if (evaluateConditions(modifiedTransaction, smsText, rule.conditions, currentLocation)) {
+                val (newTransaction, updatedLocation, fieldMods) = applyActions(
+                    transaction = modifiedTransaction,
+                    actions = rule.actions,
+                    currentLocation = currentLocation,
+                    categoryCompatibilityCheck = categoryCompatibilityCheck
+                )
 
                 if (fieldMods.isNotEmpty()) {
                     modifiedTransaction = newTransaction
+                    currentLocation = updatedLocation
                     applications.add(
                         RuleApplication(
                             ruleId = rule.id,
@@ -64,7 +74,9 @@ class RuleEngine @Inject constructor() {
         transaction: TransactionEntity,
         smsText: String?,
         rules: List<TransactionRule>,
-        type: TransactionType
+        type: TransactionType,
+        location: Pair<Double, Double>? = null,
+        categoryCompatibilityCheck: ((categoryName: String, type: TransactionType) -> Boolean)? = null
     ): Pair<TransactionEntity, List<RuleApplication>> {
         // Pre-filter rules that apply to this transaction type. This is an optimization
         // for the common AND-only case; the shared helper conservatively passes through
@@ -73,7 +85,7 @@ class RuleEngine @Inject constructor() {
             isRuleApplicableToTransactionType(rule, type)
         }
 
-        return evaluateRules(transaction, smsText, applicableRules)
+        return evaluateRules(transaction, smsText, applicableRules, location, categoryCompatibilityCheck)
     }
 
     /**
@@ -83,7 +95,8 @@ class RuleEngine @Inject constructor() {
     fun shouldBlockTransaction(
         transaction: TransactionEntity,
         smsText: String?,
-        rules: List<TransactionRule>
+        rules: List<TransactionRule>,
+        location: Pair<Double, Double>? = null
     ): TransactionRule? {
         // Filter for rules that have a BLOCK action
         val blockingRules = rules
@@ -95,7 +108,7 @@ class RuleEngine @Inject constructor() {
 
         // Return the first rule that matches the conditions
         for (rule in blockingRules) {
-            if (evaluateConditions(transaction, smsText, rule.conditions)) {
+            if (evaluateConditions(transaction, smsText, rule.conditions, location)) {
                 return rule
             }
         }
@@ -106,7 +119,8 @@ class RuleEngine @Inject constructor() {
     private fun evaluateConditions(
         transaction: TransactionEntity,
         smsText: String?,
-        conditions: List<RuleCondition>
+        conditions: List<RuleCondition>,
+        location: Pair<Double, Double>? = null
     ): Boolean {
         if (conditions.isEmpty()) return false
 
@@ -114,10 +128,10 @@ class RuleEngine @Inject constructor() {
         // combines with the running result so far. Evaluation is left-to-right with no
         // precedence — "A AND B OR C" reads as "(A AND B) OR C" — which matches the
         // most common user intent of "either these together, or that".
-        var result = evaluateCondition(transaction, smsText, conditions.first())
+        var result = evaluateCondition(transaction, smsText, conditions.first(), location)
         for (i in 1 until conditions.size) {
             val condition = conditions[i]
-            val condResult = evaluateCondition(transaction, smsText, condition)
+            val condResult = evaluateCondition(transaction, smsText, condition, location)
             result = when (condition.logicalOperator) {
                 LogicalOperator.AND -> result && condResult
                 LogicalOperator.OR -> result || condResult
@@ -129,7 +143,8 @@ class RuleEngine @Inject constructor() {
     private fun evaluateCondition(
         transaction: TransactionEntity,
         smsText: String?,
-        savedCondition: RuleCondition
+        savedCondition: RuleCondition,
+        location: Pair<Double, Double>? = null
     ): Boolean {
         // Time fields read in Latin digits (see getFieldValue). A value typed on an
         // Arabic keyboard, or saved while the engine still printed ٠٩, reads ٠-٩;
@@ -137,7 +152,17 @@ class RuleEngine @Inject constructor() {
         val condition = if (savedCondition.field in TIME_FIELDS) {
             savedCondition.copy(value = savedCondition.value.toLatinDigits())
         } else savedCondition
-        val fieldValue = getFieldValue(transaction, smsText, condition.field)
+
+        if (condition.field == TransactionField.LOCATION && condition.operator == ConditionOperator.WITHIN_RADIUS) {
+            val parsedTarget = LocationUtils.parseLocationCondition(condition.value) ?: return false
+            val current = location ?: return false
+            return LocationUtils.distanceMeters(
+                current.first, current.second,
+                parsedTarget.first, parsedTarget.second
+            ) <= parsedTarget.third
+        }
+
+        val fieldValue = getFieldValue(transaction, smsText, condition.field, location)
 
         // AMOUNT is compared as a number, not as text. The field value is
         // BigDecimal.toString(), so "100" or "100.0" would never string-match an
@@ -171,6 +196,7 @@ class RuleEngine @Inject constructor() {
             ConditionOperator.REGEX_MATCHES -> fieldValue.matches(Regex(condition.value))
             ConditionOperator.IS_EMPTY -> fieldValue.isBlank()
             ConditionOperator.IS_NOT_EMPTY -> fieldValue.isNotBlank()
+            ConditionOperator.WITHIN_RADIUS -> false
         }
     }
 
@@ -181,15 +207,17 @@ class RuleEngine @Inject constructor() {
     private fun getFieldValue(
         transaction: TransactionEntity,
         smsText: String?,
-        field: TransactionField
+        field: TransactionField,
+        location: Pair<Double, Double>? = null
     ): String {
         return when (field) {
             TransactionField.AMOUNT -> transaction.amount.toString()
             TransactionField.TYPE -> transaction.transactionType.name
-            TransactionField.CATEGORY -> transaction.category ?: ""
+            TransactionField.CATEGORY -> transaction.category
             TransactionField.MERCHANT -> transaction.merchantName
             TransactionField.NARRATION -> transaction.description ?: ""
-            TransactionField.SMS_TEXT -> smsText ?: ""
+            TransactionField.SMS_TEXT -> smsText ?: transaction.smsBody ?: ""
+            TransactionField.SMS_SENDER -> transaction.smsSender ?: ""
             TransactionField.BANK_NAME -> transaction.bankName ?: ""
             TransactionField.TRANSACTION_HOUR ->
                 String.format(Locale.ROOT, "%02d", transaction.dateTime.hour)
@@ -206,6 +234,12 @@ class RuleEngine @Inject constructor() {
                 val last4 = transaction.accountNumber?.takeLast(4)
                 if (bank != null && last4 != null) "$bank||$last4" else ""
             }
+            TransactionField.LOCATION ->
+                location?.let { LocationUtils.formatCoordinates(it.first, it.second) } ?: ""
+            TransactionField.REFERENCE -> transaction.reference ?: ""
+            TransactionField.IS_RECURRING -> transaction.isRecurring.toString()
+            TransactionField.EXCLUDED_FROM_ANALYTICS -> transaction.excludedFromAnalytics.toString()
+            TransactionField.CURRENCY -> transaction.currency
             // Tags aren't on the entity; the engine can't see them.
             TransactionField.TAGS -> ""
         }
@@ -221,10 +255,15 @@ class RuleEngine @Inject constructor() {
 
     private fun applyActions(
         transaction: TransactionEntity,
-        actions: List<RuleAction>
-    ): Pair<TransactionEntity, List<FieldModification>> {
+        actions: List<RuleAction>,
+        currentLocation: Pair<Double, Double>? = null,
+        categoryCompatibilityCheck: ((categoryName: String, type: TransactionType) -> Boolean)? = null
+    ): Triple<TransactionEntity, Pair<Double, Double>?, List<FieldModification>> {
         var modifiedTransaction = transaction
+        var workingLocation = currentLocation
         val modifications = mutableListOf<FieldModification>()
+        var explicitCategoryChanged = false
+        var typeChanged = false
 
         for (action in actions) {
             // Skip BLOCK actions as they don't modify the transaction
@@ -251,10 +290,52 @@ class RuleEngine @Inject constructor() {
                 continue
             }
 
-            val oldValue = getFieldValue(modifiedTransaction, null, action.field)
+            // Location lives in transaction_locations table, so record the
+            // modification and track workingLocation for downstream rules.
+            if (action.field == TransactionField.LOCATION) {
+                val oldVal = workingLocation?.let { LocationUtils.formatCoordinates(it.first, it.second) }
+                when (action.actionType) {
+                    ActionType.SET -> {
+                        val coords = LocationUtils.parseCoordinates(action.value)
+                        if (coords != null) {
+                            val formatted = LocationUtils.formatCoordinates(coords.first, coords.second)
+                            if (oldVal != formatted) {
+                                workingLocation = coords
+                                modifications.add(
+                                    FieldModification(
+                                        field = TransactionField.LOCATION,
+                                        oldValue = oldVal,
+                                        newValue = formatted,
+                                        actionType = ActionType.SET
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    ActionType.CLEAR -> {
+                        if (workingLocation != null) {
+                            workingLocation = null
+                            modifications.add(
+                                FieldModification(
+                                    field = TransactionField.LOCATION,
+                                    oldValue = oldVal,
+                                    newValue = "",
+                                    actionType = ActionType.CLEAR
+                                )
+                            )
+                        }
+                    }
+                    else -> {}
+                }
+                continue
+            }
+
+            val oldValue = getFieldValue(modifiedTransaction, null, action.field, workingLocation)
             val (newTransaction, newValue) = applyAction(modifiedTransaction, action)
 
             if (oldValue != newValue) {
+                if (action.field == TransactionField.CATEGORY) explicitCategoryChanged = true
+                if (action.field == TransactionField.TYPE) typeChanged = true
                 modifiedTransaction = newTransaction
                 modifications.add(
                     FieldModification(
@@ -267,7 +348,30 @@ class RuleEngine @Inject constructor() {
             }
         }
 
-        return modifiedTransaction to modifications
+        // If TYPE changed without an explicit CATEGORY action, ensure the category remains compatible with the new type.
+        if (typeChanged && !explicitCategoryChanged && categoryCompatibilityCheck != null) {
+            if (!categoryCompatibilityCheck(modifiedTransaction.category, modifiedTransaction.transactionType)) {
+                val fallbackCategory = when (modifiedTransaction.transactionType) {
+                    TransactionType.INVESTMENT -> "Investment"
+                    TransactionType.INCOME -> "Income"
+                    else -> "Others"
+                }
+                if (modifiedTransaction.category != fallbackCategory) {
+                    val oldCat = modifiedTransaction.category
+                    modifiedTransaction = modifiedTransaction.copy(category = fallbackCategory)
+                    modifications.add(
+                        FieldModification(
+                            field = TransactionField.CATEGORY,
+                            oldValue = oldCat.takeIf { it.isNotBlank() },
+                            newValue = fallbackCategory,
+                            actionType = ActionType.SET
+                        )
+                    )
+                }
+            }
+        }
+
+        return Triple(modifiedTransaction, workingLocation, modifications)
     }
 
     private fun applyAction(
@@ -279,7 +383,7 @@ class RuleEngine @Inject constructor() {
                 val newValue = when (action.actionType) {
                     ActionType.SET -> action.value
                     ActionType.CLEAR -> ""
-                    else -> transaction.category ?: ""
+                    else -> transaction.category
                 }
                 transaction.copy(category = newValue) to newValue
             }
@@ -319,6 +423,47 @@ class RuleEngine @Inject constructor() {
                     else -> transaction.bankName ?: ""
                 }
                 transaction.copy(bankName = newValue.takeIf { it.isNotBlank() }) to newValue
+            }
+            TransactionField.ACCOUNT -> {
+                val parts = action.value.split("||")
+                if (action.actionType == ActionType.SET && parts.size == 2 &&
+                    parts[0].isNotBlank() && parts[1].isNotBlank()
+                ) {
+                    val bank = parts[0].trim()
+                    val last4 = parts[1].trim()
+                    transaction.copy(bankName = bank, accountNumber = last4) to "$bank||$last4"
+                } else {
+                    transaction to getFieldValue(transaction, null, TransactionField.ACCOUNT)
+                }
+            }
+            TransactionField.REFERENCE -> {
+                val newValue = when (action.actionType) {
+                    ActionType.SET -> action.value
+                    ActionType.CLEAR -> ""
+                    else -> transaction.reference ?: ""
+                }
+                transaction.copy(reference = newValue.takeIf { it.isNotBlank() }) to newValue
+            }
+            TransactionField.IS_RECURRING -> {
+                val newBool = when (action.actionType) {
+                    ActionType.SET -> action.value.trim().equals("true", ignoreCase = true)
+                    else -> transaction.isRecurring
+                }
+                transaction.copy(isRecurring = newBool) to newBool.toString()
+            }
+            TransactionField.EXCLUDED_FROM_ANALYTICS -> {
+                val newBool = when (action.actionType) {
+                    ActionType.SET -> action.value.trim().equals("true", ignoreCase = true)
+                    else -> transaction.excludedFromAnalytics
+                }
+                transaction.copy(excludedFromAnalytics = newBool) to newBool.toString()
+            }
+            TransactionField.CURRENCY -> {
+                val newCurrency = when (action.actionType) {
+                    ActionType.SET -> action.value.trim().uppercase().takeIf { it.length == 3 } ?: transaction.currency
+                    else -> transaction.currency
+                }
+                transaction.copy(currency = newCurrency) to newCurrency
             }
             else -> transaction to getFieldValue(transaction, null, action.field)
         }

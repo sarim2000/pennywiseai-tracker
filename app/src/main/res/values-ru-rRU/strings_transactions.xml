@@ -88,6 +88,7 @@
     <string name="txn_detail_exclude_analytics_title">Исключить из аналитики</string>
     <string name="txn_detail_exclude_analytics_subtitle">Септ в истории &amp; баланс, игнорируемый в статистике расходов</string>
     <string name="txn_detail_label_date_time">Дата &amp; Время</string>
+    <string name="txn_detail_split_label">Разделить</string>
     <plurals name="txn_detail_split_categories">
         <item quantity="one">Сплит (категория%1$d)</item>
         <item quantity="few">Сплит (%1$d категорий)</item>
@@ -105,8 +106,10 @@
     </plurals>
     <string name="txn_detail_label_status">Статус</string>
     <string name="txn_detail_status_recurring">Повторяющийся</string>
+    <string name="txn_detail_status_one_time">Разовая</string>
+    <string name="txn_detail_add_tag_hint">+ Добавить теги</string>
     <string name="txn_detail_label_classification">Классификация</string>
-    <string name="txn_detail_personal">Личные сведения</string>
+    <string name="txn_detail_personal">Личный</string>
     <string name="txn_detail_business">Бизнес</string>
     <string name="txn_detail_label_account">Счет</string>
     <string name="txn_detail_label_from">От</string>
@@ -160,6 +163,13 @@
     <string name="txn_detail_budget_no_categories">Категории бюджета не найдены</string>
     <string name="txn_detail_add_category">Добавить категорию</string>
     <string name="txn_detail_select_time">Выберите время</string>
+    <string name="txn_detail_select_date">Выбрать дату</string>
+    <string name="txn_detail_skip_to_time">Оставить дату →</string>
+    <string name="txn_detail_edit_amount_title">Изменить сумму</string>
+    <string name="txn_detail_edit_merchant_title">Изменить продавца</string>
+    <string name="txn_detail_pick_account_title">Выбрать счет</string>
+    <string name="txn_detail_add_note">+ Добавить заметку</string>
+    <string name="txn_detail_add_reference">+ Добавить ссылку</string>
     <string name="txn_detail_loan_sheet_lent">Сдано %1$s</string>
     <string name="txn_detail_loan_sheet_borrowed">Занято %1$s</string>
     <string name="txn_detail_loan_sheet_who_lent">За кого вы платили?</string>
@@ -421,6 +431,7 @@
     <string name="share_banner_dismiss">Закрыть</string>
     <!-- Shared transaction components -->
     <string name="quick_category_title">Изменить категорию</string>
+    <string name="quick_category_auto_apply_all">Автоматически применять ко всем транзакциям от "%1$s"</string>
     <string name="quick_category_not_expense">Не расход</string>
     <string name="quick_category_not_income">Не доход</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
@@ -451,7 +462,7 @@
     <string name="split_editor_add">Добавить сплит</string>
     <string name="split_editor_balanced">Сбалансированный</string>
     <string name="split_editor_not_balanced">Не сбалансирован</string>
-    <string name="split_editor_total">Итого:</string>
+    <string name="split_editor_total">Всего:</string>
     <string name="split_editor_remaining">%1$s осталось</string>
     <string name="split_editor_over">%1$s больше</string>
     <string name="split_editor_remove">Удалить разделение</string>
@@ -460,4 +471,111 @@
     <string name="tag_input_remove">Удалить %1$s</string>
     <string name="tag_input_add">Добавить тег</string>
     <string name="tag_input_create">Создать \"%1$s\"</string>
+    <string name="txn_link_menu_refund">Связать возврат</string>
+    <string name="txn_link_menu_expense">Связать расход</string>
+    <string name="txn_link_sheet_title_refunds">Связанные транзакции возврата</string>
+    <string name="txn_link_sheet_title_expenses">Связанные транзакции расходов</string>
+    <string name="txn_link_action_link_another">Связать еще</string>
+    <string name="txn_link_action_done">Готово</string>
+    <string name="txn_link_action_unlink">Отвязать</string>
+    <string name="txn_link_confirm_unlink_title">Отвязать транзакцию?</string>
+    <string name="txn_link_confirm_unlink_message">Эта транзакция будет отвязана, а суммы пересчитаны.</string>
+    <string name="txn_link_picker_title">Выберите транзакцию для связи</string>
+    <string name="txn_link_picker_search_hint">Поиск транзакций...</string>
+    <string name="txn_link_picker_show_past">Отображение прошлых транзакций</string>
+    <string name="txn_link_picker_future_only">Отображение будущих транзакций</string>
+    <string name="txn_link_picker_no_candidates">Подходящих транзакций не найдено</string>
+    <string name="txn_link_dialog_title">Сумма связывания</string>
+    <string name="txn_link_dialog_confirm">Подтвердить связь</string>
+    <string name="txn_link_field_expense_amount">Зачет расхода</string>
+    <string name="txn_link_field_income_amount">Зачет дохода</string>
+    <string name="txn_link_reimbursement_earnings">Доход от возмещения</string>
+    <string name="txn_link_refund_earnings">Доход от возврата</string>
+    <plurals name="txn_link_refund_count">
+        <item quantity="one">%1$d транзакция возврата</item>
+        <item quantity="few">%1$d транзакции возврата</item>
+        <item quantity="many">%1$d транзакций возврата</item>
+        <item quantity="other">%1$d транзакций возврата</item>
+    </plurals>
+    <plurals name="txn_link_expense_count">
+        <item quantity="one">%1$d связанный расход</item>
+        <item quantity="few">%1$d связанных расхода</item>
+        <item quantity="many">%1$d связанных расходов</item>
+        <item quantity="other">%1$d связанных расходов</item>
+    </plurals>
+    <string name="txn_link_item_tag_refunded">Исходная %1$s · %2$d связано</string>
+    <string name="txn_link_item_tag_earnings">+%1$s прибыли</string>
+    <string name="txn_link_linked_badge">Связано</string>
+    <string name="txn_link_amount_max_error">Не может превышать доступную сумму: %1$s</string>
+    <string name="txn_link_cannot_split_zero_effective">Нельзя разделить полностью зачтенную транзакцию</string>
+    <string name="txn_detail_undo">Отменить изменения</string>
+    <string name="txn_detail_discard_title">Сбросить изменения?</string>
+    <string name="txn_detail_discard_message">Вы уверены, что хотите сбросить эту транзакцию? Ваши изменения будут потеряны.</string>
+    <string name="txn_detail_discard_press_back_message">Нажмите «Назад» еще раз, чтобы сбросить изменения и выйти.</string>
+    <string name="txn_detail_discard_confirm">Сбросить</string>
+    <string name="txn_detail_discard_cancel">Продолжить редактирование</string>
+    <string name="txn_detail_menu_see_duplicates">Посмотреть дубликаты</string>
+    <plurals name="txn_detail_see_duplicates_count">
+        <item quantity="one">Посмотреть %1$d дубликат</item>
+        <item quantity="few">Посмотреть %1$d дубликата</item>
+        <item quantity="many">Посмотреть %1$d дубликатов</item>
+        <item quantity="other">Посмотреть %1$d дубликатов</item>
+    </plurals>
+    <string name="txn_detail_menu_merge_duplicates">Объединить дубликаты</string>
+    <string name="txn_merge_picker_title">Выберите транзакции для объединения</string>
+    <string name="txn_merge_picker_no_candidates">Подходящие транзакции для объединения не найдены</string>
+    <string name="txn_detail_duplicate_cannot_include">Нельзя включить, так как транзакция является дубликатом другой транзакции</string>
+    <string name="txn_detail_promote_as_main">Сделать основной</string>
+    <string name="txn_detail_mark_non_duplicate">Отметить как не дубликат</string>
+    <string name="txn_detail_duplicate_notice">Эта запись является привязанным дубликатом и не учитывается в балансах, бюджетах и аналитике.</string>
+    <string name="txn_detail_duplicates_sheet_title">Привязанные дубликаты</string>
+    <string name="txn_detail_duplicates_sheet_subtitle">Нажмите на дубликат, чтобы просмотреть, изменить, сделать основным или отвязать его.</string>
+    <string name="txn_detail_source_email">Почта</string>
+    <string name="txn_detail_source_notification">Уведомление приложения</string>
+    <string name="txn_detail_source_sms">SMS</string>
+    <string name="txn_item_tag_duplicates">+%1$d дубл.</string>
+    <string name="txn_detail_delete_with_duplicates_message">У этой транзакции есть %1$d привязанный(ых) дубликат(а/ов). Удалить их все или сделать следующий дубликат основной транзакцией?</string>
+    <string name="txn_detail_delete_all">Удалить все</string>
+    <string name="txn_detail_delete_promote_next">Сделать следующий дубликат основным</string>
+    <string name="txn_detail_email_hide">Скрыть письмо</string>
+    <string name="txn_detail_email_show">Показать исходное письмо</string>
+    <string name="txn_list_change_type">Изменить тип транзакции</string>
+    <string name="txn_entry_discard_title">Отменить изменения?</string>
+    <string name="txn_entry_discard_no">Нет</string>
+    <string name="txn_entry_discard_yes">Да</string>
+    <string name="tags_review_title">Проверка тегов</string>
+    <string name="tags_review_action_undo">ОТМЕНИТЬ</string>
+    <string name="tags_review_action_save">СОХРАНИТЬ</string>
+    <string name="tags_review_action_mark_reviewed">Отметить проверенным</string>
+    <string name="tags_review_info_cd">Зачем проверять теги?</string>
+    <string name="tags_review_edited_badge">Изменено</string>
+    <string name="tags_review_tap_hint">Нажмите на транзакцию или тег, чтобы переключиться между NEEDS и WANTS</string>
+    <string name="tags_review_empty_title">Все проверено</string>
+    <string name="tags_review_empty_subtitle">Нет автоматически отмеченных транзакций, ожидающих проверки.</string>
+    <string name="why_review_tags_title">Зачем проверять теги?</string>
+    <string name="why_review_tags_body">Классификация NEEDS против WANTS определяет структуру ваших расходов и подсказки Финансового мозга.\n\nПоскольку одна и та же категория сегодня может быть потребностью (NEED), а завтра желанием (WANT), транзакции, автоматически получившие тег своей категории по умолчанию, появляются здесь для быстрой проверки.\n\nЕсли проверять много транзакций утомительно, вы можете настроить Автоматические правила (Automatic Rules), чтобы автоматически отмечать конкретных продавцов или шаблоны тегами NEEDS или WANTS — такие транзакции здесь будут пропускаться, оставляя только те, которые все еще используют теги по умолчанию.</string>
+    <string name="why_review_tags_got_it">Понятно</string>
+    <string name="notif_tags_review_channel_name">Проверка тегов</string>
+    <string name="notif_tags_review_channel_desc">Запланированные напоминания в 12:00 AM для проверки автоматически отмеченных транзакций NEEDS/WANTS</string>
+    <string name="notif_tags_review_title">Проверить теги транзакций</string>
+    <plurals name="notif_tags_review_body_day">
+        <item quantity="one">У %1$d транзакции за вчера использован тег по умолчанию. Нажмите для проверки.</item>
+        <item quantity="few">У %1$d транзакций за вчера использованы теги по умолчанию. Нажмите для проверки.</item>
+        <item quantity="many">У %1$d транзакций за вчера использованы теги по умолчанию. Нажмите для проверки.</item>
+        <item quantity="other">У %1$d транзакций за вчера использованы теги по умолчанию. Нажмите для проверки.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_week">
+        <item quantity="one">У %1$d транзакции за прошлую неделю использован тег по умолчанию. Нажмите для проверки.</item>
+        <item quantity="few">У %1$d транзакций за прошлую неделю использованы теги по умолчанию. Нажмите для проверки.</item>
+        <item quantity="many">У %1$d транзакций за прошлую неделю использованы теги по умолчанию. Нажмите для проверки.</item>
+        <item quantity="other">У %1$d транзакций за прошлую неделю использованы теги по умолчанию. Нажмите для проверки.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_month">
+        <item quantity="one">У %1$d транзакции за прошлый месяц использован тег по умолчанию. Нажмите для проверки.</item>
+        <item quantity="few">У %1$d транзакций за прошлый месяц использованы теги по умолчанию. Нажмите для проверки.</item>
+        <item quantity="many">У %1$d транзакций за прошлый месяц использованы теги по умолчанию. Нажмите для проверки.</item>
+        <item quantity="other">У %1$d транзакций за прошлый месяц использованы теги по умолчанию. Нажмите для проверки.</item>
+    </plurals>
+    <string name="notif_tags_review_action_mark_all">Отметить все как проверенные</string>
+    <string name="notif_tags_review_action_dismiss">Скрыть</string>
 </resources>

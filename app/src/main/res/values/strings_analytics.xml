@@ -3,6 +3,25 @@
     <!-- ══ Analytics screen ══ -->
     <string name="analytics_title">Analytics</string>
     <string name="analytics_trends">Trends</string>
+    <string name="analytics_cumulative">Cumulative</string>
+    <string name="analytics_cumulative_empty">No transactions match the current filters</string>
+    <string name="chart_zoom_in">Zoom in</string>
+    <string name="chart_zoom_out">Zoom out</string>
+    <string name="chart_zoom_reset">Reset</string>
+    <string name="chart_dismiss_inspection">Clear selection</string>
+    <string name="trends_by_month">Trends by month</string>
+    <string name="trends_by_week">Trends by week</string>
+    <string name="trends_by_quarter">Trends by quarter</string>
+    <string name="trends_by_year">Trends by year</string>
+    <string name="trends_show_transactions">Show transactions</string>
+    <string name="trends_expenses">Expenses</string>
+    <string name="trends_spends">Spends</string>
+    <string name="trends_income">Income</string>
+    <string name="trends_investments">Investments</string>
+    <string name="trends_credit">Credit</string>
+    <string name="trends_spending">Spending</string>
+    <string name="trends_transfer">Transfer</string>
+    <string name="trends_saved">Saved</string>
     <string name="analytics_chart_line">Line</string>
     <string name="analytics_chart_bar">Bar</string>
     <string name="analytics_chart_heatmap">Heatmap</string>
@@ -28,8 +47,16 @@
     <!-- Content description of the lock beside a Pro-only grouping -->
     <string name="analytics_group_by_pro">Pro</string>
 
+    <!-- Privacy Lock -->
+    <string name="analytics_income_locked_title">Income and investments locked</string>
+    <string name="analytics_income_locked_subtitle">Unlock with biometrics or PIN to view income and investment details</string>
+    <string name="analytics_accounts_locked_title">Account details locked</string>
+    <string name="analytics_accounts_locked_subtitle">Unlock with biometrics or PIN to view accounts and balances</string>
+
     <!-- Filters -->
     <string name="analytics_filter_clear">Clear</string>
+    <string name="filter_set_as_default">Set as Default</string>
+    <string name="filter_set_default">Set Default</string>
     <string name="analytics_filter_all_profiles">All Accounts</string>
     <string name="analytics_filter_currency">Currency</string>
     <string name="analytics_filter_category">Category</string>
@@ -81,7 +108,12 @@
     <string name="budgets_action_ok">OK</string>
     <string name="budgets_setup_title">Set Up Your Budget</string>
     <string name="budgets_setup_body">Organize your spending into budgets to track where your money goes.</string>
-    <string name="budgets_setup_smart_defaults">Use Smart Defaults</string>
+    <string name="budgets_setup_smart_defaults">Use Defaults</string>
+    <string name="budgets_setup_fin_brain">Use Financial Brain</string>
+    <string name="budgets_setup_fin_brain_body">Generate personalized monthly limits from your Financial Brain (%1$s), income history, and Wants Wallet.</string>
+    <string name="budgets_finbrain_promo_title">Set Up Financial Brain First</string>
+    <string name="budgets_finbrain_promo_body">Financial Brain calculates tailored Needs, Wants, and Investment limits from your active model, living costs, and spending history — far more accurate than static defaults.</string>
+    <string name="budgets_finbrain_promo_cta">Set Up Financial Brain</string>
     <string name="budgets_setup_custom">Create Custom Budget</string>
     <string name="budgets_delete_title">Delete Budget</string>
     <!-- %1$s = budget name -->
@@ -223,8 +255,10 @@
     <string name="category_edit_type_income">Income</string>
     <string name="category_edit_parent_label">Parent category (optional)</string>
     <string name="category_edit_parent_none">None</string>
-    <string name="category_edit_icon_label">Icon (emoji, optional)</string>
-    <string name="category_edit_icon_placeholder">Tap to pick an emoji</string>
+    <string name="category_edit_icon_label">Icon (optional)</string>
+    <string name="category_edit_icon_placeholder">Type an emoji or letters</string>
+    <string name="split_txn_toast_category_locked">Categories are split. Please open the transaction to reset category.</string>
+    <string name="category_edit_icon_palette_title">Quick pick emoji</string>
     <string name="category_edit_clear_icon">Clear icon</string>
     <string name="category_edit_color">Color</string>
     <string name="category_edit_preview">Preview</string>

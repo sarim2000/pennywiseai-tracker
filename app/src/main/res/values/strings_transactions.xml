@@ -71,10 +71,31 @@
     <string name="txn_detail_action_confirm">Confirm</string>
     <string name="txn_detail_more_actions">More actions</string>
     <string name="txn_detail_menu_add_to_group">Add to group</string>
-    <string name="txn_detail_menu_duplicate">Duplicate</string>
+    <string name="txn_detail_menu_duplicate">Create copy</string>
+    <string name="txn_detail_menu_see_duplicates">See Duplicates</string>
+    <plurals name="txn_detail_see_duplicates_count">
+        <item quantity="one">See %1$d Duplicate</item>
+        <item quantity="other">See %1$d Duplicates</item>
+    </plurals>
+    <string name="txn_detail_menu_merge_duplicates">Merge Duplicates</string>
+    <string name="txn_merge_picker_title">Select transactions to merge</string>
+    <string name="txn_merge_picker_no_candidates">No matching transactions found to merge</string>
+    <string name="txn_detail_duplicate_cannot_include">Cannot include as the transaction is duplicate of another transaction</string>
+    <string name="txn_detail_promote_as_main">Promote as Main</string>
+    <string name="txn_detail_mark_non_duplicate">Mark as Non-Duplicate</string>
+    <string name="txn_detail_duplicate_notice">This record is a linked duplicate and does not count toward balances, budgets, or analytics.</string>
+    <string name="txn_detail_duplicates_sheet_title">Linked Duplicates</string>
+    <string name="txn_detail_duplicates_sheet_subtitle">Tap a duplicate to inspect, edit, promote as main, or unlink it.</string>
+    <string name="txn_detail_source_email">Email</string>
+    <string name="txn_detail_source_notification">App Notification</string>
+    <string name="txn_detail_source_sms">SMS</string>
+    <string name="txn_item_tag_duplicates">+%1$d dup</string>
     <string name="txn_detail_menu_report_issue">Report issue</string>
     <string name="txn_detail_delete_title">Delete Transaction</string>
     <string name="txn_detail_delete_message">Are you sure you want to delete this transaction? This action cannot be undone.</string>
+    <string name="txn_detail_delete_with_duplicates_message">This transaction has %1$d linked duplicate(s). Do you want to delete all of them, or promote the next duplicate to be the primary transaction?</string>
+    <string name="txn_detail_delete_all">Delete all</string>
+    <string name="txn_detail_delete_promote_next">Promote next duplicate</string>
     <string name="txn_detail_unmark_loan_title">Unmark as loan?</string>
     <string name="txn_detail_unmark_loan_message">This removes the loan link from this transaction. If no other transactions are linked, the loan is deleted too.</string>
     <string name="txn_detail_unmark_loan_confirm">Unmark</string>
@@ -87,6 +108,7 @@
     <string name="txn_detail_exclude_analytics_title">Exclude from analytics</string>
     <string name="txn_detail_exclude_analytics_subtitle">Kept in history &amp; balance, ignored in spending stats</string>
     <string name="txn_detail_label_date_time">Date &amp; Time</string>
+    <string name="txn_detail_split_label">Split</string>
     <plurals name="txn_detail_split_categories">
         <item quantity="one">Split (%1$d category)</item>
         <item quantity="other">Split (%1$d categories)</item>
@@ -100,6 +122,8 @@
     </plurals>
     <string name="txn_detail_label_status">Status</string>
     <string name="txn_detail_status_recurring">Recurring</string>
+    <string name="txn_detail_status_one_time">One-time</string>
+    <string name="txn_detail_add_tag_hint">+ Add tags</string>
     <string name="txn_detail_label_classification">Classification</string>
     <string name="txn_detail_personal">Personal</string>
     <string name="txn_detail_business">Business</string>
@@ -122,6 +146,8 @@
     <string name="txn_detail_receipt_missing">Receipt photo not included in this backup</string>
     <string name="txn_detail_sms_hide">Hide SMS</string>
     <string name="txn_detail_sms_show">Show original SMS</string>
+    <string name="txn_detail_email_hide">Hide email</string>
+    <string name="txn_detail_email_show">Show original email</string>
     <string name="txn_detail_field_amount">Amount</string>
     <string name="txn_detail_field_merchant">Merchant</string>
     <string name="txn_detail_field_alias">Display alias (Optional)</string>
@@ -153,6 +179,13 @@
     <string name="txn_detail_budget_no_categories">No budget categories found</string>
     <string name="txn_detail_add_category">Add category</string>
     <string name="txn_detail_select_time">Select Time</string>
+    <string name="txn_detail_select_date">Select Date</string>
+    <string name="txn_detail_skip_to_time">Keep Date →</string>
+    <string name="txn_detail_edit_amount_title">Edit Amount</string>
+    <string name="txn_detail_edit_merchant_title">Edit Merchant</string>
+    <string name="txn_detail_pick_account_title">Select Account</string>
+    <string name="txn_detail_add_note">+ Add note</string>
+    <string name="txn_detail_add_reference">+ Add reference</string>
     <string name="txn_detail_loan_sheet_lent">Lent %1$s</string>
     <string name="txn_detail_loan_sheet_borrowed">Borrowed %1$s</string>
     <string name="txn_detail_loan_sheet_who_lent">Who did you pay for?</string>
@@ -191,6 +224,7 @@
     <string name="txn_list_exit_selection">Exit selection</string>
     <string name="txn_list_mark_as_transfer">Mark as transfer</string>
     <string name="txn_list_change_category">Change category</string>
+    <string name="txn_list_change_type">Change Transaction Type</string>
     <string name="txn_list_add_to_group">Add to group</string>
     <string name="txn_list_delete_selected">Delete selected</string>
     <string name="txn_list_export_csv">Export to CSV</string>
@@ -409,6 +443,7 @@
 
     <!-- Shared transaction components -->
     <string name="quick_category_title">Change category</string>
+    <string name="quick_category_auto_apply_all">Auto-apply to all transactions from \"%1$s\"</string>
     <string name="quick_category_not_expense">Not an expense</string>
     <string name="quick_category_not_income">Not income</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
@@ -447,4 +482,81 @@
     <string name="tag_input_add">Add tag</string>
     <string name="tag_input_create">Create \"%1$s\"</string>
 
+
+    <!-- Linked transactions / Refunds & Reimbursements -->
+    <string name="txn_link_menu_refund">Link refund</string>
+    <string name="txn_link_menu_expense">Link expense</string>
+    <string name="txn_link_sheet_title_refunds">Linked refund transactions</string>
+    <string name="txn_link_sheet_title_expenses">Linked expense transactions</string>
+    <string name="txn_link_action_link_another">Link another</string>
+    <string name="txn_link_action_done">Done</string>
+    <string name="txn_link_action_unlink">Unlink</string>
+    <string name="txn_link_confirm_unlink_title">Unlink transaction?</string>
+    <string name="txn_link_confirm_unlink_message">This transaction will be unlinked and amounts will be recalculated.</string>
+    <string name="txn_link_picker_title">Select transaction to link</string>
+    <string name="txn_link_picker_search_hint">Search transactions...</string>
+    <string name="txn_link_picker_show_past">Showing past transactions</string>
+    <string name="txn_link_picker_future_only">Showing future transactions</string>
+    <string name="txn_link_picker_no_candidates">No eligible transactions found</string>
+    <string name="txn_link_dialog_title">Link amount</string>
+    <string name="txn_link_dialog_confirm">Confirm Link</string>
+    <string name="txn_link_field_expense_amount">Expense offset</string>
+    <string name="txn_link_field_income_amount">Income offset</string>
+    <string name="txn_link_reimbursement_earnings">Reimbursement Earnings</string>
+    <string name="txn_link_refund_earnings">Refund Earnings</string>
+    <plurals name="txn_link_refund_count">
+        <item quantity="one">%1$d Refund Transaction</item>
+        <item quantity="other">%1$d Refund Transactions</item>
+    </plurals>
+    <plurals name="txn_link_expense_count">
+        <item quantity="one">%1$d Linked Expense</item>
+        <item quantity="other">%1$d Linked Expenses</item>
+    </plurals>
+    <string name="txn_link_item_tag_refunded">Original %1$s · %2$d linked</string>
+    <string name="txn_link_item_tag_earnings">+%1$s Earnings</string>
+    <string name="txn_link_linked_badge">Linked</string>
+    <string name="txn_link_amount_max_error">Cannot exceed available amount: %1$s</string>
+    <string name="txn_link_cannot_split_zero_effective">Cannot split a fully offset transaction</string>
+    <string name="txn_detail_undo">Undo changes</string>
+    <string name="txn_detail_discard_title">Discard changes?</string>
+    <string name="txn_detail_discard_message">Are you sure you want to discard this transaction? Your changes will be lost.</string>
+    <string name="txn_detail_discard_press_back_message">Press back once again to discard and exit</string>
+    <string name="txn_entry_discard_title">Discard changes?</string>
+    <string name="txn_entry_discard_no">No</string>
+    <string name="txn_entry_discard_yes">Yes</string>
+    <string name="txn_detail_discard_confirm">Discard</string>
+    <string name="txn_detail_discard_cancel">Keep editing</string>
+
+    <!-- Tags Review -->
+    <string name="tags_review_title">Tags Review</string>
+    <string name="tags_review_action_undo">UNDO</string>
+    <string name="tags_review_action_save">SAVE</string>
+    <string name="tags_review_action_mark_reviewed">Mark Reviewed</string>
+    <string name="tags_review_info_cd">Why review tags?</string>
+    <string name="tags_review_edited_badge">Changed</string>
+    <string name="tags_review_tap_hint">Tap a transaction or tag to switch between NEEDS and WANTS</string>
+    <string name="tags_review_empty_title">All caught up</string>
+    <string name="tags_review_empty_subtitle">No auto-tagged transactions are waiting for review.</string>
+    <string name="why_review_tags_title">Why Review Tags?</string>
+    <string name="why_review_tags_body">NEEDS vs. WANTS classification drives your spending breakdown and Financial Brain insights.\n\nBecause the same category can be a NEED one day and a WANT another, transactions that automatically received their category\'s default tag appear here for a quick check.\n\nIf reviewing many transactions feels tedious, you can set up Automatic Rules to automatically tag specific merchants or patterns with NEEDS or WANTS — those transactions will be skipped here, leaving only the ones still relying on default tags.</string>
+    <string name="why_review_tags_got_it">Got it</string>
+
+    <!-- Tags Review Notification -->
+    <string name="notif_tags_review_channel_name">Tags Review</string>
+    <string name="notif_tags_review_channel_desc">Scheduled 12:00 AM reminders to review auto-tagged NEEDS/WANTS transactions</string>
+    <string name="notif_tags_review_title">Review Transaction Tags</string>
+    <plurals name="notif_tags_review_body_day">
+        <item quantity="one">%1$d transaction from yesterday used its default tag. Tap to review.</item>
+        <item quantity="other">%1$d transactions from yesterday used default tags. Tap to review.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_week">
+        <item quantity="one">%1$d transaction from the past week used its default tag. Tap to review.</item>
+        <item quantity="other">%1$d transactions from the past week used default tags. Tap to review.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_month">
+        <item quantity="one">%1$d transaction from the past month used its default tag. Tap to review.</item>
+        <item quantity="other">%1$d transactions from the past month used default tags. Tap to review.</item>
+    </plurals>
+    <string name="notif_tags_review_action_mark_all">Mark all as reviewed</string>
+    <string name="notif_tags_review_action_dismiss">Dismiss</string>
 </resources>

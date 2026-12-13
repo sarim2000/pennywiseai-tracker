@@ -1,0 +1,10 @@
+node_modules/
+dashboard/node_modules/
+dist/
+public/dashboard/
+data/
+.wrangler/
+.env
+.fake-phone.json
+.fake-phone-local.json
+*.log

@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notif_email_sync_channel_name">Email Sync (IMAP IDLE)</string>
+    <string name="notif_email_sync_channel_desc">Persistent connection for real-time IMAP email alerts</string>
+    <string name="notif_email_conflict_channel_name">SMS &amp; Email Conflicts</string>
+    <string name="notif_email_conflict_channel_desc">Notifications when a similar SMS and Email transaction need your confirmation</string>
+    <string name="notif_scan_progress_channel_name">SMS &amp; Email Scanning</string>
+    <string name="notif_scan_progress_channel_desc">Ongoing progress notification while scanning SMS or email messages in the background</string>
+    <string name="scan_notification_starting">Preparing messages…</string>
+
+    <string name="email_idle_notification_title">Email Sync Active</string>
+    <string name="email_idle_notification_connecting">Connecting to IMAP server…</string>
+    <string name="email_idle_notification_active">Listening on %s</string>
+    <string name="email_idle_notification_reconnecting">Connection dropped, reconnecting…</string>
+    <string name="email_idle_action_stop">Stop</string>
+
+    <string name="settings_email_sync_title">Email Sync</string>
+    <string name="settings_email_sync_subtitle_off">Not configured · Catch transactions sent only via email</string>
+    <string name="settings_email_sync_subtitle_oauth">Google OAuth (%1$s) · %2$s</string>
+    <string name="settings_email_sync_subtitle_imap">IMAP (%1$s) · %2$s</string>
+    <string name="settings_email_sync_subtitle_both">OAuth (%1$s) + IMAP (%2$s) · %3$s</string>
+
+    <string name="email_sync_screen_title">Email Sync</string>
+    <string name="email_sync_back">Back</string>
+    <string name="email_sync_intro">Connect your email so PennyWise can capture transactions sent via email and automatically deduplicate them with SMS.</string>
+    <string name="email_sync_supported_banks_title">Supported Email Banks</string>
+
+    <string name="email_sync_section_account">Account &amp; Authentication</string>
+    <string name="email_sync_mode_oauth_title">Google OAuth 2.0 (Drive &amp; Gmail)</string>
+    <string name="email_sync_mode_oauth_desc">Powers Google Drive backups and Gmail API email access. Can be used alongside a separate IMAP account.</string>
+    <string name="email_sync_mode_imap_title">IMAP + App Password (Mail Only)</string>
+    <string name="email_sync_mode_imap_desc">Works for any IMAP provider or secondary Gmail account alongside your Google OAuth Drive account. Password is encrypted in Android Keystore and can never be viewed again.</string>
+
+    <string name="email_sync_oauth_connected_as">Connected as %s</string>
+    <string name="email_sync_oauth_missing_gmail_scope">Connected for Drive only. Tap Reconnect below to also grant read-only Gmail access.</string>
+    <string name="email_sync_oauth_signin">Sign in with Google</string>
+    <string name="email_sync_oauth_reconnect_scope">Reconnect with Gmail access</string>
+    <string name="email_sync_oauth_disconnect">Disconnect Google</string>
+
+    <string name="email_sync_imap_drive_warning">Google Drive backup is unavailable in IMAP mode because Google Drive requires OAuth 2.0. Local, folder, and Beancount backups continue working normally.</string>
+    <string name="email_sync_imap_saved_badge">App Password stored securely (write-only, never retrievable)</string>
+    <string name="email_sync_imap_email_label">Email address</string>
+    <string name="email_sync_imap_password_label">App Password</string>
+    <string name="email_sync_imap_password_replace_label">New App Password (leave blank to keep existing)</string>
+    <string name="email_sync_imap_advanced_show">Advanced: Custom IMAP Host &amp; Port</string>
+    <string name="email_sync_imap_advanced_hide">Hide Advanced IMAP Settings</string>
+    <string name="email_sync_imap_host_label">IMAP Host</string>
+    <string name="email_sync_imap_port_label">TLS Port</string>
+    <string name="email_sync_imap_save">Verify &amp; Save IMAP</string>
+    <string name="email_sync_imap_verifying">Connecting &amp; verifying IMAP credentials…</string>
+    <string name="email_sync_imap_verifying_btn">Verifying…</string>
+    <string name="email_sync_imap_disconnect">Disconnect IMAP</string>
+
+    <string name="email_sync_switch_confirm_title">Switch Authentication Mode?</string>
+    <string name="email_sync_switch_to_imap_body">Connecting IMAP + App Password will disconnect your active Google OAuth session and disable Google Drive backups until you switch back to OAuth.</string>
+    <string name="email_sync_switch_to_oauth_body">Connecting Google OAuth will remove your saved IMAP credentials and stop any active IMAP IDLE background service.</string>
+    <string name="email_sync_switch_confirm">Switch Mode</string>
+
+    <string name="email_sync_section_delivery">Sync &amp; Real-Time Delivery</string>
+    <string name="email_sync_strategy_polling_title">Direct Polling + Instant Sync</string>
+    <string name="email_sync_strategy_polling_pros">Zero external servers, no persistent notification, minimal battery drain.</string>
+    <string name="email_sync_strategy_polling_cons">Background emails wait up to the polling interval unless you open the app.</string>
+
+    <string name="email_sync_strategy_bridge_title">Self-Hosted Email Bridge</string>
+    <string name="email_sync_strategy_bridge_pros">Your Email Bridge watches your inbox 24x7 without draining phone battery or holding IMAP sockets on phone.</string>
+    <string name="email_sync_strategy_bridge_cons">Requires hosting your own Email Bridge; background updates wait for polling unless paired with ntfy.</string>
+
+    <string name="email_sync_strategy_ntfy_title">Real-Time Wake-up via ntfy</string>
+    <string name="email_sync_strategy_ntfy_pros">Near real-time push (1-5s) with ~0% PennyWise battery drain and no 24x7 foreground service.</string>
+    <string name="email_sync_strategy_ntfy_cons">Depends on the ntfy Android app (with broadcast enabled) and a push source like your Email Bridge.</string>
+
+    <string name="email_sync_strategy_idle_title">Direct IMAP IDLE (On-Device Push)</string>
+    <string name="email_sync_strategy_idle_pros">True real-time push (1-5s) with zero external servers or third-party push apps.</string>
+    <string name="email_sync_strategy_idle_cons">Highest battery/RAM usage and requires a persistent Android notification; IMAP mode only.</string>
+
+    <string name="email_sync_info_cd">Learn more</string>
+    <string name="email_sync_scan_period_title">Email Scan Period</string>
+    <string name="email_sync_scan_period_dialog_body">Choose how far back to scan emails when re-scanning</string>
+    <string name="email_sync_scan_subtitle_all_time">Scan all emails</string>
+    <string name="email_sync_scan_subtitle_from_date">Scan from %1$s to today</string>
+    <string name="email_sync_scan_subtitle_custom">Scan from a custom start date to today</string>
+    <plurals name="email_sync_scan_subtitle_months">
+        <item quantity="one">Scan last %1$d month</item>
+        <item quantity="other">Scan last %1$d months</item>
+    </plurals>
+
+    <string name="email_sync_polling_interval_label">Background polling interval</string>
+    <string name="email_sync_on_app_open">Instant sync when opening PennyWise</string>
+    <string name="email_sync_bridge_url_label">Email Bridge Base URL (HTTPS)</string>
+    <string name="email_sync_bridge_token_label">Email Bridge Bearer Token (optional, write-only)</string>
+    <string name="email_sync_bridge_token_saved">Email Bridge token stored securely (never retrievable)</string>
+    <string name="email_sync_bridge_save">Save Bridge Settings</string>
+    <string name="email_sync_bridge_test">Test Bridge</string>
+
+    <string name="email_sync_ntfy_topic_label">ntfy Topic filter (optional)</string>
+    <string name="email_sync_ntfy_secret_label">Shared verification secret (optional, write-only)</string>
+    <string name="email_sync_ntfy_secret_saved">Verification secret stored securely (never retrievable)</string>
+    <string name="email_sync_ntfy_hint">Enable \"Broadcast received messages\" in the ntfy app settings (or use UnifiedPush) so PennyWise wakes immediately on arrival.</string>
+    <string name="email_sync_ntfy_save">Save ntfy Settings</string>
+
+    <string name="email_sync_idle_status_running">Foreground listener running</string>
+    <string name="email_sync_idle_status_stopped">Foreground listener stopped</string>
+    <string name="email_sync_idle_battery_btn">Battery Optimization Settings</string>
+
+    <string name="email_sync_section_diagnostics">Sync Status &amp; Fetched Previews</string>
+    <string name="email_sync_force_resync_checkbox">Force Re-Sync: Scan email and re-add any previously deleted transactions from this app, for the scan period (transactions inside active Freeze Periods are exempted)</string>
+    <string name="email_sync_now">Sync Now</string>
+    <string name="email_sync_never_synced">Never synced yet</string>
+    <string name="email_sync_previews_empty">No fetched email previews yet. Tap Sync Now after connecting to verify inbox access.</string>
+    <string name="email_sync_drive_disabled_imap">Disabled while IMAP mode is active (requires Google OAuth)</string>
+</resources>

@@ -47,7 +47,7 @@
     <string name="balance_history_source_transaction">Opération</string>
     <string name="balance_history_source_sms">Solde SMS</string>
     <string name="balance_history_source_card_link">Lien de la carte</string>
-    <string name="balance_history_source_manual">Manuelle</string>
+    <string name="balance_history_source_manual">Manuel</string>
     <string name="balance_history_edit_balance">Modifier la balance</string>
     <string name="balance_history_delete_balance">Supprimer le solde</string>
     <string name="balance_history_new_balance">Nouveau solde</string>
@@ -142,6 +142,7 @@
     <string name="manage_accounts_reassign_move">Déplacer</string>
     <string name="manage_accounts_reassign_keep">Conserver comme étant</string>
     <string name="manage_accounts_hidden_badge">Ignoré</string>
+    <string name="manage_accounts_tracking_only_badge">Suivi uniquement</string>
     <string name="manage_accounts_business_badge">Entreprise</string>
     <string name="manage_accounts_outstanding">En attente</string>
     <string name="manage_accounts_available">Disponible</string>
@@ -156,6 +157,10 @@
     <string name="manage_accounts_menu_history">Historique</string>
     <string name="manage_accounts_menu_show">Ne plus ignorer</string>
     <string name="manage_accounts_menu_hide">Ignorer ce compte</string>
+    <string name="manage_accounts_menu_mark_tracking_only">Marquer comme suivi uniquement</string>
+    <string name="manage_accounts_menu_unmark_tracking_only">Retirer la marque suivi uniquement</string>
+    <string name="manage_accounts_status_ignored">Ignoré - totalement ignoré de toutes les transactions et ne sera utilisé nulle part</string>
+    <string name="manage_accounts_status_tracking_only">Suivi uniquement - Les SMS enregistrent toujours les transactions pour l\'audit, mais la saisie manuelle est omise et les transactions sont exclues des totaux de dépenses et des analyses.</string>
     <!-- Snackbar after ignoring an account; %1$s = account label -->
     <string name="manage_accounts_ignored_snackbar">%1$s ignoré</string>
     <string name="manage_accounts_undo">Annuler</string>
@@ -202,7 +207,7 @@
     <!-- %1$s = formatted balance -->
     <string name="manage_accounts_last_balance">Dernier solde : %1$s</string>
     <!-- %1$s = SMS text -->
-    <string name="manage_accounts_card_sms">SMS : %1$s</string>
+    <string name="manage_accounts_card_sms">SMS: %1$s</string>
     <string name="manage_accounts_card_sms_truncated">SMS : %1$s... (appuyez pour développer)</string>
     <string name="manage_accounts_edit_card_title">Modifier la carte</string>
     <string name="manage_accounts_bank_label">Bancaire</string>
@@ -265,7 +270,7 @@
     <string name="loan_detail_expected_return_label">Montant attendu en arrière</string>
     <string name="loan_detail_delete_title">Supprimer le prêt</string>
     <string name="loan_detail_delete_message">Supprimer ce prêt ? Les transactions liées seront dissociées mais non supprimées.</string>
-    <string name="loan_detail_original_chip">Originale</string>
+    <string name="loan_detail_original_chip">D\'origine</string>
     <!-- %1$s = person name -->
     <string name="loan_detail_record_payment_from">Enregistrer le paiement à partir de %1$s</string>
     <!-- %1$s = formatted remaining amount -->

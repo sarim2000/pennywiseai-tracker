@@ -51,7 +51,10 @@ class AccountBalanceRepositoryAccountTypeTest {
         override fun webhookLogDao(): WebhookLogDao = error("unused")
         override fun webhookCursorDao(): WebhookCursorDao = error("unused")
         override fun goalDao(): com.pennywiseai.tracker.data.database.dao.GoalDao = error("unused")
+        override fun transactionLinkDao(): com.pennywiseai.tracker.data.database.dao.TransactionLinkDao = error("unused")
+        override fun transactionLocationDao(): com.pennywiseai.tracker.data.database.dao.TransactionLocationDao = error("unused")
         override fun webhookDeliveredTransactionDao(): WebhookDeliveredTransactionDao = error("unused")
+        override fun freezePeriodDao(): com.pennywiseai.tracker.data.database.dao.FreezePeriodDao = error("unused")
         override suspend fun clearAllTables() = Unit
     }
 
@@ -74,7 +77,7 @@ class AccountBalanceRepositoryAccountTypeTest {
                     val accountLast4 = args[1] as String
                     balanceRows
                         .filter { it.bankName == bankName && it.accountLast4 == accountLast4 }
-                        .maxByOrNull { it.timestamp }
+                        .asReversed().maxByOrNull { it.timestamp }
                 }
                 "updateAccountType" -> {
                     val (bankName, accountLast4, type, isCredit) = args

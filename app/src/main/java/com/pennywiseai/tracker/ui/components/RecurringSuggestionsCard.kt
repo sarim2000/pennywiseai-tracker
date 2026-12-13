@@ -82,7 +82,7 @@ fun RecurringSuggestionsCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(onClick = onReview, shapes = ButtonDefaults.shapes()) {
-                Text(stringResource(R.string.home_recurring_card_action))
+                Text(text = stringResource(R.string.home_recurring_card_action), color = ink)
             }
             IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
                 Icon(

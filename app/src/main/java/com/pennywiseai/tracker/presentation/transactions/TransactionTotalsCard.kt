@@ -5,10 +5,8 @@ import com.pennywiseai.tracker.presentation.common.TransactionTypeFilter
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.pennywiseai.tracker.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.ui.theme.*
 import com.pennywiseai.tracker.utils.CurrencyFormatter
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import java.math.BigDecimal
 
 @Composable
@@ -48,6 +47,8 @@ fun TransactionTotalsCard(
     extra: ExtraTotal? = null,
     // Optional heading, e.g. "3 selected".
     title: String? = null,
+    isIncomeHiddenByDefault: Boolean = false,
+    onUnlockIncome: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val incomeAlpha by animateFloatAsState(
@@ -73,130 +74,131 @@ fun TransactionTotalsCard(
     // (single-currency case) keep the card flush — otherwise a phantom blank
     // band sits under the totals.
     val hasCurrencyPill = availableCurrencies.size > 1 && !isUnifiedMode
-    Box(
+    Card(
         modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.BottomEnd
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        ),
+        shape = MaterialTheme.shapes.large
     ) {
-        Card(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (hasCurrencyPill) Modifier.padding(bottom = Spacing.lg) else Modifier),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-            ),
-            shape = MaterialTheme.shapes.large
+                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(Spacing.sm)
-            ) {
-                if (title != null) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.xs)
-                    )
-                }
-                val dark = isSystemInDarkTheme()
-                val netColor = when {
-                    netBalance > BigDecimal.ZERO -> if (!dark) income_light else income_dark
-                    netBalance < BigDecimal.ZERO -> if (!dark) expense_light else expense_dark
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                val tiles = buildList {
-                    add(TotalTileData(Icons.AutoMirrored.Filled.TrendingUp, stringResource(R.string.txn_totals_income),
-                        CurrencyFormatter.formatCurrency(income, currency), if (!dark) income_light else income_dark, incomeAlpha))
-                    add(TotalTileData(Icons.AutoMirrored.Filled.TrendingDown, stringResource(R.string.txn_totals_expenses),
-                        CurrencyFormatter.formatCurrency(expenses, currency), if (!dark) expense_light else expense_dark, expenseAlpha))
-                    if (extra != null) {
-                        val (extraIcon, extraLabel, extraColor) = when (extra.kind) {
-                            ExtraTotalKind.CREDIT -> Triple(Icons.Filled.CreditCard, stringResource(R.string.txn_totals_credit), if (dark) credit_dark else credit_light)
-                            ExtraTotalKind.TRANSFER -> Triple(Icons.Filled.SwapHoriz, stringResource(R.string.txn_totals_transfer), if (dark) transfer_dark else transfer_light)
-                            ExtraTotalKind.INVESTMENT -> Triple(Icons.AutoMirrored.Filled.ShowChart, stringResource(R.string.txn_totals_invest), if (dark) investment_dark else investment_light)
-                        }
-                        add(TotalTileData(extraIcon, extraLabel, CurrencyFormatter.formatCurrency(extra.amount, currency), extraColor, expenseAlpha))
+            if (title != null || hasCurrencyPill) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (title != null) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
                     }
-                    val netPrefix = if (netBalance > BigDecimal.ZERO) "+" else ""
-                    add(TotalTileData(Icons.Filled.SettingsEthernet, stringResource(R.string.txn_totals_net),
-                        CurrencyFormatter.signed(netPrefix, CurrencyFormatter.formatCurrency(netBalance, currency)), netColor, netAlpha))
-                }
-                // Four tiles in one row squeezed the amounts into a scrolling
-                // marquee; two rows of two keep every figure whole.
-                val rows = if (tiles.size > 3) tiles.chunked(2) else listOf(tiles)
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                    rows.forEachIndexed { r, row ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
-                        ) {
-                            row.forEachIndexed { c, tile ->
-                                TotalTile(
-                                    tile = tile,
-                                    shape = tileShape(r == 0, r == rows.lastIndex, c == 0, c == row.lastIndex),
-                                    modifier = Modifier.weight(1f).fillMaxHeight()
-                                )
-                            }
-                        }
+                    if (hasCurrencyPill) {
+                        CurrencyPickerPill(
+                            selectedCurrency = currency,
+                            availableCurrencies = availableCurrencies,
+                            onCurrencySelected = onCurrencySelected
+                        )
                     }
                 }
             }
-        }
+            val dark = isDarkTheme()
+            val isIncomeMasked = AmountPrivacy.shouldMaskIncome(isIncomeHiddenByDefault)
+            val netColor = when {
+                isIncomeMasked -> MaterialTheme.colorScheme.onSurface
+                netBalance > BigDecimal.ZERO -> if (!dark) income_light else income_dark
+                netBalance < BigDecimal.ZERO -> if (!dark) expense_light else expense_dark
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            val incomeColor = if (isIncomeMasked) MaterialTheme.colorScheme.onSurface else if (!dark) income_light else income_dark
+            val incomeText = if (isIncomeMasked) AmountPrivacy.MASK else CurrencyFormatter.formatCurrency(income, currency)
+            val tiles = buildList {
+                add(TotalTileData(Icons.AutoMirrored.Filled.TrendingUp, stringResource(R.string.txn_totals_income),
+                    incomeText, incomeColor, incomeAlpha, onClick = if (isIncomeMasked) onUnlockIncome else null))
+                add(TotalTileData(Icons.AutoMirrored.Filled.TrendingDown, stringResource(R.string.txn_totals_expenses),
+                    CurrencyFormatter.formatCurrency(expenses, currency), if (!dark) expense_light else expense_dark, expenseAlpha))
+                if (extra != null) {
+                    val (extraIcon, extraLabel, extraColor) = when (extra.kind) {
+                        ExtraTotalKind.CREDIT -> Triple(Icons.Filled.CreditCard, stringResource(R.string.txn_totals_credit), if (dark) credit_dark else credit_light)
+                        ExtraTotalKind.TRANSFER -> Triple(Icons.Filled.SwapHoriz, stringResource(R.string.txn_totals_transfer), if (dark) transfer_dark else transfer_light)
+                        ExtraTotalKind.INVESTMENT -> Triple(Icons.AutoMirrored.Filled.ShowChart, stringResource(R.string.txn_totals_invest), if (dark) investment_dark else investment_light)
+                    }
+                    val isExtraMasked = extra.kind == ExtraTotalKind.INVESTMENT && isIncomeMasked
+                    val extraDisplayColor = if (isExtraMasked) MaterialTheme.colorScheme.onSurface else extraColor
+                    val extraDisplayText = if (isExtraMasked) AmountPrivacy.MASK else CurrencyFormatter.formatCurrency(extra.amount, currency)
+                    add(TotalTileData(extraIcon, extraLabel, extraDisplayText, extraDisplayColor, expenseAlpha, onClick = if (isExtraMasked) onUnlockIncome else null))
+                }
+                val netPrefix = if (netBalance > BigDecimal.ZERO) "+" else ""
+                val netText = if (isIncomeMasked) AmountPrivacy.MASK else CurrencyFormatter.signed(netPrefix, CurrencyFormatter.formatCurrency(netBalance, currency))
+                add(TotalTileData(Icons.Filled.SettingsEthernet, stringResource(R.string.txn_totals_net),
+                    netText, netColor, netAlpha, onClick = if (isIncomeMasked) onUnlockIncome else null))
+            }
 
-        if (hasCurrencyPill) {
-            CurrencyPickerPill(
-                selectedCurrency = currency,
-                availableCurrencies = availableCurrencies,
-                onCurrencySelected = onCurrencySelected,
-                modifier = Modifier.padding(end = Spacing.sm)
-            )
+            // Stack figures one below the other in compact rows so longer numbers
+            // never marquee scroll inside narrow tile columns.
+            tiles.forEachIndexed { index, tile ->
+                if (index == tiles.lastIndex) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                        modifier = Modifier.padding(vertical = Spacing.xxs)
+                    )
+                }
+                CompactTotalRow(tile = tile)
+            }
         }
     }
 }
 
 @Composable
-private fun TotalColumn(
-    icon: @Composable (() -> Unit)?,
-    label: String,
-    amount: String,
-    color: androidx.compose.ui.graphics.Color,
+private fun CompactTotalRow(
+    tile: TotalTileData,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+    val clickMod = if (tile.onClick != null) Modifier.clickable(onClick = tile.onClick) else Modifier
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(clickMod)
+            .padding(vertical = Spacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
-            icon?.invoke()
-            // One line, shrinking to fit: four tiles at a large font size
-            // otherwise break "Income" mid-word.
+            Icon(
+                imageVector = tile.icon,
+                contentDescription = tile.label,
+                modifier = Modifier.size(Dimensions.Icon.small),
+                tint = tile.color
+            )
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                autoSize = TextAutoSize.StepBased(
-                    minFontSize = PennyWiseText.autoSizeFloor,
-                    maxFontSize = MaterialTheme.typography.labelMedium.fontSize
-                )
+                text = tile.label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         Text(
-            text = amount,
+            text = tile.amount,
             style = PennyWiseText.amountRow,
-            color = color,
-            textAlign = TextAlign.Center,
+            color = tile.color,
+            textAlign = TextAlign.End,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+            modifier = Modifier.alpha(tile.alpha)
         )
     }
 }
+
 
 @Composable
 private fun CurrencyPickerPill(
@@ -284,38 +286,8 @@ private data class TotalTileData(
     val label: String,
     val amount: String,
     val color: androidx.compose.ui.graphics.Color,
-    val alpha: Float
+    val alpha: Float,
+    val onClick: (() -> Unit)? = null
 )
 
-/** Outer corners of the grid are rounded large, inner ones small. */
-private fun tileShape(top: Boolean, bottom: Boolean, start: Boolean, end: Boolean) = RoundedCornerShape(
-    topStart = if (top && start) Spacing.md else Spacing.xs,
-    topEnd = if (top && end) Spacing.md else Spacing.xs,
-    bottomStart = if (bottom && start) Spacing.md else Spacing.xs,
-    bottomEnd = if (bottom && end) Spacing.md else Spacing.xs
-)
 
-@Composable
-private fun TotalTile(tile: TotalTileData, shape: RoundedCornerShape, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .background(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = shape)
-            .padding(Spacing.sm),
-        contentAlignment = Alignment.Center
-    ) {
-        TotalColumn(
-            icon = {
-                Icon(
-                    imageVector = tile.icon,
-                    contentDescription = tile.label,
-                    modifier = Modifier.size(Dimensions.Icon.inline),
-                    tint = tile.color
-                )
-            },
-            label = tile.label,
-            amount = tile.amount,
-            color = tile.color,
-            modifier = Modifier.alpha(tile.alpha)
-        )
-    }
-}

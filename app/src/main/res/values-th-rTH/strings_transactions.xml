@@ -10,6 +10,7 @@
     </plurals>
     <string name="txn_export_total_transactions">ธุรกรรมทั้งหมด:</string>
     <string name="txn_export_date_range">ช่วงวันที่:</string>
+    <string name="txn_export_date_range_value">%1$s - %2$s</string>
     <string name="txn_export_free_limit_notice">ส่งออกฟรี: %1$d แถวแรกจาก %2$d แถว</string>
     <string name="txn_export_unlock_all">ปลดล็อกทั้งหมด</string>
     <plurals name="txn_export_success_message">
@@ -81,6 +82,7 @@
     <string name="txn_detail_exclude_analytics_title">ไม่รวมในการวิเคราะห์</string>
     <string name="txn_detail_exclude_analytics_subtitle">ยังอยู่ในประวัติและยอดคงเหลือ แต่ไม่นับในสถิติการใช้จ่าย</string>
     <string name="txn_detail_label_date_time">วันที่และเวลา</string>
+    <string name="txn_detail_split_label">แยกย่อย</string>
     <plurals name="txn_detail_split_categories">
         <item quantity="other">แบ่ง (%1$d หมวดหมู่)</item>
     </plurals>
@@ -92,6 +94,8 @@
     </plurals>
     <string name="txn_detail_label_status">สถานะ</string>
     <string name="txn_detail_status_recurring">เกิดซ้ำ</string>
+    <string name="txn_detail_status_one_time">ครั้งเดียว</string>
+    <string name="txn_detail_add_tag_hint">+ เพิ่มแท็ก</string>
     <string name="txn_detail_label_classification">ประเภท</string>
     <string name="txn_detail_personal">ส่วนตัว</string>
     <string name="txn_detail_business">ธุรกิจ</string>
@@ -144,6 +148,13 @@
     <string name="txn_detail_budget_no_categories">ไม่พบหมวดหมู่งบประมาณ</string>
     <string name="txn_detail_add_category">เพิ่มหมวดหมู่</string>
     <string name="txn_detail_select_time">เลือกเวลา</string>
+    <string name="txn_detail_select_date">เลือกวันที่</string>
+    <string name="txn_detail_skip_to_time">ใช้วันที่เดิม →</string>
+    <string name="txn_detail_edit_amount_title">แก้ไขจำนวนเงิน</string>
+    <string name="txn_detail_edit_merchant_title">แก้ไขร้านค้า</string>
+    <string name="txn_detail_pick_account_title">เลือกบัญชี</string>
+    <string name="txn_detail_add_note">+ เพิ่มบันทึก</string>
+    <string name="txn_detail_add_reference">+ เพิ่มข้อมูลอ้างอิง</string>
     <string name="txn_detail_loan_sheet_lent">ให้ยืม %1$s</string>
     <string name="txn_detail_loan_sheet_borrowed">ยืมมา %1$s</string>
     <string name="txn_detail_loan_sheet_who_lent">คุณจ่ายแทนใคร?</string>
@@ -387,6 +398,7 @@
     <string name="share_banner_dismiss">ปิด</string>
     <!-- Shared transaction components -->
     <string name="quick_category_title">เปลี่ยนหมวดหมู่</string>
+    <string name="quick_category_auto_apply_all">นำไปใช้กับทุกธุรกรรมจาก "%1$s" โดยอัตโนมัติ</string>
     <string name="quick_category_not_expense">ไม่ใช่รายจ่าย</string>
     <string name="quick_category_not_income">ไม่ใช่รายรับ</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
@@ -414,7 +426,7 @@
     <string name="split_editor_add">เพิ่มส่วนที่แบ่ง</string>
     <string name="split_editor_balanced">ลงตัว</string>
     <string name="split_editor_not_balanced">ยังไม่ลงตัว</string>
-    <string name="split_editor_total">รวม:</string>
+    <string name="split_editor_total">รวมทั้งหมด:</string>
     <string name="split_editor_remaining">เหลือ %1$s</string>
     <string name="split_editor_over">เกิน %1$s</string>
     <string name="split_editor_remove">ลบส่วนที่แบ่ง</string>
@@ -423,4 +435,93 @@
     <string name="tag_input_remove">ลบ %1$s</string>
     <string name="tag_input_add">เพิ่มแท็ก</string>
     <string name="tag_input_create">สร้าง \"%1$s\"</string>
+    <string name="txn_link_menu_refund">เชื่อมโยงเงินคืน</string>
+    <string name="txn_link_menu_expense">เชื่อมโยงค่าใช้จ่าย</string>
+    <string name="txn_link_sheet_title_refunds">ธุรกรรมเงินคืนที่เชื่อมโยง</string>
+    <string name="txn_link_sheet_title_expenses">ธุรกรรมค่าใช้จ่ายที่เชื่อมโยง</string>
+    <string name="txn_link_action_link_another">เชื่อมโยงรายการอื่น</string>
+    <string name="txn_link_action_done">เสร็จสิ้น</string>
+    <string name="txn_link_action_unlink">ยกเลิกการเชื่อมโยง</string>
+    <string name="txn_link_confirm_unlink_title">ยกเลิกการเชื่อมโยงธุรกรรมหรือไม่?</string>
+    <string name="txn_link_confirm_unlink_message">ธุรกรรมนี้จะถูกยกเลิกการเชื่อมโยงและคำนวณจำนวนเงินใหม่</string>
+    <string name="txn_link_picker_title">เลือกธุรกรรมที่จะเชื่อมโยง</string>
+    <string name="txn_link_picker_search_hint">ค้นหาธุรกรรม...</string>
+    <string name="txn_link_picker_show_past">แสดงธุรกรรมในอดีต</string>
+    <string name="txn_link_picker_future_only">แสดงธุรกรรมในอนาคต</string>
+    <string name="txn_link_picker_no_candidates">ไม่พบธุรกรรมที่มีสิทธิ์</string>
+    <string name="txn_link_dialog_title">จำนวนเงินที่เชื่อมโยง</string>
+    <string name="txn_link_dialog_confirm">ยืนยันการเชื่อมโยง</string>
+    <string name="txn_link_field_expense_amount">การชดเชยค่าใช้จ่าย</string>
+    <string name="txn_link_field_income_amount">การชดเชยรายได้</string>
+    <string name="txn_link_reimbursement_earnings">รายรับจากการชดเชย</string>
+    <string name="txn_link_refund_earnings">รายรับจากการคืนเงิน</string>
+    <plurals name="txn_link_refund_count">
+        <item quantity="other">ธุรกรรมคืนเงิน %1$d รายการ</item>
+    </plurals>
+    <plurals name="txn_link_expense_count">
+        <item quantity="other">ค่าใช้จ่ายที่เชื่อมโยง %1$d รายการ</item>
+    </plurals>
+    <string name="txn_link_item_tag_refunded">ต้นฉบับ %1$s · เชื่อมโยง %2$d รายการ</string>
+    <string name="txn_link_item_tag_earnings">+%1$s รายรับ</string>
+    <string name="txn_link_linked_badge">เชื่อมโยงแล้ว</string>
+    <string name="txn_link_amount_max_error">ไม่สามารถเกินจำนวนเงินที่ใช้ได้: %1$s</string>
+    <string name="txn_link_cannot_split_zero_effective">ไม่สามารถแบ่งรายการที่ถูกหักลบกลบหนี้เต็มจำนวนแล้ว</string>
+    <string name="txn_detail_undo">เลิกทำการเปลี่ยนแปลง</string>
+    <string name="txn_detail_discard_title">ละทิ้งการเปลี่ยนแปลงหรือไม่?</string>
+    <string name="txn_detail_discard_message">แน่ใจหรือไม่ว่าต้องการละทิ้งธุรกรรมนี้? การเปลี่ยนแปลงของคุณจะสูญหาย</string>
+    <string name="txn_detail_discard_press_back_message">กดกลับอีกครั้งเพื่อละทิ้งการเปลี่ยนแปลงและออก</string>
+    <string name="txn_detail_discard_confirm">ละทิ้ง</string>
+    <string name="txn_detail_discard_cancel">แก้ไขต่อ</string>
+    <string name="txn_detail_menu_see_duplicates">ดูรายการซ้ำ</string>
+    <plurals name="txn_detail_see_duplicates_count">
+        <item quantity="other">ดูรายการซ้ำ %1$d รายการ</item>
+    </plurals>
+    <string name="txn_detail_menu_merge_duplicates">รวมรายการซ้ำ</string>
+    <string name="txn_merge_picker_title">เลือกธุรกรรมที่จะรวม</string>
+    <string name="txn_merge_picker_no_candidates">ไม่พบธุรกรรมที่ตรงกันสำหรับรวมรายการ</string>
+    <string name="txn_detail_duplicate_cannot_include">ไม่สามารถรวมได้เนื่องจากธุรกรรมนี้เป็นรายการซ้ำของธุรกรรมอื่น</string>
+    <string name="txn_detail_promote_as_main">เลื่อนเป็นรายการหลัก</string>
+    <string name="txn_detail_mark_non_duplicate">ทำเครื่องหมายว่าไม่ใช่รายการซ้ำ</string>
+    <string name="txn_detail_duplicate_notice">รายการนี้เป็นรายการซ้ำที่เชื่อมโยงไว้ และจะไม่ถูกนำไปคำนวณในยอดคงเหลือ งบประมาณ หรือการวิเคราะห์</string>
+    <string name="txn_detail_duplicates_sheet_title">รายการซ้ำที่เชื่อมโยง</string>
+    <string name="txn_detail_duplicates_sheet_subtitle">แตะที่รายการซ้ำเพื่อตรวจสอบ แก้ไข เลื่อนเป็นรายการหลัก หรือยกเลิกการเชื่อมโยง</string>
+    <string name="txn_detail_source_email">อีเมล</string>
+    <string name="txn_detail_source_notification">การแจ้งเตือนแอป</string>
+    <string name="txn_detail_source_sms">SMS</string>
+    <string name="txn_item_tag_duplicates">+%1$d ซ้ำ</string>
+    <string name="txn_detail_delete_with_duplicates_message">ธุรกรรมนี้มีรายการซ้ำที่เชื่อมโยงอยู่ %1$d รายการ คุณต้องการลบทั้งหมด หรือเลื่อนรายการซ้ำถัดไปขึ้นมาเป็นธุรกรรมหลัก?</string>
+    <string name="txn_detail_delete_all">ลบทั้งหมด</string>
+    <string name="txn_detail_delete_promote_next">เลื่อนรายการซ้ำถัดไป</string>
+    <string name="txn_detail_email_hide">ซ่อนอีเมล</string>
+    <string name="txn_detail_email_show">แสดงอีเมลต้นฉบับ</string>
+    <string name="txn_list_change_type">เปลี่ยนประเภทธุรกรรม</string>
+    <string name="txn_entry_discard_title">ละทิ้งการเปลี่ยนแปลงหรือไม่?</string>
+    <string name="txn_entry_discard_no">ไม่</string>
+    <string name="txn_entry_discard_yes">ใช่</string>
+    <string name="tags_review_title">ตรวจสอบแท็ก</string>
+    <string name="tags_review_action_undo">เลิกทำ</string>
+    <string name="tags_review_action_save">บันทึก</string>
+    <string name="tags_review_action_mark_reviewed">ทำเครื่องหมายว่าตรวจสอบแล้ว</string>
+    <string name="tags_review_info_cd">ทำไมต้องตรวจสอบแท็ก?</string>
+    <string name="tags_review_edited_badge">แก้ไขแล้ว</string>
+    <string name="tags_review_tap_hint">แตะที่ธุรกรรมหรือแท็กเพื่อสลับระหว่าง NEEDS และ WANTS</string>
+    <string name="tags_review_empty_title">ครบถ้วนแล้ว</string>
+    <string name="tags_review_empty_subtitle">ไม่มีธุรกรรมที่ติดแท็กอัตโนมัติรอการตรวจสอบ</string>
+    <string name="why_review_tags_title">ทำไมต้องตรวจสอบแท็ก?</string>
+    <string name="why_review_tags_body">การจำแนก NEEDS เทียบกับ WANTS เป็นตัวขับเคลื่อนการแบ่งสัดส่วนการใช้จ่ายและข้อมูลเชิงลึกของ Financial Brain\n\nเนื่องจากหมวดหมู่เดียวกันอาจเป็น NEEDS (จำเป็น) ในวันหนึ่ง และเป็น WANTS (ความอยาก) ในอีกวันหนึ่ง ธุรกรรมที่ได้รับแท็กเริ่มต้นของหมวดหมู่โดยอัตโนมัติจึงแสดงที่นี่เพื่อให้คุณตรวจทานอย่างรวดเร็ว\n\nหากการตรวจสอบธุรกรรมจำนวนมากรู้สึกยุ่งยาก คุณสามารถตั้งค่า Automatic Rules (กฎอัตโนมัติ) เพื่อติดแท็ก NEEDS หรือ WANTS ให้กับร้านค้าหรือรูปแบบเฉพาะโดยอัตโนมัติ — ธุรกรรมเหล่านั้นจะถูกข้ามไปจากหน้านี้ เหลือเพียงรายการที่ยังพึ่งพาแท็กเริ่มต้นเท่านั้น</string>
+    <string name="why_review_tags_got_it">เข้าใจแล้ว</string>
+    <string name="notif_tags_review_channel_name">ตรวจสอบแท็ก</string>
+    <string name="notif_tags_review_channel_desc">การแจ้งเตือนตามกำหนดเวลา 00:00 น. เพื่อตรวจสอบธุรกรรมที่ติดแท็กอัตโนมัติเป็น NEEDS/WANTS</string>
+    <string name="notif_tags_review_title">ตรวจสอบแท็กธุรกรรม</string>
+    <plurals name="notif_tags_review_body_day">
+        <item quantity="other">มี %1$d ธุรกรรมจากเมื่อวานที่ใช้แท็กเริ่มต้น แตะเพื่อตรวจสอบ</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_week">
+        <item quantity="other">มี %1$d ธุรกรรมจากสัปดาห์ที่ผ่านมาที่ใช้แท็กเริ่มต้น แตะเพื่อตรวจสอบ</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_month">
+        <item quantity="other">มี %1$d ธุรกรรมจากเดือนที่ผ่านมาที่ใช้แท็กเริ่มต้น แตะเพื่อตรวจสอบ</item>
+    </plurals>
+    <string name="notif_tags_review_action_mark_all">ทำเครื่องหมายทั้งหมดว่าตรวจสอบแล้ว</string>
+    <string name="notif_tags_review_action_dismiss">ปิด</string>
 </resources>

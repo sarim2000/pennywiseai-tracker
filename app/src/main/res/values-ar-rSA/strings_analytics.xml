@@ -3,6 +3,19 @@
     <!-- ══ Analytics screen ══ -->
     <string name="analytics_title">التحليلات</string>
     <string name="analytics_trends">الاتجاهات</string>
+    <string name="trends_by_month">الاتجاهات حسب الشهر</string>
+    <string name="trends_by_week">الاتجاهات حسب الأسبوع</string>
+    <string name="trends_by_quarter">الاتجاهات حسب الربع</string>
+    <string name="trends_by_year">الاتجاهات حسب السنة</string>
+    <string name="trends_show_transactions">إظهار المعاملات</string>
+    <string name="trends_expenses">المصروفات</string>
+    <string name="trends_spends">الإنفاق</string>
+    <string name="trends_income">الدخل</string>
+    <string name="trends_investments">الاستثمارات</string>
+    <string name="trends_credit">الائتمان</string>
+    <string name="trends_spending">الإنفاق</string>
+    <string name="trends_transfer">تحويل</string>
+    <string name="trends_saved">تم التوفير</string>
     <string name="analytics_chart_line">خط</string>
     <string name="analytics_chart_bar">عمود</string>
     <string name="analytics_chart_heatmap">خريطة الحرارة</string>
@@ -26,8 +39,14 @@
     <string name="analytics_group_by_day_of_week">حسب يوم الأسبوع</string>
     <!-- Content description of the lock beside a Pro-only grouping -->
     <string name="analytics_group_by_pro">Pro</string>
+    <string name="analytics_income_locked_title">الدخل والاستثمارات مقفلة</string>
+    <string name="analytics_income_locked_subtitle">قم بإلغاء القفل باستخدام المقاييس الحيوية أو رقم PIN لعرض تفاصيل الدخل والاستثمار</string>
+    <string name="analytics_accounts_locked_title">تفاصيل الحساب مقفلة</string>
+    <string name="analytics_accounts_locked_subtitle">قم بإلغاء القفل باستخدام المقاييس الحيوية أو رقم PIN لعرض الحسابات والأرصدة</string>
     <!-- Filters -->
     <string name="analytics_filter_clear">مسح</string>
+    <string name="filter_set_as_default">تعيين كافتراضي</string>
+    <string name="filter_set_default">تعيين الافتراضي</string>
     <string name="analytics_filter_all_profiles">جميع الحسابات</string>
     <string name="analytics_filter_currency">العملة</string>
     <string name="analytics_filter_category">الفئة</string>
@@ -127,7 +146,7 @@
         <item quantity="other">إعادة التعيين في %1$d أيام · يوم %2$d</item>
     </plurals>
     <!-- Date range, %1$s = start date, %2$s = end date -->
-    <string name="budgets_date_range">%1$s - %2$s</string>
+    <string name="budgets_date_range">%1$s – %2$s</string>
     <!-- %1$s = date range, %2$d = days -->
     <plurals name="budgets_runs_days_remaining">
         <item quantity="zero">تشغيل %1$s · %2$d أيام متبقية</item>
@@ -171,7 +190,7 @@
     <string name="budget_edit_runs_once">يشتغل مرة واحدة، لا تمدد</string>
     <string name="budget_edit_current_window">النافذة الحالية</string>
     <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
-    <string name="budget_edit_window_caption">%1$s - %2$s · %3$s</string>
+    <string name="budget_edit_window_caption">%1$s – %2$s · %3$s</string>
     <string name="budget_edit_category_limits">حدود الفئة (اختياري)</string>
     <string name="budget_edit_no_categories">لا توجد فئات مضافة. هذه الميزانية سوف تتتبع جميع المصروفات.</string>
     <string name="budget_edit_unallocated">غير مخصص: %1$s</string>
@@ -239,8 +258,10 @@
     <string name="category_edit_type_income">دخل</string>
     <string name="category_edit_parent_label">الفئة الأصل (اختياري)</string>
     <string name="category_edit_parent_none">لا يوجد</string>
-    <string name="category_edit_icon_label">أيقونة (تعبيري، اختياري)</string>
-    <string name="category_edit_icon_placeholder">انقر لاختيار إيموجي</string>
+    <string name="category_edit_icon_label">أيقونة (اختياري)</string>
+    <string name="category_edit_icon_placeholder">اكتب رمزًا تعبيريًا أو أحرفًا</string>
+    <string name="split_txn_toast_category_locked">الفئات مقسمة. يرجى فتح المعاملة لإعادة تعيين الفئة.</string>
+    <string name="category_edit_icon_palette_title">اختيار سريع للرمز التعبيري</string>
     <string name="category_edit_clear_icon">امسح الرمز</string>
     <string name="category_edit_color">اللون</string>
     <string name="category_edit_preview">معاينة</string>
@@ -371,4 +392,15 @@
     <string name="analytics_forecast_for">التوقع حتى %1$s</string>
     <string name="analytics_forecast_above_usual">أعلى من المعتاد بحوالي %1$s</string>
     <string name="analytics_forecast_stay_under">أنفق أقل من %1$s يوميًا لتبقى عند %2$s.</string>
+    <string name="analytics_cumulative">تراكمي</string>
+    <string name="analytics_cumulative_empty">لا توجد معاملات تطابق عوامل التصفية الحالية</string>
+    <string name="chart_zoom_in">تكبير</string>
+    <string name="chart_zoom_out">تصغير</string>
+    <string name="chart_zoom_reset">إعادة تعيين</string>
+    <string name="chart_dismiss_inspection">مسح التحديد</string>
+    <string name="budgets_setup_fin_brain">استخدام Financial Brain</string>
+    <string name="budgets_setup_fin_brain_body">أنشئ حدودًا شهرية مخصّصة من Financial Brain (%1$s)، وسجل دخلك، وWants Wallet (محفظة الرغبات).</string>
+    <string name="budgets_finbrain_promo_title">أعدّ Financial Brain أولًا</string>
+    <string name="budgets_finbrain_promo_body">يحسب Financial Brain حدود الاحتياجات (NEEDS) والرغبات (WANTS) والاستثمارات المخصّصة من نموذجك النشط وتكاليف المعيشة وسجل الإنفاق — بدقة أكبر بكثير من القيم الافتراضية الثابتة.</string>
+    <string name="budgets_finbrain_promo_cta">إعداد Financial Brain</string>
 </resources>

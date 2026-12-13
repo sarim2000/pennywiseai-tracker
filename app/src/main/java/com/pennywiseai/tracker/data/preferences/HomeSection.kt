@@ -7,9 +7,11 @@ package com.pennywiseai.tracker.data.preferences
  * header (balance card) is deliberately not here.
  */
 enum class HomeSection(val label: String) {
-    SAFE_TO_SPEND("Safe to spend"),
+    SPENT_THIS_MONTH("Spent this month"),
     BUDGETS("Budgets"),
     RECENT_TRANSACTIONS("Recent Transactions"),
+    FINANCIAL_BRAIN("Financial Brain"),
+    SAFE_TO_SPEND("Safe to spend"),
     ACCOUNTS("Bank Accounts"),
     SUBSCRIPTIONS("Upcoming Subscriptions"),
     LOANS("Loans"),
@@ -48,4 +50,28 @@ object HomeSectionLayout {
             .forEach { layout.add(it.ordinal.coerceAtMost(layout.size), it to true) }
         return layout
     }
+
+    /** Returns [layout] with [section] shifted by [delta] (-1 up, +1 down), or unchanged if out of bounds. */
+    fun move(
+        layout: List<Pair<HomeSection, Boolean>>,
+        section: HomeSection,
+        delta: Int
+    ): List<Pair<HomeSection, Boolean>> {
+        val from = layout.indexOfFirst { it.first == section }
+        val to = from + delta
+        if (from < 0 || to !in layout.indices) return layout
+        return layout.toMutableList().also { list ->
+            val tmp = list[from]
+            list[from] = list[to]
+            list[to] = tmp
+        }
+    }
+
+    /** Returns [layout] with [section]'s visibility set to [visible]. */
+    fun setVisible(
+        layout: List<Pair<HomeSection, Boolean>>,
+        section: HomeSection,
+        visible: Boolean
+    ): List<Pair<HomeSection, Boolean>> =
+        layout.map { if (it.first == section) section to visible else it }
 }

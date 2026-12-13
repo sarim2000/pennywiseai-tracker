@@ -54,8 +54,8 @@ object RecurringSuggestions {
 
     /** Built-in categories whose spending repeats without being a bill. */
     val EXCLUDED_CATEGORIES = setOf(
-        "Food & Dining", "Groceries", "Transportation", "Shopping", "Travel",
-        "Personal Care", "Bank Charges", "Credit Card Payment", "Tax"
+        "Food & Dining", "Groceries", "Shopping", "Travel",
+        "Personal Care", "Bank Charges", "Credit Card Payment", "Tax", "Obligations"
     )
 
     /** Built-in categories whose bills legitimately change amount every cycle. */

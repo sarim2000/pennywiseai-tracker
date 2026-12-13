@@ -20,6 +20,7 @@
     <string name="home_section_recent_transactions">Апошнія транзакцыі</string>
     <string name="home_section_accounts">Банкаўскія рахункі</string>
     <string name="home_section_subscriptions">Бліжэйшыя падпіскі</string>
+    <string name="home_section_money_in_motion">Грошы ў руху</string>
     <string name="home_section_activity">Актыўнасць</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Транзакцый пакуль няма</string>
@@ -41,6 +42,7 @@
     <string name="home_menu_edit_home">Змяніць галоўны экран</string>
     <string name="home_menu_discord">Далучыцца да Discord для водгукаў</string>
     <string name="home_menu_rate">Ацаніць у Play Store</string>
+    <string name="home_version">v%1$s</string>
     <!-- Edit home screen sheet -->
     <string name="home_edit_title">Змяніць галоўны экран</string>
     <string name="home_edit_description">Змяняйце парадак раздзелаў на галоўным экране або хавайце іх.</string>
@@ -48,6 +50,7 @@
     <string name="home_edit_move_down">Перамясціць %1$s ніжэй</string>
     <!-- Calculation breakdown dialog -->
     <string name="home_breakdown_title">Як гэта палічана</string>
+    <string name="home_breakdown_period">%1$s 1-%2$d</string>
     <!-- Month name, then day range, e.g. "March 1-15" -->
     <string name="home_breakdown_formula">Формула: Даходы - Выдаткі = Чысты вынік\nЗялёны (+) = Зберажэнні | Чырвоны (-) = Перарасход</string>
     <string name="home_breakdown_income">Даходы</string>
@@ -61,6 +64,7 @@
         <item quantity="other">%1$d актыўнай падпіскі</item>
     </plurals>
     <string name="home_subscriptions_monthly_total">Усяго за месяц: %1$s</string>
+    <string name="home_subscriptions_empty_tap_to_add">Няма. Націсніце, каб дадаць новую падпіску</string>
     <plurals name="home_active_loans">
         <item quantity="one">%1$d актыўная пазыка</item>
         <item quantity="few">%1$d актыўныя пазыкі</item>
@@ -138,7 +142,7 @@
     <string name="sms_scan_starting">Пачынаем сканаванне...</string>
     <string name="sms_scan_indicator">Сканаванне SMS: %1$d/%2$d</string>
     <!-- Short elapsed/remaining durations -->
-    <string name="duration_hours_minutes">%1$d гадз %2$d хв</string>
+    <string name="duration_hours_minutes">%1$dг %2$dхв</string>
     <string name="duration_minutes_seconds">%1$d хв %2$d с</string>
     <string name="duration_seconds">%1$d с</string>
     <!-- ══ Shared cards ══ -->
@@ -169,12 +173,14 @@
     <string name="balance_card_accounts">Рахункі</string>
     <string name="balance_card_credit_cards">Крэдытныя карткі</string>
     <string name="balance_card_total">Усяго</string>
+    <string name="balance_card_other_currency_note">* Рахункі ў іншых валютах не ўключаны ў гэтую суму.</string>
     <string name="balance_card_spent_this_month">Выдаткавана ў гэтым месяцы</string>
     <string name="balance_card_change_currency">Змяніць валюту</string>
     <string name="balance_card_summary_income">Даходы</string>
     <string name="balance_card_summary_expenses">Выдаткі</string>
     <string name="balance_card_summary_lent">Пазычана</string>
     <string name="balance_card_summary_saved">Адкладзена</string>
+    <string name="budget_card_percent">%1$d%%</string>
     <!-- Budget card -->
     <string name="budget_card_over_budget">%1$s звыш бюджэту</string>
     <string name="budget_card_remaining">Засталося %1$s</string>
@@ -233,6 +239,7 @@
         <item quantity="many">%1$d транзакцый</item>
         <item quantity="other">%1$d транзакцыі</item>
     </plurals>
+    <string name="group_card_subtitle">%1$s · %2$s</string>
     <!-- Transaction count · latest date -->
     <!-- Cash flow card -->
     <string name="cash_flow_title">Рух грошай</string>
@@ -264,6 +271,7 @@
     <!-- Spending pie widget -->
     <string name="widget_pie_title">Выдаткі</string>
     <string name="widget_pie_content_description">Выдаткі па катэгорыях</string>
+    <string name="widget_pie_percent">%1$d%%</string>
     <string name="widget_pie_empty">У гэтым месяцы выдаткаў пакуль няма</string>
     <!-- Slice that groups the smallest categories -->
     <string name="widget_pie_other">Іншае</string>
@@ -290,6 +298,10 @@
     <!-- %1$s amount with currency, %2$s merchant -->
     <string name="notif_txn_title_spent">Выдаткавана %1$s · %2$s</string>
     <string name="notif_txn_title_received">Атрымана %1$s ад %2$s</string>
+    <string name="notif_suggestion_title_spent">Выдаткавана %1$s у %2$s?</string>
+    <string name="notif_suggestion_title_received">Атрымана %1$s ад %2$s?</string>
+    <string name="notif_suggestion_text">Ад %1$s. Націсніце, каб дадаць.</string>
+    <string name="notif_txn_title_other">%1$s · %2$s</string>
     <!-- An SMS from a sender the user has added from before (#994): not saved until they tap Add. -->
     <!-- Shown when the app couldn't tell the category; %1$s is the bank name -->
     <string name="notif_txn_ask_category">На што гэта было? · %1$s</string>
@@ -379,4 +391,12 @@
     <string name="safe_to_spend_choose_accounts">Абраць рахункі</string>
     <string name="safe_to_spend_done">Гатова</string>
     <string name="safe_to_spend_footnote">Плацяжы бяруцца з вашых актыўных падпісак. Крэдытныя карткі і пазыкі не лічацца грашыма, якія можна выдаткаваць.</string>
+    <string name="home_customize_banner_title">Наладзьце макет Галоўнай</string>
+    <string name="home_customize_banner_body">Выкарыстоўвайце меню з трох кропак уверсе справа (⋯) → «Змяніць галоўны экран» у любы час, каб змяніць парадак або схаваць раздзелы ніжэй.</string>
+    <string name="home_customize_banner_action">Наладзіць</string>
+    <string name="home_customize_banner_dismiss">Схаваць</string>
+    <string name="email_scan_title">Сканаванне лістоў</string>
+    <string name="sms_and_email_scan_title">Сканаванне SMS і лістоў</string>
+    <string name="home_configure_tracking_toast">Наладзьце SMS або пошту для сканавання</string>
+    <string name="home_resync_email_desc">Перачытвае лісты ў межах вашага наладжанага перыяду сканавання пошты.</string>
 </resources>

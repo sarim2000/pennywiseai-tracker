@@ -5,10 +5,12 @@
     <string name="filter_period_last_month">Mwezi Uliopita</string>
     <!-- FY = financial year (India: April to March) -->
     <string name="filter_period_current_fy">Mwaka wa Fedha Huu</string>
+    <string name="filter_period_last_fy">Mwaka wa Fedha Uliopita</string>
     <string name="filter_period_all_time">Muda Wote</string>
     <string name="filter_period_custom_range">Kipindi Maalum</string>
     <!-- Transaction type filter -->
     <string name="filter_type_all">Zote</string>
+    <string name="filter_type_all_types">Aina Zote</string>
     <string name="filter_type_income">Mapato</string>
     <string name="filter_type_expense">Matumizi</string>
     <string name="filter_type_credit">Mkopo</string>

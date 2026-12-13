@@ -1,23 +1,67 @@
 # PennyWise AI relay
 
-Cloudflare Worker that lets Claude, ChatGPT and other MCP apps — and the big-screen dashboard at `/dashboard/` — ask a user's phone about their PennyWise data (ADR 0002). It passes tool calls to the phone over the phone's WebSocket and stores or logs no money data. What it does store: a random ID per phone, a hash of the phone's secret, and OAuth grants (hashed tokens, the AI app's name).
+Standalone Node.js + Hono + `ws` + SQLite (`node:sqlite`) relay that lets Claude, ChatGPT, and other MCP apps — and the big-screen dashboard at `/dashboard/` — ask a user's phone about their PennyWise data (ADR 0002). It passes tool calls to the phone over the phone's WebSocket and stores or logs no money data. What it does store in SQLite: a random ID per phone, a hash of the phone's secret, short-lived pairing codes, and OAuth grants (hashed tokens, the AI app's name).
 
-- `npm test` — builds the dashboard, then runs end-to-end tests with a fake phone (sign-in, pairing, tool calls, revoke, dashboard headers).
-- `npm run deploy` — builds the dashboard and deploys the Worker.
-- Local run: the `relay-local` launch config (`wrangler dev` on :8787), then `node scripts/fake-phone.mjs http://localhost:8787` for sample data and a pairing code.
+- `npm test` — builds the dashboard, then runs end-to-end tests with a fake phone (OAuth, pairing, WebSocket tool calls, refresh rotation, CIMD/SSRF checks, revoke, dashboard headers).
+- `npm run build` — builds the dashboard into `public/dashboard/` and compiles TypeScript into `dist/`.
+- `npm start` — runs the compiled production server (`node dist/server.js`).
+- Local run: `npm run build && BASE_URL=http://localhost:8787 npm start`, then `node scripts/fake-phone.mjs http://localhost:8787` for sample data and a pairing code.
 
-## Self-hosting
+## Self-hosting on a VM with Docker
 
-Anyone can run their own relay so nothing passes through PennyWise's. You need a Cloudflare account (the free plan is enough) and Node 22.12+.
+Anyone can run their own cloud-independent relay on any Linux VM with Docker. No Cloudflare account is required.
 
-1. `cd relay && npm ci && npm --prefix dashboard ci`
-2. `npx wrangler login`
-3. `npx wrangler kv namespace create OAUTH_KV` and put the printed id in `wrangler.jsonc` under `kv_namespaces`.
-4. In `wrangler.jsonc`, replace the `routes` entry with your own domain (or delete it to use `*.workers.dev`), and set `vars.BASE_URL` to that same `https://` address.
-5. The rate-limit `namespace_id`s must be unique in your account; change them if they clash.
-6. `npm run deploy`
+### Option 1: Docker Compose + Caddy (automatic HTTPS)
 
-Then in PennyWise: Settings → Connect Claude / ChatGPT → **Use your own relay**, enter your address, and connect your AI apps again. They use `https://<your-relay>/mcp`; the dashboard is at `https://<your-relay>/dashboard/`.
+1. Point a DNS `A`/`AAAA` record (for example `relay.example.com`) at your VM and open TCP ports `80` and `443`.
+2. Copy `relay/` onto the VM, then configure `.env`:
+   ```bash
+   cd relay
+   cp .env.example .env
+   # Edit .env and set:
+   # RELAY_DOMAIN=relay.example.com
+   # BASE_URL=https://relay.example.com
+   ```
+3. Build and start the relay + Caddy reverse proxy:
+   ```bash
+   docker compose up -d --build
+   ```
+4. Verify it is healthy:
+   ```bash
+   docker compose ps
+   curl -fsS https://relay.example.com/healthz
+   ```
+
+SQLite data is persisted in the `relay_data` Docker volume at `/data/relay.db`.
+
+### Option 2: Standalone Docker image (behind your own Nginx/Traefik)
+
+If your VM already runs a reverse proxy that terminates TLS and forwards `X-Forwarded-For` + WebSocket upgrades (`Upgrade` / `Connection`):
+
+```bash
+cd relay
+docker build -t pennywise-relay .
+docker run -d \
+  --name pennywise-relay \
+  --restart unless-stopped \
+  -p 127.0.0.1:8787:8787 \
+  -v pennywise_relay_data:/data \
+  -e BASE_URL=https://relay.example.com \
+  -e TRUST_PROXY=true \
+  pennywise-relay
+```
+
+Then in PennyWise: Settings → AI Features → Connect Claude / ChatGPT → **Custom relay server (Advanced)** (`Experts Only`), enter `https://relay.example.com`, and connect your AI apps again. They use `https://relay.example.com/mcp`; the dashboard is at `https://relay.example.com/dashboard/`.
+
+## Environment variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `BASE_URL` | `http://localhost:8787` | Public `https://` origin (no trailing slash) used in OAuth metadata and `resource` checks |
+| `PORT` | `8787` | HTTP/WebSocket listen port |
+| `HOST` | `0.0.0.0` | Listen address |
+| `DB_PATH` | `./data/relay.db` | SQLite database file path (`/data/relay.db` in Docker) |
+| `TRUST_PROXY` | `false` | Set `true` behind Caddy/Nginx so rate limits read the proxy-appended `X-Forwarded-For` IP |
 
 ## Phone API
 

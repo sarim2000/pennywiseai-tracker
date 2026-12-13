@@ -1,16 +1,23 @@
 package com.pennywiseai.tracker.domain.usecase
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
+import com.pennywiseai.tracker.data.repository.TransactionLocationRepository
 import com.pennywiseai.tracker.domain.model.rule.ActionType
+import com.pennywiseai.tracker.domain.model.rule.LocationRuleChange
 import com.pennywiseai.tracker.domain.model.rule.RuleApplication
 import com.pennywiseai.tracker.domain.model.rule.TransactionField
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
 import com.pennywiseai.tracker.domain.model.rule.applyTagActions
+import com.pennywiseai.tracker.domain.model.rule.locationChange
 import com.pennywiseai.tracker.domain.model.rule.tagChanges
 import com.pennywiseai.tracker.domain.repository.RuleRepository
 import com.pennywiseai.tracker.domain.service.RuleEngine
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.presentation.common.isCategoryNameCompatibleWithType
+import com.pennywiseai.tracker.utils.LocationUtils
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
@@ -27,7 +34,9 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
     private val transactionRepository: TransactionRepository,
     private val ruleRepository: RuleRepository,
     private val ruleEngine: RuleEngine,
-    private val tagRepository: TagRepository
+    private val tagRepository: TagRepository,
+    private val transactionLocationRepository: TransactionLocationRepository,
+    private val categoryRepository: CategoryRepository
 ) {
     /**
      * ADD_TAG / REMOVE_TAG live in the tag table, not on the row (#748).
@@ -37,6 +46,38 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
         val (add, remove) = applications.tagChanges()
         if (add.isEmpty() && remove.isEmpty()) return false
         return tagRepository.applyTagChanges(transactionId, add, remove)
+    }
+
+    private suspend fun persistLocationAction(
+        transactionId: Long,
+        applications: List<RuleApplication>,
+        locationsByTransaction: Map<Long, Pair<Double, Double>>
+    ): Boolean {
+        return when (val change = applications.locationChange()) {
+            is LocationRuleChange.Set -> {
+                val existing = locationsByTransaction[transactionId]
+                if (existing == null || existing.first != change.latitude || existing.second != change.longitude) {
+                    transactionLocationRepository.saveLocation(transactionId, change.latitude, change.longitude)
+                    true
+                } else {
+                    false
+                }
+            }
+            LocationRuleChange.Clear -> {
+                if (locationsByTransaction.containsKey(transactionId)) {
+                    transactionLocationRepository.deleteLocation(transactionId)
+                    true
+                } else {
+                    false
+                }
+            }
+            null -> false
+        }
+    }
+
+    private suspend fun loadCategoryCompatibilityCheck(): (String, TransactionType) -> Boolean {
+        val categoryMap = categoryRepository.getAllCategories().first().associateBy { it.name }
+        return { categoryName, type -> isCategoryNameCompatibleWithType(categoryName, categoryMap, type) }
     }
 
     /**
@@ -69,6 +110,8 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
     ): BatchApplyResult {
         val activeRules = ruleRepository.getActiveRules()
         val allTransactions = transactionRepository.getAllTransactionsList()
+        val locationsByTransaction = transactionLocationRepository.getAllLocationsMap()
+        val compatibilityCheck = loadCategoryCompatibilityCheck()
 
         var totalUpdated = 0
         var totalDeleted = 0
@@ -78,19 +121,21 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
             onProgress(index + 1, allTransactions.size)
 
             try {
-                // Skip already deleted transactions
-                if (transaction.isDeleted) {
+                // Skip already deleted or frozen transactions
+                if (transaction.isDeleted || transactionRepository.isTransactionFrozen(transaction)) {
                     return@forEachIndexed
                 }
 
                 // Get SMS body if available
                 val smsBody = transaction.smsBody
+                val location = locationsByTransaction[transaction.id]
 
                 // Check if any rule would block this transaction
                 val blockingRule = ruleEngine.shouldBlockTransaction(
-                    transaction,
-                    smsBody,
-                    activeRules
+                    transaction = transaction,
+                    smsText = smsBody,
+                    rules = activeRules,
+                    location = location
                 )
 
                 if (blockingRule != null) {
@@ -101,9 +146,11 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
                 } else {
                     // Apply rules to transaction
                     val (ruleResult, rawApplications) = ruleEngine.evaluateRules(
-                        transaction,
-                        smsBody,
-                        activeRules
+                        transaction = transaction,
+                        smsText = smsBody,
+                        rules = activeRules,
+                        location = location,
+                        categoryCompatibilityCheck = compatibilityCheck
                     )
 
                     // A field change is real by construction; a tag action is recorded
@@ -116,8 +163,22 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
                     val ruleApplications = rawApplications.landedOn(updatedTransaction, ruleResult)
                     val entityChanged = ruleApplications.isNotEmpty() && updatedTransaction != transaction
                     if (entityChanged) transactionRepository.updateTransaction(updatedTransaction)
-                    val tagsChanged = persistTagActions(transaction.id, ruleApplications)
-                    if (entityChanged || tagsChanged) {
+                    var tagsChanged = persistTagActions(transaction.id, ruleApplications)
+                    val ruleSetsNeedsOrWants = ruleApplications.tagChanges().first.any {
+                        it.equals("NEEDS", ignoreCase = true) || it.equals("WANTS", ignoreCase = true)
+                    }
+                    if (!ruleSetsNeedsOrWants &&
+                        !transaction.category.equals(updatedTransaction.category, ignoreCase = true) &&
+                        updatedTransaction.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)
+                    ) {
+                        transactionRepository.syncMandatoryCategoryTag(listOf(transaction.id), updatedTransaction.category)
+                        tagsChanged = true
+                    }
+                    if (ruleSetsNeedsOrWants && !updatedTransaction.isTagReviewed) {
+                        transactionRepository.markTagsReviewed(listOf(transaction.id))
+                    }
+                    val locationChanged = persistLocationAction(transaction.id, ruleApplications, locationsByTransaction)
+                    if (entityChanged || tagsChanged || locationChanged) {
                         ruleRepository.saveRuleApplications(ruleApplications)
                         totalUpdated++
                     }
@@ -140,6 +201,8 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
         rule: TransactionRule,
         onProgress: (processed: Int, total: Int) -> Unit
     ): BatchApplyResult {
+        val locationsByTransaction = transactionLocationRepository.getAllLocationsMap()
+        val compatibilityCheck = loadCategoryCompatibilityCheck()
         var totalUpdated = 0
         var totalDeleted = 0
         val errors = mutableListOf<String>()
@@ -148,19 +211,21 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
             onProgress(index + 1, transactions.size)
 
             try {
-                // Skip already deleted transactions
-                if (transaction.isDeleted) {
+                // Skip already deleted or frozen transactions
+                if (transaction.isDeleted || transactionRepository.isTransactionFrozen(transaction)) {
                     return@forEachIndexed
                 }
 
                 // Get SMS body if available
                 val smsBody = transaction.smsBody
+                val location = locationsByTransaction[transaction.id]
 
                 // Check if this transaction should be blocked
                 val shouldBlock = ruleEngine.shouldBlockTransaction(
-                    transaction,
-                    smsBody,
-                    listOf(rule)
+                    transaction = transaction,
+                    smsText = smsBody,
+                    rules = listOf(rule),
+                    location = location
                 ) != null
 
                 if (shouldBlock) {
@@ -171,9 +236,11 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
                 } else {
                     // Apply regular rule actions
                     val (ruleResult, rawApplications) = ruleEngine.evaluateRules(
-                        transaction,
-                        smsBody,
-                        listOf(rule)
+                        transaction = transaction,
+                        smsText = smsBody,
+                        rules = listOf(rule),
+                        location = location,
+                        categoryCompatibilityCheck = compatibilityCheck
                     )
 
                     // A field change is real by construction; a tag action is recorded
@@ -186,8 +253,22 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
                     val ruleApplications = rawApplications.landedOn(updatedTransaction, ruleResult)
                     val entityChanged = ruleApplications.isNotEmpty() && updatedTransaction != transaction
                     if (entityChanged) transactionRepository.updateTransaction(updatedTransaction)
-                    val tagsChanged = persistTagActions(transaction.id, ruleApplications)
-                    if (entityChanged || tagsChanged) {
+                    var tagsChanged = persistTagActions(transaction.id, ruleApplications)
+                    val ruleSetsNeedsOrWants = ruleApplications.tagChanges().first.any {
+                        it.equals("NEEDS", ignoreCase = true) || it.equals("WANTS", ignoreCase = true)
+                    }
+                    if (!ruleSetsNeedsOrWants &&
+                        !transaction.category.equals(updatedTransaction.category, ignoreCase = true) &&
+                        updatedTransaction.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)
+                    ) {
+                        transactionRepository.syncMandatoryCategoryTag(listOf(transaction.id), updatedTransaction.category)
+                        tagsChanged = true
+                    }
+                    if (ruleSetsNeedsOrWants && !updatedTransaction.isTagReviewed) {
+                        transactionRepository.markTagsReviewed(listOf(transaction.id))
+                    }
+                    val locationChanged = persistLocationAction(transaction.id, ruleApplications, locationsByTransaction)
+                    if (entityChanged || tagsChanged || locationChanged) {
                         ruleRepository.saveRuleApplications(ruleApplications)
                         totalUpdated++
                     }
@@ -219,6 +300,8 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
         // preview has to compare a tag rule against what is already there, or a
         // transaction that already carries the tag is reported as an update.
         val tagsByTransaction = tagRepository.observeTransactionTagNames().first()
+        val locationsByTransaction = transactionLocationRepository.getAllLocationsMap()
+        val compatibilityCheck = loadCategoryCompatibilityCheck()
         val diffs = mutableListOf<TransactionDiff>()
         var totalMatched = 0
         var totalWouldBlock = 0
@@ -227,9 +310,13 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
             if (transaction.isDeleted) continue
 
             val smsBody = transaction.smsBody
+            val location = locationsByTransaction[transaction.id]
 
             val wouldBlock = ruleEngine.shouldBlockTransaction(
-                transaction, smsBody, listOf(rule)
+                transaction = transaction,
+                smsText = smsBody,
+                rules = listOf(rule),
+                location = location
             ) != null
 
             if (wouldBlock) {
@@ -242,7 +329,11 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
             }
 
             val (ruleResult, rawApplications) = ruleEngine.evaluateRules(
-                transaction, smsBody, listOf(rule)
+                transaction = transaction,
+                smsText = smsBody,
+                rules = listOf(rule),
+                location = location,
+                categoryCompatibilityCheck = compatibilityCheck
             )
             // Preview what apply will really write: a split bill keeps its type (#346),
             // a loan-linked row its money direction (#876).
@@ -259,7 +350,19 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
                 (newTags - existingTags.toSet()).map { "+" + it } +
                     (existingTags - newTags.toSet()).map { "-" + it }
             }
-            if (updated != transaction || tagChanges.isNotEmpty()) {
+            val locationChangeText = when (val locChange = applications.locationChange()) {
+                is LocationRuleChange.Set -> {
+                    val oldLoc = location?.let { LocationUtils.formatCoordinates(it.first, it.second) }
+                    val newLoc = LocationUtils.formatCoordinates(locChange.latitude, locChange.longitude)
+                    if (oldLoc == newLoc) null else "${oldLoc ?: "None"} → $newLoc"
+                }
+                LocationRuleChange.Clear -> {
+                    val oldLoc = location?.let { LocationUtils.formatCoordinates(it.first, it.second) }
+                    if (oldLoc != null) "$oldLoc → Cleared" else null
+                }
+                null -> null
+            }
+            if (updated != transaction || tagChanges.isNotEmpty() || locationChangeText != null) {
                 totalMatched++
                 if (diffs.size < maxSamples) {
                     diffs.add(
@@ -267,7 +370,8 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
                             original = transaction,
                             modified = updated,
                             isBlock = false,
-                            tagChanges = tagChanges
+                            tagChanges = tagChanges,
+                            locationChange = locationChangeText
                         )
                     )
                 }
@@ -297,7 +401,9 @@ data class TransactionDiff(
     val modified: TransactionEntity?,
     val isBlock: Boolean,
     /** Tag actions the rule would apply, as "+Name" / "-Name" (tags aren't on the entity). */
-    val tagChanges: List<String> = emptyList()
+    val tagChanges: List<String> = emptyList(),
+    /** Location change preview, e.g. "12.97160, 77.59460" or "Cleared". */
+    val locationChange: String? = null
 )
 
 /**

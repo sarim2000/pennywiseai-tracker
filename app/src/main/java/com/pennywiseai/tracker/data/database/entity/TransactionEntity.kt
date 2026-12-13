@@ -11,7 +11,10 @@ import kotlinx.serialization.Serializable
 
 @Entity(
     tableName = "transactions",
-    indices = [Index(value = ["transaction_hash"], unique = true)]
+    indices = [
+        Index(value = ["transaction_hash"], unique = true),
+        Index(value = ["duplicate_of_id"])
+    ]
 )
 @Serializable
 data class TransactionEntity(
@@ -132,7 +135,23 @@ data class TransactionEntity(
 
     // Shared by the debit and credit marked as one transfer; see utils/TransferPairs.kt.
     @ColumnInfo(name = "transfer_pair_id", defaultValue = "NULL")
-    val transferPairId: String? = null
+    val transferPairId: String? = null,
+
+    // True once the user or a Smart Rule (setting NEEDS/WANTS) has reviewed/set
+    // the transaction's NEEDS/WANTS classification, or for historical rows on upgrade.
+    @ColumnInfo(name = "is_tag_reviewed", defaultValue = "1")
+    val isTagReviewed: Boolean = true,
+
+    // Links a saved duplicate transaction (cross-channel SMS/Email/Notification or
+    // multi-message UPI ref) to its active winning transaction row. When non-null,
+    // excluded from all main lists, balances, analytics, budgets, AI tools, and exports.
+    @ColumnInfo(name = "duplicate_of_id", defaultValue = "NULL")
+    val duplicateOfId: Long? = null,
+
+    // When true, the transaction is locked against any automated or manual
+    // modifications, demotions, or deletions.
+    @ColumnInfo(name = "is_frozen", defaultValue = "0")
+    val isFrozen: Boolean = false
 )
 
 @Serializable

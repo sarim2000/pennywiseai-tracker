@@ -5,10 +5,12 @@
     <string name="filter_period_last_month">الشهر الماضي</string>
     <!-- FY = financial year (India: April to March) -->
     <string name="filter_period_current_fy">السنة المالية الحالية</string>
+    <string name="filter_period_last_fy">السنة المالية السابقة</string>
     <string name="filter_period_all_time">كل الوقت</string>
     <string name="filter_period_custom_range">نطاق مخصص</string>
     <!-- Transaction type filter -->
     <string name="filter_type_all">الكل</string>
+    <string name="filter_type_all_types">جميع الأنواع</string>
     <string name="filter_type_income">دخل</string>
     <string name="filter_type_expense">مصروف</string>
     <string name="filter_type_credit">رصيد</string>

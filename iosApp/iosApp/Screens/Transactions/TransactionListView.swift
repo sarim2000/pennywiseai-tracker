@@ -45,6 +45,7 @@ enum DatePeriodFilter: String, CaseIterable {
     case thisMonth = "This Month"
     case lastMonth = "Last Month"
     case currentFY = "Current FY"
+    case lastFY = "Last FY"
     case allTime = "All Time"
     case custom = "Custom"
 
@@ -53,6 +54,7 @@ enum DatePeriodFilter: String, CaseIterable {
         case .thisMonth: return "calendar"
         case .lastMonth: return "calendar.badge.clock"
         case .currentFY: return "calendar.badge.checkmark"
+        case .lastFY: return "calendar.badge.clock"
         case .allTime: return "infinity"
         case .custom: return "calendar.badge.plus"
         }
@@ -83,6 +85,22 @@ enum DatePeriodFilter: String, CaseIterable {
             fyStartComponents.day = 1
             guard let fyStart = calendar.date(from: fyStartComponents) else { return nil }
             return (fyStart, today)
+        case .lastFY:
+            let components = calendar.dateComponents([.year, .month], from: today)
+            let year = components.year ?? 2026
+            let month = components.month ?? 1
+            let fyStartYear = month >= 4 ? year - 1 : year - 2
+            var fyStartComponents = DateComponents()
+            fyStartComponents.year = fyStartYear
+            fyStartComponents.month = 4
+            fyStartComponents.day = 1
+            var fyEndComponents = DateComponents()
+            fyEndComponents.year = fyStartYear + 1
+            fyEndComponents.month = 3
+            fyEndComponents.day = 31
+            guard let fyStart = calendar.date(from: fyStartComponents),
+                  let fyEnd = calendar.date(from: fyEndComponents) else { return nil }
+            return (fyStart, fyEnd)
         case .allTime:
             return nil
         case .custom:

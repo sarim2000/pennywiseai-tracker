@@ -89,6 +89,7 @@
     <string name="goal_toward_goals">Kwa malengo</string>
     <string name="goal_toward_remove">Ondoa kwenye %1$s</string>
     <string name="goal_currency_locked_by_goal">Ondoa muamala huu kwenye malengo yake kabla ya kubadilisha sarafu yake</string>
+    <string name="goals_line_join">%1$s · %2$s</string>
     <!-- Compact goal rows: Home card and widgets -->
     <string name="goals_left">%1$s imebaki</string>
     <plurals name="goals_months_short">

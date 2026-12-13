@@ -3,6 +3,19 @@
     <!-- ══ Analytics screen ══ -->
     <string name="analytics_title">การวิเคราะห์</string>
     <string name="analytics_trends">แนวโน้ม</string>
+    <string name="trends_by_month">แนวโน้มตามเดือน</string>
+    <string name="trends_by_week">แนวโน้มตามสัปดาห์</string>
+    <string name="trends_by_quarter">แนวโน้มตามไตรมาส</string>
+    <string name="trends_by_year">แนวโน้มตามปี</string>
+    <string name="trends_show_transactions">แสดงธุรกรรม</string>
+    <string name="trends_expenses">ค่าใช้จ่าย</string>
+    <string name="trends_spends">การใช้จ่าย</string>
+    <string name="trends_income">รายได้</string>
+    <string name="trends_investments">การลงทุน</string>
+    <string name="trends_credit">เครดิต</string>
+    <string name="trends_spending">ยอดใช้จ่าย</string>
+    <string name="trends_transfer">โอนเงิน</string>
+    <string name="trends_saved">ประหยัดได้</string>
     <string name="analytics_chart_line">เส้น</string>
     <string name="analytics_chart_bar">แท่ง</string>
     <string name="analytics_chart_heatmap">แผนที่ความร้อน</string>
@@ -24,9 +37,16 @@
     <string name="analytics_group_by_account">ตามบัญชี</string>
     <string name="analytics_group_by_tag">ตามแท็ก</string>
     <string name="analytics_group_by_day_of_week">ตามวันในสัปดาห์</string>
+    <string name="analytics_group_by_pro">Pro</string>
+    <string name="analytics_income_locked_title">รายได้และการลงทุนถูกล็อค</string>
+    <string name="analytics_income_locked_subtitle">ปลดล็อคด้วยไบโอเมตริกซ์หรือ PIN เพื่อดูรายละเอียดรายได้และการลงทุน</string>
+    <string name="analytics_accounts_locked_title">รายละเอียดบัญชีถูกล็อค</string>
+    <string name="analytics_accounts_locked_subtitle">ปลดล็อคด้วยไบโอเมตริกซ์หรือ PIN เพื่อดูบัญชีและยอดคงเหลือ</string>
     <!-- Content description of the lock beside a Pro-only grouping -->
     <!-- Filters -->
     <string name="analytics_filter_clear">ล้าง</string>
+    <string name="filter_set_as_default">ตั้งเป็นค่าเริ่มต้น</string>
+    <string name="filter_set_default">ตั้งค่าเริ่มต้น</string>
     <string name="analytics_filter_all_profiles">บัญชีทั้งหมด</string>
     <string name="analytics_filter_currency">สกุลเงิน</string>
     <string name="analytics_filter_category">หมวดหมู่</string>
@@ -40,6 +60,7 @@
     <plurals name="analytics_transaction_count_subscription">
         <item quantity="other">%1$d ธุรกรรม • การสมัครสมาชิก</item>
     </plurals>
+    <string name="analytics_percent">%1$d%%</string>
     <!-- Whole-number percentage, e.g. "42%" -->
     <!-- Empty state -->
     <string name="analytics_empty_headline">ข้อมูลยังไม่พอ</string>
@@ -55,6 +76,7 @@
     <string name="analytics_summary_percent_of_total">%1$d%% ของทั้งหมด</string>
     <!-- Pie charts -->
     <string name="analytics_pie_unknown">ไม่ทราบ</string>
+    <string name="analytics_pie_percent">(%1$d%%)</string>
     <!-- Breakdown cards -->
     <string name="analytics_spending_by_category">การใช้จ่ายตามหมวดหมู่</string>
     <string name="analytics_spending_by_tag">การใช้จ่ายตามแท็ก</string>
@@ -74,6 +96,7 @@
     <string name="budgets_delete_message">แน่ใจไหมว่าจะลบ \"%1$s\"? ย้อนกลับไม่ได้นะ</string>
     <string name="budgets_previous_month">เดือนก่อน</string>
     <string name="budgets_next_month">เดือนถัดไป</string>
+    <string name="budgets_percent">%1$d%%</string>
     <string name="budgets_edit">แก้ไขงบประมาณ</string>
     <string name="budgets_delete">ลบงบประมาณ</string>
     <string name="budgets_more_options">ตัวเลือกเพิ่มเติม</string>
@@ -97,6 +120,7 @@
     <plurals name="budgets_resets_in_monthly">
         <item quantity="other">รีเซ็ตในอีก %1$d วัน · วันที่ %2$d</item>
     </plurals>
+    <string name="budgets_date_range">%1$s – %2$s</string>
     <!-- Date range, %1$s = start date, %2$s = end date -->
     <!-- %1$s = date range, %2$d = days -->
     <plurals name="budgets_runs_days_remaining">
@@ -130,6 +154,7 @@
     <string name="budget_edit_resets_on_day">รีเซ็ตทุกวันที่ %1$d ของเดือน</string>
     <string name="budget_edit_runs_once">ใช้ครั้งเดียว ไม่ยกยอด</string>
     <string name="budget_edit_current_window">รอบปัจจุบัน</string>
+    <string name="budget_edit_window_caption">%1$s – %2$s · %3$s</string>
     <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
     <string name="budget_edit_category_limits">วงเงินตามหมวดหมู่ (ไม่บังคับ)</string>
     <string name="budget_edit_no_categories">ยังไม่ได้เพิ่มหมวดหมู่ งบประมาณนี้จะติดตามค่าใช้จ่ายทั้งหมด</string>
@@ -198,8 +223,10 @@
     <string name="category_edit_type_income">รายได้</string>
     <string name="category_edit_parent_label">หมวดหมู่หลัก (ไม่บังคับ)</string>
     <string name="category_edit_parent_none">ไม่มี</string>
-    <string name="category_edit_icon_label">ไอคอน (อีโมจิ ไม่บังคับ)</string>
-    <string name="category_edit_icon_placeholder">แตะเพื่อเลือกอีโมจิ</string>
+    <string name="category_edit_icon_label">ไอคอน (ไม่บังคับ)</string>
+    <string name="category_edit_icon_placeholder">พิมพ์อีโมจิหรือตัวอักษร</string>
+    <string name="split_txn_toast_category_locked">หมวดหมู่ถูกแยกย่อย โปรดเปิดธุรกรรมเพื่อรีเซ็ตหมวดหมู่</string>
+    <string name="category_edit_icon_palette_title">เลือกอีโมจิด่วน</string>
     <string name="category_edit_clear_icon">ล้างไอคอน</string>
     <string name="category_edit_color">สี</string>
     <string name="category_edit_preview">ตัวอย่างล่วงหน้า</string>
@@ -291,6 +318,7 @@
     <!-- %1$s = currency code -->
     <string name="mark_paid_helper_income">เราจะบันทึกรายได้ %1$s และเลื่อนกำหนดการไปรอบถัดไป</string>
     <string name="mark_paid_helper_expense">เราจะบันทึกค่าใช้จ่าย และเลื่อนกำหนดการไปรอบถัดไป</string>
+    <string name="mark_paid_candidate_subtitle">%1$s · %2$s</string>
     <!-- %1$s = relative date, %2$s = bank name -->
     <string name="mark_paid_link_payment">เชื่อมรายการชำระนี้</string>
     <string name="mark_paid_or_mark_today">หรือทำเครื่องหมายเป็นวันนี้</string>
@@ -304,4 +332,15 @@
     <string name="analytics_forecast_for">คาดการณ์สำหรับ %1$s</string>
     <string name="analytics_forecast_above_usual">สูงกว่าปกติประมาณ %1$s</string>
     <string name="analytics_forecast_stay_under">ใช้ไม่เกินวันละ %1$s เพื่อให้อยู่ที่ %2$s</string>
+    <string name="analytics_cumulative">สะสม</string>
+    <string name="analytics_cumulative_empty">ไม่มีธุรกรรมที่ตรงกับตัวกรองปัจจุบัน</string>
+    <string name="chart_zoom_in">ขยายเข้า</string>
+    <string name="chart_zoom_out">ย่อออก</string>
+    <string name="chart_zoom_reset">รีเซ็ต</string>
+    <string name="chart_dismiss_inspection">ล้างการเลือก</string>
+    <string name="budgets_setup_fin_brain">ใช้ Financial Brain</string>
+    <string name="budgets_setup_fin_brain_body">สร้างวงเงินรายเดือนเฉพาะบุคคลจาก Financial Brain (%1$s), ประวัติรายรับ และ Wants Wallet (กระเป๋าเงินเพื่อความอยาก)</string>
+    <string name="budgets_finbrain_promo_title">ตั้งค่า Financial Brain ก่อน</string>
+    <string name="budgets_finbrain_promo_body">Financial Brain คำนวณวงเงินด้านความจำเป็น ความอยาก และการลงทุนที่ปรับให้เหมาะกับคุณจากโมเดลที่ใช้งาน ค่าครองชีพ และประวัติการใช้จ่าย — แม่นยำกว่าค่าเริ่มต้นแบบตายตัวมาก</string>
+    <string name="budgets_finbrain_promo_cta">ตั้งค่า Financial Brain</string>
 </resources>

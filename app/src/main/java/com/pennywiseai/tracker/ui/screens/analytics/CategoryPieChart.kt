@@ -39,17 +39,22 @@ fun CategoryPieChart(
     categories: List<CategoryData>,
     currency: String,
     modifier: Modifier = Modifier,
+    isIncomeMasked: Boolean = false,
     onCategoryClick: (CategoryData) -> Unit = {}
 ) {
-    if (categories.isEmpty()) return
+    val visibleCategories = if (isIncomeMasked) {
+        categories.filter { !it.isSensitive }
+    } else categories
 
-    val total = categories.fold(BigDecimal.ZERO) { acc, cat -> acc + cat.amount }.toDouble()
+    if (visibleCategories.isEmpty()) return
+
+    val total = visibleCategories.fold(BigDecimal.ZERO) { acc, cat -> acc + cat.amount }.toDouble()
     if (total == 0.0) return
 
     // Slice scale is the tap-to-select pop (1 → selectedScale), not the data sweep.
     val motion = MaterialTheme.motionScheme
-    val pieData = remember(categories) {
-        categories.map { category ->
+    val pieData = remember(visibleCategories) {
+        visibleCategories.map { category ->
             val sliceColor = CategoryMapping.colorFor(category.name, category.color)
             Pie(
                 label = category.name,
@@ -88,7 +93,7 @@ fun CategoryPieChart(
                         pie.copy(selected = index == pieIndex)
                     }
                     val categoryName = clickedPie.label ?: return@PieChart
-                    categories.find { it.name == categoryName }?.let(onCategoryClick)
+                    visibleCategories.find { it.name == categoryName }?.let(onCategoryClick)
                 },
                 selectedScale = 1.1f,
                 scaleAnimEnterSpec = motion.fastSpatialSpec(),
@@ -140,7 +145,7 @@ fun CategoryPieChart(
                             p.copy(selected = index == pieIndex)
                         }
                         val categoryName = pie.label ?: return@PieLegendItem
-                        categories.find { it.name == categoryName }?.let(onCategoryClick)
+                        visibleCategories.find { it.name == categoryName }?.let(onCategoryClick)
                     }
                 )
             }

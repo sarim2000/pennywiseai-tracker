@@ -26,8 +26,10 @@
     <string name="biometric_error_security_update">التحديث الأمني مطلوب للمصادقة الحيوية</string>
     <string name="biometric_error_unsupported">المصادقة الحيوية غير مدعومة على هذا الجهاز</string>
     <string name="biometric_error_unknown">حالة القياسات الحيوية غير معروفة</string>
+    <string name="sms_scan_auth_title">تأكيد فحص الرسائل القصيرة</string>
+    <string name="sms_scan_auth_subtitle">المصادقة باستخدام بصمة الإصبع أو رمز PIN للهاتف قبل فحص الرسائل القصيرة</string>
     <!-- ══ SMS permission screen ══ -->
-    <string name="permission_title">تمكين الكشف التلقائي عن المعاملات</string>
+    <string name="permission_title">تمكين إذن الرسائل القصيرة (SMS)</string>
     <string name="permission_description">يمكن لـ PennyWise الكشف عن المعاملات المصرفية الخاصة بك وتصنيفها تلقائيا من رسائل الرسائل القصيرة، وتوفير الوقت والجهد.</string>
     <string name="permission_privacy_title">مسائل الخصوصية الخاصة بك</string>
     <string name="permission_privacy_points">• تتم معالجة رسائل المعاملات فقط\n• تبقى جميع البيانات على جهازك\n• لا توجد رسائل شخصية مقروءة\n• يمكنك إلغاء الوصول في أي وقت من الإعدادات</string>
@@ -35,7 +37,7 @@
     <string name="permission_notification_description">السماح لـ PennyWise بقراءة إشعارات المعاملات من التطبيقات المصرفية المعتمدة. هذا يساعد على التقاط المشتريات عندما يتم تأخير الرسائل القصيرة أو غير متوفرة.</string>
     <string name="permission_notification_enabled">تمكين الوصول إلى الإشعارات</string>
     <string name="permission_notification_open_settings">فتح إعدادات الوصول إلى الإشعارات</string>
-    <string name="permission_rationale">بدون الوصول إلى الرسائل القصيرة، ستحتاج إلى إضافة جميع المعاملات الخاصة بك يدويًا. نحن فقط نقرأ رسائل المعاملات المصرفية، وليس المحادثات الشخصية.</string>
+    <string name="permission_rationale">يجب أنك رفضت سابقًا الوصول إلى الرسائل القصيرة، ولذلك ترى هذه الشاشة. إذا كنت ترغب في فحص رسائلك، يرجى النقر على \'الإعدادات\' أدناه والسماح بإذن الرسائل القصيرة.</string>
     <string name="permission_enable_button">تمكين الكشف التلقائي</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">الرسائل القصيرة غير المعترف بها</string>
@@ -156,6 +158,7 @@
     <string name="import_statement_balance_statement">حسب الكشف</string>
     <string name="import_statement_balance_app">حسب PennyWise</string>
     <string name="import_statement_balance_difference">الفرق</string>
+    <string name="import_statement_balance_unknown">—</string>
     <string name="import_statement_balance_unknown_note">لا يملك PennyWise رصيدًا لهذا الحساب في %1$s أو قبله، لذا لا يوجد ما يُقارن به بعد.</string>
     <string name="import_statement_balance_match">الأرصدة متطابقة.</string>
     <string name="import_statement_balance_set">تعيين الرصيد إلى %1$s</string>
@@ -269,7 +272,7 @@
     <string name="chat_downloading_model">جاري تحميل الموديل...</string>
     <string name="chat_model_required_title">نموذج AI مطلوب</string>
     <string name="chat_model_required_body">تحميل نموذج الذكاء الاصطناعي لبدء الدردشة</string>
-    <string name="chat_download_progress">%1$d MB / %2$d MB</string>
+    <string name="chat_download_progress">%1$d ميغابايت / %2$d ميغابايت</string>
     <string name="chat_download_with_size">تحميل (%1$d MB)</string>
     <string name="chat_download">تنزيل</string>
     <string name="chat_cancel">إلغاء</string>
@@ -294,8 +297,8 @@
         <item quantity="many">Qwen 2.5 1.5B • %1$d رسالة</item>
         <item quantity="other">Qwen 2.5 1.5B • %1$d رسالة</item>
     </plurals>
-    <string name="chat_stats_tokens">%1$s رموز</string>
-    <string name="chat_stats_tokens_of_max">%1$s / %2$s رموز</string>
+    <string name="chat_stats_tokens">%1$s رمز</string>
+    <string name="chat_stats_tokens_of_max">%1$s / %2$s رمز</string>
     <string name="chat_stats_system_tokens">النظام: %1$s</string>
     <string name="chat_context_usage">استخدام السياق</string>
     <string name="chat_context_percent">%1$d%%</string>
@@ -368,7 +371,7 @@
     <string name="rules_summary_rent">المدفوعات مع كلمات إيجار</string>
     <string name="rules_summary_emi">كلمات القرض / EMI</string>
     <string name="rules_summary_investment">الصناديق المشتركة، الأسهم كلمات</string>
-    <string name="rules_summary_subscription">نتفليكس، سبوتيفاي، إلخ.</string>
+    <string name="rules_summary_subscription">Netflix, Spotify, إلخ.</string>
     <string name="rules_summary_fuel">المعاملات في محطة الوقود</string>
     <string name="rules_summary_healthcare">كلمات المستشفى، الصيدلية</string>
     <string name="rules_summary_transfer">التحويلات الذاتية، المعاكس</string>
@@ -447,6 +450,12 @@
     <string name="rules_batch_change_merchant">التاجر: %1$s → %2$s</string>
     <string name="rules_batch_change_type">النوع: %1$s → %2$s</string>
     <string name="rules_batch_change_description">الوصف: %1$s → %2$s</string>
+    <string name="rules_batch_change_account">الحساب: %1$s ← %2$s</string>
+    <string name="rules_batch_change_reference">المرجع: %1$s ← %2$s</string>
+    <string name="rules_batch_change_recurring">متكرر: %1$s ← %2$s</string>
+    <string name="rules_batch_change_excluded">استبعاد من التحليلات: %1$s ← %2$s</string>
+    <string name="rules_batch_change_currency">العملة: %1$s ← %2$s</string>
+    <string name="rules_batch_change_location">الموقع: %1$s</string>
     <string name="rules_batch_none">(لا يوجد)</string>
     <string name="rules_batch_change_tags">العلامات: %1$s</string>
     <string name="rules_batch_and_more">...و %1$d المزيد</string>
@@ -515,6 +524,12 @@
     <string name="rules_field_account">الحساب</string>
     <string name="rules_field_description">الوصف</string>
     <string name="rules_field_tags">الوسوم</string>
+    <string name="rules_field_location">الموقع</string>
+    <string name="rules_field_reference">المرجع / UTR</string>
+    <string name="rules_field_is_recurring">متكرر</string>
+    <string name="rules_field_excluded_from_analytics">استبعاد من التحليلات</string>
+    <string name="rules_field_currency">العملة</string>
+    <string name="rules_field_sms_sender">مرسل الرسائل القصيرة</string>
     <!-- Rule operators (condition chips) -->
     <string name="rules_op_before">قبل</string>
     <string name="rules_op_after">بعد</string>
@@ -527,6 +542,9 @@
     <string name="rules_op_equals">يساوي</string>
     <string name="rules_op_starts_with">يبدأ بـ</string>
     <string name="rules_op_contains">يحتوي</string>
+    <string name="rules_op_within_radius">ضمن النطاق</string>
+    <string name="rules_op_is_empty">فارغ</string>
+    <string name="rules_op_is_not_empty">ليس فارغًا</string>
     <!-- Transaction type labels (stored value stays the enum name) -->
     <string name="rules_type_income">دخل</string>
     <string name="rules_type_expense">مصروف</string>
@@ -563,7 +581,23 @@
     <string name="rules_value_placeholder_sms_text">مثلا الراتب</string>
     <string name="rules_value_placeholder_category">على سبيل المثال الطعام &amp; تناول الطعام</string>
     <string name="rules_value_placeholder_bank">مثال: بنك HDFC</string>
+    <string name="rules_value_placeholder_reference">مثال: UPI123456</string>
+    <string name="rules_value_placeholder_currency">مثال: USD</string>
+    <string name="rules_value_placeholder_sms_sender">مثال: HDFCBK</string>
+    <string name="rules_value_placeholder_description">مثال: الإيجار الشهري</string>
     <string name="rules_value_placeholder_generic">أدخل القيمة</string>
+    <string name="rules_yes">نعم</string>
+    <string name="rules_no">لا</string>
+    <string name="rules_select_boolean">حدد القيمة:</string>
+    <string name="rules_location_coords_label">خط العرض، خط الطول</string>
+    <string name="rules_location_coords_placeholder">مثال: 12.97160, 77.59460</string>
+    <string name="rules_location_use_current">استخدام الموقع الحالي</string>
+    <string name="rules_location_unavailable">الموقع الحالي غير متاح</string>
+    <string name="rules_location_radius_label">نصف القطر</string>
+    <string name="rules_radius_50m">50 م</string>
+    <string name="rules_radius_200m">200 م</string>
+    <string name="rules_radius_500m">500 م</string>
+    <string name="rules_radius_1km">1 كم</string>
     <!-- Action editor -->
     <string name="rules_action_type_label">نوع الإجراء</string>
     <string name="rules_action_type_block">حظر المعاملة</string>
@@ -601,6 +635,12 @@
     <string name="rules_preview_field_date">التاريخ</string>
     <string name="rules_preview_field_account">الحساب</string>
     <string name="rules_preview_field_tags">وسوم</string>
+    <string name="rules_preview_field_location">الموقع</string>
+    <string name="rules_preview_field_reference">المرجع</string>
+    <string name="rules_preview_field_is_recurring">متكرر</string>
+    <string name="rules_preview_field_excluded_from_analytics">مستبعد من التحليلات</string>
+    <string name="rules_preview_field_currency">العملة</string>
+    <string name="rules_preview_field_sms_sender">مرسل SMS</string>
     <string name="rules_preview_field_generic">الحقل</string>
     <string name="rules_preview_op_before">قبل</string>
     <string name="rules_preview_op_after">هو بعد</string>
@@ -613,6 +653,9 @@
     <string name="rules_preview_op_starts_with">يبدأ بـ</string>
     <string name="rules_preview_op_is_any_of">هو أي من</string>
     <string name="rules_preview_op_is_not">ليس</string>
+    <string name="rules_preview_op_within_radius">قريب من</string>
+    <string name="rules_preview_op_is_empty">فارغ</string>
+    <string name="rules_preview_op_is_not_empty">ليس فارغًا</string>
     <string name="rules_preview_op_matches">تطابق</string>
     <string name="rules_preview_action_block">حجب المعاملة</string>
     <string name="rules_preview_action_add_tag">إضافة علامة %1$s</string>
@@ -623,4 +666,28 @@
     <string name="rules_preview_action_clear">مسح %1$s</string>
     <!-- field, value -->
     <string name="rules_preview_action_set">تعيين %1$s إلى %2$s</string>
+    <string name="onboarding_enable_sms">تفعيل اكتشاف SMS</string>
+    <string name="onboarding_setup_email">إعداد مزامنة البريد الإلكتروني</string>
+    <string name="onboarding_email_configured">تم إعداد مزامنة البريد الإلكتروني! اضغط للإدارة.</string>
+    <string name="onboarding_enable_notifications">تفعيل تتبع إشعارات التطبيقات</string>
+    <string name="onboarding_notifications_enabled">تم تفعيل الوصول إلى إشعارات التطبيقات! اضغط للإدارة.</string>
+    <string name="onboarding_home_title">خصّص شاشتك الرئيسية</string>
+    <string name="onboarding_home_body">اختر الأقسام التي تريد عرضها في تبويب الرئيسية ورتّبها بالترتيب الذي تفضله.</string>
+    <string name="onboarding_home_menu_hint">يمكنك دائمًا تغيير هذا لاحقًا من قائمة النقاط الثلاث في أعلى اليمين (⋯) ← تعديل الشاشة الرئيسية.</string>
+    <string name="chat_model_size_hint_named">%1$s (%2$d ميجابايت) · استخدم Wi-Fi</string>
+    <plurals name="chat_stats_named_model_messages">
+        <item quantity="zero">%1$s • %2$d رسالة</item>
+        <item quantity="one">%1$s • %2$d رسالة</item>
+        <item quantity="two">%1$s • %2$d رسالتان</item>
+        <item quantity="few">%1$s • %2$d رسائل</item>
+        <item quantity="many">%1$s • %2$d رسالةً</item>
+        <item quantity="other">%1$s • %2$d رسالة</item>
+    </plurals>
+    <string name="chat_download_notification_named_title">جارٍ تنزيل %1$s</string>
+    <string name="chat_download_notification_multi_title">جارٍ تنزيل %1$s (+%2$d أخرى)</string>
+    <string name="chat_download_notification_progress">%1$d ميجابايت / %2$d ميجابايت (%3$d%%)</string>
+    <string name="chat_privacy_locked_title">دردشة الذكاء الاصطناعي المحلية مقفلة</string>
+    <string name="chat_privacy_locked_subtitle">افتح القفل لعرض دخلك واستثماراتك ومعاملاتك أو السؤال عنها</string>
+    <string name="chat_unlock_all_app_data">فتح جميع بيانات التطبيق</string>
+    <string name="rules_run_now_button">تشغيل هذه القاعدة الآن</string>
 </resources>

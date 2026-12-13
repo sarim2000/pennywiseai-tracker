@@ -20,7 +20,7 @@ fun PennyWiseScaffold(
     floatingActionButton: @Composable () -> Unit = {},
     floatingActionButtonPosition: FabPosition = FabPosition.End,
     containerColor: Color = MaterialTheme.colorScheme.background,
-    contentColor: Color = contentColorFor(containerColor),
+    contentColor: Color = if (containerColor == Color.Transparent) MaterialTheme.colorScheme.onBackground else contentColorFor(containerColor),
     content: @Composable (PaddingValues) -> Unit
 ) {
     Scaffold(

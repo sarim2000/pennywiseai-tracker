@@ -3,6 +3,19 @@
     <!-- ══ Analytics screen ══ -->
     <string name="analytics_title">विश्लेषण</string>
     <string name="analytics_trends">रुझान</string>
+    <string name="trends_by_month">महीने के हिसाब से रुझान</string>
+    <string name="trends_by_week">हफ़्ते के हिसाब से रुझान</string>
+    <string name="trends_by_quarter">तिमाही के हिसाब से रुझान</string>
+    <string name="trends_by_year">साल के हिसाब से रुझान</string>
+    <string name="trends_show_transactions">लेन-देन दिखाएँ</string>
+    <string name="trends_expenses">खर्च</string>
+    <string name="trends_spends">खर्च</string>
+    <string name="trends_income">आय</string>
+    <string name="trends_investments">निवेश</string>
+    <string name="trends_credit">क्रेडिट</string>
+    <string name="trends_spending">खर्च</string>
+    <string name="trends_transfer">ट्रांसफर</string>
+    <string name="trends_saved">बचत</string>
     <string name="analytics_chart_line">लाइन</string>
     <string name="analytics_chart_bar">बार</string>
     <string name="analytics_chart_heatmap">हीटमैप</string>
@@ -24,9 +37,18 @@
     <string name="analytics_group_by_account">खाते के हिसाब से</string>
     <string name="analytics_group_by_tag">टैग के हिसाब से</string>
     <string name="analytics_group_by_day_of_week">हफ़्ते के दिन के हिसाब से</string>
+    <string name="analytics_group_by_pro">Pro</string>
     <!-- Content description of the lock beside a Pro-only grouping -->
+
+    <!-- Privacy Lock -->
+    <string name="analytics_income_locked_title">आय और निवेश लॉक हैं</string>
+    <string name="analytics_income_locked_subtitle">आय और निवेश का विवरण देखने के लिए बायोमेट्रिक्स से अनलॉक करें</string>
+    <string name="analytics_accounts_locked_title">खाता विवरण लॉक है</string>
+    <string name="analytics_accounts_locked_subtitle">खाते और शेष राशि देखने के लिए बायोमेट्रिक्स से अनलॉक करें</string>
     <!-- Filters -->
     <string name="analytics_filter_clear">साफ करें</string>
+    <string name="filter_set_as_default">डिफ़ॉल्ट के रूप में सेट करें</string>
+    <string name="filter_set_default">डिफ़ॉल्ट सेट करें</string>
     <string name="analytics_filter_all_profiles">सभी खाते</string>
     <string name="analytics_filter_currency">मुद्रा</string>
     <string name="analytics_filter_category">श्रेणी</string>
@@ -42,6 +64,7 @@
         <item quantity="one">%1$d लेन-देन • सदस्यता</item>
         <item quantity="other">%1$d लेन-देन • सदस्यता</item>
     </plurals>
+    <string name="analytics_percent">%1$d%%</string>
     <!-- Whole-number percentage, e.g. "42%" -->
     <!-- Empty state -->
     <string name="analytics_empty_headline">अभी पर्याप्त डेटा नहीं है</string>
@@ -58,6 +81,7 @@
     <string name="analytics_summary_percent_of_total">कुल का %1$d%%</string>
     <!-- Pie charts -->
     <string name="analytics_pie_unknown">अज्ञात</string>
+    <string name="analytics_pie_percent">(%1$d%%)</string>
     <!-- Breakdown cards -->
     <string name="analytics_spending_by_category">श्रेणी के हिसाब से खर्च</string>
     <string name="analytics_spending_by_tag">टैग के हिसाब से खर्च</string>
@@ -77,6 +101,7 @@
     <string name="budgets_delete_message">क्या आप वाकई \"%1$s\" हटाना चाहते हैं? इसे पूर्ववत नहीं किया जा सकता।</string>
     <string name="budgets_previous_month">पिछला महीना</string>
     <string name="budgets_next_month">अगला महीना</string>
+    <string name="budgets_percent">%1$d%%</string>
     <string name="budgets_edit">बजट संपादित करें</string>
     <string name="budgets_delete">बजट हटाएँ</string>
     <string name="budgets_more_options">अधिक विकल्प</string>
@@ -102,6 +127,7 @@
         <item quantity="one">%1$d दिन में रीसेट · %2$d तारीख</item>
         <item quantity="other">%1$d दिन में रीसेट · %2$d तारीख</item>
     </plurals>
+    <string name="budgets_date_range">%1$s – %2$s</string>
     <!-- Date range, %1$s = start date, %2$s = end date -->
     <!-- %1$s = date range, %2$d = days -->
     <plurals name="budgets_runs_days_remaining">
@@ -137,6 +163,7 @@
     <string name="budget_edit_resets_on_day">हर महीने की %1$d तारीख को रीसेट होता है</string>
     <string name="budget_edit_runs_once">एक बार चलता है, बचा पैसा आगे नहीं जाता</string>
     <string name="budget_edit_current_window">मौजूदा अवधि</string>
+    <string name="budget_edit_window_caption">%1$s – %2$s · %3$s</string>
     <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
     <string name="budget_edit_category_limits">श्रेणी की सीमाएँ (वैकल्पिक)</string>
     <string name="budget_edit_no_categories">कोई श्रेणी नहीं जोड़ी गई। यह बजट सभी खर्च ट्रैक करेगा।</string>
@@ -205,8 +232,10 @@
     <string name="category_edit_type_income">आय</string>
     <string name="category_edit_parent_label">मुख्य श्रेणी (वैकल्पिक)</string>
     <string name="category_edit_parent_none">कोई नहीं</string>
-    <string name="category_edit_icon_label">आइकन (इमोजी, वैकल्पिक)</string>
-    <string name="category_edit_icon_placeholder">इमोजी चुनने के लिए टैप करें</string>
+    <string name="category_edit_icon_label">आइकन (वैकल्पिक)</string>
+    <string name="category_edit_icon_placeholder">इमोजी या अक्षर लिखें</string>
+    <string name="split_txn_toast_category_locked">श्रेणियाँ विभाजित हैं। श्रेणी रीसेट करने के लिए कृपया लेन-देन खोलें।</string>
+    <string name="category_edit_icon_palette_title">त्वरित इमोजी चयन</string>
     <string name="category_edit_clear_icon">आइकन हटाएं</string>
     <string name="category_edit_color">रंग</string>
     <string name="category_edit_preview">पूर्वावलोकन</string>
@@ -302,6 +331,7 @@
     <!-- %1$s = currency code -->
     <string name="mark_paid_helper_income">हम %1$s की आय दर्ज करेंगे और शेड्यूल को अगली साइकिल पर ले जाएंगे।</string>
     <string name="mark_paid_helper_expense">हम यह खर्च दर्ज करेंगे और शेड्यूल को अगली साइकिल पर ले जाएंगे।</string>
+    <string name="mark_paid_candidate_subtitle">%1$s · %2$s</string>
     <!-- %1$s = relative date, %2$s = bank name -->
     <string name="mark_paid_link_payment">यह भुगतान लिंक करें</string>
     <string name="mark_paid_or_mark_today">या आज का मार्क करें</string>
@@ -316,4 +346,15 @@
     <string name="analytics_forecast_for">%1$s का अनुमान</string>
     <string name="analytics_forecast_above_usual">आपके आम खर्च से करीब %1$s ज़्यादा</string>
     <string name="analytics_forecast_stay_under">%2$s पर रहने के लिए रोज़ %1$s से कम खर्च करें।</string>
+    <string name="analytics_cumulative">संचयी</string>
+    <string name="analytics_cumulative_empty">वर्तमान फ़िल्टर से कोई लेन-देन मेल नहीं खाता</string>
+    <string name="chart_zoom_in">ज़ूम इन</string>
+    <string name="chart_zoom_out">ज़ूम आउट</string>
+    <string name="chart_zoom_reset">रीसेट</string>
+    <string name="chart_dismiss_inspection">चयन साफ़ करें</string>
+    <string name="budgets_setup_fin_brain">Financial Brain का उपयोग करें</string>
+    <string name="budgets_setup_fin_brain_body">अपने Financial Brain (%1$s), आय इतिहास और Wants Wallet (वॉन्ट्स वॉलेट) से वैयक्तिकृत मासिक सीमाएँ बनाएँ।</string>
+    <string name="budgets_finbrain_promo_title">पहले Financial Brain सेट अप करें</string>
+    <string name="budgets_finbrain_promo_body">Financial Brain आपके सक्रिय मॉडल, जीवन-यापन की लागत और खर्च इतिहास से NEEDS (ज़रूरत), Wants (इच्छा) और निवेश की अनुकूलित सीमाएँ गणना करता है — जो स्थिर डिफ़ॉल्ट से कहीं अधिक सटीक है।</string>
+    <string name="budgets_finbrain_promo_cta">Financial Brain सेट अप करें</string>
 </resources>

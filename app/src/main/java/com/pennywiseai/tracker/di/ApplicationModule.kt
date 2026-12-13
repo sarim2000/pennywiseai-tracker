@@ -75,4 +75,14 @@ object ApplicationModule {
             userPreferencesRepository = userPreferencesRepository
         )
     }
+
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(): okhttp3.OkHttpClient {
+        return okhttp3.OkHttpClient.Builder()
+            .connectTimeout(java.time.Duration.ofSeconds(30))
+            .readTimeout(java.time.Duration.ofSeconds(60))
+            .writeTimeout(java.time.Duration.ofSeconds(60))
+            .build()
+    }
 }

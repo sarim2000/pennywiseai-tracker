@@ -5,10 +5,12 @@
     <string name="filter_period_last_month">Прошлый месяц</string>
     <!-- FY = financial year (India: April to March) -->
     <string name="filter_period_current_fy">Текущий финансовый год</string>
+    <string name="filter_period_last_fy">Прошлый финансовый год</string>
     <string name="filter_period_all_time">За все время</string>
     <string name="filter_period_custom_range">Пользовательский диапазон</string>
     <!-- Transaction type filter -->
     <string name="filter_type_all">Все</string>
+    <string name="filter_type_all_types">Все типы</string>
     <string name="filter_type_income">Доход</string>
     <string name="filter_type_expense">Расход</string>
     <string name="filter_type_credit">Кредит</string>

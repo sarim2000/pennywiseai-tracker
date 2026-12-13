@@ -64,7 +64,7 @@
     <string name="txn_detail_action_edit">Bearbeiten</string>
     <string name="txn_detail_action_delete">Löschen</string>
     <string name="txn_detail_action_save">Speichern</string>
-    <string name="txn_detail_action_ok">Ok</string>
+    <string name="txn_detail_action_ok">OK</string>
     <string name="txn_detail_action_confirm">Bestätigen</string>
     <string name="txn_detail_more_actions">Weitere Aktionen</string>
     <string name="txn_detail_menu_add_to_group">Zur Gruppe hinzufügen</string>
@@ -84,6 +84,7 @@
     <string name="txn_detail_exclude_analytics_title">Von der Analyse ausschließen</string>
     <string name="txn_detail_exclude_analytics_subtitle">Kept im Verlauf &amp; -Guthaben, ignoriert in Ausgabestatistiken</string>
     <string name="txn_detail_label_date_time">Datum &amp; Zeit</string>
+    <string name="txn_detail_split_label">Aufteilen</string>
     <plurals name="txn_detail_split_categories">
         <item quantity="one">Teilen (%1$d Kategorie)</item>
         <item quantity="other">Aufteilen (%1$d Kategorien)</item>
@@ -97,8 +98,10 @@
     </plurals>
     <string name="txn_detail_label_status">Status</string>
     <string name="txn_detail_status_recurring">Wiederkehrende</string>
+    <string name="txn_detail_status_one_time">Einmalig</string>
+    <string name="txn_detail_add_tag_hint">+ Tags hinzufügen</string>
     <string name="txn_detail_label_classification">Klassifizierung</string>
-    <string name="txn_detail_personal">Persönlich</string>
+    <string name="txn_detail_personal">Privat</string>
     <string name="txn_detail_business">Geschäftlich</string>
     <string name="txn_detail_label_account">Konto</string>
     <string name="txn_detail_label_from">Von</string>
@@ -150,6 +153,13 @@
     <string name="txn_detail_budget_no_categories">Keine Budgetkategorien gefunden</string>
     <string name="txn_detail_add_category">Kategorie hinzufügen</string>
     <string name="txn_detail_select_time">Zeit auswählen</string>
+    <string name="txn_detail_select_date">Datum auswählen</string>
+    <string name="txn_detail_skip_to_time">Datum beibehalten →</string>
+    <string name="txn_detail_edit_amount_title">Betrag bearbeiten</string>
+    <string name="txn_detail_edit_merchant_title">Händler bearbeiten</string>
+    <string name="txn_detail_pick_account_title">Konto auswählen</string>
+    <string name="txn_detail_add_note">+ Notiz hinzufügen</string>
+    <string name="txn_detail_add_reference">+ Referenz hinzufügen</string>
     <string name="txn_detail_loan_sheet_lent">Verspätet %1$s</string>
     <string name="txn_detail_loan_sheet_borrowed">Geliehen %1$s</string>
     <string name="txn_detail_loan_sheet_who_lent">Für wen haben Sie bezahlt?</string>
@@ -259,7 +269,7 @@
     <string name="add_field_category">Kategorie</string>
     <string name="add_clear">Leeren</string>
     <string name="add_save">Speichern</string>
-    <string name="add_ok">Ok</string>
+    <string name="add_ok">OK</string>
     <string name="add_cancel">Abbrechen</string>
     <string name="add_select_time">Zeit auswählen</string>
     <string name="add_txn_from_account">Von Konto</string>
@@ -399,6 +409,7 @@
     <string name="share_banner_dismiss">Verwerfen</string>
     <!-- Shared transaction components -->
     <string name="quick_category_title">Kategorie ändern</string>
+    <string name="quick_category_auto_apply_all">Automatisch auf alle Transaktionen von "%1$s" anwenden</string>
     <string name="quick_category_not_expense">Keine Ausgabe</string>
     <string name="quick_category_not_income">Keine Einnahme</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
@@ -413,7 +424,7 @@
     <!-- %1$s amount with currency, %2$s category -->
     <string name="quick_add_saved">Gespeichert: %1$s · %2$s</string>
     <string name="date_range_title">Datumsbereich auswählen</string>
-    <string name="date_range_ok">Ok</string>
+    <string name="date_range_ok">OK</string>
     <string name="date_range_cancel">Abbrechen</string>
     <string name="filter_row_more">Mehr Filter</string>
     <plurals name="filter_row_more_active">
@@ -436,4 +447,99 @@
     <string name="tag_input_remove">%1$s entfernen</string>
     <string name="tag_input_add">Tag hinzufügen</string>
     <string name="tag_input_create">\"%1$s \" erstellen</string>
+    <string name="txn_link_menu_refund">Erstattung verknüpfen</string>
+    <string name="txn_link_menu_expense">Ausgabe verknüpfen</string>
+    <string name="txn_link_sheet_title_refunds">Verknüpfte Erstattungstransaktionen</string>
+    <string name="txn_link_sheet_title_expenses">Verknüpfte Ausgabentransaktionen</string>
+    <string name="txn_link_action_link_another">Weitere verknüpfen</string>
+    <string name="txn_link_action_done">Fertig</string>
+    <string name="txn_link_action_unlink">Trennen</string>
+    <string name="txn_link_confirm_unlink_title">Transaktion trennen?</string>
+    <string name="txn_link_confirm_unlink_message">Diese Transaktion wird getrennt und die Beträge werden neu berechnet.</string>
+    <string name="txn_link_picker_title">Transaktion zum Verknüpfen auswählen</string>
+    <string name="txn_link_picker_search_hint">Transaktionen durchsuchen...</string>
+    <string name="txn_link_picker_show_past">Vergangene Transaktionen anzeigen</string>
+    <string name="txn_link_picker_future_only">Zukünftige Transaktionen anzeigen</string>
+    <string name="txn_link_picker_no_candidates">Keine geeigneten Transaktionen gefunden</string>
+    <string name="txn_link_dialog_title">Verknüpfungsbetrag</string>
+    <string name="txn_link_dialog_confirm">Verknüpfung bestätigen</string>
+    <string name="txn_link_field_expense_amount">Ausgaben-Ausgleich</string>
+    <string name="txn_link_field_income_amount">Einnahmen-Ausgleich</string>
+    <string name="txn_link_reimbursement_earnings">Rückzahlungsgewinn</string>
+    <string name="txn_link_refund_earnings">Erstattungsgewinn</string>
+    <plurals name="txn_link_refund_count">
+        <item quantity="one">%1$d Erstattungstransaktion</item>
+        <item quantity="other">%1$d Erstattungstransaktionen</item>
+    </plurals>
+    <plurals name="txn_link_expense_count">
+        <item quantity="one">%1$d verknüpfte Ausgabe</item>
+        <item quantity="other">%1$d verknüpfte Ausgaben</item>
+    </plurals>
+    <string name="txn_link_item_tag_refunded">Ursprünglich %1$s · %2$d verknüpft</string>
+    <string name="txn_link_item_tag_earnings">+%1$s Gewinn</string>
+    <string name="txn_link_linked_badge">Verknüpft</string>
+    <string name="txn_link_amount_max_error">Kann den verfügbaren Betrag nicht überschreiten: %1$s</string>
+    <string name="txn_link_cannot_split_zero_effective">Vollständig verrechnete Transaktion kann nicht aufgeteilt werden</string>
+    <string name="txn_detail_undo">Änderungen rückgängig machen</string>
+    <string name="txn_detail_discard_title">Änderungen verwerfen?</string>
+    <string name="txn_detail_discard_message">Möchten Sie diese Transaktion wirklich verwerfen? Ihre Änderungen gehen verloren.</string>
+    <string name="txn_detail_discard_press_back_message">Drücken Sie erneut Zurück, um Ihre Änderungen zu verwerfen und zu beenden.</string>
+    <string name="txn_detail_discard_confirm">Verwerfen</string>
+    <string name="txn_detail_discard_cancel">Weiter bearbeiten</string>
+    <string name="txn_detail_menu_see_duplicates">Duplikate anzeigen</string>
+    <plurals name="txn_detail_see_duplicates_count">
+        <item quantity="one">%1$d Duplikat anzeigen</item>
+        <item quantity="other">%1$d Duplikate anzeigen</item>
+    </plurals>
+    <string name="txn_detail_menu_merge_duplicates">Duplikate zusammenführen</string>
+    <string name="txn_merge_picker_title">Transaktionen zum Zusammenführen auswählen</string>
+    <string name="txn_merge_picker_no_candidates">Keine passenden Transaktionen zum Zusammenführen gefunden</string>
+    <string name="txn_detail_duplicate_cannot_include">Kann nicht einbezogen werden, da diese Transaktion ein Duplikat einer anderen Transaktion ist</string>
+    <string name="txn_detail_promote_as_main">Als Haupttransaktion festlegen</string>
+    <string name="txn_detail_mark_non_duplicate">Als Nicht-Duplikat markieren</string>
+    <string name="txn_detail_duplicate_notice">Dieser Eintrag ist ein verknüpftes Duplikat und zählt nicht für Salden, Budgets oder Analysen.</string>
+    <string name="txn_detail_duplicates_sheet_title">Verknüpfte Duplikate</string>
+    <string name="txn_detail_duplicates_sheet_subtitle">Tippen Sie auf ein Duplikat, um es zu prüfen, zu bearbeiten, als Haupttransaktion festzulegen oder die Verknüpfung aufzuheben.</string>
+    <string name="txn_detail_source_email">E-Mail</string>
+    <string name="txn_detail_source_notification">App-Benachrichtigung</string>
+    <string name="txn_detail_source_sms">SMS</string>
+    <string name="txn_item_tag_duplicates">+%1$d Dup.</string>
+    <string name="txn_detail_delete_with_duplicates_message">Diese Transaktion hat %1$d verknüpfte(s) Duplikat(e). Möchten Sie alle löschen oder das nächste Duplikat zur Haupttransaktion machen?</string>
+    <string name="txn_detail_delete_all">Alle löschen</string>
+    <string name="txn_detail_delete_promote_next">Nächstes Duplikat hochstufen</string>
+    <string name="txn_detail_email_hide">E-Mail ausblenden</string>
+    <string name="txn_detail_email_show">Original-E-Mail anzeigen</string>
+    <string name="txn_list_change_type">Transaktionstyp ändern</string>
+    <string name="txn_entry_discard_title">Änderungen verwerfen?</string>
+    <string name="txn_entry_discard_no">Nein</string>
+    <string name="txn_entry_discard_yes">Ja</string>
+    <string name="tags_review_title">Tag-Überprüfung</string>
+    <string name="tags_review_action_undo">RÜCKGÄNGIG</string>
+    <string name="tags_review_action_save">SPEICHERN</string>
+    <string name="tags_review_action_mark_reviewed">Als geprüft markieren</string>
+    <string name="tags_review_info_cd">Warum Tags überprüfen?</string>
+    <string name="tags_review_edited_badge">Geändert</string>
+    <string name="tags_review_tap_hint">Tippen Sie auf eine Transaktion oder ein Tag, um zwischen NEEDS und WANTS zu wechseln</string>
+    <string name="tags_review_empty_title">Alles erledigt</string>
+    <string name="tags_review_empty_subtitle">Keine automatisch getaggten Transaktionen warten auf Überprüfung.</string>
+    <string name="why_review_tags_title">Warum Tags überprüfen?</string>
+    <string name="why_review_tags_body">Die Einteilung in NEEDS vs. WANTS steuert Ihre Ausgabenaufschlüsselung und die Einblicke von Financial Brain.\n\nDa dieselbe Kategorie an einem Tag ein NEED (Bedarf) und an einem anderen ein WANT (Wunsch) sein kann, erscheinen Transaktionen, die automatisch das Standard-Tag ihrer Kategorie erhalten haben, hier für eine kurze Prüfung.\n\nWenn Ihnen die Überprüfung vieler Transaktionen mühsam ist, können Sie Automatic Rules einrichten, um bestimmte Händler oder Muster automatisch mit NEEDS oder WANTS zu taggen – diese Transaktionen werden hier übersprungen, sodass nur noch diejenigen bleiben, die Standard-Tags nutzen.</string>
+    <string name="why_review_tags_got_it">Verstanden</string>
+    <string name="notif_tags_review_channel_name">Tag-Überprüfung</string>
+    <string name="notif_tags_review_channel_desc">Geplante Erinnerungen um 00:00 Uhr zur Überprüfung automatisch getaggter NEEDS/WANTS-Transaktionen</string>
+    <string name="notif_tags_review_title">Transaktions-Tags überprüfen</string>
+    <plurals name="notif_tags_review_body_day">
+        <item quantity="one">%1$d Transaktion von gestern hat ihr Standard-Tag verwendet. Zum Überprüfen tippen.</item>
+        <item quantity="other">%1$d Transaktionen von gestern haben Standard-Tags verwendet. Zum Überprüfen tippen.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_week">
+        <item quantity="one">%1$d Transaktion aus der letzten Woche hat ihr Standard-Tag verwendet. Zum Überprüfen tippen.</item>
+        <item quantity="other">%1$d Transaktionen aus der letzten Woche haben Standard-Tags verwendet. Zum Überprüfen tippen.</item>
+    </plurals>
+    <plurals name="notif_tags_review_body_month">
+        <item quantity="one">%1$d Transaktion aus dem letzten Monat hat ihr Standard-Tag verwendet. Zum Überprüfen tippen.</item>
+        <item quantity="other">%1$d Transaktionen aus dem letzten Monat haben Standard-Tags verwendet. Zum Überprüfen tippen.</item>
+    </plurals>
+    <string name="notif_tags_review_action_mark_all">Alle als geprüft markieren</string>
+    <string name="notif_tags_review_action_dismiss">Verwerfen</string>
 </resources>

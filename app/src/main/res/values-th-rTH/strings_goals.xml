@@ -88,6 +88,7 @@
     <string name="goal_toward_goals">ใส่เป้าหมาย</string>
     <string name="goal_toward_remove">เอาออกจาก %1$s</string>
     <string name="goal_currency_locked_by_goal">เอาธุรกรรมนี้ออกจากเป้าหมายก่อน แล้วค่อยเปลี่ยนสกุลเงิน</string>
+    <string name="goals_line_join">%1$s · %2$s</string>
     <!-- Compact goal rows: Home card and widgets -->
     <string name="goals_left">เหลือ %1$s</string>
     <plurals name="goals_months_short">

@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.ui.components.cards
 import com.pennywiseai.tracker.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.CardDefaults
@@ -59,6 +61,18 @@ fun AccountCarousel(
     val allAccounts = bankAccounts + creditCards
 
     if (allAccounts.isEmpty()) return
+
+    if (isAmountHidden) {
+        // When amounts/incomes are masked, do not disclose the count of accounts or their details.
+        // Render a single generic masked card that triggers unlock on click.
+        MaskedAccountCarouselCard(
+            onClick = onToggleAmountsHidden,
+            modifier = modifier.fillMaxWidth(),
+            blurEffects = blurEffects,
+            hazeState = hazeState
+        )
+        return
+    }
 
     if (allAccounts.size == 1) {
         val account = allAccounts.first()
@@ -246,6 +260,100 @@ private fun AccountCarouselCard(
                         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MaskedAccountCarouselCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    blurEffects: Boolean = false,
+    hazeState: HazeState? = null
+) {
+    val containerColor = if (blurEffects) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.5f)
+        else MaterialTheme.colorScheme.surfaceContainerLow
+    val cardShape = RoundedCornerShape(16.dp)
+
+    PennyWiseCardV2(
+        modifier = modifier
+            .then(
+                if (blurEffects && hazeState != null) Modifier
+                    .clip(cardShape)
+                    .frostedBlur(hazeState, tint = containerColor)
+                else Modifier
+            ),
+        onClick = onClick,
+        shape = cardShape,
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        contentPadding = Spacing.md
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Surface(
+                modifier = Modifier.size(40.dp),
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = "••••••••",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+
+            Text(
+                text = "•• ••••",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(Spacing.sm))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Column {
+                Text(
+                    text = stringResource(R.string.account_card_balance),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                )
+                Text(
+                    text = "••••••",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            IconButton(
+                onClick = onClick,
+                shapes = IconButtonDefaults.shapes()
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = stringResource(R.string.income_privacy_locked_tooltip),
+                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                )
             }
         }
     }

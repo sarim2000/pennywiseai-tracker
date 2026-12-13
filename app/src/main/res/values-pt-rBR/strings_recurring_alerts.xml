@@ -5,4 +5,19 @@
     <!-- Confirmation after tapping "Track as … bill". %1$s merchant, %2$s billing cycle (recurring_alert_cycle_*), %3$s next due date, e.g. "24 Nov" -->
     <!-- Transaction alert line when a charge may be a subscription at a new price; nothing changes until "Update price". %1$s subscription, %2$s old amount, %3$s new amount -->
     <!-- Confirmation after tapping "Update price". %1$s subscription, %2$s new amount, %3$s next due date, e.g. "24 Nov" -->
+    <string name="recurring_alert_track_weekly">Rastrear como conta semanal</string>
+    <string name="recurring_alert_track_monthly">Rastrear como conta mensal</string>
+    <string name="recurring_alert_track_quarterly">Rastrear como conta trimestral</string>
+    <string name="recurring_alert_track_semi_annual">Rastrear como conta semestral</string>
+    <string name="recurring_alert_track_annual">Rastrear como conta anual</string>
+    <string name="recurring_alert_cycle_weekly">semanal</string>
+    <string name="recurring_alert_cycle_monthly">mensal</string>
+    <string name="recurring_alert_cycle_quarterly">trimestral</string>
+    <string name="recurring_alert_cycle_semi_annual">semestral</string>
+    <string name="recurring_alert_cycle_annual">anual</string>
+    <string name="recurring_alert_tracking">Rastreando %1$s · %2$s · próximo em %3$s</string>
+    <string name="recurring_alert_price_up">O preço de %1$s aumentou? %2$s → %3$s</string>
+    <string name="recurring_alert_price_down">O preço de %1$s diminuiu? %2$s → %3$s</string>
+    <string name="recurring_alert_update_price">Atualizar preço</string>
+    <string name="recurring_alert_price_updated">%1$s agora %2$s · próximo em %3$s</string>
 </resources>

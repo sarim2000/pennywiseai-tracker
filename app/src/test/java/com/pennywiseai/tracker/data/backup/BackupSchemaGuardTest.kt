@@ -42,6 +42,7 @@ class BackupSchemaGuardTest {
         serializer<DeveloperPreferences>().descriptor,
         serializer<AppPreferences>().descriptor,
         serializer<BackupReceipt>().descriptor,
+        serializer<EncryptedBackupEnvelope>().descriptor,
     )
 
     /**
@@ -76,6 +77,10 @@ class BackupSchemaGuardTest {
         serializer<GoalEntity>().descriptor,
         serializer<GoalContributionEntity>().descriptor,
         serializer<LoanShareEntity>().descriptor,
+        serializer<TransactionLinkEntity>().descriptor,
+        serializer<TransactionLocationEntity>().descriptor,
+        serializer<WebhookProfileEntity>().descriptor,
+        serializer<FreezePeriodEntity>().descriptor,
     )
 
     private fun SerialDescriptor.requiredFields(): List<String> =

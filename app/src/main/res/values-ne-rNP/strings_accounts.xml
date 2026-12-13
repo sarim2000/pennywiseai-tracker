@@ -57,6 +57,7 @@
         <item quantity="one">(%1$d अक्षर)</item>
         <item quantity="other">(%1$d अक्षर)</item>
     </plurals>
+    <string name="balance_history_sms_truncated">%1$s...</string>
     <!-- %1$s = first characters of the SMS -->
     <string name="balance_history_copy_sms">SMS टेक्स्ट कपी गर्नुहोस्</string>
     <string name="balance_history_collapse_sms">SMS स्रोत सङ्कुचन गर्नुहोस्</string>
@@ -141,6 +142,7 @@
     <string name="manage_accounts_reassign_move">सार्नुहोस्</string>
     <string name="manage_accounts_reassign_keep">जस्तो छ त्यस्तै राख्नुहोस्</string>
     <string name="manage_accounts_hidden_badge">बेवास्ता गरिएको</string>
+    <string name="manage_accounts_tracking_only_badge">ट्र्याकिङ मात्र</string>
     <string name="manage_accounts_business_badge">व्यवसाय</string>
     <string name="manage_accounts_outstanding">बाँकी</string>
     <string name="manage_accounts_available">उपलब्ध</string>
@@ -155,6 +157,10 @@
     <string name="manage_accounts_menu_history">इतिहास</string>
     <string name="manage_accounts_menu_show">बेवास्ता गर्न छोड्नुहोस्</string>
     <string name="manage_accounts_menu_hide">यो खाता बेवास्ता गर्नुहोस्</string>
+    <string name="manage_accounts_menu_mark_tracking_only">ट्र्याकिङ मात्रको रूपमा चिन्ह लगाउनुहोस्</string>
+    <string name="manage_accounts_menu_unmark_tracking_only">ट्र्याकिङ मात्रको चिन्ह हटाउनुहोस्</string>
+    <string name="manage_accounts_status_ignored">बेवास्ता गरिएको - सबै लेनदेनबाट पूर्ण रूपमा बेवास्ता गरिनेछ र कतै पनि प्रयोग हुने छैन</string>
+    <string name="manage_accounts_status_tracking_only">ट्र्याकिङ मात्र - लेखापरीक्षणका लागि SMS ले लेनदेन रेकर्ड गर्दछ, तर म्यानुअल प्रविष्टि हटाइनेछ र लेनदेनहरू खर्च कुल र विश्लेषणबाट बहिष्कृत हुनेछन्।</string>
     <!-- Snackbar after ignoring an account; %1$s = account label -->
     <string name="manage_accounts_ignored_snackbar">%1$s बेवास्ता गरियो</string>
     <string name="manage_accounts_undo">पूर्ववत गर्नुहोस्</string>
@@ -201,7 +207,7 @@
     <!-- %1$s = formatted balance -->
     <string name="manage_accounts_last_balance">अन्तिम सन्तुलन: %1$s</string>
     <!-- %1$s = SMS text -->
-    <string name="manage_accounts_card_sms">एसएमएस: %1$s</string>
+    <string name="manage_accounts_card_sms">SMS: %1$s</string>
     <string name="manage_accounts_card_sms_truncated">एसएमएस: %1$s... (विस्तार गर्न ट्याप गर्नुहोस्)</string>
     <string name="manage_accounts_edit_card_title">कार्ड सम्पादन गर्नुहोस्</string>
     <string name="manage_accounts_bank_label">बैंक</string>
@@ -264,7 +270,7 @@
     <string name="loan_detail_expected_return_label">फिर्ता आउने अपेक्षित रकम</string>
     <string name="loan_detail_delete_title">ऋण मेटाउनुहोस्</string>
     <string name="loan_detail_delete_message">यो ऋण मेटाउने? लिंक गरिएका लेनदेन अनलिंक हुन्छन् तर मेटाइँदैनन्।</string>
-    <string name="loan_detail_original_chip">अभिलेख</string>
+    <string name="loan_detail_original_chip">मूल</string>
     <!-- %1$s = person name -->
     <string name="loan_detail_record_payment_from">%1$s बाट भुक्तानी दर्ता गर्नुहोस्</string>
     <!-- %1$s = formatted remaining amount -->
@@ -284,6 +290,7 @@
     <string name="exchange_rates_hint">आफ्नै मान सेट गर्न दरमा ट्याप गर्नुहोस्। आफ्नै दरहरू API रिफ्रेस हुँदा पनि जोगिन्छन्।</string>
     <string name="exchange_rates_reset_all">सबैलाई स्वचालितमा रिसेट गर्नुहोस्</string>
     <string name="exchange_rates_badge_custom">अनुकूल</string>
+    <string name="exchange_rates_badge_api">API</string>
     <string name="exchange_rates_rate_label">विनिमय दर</string>
     <string name="exchange_rates_invalid_rate">मान्य धनात्मक संख्या हाल्नुहोस्</string>
     <string name="exchange_rates_reset">स्वचालितमा रिसेट गर्नुहोस्</string>

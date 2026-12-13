@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.domain.model.rule
 
+import com.pennywiseai.tracker.utils.LocationUtils
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -62,4 +63,31 @@ fun List<RuleApplication>.tagChanges(): Pair<List<String>, List<String>> {
         }
     }
     return add.toList() to remove.toList()
+}
+
+sealed class LocationRuleChange {
+    data class Set(val latitude: Double, val longitude: Double) : LocationRuleChange()
+    data object Clear : LocationRuleChange()
+}
+
+/**
+ * Resolves the net [TransactionField.LOCATION] change requested across these rule applications,
+ * or null if no location action applied.
+ */
+fun List<RuleApplication>.locationChange(): LocationRuleChange? {
+    var result: LocationRuleChange? = null
+    for (mod in flatMap { it.fieldsModified }) {
+        if (mod.field != TransactionField.LOCATION) continue
+        when (mod.actionType) {
+            ActionType.CLEAR -> result = LocationRuleChange.Clear
+            ActionType.SET -> {
+                val coords = mod.newValue?.let { LocationUtils.parseCoordinates(it) }
+                if (coords != null) {
+                    result = LocationRuleChange.Set(coords.first, coords.second)
+                }
+            }
+            else -> {}
+        }
+    }
+    return result
 }

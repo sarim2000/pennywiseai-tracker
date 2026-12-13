@@ -21,8 +21,10 @@
     <string name="biometric_error_security_update">ต้องอัปเดตความปลอดภัยก่อนใช้การยืนยันตัวตนด้วยไบโอเมตริก</string>
     <string name="biometric_error_unsupported">เครื่องนี้ไม่รองรับการยืนยันตัวตนด้วยไบโอเมตริก</string>
     <string name="biometric_error_unknown">ไม่ทราบสถานะไบโอเมตริก</string>
+    <string name="sms_scan_auth_title">ยืนยันการสแกน SMS</string>
+    <string name="sms_scan_auth_subtitle">ยืนยันตัวตนด้วยลายนิ้วมือหรือ PIN ของโทรศัพท์ก่อนสแกน SMS</string>
     <!-- ══ SMS permission screen ══ -->
-    <string name="permission_title">เปิดการตรวจจับธุรกรรมอัตโนมัติ</string>
+    <string name="permission_title">เปิดการอนุญาต SMS</string>
     <string name="permission_description">PennyWise ตรวจจับและจัดหมวดหมู่ธุรกรรมธนาคารจากข้อความ SMS ให้อัตโนมัติ ช่วยประหยัดเวลาและแรงของคุณ</string>
     <string name="permission_privacy_title">ความเป็นส่วนตัวของคุณสำคัญ</string>
     <string name="permission_privacy_points">• ประมวลผลเฉพาะข้อความธุรกรรมเท่านั้น\n• ข้อมูลทั้งหมดอยู่บนเครื่องของคุณ\n• ไม่อ่านข้อความส่วนตัว\n• ยกเลิกสิทธิ์ได้ทุกเมื่อในการตั้งค่า</string>
@@ -30,7 +32,7 @@
     <string name="permission_notification_description">อนุญาตให้ PennyWise อ่านการแจ้งเตือนธุรกรรมจากแอปธนาคารที่รองรับ ช่วยบันทึกการซื้อเวลาที่ SMS มาช้าหรือไม่มี SMS</string>
     <string name="permission_notification_enabled">เปิดสิทธิ์เข้าถึงการแจ้งเตือนแล้ว</string>
     <string name="permission_notification_open_settings">เปิดการตั้งค่าสิทธิ์เข้าถึงการแจ้งเตือน</string>
-    <string name="permission_rationale">ถ้าไม่ให้สิทธิ์เข้าถึง SMS คุณจะต้องเพิ่มธุรกรรมทั้งหมดเอง เราอ่านเฉพาะข้อความธุรกรรมจากธนาคาร ไม่อ่านบทสนทนาส่วนตัว</string>
+    <string name="permission_rationale">คุณน่าจะเคยปฏิเสธการเข้าถึง SMS มาก่อน จึงเห็นหน้าจอนี้ หากต้องการสแกนข้อความ โปรดแตะที่ \'การตั้งค่า\' ด้านล่างและอนุญาตสิทธิ์ SMS</string>
     <string name="permission_enable_button">เปิดการตรวจจับอัตโนมัติ</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">SMS ที่ไม่รู้จัก</string>
@@ -136,12 +138,14 @@
     <string name="import_statement_balance_statement">ตาม Statement</string>
     <string name="import_statement_balance_app">ตาม PennyWise</string>
     <string name="import_statement_balance_difference">ส่วนต่าง</string>
+    <string name="import_statement_balance_unknown">—</string>
     <string name="import_statement_balance_unknown_note">PennyWise ยังไม่มียอดคงเหลือของบัญชีนี้ ณ หรือก่อนวันที่ %1$s เลยยังไม่มีอะไรให้เทียบ</string>
     <string name="import_statement_balance_match">ยอดคงเหลือตรงกัน</string>
     <string name="import_statement_balance_set">ตั้งยอดคงเหลือเป็น %1$s</string>
     <string name="import_statement_balance_set_note">ยอดคงเหลือตาม Statement บวกกับรายการที่ PennyWise บันทึกหลังจาก Statement สิ้นสุด</string>
     <string name="import_statement_balance_applied">อัปเดตยอดคงเหลือเป็น %1$s แล้ว</string>
     <string name="import_statement_balance_newer">ธนาคารของคุณแจ้งยอดคงเหลือที่ใหม่กว่า Statement นี้แล้ว PennyWise จึงใช้ยอดนั้นต่อไป</string>
+    <string name="upgrade_title">PennyWise Pro</string>
     <!-- ══ Upgrade sheet (Pro) — wording is Play-policy reviewed (#802); keep as-is ══ -->
     <string name="upgrade_subtitle_member">ใช้ความสามารถ Pro ได้ทั้งหมด</string>
     <string name="upgrade_subtitle_upgrade">ปลดล็อกทุกอย่างด้วยคีย์ใบอนุญาต</string>
@@ -179,6 +183,7 @@
     <string name="upgrade_license_error_invalid">คีย์นี้ไม่ถูกต้อง ตรวจสอบว่าพิมพ์ถูกแล้วลองอีกครั้ง</string>
     <string name="upgrade_license_error_active_elsewhere">คีย์นี้เปิดใช้งานอยู่บนเครื่องอื่นแล้ว</string>
     <string name="upgrade_license_error_offline">เชื่อมต่อเซิร์ฟเวอร์ใบอนุญาตไม่ได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</string>
+    <string name="onboarding_logo_cd">PennyWise</string>
     <!-- ══ Onboarding ══ -->
     <string name="onboarding_welcome_title">ยินดีต้อนรับสู่ PennyWise</string>
     <string name="onboarding_welcome_body">แอปบันทึกรายจ่ายพลัง AI ที่ตรวจจับธุรกรรมจากข้อความ SMS ให้อัตโนมัติ</string>
@@ -190,7 +195,7 @@
     <string name="onboarding_language_device">ภาษาของเครื่อง</string>
     <string name="onboarding_currency_hint">ใช้กับยอดรวมและงบประมาณ เปลี่ยนได้ในการตั้งค่า</string>
     <string name="onboarding_avatar_title">เลือกอวาตาร์</string>
-    <string name="onboarding_avatar_cd">อวาตาร์ %1$d</string>
+    <string name="onboarding_avatar_cd">อวตาร %1$d</string>
     <string name="onboarding_photo_selected_cd">เลือกรูปแล้ว</string>
     <string name="onboarding_background_color_title">เลือกสีพื้นหลัง</string>
     <string name="onboarding_selected_cd">ที่เลือก</string>
@@ -232,6 +237,7 @@
     <string name="chat_downloading_model">กำลังดาวน์โหลดโมเดล...</string>
     <string name="chat_model_required_title">ต้องใช้โมเดล AI</string>
     <string name="chat_model_required_body">ดาวน์โหลดโมเดล AI เพื่อเริ่มแชท</string>
+    <string name="chat_download_progress">%1$d MB / %2$d MB</string>
     <string name="chat_download_with_size">ดาวน์โหลด (%1$d MB)</string>
     <string name="chat_download">ดาวน์โหลด</string>
     <string name="chat_cancel">ยกเลิก</string>
@@ -255,6 +261,7 @@
     <string name="chat_stats_tokens_of_max">%1$s / %2$s โทเค็น</string>
     <string name="chat_stats_system_tokens">ระบบ: %1$s</string>
     <string name="chat_context_usage">การใช้บริบท</string>
+    <string name="chat_context_percent">%1$d%%</string>
     <string name="chat_collapse">ย่อ</string>
     <string name="chat_expand">ขยาย</string>
     <string name="chat_thinking_reading">กำลังอ่าน…</string>
@@ -324,7 +331,7 @@
     <string name="rules_summary_rent">การชำระเงินที่มีคำหลักเกี่ยวกับค่าเช่า</string>
     <string name="rules_summary_emi">คำหลัก EMI/สินเชื่อ</string>
     <string name="rules_summary_investment">กองทุนรวม, หุ้น คำหลัก</string>
-    <string name="rules_summary_subscription">Netflix, Spotify, ฯลฯ</string>
+    <string name="rules_summary_subscription">Netflix, Spotify ฯลฯ</string>
     <string name="rules_summary_fuel">การทำธุรกรรมสถานีบริการน้ำมัน</string>
     <string name="rules_summary_healthcare">โรงพยาบาล, ร้านขายยา คำหลัก</string>
     <string name="rules_summary_transfer">การโอนเอง, การโอนตรงข้าม</string>
@@ -373,6 +380,12 @@
     <string name="rules_batch_change_merchant">ร้านค้า: %1$s → %2$s</string>
     <string name="rules_batch_change_type">ประเภท: %1$s → %2$s</string>
     <string name="rules_batch_change_description">คำอธิบาย: %1$s → %2$s</string>
+    <string name="rules_batch_change_account">บัญชี: %1$s → %2$s</string>
+    <string name="rules_batch_change_reference">ข้อมูลอ้างอิง: %1$s → %2$s</string>
+    <string name="rules_batch_change_recurring">ที่เกิดซ้ำ: %1$s → %2$s</string>
+    <string name="rules_batch_change_excluded">แยกออกจากการวิเคราะห์: %1$s → %2$s</string>
+    <string name="rules_batch_change_currency">สกุลเงิน: %1$s → %2$s</string>
+    <string name="rules_batch_change_location">ตำแหน่ง: %1$s</string>
     <string name="rules_batch_none">(ไม่มี)</string>
     <string name="rules_batch_change_tags">แท็ก: %1$s</string>
     <string name="rules_batch_and_more">...และอีก %1$d รายการ</string>
@@ -436,6 +449,12 @@
     <string name="rules_field_account">บัญชี</string>
     <string name="rules_field_description">คำอธิบาย</string>
     <string name="rules_field_tags">แท็ก</string>
+    <string name="rules_field_location">ตำแหน่ง</string>
+    <string name="rules_field_reference">ข้อมูลอ้างอิง / UTR</string>
+    <string name="rules_field_is_recurring">ที่เกิดซ้ำ</string>
+    <string name="rules_field_excluded_from_analytics">แยกออกจากการวิเคราะห์</string>
+    <string name="rules_field_currency">สกุลเงิน</string>
+    <string name="rules_field_sms_sender">ผู้ส่ง SMS</string>
     <!-- Rule operators (condition chips) -->
     <string name="rules_op_before">ก่อน</string>
     <string name="rules_op_after">หลัง</string>
@@ -448,6 +467,9 @@
     <string name="rules_op_equals">เท่ากับ</string>
     <string name="rules_op_starts_with">ขึ้นต้นด้วย</string>
     <string name="rules_op_contains">มีคำว่า</string>
+    <string name="rules_op_within_radius">ภายในรัศมี</string>
+    <string name="rules_op_is_empty">ว่างเปล่า</string>
+    <string name="rules_op_is_not_empty">ไม่ว่างเปล่า</string>
     <!-- Transaction type labels (stored value stays the enum name) -->
     <string name="rules_type_income">รายได้</string>
     <string name="rules_type_expense">ค่าใช้จ่าย</string>
@@ -484,7 +506,23 @@
     <string name="rules_value_placeholder_sms_text">เช่น เงินเดือน</string>
     <string name="rules_value_placeholder_category">เช่น Food &amp; Dining</string>
     <string name="rules_value_placeholder_bank">ตัวอย่างเช่น HDFC Bank</string>
+    <string name="rules_value_placeholder_reference">เช่น UPI123456</string>
+    <string name="rules_value_placeholder_currency">เช่น USD</string>
+    <string name="rules_value_placeholder_sms_sender">เช่น HDFCBK</string>
+    <string name="rules_value_placeholder_description">เช่น ค่าเช่ารายเดือน</string>
     <string name="rules_value_placeholder_generic">ใส่ค่า</string>
+    <string name="rules_yes">ใช่</string>
+    <string name="rules_no">ไม่ใช่</string>
+    <string name="rules_select_boolean">เลือกค่า:</string>
+    <string name="rules_location_coords_label">ละติจูด, ลองจิจูด</string>
+    <string name="rules_location_coords_placeholder">เช่น 12.97160, 77.59460</string>
+    <string name="rules_location_use_current">ใช้ตำแหน่งปัจจุบัน</string>
+    <string name="rules_location_unavailable">ตำแหน่งปัจจุบันไม่พร้อมใช้งาน</string>
+    <string name="rules_location_radius_label">รัศมี</string>
+    <string name="rules_radius_50m">50 ม.</string>
+    <string name="rules_radius_200m">200 ม.</string>
+    <string name="rules_radius_500m">500 ม.</string>
+    <string name="rules_radius_1km">1 กม.</string>
     <!-- Action editor -->
     <string name="rules_action_type_label">ประเภทการกระทำ</string>
     <string name="rules_action_type_block">บล็อกการทำธุรกรรม</string>
@@ -506,6 +544,7 @@
     <string name="rules_preview_conditions_and">%1$s และ %2$s</string>
     <string name="rules_preview_conditions_or">%1$s หรือ %2$s</string>
     <string name="rules_preview_actions_and">%1$s และ %2$s</string>
+    <string name="rules_preview_condition">%1$s %2$s %3$s</string>
     <!-- field, operator, value -->
     <string name="rules_preview_field_amount">จำนวนเงิน</string>
     <string name="rules_preview_field_type">ประเภท</string>
@@ -521,6 +560,12 @@
     <string name="rules_preview_field_date">วันที่</string>
     <string name="rules_preview_field_account">บัญชี</string>
     <string name="rules_preview_field_tags">แท็ก</string>
+    <string name="rules_preview_field_location">ตำแหน่ง</string>
+    <string name="rules_preview_field_reference">ข้อมูลอ้างอิง</string>
+    <string name="rules_preview_field_is_recurring">ที่เกิดซ้ำ</string>
+    <string name="rules_preview_field_excluded_from_analytics">แยกออกจากการวิเคราะห์</string>
+    <string name="rules_preview_field_currency">สกุลเงิน</string>
+    <string name="rules_preview_field_sms_sender">ผู้ส่ง SMS</string>
     <string name="rules_preview_field_generic">ฟิลด์</string>
     <string name="rules_preview_op_before">ก่อน</string>
     <string name="rules_preview_op_after">หลัง</string>
@@ -533,6 +578,9 @@
     <string name="rules_preview_op_starts_with">ขึ้นต้นด้วย</string>
     <string name="rules_preview_op_is_any_of">เป็นอย่างใดอย่างหนึ่งใน</string>
     <string name="rules_preview_op_is_not">ไม่ใช่</string>
+    <string name="rules_preview_op_within_radius">อยู่ใกล้</string>
+    <string name="rules_preview_op_is_empty">ว่างเปล่า</string>
+    <string name="rules_preview_op_is_not_empty">ไม่ว่างเปล่า</string>
     <string name="rules_preview_op_matches">ตรงกับ</string>
     <string name="rules_preview_action_block">บล็อกธุรกรรม</string>
     <string name="rules_preview_action_add_tag">เพิ่มแท็ก %1$s</string>
@@ -543,4 +591,23 @@
     <string name="rules_preview_action_clear">ล้าง %1$s</string>
     <!-- field, value -->
     <string name="rules_preview_action_set">ตั้ง %1$s เป็น %2$s</string>
+    <string name="onboarding_enable_sms">เปิดใช้งานการตรวจจับ SMS</string>
+    <string name="onboarding_setup_email">ตั้งค่าการซิงค์อีเมล</string>
+    <string name="onboarding_email_configured">ตั้งค่าการซิงค์อีเมลแล้ว! แตะเพื่อจัดการ</string>
+    <string name="onboarding_enable_notifications">เปิดใช้งานการติดตามการแจ้งเตือนแอป</string>
+    <string name="onboarding_notifications_enabled">เปิดสิทธิ์เข้าถึงการแจ้งเตือนแอปแล้ว! แตะเพื่อจัดการ</string>
+    <string name="onboarding_home_title">ปรับแต่งหน้าจอหลักของคุณ</string>
+    <string name="onboarding_home_body">เลือกว่าจะแสดงส่วนใดบ้างบนแท็บหน้าหลักและจัดเรียงตามลำดับที่คุณต้องการ</string>
+    <string name="onboarding_home_menu_hint">คุณสามารถเปลี่ยนค่านี้ได้เสมอในภายหลังที่เมนูสามจุดมุมขวาบน (⋯) → แก้ไขหน้าจอหลัก</string>
+    <string name="chat_model_size_hint_named">%1$s (%2$d MB) · ใช้ Wi-Fi</string>
+    <plurals name="chat_stats_named_model_messages">
+        <item quantity="other">%1$s • %2$d ข้อความ</item>
+    </plurals>
+    <string name="chat_download_notification_named_title">กำลังดาวน์โหลด %1$s</string>
+    <string name="chat_download_notification_multi_title">กำลังดาวน์โหลด %1$s (+%2$d รายการ)</string>
+    <string name="chat_download_notification_progress">%1$d MB / %2$d MB (%3$d%%)</string>
+    <string name="chat_privacy_locked_title">แชท AI ในเครื่องถูกล็อกอยู่</string>
+    <string name="chat_privacy_locked_subtitle">ปลดล็อกเพื่อดูหรือถามเกี่ยวกับรายรับ การลงทุน และธุรกรรมของคุณ</string>
+    <string name="chat_unlock_all_app_data">ปลดล็อกข้อมูลแอปทั้งหมด</string>
+    <string name="rules_run_now_button">เรียกใช้กฎนี้ทันที</string>
 </resources>

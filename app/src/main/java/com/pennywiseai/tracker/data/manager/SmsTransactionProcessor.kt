@@ -16,15 +16,23 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.mapper.toEntity
 import com.pennywiseai.tracker.data.mapper.toEntityType
 import com.pennywiseai.tracker.utils.BalanceCalculator
+import com.pennywiseai.tracker.utils.LocationFlavorBehavior
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.CardRepository
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
+import com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore
 import com.pennywiseai.tracker.data.repository.MerchantMappingRepository
 import com.pennywiseai.tracker.data.repository.mappingFits
 import com.pennywiseai.tracker.data.repository.SubscriptionRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.data.repository.TransactionLocationRepository
+import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
+import kotlinx.coroutines.flow.first
+import com.pennywiseai.tracker.domain.model.rule.LocationRuleChange
+import com.pennywiseai.tracker.domain.model.rule.locationChange
 import com.pennywiseai.tracker.domain.model.rule.tagChanges
+import com.pennywiseai.tracker.presentation.common.isCategoryNameCompatibleWithType
 import com.pennywiseai.tracker.domain.repository.RuleRepository
 import com.pennywiseai.tracker.domain.service.RuleEngine
 import java.math.BigDecimal
@@ -53,8 +61,20 @@ class SmsTransactionProcessor @Inject constructor(
     private val ruleEngine: RuleEngine,
     private val tagRepository: TagRepository,
     private val ignoredAccountsStore: IgnoredAccountsStore,
-    private val database: PennyWiseDatabase
+    private val trackingOnlyAccountsStore: TrackingOnlyAccountsStore,
+    private val database: PennyWiseDatabase,
+    private val userPreferencesRepository: UserPreferencesRepository,
+    private val transactionLocationRepository: TransactionLocationRepository,
+    private val categoryRepository: com.pennywiseai.tracker.data.repository.CategoryRepository,
+    private val emailConflictStore: com.pennywiseai.tracker.email.conflict.EmailConflictStore,
+    private val emailConflictNotifier: com.pennywiseai.tracker.email.conflict.EmailConflictNotifier,
+    private val freezePeriodDao: com.pennywiseai.tracker.data.database.dao.FreezePeriodDao? = null
 ) {
+    private suspend fun isDateFrozen(dateTime: java.time.LocalDateTime): Boolean =
+        freezePeriodDao?.isTimestampFrozen(dateTime) == true
+
+    private suspend fun isTxFrozen(tx: TransactionEntity): Boolean =
+        tx.isFrozen || isDateFrozen(tx.dateTime)
     private val bankAccountMerges = BankAccountMergeStore(appContext)
     companion object {
         private const val TAG = "SmsTransactionProcessor"
@@ -74,7 +94,9 @@ class SmsTransactionProcessor @Inject constructor(
          */
         val intentionallySkipped: Boolean = false,
         /** Set when this charge may be a subscription at a new price; nothing changes until the user confirms. */
-        val priceChange: PriceChange? = null
+        val priceChange: PriceChange? = null,
+        /** True when a duplicate from the opposite channel (SMS <-> Email) was merged in place. */
+        val mergedDuplicate: Boolean = false
     )
 
     /** [subscriptionName] bills [previousAmount]; the saved charge carries the new amount and currency. */
@@ -91,7 +113,9 @@ class SmsTransactionProcessor @Inject constructor(
     suspend fun processAndSaveTransaction(
         sender: String,
         body: String,
-        timestamp: Long
+        timestamp: Long,
+        transactionHashOverride: String? = null,
+        isLiveSms: Boolean = false
     ): ProcessingResult {
         try {
             // Some senders are shared by multiple parsers (e.g. M-Pesa
@@ -104,19 +128,76 @@ class SmsTransactionProcessor @Inject constructor(
 
             // Parse the SMS
             val parsedTransaction = parsers.firstNotNullOfOrNull { it.parse(body, sender, timestamp) }
-            if (parsedTransaction == null) {
-                return ProcessingResult(false, reason = "Could not parse transaction from SMS")
+                ?: return ProcessingResult(false, reason = "Could not parse transaction from SMS")
+
+            val effectiveHash = transactionHashOverride
+                ?: if (isLiveSms) {
+                    "${parsedTransaction.generateTransactionId()}_t$timestamp"
+                } else {
+                    parsedTransaction.transactionHash
+                }
+            val prepared = if (effectiveHash != null) {
+                parsedTransaction.copy(transactionHash = effectiveHash)
+            } else {
+                parsedTransaction
             }
 
-            Log.d(TAG, "Parsed transaction: ${parsedTransaction.amount} from ${parsedTransaction.bankName}")
+            Log.d(TAG, "Parsed transaction: ${prepared.amount} from ${prepared.bankName}")
 
             // Save the transaction
-            return saveParsedTransaction(parsedTransaction, body)
+            return saveParsedTransactionInternal(
+                parsedInput = prepared,
+                smsBody = body,
+                dateOnlyPrecision = false,
+                bypassConflictCheck = false,
+                restoreDeleted = false,
+                isLiveSms = isLiveSms,
+                forcedDuplicateOfId = null,
+                supersedeWinnerId = null
+            )
         } catch (e: Exception) {
             Log.e(TAG, "Error processing SMS", e)
             return ProcessingResult(false, reason = e.message)
         }
     }
+
+    /**
+     * Saves a parsed transaction explicitly linked as a duplicate of [duplicateOfWinnerId]
+     * (used when resolving an ambiguous SMS <-> Email conflict as duplicate).
+     */
+    suspend fun saveParsedTransactionAsLinkedDuplicate(
+        parsedInput: ParsedTransaction,
+        smsBody: String,
+        duplicateOfWinnerId: Long
+    ): ProcessingResult = saveParsedTransactionInternal(
+        parsedInput = parsedInput,
+        smsBody = smsBody,
+        dateOnlyPrecision = false,
+        bypassConflictCheck = true,
+        restoreDeleted = false,
+        isLiveSms = false,
+        forcedDuplicateOfId = duplicateOfWinnerId,
+        supersedeWinnerId = null
+    )
+
+    /**
+     * Saves an SMS transaction as the primary winner while demoting an existing Email winner
+     * ([replacedEmailWinnerId]) to a linked duplicate behind it (SMS takes priority over Email).
+     */
+    suspend fun saveParsedTransactionPromotedOverEmail(
+        parsedInput: ParsedTransaction,
+        smsBody: String,
+        replacedEmailWinnerId: Long
+    ): ProcessingResult = saveParsedTransactionInternal(
+        parsedInput = parsedInput,
+        smsBody = smsBody,
+        dateOnlyPrecision = false,
+        bypassConflictCheck = true,
+        restoreDeleted = false,
+        isLiveSms = false,
+        forcedDuplicateOfId = null,
+        supersedeWinnerId = replacedEmailWinnerId
+    )
 
     /**
      * Saves a parsed transaction to the database with all necessary processing:
@@ -128,7 +209,30 @@ class SmsTransactionProcessor @Inject constructor(
      */
     suspend fun saveParsedTransaction(
         parsedInput: ParsedTransaction,
-        smsBody: String
+        smsBody: String,
+        dateOnlyPrecision: Boolean = false,
+        bypassConflictCheck: Boolean = false,
+        restoreDeleted: Boolean = false
+    ): ProcessingResult = saveParsedTransactionInternal(
+        parsedInput = parsedInput,
+        smsBody = smsBody,
+        dateOnlyPrecision = dateOnlyPrecision,
+        bypassConflictCheck = bypassConflictCheck,
+        restoreDeleted = restoreDeleted,
+        isLiveSms = false,
+        forcedDuplicateOfId = null,
+        supersedeWinnerId = null
+    )
+
+    private suspend fun saveParsedTransactionInternal(
+        parsedInput: ParsedTransaction,
+        smsBody: String,
+        dateOnlyPrecision: Boolean,
+        bypassConflictCheck: Boolean,
+        restoreDeleted: Boolean,
+        isLiveSms: Boolean,
+        forcedDuplicateOfId: Long?,
+        supersedeWinnerId: Long?
     ): ProcessingResult = BankAccountMergeStore.mutationMutex.withLock {
         // One lock across the SMS receiver and the notification listener: a bank
         // that texts and pushes at the same moment would otherwise let both pass
@@ -137,6 +241,14 @@ class SmsTransactionProcessor @Inject constructor(
             val parsedTransaction = bankAccountMerges.resolve(parsedInput)
             // Convert to entity
             val entity = parsedTransaction.toEntity()
+
+            if (isDateFrozen(entity.dateTime)) {
+                return ProcessingResult(
+                    success = false,
+                    reason = "Transaction timestamp falls inside a freeze period",
+                    intentionallySkipped = true
+                )
+            }
 
             // An ignored account's messages are dropped before anything is
             // stored, so no row and no notification (#826). A debit-card
@@ -164,40 +276,158 @@ class SmsTransactionProcessor @Inject constructor(
             // Check if this transaction was previously deleted by the user
             val existingTransaction = transactionRepository.getTransactionByHash(entity.transactionHash)
             if (existingTransaction != null) {
-                if (existingTransaction.isDeleted) {
-                    Log.d(TAG, "Skipping previously deleted transaction with hash: ${entity.transactionHash}")
-                    return ProcessingResult(false, reason = "Transaction was previously deleted")
+                if (isTxFrozen(existingTransaction)) {
+                    return ProcessingResult(
+                        success = false,
+                        reason = "Existing transaction is frozen",
+                        intentionallySkipped = true
+                    )
                 }
-                // Transaction already exists and not deleted - normal deduplication
-                Log.d(TAG, "Transaction already exists: ${entity.transactionHash}")
-                return ProcessingResult(false, reason = "Duplicate transaction")
-            }
-
-            // Same SMS already stored under an older hash (a parser fix changed the
-            // amount): never insert it twice, and repair a known-bad amount. (#886)
-            entity.smsBody?.let { body ->
-                transactionRepository.getAnyBySms(body, entity.smsSender)?.let { stored ->
-                    if (!stored.isDeleted && TransactionDeduplication.isParseArtifact(stored, entity)) {
-                        transactionRepository.correctParsedAmount(stored, entity)
+                if (existingTransaction.isDeleted) {
+                    if (restoreDeleted) {
+                        transactionRepository.deleteTransaction(existingTransaction, hardDelete = true, bypassDemo = true)
+                    } else {
+                        Log.d(TAG, "Skipping previously deleted transaction with hash: ${entity.transactionHash}")
+                        return ProcessingResult(false, reason = "Transaction was previously deleted")
                     }
+                } else {
+                    // Transaction already exists and not deleted - normal deduplication
+                    Log.d(TAG, "Transaction already exists: ${entity.transactionHash}")
                     return ProcessingResult(false, reason = "Duplicate transaction")
                 }
             }
 
-            // Same charge already booked from the bank's other channel (SMS vs app
-            // notification). Runs under saveLock, together with the insert below.
-            if (entity.bankName in BankNotificationConfig.notificationBankNames) {
-                val nearby = transactionRepository.getTransactionByAmountAndDate(
+            var linkedDuplicateOfId: Long? = forcedDuplicateOfId
+            var supersededEmailWinner: TransactionEntity? = supersedeWinnerId?.let { id ->
+                transactionRepository.getTransactionById(id, bypassDemo = true)
+                    ?.takeIf { !it.isDeleted && it.duplicateOfId == null }
+            }
+
+            // Never assume SMS-to-SMS duplicates by body/timeless match (#live identical SMS support).
+            // Same-channel notification vs SMS or Email vs SMS duplicates are saved as linked rows
+            // attached to the winning transaction (`duplicate_of_id`).
+            if (linkedDuplicateOfId == null && supersededEmailWinner == null && entity.bankName in BankNotificationConfig.notificationBankNames) {
+                val nearby = transactionRepository.getTransactionByAmountAndDateIncludingDeleted(
                     entity.amount,
                     entity.dateTime.minusMinutes(2),
                     entity.dateTime.plusMinutes(2)
-                )
-                if (TransactionDeduplication.isBookedByOtherChannel(
-                        entity, nearby, BankNotificationConfig.notificationAliases
+                ).filter { it.duplicateOfId == null }
+                val otherChannelMatch = nearby.firstOrNull { candidate ->
+                    TransactionDeduplication.isBookedByOtherChannel(
+                        entity, listOf(candidate), BankNotificationConfig.notificationAliases
                     )
-                ) {
-                    Log.d(TAG, "Already booked from the other channel: ${entity.transactionHash}")
-                    return ProcessingResult(false, reason = "Duplicate transaction")
+                }
+                if (otherChannelMatch != null) {
+                    if (isTxFrozen(otherChannelMatch)) {
+                        return ProcessingResult(
+                            success = false,
+                            reason = "Matched transaction is frozen",
+                            intentionallySkipped = true
+                        )
+                    }
+                    if (otherChannelMatch.isDeleted) {
+                        if (!restoreDeleted) {
+                            Log.d(TAG, "Skipping deleted notification-booked charge: ${entity.transactionHash}")
+                            return ProcessingResult(false, reason = "Transaction was previously deleted")
+                        }
+                    } else {
+                        linkedDuplicateOfId = otherChannelMatch.duplicateOfId ?: otherChannelMatch.id
+                    }
+                }
+            }
+
+            // Bidirectional SMS <-> Email automatic smart deduplication (zero user prompts).
+            if (linkedDuplicateOfId == null && supersededEmailWinner == null && !bypassConflictCheck) {
+                val incomingIsEmail = EmailChannelTag.isEmailSender(entity.smsSender)
+                val crossChannelCandidates = TransactionDeduplication.selectSortedCrossChannelCandidates(
+                    incoming = entity,
+                    candidates = transactionRepository.getTransactionByAmountAndDateIncludingDeleted(
+                        entity.amount,
+                        entity.dateTime.minusHours(48),
+                        entity.dateTime.plusHours(48)
+                    ).filter { it.duplicateOfId == null }
+                )
+
+                val incomingLinked = buildSet {
+                    linkedAccountLast4?.let(::add)
+                    if (!entity.bankName.isNullOrBlank() && !entity.accountNumber.isNullOrBlank()) {
+                        cardRepository.getCard(entity.bankName, entity.accountNumber)?.accountLast4?.let(::add)
+                    }
+                }
+
+                var confidentExisting: TransactionEntity? = null
+                for (candidate in crossChannelCandidates) {
+                    // Clean cross-channel safeguard: if this cluster already contains a message
+                    // from the incoming channel, do not attach another message from the same channel.
+                    if (!candidate.isDeleted && transactionRepository.hasClusterChannelPartner(candidate, incomingIsEmail)) {
+                        continue
+                    }
+                    val existingLinked = if (!candidate.bankName.isNullOrBlank() && !candidate.accountNumber.isNullOrBlank()) {
+                        setOfNotNull(cardRepository.getCard(candidate.bankName, candidate.accountNumber)?.accountLast4)
+                    } else emptySet()
+
+                    val verdict = TransactionDeduplication.evaluateSmsEmailMatch(
+                        existing = candidate,
+                        incoming = entity,
+                        incomingIsEmail = incomingIsEmail,
+                        incomingDateOnlyPrecision = dateOnlyPrecision,
+                        existingLinkedAccounts = existingLinked,
+                        incomingLinkedAccounts = incomingLinked
+                    )
+                    if (verdict is TransactionDeduplication.CrossChannelVerdict.ConfidentDuplicate) {
+                        confidentExisting = candidate
+                        break
+                    }
+                }
+
+                if (confidentExisting != null) {
+                    val existing = confidentExisting
+                    if (isTxFrozen(existing)) {
+                        return ProcessingResult(
+                            success = false,
+                            reason = "Matched transaction is frozen",
+                            intentionallySkipped = true
+                        )
+                    }
+                    if (existing.isDeleted) {
+                        if (restoreDeleted) {
+                            transactionRepository.deleteTransaction(existing, hardDelete = true, bypassDemo = true)
+                        } else {
+                            Log.d(TAG, "Skipping deleted cross-channel duplicate: ${entity.transactionHash}")
+                            return ProcessingResult(false, reason = "Transaction was previously deleted")
+                        }
+                    } else {
+                        val existingIsEmail = EmailChannelTag.isEmailSender(existing.smsSender)
+                        if (!incomingIsEmail && existingIsEmail) {
+                            // SMS always takes priority over Email automatically: SMS becomes the
+                            // winner and the previously stored Email row becomes a linked duplicate.
+                            supersededEmailWinner = existing
+                        } else {
+                            linkedDuplicateOfId = existing.duplicateOfId ?: existing.id
+                        }
+                    }
+                }
+            }
+
+            // Cross-bank 12-digit UPI reference duplicate (e.g. GPay SMS + Bank SMS)
+            if (linkedDuplicateOfId == null && supersededEmailWinner == null) {
+                val upiWinner = transactionRepository.findPotentialDuplicates(entity)
+                    .firstOrNull { !it.isDeleted && it.duplicateOfId == null }
+                if (upiWinner != null) {
+                    if (isTxFrozen(upiWinner)) {
+                        return ProcessingResult(
+                            success = false,
+                            reason = "Matched transaction is frozen",
+                            intentionallySkipped = true
+                        )
+                    }
+                    val incomingIsEmail = EmailChannelTag.isEmailSender(entity.smsSender)
+                    val upiWinnerIsEmail = EmailChannelTag.isEmailSender(upiWinner.smsSender)
+                    if (!incomingIsEmail && upiWinnerIsEmail) {
+                        supersededEmailWinner = upiWinner
+                    } else {
+                        linkedDuplicateOfId = upiWinner.id
+                    }
                 }
             }
 
@@ -213,13 +443,26 @@ class SmsTransactionProcessor @Inject constructor(
 
             // Apply rule engine to the transaction
             val activeRules = ruleRepository.getActiveRulesByType(entityWithMapping.transactionType)
+            val recordLocationEnabled = userPreferencesRepository.recordTransactionLocation.first()
+            val currentLocation = if (LocationFlavorBehavior.supportsBackgroundSmsLocation && recordLocationEnabled) {
+                transactionLocationRepository.getCurrentLocation()?.let { it.latitude to it.longitude }
+            } else {
+                null
+            }
+            val categoryMap = database.categoryDao().getAllCategoriesList().associateBy { it.name }
+            val compatibilityCheck: (String, TransactionType) -> Boolean = { categoryName, type ->
+                isCategoryNameCompatibleWithType(categoryName, categoryMap, type)
+            }
 
-            // Check if this transaction should be blocked
-            val blockingRule = ruleEngine.shouldBlockTransaction(
-                entityWithMapping,
-                smsBody,
-                activeRules
-            )
+            // Check if this transaction should be blocked (do not block linked duplicates explicitly linked)
+            val blockingRule = if (linkedDuplicateOfId == null) {
+                ruleEngine.shouldBlockTransaction(
+                    transaction = entityWithMapping,
+                    smsText = smsBody,
+                    rules = activeRules,
+                    location = currentLocation
+                )
+            } else null
 
             if (blockingRule != null) {
                 Log.d(TAG, "Transaction blocked by rule: ${blockingRule.name}")
@@ -227,29 +470,53 @@ class SmsTransactionProcessor @Inject constructor(
             }
 
             val (entityWithRules, ruleApplications) = ruleEngine.evaluateRules(
-                entityWithMapping,
-                smsBody,
-                activeRules
+                transaction = entityWithMapping,
+                smsText = smsBody,
+                rules = activeRules,
+                location = currentLocation,
+                categoryCompatibilityCheck = compatibilityCheck
             )
 
             if (ruleApplications.isNotEmpty()) {
                 Log.d(TAG, "Applied ${ruleApplications.size} rules to transaction")
             }
 
-            // Check if this transaction matches an active subscription. One due
-            // now at a different price is only offered on the alert, never applied.
-            val matchedSubscription = subscriptionRepository.matchTransactionToSubscription(entityWithRules)
-            val repricedSubscription = if (matchedSubscription == null) {
+            // Linked duplicates do not advance subscriptions or carry real ledger impact.
+            val matchedSubscription = if (linkedDuplicateOfId == null) {
+                subscriptionRepository.matchTransactionToSubscription(entityWithRules)
+            } else null
+            val repricedSubscription = if (linkedDuplicateOfId == null && matchedSubscription == null) {
                 subscriptionRepository.priceChangedSubscriptionFor(entityWithRules)
             } else null
-            val finalEntity = if (matchedSubscription != null) {
+            val baseEntity = if (matchedSubscription != null) {
                 Log.d(TAG, "Matched subscription ${matchedSubscription.id}")
                 entityWithRules.copy(isRecurring = true)
             } else {
                 entityWithRules
             }
 
-            val rowId = if (matchedSubscription != null) {
+            val isTrackingOnly = trackingOnlyAccountsStore.isTrackingOnly(
+                baseEntity.bankName,
+                baseEntity.accountNumber?.takeLast(4),
+                linkedAccountLast4
+            )
+
+            val ruleSetsNeedsOrWants = ruleApplications.tagChanges().first.any {
+                it.equals("NEEDS", ignoreCase = true) || it.equals("WANTS", ignoreCase = true)
+            }
+            val needsReviewType = baseEntity.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)
+            val isTagReviewed = !needsReviewType || ruleSetsNeedsOrWants || linkedDuplicateOfId != null
+
+            val finalEntity = baseEntity.copy(
+                excludedFromAnalytics = isTrackingOnly || baseEntity.excludedFromAnalytics,
+                isTagReviewed = isTagReviewed,
+                duplicateOfId = linkedDuplicateOfId
+            )
+
+            val shouldAdvanceSubscription = matchedSubscription != null &&
+                linkedDuplicateOfId == null &&
+                supersededEmailWinner?.isRecurring != true
+            val rowId = if (shouldAdvanceSubscription) {
                 // Atomicity: advance the billing cycle only if the charge row commits.
                 // Insert returning -1L (duplicate hash) or a throw must leave
                 // next_payment_date untouched. Callees are DAO passthroughs; no
@@ -257,7 +524,7 @@ class SmsTransactionProcessor @Inject constructor(
                 database.withTransaction {
                     val id = transactionRepository.insertTransaction(finalEntity)
                     if (id != -1L) {
-                        subscriptionRepository.recordCharge(matchedSubscription, finalEntity.dateTime.toLocalDate())
+                        subscriptionRepository.recordCharge(matchedSubscription!!, finalEntity.dateTime.toLocalDate())
                     }
                     id
                 }
@@ -267,18 +534,69 @@ class SmsTransactionProcessor @Inject constructor(
             if (rowId != -1L) {
                 Log.d(TAG, "Saved new transaction with ID: $rowId${if (finalEntity.isRecurring) " (Recurring)" else ""}")
 
+                when (val locChange = ruleApplications.locationChange()) {
+                    is LocationRuleChange.Set -> {
+                        transactionLocationRepository.saveLocation(rowId, locChange.latitude, locChange.longitude)
+                    }
+                    LocationRuleChange.Clear -> {
+                        // Rule explicitly cleared location; skip auto-capture.
+                    }
+                    null -> {
+                        if (LocationFlavorBehavior.supportsBackgroundSmsLocation && recordLocationEnabled) {
+                            transactionLocationRepository.captureAndSaveCurrentLocation(rowId)
+                        }
+                    }
+                }
+
                 // Save rule applications if any rules were applied. The engine ran
                 // before the insert, so each application still carries the entity's
                 // placeholder id of 0 — remap to the real row id, as the SMS worker
                 // does, or the FK on rule_applications.transaction_id rejects the write
                 // and the throw skips the tag/balance/widget work below.
-                if (ruleApplications.isNotEmpty()) {
+                val (ruleAdd, ruleRemove) = if (ruleApplications.isNotEmpty()) {
                     ruleRepository.saveRuleApplications(
                         ruleApplications.map { it.copy(transactionId = rowId.toString()) }
                     )
-                    // ADD_TAG / REMOVE_TAG live in the tag table, not on the row (#748).
-                    val (add, remove) = ruleApplications.tagChanges()
-                    if (add.isNotEmpty() || remove.isNotEmpty()) tagRepository.applyTagChanges(rowId, add, remove)
+                    ruleApplications.tagChanges()
+                } else {
+                    emptyList<String>() to emptyList<String>()
+                }
+
+                val addTags = ruleAdd.toMutableList()
+                val removeTags = ruleRemove.toMutableList()
+
+                // For EXPENSE or CREDIT transactions, ensure mandatory NEEDS or WANTS tag is present
+                if (finalEntity.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                    val hasNeeds = addTags.any { it.equals("NEEDS", ignoreCase = true) }
+                    val hasWants = addTags.any { it.equals("WANTS", ignoreCase = true) }
+                    if (!hasNeeds && !hasWants) {
+                        val cat = categoryRepository.getCategoryByName(finalEntity.category)
+                        val defaultTag = cat?.defaultTag ?: "WANTS"
+                        addTags.add(defaultTag)
+                    }
+                }
+
+                if (addTags.isNotEmpty() || removeTags.isNotEmpty()) {
+                    tagRepository.applyTagChanges(rowId, addTags, removeTags)
+                }
+
+                if (finalEntity.duplicateOfId != null) {
+                    Log.d(TAG, "Saved linked duplicate transaction ID=$rowId -> winner=${finalEntity.duplicateOfId}")
+                    return ProcessingResult(
+                        success = false,
+                        transactionId = rowId,
+                        reason = "Duplicate transaction",
+                        mergedDuplicate = true
+                    )
+                }
+
+                if (supersededEmailWinner != null) {
+                    transactionRepository.demoteWinnerToNewWinner(
+                        oldWinnerId = supersededEmailWinner.id,
+                        newWinnerId = rowId
+                    )
+                    accountBalanceRepository.removeSmsTransactionBalances(supersededEmailWinner.id)
+                    Log.d(TAG, "Promoted SMS tx ID=$rowId over Email tx ID=${supersededEmailWinner.id}")
                 }
 
                 // Process balance updates

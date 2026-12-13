@@ -104,3 +104,14 @@ iosApp/fastlane/report.xml
 
 # git worktrees (superpowers SDD)
 .worktrees/
+/relay/.wrangler/
+
+/email/
+
+# Self-hosted Email Bridge local files
+email-bridge/.env
+email-bridge/.venv/
+email-bridge/__pycache__/
+email-bridge/.pytest_cache/
+email-bridge/data/
+/.idea/

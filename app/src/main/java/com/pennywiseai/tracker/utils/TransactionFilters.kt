@@ -22,11 +22,11 @@ import java.math.RoundingMode
  * Screen-specific conditions (expense-only, date range, category, ...) are
  * layered on by the caller; this only covers the universal rules (#800).
  */
-fun TransactionEntity.countedAmount(): BigDecimal {
+fun TransactionEntity.countedAmount(linkedOffset: BigDecimal = BigDecimal.ZERO): BigDecimal {
     if (excludedFromAnalytics) return BigDecimal.ZERO
     val loanPart = if (loanId == null) BigDecimal.ZERO else loanContribution ?: amount
     val sharesPart = lentSharesTotal ?: BigDecimal.ZERO
-    return (amount - loanPart - sharesPart).coerceAtLeast(BigDecimal.ZERO)
+    return (amount - loanPart - sharesPart - linkedOffset).coerceAtLeast(BigDecimal.ZERO)
 }
 
 /**

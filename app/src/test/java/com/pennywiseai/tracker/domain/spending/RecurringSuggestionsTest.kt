@@ -101,7 +101,7 @@ class RecurringSuggestionsTest {
     fun `transport, groceries and dining are never suggested`() {
         val day = LocalDate.of(2026, 10, 10)
         val result = detect(
-            monthly(day, 4, "30.00", merchant = "Bus Pass", category = "Transportation") +
+            monthly(day, 4, "30.00", merchant = "Bus Pass", category = "Travel") +
                 monthly(day, 4, "50.00", merchant = "Corner Market", category = "Groceries") +
                 monthly(day, 4, "12.00", merchant = "Cafe", category = "Food & Dining")
         )
@@ -191,7 +191,7 @@ class RecurringSuggestionsTest {
 
     @Test
     fun `weekly needs four payments a week apart`() {
-        val weekly = (0 until 4).map { charge(LocalDate.of(2026, 10, 30).minusWeeks(it.toLong()), "5.00", merchant = "Gym Class", category = "Fitness") }
+        val weekly = (0 until 4).map { charge(LocalDate.of(2026, 10, 30).minusWeeks(it.toLong()), "5.00", merchant = "Gym Class", category = "Others") }
         assertEquals("Weekly", detect(weekly).single().billingCycle)
         assertTrue(detect(weekly.take(3)).isEmpty())
     }

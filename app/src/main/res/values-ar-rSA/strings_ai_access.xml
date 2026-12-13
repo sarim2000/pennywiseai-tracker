@@ -11,10 +11,10 @@
     <string name="ai_access_unlock">افتح مع Pro</string>
     <string name="ai_access_session_title">جلسة الذكاء الاصطناعي</string>
     <string name="ai_access_session_off">متوقفة. اختر مدة بقاء PennyWise متصلًا، أو استخدم مربع PennyWise AI في الإعدادات السريعة.</string>
-    <string name="ai_access_session_minutes">%d دقيقة</string>
+    <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">تعمل · متبقٍ %1$d:%2$02d</string>
     <string name="ai_access_session_connecting">جارٍ الاتصال… · متبقٍ %1$d:%2$02d</string>
-    <string name="ai_access_extend">+15 دقيقة</string>
+    <string name="ai_access_extend">+15 min</string>
     <string name="ai_access_stop">إيقاف</string>
     <string name="ai_access_connect_title">ربط تطبيق ذكاء اصطناعي</string>
     <string name="ai_access_connect_step1">1. في Claude أو ChatGPT، أضف موصّلًا مخصصًا بهذا الرابط:</string>
@@ -56,4 +56,10 @@
     <string name="ai_session_notification_connecting">جارٍ الاتصال…</string>
     <string name="ai_session_tile_on">تعمل</string>
     <string name="ai_session_tile_off">متوقفة</string>
+    <string name="ai_access_caution_title">تنبيه الذكاء الاصطناعي</string>
+    <string name="ai_access_caution_body">قاعدة بيانات معاملاتك محفوظة محليًا على جهازك، وتطبيق PennyWise مفتوح المصدر وقابل للتدقيق بنسبة 100%.\n\nإذا اخترت إعداد هذه الميزة الاختيارية واستخدامها، فسيتم إرسال ملخصات معاملاتك وأرصدتك وميزانياتك إلى مساعد الذكاء الاصطناعي عبر الإنترنت الذي تتصل به (مثل ChatGPT أو Claude) في كل مرة تطرح فيها سؤالًا خلال جلسة نشطة، وذلك وفقًا لسياسة الخصوصية الخاصة بذلك المزوّد.\n\nنحن لا نخون ثقتك أبدًا بإرسال البيانات في الخفاء — اضغط على «موافق» أدناه فقط إذا كنت تفهم وتوافق على مشاركة هذه البيانات مع مساعد الذكاء الاصطناعي الذي اخترته.</string>
+    <string name="ai_access_caution_accept">موافق</string>
+    <string name="ai_access_caution_decline">رفض</string>
+    <string name="ai_access_relay_badge">للخبراء فقط</string>
+    <string name="ai_access_relay_subtitle">معظم المستخدمين لا يحتاجون إلى هذا — يتصل التطبيق بأمان تلقائيًا.</string>
 </resources>

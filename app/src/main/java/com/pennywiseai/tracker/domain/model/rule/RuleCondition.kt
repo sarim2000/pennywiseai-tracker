@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.domain.model.rule
 
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.utils.LocationUtils
 import java.time.LocalDate
 import kotlinx.serialization.Serializable
 
@@ -108,6 +109,32 @@ fun supportedOperators(field: TransactionField): List<ConditionOperator> = when 
         ConditionOperator.EQUALS,
         ConditionOperator.NOT_EQUALS
     )
+    TransactionField.LOCATION -> listOf(
+        ConditionOperator.WITHIN_RADIUS,
+        ConditionOperator.IS_NOT_EMPTY,
+        ConditionOperator.IS_EMPTY
+    )
+    TransactionField.IS_RECURRING,
+    TransactionField.EXCLUDED_FROM_ANALYTICS -> listOf(
+        ConditionOperator.EQUALS
+    )
+    TransactionField.CURRENCY -> listOf(
+        ConditionOperator.EQUALS,
+        ConditionOperator.NOT_EQUALS
+    )
+    TransactionField.REFERENCE -> listOf(
+        ConditionOperator.CONTAINS,
+        ConditionOperator.EQUALS,
+        ConditionOperator.STARTS_WITH,
+        ConditionOperator.IS_NOT_EMPTY,
+        ConditionOperator.IS_EMPTY
+    )
+    TransactionField.SMS_SENDER -> listOf(
+        ConditionOperator.CONTAINS,
+        ConditionOperator.EQUALS,
+        ConditionOperator.STARTS_WITH,
+        ConditionOperator.NOT_EQUALS
+    )
     // Action-only: the pure engine has no tag value to compare, so a TAGS
     // condition can never fire and the importer refuses it.
     TransactionField.TAGS -> emptyList()
@@ -126,6 +153,9 @@ data class RuleCondition(
     val logicalOperator: LogicalOperator = LogicalOperator.AND
 ) {
     fun validate(): Boolean {
+        if (operator == ConditionOperator.IS_EMPTY || operator == ConditionOperator.IS_NOT_EMPTY) {
+            return true
+        }
         return value.isNotBlank() && when (field) {
             TransactionField.AMOUNT -> {
                 // Every amount comparison is numeric — EQUALS included, which the
@@ -162,6 +192,11 @@ data class RuleCondition(
                 val parts = value.split("||")
                 parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()
             }
+            TransactionField.LOCATION -> LocationUtils.parseLocationCondition(value) != null
+            TransactionField.IS_RECURRING,
+            TransactionField.EXCLUDED_FROM_ANALYTICS ->
+                value.equals("true", ignoreCase = true) || value.equals("false", ignoreCase = true)
+            TransactionField.CURRENCY -> value.trim().length == 3
             TransactionField.TYPE -> parseRuleTransactionType(value) != null
             // Compared against LocalDate.toString() at evaluation time, so the
             // value has to be an ISO date; anything else can never match.
@@ -188,7 +223,7 @@ enum class TransactionField {
     TRANSACTION_DATE,        // yyyy-MM-dd
     /**
      * Composite key "BankName||Last4" scoping rules to a specific account.
-     * Supports only [ConditionOperator.EQUALS] and [ConditionOperator.NOT_EQUALS].
+     * Supports [ConditionOperator.EQUALS] and [ConditionOperator.NOT_EQUALS].
      */
     ACCOUNT,
     /**
@@ -197,7 +232,17 @@ enum class TransactionField {
      * only records the modification and the persisting site applies it via
      * `TagRepository` (see `applyTagActions`). Never valid as a condition.
      */
-    TAGS
+    TAGS,
+    /**
+     * Transaction geolocation ("lat,lng" or "lat,lng,radiusMeters" for WITHIN_RADIUS).
+     * Stored in transaction_locations table and applied via TransactionLocationRepository.
+     */
+    LOCATION,
+    REFERENCE,               // Reference / UPI Ref ID
+    IS_RECURRING,            // Recurring flag ("true" / "false")
+    EXCLUDED_FROM_ANALYTICS, // Excluded from analytics flag ("true" / "false")
+    CURRENCY,                // 3-letter currency code (e.g. "INR", "USD")
+    SMS_SENDER               // SMS sender ID (e.g. "HDFCBK")
 }
 
 @Serializable
@@ -216,7 +261,8 @@ enum class ConditionOperator {
     NOT_IN,
     REGEX_MATCHES,
     IS_EMPTY,
-    IS_NOT_EMPTY
+    IS_NOT_EMPTY,
+    WITHIN_RADIUS
 }
 
 @Serializable

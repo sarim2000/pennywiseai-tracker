@@ -1,4 +1,8 @@
+@file:OptIn(ExperimentalSerializationApi::class)
+
 package com.pennywiseai.tracker.data.backup
+
+import kotlinx.serialization.ExperimentalSerializationApi
 
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 
@@ -31,7 +35,9 @@ class BackupExporter @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: PennyWiseDatabase,
     private val userPreferencesRepository: UserPreferencesRepository,
-    private val ignoredAccountsStore: IgnoredAccountsStore
+    private val ignoredAccountsStore: IgnoredAccountsStore,
+    private val trackingOnlyAccountsStore: com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore = com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore(context),
+    private val demoModeManager: com.pennywiseai.tracker.data.demo.DemoModeManager? = null
 ) {
     
     /**
@@ -39,14 +45,34 @@ class BackupExporter @Inject constructor(
      */
     suspend fun exportBackup(
         privacy: ExportPrivacy = ExportPrivacy.FULL,
-        includeReceipts: Boolean = false
+        includeReceipts: Boolean = false,
+        passphrase: String? = null
     ): ExportResult {
+        if (demoModeManager?.isDemoActive == true) {
+            return ExportResult.Error("Cannot export backup while Demo Mode is active. Turn off Demo Mode first.")
+        }
         return try {
             val backup = createBackup(privacy, includeReceipts)
             val file = createBackupFile()
+            val effectivePassphrase = passphrase ?: userPreferencesRepository.backupPassphrase.first()
             try {
-                // Streamed so the photos aren't held twice more as one big JSON string.
-                withContext(Dispatchers.IO) { file.outputStream().buffered().use { backupJson.encodeToStream(backup, it) } }
+                withContext(Dispatchers.IO) {
+                    if (!effectivePassphrase.isNullOrBlank()) {
+                        val json = backupJson.encodeToString(PennyWiseBackup.serializer(), backup)
+                        val envelope = com.pennywiseai.tracker.domain.security.BackupEncryption.encrypt(
+                            json,
+                            effectivePassphrase.toCharArray()
+                        )
+                        file.outputStream().buffered().use { stream ->
+                            backupJson.encodeToStream(EncryptedBackupEnvelope.serializer(), envelope, stream)
+                        }
+                    } else {
+                        // Streamed so the photos aren't held twice more as one big JSON string.
+                        file.outputStream().buffered().use { stream ->
+                            backupJson.encodeToStream(PennyWiseBackup.serializer(), backup, stream)
+                        }
+                    }
+                }
             } catch (e: Throwable) {
                 file.delete() // don't leave a partial backup in cache
                 throw e
@@ -64,8 +90,8 @@ class BackupExporter @Inject constructor(
      * Create backup data structure
      */
     private suspend fun createBackup(privacy: ExportPrivacy, includeReceipts: Boolean): PennyWiseBackup {
-        // Get all database data
-        val transactions = database.transactionDao().getAllTransactions().first()
+        // Get all database data (including linked duplicates so duplicate_of_id clusters restore intact)
+        val transactions = database.transactionDao().getAllActiveTransactionsIncludingDuplicatesSync()
         val categories = database.categoryDao().getAllCategories().first()
         val cards = database.cardDao().getAllCards().first()
         val accountBalances = database.accountBalanceDao().getAllBalances().first()
@@ -92,6 +118,10 @@ class BackupExporter @Inject constructor(
         val goals = database.goalDao().getAllGoals()
         val goalContributions = database.goalDao().getAllContributions()
         val loanShares = database.loanDao().getAllShares()
+        val transactionLinks = database.transactionLinkDao().getAllLinksSync()
+        val transactionLocations = database.transactionLocationDao().getAllLocationsSync()
+        val webhookProfiles = database.webhookProfileDao().getAllProfilesSync()
+        val freezePeriods = database.freezePeriodDao().getAllSync()
         
         // Get preferences from repository
         val prefs = userPreferencesRepository.userPreferences.first()
@@ -99,6 +129,8 @@ class BackupExporter @Inject constructor(
         val firstLaunchTime = userPreferencesRepository.getFirstLaunchTime().first()
         val hasShownReviewPrompt = userPreferencesRepository.getHasShownReviewPrompt().first()
         val lastReviewPromptTime = userPreferencesRepository.getLastReviewPromptTime().first()
+        val recordLocation = userPreferencesRepository.recordTransactionLocation.first()
+        val isIncomeHiddenByDefault = userPreferencesRepository.isIncomeHiddenByDefault.first()
         // The license is a bearer credential: it only rides along in FULL
         // exports (the user's own restore file), never in masked/anonymous
         // ones meant for sharing.
@@ -175,6 +207,16 @@ class BackupExporter @Inject constructor(
             val billIds = finalTransactions.mapTo(HashSet()) { it.id }
             loanShares.filter { it.transactionId in billIds }
         } else emptyList()
+        val exportedTransactionLinks = if (privacy == ExportPrivacy.FULL) {
+            val txIds = finalTransactions.mapTo(HashSet()) { it.id }
+            transactionLinks.filter { it.expenseId in txIds && it.incomeId in txIds }
+        } else emptyList()
+        val exportedTransactionLocations = if (privacy == ExportPrivacy.FULL) {
+            val txIds = finalTransactions.mapTo(HashSet()) { it.id }
+            transactionLocations.filter { it.transactionId in txIds }
+        } else emptyList()
+        val exportedWebhookProfiles = if (privacy == ExportPrivacy.FULL) webhookProfiles else emptyList()
+        val exportedFreezePeriods = if (privacy == ExportPrivacy.FULL) freezePeriods else emptyList()
         // Receipt photos (#839): only when the caller opts in, and only in FULL
         // exports — a photo of a bill is exactly what masking is meant to hide.
         val exportedReceipts = if (includeReceipts && privacy == ExportPrivacy.FULL) {
@@ -213,6 +255,10 @@ class BackupExporter @Inject constructor(
                     totalGoals = exportedGoals.size,
                     totalGoalContributions = exportedGoalContributions.size,
                     totalLoanShares = exportedLoanShares.size,
+                    totalTransactionLinks = exportedTransactionLinks.size,
+                    totalTransactionLocations = exportedTransactionLocations.size,
+                    totalWebhookProfiles = exportedWebhookProfiles.size,
+                    totalFreezePeriods = exportedFreezePeriods.size,
                     dateRange = dateRange
                 )
             ),
@@ -243,7 +289,11 @@ class BackupExporter @Inject constructor(
                 recurringTransactions = exportedRecurringTransactions,
                 goals = exportedGoals,
                 goalContributions = exportedGoalContributions,
-                loanShares = exportedLoanShares
+                loanShares = exportedLoanShares,
+                transactionLinks = exportedTransactionLinks,
+                transactionLocations = exportedTransactionLocations,
+                webhookProfiles = exportedWebhookProfiles,
+                freezePeriods = exportedFreezePeriods
             ),
             preferences = PreferencesSnapshot(
                 theme = ThemePreferences(
@@ -284,7 +334,43 @@ class BackupExporter @Inject constructor(
                     upiId = if (privacy == ExportPrivacy.FULL) userPreferencesRepository.upiId.first() else null,
                     dismissedRecurringSuggestions = if (privacy == ExportPrivacy.FULL) {
                         userPreferencesRepository.dismissedRecurringSuggestions.first().sorted()
-                    } else emptyList()
+                    } else emptyList(),
+                    trackingOnlyAccounts = if (privacy == ExportPrivacy.FULL) {
+                        trackingOnlyAccountsStore.keys().sorted()
+                    } else emptyList(),
+                    defaultTransactionTypes = prefs.defaultTransactionTypes.toList(),
+                    defaultPeriod = prefs.defaultPeriod,
+                    defaultTrendGranularity = prefs.defaultTrendGranularity,
+                    defaultGroupBy = prefs.defaultGroupBy,
+                    defaultCategories = prefs.defaultCategories.toList(),
+                    defaultAccounts = prefs.defaultAccounts.toList(),
+                    defaultTags = prefs.defaultTags.toList(),
+                    recordTransactionLocation = recordLocation,
+                    hideStatusBar = prefs.hideStatusBar,
+                    isIncomeHiddenByDefault = isIncomeHiddenByDefault,
+                    finBrainEnabled = prefs.finBrainEnabled,
+                    finBrainOnlineEnrichmentEnabled = prefs.finBrainOnlineEnrichmentEnabled,
+                    finBrainBirthdateEpochDay = if (privacy == ExportPrivacy.FULL) prefs.finBrainBirthdateEpochDay else null,
+                    finBrainCityName = if (privacy == ExportPrivacy.FULL) prefs.finBrainCityName else null,
+                    finBrainCityCountry = if (privacy == ExportPrivacy.FULL) prefs.finBrainCityCountry else null,
+                    finBrainCityTier = prefs.finBrainCityTier,
+                    finBrainIsManualTier = prefs.finBrainIsManualTier,
+                    finBrainCityCostJson = if (privacy == ExportPrivacy.FULL) prefs.finBrainCityCostJson else null,
+                    finBrainLiquidCash = if (privacy == ExportPrivacy.FULL) prefs.finBrainLiquidCash else null,
+                    finBrainActiveModel = prefs.finBrainActiveModel,
+                    finBrainHousingCategories = prefs.finBrainHousingCategories.sorted(),
+                    finBrainDebtEmiCategories = prefs.finBrainDebtEmiCategories.sorted(),
+                    finBrainAlertCritical = prefs.finBrainAlertCritical,
+                    finBrainAlertMidMonth = prefs.finBrainAlertMidMonth,
+                    finBrainAlertIdleCash = prefs.finBrainAlertIdleCash,
+                    finBrainAlertPositive = prefs.finBrainAlertPositive,
+                    finBrainAlertScorecard = prefs.finBrainAlertScorecard,
+                    finBrainSinkingFundsJson = if (privacy == ExportPrivacy.FULL) prefs.finBrainSinkingFundsJson else null,
+                    budgetThresholdAlertEnabled = prefs.budgetThresholdAlertEnabled,
+                    budgetThresholdPercent = prefs.budgetThresholdPercent,
+                    goalProgressNotificationEnabled = prefs.goalProgressNotificationEnabled,
+                    tagsReviewEnabled = prefs.tagsReviewEnabled,
+                    tagsReviewPeriod = prefs.tagsReviewPeriod
                 )
             ),
             receipts = exportedReceipts

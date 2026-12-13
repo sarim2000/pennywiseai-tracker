@@ -1,7 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
 import com.pennywiseai.parser.core.ParsedTransaction
-import com.pennywiseai.parser.core.TransactionType
 
 /**
  * KTC Credit Card parser for Thai banking SMS messages.
@@ -23,7 +22,7 @@ class KTCCreditCardParser : BaseThailandBankParser() {
         val creditLimit = extractAvailableLimit(smsBody)
 
         return parsed.copy(
-            type = parsed.type ?: TransactionType.CREDIT,
+            type = parsed.type,
             isFromCard = true,
             creditLimit = creditLimit
         )

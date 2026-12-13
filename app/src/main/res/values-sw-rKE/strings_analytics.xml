@@ -3,6 +3,19 @@
     <!-- ══ Analytics screen ══ -->
     <string name="analytics_title">Takwimu</string>
     <string name="analytics_trends">Mwenendo</string>
+    <string name="trends_by_month">Mwenendo kwa mwezi</string>
+    <string name="trends_by_week">Mwenendo kwa wiki</string>
+    <string name="trends_by_quarter">Mwenendo kwa robo mwaka</string>
+    <string name="trends_by_year">Mwenendo kwa mwaka</string>
+    <string name="trends_show_transactions">Onyesha miamala</string>
+    <string name="trends_expenses">Gharama</string>
+    <string name="trends_spends">Matumizi</string>
+    <string name="trends_income">Mapato</string>
+    <string name="trends_investments">Uwekezaji</string>
+    <string name="trends_credit">Mkopo</string>
+    <string name="trends_spending">Matumizi</string>
+    <string name="trends_transfer">Uhamisho</string>
+    <string name="trends_saved">Zilizookolewa</string>
     <string name="analytics_chart_line">Mstari</string>
     <string name="analytics_chart_bar">Pau</string>
     <string name="analytics_chart_heatmap">Ramani joto</string>
@@ -24,9 +37,16 @@
     <string name="analytics_group_by_account">Kwa akaunti</string>
     <string name="analytics_group_by_tag">Kwa lebo</string>
     <string name="analytics_group_by_day_of_week">Kwa siku ya wiki</string>
+    <string name="analytics_group_by_pro">Pro</string>
+    <string name="analytics_income_locked_title">Mapato na uwekezaji vimefungwa</string>
+    <string name="analytics_income_locked_subtitle">Fungua kwa alama za vidole au PIN ili kuona maelezo ya mapato na uwekezaji</string>
+    <string name="analytics_accounts_locked_title">Maelezo ya akaunti yamefungwa</string>
+    <string name="analytics_accounts_locked_subtitle">Fungua kwa alama za vidole au PIN ili kuona akaunti na salio</string>
     <!-- Content description of the lock beside a Pro-only grouping -->
     <!-- Filters -->
     <string name="analytics_filter_clear">Futa</string>
+    <string name="filter_set_as_default">Weka kama Chaguomsingi</string>
+    <string name="filter_set_default">Weka Chaguomsingi</string>
     <string name="analytics_filter_all_profiles">Akaunti Zote</string>
     <string name="analytics_filter_currency">Sarafu</string>
     <string name="analytics_filter_category">Kategoria</string>
@@ -42,6 +62,7 @@
         <item quantity="one">Muamala %1$d • Usajili</item>
         <item quantity="other">Miamala %1$d • Usajili</item>
     </plurals>
+    <string name="analytics_percent">%1$d%%</string>
     <!-- Whole-number percentage, e.g. "42%" -->
     <!-- Empty state -->
     <string name="analytics_empty_headline">Bado hakuna data ya kutosha</string>
@@ -58,6 +79,7 @@
     <string name="analytics_summary_percent_of_total">%1$d%% ya jumla</string>
     <!-- Pie charts -->
     <string name="analytics_pie_unknown">Haijulikani</string>
+    <string name="analytics_pie_percent">(%1$d%%)</string>
     <!-- Breakdown cards -->
     <string name="analytics_spending_by_category">Matumizi kwa Kategoria</string>
     <string name="analytics_spending_by_tag">Matumizi kwa Lebo</string>
@@ -77,6 +99,7 @@
     <string name="budgets_delete_message">Una uhakika unataka kufuta \"%1$s\"? Hili haliwezi kutenduliwa.</string>
     <string name="budgets_previous_month">Mwezi uliopita</string>
     <string name="budgets_next_month">Mwezi ujao</string>
+    <string name="budgets_percent">%1$d%%</string>
     <string name="budgets_edit">Hariri bajeti</string>
     <string name="budgets_delete">Futa bajeti</string>
     <string name="budgets_more_options">Chaguo zaidi</string>
@@ -102,6 +125,7 @@
         <item quantity="one">Inaanza upya baada ya siku %1$d · tarehe %2$d</item>
         <item quantity="other">Inaanza upya baada ya siku %1$d · tarehe %2$d</item>
     </plurals>
+    <string name="budgets_date_range">%1$s – %2$s</string>
     <!-- Date range, %1$s = start date, %2$s = end date -->
     <!-- %1$s = date range, %2$d = days -->
     <plurals name="budgets_runs_days_remaining">
@@ -137,6 +161,7 @@
     <string name="budget_edit_resets_on_day">Inaanza upya tarehe %1$d ya kila mwezi</string>
     <string name="budget_edit_runs_once">Mara moja tu, bila kuhamisha salio</string>
     <string name="budget_edit_current_window">Kipindi cha sasa</string>
+    <string name="budget_edit_window_caption">%1$s – %2$s · %3$s</string>
     <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
     <string name="budget_edit_category_limits">Vikomo vya Kategoria (si lazima)</string>
     <string name="budget_edit_no_categories">Hakuna kategoria zilizoongezwa. Bajeti hii itafuatilia matumizi yote.</string>
@@ -205,8 +230,10 @@
     <string name="category_edit_type_income">Mapato</string>
     <string name="category_edit_parent_label">Kategoria kuu (si lazima)</string>
     <string name="category_edit_parent_none">Hakuna</string>
-    <string name="category_edit_icon_label">Aikoni (emoji, si lazima)</string>
-    <string name="category_edit_icon_placeholder">Gusa ili uchague emoji</string>
+    <string name="category_edit_icon_label">Aikoni (si lazima)</string>
+    <string name="category_edit_icon_placeholder">Andika emoji au herufi</string>
+    <string name="split_txn_toast_category_locked">Kategoria zimegawanywa. Tafadhali fungua muamala ili uweke upya kategoria.</string>
+    <string name="category_edit_icon_palette_title">Chaguo la haraka la emoji</string>
     <string name="category_edit_clear_icon">Ondoa aikoni</string>
     <string name="category_edit_color">Rangi</string>
     <string name="category_edit_preview">Onyesho</string>
@@ -302,6 +329,7 @@
     <!-- %1$s = currency code -->
     <string name="mark_paid_helper_income">Tutarekodi mapato ya %1$s na kusogeza ratiba hadi mzunguko ujao.</string>
     <string name="mark_paid_helper_expense">Tutarekodi matumizi na kusogeza ratiba hadi mzunguko ujao.</string>
+    <string name="mark_paid_candidate_subtitle">%1$s · %2$s</string>
     <!-- %1$s = relative date, %2$s = bank name -->
     <string name="mark_paid_link_payment">Unganisha malipo haya</string>
     <string name="mark_paid_or_mark_today">au weka leo</string>
@@ -316,4 +344,15 @@
     <string name="analytics_forecast_for">Makadirio ya %1$s</string>
     <string name="analytics_forecast_above_usual">Takriban %1$s juu ya kawaida yako</string>
     <string name="analytics_forecast_stay_under">Tumia chini ya %1$s kwa siku ili ubaki kwenye %2$s.</string>
+    <string name="analytics_cumulative">Mkusanyiko</string>
+    <string name="analytics_cumulative_empty">Hakuna miamala inayolingana na vichujio vya sasa</string>
+    <string name="chart_zoom_in">Kuza ndani</string>
+    <string name="chart_zoom_out">Kuza nje</string>
+    <string name="chart_zoom_reset">Weka upya</string>
+    <string name="chart_dismiss_inspection">Futa uteuzi</string>
+    <string name="budgets_setup_fin_brain">Tumia Financial Brain</string>
+    <string name="budgets_setup_fin_brain_body">Tengeneza vikomo vya kila mwezi vilivyobinafsishwa kutoka kwa Financial Brain (%1$s), historia ya mapato, na Wants Wallet (Pochi ya Matamanio).</string>
+    <string name="budgets_finbrain_promo_title">Sanidi Financial Brain Kwanza</string>
+    <string name="budgets_finbrain_promo_body">Financial Brain hukokotoa vikomo mahususi vya Mahitaji, Matamanio na Uwekezaji kutokana na muundo wako amilifu, gharama za maisha na historia ya matumizi — ni sahihi zaidi kuliko chaguo-msingi tuli.</string>
+    <string name="budgets_finbrain_promo_cta">Sanidi Financial Brain</string>
 </resources>

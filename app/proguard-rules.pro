@@ -65,6 +65,15 @@
 -dontwarn com.tom_roush.pdfbox.filter.JPXFilter
 -dontwarn com.tom_roush.pdfbox.pdmodel.graphics.image.SampledImageReader
 -dontwarn com.gemalto.jp2.JP2Decoder
--dontwarn org.bouncycastle.**
 -dontwarn org.apache.harmony.**
 -dontwarn javax.xml.stream.**
+
+# Bouncy Castle (OpenPGP & JCE Crypto Provider loaded dynamically via reflection)
+-keep class org.bouncycastle.** { *; }
+-dontwarn org.bouncycastle.**
+-keepclassmembers class org.bouncycastle.** { *; }
+
+# Zip4j (Password-protected ZIP archives)
+-keep class net.lingala.zip4j.** { *; }
+-dontwarn net.lingala.zip4j.**
+-keepclassmembers class net.lingala.zip4j.** { *; }

@@ -6,15 +6,18 @@
     <!-- %1$d: total number of suggestions -->
     <string name="subscriptions_suggested_show_all">Onyesha yote (%1$d)</string>
     <string name="subscriptions_suggested_show_less">Onyesha machache</string>
+    <string name="subscription_suggestion_pattern">%1$s · %2$s</string>
     <!-- Suggestion row: "%1$s · %2$s" = billing cycle (e.g. "Monthly") · payment count (subscription_suggestion_payments) -->
     <plurals name="subscription_suggestion_payments">
         <item quantity="one">Malipo %1$d</item>
         <item quantity="other">Malipo %1$d</item>
     </plurals>
+    <string name="subscription_suggestion_amount_range">%1$s–%2$s</string>
     <!-- Amount range of a bill whose amount changes. %1$s lowest amount, %2$s highest amount, both with currency -->
     <string name="subscription_suggestion_varies">Kiasi hubadilika</string>
     <string name="subscription_suggestion_review">Kagua</string>
     <string name="subscription_suggestion_not_recurring">Hayajirudii</string>
+    <string name="subscription_suggestion_sheet_subtitle">%1$s · %2$s</string>
     <!-- Review sheet. %1$s billing cycle (e.g. "Monthly"), %2$s category -->
     <plurals name="subscription_suggestion_sheet_found">
         <item quantity="one">Malipo %1$d yamepatikana</item>

@@ -35,6 +35,10 @@ class CategoryRepository @Inject constructor(
         return categoryDao.getIncomeCategories().map { it.hierarchical() }
     }
 
+    fun getInvestmentCategories(): Flow<List<CategoryEntity>> {
+        return categoryDao.getInvestmentCategories().map { it.hierarchical() }
+    }
+
     // Visible-only variants for pickers — hidden categories are excluded (#736).
     fun getVisibleCategories(): Flow<List<CategoryEntity>> {
         return categoryDao.getVisibleCategories().map { it.hierarchical() }
@@ -46,6 +50,10 @@ class CategoryRepository @Inject constructor(
 
     fun getVisibleIncomeCategories(): Flow<List<CategoryEntity>> {
         return categoryDao.getVisibleIncomeCategories().map { it.hierarchical() }
+    }
+
+    fun getVisibleInvestmentCategories(): Flow<List<CategoryEntity>> {
+        return categoryDao.getVisibleInvestmentCategories().map { it.hierarchical() }
     }
 
     suspend fun setCategoryHidden(categoryId: Long, hidden: Boolean) {
@@ -72,8 +80,10 @@ class CategoryRepository @Inject constructor(
         name: String,
         color: String,
         isIncome: Boolean = false,
+        isInvestment: Boolean = false,
         icon: String? = null,
-        parentId: Long? = null
+        parentId: Long? = null,
+        defaultTag: String? = if (!isIncome && !isInvestment) "WANTS" else null
     ): Long {
         val category = CategoryEntity(
             name = name,
@@ -82,6 +92,8 @@ class CategoryRepository @Inject constructor(
             parentId = parentId,
             isSystem = false,
             isIncome = isIncome,
+            isInvestment = isInvestment,
+            defaultTag = defaultTag,
             displayOrder = 999
         )
         return categoryDao.insertCategory(category)
@@ -131,19 +143,48 @@ class CategoryRepository @Inject constructor(
     }
     
     suspend fun initializeDefaultCategories() {
-        // Only initialize if no categories exist
-        if (categoryDao.getCategoryCount() == 0) {
-            val defaultCategories = DefaultCategoryData.ALL.map { seed ->
-                CategoryEntity(
-                    name = seed.name,
-                    color = seed.colorHex,
-                    isSystem = true,
-                    systemName = seed.name,
-                    isIncome = seed.isIncome,
-                    displayOrder = DefaultCategoryData.ALL.indexOf(seed) + 1
-                )
+        // Migrate legacy built-in "Income Tax" category (and its transaction/rule references)
+        // to "Obligations" before seeding defaults on existing installs.
+        val existingList = categoryDao.getAllCategoriesList()
+        val legacyIncomeTax = existingList.firstOrNull {
+            it.isSystem && (it.systemName == "Income Tax" || it.name == "Income Tax")
+        }
+        val hasObligations = existingList.any { it.name == "Obligations" || it.systemName == "Obligations" }
+        if (legacyIncomeTax != null && !hasObligations) {
+            updateCategory(
+                legacyIncomeTax.copy(name = "Obligations", systemName = "Obligations"),
+                previousName = legacyIncomeTax.name
+            )
+        }
+
+        val defaultCategories = DefaultCategoryData.ALL.map { seed ->
+            CategoryEntity(
+                name = seed.name,
+                color = seed.colorHex,
+                isSystem = true,
+                systemName = seed.name,
+                isIncome = seed.isIncome,
+                isInvestment = seed.isInvestment,
+                defaultTag = seed.defaultTag,
+                displayOrder = DefaultCategoryData.ALL.indexOf(seed) + 1
+            )
+        }
+        categoryDao.insertCategories(defaultCategories)
+
+        // Update built-in categories whose default hex changed in app updates,
+        // without touching any user-customized colors.
+        val legacyDefaultColorUpdates = mapOf(
+            "Travel" to ("#00BCD4" to "#A67600"),
+            "Personal Care" to ("#D81B60" to "#FF6699"),
+            "Education" to ("#673AB7" to "#00BCD4")
+        )
+        categoryDao.getAllCategoriesList().forEach { existing ->
+            if (!existing.isSystem) return@forEach
+            val key = existing.systemName ?: existing.name
+            val (oldHex, newHex) = legacyDefaultColorUpdates[key] ?: return@forEach
+            if (existing.color.equals(oldHex, ignoreCase = true)) {
+                categoryDao.updateCategory(existing.copy(color = newHex))
             }
-            categoryDao.insertCategories(defaultCategories)
         }
     }
 }

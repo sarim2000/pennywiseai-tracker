@@ -52,10 +52,55 @@ data class PennyWiseBackup(
 ) {
     companion object {
         /** Current format string written by this app version. */
-        const val CURRENT_FORMAT = "PennyWise Backup v1.3"
+        const val CURRENT_FORMAT = "PennyWise AI Backup v2.0"
 
-        /** Prefix accepted on import — any `v1.x` backup is compatible. */
+        /** Compatible format prefixes accepted on import. */
+        val COMPATIBLE_PREFIXES = listOf("PennyWise Backup v1", "PennyWise AI Backup v2")
+
+        fun isCompatibleFormat(format: String): Boolean =
+            COMPATIBLE_PREFIXES.any { format.startsWith(it) }
+
+        /** Prefix accepted on import — any `v1.x` backup is compatible. Kept for backwards-compatibility. */
         const val COMPATIBLE_PREFIX = "PennyWise Backup v1"
+    }
+}
+
+/**
+ * Encrypted backup envelope. When a backup is password-protected, the serialized
+ * [PennyWiseBackup] JSON payload is encrypted using AES-256-GCM and wrapped in this schema.
+ */
+@Serializable
+data class EncryptedBackupEnvelope(
+    @SerialName("_encrypted")
+    val encrypted: Boolean = true,
+
+    @SerialName("_format")
+    val format: String = CURRENT_ENCRYPTED_FORMAT,
+
+    @SerialName("algorithm")
+    val algorithm: String = "AES-256-GCM",
+
+    @SerialName("kdf")
+    val kdf: String = "PBKDF2WithHmacSHA256",
+
+    @SerialName("iterations")
+    val iterations: Int = 100_000,
+
+    @SerialName("salt")
+    val saltBase64: String = "",
+
+    @SerialName("iv")
+    val ivBase64: String = "",
+
+    @SerialName("ciphertext")
+    val ciphertextBase64: String = ""
+) {
+    companion object {
+        const val CURRENT_ENCRYPTED_FORMAT = "PennyWise AI Encrypted Backup v2.0"
+        val COMPATIBLE_ENCRYPTED_PREFIXES = listOf("PennyWise AI Encrypted Backup v2", "PennyWise Encrypted Backup")
+
+        fun isCompatibleEncryptedFormat(format: String): Boolean =
+            COMPATIBLE_ENCRYPTED_PREFIXES.any { format.startsWith(it) }
     }
 }
 
@@ -169,6 +214,14 @@ data class BackupStatistics(
 
     @SerialName("total_loan_shares")
     val totalLoanShares: Int = 0,
+    @SerialName("total_transaction_links")
+    val totalTransactionLinks: Int = 0,
+    @SerialName("total_transaction_locations")
+    val totalTransactionLocations: Int = 0,
+    @SerialName("total_webhook_profiles")
+    val totalWebhookProfiles: Int = 0,
+    @SerialName("total_freeze_periods")
+    val totalFreezePeriods: Int = 0,
 
     @SerialName("date_range")
     val dateRange: DateRange? = null
@@ -278,7 +331,16 @@ data class DatabaseSnapshot(
     // Split-bill shares (#346): each points at a loan and a transaction by id;
     // the importer remaps both.
     @SerialName("loan_shares")
-    val loanShares: List<LoanShareEntity> = emptyList()
+    val loanShares: List<LoanShareEntity> = emptyList(),
+
+    @SerialName("transaction_links")
+    val transactionLinks: List<TransactionLinkEntity> = emptyList(),
+    @SerialName("transaction_locations")
+    val transactionLocations: List<TransactionLocationEntity> = emptyList(),
+    @SerialName("webhook_profiles")
+    val webhookProfiles: List<WebhookProfileEntity> = emptyList(),
+    @SerialName("freeze_periods")
+    val freezePeriods: List<FreezePeriodEntity> = emptyList()
 )
 
 /**
@@ -383,7 +445,111 @@ data class AppPreferences(
     // Recurring-bill suggestions marked "Not recurring" ("CUR|merchantkey"), so a
     // restore doesn't ask again. FULL exports only: they name merchants.
     @SerialName("dismissed_recurring_suggestions")
-    val dismissedRecurringSuggestions: List<String> = emptyList()
+    val dismissedRecurringSuggestions: List<String> = emptyList(),
+
+    // Accounts marked as Tracking-Only, as "bankName_last4" keys.
+    @SerialName("tracking_only_accounts")
+    val trackingOnlyAccounts: List<String> = emptyList(),
+
+    // Default filter settings
+    @SerialName("default_transaction_types")
+    val defaultTransactionTypes: List<String> = emptyList(),
+
+    @SerialName("default_period")
+    val defaultPeriod: String? = null,
+
+    @SerialName("default_trend_granularity")
+    val defaultTrendGranularity: String? = null,
+
+    @SerialName("default_group_by")
+    val defaultGroupBy: String? = null,
+
+    @SerialName("default_categories")
+    val defaultCategories: List<String> = emptyList(),
+
+    @SerialName("default_accounts")
+    val defaultAccounts: List<String> = emptyList(),
+
+    @SerialName("default_tags")
+    val defaultTags: List<String> = emptyList(),
+
+    @SerialName("record_transaction_location")
+    val recordTransactionLocation: Boolean = false,
+
+    @SerialName("hide_status_bar")
+    val hideStatusBar: Boolean = false,
+
+    @SerialName("is_income_hidden_by_default")
+    val isIncomeHiddenByDefault: Boolean = true,
+
+    @SerialName("fin_brain_enabled")
+    val finBrainEnabled: Boolean = false,
+
+    @SerialName("fin_brain_online_enrichment_enabled")
+    val finBrainOnlineEnrichmentEnabled: Boolean = true,
+
+    @SerialName("fin_brain_birthdate_epoch_day")
+    val finBrainBirthdateEpochDay: Long? = null,
+
+    @SerialName("fin_brain_city_name")
+    val finBrainCityName: String? = null,
+
+    @SerialName("fin_brain_city_country")
+    val finBrainCityCountry: String? = null,
+
+    @SerialName("fin_brain_city_tier")
+    val finBrainCityTier: Int = 2,
+
+    @SerialName("fin_brain_is_manual_tier")
+    val finBrainIsManualTier: Boolean = false,
+
+    @SerialName("fin_brain_city_cost_json")
+    val finBrainCityCostJson: String? = null,
+
+    @SerialName("fin_brain_liquid_cash")
+    val finBrainLiquidCash: Double? = null,
+
+    @SerialName("fin_brain_active_model")
+    val finBrainActiveModel: String = "AUTO_ADAPTIVE",
+
+    @SerialName("fin_brain_housing_categories")
+    val finBrainHousingCategories: List<String> = emptyList(),
+
+    @SerialName("fin_brain_debt_emi_categories")
+    val finBrainDebtEmiCategories: List<String> = emptyList(),
+
+    @SerialName("fin_brain_alert_critical")
+    val finBrainAlertCritical: Boolean = true,
+
+    @SerialName("fin_brain_alert_mid_month")
+    val finBrainAlertMidMonth: Boolean = true,
+
+    @SerialName("fin_brain_alert_idle_cash")
+    val finBrainAlertIdleCash: Boolean = true,
+
+    @SerialName("fin_brain_alert_positive")
+    val finBrainAlertPositive: Boolean = true,
+
+    @SerialName("fin_brain_alert_scorecard")
+    val finBrainAlertScorecard: Boolean = true,
+
+    @SerialName("fin_brain_sinking_funds_json")
+    val finBrainSinkingFundsJson: String? = null,
+
+    @SerialName("budget_threshold_alert_enabled")
+    val budgetThresholdAlertEnabled: Boolean = false,
+
+    @SerialName("budget_threshold_percent")
+    val budgetThresholdPercent: Int = 80,
+
+    @SerialName("goal_progress_notification_enabled")
+    val goalProgressNotificationEnabled: Boolean = false,
+
+    @SerialName("tags_review_enabled")
+    val tagsReviewEnabled: Boolean = false,
+
+    @SerialName("tags_review_period")
+    val tagsReviewPeriod: String = "PAST_DAY"
 )
 
 /**
@@ -399,6 +565,9 @@ sealed class ImportResult {
     ) : ImportResult()
 
     data class Error(val message: String) : ImportResult()
+
+    /** Returned when the backup is encrypted and requires a passphrase (or entered passphrase was invalid). */
+    data class RequiresPassphrase(val isInvalidAttempt: Boolean = false) : ImportResult()
 }
 
 /**

@@ -640,7 +640,7 @@ class HDFCBankParser : BaseIndianBankParser() {
         }
 
         return EMandateInfo(
-            amount = amount!!,
+            amount = amount,
             nextDeductionDate = nextDeductionDate,
             merchant = merchant,
             umn = umn,
@@ -711,7 +711,7 @@ class HDFCBankParser : BaseIndianBankParser() {
         }
 
         return EMandateInfo(
-            amount = amount!!,
+            amount = amount,
             nextDeductionDate = nextDeductionDate,
             merchant = merchant,
             umn = null,

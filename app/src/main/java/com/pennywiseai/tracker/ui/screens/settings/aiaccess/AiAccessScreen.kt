@@ -48,8 +48,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
@@ -69,18 +71,20 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
     val relayUrl by viewModel.relayUrl.collectAsStateWithLifecycle()
     var showUpgrade by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
+    var cautionAccepted by rememberSaveable { mutableStateOf(false) }
     var showRelay by rememberSaveable { mutableStateOf(relayUrl != AiRelayClient.DEFAULT_RELAY_URL) }
     var relayInput by rememberSaveable(relayUrl) { mutableStateOf(relayUrl) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1_000) } }
     // Messages are momentary: clear them so a passing network blip doesn't stay on screen.
     LaunchedEffect(state.message) { if (state.message != null) { delay(6_000); viewModel.clearMessage() } }
+    @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     val connectorUrl = AiRelayClient.connectorUrl(relayUrl)
     val dashboardUrl = AiRelayClient.dashboardUrl(relayUrl)
     fun mmss(seconds: Long) = (seconds / 60).toInt() to (seconds % 60).toInt()
 
-    PennyWiseScaffold(title = stringResource(R.string.ai_access_title), navigationIcon = {
+    PennyWiseScaffold(title = "", navigationIcon = {
         IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ai_access_back)) }
     }) { padding ->
         LazyColumn(
@@ -88,6 +92,14 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
             verticalArrangement = Arrangement.spacedBy(Spacing.smd),
             contentPadding = PaddingValues(vertical = Spacing.md)
         ) {
+            item {
+                Text(
+                    stringResource(R.string.ai_access_title),
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
             item { Text(stringResource(R.string.ai_access_intro), style = MaterialTheme.typography.bodyMedium) }
             if (!isPro) {
                 item { Text(stringResource(R.string.ai_access_pro_only), style = MaterialTheme.typography.titleMedium) }
@@ -113,9 +125,9 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
                         if (s == null) {
                             Text(stringResource(R.string.ai_access_session_off))
                             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                                listOf(15, 30, 60).forEach { m ->
+                                listOf(5, 15, 30).forEach { m ->
                                     val label = stringResource(R.string.ai_access_session_minutes, m)
-                                    if (m == 30) Button(onClick = { viewModel.startSession(m) }, shapes = ButtonDefaults.shapes()) { Text(label) }
+                                    if (m == 15) Button(onClick = { viewModel.startSession(m) }, shapes = ButtonDefaults.shapes()) { Text(label) }
                                     else OutlinedButton(onClick = { viewModel.startSession(m) }, shapes = ButtonDefaults.shapes()) { Text(label) }
                                 }
                             }
@@ -201,39 +213,62 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
             // ── Privacy ──
             item { Text(stringResource(R.string.ai_access_privacy), style = MaterialTheme.typography.bodySmall) }
 
-            // ── Use your own relay ──
+            // ── Custom relay (Advanced · Experts Only) ──
             item {
-                TextButton(onClick = { showRelay = !showRelay }, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(R.string.ai_access_relay_title))
-                    Icon(if (showRelay) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
-                }
-            }
-            if (showRelay) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                        Text(stringResource(R.string.ai_access_relay_body), style = MaterialTheme.typography.bodySmall)
-                        val locked = session != null
-                        OutlinedTextField(
-                            value = relayInput,
-                            onValueChange = { relayInput = it },
-                            label = { Text(stringResource(R.string.ai_access_relay_label)) },
-                            singleLine = true,
-                            enabled = !locked,
-                            isError = state.message == R.string.ai_access_relay_invalid,
-                            supportingText = if (state.message == R.string.ai_access_relay_invalid) {
-                                { Text(stringResource(R.string.ai_access_relay_invalid)) }
-                            } else null,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (locked) Text(stringResource(R.string.ai_access_relay_busy), style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            FilledTonalButton(onClick = { viewModel.setRelayUrl(relayInput) }, enabled = !locked && relayInput.trim() != relayUrl, shapes = ButtonDefaults.shapes()) {
-                                Text(stringResource(R.string.ai_access_relay_save))
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                Text(
+                                    stringResource(R.string.ai_access_relay_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.tertiary
+                                )
+                                Text(
+                                    stringResource(R.string.ai_access_relay_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    stringResource(R.string.ai_access_relay_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                            if (relayUrl != AiRelayClient.DEFAULT_RELAY_URL) {
-                                TextButton(onClick = { viewModel.setRelayUrl(AiRelayClient.DEFAULT_RELAY_URL) }, enabled = !locked, shapes = ButtonDefaults.shapes()) {
-                                    Text(stringResource(R.string.ai_access_relay_reset))
+                            IconButton(onClick = { showRelay = !showRelay }) {
+                                Icon(if (showRelay) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+                            }
+                        }
+                        if (showRelay) {
+                            Text(stringResource(R.string.ai_access_relay_body), style = MaterialTheme.typography.bodySmall)
+                            val locked = session != null
+                            OutlinedTextField(
+                                value = relayInput,
+                                onValueChange = { relayInput = it },
+                                label = { Text(stringResource(R.string.ai_access_relay_label)) },
+                                singleLine = true,
+                                enabled = !locked,
+                                isError = state.message == R.string.ai_access_relay_invalid,
+                                supportingText = if (state.message == R.string.ai_access_relay_invalid) {
+                                    { Text(stringResource(R.string.ai_access_relay_invalid)) }
+                                } else null,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (locked) Text(stringResource(R.string.ai_access_relay_busy), style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                                FilledTonalButton(onClick = { viewModel.setRelayUrl(relayInput) }, enabled = !locked && relayInput.trim() != relayUrl, shapes = ButtonDefaults.shapes()) {
+                                    Text(stringResource(R.string.ai_access_relay_save))
+                                }
+                                if (relayUrl != AiRelayClient.DEFAULT_RELAY_URL) {
+                                    TextButton(onClick = { viewModel.setRelayUrl(AiRelayClient.DEFAULT_RELAY_URL) }, enabled = !locked, shapes = ButtonDefaults.shapes()) {
+                                        Text(stringResource(R.string.ai_access_relay_reset))
+                                    }
                                 }
                             }
                         }
@@ -246,6 +281,24 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
         }
     }
 
+    if (!cautionAccepted) {
+        AlertDialog(
+            onDismissRequest = onNavigateBack,
+            properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false),
+            title = { Text(stringResource(R.string.ai_access_caution_title)) },
+            text = { Text(stringResource(R.string.ai_access_caution_body)) },
+            confirmButton = {
+                Button(onClick = { cautionAccepted = true }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.ai_access_caution_accept))
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = onNavigateBack, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.ai_access_caution_decline))
+                }
+            }
+        )
+    }
     if (showUpgrade) UpgradeSheet(onDismiss = { showUpgrade = false })
     if (confirmReset) {
         AlertDialog(

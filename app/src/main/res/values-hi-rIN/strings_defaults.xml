@@ -4,7 +4,7 @@
          time only while the row still holds its seeded name; the rest are
          written in the app's language when created and are the user's after. -->
     <!-- ══ Seeded profiles ══ -->
-    <string name="profile_default_personal">निजी</string>
+    <string name="profile_default_personal">व्यक्तिगत</string>
     <string name="profile_default_business">बिज़नेस</string>
     <!-- ══ Starter rule (stored in the app's language when seeded) ══ -->
     <string name="rule_template_small_payments_name">छोटे भुगतान → खाना</string>

@@ -346,6 +346,12 @@ private fun ComponentPreview() {
 }
 ```
 
+To render `@PreviewTest` composables (`app/src/screenshotTest/`) directly to PNGs on the host JVM (via Layoutlib, without building/installing an APK), run:
+
+```bash
+./gradlew :app:updateFdroidDebugScreenshotTestDefaultTestSuite
+```
+
 ## Resources
 
 - [Material 3](https://m3.material.io/) · [Material Theme Builder](https://m3.material.io/theme-builder)

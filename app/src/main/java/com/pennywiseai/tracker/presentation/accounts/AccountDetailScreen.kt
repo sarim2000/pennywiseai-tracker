@@ -11,7 +11,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.pennywiseai.tracker.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -421,22 +421,22 @@ private fun SummaryStatistics(
                     label = stringResource(R.string.account_detail_income),
                     value = formatWithEstimatedDisplay(totalIncome, primaryCurrency, hasMultipleCurrencies),
                     icon = Icons.AutoMirrored.Filled.TrendingUp,
-                    color = if (!isSystemInDarkTheme()) income_light else income_dark
+                    color = if (!isDarkTheme()) income_light else income_dark
                 )
                 StatisticItem(
                     label = stringResource(R.string.account_detail_expenses),
                     value = formatWithEstimatedDisplay(totalExpenses, primaryCurrency, hasMultipleCurrencies),
                     icon = Icons.AutoMirrored.Filled.TrendingDown,
-                    color = if (!isSystemInDarkTheme()) expense_light else expense_dark
+                    color = if (!isDarkTheme()) expense_light else expense_dark
                 )
                 StatisticItem(
                     label = stringResource(R.string.account_detail_net),
                     value = formatWithEstimatedDisplay(netBalance, primaryCurrency, hasMultipleCurrencies),
                     icon = Icons.Default.AccountBalanceWallet,
                     color = if (netBalance >= BigDecimal.ZERO) {
-                        if (!isSystemInDarkTheme()) income_light else income_dark
+                        if (!isDarkTheme()) income_light else income_dark
                     } else {
-                        if (!isSystemInDarkTheme()) expense_light else expense_dark
+                        if (!isDarkTheme()) expense_light else expense_dark
                     }
                 )
             }
@@ -525,11 +525,11 @@ private fun AccountTransactionItem(
     onClick: () -> Unit
 ) {
     val amountColor = when (transaction.transactionType) {
-        TransactionType.INCOME -> if (!isSystemInDarkTheme()) income_light else income_dark
-        TransactionType.EXPENSE -> if (!isSystemInDarkTheme()) expense_light else expense_dark
-        TransactionType.CREDIT -> if (!isSystemInDarkTheme()) credit_light else credit_dark
-        TransactionType.TRANSFER -> if (!isSystemInDarkTheme()) transfer_light else transfer_dark
-        TransactionType.INVESTMENT -> if (!isSystemInDarkTheme()) investment_light else investment_dark
+        TransactionType.INCOME -> if (!isDarkTheme()) income_light else income_dark
+        TransactionType.EXPENSE -> if (!isDarkTheme()) expense_light else expense_dark
+        TransactionType.CREDIT -> if (!isDarkTheme()) credit_light else credit_dark
+        TransactionType.TRANSFER -> if (!isDarkTheme()) transfer_light else transfer_dark
+        TransactionType.INVESTMENT -> if (!isDarkTheme()) investment_light else investment_dark
     }
     
     Card(

@@ -166,6 +166,7 @@
     <string name="manage_accounts_reassign_move">نقل</string>
     <string name="manage_accounts_reassign_keep">الاحتفاظ كما هو</string>
     <string name="manage_accounts_hidden_badge">متجاهَل</string>
+    <string name="manage_accounts_tracking_only_badge">تتبُّع فقط</string>
     <string name="manage_accounts_business_badge">الأعمال</string>
     <string name="manage_accounts_outstanding">المستحق</string>
     <string name="manage_accounts_available">متاح</string>
@@ -180,6 +181,10 @@
     <string name="manage_accounts_menu_history">التاريخ</string>
     <string name="manage_accounts_menu_show">إلغاء التجاهل</string>
     <string name="manage_accounts_menu_hide">تجاهل هذا الحساب</string>
+    <string name="manage_accounts_menu_mark_tracking_only">تعيين للتتبُّع فقط</string>
+    <string name="manage_accounts_menu_unmark_tracking_only">إزالة علامة التتبُّع فقط</string>
+    <string name="manage_accounts_status_ignored">متجاهَل - يتم تجاهله تمامًا من جميع المعاملات ولن يُستخدم في أي مكان</string>
+    <string name="manage_accounts_status_tracking_only">تتبُّع فقط - لا تزال الرسائل القصيرة تسجل المعاملات لأغراض التدقيق، ولكن يتم حذف الإدخال اليدوي، واستبعاد المعاملات من إجماليات الإنفاق والتحليلات.</string>
     <!-- Snackbar after ignoring an account; %1$s = account label -->
     <string name="manage_accounts_ignored_snackbar">تم تجاهل %1$s</string>
     <string name="manage_accounts_undo">تراجع</string>
@@ -226,7 +231,7 @@
     <!-- %1$s = formatted balance -->
     <string name="manage_accounts_last_balance">آخر رصيد: %1$s</string>
     <!-- %1$s = SMS text -->
-    <string name="manage_accounts_card_sms">رسالة قصيرة: %1$s</string>
+    <string name="manage_accounts_card_sms">SMS: %1$s</string>
     <string name="manage_accounts_card_sms_truncated">رسالة قصيرة: %1$s... (اضغط للتوسيع)</string>
     <string name="manage_accounts_edit_card_title">تحرير البطاقة</string>
     <string name="manage_accounts_bank_label">البنك</string>
@@ -289,7 +294,7 @@
     <string name="loan_detail_expected_return_label">المبلغ المتوقع للعودة</string>
     <string name="loan_detail_delete_title">حذف القرض</string>
     <string name="loan_detail_delete_message">حذف هذا القرض؟ المعاملات المرتبطة ستكون غير مرتبطة ولكن غير محذوفة.</string>
-    <string name="loan_detail_original_chip">أصلي</string>
+    <string name="loan_detail_original_chip">الأصلي</string>
     <!-- %1$s = person name -->
     <string name="loan_detail_record_payment_from">سجل الدفعة من %1$s</string>
     <!-- %1$s = formatted remaining amount -->

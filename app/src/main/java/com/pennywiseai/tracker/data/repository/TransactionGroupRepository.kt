@@ -1,4 +1,8 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package com.pennywiseai.tracker.data.repository
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 
 import com.pennywiseai.tracker.data.database.dao.TransactionGroupDao
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -8,7 +12,11 @@ import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.sumByCurrency
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import com.pennywiseai.tracker.data.demo.DemoModeManager
+import com.pennywiseai.tracker.data.demo.DemoDataStore
 import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -59,20 +67,46 @@ fun groupTotalsOf(transactions: List<TransactionEntity>): GroupTotals = GroupTot
 
 @Singleton
 class TransactionGroupRepository @Inject constructor(
-    private val groupDao: TransactionGroupDao
+    private val groupDao: TransactionGroupDao,
+    private val demoModeManager: DemoModeManager? = null,
+    private val demoDataStore: DemoDataStore? = null
 ) {
-    fun getAllGroups(): Flow<List<TransactionGroupEntity>> = groupDao.getAllGroups()
+    private fun <T> withDemoBranch(
+        demoFlow: () -> Flow<T>,
+        realFlow: () -> Flow<T>
+    ): Flow<T> {
+        val dmm = demoModeManager ?: return realFlow()
+        return dmm.isDemoModeActive.flatMapLatest { isDemo ->
+            if (isDemo && demoDataStore != null) demoFlow() else realFlow()
+        }
+    }
+
+    fun getAllGroups(): Flow<List<TransactionGroupEntity>> = withDemoBranch(
+        demoFlow = { demoDataStore!!.groups },
+        realFlow = { groupDao.getAllGroups() }
+    )
 
     /**
      * Live [GroupSummary] per group; empty list when there are no groups.
      * All groups' transactions come from a single query (rather than one
      * reactive query per group), so DB work stays constant as groups grow.
      */
-    fun observeGroupSummaries(): Flow<List<GroupSummary>> =
-        combine(getAllGroups(), groupDao.getAllGroupedTransactions()) { groups, transactions ->
-            val byGroup = transactions.groupBy { it.groupId }
-            groups.map { group -> buildSummary(group, byGroup[group.id].orEmpty()) }
+    fun observeGroupSummaries(): Flow<List<GroupSummary>> = withDemoBranch(
+        demoFlow = {
+            combine(demoDataStore!!.groups, demoDataStore.transactions) { groups, transactions ->
+                val byGroup = transactions
+                    .filter { !it.isDeleted && it.duplicateOfId == null && it.groupId != null }
+                    .groupBy { it.groupId }
+                groups.map { group -> buildSummary(group, byGroup[group.id].orEmpty()) }
+            }
+        },
+        realFlow = {
+            combine(groupDao.getAllGroups(), groupDao.getAllGroupedTransactions()) { groups, transactions ->
+                val byGroup = transactions.groupBy { it.groupId }
+                groups.map { group -> buildSummary(group, byGroup[group.id].orEmpty()) }
+            }
         }
+    )
 
     private fun buildSummary(
         group: TransactionGroupEntity,
@@ -82,18 +116,51 @@ class TransactionGroupRepository @Inject constructor(
         return GroupSummary(group, transactions.size, totals.expense, totals.income, totals.invested)
     }
 
-    fun getTransactionsForGroup(groupId: Long): Flow<List<TransactionEntity>> =
-        groupDao.getTransactionsForGroup(groupId)
+    fun getTransactionsForGroup(groupId: Long): Flow<List<TransactionEntity>> = withDemoBranch(
+        demoFlow = {
+            demoDataStore!!.transactions.map { list ->
+                list.filter { !it.isDeleted && it.duplicateOfId == null && it.groupId == groupId }
+            }
+        },
+        realFlow = { groupDao.getTransactionsForGroup(groupId) }
+    )
 
-    fun getTransactionCount(groupId: Long): Flow<Int> = groupDao.getTransactionCount(groupId)
+    fun getTransactionCount(groupId: Long): Flow<Int> = withDemoBranch(
+        demoFlow = {
+            demoDataStore!!.transactions.map { list ->
+                list.count { !it.isDeleted && it.duplicateOfId == null && it.groupId == groupId }
+            }
+        },
+        realFlow = { groupDao.getTransactionCount(groupId) }
+    )
 
-    fun getRecentUngroupedTransactions(): Flow<List<TransactionEntity>> =
-        groupDao.getRecentUngroupedTransactions()
+    fun getRecentUngroupedTransactions(): Flow<List<TransactionEntity>> = withDemoBranch(
+        demoFlow = {
+            demoDataStore!!.transactions.map { list ->
+                list.filter { !it.isDeleted && it.duplicateOfId == null && it.groupId == null }
+            }
+        },
+        realFlow = { groupDao.getRecentUngroupedTransactions() }
+    )
 
-    fun searchUngroupedTransactions(query: String): Flow<List<TransactionEntity>> =
-        groupDao.searchUngroupedTransactions(query)
+    fun searchUngroupedTransactions(query: String): Flow<List<TransactionEntity>> = withDemoBranch(
+        demoFlow = {
+            demoDataStore!!.transactions.map { list ->
+                list.filter {
+                    !it.isDeleted && it.duplicateOfId == null && it.groupId == null &&
+                        (it.merchantName.contains(query, true) || it.category.contains(query, true))
+                }
+            }
+        },
+        realFlow = { groupDao.searchUngroupedTransactions(query) }
+    )
 
-    suspend fun getGroupById(id: Long): TransactionGroupEntity? = groupDao.getGroupById(id)
+    suspend fun getGroupById(id: Long): TransactionGroupEntity? {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.groups.value.firstOrNull { it.id == id }
+        }
+        return groupDao.getGroupById(id)
+    }
 
     suspend fun createGroup(name: String, note: String?): Long {
         val group = TransactionGroupEntity(

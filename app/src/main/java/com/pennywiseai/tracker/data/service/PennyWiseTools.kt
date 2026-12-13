@@ -28,7 +28,7 @@ class PennyWiseTools : ToolSet {
         @ToolParam(description = "How many days ago: 0 for today, 1 for yesterday, -1 if not mentioned") daysAgo: Int
     ): String = ""
 
-    @Tool(description = "Change the category or merchant name of a transaction the user recorded earlier, e.g. 'the uber yesterday was actually Transportation'.")
+    @Tool(description = "Change the category or merchant name of a transaction the user recorded earlier, e.g. 'the uber yesterday was actually Travel'.")
     fun updateTransaction(
         @ToolParam(description = "Merchant, shop or description words the user used to identify it") merchant: String,
         @ToolParam(description = "Amount if the user mentioned one, else 0") amount: Double,
@@ -39,6 +39,9 @@ class PennyWiseTools : ToolSet {
 
     @Tool(description = "Look up this month's totals: money spent, money received and number of transactions.")
     fun monthSummary(): String = ""
+
+    @Tool(description = "Look up how much money the user has invested this month.")
+    fun investmentSummary(): String = ""
 
     @Tool(description = "Look up how much the user has spent in a category this month.")
     fun spendingByCategory(
@@ -51,5 +54,6 @@ class PennyWiseTools : ToolSet {
         const val DELETE_TRANSACTION = "delete_transaction"
         const val UPDATE_TRANSACTION = "update_transaction"
         const val MONTH_SUMMARY = "month_summary"
+        const val INVESTMENT_SUMMARY = "investment_summary"
     }
 }

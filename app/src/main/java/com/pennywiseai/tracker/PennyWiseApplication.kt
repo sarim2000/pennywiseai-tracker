@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -49,13 +50,37 @@ class PennyWiseApplication : Application(), Configuration.Provider {
     lateinit var categoryRepository: com.pennywiseai.tracker.data.repository.CategoryRepository
 
     @Inject
+    lateinit var tagRepository: com.pennywiseai.tracker.data.repository.TagRepository
+
+    @Inject
     lateinit var scheduledFolderBackupScheduler: com.pennywiseai.tracker.backup.folder.ScheduledFolderBackupScheduler
+
+    @Inject
+    lateinit var backupProfileRepository: com.pennywiseai.tracker.backup.repository.BackupProfileRepository
+
+    @Inject
+    lateinit var backupScheduleManager: com.pennywiseai.tracker.backup.scheduler.BackupScheduleManager
 
     @Inject
     lateinit var webhookSyncScheduler: WebhookSyncScheduler
 
     @Inject
+    lateinit var emailSyncScheduler: com.pennywiseai.tracker.email.sync.EmailSyncScheduler
+
+    @Inject
+    lateinit var emailSyncManager: com.pennywiseai.tracker.email.sync.EmailSyncManager
+
+    @Inject
+    lateinit var emailPreferencesStore: com.pennywiseai.tracker.email.data.EmailPreferencesStore
+
+    @Inject
     lateinit var goalRepository: com.pennywiseai.tracker.data.repository.GoalRepository
+
+    @Inject
+    lateinit var transactionRepository: com.pennywiseai.tracker.data.repository.TransactionRepository
+
+    @Inject
+    lateinit var budgetThresholdAlertEvaluator: com.pennywiseai.tracker.worker.BudgetThresholdAlertEvaluator
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var activityReferences = 0
@@ -107,6 +132,18 @@ class PennyWiseApplication : Application(), Configuration.Provider {
             }
         }
 
+        // Initialize all app notification channels upfront
+        com.pennywiseai.tracker.notification.AppNotificationChannels.init(this)
+
+        // Re-arm automated backup profiles on process start
+        applicationScope.launch {
+            backupProfileRepository.getAllProfiles().forEach { profile ->
+                if (profile.isEnabled) {
+                    backupScheduleManager.scheduleProfile(profile)
+                }
+            }
+        }
+
         // Materialise recurring / scheduled manual (cash) transactions (#706):
         // a daily periodic run plus a one-shot catch-up now, so a device that was
         // off still creates anything that came due while it was down.
@@ -121,7 +158,75 @@ class PennyWiseApplication : Application(), Configuration.Provider {
                 userPreferencesRepository.dailySummaryEnabled.first()
             )
         }
+        applicationScope.launch {
+            userPreferencesRepository.finBrainProfile
+                .map { it.enabled && it.isProfileComplete }
+                .distinctUntilChanged()
+                .collectLatest { enabled ->
+                    com.pennywiseai.tracker.worker.FinancialBrainAdvisoryWorker.sync(
+                        this@PennyWiseApplication,
+                        enabled
+                    )
+                }
+        }
         applicationScope.launch { webhookSyncScheduler.observeSchedule() }
+        applicationScope.launch { emailSyncScheduler.observeSchedule() }
+        applicationScope.launch {
+            kotlinx.coroutines.flow.combine(
+                emailPreferencesStore.emailTrackingEnabledFlow,
+                emailPreferencesStore.imapConfigFlow,
+                emailPreferencesStore.syncStrategyFlow
+            ) { trackingEnabled, imapConfig, strategy ->
+                trackingEnabled &&
+                    imapConfig.hasPassword &&
+                    imapConfig.email.isNotBlank() &&
+                    strategy == com.pennywiseai.tracker.email.model.EmailSyncStrategy.IMAP_IDLE
+            }.distinctUntilChanged().collectLatest { shouldRunIdle ->
+                if (shouldRunIdle) {
+                    runCatching { com.pennywiseai.tracker.email.idle.ImapIdleService.start(this@PennyWiseApplication) }
+                } else {
+                    runCatching { com.pennywiseai.tracker.email.idle.ImapIdleService.stop(this@PennyWiseApplication) }
+                }
+            }
+        }
+
+        // Monthly goal progress notification on Day 1 at 12:00 AM
+        applicationScope.launch {
+            userPreferencesRepository.goalProgressNotificationEnabled
+                .distinctUntilChanged()
+                .collectLatest { enabled ->
+                    com.pennywiseai.tracker.worker.MonthlyGoalProgressWorker.sync(
+                        this@PennyWiseApplication,
+                        enabled
+                    )
+                }
+        }
+
+        // Tags Review reminder at 12:00 AM (Past Day / Past Week / Past Month)
+        applicationScope.launch {
+            kotlinx.coroutines.flow.combine(
+                userPreferencesRepository.tagsReviewEnabled,
+                userPreferencesRepository.tagsReviewPeriod
+            ) { enabled, period -> enabled to period }
+                .distinctUntilChanged()
+                .collectLatest { (enabled, period) ->
+                    com.pennywiseai.tracker.worker.TagsReviewWorker.sync(
+                        this@PennyWiseApplication,
+                        enabled,
+                        period
+                    )
+                }
+        }
+
+        // Budget threshold alert evaluator on transaction changes
+        applicationScope.launch {
+            transactionRepository.observeTransactionMutationSignal()
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    budgetThresholdAlertEvaluator.evaluateAndNotify()
+                }
+        }
 
         // Goal widgets (#914): one hook for every goal write (screens, Add to goal,
         // restore, a linked transaction edited or deleted) instead of one per call site.
@@ -154,6 +259,11 @@ class PennyWiseApplication : Application(), Configuration.Provider {
             userPreferencesRepository.dateFormatStyle.collectLatest { style ->
                 AppDates.dateFormatStyle = style
             }
+        }
+
+        applicationScope.launch {
+            categoryRepository.initializeDefaultCategories()
+            tagRepository.initializeDefaultTags()
         }
 
         // Mirror user category styles (color + emoji, #760) into CategoryMapping so
@@ -232,7 +342,11 @@ class PennyWiseApplication : Application(), Configuration.Provider {
                 // App came to foreground
                 isInForeground = true
                 isAppInForeground = true
+                AmountPrivacy.onAppForegrounded()
                 refreshBillingOnce()
+                applicationScope.launch {
+                    runCatching { emailSyncManager.syncOnForegroundIfDue() }
+                }
                 // Check if app should be locked when returning from background
                 checkAndLockApp()
             }
@@ -251,6 +365,7 @@ class PennyWiseApplication : Application(), Configuration.Provider {
                 // Ends the unlock and starts the lock timeout. A rotation stops
                 // the only activity too, but the user never left.
                 if (!activity.isChangingConfigurations) {
+                    AmountPrivacy.onAppBackgrounded()
                     appLockRepository.onAppBackgrounded()?.let { leftAt ->
                         applicationScope.launch { appLockRepository.recordLeftAt(leftAt) }
                     }

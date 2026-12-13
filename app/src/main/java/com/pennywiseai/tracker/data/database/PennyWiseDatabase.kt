@@ -34,9 +34,15 @@ import com.pennywiseai.tracker.data.database.dao.RecurringTransactionDao
 import com.pennywiseai.tracker.data.database.dao.RuleDao
 import com.pennywiseai.tracker.data.database.dao.SubscriptionDao
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
+import com.pennywiseai.tracker.data.database.dao.TransactionLinkDao
+import com.pennywiseai.tracker.data.database.entity.TransactionLinkEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionLocationEntity
+import com.pennywiseai.tracker.data.database.dao.TransactionLocationDao
 import com.pennywiseai.tracker.data.database.dao.TransactionSplitDao
 import com.pennywiseai.tracker.data.database.dao.UnrecognizedSmsDao
+import com.pennywiseai.tracker.data.database.dao.FreezePeriodDao
 import com.pennywiseai.tracker.data.database.dao.GoalDao
+import com.pennywiseai.tracker.data.database.entity.FreezePeriodEntity
 import com.pennywiseai.tracker.data.database.entity.GoalContributionEntity
 import com.pennywiseai.tracker.data.database.entity.GoalEntity
 import com.pennywiseai.tracker.data.database.entity.LoanShareEntity
@@ -73,9 +79,14 @@ import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
+import com.pennywiseai.tracker.domain.model.rule.ActionType
+import com.pennywiseai.tracker.domain.model.rule.RuleAction
+import com.pennywiseai.tracker.domain.model.rule.RuleCondition
+import com.pennywiseai.tracker.domain.model.rule.TransactionField
 import com.pennywiseai.tracker.utils.findUnlinkedTransferPairs
 import java.math.BigDecimal
 import java.util.UUID
+import kotlinx.serialization.json.Json
 
 /**
  * Current Room schema version for [PennyWiseDatabase]. Lives at top-level so
@@ -84,7 +95,7 @@ import java.util.UUID
  * that needs to record the version it was exported against. Bump this in lock-
  * step with any schema change.
  */
-const val SCHEMA_VERSION = 68
+const val SCHEMA_VERSION = 76
 
 /**
  * The PennyWise Room database.
@@ -97,7 +108,7 @@ const val SCHEMA_VERSION = 68
  * @property autoMigrations List of automatic migrations between versions.
  */
 @Database(
-    entities = [TransactionEntity::class, SubscriptionEntity::class, ChatMessage::class, MerchantMappingEntity::class, MerchantAliasEntity::class, CategoryEntity::class, AccountBalanceEntity::class, UnrecognizedSmsEntity::class, CardEntity::class, RuleEntity::class, RuleApplicationEntity::class, ExchangeRateEntity::class, BudgetEntity::class, BudgetCategoryEntity::class, BudgetMonthSnapshotEntity::class, BudgetCategoryMonthSnapshotEntity::class, TransactionSplitEntity::class, BankNotificationEntity::class, LoanEntity::class, TransactionGroupEntity::class, ProfileEntity::class, TagEntity::class, TransactionTagCrossRef::class, RecurringTransactionEntity::class, WebhookProfileEntity::class, WebhookLogEntity::class, WebhookCursorEntity::class, WebhookDeliveredTransactionEntity::class, GoalEntity::class, GoalContributionEntity::class, LoanShareEntity::class],
+    entities = [TransactionEntity::class, SubscriptionEntity::class, ChatMessage::class, MerchantMappingEntity::class, MerchantAliasEntity::class, CategoryEntity::class, AccountBalanceEntity::class, UnrecognizedSmsEntity::class, CardEntity::class, RuleEntity::class, RuleApplicationEntity::class, ExchangeRateEntity::class, BudgetEntity::class, BudgetCategoryEntity::class, BudgetMonthSnapshotEntity::class, BudgetCategoryMonthSnapshotEntity::class, TransactionSplitEntity::class, BankNotificationEntity::class, LoanEntity::class, TransactionGroupEntity::class, ProfileEntity::class, TagEntity::class, TransactionTagCrossRef::class, RecurringTransactionEntity::class, WebhookProfileEntity::class, WebhookLogEntity::class, WebhookCursorEntity::class, WebhookDeliveredTransactionEntity::class, GoalEntity::class, GoalContributionEntity::class, LoanShareEntity::class, TransactionLinkEntity::class, TransactionLocationEntity::class, FreezePeriodEntity::class],
     version = SCHEMA_VERSION,
     exportSchema = true,
     autoMigrations = [
@@ -155,7 +166,11 @@ const val SCHEMA_VERSION = 68
         AutoMigration(from = 65, to = 66),
         // 66→67 adds the loan_shares table and transactions.lent_shares_total
         // for split bills (#346) — purely additive.
-        AutoMigration(from = 66, to = 67)
+        AutoMigration(from = 66, to = 67),
+        // 68→69 adds transaction_links table: purely additive.
+        AutoMigration(from = 68, to = 69),
+        AutoMigration(from = 69, to = 70),
+        AutoMigration(from = 70, to = 71)
         // 67→68 adds transactions.transfer_pair_id and links existing pairs: manual.
     ]
 )
@@ -187,6 +202,9 @@ abstract class PennyWiseDatabase : RoomDatabase() {
     abstract fun webhookDeliveredTransactionDao(): WebhookDeliveredTransactionDao
     abstract fun webhookCursorDao(): WebhookCursorDao
     abstract fun goalDao(): GoalDao
+    abstract fun transactionLinkDao(): TransactionLinkDao
+    abstract fun transactionLocationDao(): TransactionLocationDao
+    abstract fun freezePeriodDao(): FreezePeriodDao
 
     companion object {
         const val DATABASE_NAME = "pennywise_database"
@@ -782,6 +800,238 @@ abstract class PennyWiseDatabase : RoomDatabase() {
         }
 
         /**
+         * Adds default_tag to categories, populates it from built-in seeds,
+         * ensures NEEDS and WANTS exist in tags, prunes duplicate WANTS,
+         * and backfills EXPENSE/CREDIT transactions lacking NEEDS/WANTS.
+         */
+        val MIGRATION_71_72 = object : Migration(71, 72) {
+            override suspend fun migrate(db: SQLiteConnection) {
+                db.execSQL("ALTER TABLE categories ADD COLUMN default_tag TEXT DEFAULT NULL")
+                db.execSQL("""
+                    UPDATE categories SET default_tag = CASE
+                        WHEN name IN ('Groceries', 'Bills & Utilities', 'Healthcare', 'Insurance', 'Transportation', 'Mobile', 'Education', 'Banking') THEN 'NEEDS'
+                        WHEN is_income = 0 AND is_investment = 0 THEN 'WANTS'
+                        ELSE NULL
+                    END
+                """.trimIndent())
+                db.execSQL("INSERT OR IGNORE INTO tags (name, created_at) VALUES ('NEEDS', datetime('now'))")
+                db.execSQL("INSERT OR IGNORE INTO tags (name, created_at) VALUES ('WANTS', datetime('now'))")
+
+                // Remove WANTS where both NEEDS and WANTS are present
+                db.execSQL("""
+                    DELETE FROM transaction_tag_cross_ref
+                    WHERE tag_id = (SELECT id FROM tags WHERE name = 'WANTS' COLLATE NOCASE LIMIT 1)
+                      AND transaction_id IN (
+                          SELECT transaction_id FROM transaction_tag_cross_ref
+                          WHERE tag_id = (SELECT id FROM tags WHERE name = 'NEEDS' COLLATE NOCASE LIMIT 1)
+                      )
+                """.trimIndent())
+
+                // Backfill existing EXPENSE and CREDIT transactions missing both NEEDS and WANTS
+                db.execSQL("""
+                    INSERT OR IGNORE INTO transaction_tag_cross_ref (transaction_id, tag_id)
+                    SELECT t.id,
+                           COALESCE(
+                               (SELECT tg.id FROM tags tg WHERE tg.name = c.default_tag COLLATE NOCASE LIMIT 1),
+                               (SELECT tg.id FROM tags tg WHERE tg.name = 'WANTS' COLLATE NOCASE LIMIT 1)
+                           )
+                    FROM transactions t
+                    LEFT JOIN categories c ON t.category = c.name
+                    WHERE t.transaction_type IN ('EXPENSE', 'CREDIT')
+                      AND t.id NOT IN (
+                          SELECT cr.transaction_id
+                          FROM transaction_tag_cross_ref cr
+                          JOIN tags tg ON cr.tag_id = tg.id
+                          WHERE tg.name IN ('NEEDS', 'WANTS') COLLATE NOCASE
+                      )
+                """.trimIndent())
+            }
+        }
+
+        /**
+         * Adds is_tag_reviewed to transactions, defaulting all existing historical
+         * rows to reviewed (1).
+         */
+        val MIGRATION_72_73 = object : Migration(72, 73) {
+            override suspend fun migrate(db: SQLiteConnection) {
+                if (!db.hasColumn("transactions", "is_tag_reviewed")) {
+                    db.execSQL("ALTER TABLE transactions ADD COLUMN is_tag_reviewed INTEGER NOT NULL DEFAULT 1")
+                }
+            }
+        }
+
+        /**
+         * Removes the Banking, Fitness, and Transportation expense categories and
+         * reassigns any existing transactions, splits, budgets, snapshots,
+         * merchant mappings, recurring items, subscriptions, and rules to
+         * Others, Personal Care, and Travel.
+         */
+        val MIGRATION_73_74 = object : Migration(73, 74) {
+            override suspend fun migrate(db: SQLiteConnection) {
+                val remaps = listOf(
+                    "Transportation" to "Travel",
+                    "Fitness" to "Personal Care",
+                    "Banking" to "Others",
+                )
+                val ruleJson = Json { ignoreUnknownKeys = true }
+
+                fun resolveTargetName(defaultTarget: String): String {
+                    db.prepare("SELECT name FROM categories WHERE system_name = ? LIMIT 1").use { stmt ->
+                        stmt.bindText(1, defaultTarget)
+                        if (stmt.step()) return stmt.getText(0)
+                    }
+                    return defaultTarget
+                }
+
+                for ((oldName, defaultTarget) in remaps) {
+                    val newName = resolveTargetName(defaultTarget)
+                    if (newName == oldName) continue
+
+                    db.execSQL("UPDATE transactions SET category = ? WHERE category = ?", arrayOf(newName, oldName))
+                    db.execSQL("UPDATE transactions SET budget_category = ? WHERE budget_category = ?", arrayOf(newName, oldName))
+                    db.execSQL("UPDATE transaction_splits SET category = ? WHERE category = ?", arrayOf(newName, oldName))
+
+                    // Merge budget_categories respecting UNIQUE(budget_id, category_name)
+                    data class BudgetCatRow(val id: Long, val budgetId: Long, val name: String, val amount: BigDecimal)
+                    val budgetRows = mutableListOf<BudgetCatRow>()
+                    db.prepare(
+                        "SELECT id, budget_id, category_name, budget_amount FROM budget_categories WHERE match_type IS NULL AND category_name IN (?, ?)"
+                    ).use { stmt ->
+                        stmt.bindText(1, oldName)
+                        stmt.bindText(2, newName)
+                        while (stmt.step()) {
+                            val amt = runCatching { BigDecimal(stmt.getText(3)) }.getOrDefault(BigDecimal.ZERO)
+                            budgetRows += BudgetCatRow(stmt.getLong(0), stmt.getLong(1), stmt.getText(2), amt)
+                        }
+                    }
+                    for ((_, group) in budgetRows.groupBy { it.budgetId }) {
+                        val oldRow = group.firstOrNull { it.name == oldName } ?: continue
+                        val targetRow = group.firstOrNull { it.name == newName }
+                        if (targetRow != null) {
+                            val merged = targetRow.amount.add(oldRow.amount).toPlainString()
+                            db.execSQL("UPDATE budget_categories SET budget_amount = ? WHERE id = ?", arrayOf(merged, targetRow.id))
+                            db.execSQL("DELETE FROM budget_categories WHERE id = ?", arrayOf(oldRow.id))
+                        } else {
+                            db.execSQL("UPDATE budget_categories SET category_name = ? WHERE id = ?", arrayOf(newName, oldRow.id))
+                        }
+                    }
+
+                    // Merge budget_category_month_snapshots per (budget_id, year, month)
+                    data class SnapRow(val id: Long, val budgetId: Long, val year: Long, val month: Long, val name: String, val amount: BigDecimal)
+                    val snapRows = mutableListOf<SnapRow>()
+                    db.prepare(
+                        "SELECT id, budget_id, year, month, category_name, budget_amount FROM budget_category_month_snapshots WHERE match_type IS NULL AND category_name IN (?, ?)"
+                    ).use { stmt ->
+                        stmt.bindText(1, oldName)
+                        stmt.bindText(2, newName)
+                        while (stmt.step()) {
+                            val amt = runCatching { BigDecimal(stmt.getText(5)) }.getOrDefault(BigDecimal.ZERO)
+                            snapRows += SnapRow(stmt.getLong(0), stmt.getLong(1), stmt.getLong(2), stmt.getLong(3), stmt.getText(4), amt)
+                        }
+                    }
+                    for ((_, group) in snapRows.groupBy { Triple(it.budgetId, it.year, it.month) }) {
+                        val oldRow = group.firstOrNull { it.name == oldName } ?: continue
+                        val targetRow = group.firstOrNull { it.name == newName }
+                        if (targetRow != null) {
+                            val merged = targetRow.amount.add(oldRow.amount).toPlainString()
+                            db.execSQL("UPDATE budget_category_month_snapshots SET budget_amount = ? WHERE id = ?", arrayOf(merged, targetRow.id))
+                            db.execSQL("DELETE FROM budget_category_month_snapshots WHERE id = ?", arrayOf(oldRow.id))
+                        } else {
+                            db.execSQL("UPDATE budget_category_month_snapshots SET category_name = ? WHERE id = ?", arrayOf(newName, oldRow.id))
+                        }
+                    }
+
+                    db.execSQL("UPDATE merchant_mappings SET category = ? WHERE category = ?", arrayOf(newName, oldName))
+                    db.execSQL("UPDATE recurring_transactions SET category = ? WHERE category = ?", arrayOf(newName, oldName))
+                    db.execSQL("UPDATE subscriptions SET category = ? WHERE category = ?", arrayOf(newName, oldName))
+
+                    // Rewrite transaction_rules conditions/actions referencing oldName
+                    val ruleUpdates = mutableListOf<Triple<String, String, String>>()
+                    db.prepare("SELECT id, conditions, actions FROM transaction_rules").use { stmt ->
+                        while (stmt.step()) {
+                            val id = stmt.getText(0)
+                            val condJson = stmt.getText(1)
+                            val actJson = stmt.getText(2)
+                            val conds = runCatching { ruleJson.decodeFromString<List<RuleCondition>>(condJson) }.getOrNull()
+                            val acts = runCatching { ruleJson.decodeFromString<List<RuleAction>>(actJson) }.getOrNull()
+                            if (conds != null && acts != null) {
+                                val newConds = conds.map { c ->
+                                    if (c.field == TransactionField.CATEGORY && c.value.equals(oldName, ignoreCase = true)) {
+                                        c.copy(value = newName)
+                                    } else c
+                                }
+                                val newActs = acts.map { a ->
+                                    if (a.field == TransactionField.CATEGORY && a.actionType == ActionType.SET && a.value.equals(oldName, ignoreCase = true)) {
+                                        a.copy(value = newName)
+                                    } else a
+                                }
+                                if (newConds != conds || newActs != acts) {
+                                    ruleUpdates += Triple(id, ruleJson.encodeToString(newConds), ruleJson.encodeToString(newActs))
+                                }
+                            }
+                        }
+                    }
+                    for ((id, newCondJson, newActJson) in ruleUpdates) {
+                        db.execSQL(
+                            "UPDATE transaction_rules SET conditions = ?, actions = ? WHERE id = ?",
+                            arrayOf(newCondJson, newActJson, id)
+                        )
+                    }
+
+                    // Detach any sub-categories and delete the removed category row
+                    db.execSQL(
+                        "UPDATE categories SET parent_id = NULL WHERE parent_id IN (SELECT id FROM categories WHERE name = ?)",
+                        arrayOf(oldName)
+                    )
+                    db.execSQL("DELETE FROM categories WHERE name = ?", arrayOf(oldName))
+                }
+            }
+        }
+
+        /**
+         * Adds `duplicate_of_id` to `transactions` so detected duplicates (SMS <-> Email,
+         * Notification <-> SMS, UPI ref) can be stored linked to their winning row while
+         * staying excluded from balances, analytics, and main lists.
+         */
+        val MIGRATION_74_75 = object : Migration(74, 75) {
+            override suspend fun migrate(db: SQLiteConnection) {
+                if (!db.hasColumn("transactions", "duplicate_of_id")) {
+                    db.execSQL("ALTER TABLE transactions ADD COLUMN duplicate_of_id INTEGER DEFAULT NULL")
+                }
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_duplicate_of_id ON transactions (duplicate_of_id)")
+            }
+        }
+
+        /**
+         * Adds `is_frozen` on `transactions` and the `freeze_periods` table so
+         * users can lock imported/historical date ranges and specific rows against
+         * SMS/Email/Notification rescans or accidental mutations.
+         */
+        val MIGRATION_75_76 = object : Migration(75, 76) {
+            override suspend fun migrate(db: SQLiteConnection) {
+                if (!db.hasColumn("transactions", "is_frozen")) {
+                    db.execSQL("ALTER TABLE transactions ADD COLUMN is_frozen INTEGER NOT NULL DEFAULT 0")
+                }
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `freeze_periods` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `label` TEXT NOT NULL DEFAULT '',
+                        `start_date_time` TEXT NOT NULL,
+                        `end_date_time` TEXT NOT NULL,
+                        `is_enabled` INTEGER NOT NULL DEFAULT 1,
+                        `created_at` TEXT NOT NULL,
+                        `updated_at` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_freeze_periods_start_date_time_end_date_time` ON `freeze_periods` (`start_date_time`, `end_date_time`)"
+                )
+            }
+        }
+
+        /**
          * Single source of truth for the migration list. Both the Hilt-built
          * database (DatabaseModule.providePennyWiseDatabase) and the
          * BroadcastReceiver fallback path (getInstance above) reference this
@@ -817,6 +1067,11 @@ abstract class PennyWiseDatabase : RoomDatabase() {
             MIGRATION_63_64,
             MIGRATION_64_65,
             MIGRATION_67_68,
+            MIGRATION_71_72,
+            MIGRATION_72_73,
+            MIGRATION_73_74,
+            MIGRATION_74_75,
+            MIGRATION_75_76,
         )
     }
     

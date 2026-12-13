@@ -31,6 +31,15 @@ import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.ui.theme.isDarkTheme
+import com.pennywiseai.tracker.ui.theme.tag_needs_dark
+import com.pennywiseai.tracker.ui.theme.tag_needs_light
+import com.pennywiseai.tracker.ui.theme.tag_on_needs_dark
+import com.pennywiseai.tracker.ui.theme.tag_on_needs_light
+import com.pennywiseai.tracker.ui.theme.tag_wants_dark
+import com.pennywiseai.tracker.ui.theme.tag_wants_light
+import com.pennywiseai.tracker.ui.theme.tag_on_wants_dark
+import com.pennywiseai.tracker.ui.theme.tag_on_wants_light
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
@@ -61,8 +70,9 @@ fun CategoriesScreen(
     }
     
     // Group categories by type
-    val expenseCategories = categories.filter { !it.isIncome }
-    val incomeCategories = categories.filter { it.isIncome }
+    val expenseCategories = categories.filter { !it.isIncome && !it.isInvestment }
+    val incomeCategories = categories.filter { it.isIncome && !it.isInvestment }
+    val investmentCategories = categories.filter { it.isInvestment }
 
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -155,6 +165,27 @@ fun CategoriesScreen(
                     }
                 }
             }
+
+            // Investment Categories Section
+            if (investmentCategories.isNotEmpty()) {
+                item {
+                    SectionHeaderV2(title = stringResource(R.string.category_investments))
+                }
+
+                items(
+                    items = investmentCategories,
+                    key = { it.id }
+                ) { category ->
+                    Box(modifier = Modifier.padding(start = if (category.parentId != null) Spacing.lg else Spacing.none)) {
+                        SwipeableCategoryItem(
+                            category = category,
+                            onEdit = { viewModel.showEditDialog(category) },
+                            onDelete = { viewModel.deleteCategory(category) },
+                            onToggleHidden = { viewModel.toggleCategoryHidden(category.id) }
+                        )
+                    }
+                }
+            }
         }
     }
     
@@ -166,8 +197,8 @@ fun CategoriesScreen(
             lockType = editingCategory?.isSystem == true,
             parentOptions = if (editingCategory?.isSystem == true) emptyList() else categories,
             onDismiss = { viewModel.hideDialog() },
-            onSave = { name, color, isIncome, icon, parentId ->
-                viewModel.saveCategory(name, color, isIncome, icon, parentId)
+            onSave = { name, color, isIncome, isInvestment, icon, parentId, defaultTag ->
+                viewModel.saveCategory(name, color, isIncome, isInvestment, icon, parentId, defaultTag)
             },
             onDelete = editingCategory?.let { cat ->
                 {
@@ -261,6 +292,37 @@ private fun CategoryItem(
                 showText = true,
                 modifier = Modifier.weight(1f)
             )
+
+            // Needs / Wants tag badge for expense categories
+            if (!category.isIncome && !category.isInvestment && category.defaultTag != null) {
+                val isDark = isDarkTheme()
+                val isNeedsCat = category.defaultTag.equals("NEEDS", ignoreCase = true)
+                val badgeBg = if (isNeedsCat) {
+                    if (isDark) tag_needs_dark else tag_needs_light
+                } else {
+                    if (isDark) tag_wants_dark else tag_wants_light
+                }
+                val badgeFg = if (isNeedsCat) {
+                    if (isDark) tag_on_needs_dark else tag_on_needs_light
+                } else {
+                    if (isDark) tag_on_wants_dark else tag_on_wants_light
+                }
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = badgeBg,
+                    modifier = Modifier.padding(start = Spacing.xs)
+                ) {
+                    Text(
+                        text = category.defaultTag,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = badgeFg,
+                        modifier = Modifier.padding(
+                            horizontal = Spacing.sm,
+                            vertical = Spacing.xs
+                        )
+                    )
+                }
+            }
 
             // Hide / unhide toggle — available for every category, including
             // system defaults (the whole point of #736).

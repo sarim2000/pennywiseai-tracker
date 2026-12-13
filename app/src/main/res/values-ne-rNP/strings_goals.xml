@@ -35,7 +35,7 @@
     <string name="goal_edit_currency_locked">पैसा थपिसकेपछि मुद्रा बदल्न मिल्दैन</string>
     <string name="goal_edit_already_saved">पहिले नै बचत गरिएको</string>
     <string name="goal_edit_already_saved_hint">ऐच्छिक। तपाईंले पहिले नै छुट्याइसकेको पैसा।</string>
-    <string name="goal_edit_color">रङ</string>
+    <string name="goal_edit_color">रंग</string>
     <string name="goal_edit_helper">पुग्नको लागि महिनामा %1$s बचत गर्नुहोस्</string>
     <string name="goal_edit_error_name">लक्ष्यलाई नाम दिनुहोस्</string>
     <string name="goal_edit_error_target">शून्यभन्दा बढी लक्ष्य रकम हाल्नुहोस्</string>
@@ -89,6 +89,7 @@
     <string name="goal_toward_goals">लक्ष्यहरूतर्फ</string>
     <string name="goal_toward_remove">%1$s बाट हटाउनुहोस्</string>
     <string name="goal_currency_locked_by_goal">मुद्रा बदल्नुअघि यो लेनदेनलाई यसका लक्ष्यहरूबाट हटाउनुहोस्</string>
+    <string name="goals_line_join">%1$s · %2$s</string>
     <!-- Compact goal rows: Home card and widgets -->
     <string name="goals_left">%1$s बाँकी</string>
     <plurals name="goals_months_short">

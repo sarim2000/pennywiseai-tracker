@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.rules.RuleSharingCodec
 import com.pennywiseai.tracker.domain.usecase.BatchApplyResult
 import com.pennywiseai.tracker.domain.usecase.DryRunResult
@@ -454,6 +455,24 @@ private fun RuleCard(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(Spacing.xs))
+                OutlinedButton(
+                    onClick = onApplyToPast,
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.xs)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(Dimensions.Icon.small)
+                    )
+                    Spacer(modifier = Modifier.width(Spacing.xs))
+                    Text(
+                        text = stringResource(R.string.rules_run_now_button),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
             }
 
             Row(
@@ -698,6 +717,62 @@ private fun BatchApplyDialog(
                                                             orig.description ?: stringResource(R.string.rules_batch_none),
                                                             mod.description ?: stringResource(R.string.rules_batch_none)
                                                         ),
+                                                        style = MaterialTheme.typography.bodySmall
+                                                    )
+                                                }
+                                                if (orig.bankName != mod.bankName || orig.accountNumber != mod.accountNumber) {
+                                                    val origAcc = orig.bankName?.let { AccountBalanceEntity.accountLabel(it, orig.accountNumber.orEmpty()) }
+                                                        ?: stringResource(R.string.rules_batch_none)
+                                                    val modAcc = mod.bankName?.let { AccountBalanceEntity.accountLabel(it, mod.accountNumber.orEmpty()) }
+                                                        ?: stringResource(R.string.rules_batch_none)
+                                                    Text(
+                                                        text = stringResource(R.string.rules_batch_change_account, origAcc, modAcc),
+                                                        style = MaterialTheme.typography.bodySmall
+                                                    )
+                                                }
+                                                if (orig.reference != mod.reference) {
+                                                    Text(
+                                                        text = stringResource(
+                                                            R.string.rules_batch_change_reference,
+                                                            orig.reference ?: stringResource(R.string.rules_batch_none),
+                                                            mod.reference ?: stringResource(R.string.rules_batch_none)
+                                                        ),
+                                                        style = MaterialTheme.typography.bodySmall
+                                                    )
+                                                }
+                                                if (orig.isRecurring != mod.isRecurring) {
+                                                    val yesLabel = stringResource(R.string.rules_yes)
+                                                    val noLabel = stringResource(R.string.rules_no)
+                                                    Text(
+                                                        text = stringResource(
+                                                            R.string.rules_batch_change_recurring,
+                                                            if (orig.isRecurring) yesLabel else noLabel,
+                                                            if (mod.isRecurring) yesLabel else noLabel
+                                                        ),
+                                                        style = MaterialTheme.typography.bodySmall
+                                                    )
+                                                }
+                                                if (orig.excludedFromAnalytics != mod.excludedFromAnalytics) {
+                                                    val yesLabel = stringResource(R.string.rules_yes)
+                                                    val noLabel = stringResource(R.string.rules_no)
+                                                    Text(
+                                                        text = stringResource(
+                                                            R.string.rules_batch_change_excluded,
+                                                            if (orig.excludedFromAnalytics) yesLabel else noLabel,
+                                                            if (mod.excludedFromAnalytics) yesLabel else noLabel
+                                                        ),
+                                                        style = MaterialTheme.typography.bodySmall
+                                                    )
+                                                }
+                                                if (orig.currency != mod.currency) {
+                                                    Text(
+                                                        text = stringResource(R.string.rules_batch_change_currency, orig.currency, mod.currency),
+                                                        style = MaterialTheme.typography.bodySmall
+                                                    )
+                                                }
+                                                if (diff.locationChange != null) {
+                                                    Text(
+                                                        text = stringResource(R.string.rules_batch_change_location, diff.locationChange),
                                                         style = MaterialTheme.typography.bodySmall
                                                     )
                                                 }

@@ -61,4 +61,41 @@ class CurrencyGroupedTotalsTest {
         assertSame("0", usd.expenses)
         assertSame("100.25", usd.income)
     }
+
+    @Test
+    fun linkedSummaryReducesExpenseAndIncome() {
+        val expense = tx("100").copy(id = 1)
+        val income = tx("500", TransactionType.INCOME).copy(id = 2)
+        val links = mapOf(
+            1L to com.pennywiseai.tracker.data.repository.LinkedTransactionSummary(
+                transactionId = 1L,
+                totalExpenseOffset = BigDecimal("30")
+            ),
+            2L to com.pennywiseai.tracker.data.repository.LinkedTransactionSummary(
+                transactionId = 2L,
+                totalIncomeOffset = BigDecimal("30")
+            )
+        )
+        val usd = calculateCurrencyGroupedTotals(listOf(expense, income), links)
+            .totalsByCurrency.getValue("USD")
+        assertSame("70", usd.expenses)
+        assertSame("470", usd.income)
+        assertSame("400", usd.netBalance)
+    }
+
+    @Test
+    fun linkedSummaryReimbursementEarningsAddsToIncome() {
+        val expense = tx("100").copy(id = 1)
+        val links = mapOf(
+            1L to com.pennywiseai.tracker.data.repository.LinkedTransactionSummary(
+                transactionId = 1L,
+                totalExpenseOffset = BigDecimal("120")
+            )
+        )
+        val usd = calculateCurrencyGroupedTotals(listOf(expense), links)
+            .totalsByCurrency.getValue("USD")
+        assertSame("0", usd.expenses)
+        assertSame("20", usd.income)
+        assertSame("20", usd.netBalance)
+    }
 }

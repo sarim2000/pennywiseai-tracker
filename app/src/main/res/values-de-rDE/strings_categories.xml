@@ -3,13 +3,11 @@
 <resources>
     <string name="category_food_dining">Essen &amp; Trinken</string>
     <string name="category_groceries">Lebensmittel</string>
-    <string name="category_transportation">Verkehr</string>
     <string name="category_shopping">Einkaufen</string>
     <string name="category_bills_utilities">Rechnungen &amp; Nebenkosten</string>
     <string name="category_entertainment">Unterhaltung</string>
     <string name="category_healthcare">Gesundheit</string>
     <string name="category_investments">Investitionen</string>
-    <string name="category_banking">Bankwesen</string>
     <string name="category_personal_care">Körperpflege</string>
     <string name="category_education">Bildung</string>
     <string name="category_mobile">Mobilfunk</string>
@@ -19,7 +17,22 @@
     <string name="category_credit_card_payment">Kreditkartenzahlung</string>
     <string name="category_salary">Gehalt</string>
     <string name="category_income">Einkommen</string>
+    <string name="category_interest">Zinsen</string>
+    <string name="category_refund">Rückerstattung</string>
+    <string name="category_reimbursement">Kostenerstattung</string>
+    <string name="category_rewards">Prämien</string>
     <string name="category_travel">Reisen</string>
     <string name="category_others">Sonstiges</string>
     <string name="category_subscriptions">Abonnements</string>
+    <string name="category_mutual_funds">Investmentfonds</string>
+    <string name="category_crypto">Krypto</string>
+    <string name="category_fixed_deposits">Festgeld</string>
+    <string name="category_direct_stocks">Aktien</string>
+    <string name="category_sovereign_gold_bonds">Staats-Goldanleihen</string>
+    <string name="category_corporate_bonds">Unternehmensanleihen</string>
+    <string name="category_real_estate">Immobilien</string>
+    <string name="category_f_and_o">F&amp;O</string>
+    <string name="category_ppf_nsc_nps">PPF/NSC/NPS</string>
+    <string name="category_edit_type_investment">Investition</string>
+    <string name="category_obligations">Verpflichtungen</string>
 </resources>

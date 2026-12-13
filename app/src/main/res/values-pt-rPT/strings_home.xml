@@ -20,6 +20,7 @@
     <string name="home_section_recent_transactions">Transações recentes</string>
     <string name="home_section_accounts">Contas Bancárias</string>
     <string name="home_section_subscriptions">Próximas Assinaturas</string>
+    <string name="home_section_money_in_motion">Dinheiro em movimento</string>
     <string name="home_section_activity">Atividade</string>
     <!-- Empty state -->
     <string name="home_empty_headline">Nenhuma transação ainda</string>
@@ -61,6 +62,7 @@
         <item quantity="other">Assinaturas %1$d ativas</item>
     </plurals>
     <string name="home_subscriptions_monthly_total">Total mensal: %1$s</string>
+    <string name="home_subscriptions_empty_tap_to_add">Nenhuma. Toque para adicionar uma nova subscrição</string>
     <plurals name="home_active_loans">
         <item quantity="one">%1$d empréstimo ativo</item>
         <item quantity="other">%1$d empréstimos ativos</item>
@@ -84,7 +86,7 @@
     <string name="nav_home">Página Inicial</string>
     <string name="nav_transactions">Linha do Tempo</string>
     <string name="nav_analytics">Análises</string>
-    <string name="nav_chat">Bate-papo</string>
+    <string name="nav_chat">Chat</string>
     <!-- ══ Shared components ══ -->
     <string name="expandable_list_view_less">Ver menos</string>
     <string name="expandable_list_view_all_more">Ver tudo (%1$d mais)</string>
@@ -158,7 +160,8 @@
     <string name="balance_card_last_month">Mês anterior</string>
     <string name="balance_card_accounts">Organizações</string>
     <string name="balance_card_credit_cards">Cartões de crédito</string>
-    <string name="balance_card_total">Total:</string>
+    <string name="balance_card_total">Total</string>
+    <string name="balance_card_other_currency_note">* As contas noutras moedas não estão incluídas neste total.</string>
     <string name="balance_card_spent_this_month">Gasto este mês</string>
     <string name="balance_card_change_currency">Alterar moeda</string>
     <string name="balance_card_summary_income">Rendimento</string>
@@ -271,6 +274,10 @@
     <!-- %1$s amount with currency, %2$s merchant -->
     <string name="notif_txn_title_spent">Gastou %1$s em %2$s</string>
     <string name="notif_txn_title_received">Recebeu %1$s de %2$s</string>
+    <string name="notif_suggestion_title_spent">Gastou %1$s em %2$s?</string>
+    <string name="notif_suggestion_title_received">Recebeu %1$s de %2$s?</string>
+    <string name="notif_suggestion_text">De %1$s. Toque para adicionar.</string>
+    <string name="notif_txn_title_other">%1$s · %2$s</string>
     <!-- An SMS from a sender the user has added from before (#994): not saved until they tap Add. -->
     <!-- Shown when the app couldn't tell the category; %1$s is the bank name -->
     <string name="notif_txn_ask_category">Para que foi? · %1$s</string>
@@ -350,4 +357,12 @@
     <string name="safe_to_spend_choose_accounts">Escolher contas</string>
     <string name="safe_to_spend_done">Concluído</string>
     <string name="safe_to_spend_footnote">As faturas vêm das suas assinaturas ativas. Os cartões de crédito e os empréstimos não contam como dinheiro disponível.</string>
+    <string name="home_customize_banner_title">Personalize a disposição da página inicial</string>
+    <string name="home_customize_banner_body">Utilize o menu de três pontos no canto superior direito (⋯) → Editar ecrã inicial a qualquer momento para reordenar ou ocultar as secções abaixo.</string>
+    <string name="home_customize_banner_action">Personalizar</string>
+    <string name="home_customize_banner_dismiss">Ignorar</string>
+    <string name="email_scan_title">A analisar e-mails</string>
+    <string name="sms_and_email_scan_title">A analisar SMS e e-mails</string>
+    <string name="home_configure_tracking_toast">Configure SMS ou e-mail para analisar</string>
+    <string name="home_resync_email_desc">Volta a ler e-mails dentro do período de análise configurado.</string>
 </resources>

@@ -335,6 +335,11 @@ class QuickCategoryPickerActivity : FragmentActivity() {
                     // consumer — no reorder, and no loss when the picker retargets
                     // to another transaction via onNewIntent. (#710)
                     tagRepository.enqueueSetTags(txn.id, newTags)
+                    if (!txn.isTagReviewed && newTags.any { it.equals("NEEDS", ignoreCase = true) || it.equals("WANTS", ignoreCase = true) }) {
+                        appScope.launch {
+                            runCatching { transactionRepository.markTagsReviewed(listOf(txn.id)) }
+                        }
+                    }
                 }
             )
         }

@@ -11,8 +11,10 @@
     <string name="ai_access_unlock">Débloquer avec Pro</string>
     <string name="ai_access_session_title">Session AI</string>
     <string name="ai_access_session_off">Désactivée. Choisissez combien de temps garder PennyWise connecté, ou utilisez la vignette PennyWise AI dans les Réglages rapides.</string>
+    <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">Activée · %1$d:%2$02d restantes</string>
     <string name="ai_access_session_connecting">Connexion… · %1$d:%2$02d restantes</string>
+    <string name="ai_access_extend">+15 min</string>
     <string name="ai_access_stop">Arrêter</string>
     <string name="ai_access_connect_title">Connecter une app d\'AI</string>
     <string name="ai_access_connect_step1">1. Dans Claude ou ChatGPT, ajoutez un connecteur personnalisé avec cette URL :</string>
@@ -54,4 +56,10 @@
     <string name="ai_session_notification_connecting">Connexion…</string>
     <string name="ai_session_tile_on">Activé</string>
     <string name="ai_session_tile_off">Désactivé</string>
+    <string name="ai_access_caution_title">Avertissement AI</string>
+    <string name="ai_access_caution_body">Votre base de données de transactions est stockée localement sur votre appareil, et PennyWise est 100 % open source et auditable.\n\nSi vous choisissez de configurer et d\'utiliser cette fonctionnalité facultative, des résumés de vos transactions, soldes et budgets seront envoyés à l\'assistant AI en ligne que vous connectez (tel que ChatGPT ou Claude) chaque fois que vous posez une question durant une session active, selon la politique de confidentialité de ce fournisseur.\n\nNous ne trahissons jamais votre confiance en envoyant des données discrètement — appuyez sur Accepter ci-dessous uniquement si vous comprenez et acceptez de partager ces données avec l\'assistant AI choisi.</string>
+    <string name="ai_access_caution_accept">Accepter</string>
+    <string name="ai_access_caution_decline">Refuser</string>
+    <string name="ai_access_relay_badge">Experts uniquement</string>
+    <string name="ai_access_relay_subtitle">La plupart des utilisateurs n\'en ont pas besoin — l\'application se connecte en toute sécurité dès l\'installation.</string>
 </resources>

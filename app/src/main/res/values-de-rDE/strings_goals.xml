@@ -27,6 +27,7 @@
     <string name="goal_edit_title_new">Neues Ziel</string>
     <string name="goal_edit_title_edit">Ziel bearbeiten</string>
     <string name="goal_back">Zurück</string>
+    <string name="goal_edit_name">Name</string>
     <string name="goal_edit_name_hint">Zum Beispiel Kfz-Versicherung</string>
     <string name="goal_edit_target">Zielbetrag</string>
     <string name="goal_edit_due">Fälligkeitsdatum</string>
@@ -43,6 +44,7 @@
     <string name="goal_edit_failed">Das Ziel konnte nicht gespeichert werden. Prüfen Sie die Angaben und versuchen Sie es erneut.</string>
     <string name="goal_edit_create">Ziel erstellen</string>
     <string name="goal_edit_save">Speichern</string>
+    <string name="goal_action_ok">OK</string>
     <string name="goal_action_cancel">Abbrechen</string>
     <!-- Detail -->
     <string name="goal_detail_left">Übrig</string>
@@ -87,6 +89,7 @@
     <string name="goal_toward_goals">Für Ziele</string>
     <string name="goal_toward_remove">Aus %1$s entfernen</string>
     <string name="goal_currency_locked_by_goal">Entfernen Sie diese Transaktion aus ihren Zielen, bevor Sie die Währung ändern</string>
+    <string name="goals_line_join">%1$s · %2$s</string>
     <!-- Compact goal rows: Home card and widgets -->
     <string name="goals_left">Noch %1$s</string>
     <plurals name="goals_months_short">

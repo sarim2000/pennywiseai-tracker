@@ -165,6 +165,18 @@ test('a real transaction that also carries a promo line still parses', () => {
   assert.equal(draft.amountMinor, 50000);
 });
 
+test('a multiline ACH debit keeps its merchant, time and account tail', () => {
+  const message = 'Debit INR 5000\nAxis Bank A/c 123456\n12-11-26 10:30\nACH-DR-BD-BSE Limited-123456\nSome footer text';
+  const draft = parseBankSms(message);
+  assert.equal(draft.type, 'EXPENSE');
+  assert.equal(draft.amountMinor, 500000);
+  assert.equal(draft.merchant, 'BSE Limited');
+  assert.equal(draft.accountLast4, '3456');
+  assert.equal(draft.dateTime, '2026-11-12T10:30', "the message's own time, not the export's");
+  const withTimestamp = parseBankSms(message, { timestamp: new Date(2026, 10, 12, 22, 45).getTime() });
+  assert.equal(withTimestamp.dateTime, '2026-11-12T10:30');
+});
+
 test('the message timestamp is the date fallback', () => {
   const timestamp = new Date(2026, 10, 7, 18, 45).getTime();
   const draft = parseBankSms('Rs 100 debited at Chai Point', { timestamp });

@@ -116,7 +116,8 @@ const DATE_TOKEN =
   /\b(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2},?\s+\d{2,4})\b/i;
 
 const ACCOUNT_RES = [
-  /(?:a\/c|acct|account|card|ending(?:\s+with)?|no\.?)[^\d]{0,14}(\d{4})\b/i,
+  // 4+ digits: a full account number keeps its last four.
+  /(?:a\/c|acct|account|card|ending(?:\s+with)?|no\.?)[^\d]{0,14}(\d{4,})\b/i,
   /\b[x*]{2,}(\d{4})\b/,
 ];
 
@@ -313,11 +314,43 @@ function cleanMerchant(candidate) {
  * so "to clearing" is never mistaken for a payee.
  */
 export function stripBankBoilerplate(message) {
+  // Line breaks are kept: some messages put the narration on its own line.
   return String(message ?? '')
     .replace(/cheque deposits? in a\/?c are subject to clearing\.?/gi, ' ')
     .replace(/\bsubject to clearing\b/gi, ' ')
-    .replace(/\s+/g, ' ')
+    .replace(/[^\S\r\n]+/g, ' ')
     .trim();
+}
+
+/**
+ * The counterparty from a narration line when no "at/to/from/for" pattern
+ * matched: "ACH-DR-BD-BSE Limited-123456" -> "BSE Limited". Skips the amount,
+ * account and date lines, and anything without words.
+ */
+function narrationMerchant(message) {
+  for (const line of String(message).split(/\r?\n/)) {
+    let value = line.trim();
+    if (!value) continue;
+    if (/\b(a\/c|account|acct|card)\b/i.test(value)) continue;
+    if (/https?:|www\./i.test(value)) continue;
+    // Drop a leading "Debit INR 5000" so the narration after it can be read.
+    value = value
+      .replace(/^(debit|credit|dr|cr)\b[\s:-]*/i, '')
+      .replace(/^(?:inr|rs\.?|₹|\$|aed|usd|eur|gbp)\s*[\d,]+(?:\.\d{1,2})?\s*/i, '')
+      .replace(/^[\d,]+(?:\.\d{1,2})?\s*/, '')
+      .trim();
+    if (!value) continue;
+    if (/^[\d\s.,:/()-]+$/.test(value)) continue;
+    if (!/[a-z]{3}/i.test(value)) continue;
+    const cleaned = value
+      // Code chains in front of the payee: ACH-DR-BD-, NEFT-Cr-, IMPS/...
+      .replace(/^(?:[A-Za-z]{2,4}[-/ ]){1,3}(?=[A-Za-z])/, '')
+      .replace(/[-/]\d{4,}$/, '')
+      .trim();
+    const merchant = cleanMerchant(cleaned);
+    if (merchant) return merchant;
+  }
+  return '';
 }
 
 function detectMerchant(message) {
@@ -328,7 +361,7 @@ function detectMerchant(message) {
     const merchant = cleanMerchant(match[1]);
     if (merchant) return merchant;
   }
-  return '';
+  return narrationMerchant(source);
 }
 
 function guessCategory(merchant, message, type) {
@@ -345,7 +378,10 @@ function guessCategory(merchant, message, type) {
  *   a confident transaction (OTP, promo, no amount, no debit/credit word).
  */
 export function parseBankSms(body, { defaultCurrency = 'INR', timestamp = null } = {}) {
-  const message = String(body ?? '').replace(/\s+/g, ' ').trim();
+  // Line breaks are kept (only runs of other whitespace collapse): multiline
+  // messages put the account on one line and the narration on another, and
+  // flattening them let the account line hide the payee.
+  const message = String(body ?? '').replace(/[^\S\r\n]+/g, ' ').trim();
   if (!message || SKIP.test(message)) return null;
 
   const amount = parseAmount(detectAmount(message));
@@ -366,13 +402,25 @@ export function parseBankSms(body, { defaultCurrency = 'INR', timestamp = null }
   const currency = detectCurrency(message) ?? defaultCurrency;
   const merchant = detectMerchant(message);
   const accountMatch = ACCOUNT_RES.map((pattern) => message.match(pattern)).find(Boolean);
-  const accountLast4 = accountMatch?.[1] ?? null;
+  const accountLast4 = accountMatch?.[1]?.slice(-4) ?? null;
 
-  const dateToken = message.match(DATE_TOKEN)?.[1];
-  const parsedDate = dateToken ? parseFlexibleDate(dateToken) : null;
+  const dateMatch = message.match(DATE_TOKEN);
+  const dateToken = dateMatch?.[1];
+  let parsedDate = dateToken ? parseFlexibleDate(dateToken) : null;
+  let hadOwnTime = false;
+  if (parsedDate && dateMatch) {
+    // A time right after the date ("12-11-26 10:30") belongs to it.
+    const after = message.slice(dateMatch.index + dateMatch[0].length);
+    const time = after.match(/^\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*(am|pm)?/i);
+    if (time) {
+      parsedDate = parseFlexibleDate(`${dateToken} ${time[1]}${time[2] ? ` ${time[2]}` : ''}`) ?? parsedDate;
+      hadOwnTime = true;
+    }
+  }
   let dateTime;
   if (parsedDate) {
-    if (timestamp) {
+    // The message's own time wins; the export's timestamp fills it otherwise.
+    if (timestamp && !hadOwnTime) {
       const time = new Date(Number(timestamp));
       parsedDate.setHours(time.getHours(), time.getMinutes(), 0, 0);
     }

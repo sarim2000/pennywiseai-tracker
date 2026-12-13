@@ -224,6 +224,19 @@ class SmsTransferBalanceTest {
     }
 
     @Test
+    fun `an SMS transfer to another bank's account with the same last 4 lowers the source, and a delete gives it back`() = runBlocking {
+        opening("5000")
+        opening("3000", bank = OTHER_BANK, at = t0.plusDays(1)) // newer, so a last-4 lookup finds it first
+        // #1742: the mapper names the SMS's own side with its bank; the far side has none.
+        val t = txn(1, "500", from = A, to = A).copy(fromBankName = BANK).also { txns[it.id] = it }
+        book(t)
+        assertBalance("4500")
+        repo.applyDeleteBalanceShift(t)
+        assertBalance("5000")
+        assertEquals(listOf("3000"), forAccount(A, OTHER_BANK).map { it.balance.toPlainString() })
+    }
+
+    @Test
     fun `another bank's account with the same last 4 is never touched`() = runBlocking {
         opening("5000")
         opening("3000", bank = OTHER_BANK, at = t0.plusDays(1)) // newer, so a last-4 lookup finds it first

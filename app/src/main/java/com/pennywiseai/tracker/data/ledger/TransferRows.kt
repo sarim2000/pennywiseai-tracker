@@ -94,7 +94,10 @@ object TransferRows {
         // its last 4 says so. When the filed account's last 4 is on both bankless sides,
         // the data doesn't say which way the money went, so neither side is assumed.
         val filedIsTo = transaction.toBankName == null && toAccount != null && toAccount == transaction.accountNumber
-        val filedIsFrom = transaction.fromBankName == null && fromAccount != null && fromAccount == transaction.accountNumber
+        // A source that names the filed account with its bank (#1742) is it too: a bankless
+        // target sharing the last 4 is then another account.
+        val filedIsFrom = fromAccount != null && fromAccount == transaction.accountNumber &&
+            (transaction.fromBankName == null || transaction.fromBankName == transaction.bankName)
         val toBank = transaction.toBankName ?: transaction.bankName.takeIf { filedIsTo && !filedIsFrom }
         val isTarget = toBank != null && toAccount != null && accountKey(toBank, toAccount) == viewedKey
         // With no source bank, the source is taken to be the account the row is filed

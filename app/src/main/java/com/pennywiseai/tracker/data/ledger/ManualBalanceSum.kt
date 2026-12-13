@@ -35,8 +35,8 @@ fun signedAccountSum(
             }
             continue
         }
-        if (tx.toAccount == accountLast4 && (tx.toBankName == null || tx.toBankName == bankName)) sum += tx.amount
-        if (tx.fromAccount == accountLast4 && (tx.fromBankName == null || tx.fromBankName == bankName)) sum -= tx.amount
+        if (BalanceCalculator.namesLeg(tx, from = false, bankName, accountLast4)) sum += tx.amount
+        if (BalanceCalculator.namesLeg(tx, from = true, bankName, accountLast4)) sum -= tx.amount
     }
     return sum
 }

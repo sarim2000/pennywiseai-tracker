@@ -108,20 +108,34 @@ object BalanceCalculator {
      * The type [type] moves account [bankName] / [account] by when [txn] is written onto
      * that account's own balance row (an SMS's). A TRANSFER naming the account as its
      * source is EXPENSE, as its destination INCOME, the way [transferLegEffect] (or, for
-     * a marked pair's leg, [ledgerType]) takes it back on a delete or edit (#1688). A side with no bank (a parsed SMS) is
-     * matched on the last 4 alone. A transfer naming neither side, or both, stays
+     * a marked pair's leg, [ledgerType]) takes it back on a delete or edit (#1688). Sides
+     * are matched by [namesLeg]. A transfer naming neither side, or both, stays
      * TRANSFER (no move): which way the money went isn't known. Any other type is
      * returned as it is.
      */
     fun ownLegType(type: TransactionType, txn: TransactionEntity, bankName: String, account: String): TransactionType {
         if (type != TransactionType.TRANSFER) return type
-        val isFrom = txn.fromAccount == account && (txn.fromBankName == null || txn.fromBankName == bankName)
-        val isTo = txn.toAccount == account && (txn.toBankName == null || txn.toBankName == bankName)
+        val isFrom = namesLeg(txn, from = true, bankName, account)
+        val isTo = namesLeg(txn, from = false, bankName, account)
         return when {
             isFrom && !isTo -> TransactionType.EXPENSE
             isTo && !isFrom -> TransactionType.INCOME
             else -> type
         }
+    }
+
+    /**
+     * Whether [txn]'s source ([from]) or destination side is account [bankName] / [account].
+     * A side with no bank (an SMS's far side, or any side of a row saved before #1742) is
+     * matched on the last 4 alone, unless the other side names this very account with its
+     * bank: then it is another account that shares the last 4 (#1742).
+     */
+    fun namesLeg(txn: TransactionEntity, from: Boolean, bankName: String?, account: String): Boolean {
+        val (side, sideBank) = if (from) txn.fromAccount to txn.fromBankName else txn.toAccount to txn.toBankName
+        val (other, otherBank) = if (from) txn.toAccount to txn.toBankName else txn.fromAccount to txn.fromBankName
+        if (side != account) return false
+        if (sideBank != null) return sideBank == bankName
+        return !(other == account && otherBank != null && otherBank == bankName)
     }
 
     /**

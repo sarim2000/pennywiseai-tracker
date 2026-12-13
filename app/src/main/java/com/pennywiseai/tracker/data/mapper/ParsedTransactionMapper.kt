@@ -31,6 +31,13 @@ fun ParsedTransaction.toEntity(): TransactionEntity {
         com.pennywiseai.parser.core.TransactionType.BALANCE_UPDATE -> TransactionType.EXPENSE
     }
 
+    // The side that is this SMS's own account carries its bank, so another bank's account
+    // with the same last 4 is never taken for it (#1742). When both sides carry the SMS's
+    // digits the SMS's account is the source: a parser naming both files it under the
+    // debited account.
+    val ownIsFrom = fromAccount != null && fromAccount == accountLast4
+    val ownIsTo = !ownIsFrom && toAccount != null && toAccount == accountLast4
+
     return TransactionEntity(
         id = 0, // Auto-generated
         amount = amount,
@@ -51,6 +58,8 @@ fun ParsedTransaction.toEntity(): TransactionEntity {
         currency = currency,
         fromAccount = fromAccount,
         toAccount = toAccount,
+        fromBankName = bankName.takeIf { ownIsFrom },
+        toBankName = bankName.takeIf { ownIsTo },
         reference = reference
     )
 }

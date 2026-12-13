@@ -1241,10 +1241,15 @@ open class AccountBalanceRepository @Inject constructor(
         if (accountLast4 == null) return
         // A side with no bank (a parsed SMS) that is the row's own account is that bank's
         // account, as [TransferRows.transferSign] reads it: another bank may share the last 4.
-        val bank = bankName ?: txn.bankName?.takeIf { txn.accountNumber == accountLast4 }
+        // Unless the other side names that account with its bank (#1742): this one is then
+        // another account sharing the last 4, never the row's own.
+        val notOwn = bankName == null && txn.bankName != null &&
+            !BalanceCalculator.namesLeg(txn, from = !incoming, txn.bankName, accountLast4)
+        val bank = bankName ?: txn.bankName?.takeIf { txn.accountNumber == accountLast4 && !notOwn }
         val atBank = bank?.let { accountBalanceDao.getLatestBalance(it, accountLast4) }
         val latest = atBank
             ?: (if (bankName == null) accountBalanceDao.getLatestBalanceByLast4(accountLast4) else null)
+                ?.takeUnless { notOwn && it.bankName == txn.bankName }
             ?: return
         if (isManualAccount(latest.bankName, latest.accountLast4)) {
             ensureManualOpening(latest.bankName, latest.accountLast4)

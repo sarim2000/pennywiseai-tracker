@@ -32,11 +32,9 @@ fun ParsedTransaction.toEntity(): TransactionEntity {
     }
 
     // The side that is this SMS's own account carries its bank, so another bank's account
-    // with the same last 4 is never taken for it (#1742). When both sides carry the SMS's
-    // digits the SMS's account is the source: a parser naming both files it under the
-    // debited account.
-    val ownIsFrom = fromAccount != null && fromAccount == accountLast4
-    val ownIsTo = !ownIsFrom && toAccount != null && toAccount == accountLast4
+    // with the same last 4 is never taken for it (#1742). When both sides carry the same
+    // digits nothing is stamped: which one is the SMS's own isn't known.
+    val ownBank = bankName.takeIf { fromAccount != toAccount }
 
     return TransactionEntity(
         id = 0, // Auto-generated
@@ -58,9 +56,8 @@ fun ParsedTransaction.toEntity(): TransactionEntity {
         currency = currency,
         fromAccount = fromAccount,
         toAccount = toAccount,
-        fromBankName = bankName.takeIf { ownIsFrom },
-        toBankName = bankName.takeIf { ownIsTo },
-        ownLegStamped = ownIsFrom || ownIsTo,
+        fromBankName = ownBank?.takeIf { fromAccount != null && fromAccount == accountLast4 },
+        toBankName = ownBank?.takeIf { toAccount != null && toAccount == accountLast4 },
         reference = reference
     )
 }
@@ -123,23 +120,21 @@ internal suspend fun TransactionEntity.keptOnTrackedAccount(
 
 /**
  * [before] moved to this row's account: the transfer side [toEntity] stamped as the SMS's
- * own account (bank and number equal to the row's) moves with it (#1742). Left behind, it
- * would name neither the old account nor the new one, so the booking (`ownLegType`
- * against the moved account) would leave the balance unmoved. Only rows [toEntity]
- * stamped: a manual transfer's sides are what the user picked, and a row saved before
- * #1742 keeps the sides it had.
+ * own account moves with it (#1742), or it would name neither the old account nor the new
+ * one and the booking (`ownLegType` against the moved account) would move no balance. That
+ * side is the one banked as the row itself while the other side has no bank. Only SMS rows:
+ * a manual transfer's sides are what the user picked.
  */
 internal fun TransactionEntity.withOwnLegOf(before: TransactionEntity): TransactionEntity {
-    if (!before.ownLegStamped || before.bankName == null) return this
-    val ownFrom = before.fromBankName == before.bankName && before.fromAccount == before.accountNumber
-    val ownTo = before.toBankName == before.bankName && before.toAccount == before.accountNumber
-    if (!ownFrom && !ownTo) return this
-    return copy(
-        fromBankName = if (ownFrom) bankName else fromBankName,
-        fromAccount = if (ownFrom) accountNumber else fromAccount,
-        toBankName = if (ownTo) bankName else toBankName,
-        toAccount = if (ownTo) accountNumber else toAccount
-    )
+    if (before.smsBody == null || before.bankName == null) return this
+    fun own(bank: String?, account: String?) = bank == before.bankName && account == before.accountNumber
+    val ownFrom = own(before.fromBankName, before.fromAccount) && before.toBankName == null
+    val ownTo = own(before.toBankName, before.toAccount) && before.fromBankName == null
+    return when {
+        ownFrom -> copy(fromBankName = bankName, fromAccount = accountNumber)
+        ownTo -> copy(toBankName = bankName, toAccount = accountNumber)
+        else -> this
+    }
 }
 
 /**

@@ -161,14 +161,7 @@ data class TransactionEntity(
     // rows, the part that paid back purchases and so isn't income. Null when none.
     @ColumnInfo(name = "refund_linked_total", defaultValue = "NULL")
     @Contextual
-    val refundLinkedTotal: BigDecimal? = null,
-
-    // #1742: the SMS mapper gave the transfer side that is this row's own account its
-    // bank, so a bankless side with the same last 4 is another account
-    // (BalanceCalculator.namesLeg). False on every row saved before, which keep the old
-    // reading: a banked side doesn't prove where an earlier build's bankless side went.
-    @ColumnInfo(name = "own_leg_stamped", defaultValue = "0")
-    val ownLegStamped: Boolean = false
+    val refundLinkedTotal: BigDecimal? = null
 )
 
 /** Whether [txn] can be marked reimbursable: money out that isn't one already. */

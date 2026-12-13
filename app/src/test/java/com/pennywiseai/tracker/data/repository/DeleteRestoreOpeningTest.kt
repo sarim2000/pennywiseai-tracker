@@ -49,12 +49,6 @@ class DeleteRestoreOpeningTest {
         }
         coEvery { getEarliestBalanceTimestamp(any(), any()) } answers { forAccount(firstArg(), secondArg()).minOfOrNull { it.timestamp } }
         coEvery { countSmsSourcedBalances(any(), any()) } returns 0
-        coEvery { getAllLatestBalancesOnce() } answers {
-            rows.groupBy { it.bankName to it.accountLast4 }.values.map { r -> r.maxBy { it.timestamp } }
-        }
-        coEvery { getOwnBalanceRow(any(), any(), any()) } answers {
-            forAccount(firstArg(), secondArg()).filter { it.transactionId == thirdArg<Long>() }.minByOrNull { it.timestamp }
-        }
         coEvery { updateBalanceAndTimestampById(any(), any(), any()) } answers {
             val i = rows.indexOfFirst { it.id == firstArg<Long>() }
             rows[i] = rows[i].copy(balance = secondArg(), timestamp = thirdArg())
@@ -119,23 +113,6 @@ class DeleteRestoreOpeningTest {
     private fun assertBalance(expected: String, account: String = A) {
         val actual = forAccount(BANK, account).maxByOrNull { it.timestamp }!!.balance
         assertEquals(0, BigDecimal(expected).compareTo(actual))
-    }
-
-    @Test
-    fun `deleting a same-digits SMS transfer re-derives the manual account it credited when the SMS account is newer`() = runBlocking {
-        // Other Bank ••A, kept by hand: 3000 opening plus the transfer's 500.
-        rows.add(AccountBalanceEntity(id = nextId++, bankName = OTHER, accountLast4 = A, balance = BigDecimal("3000"), timestamp = t0.minusDays(1), sourceType = "OPENING"))
-        rows.add(AccountBalanceEntity(id = nextId++, bankName = OTHER, accountLast4 = A, balance = BigDecimal("3500"), timestamp = t0, sourceType = "MANUAL"))
-        // The SMS's own account, tracked by SMS, with a later row: a last-4 lookup finds it first.
-        rows.add(AccountBalanceEntity(id = nextId++, bankName = BANK, accountLast4 = A, balance = BigDecimal("4500"), timestamp = t0.plusDays(1), sourceType = "TRANSACTION", smsSource = "sms"))
-        // As the mapper saves a Bank ••A "to ••A" SMS (#1742): source stamped, destination another account.
-        val t = TransactionEntity(
-            id = 1, amount = BigDecimal("500"), merchantName = "Synthetic", category = "Others",
-            transactionType = TransactionType.TRANSFER, dateTime = t0, transactionHash = "h1", smsBody = "synthetic",
-            bankName = BANK, accountNumber = A, fromAccount = A, fromBankName = BANK, toAccount = A, ownLegStamped = true
-        ).also { txns[1] = it }
-        delete(t)
-        assertEquals(0, BigDecimal("3000").compareTo(forAccount(OTHER, A).maxBy { it.timestamp }.balance))
     }
 
     @Test
@@ -218,6 +195,5 @@ class DeleteRestoreOpeningTest {
         const val BANK = "Cash"
         const val A = "1111"
         const val B = "2222"
-        const val OTHER = "Other Bank"
     }
 }

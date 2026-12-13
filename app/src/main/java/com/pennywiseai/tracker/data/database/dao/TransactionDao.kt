@@ -100,34 +100,6 @@ internal const val TRANSACTIONS_BY_ACCOUNT_SQL = """
         ORDER BY t.date_time DESC
     """
 
-// A side that is the source account, as `BalanceCalculator.namesLeg` reads it: a bankless
-// side is, unless the mapper stamped the other side as the source (#1742).
-private const val FROM_IS_SOURCE = "(from_account = :sourceAccountLast4 AND (from_bank_name = :sourceBankName OR " +
-    "(from_bank_name IS NULL AND NOT (own_leg_stamped = 1 AND to_account IS :sourceAccountLast4 AND to_bank_name IS :sourceBankName))))"
-private const val TO_IS_SOURCE = "(to_account = :sourceAccountLast4 AND (to_bank_name = :sourceBankName OR " +
-    "(to_bank_name IS NULL AND NOT (own_leg_stamped = 1 AND from_account IS :sourceAccountLast4 AND from_bank_name IS :sourceBankName))))"
-
-/**
- * [TransactionDao.retargetTransferLegRefs]. A move that puts the stamped side on the same
- * last 4 as a bankless side it didn't share them with (a merge onto that number) clears
- * `own_leg_stamped`: that side was never read as another account with the same digits, so
- * the row keeps the reading it had.
- */
-internal const val RETARGET_TRANSFER_LEG_REFS_SQL = """
-        UPDATE transactions
-        SET from_account = CASE WHEN $FROM_IS_SOURCE THEN :targetAccountLast4 ELSE from_account END,
-            to_account = CASE WHEN $TO_IS_SOURCE THEN :targetAccountLast4 ELSE to_account END,
-            from_bank_name = CASE WHEN $FROM_IS_SOURCE THEN :targetBankName ELSE from_bank_name END,
-            to_bank_name = CASE WHEN $TO_IS_SOURCE THEN :targetBankName ELSE to_bank_name END,
-            own_leg_stamped = CASE WHEN own_leg_stamped = 1 AND (
-                    ($FROM_IS_SOURCE AND to_bank_name IS NULL AND to_account IS :targetAccountLast4 AND to_account IS NOT :sourceAccountLast4) OR
-                    ($TO_IS_SOURCE AND from_bank_name IS NULL AND from_account IS :targetAccountLast4 AND from_account IS NOT :sourceAccountLast4)
-                ) THEN 0 ELSE own_leg_stamped END,
-            updated_at   = :updatedAt
-        WHERE (from_account = :sourceAccountLast4 OR to_account = :sourceAccountLast4)
-          AND id IN (:transactionIds)
-    """
-
 /** A row a rebuild may delete: its id and the SMS sender and body it was parsed from. */
 data class RebuildCandidate(val id: Long, val smsSender: String?, val smsBody: String?)
 
@@ -894,13 +866,16 @@ interface TransactionDao {
     """)
     suspend fun getAccountTransferLegRefIds(bankName: String, sourceAccountLast4: String): List<Long>
 
-    /**
-     * Moves the sides of [transactionIds] that are the source account onto the target.
-     * Matches sides as `BalanceCalculator.namesLeg` does: a bankless side is the source
-     * unless the mapper stamped the other side as it (#1742). SQLite reads
-     * every CASE against the row as it was before the update.
-     */
-    @Query(RETARGET_TRANSFER_LEG_REFS_SQL)
+    @Query("""
+        UPDATE transactions
+        SET from_account = CASE WHEN from_account = :sourceAccountLast4 AND (from_bank_name IS NULL OR from_bank_name = :sourceBankName) THEN :targetAccountLast4 ELSE from_account END,
+            to_account = CASE WHEN to_account = :sourceAccountLast4 AND (to_bank_name IS NULL OR to_bank_name = :sourceBankName) THEN :targetAccountLast4 ELSE to_account END,
+            from_bank_name = CASE WHEN from_account = :sourceAccountLast4 AND (from_bank_name IS NULL OR from_bank_name = :sourceBankName) THEN :targetBankName ELSE from_bank_name END,
+            to_bank_name = CASE WHEN to_account = :sourceAccountLast4 AND (to_bank_name IS NULL OR to_bank_name = :sourceBankName) THEN :targetBankName ELSE to_bank_name END,
+            updated_at   = :updatedAt
+        WHERE (from_account = :sourceAccountLast4 OR to_account = :sourceAccountLast4)
+          AND id IN (:transactionIds)
+    """)
     suspend fun retargetTransferLegRefs(
         transactionIds: List<Long>,
         sourceBankName: String,

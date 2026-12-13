@@ -520,10 +520,10 @@ open class AccountBalanceRepository @Inject constructor(
         // it, as its Account details list shows them (a repayment from the bank).
         val key = TransferRows.accountKey(bankName, cardLast4)
         fun filedHere(txn: TransactionEntity) = txn.bankName == bankName && txn.accountNumber == cardLast4
-        // A transfer that names the card, filed elsewhere; the card's own transfer SMS,
-        // whose side the mapper stamped with the card's bank (#1742), is still its own row.
+        // A transfer naming the card from another account's SMS. The card's own transfer
+        // SMS names the card with its bank too (#1742), and is still its own row.
         fun isLeg(txn: TransactionEntity) =
-            !(filedHere(txn) && txn.ownLegStamped) && TransferRows.isStandaloneTransferFor(txn, key)
+            !(filedHere(txn) && txn.smsBody != null) && TransferRows.isStandaloneTransferFor(txn, key)
         val transactions = transactionDao.getTransactionsByAccountOnce(bankName, cardLast4)
             .filter { filedHere(it) || isLeg(it) }
             .sortedWith(compareBy<TransactionEntity> { it.dateTime }.thenBy { it.id })
@@ -1245,17 +1245,10 @@ open class AccountBalanceRepository @Inject constructor(
         if (accountLast4 == null) return
         // A side with no bank (a parsed SMS) that is the row's own account is that bank's
         // account, as [TransferRows.transferSign] reads it: another bank may share the last 4.
-        // Unless the other side names that account with its bank (#1742): this one is then
-        // another account sharing the last 4, never the row's own.
-        val notOwn = bankName == null && isOtherSameDigits(txn, from = !incoming, accountLast4)
-        // Every manual account with these last 4 counts that side ([signedAccountSum]), so
-        // each is re-derived: the newest by last 4, below, may be the row's own one.
-        if (notOwn) otherAccountsWithLast4(txn, accountLast4).forEach { (b, a) -> recomputeManualBalance(b, a) }
-        val bank = bankName ?: txn.bankName?.takeIf { txn.accountNumber == accountLast4 && !notOwn }
+        val bank = bankName ?: txn.bankName?.takeIf { txn.accountNumber == accountLast4 }
         val atBank = bank?.let { accountBalanceDao.getLatestBalance(it, accountLast4) }
         val latest = atBank
             ?: (if (bankName == null) accountBalanceDao.getLatestBalanceByLast4(accountLast4) else null)
-                ?.takeUnless { notOwn && it.bankName == txn.bankName }
             ?: return
         if (isManualAccount(latest.bankName, latest.accountLast4)) {
             ensureManualOpening(latest.bankName, latest.accountLast4)
@@ -1498,35 +1491,16 @@ open class AccountBalanceRepository @Inject constructor(
      */
     private suspend fun accountsOf(t: TransactionEntity): List<Pair<String, String>> =
         if (t.transactionType == TransactionType.TRANSFER && !t.isPairedTransferLeg) {
-            listOf(Triple(t.fromBankName, t.fromAccount, true), Triple(t.toBankName, t.toAccount, false))
+            listOf(t.fromBankName to t.fromAccount, t.toBankName to t.toAccount)
         } else {
-            listOf(Triple(t.bankName, t.accountNumber, null))
-        }.flatMap { (bank, acct, from) ->
+            listOf(t.bankName to t.accountNumber)
+        }.mapNotNull { (bank, acct) ->
             when {
-                acct == null -> emptyList()
-                bank != null -> listOf(bank to acct)
-                from != null && isOtherSameDigits(t, from, acct) -> otherAccountsWithLast4(t, acct)
-                else -> listOfNotNull(
-                    accountBalanceDao.getLatestBalanceByLast4(acct)?.let { it.bankName to it.accountLast4 }
-                )
+                acct == null -> null
+                bank != null -> bank to acct
+                else -> accountBalanceDao.getLatestBalanceByLast4(acct)?.let { it.bankName to it.accountLast4 }
             }
         }
-
-    /**
-     * Whether [t]'s bankless side ([from] or the destination), last 4 [acct], is another
-     * account than the row's own that shares its last 4 ([BalanceCalculator.namesLeg], #1742).
-     */
-    private fun isOtherSameDigits(t: TransactionEntity, from: Boolean, acct: String): Boolean {
-        val own = t.bankName ?: return false
-        return !BalanceCalculator.namesLeg(t, from, own, acct)
-    }
-
-    /** Every account with last 4 [acct] at another bank than [t]'s: the ones such a side counts for. */
-    private suspend fun otherAccountsWithLast4(t: TransactionEntity, acct: String): List<Pair<String, String>> =
-        accountBalanceDao.getAllLatestBalancesOnce()
-            .filter { it.accountLast4 == acct && it.bankName != t.bankName }
-            .map { it.bankName to it.accountLast4 }
-            .distinct()
 
     /**
      * After an edit replacing [original] with [updated] is written (call

@@ -196,12 +196,12 @@ class DeferredBalanceRoutingTest {
     private val transferSms = parsed.copy(type = TransactionType.TRANSFER, accountLast4 = "1234",
         balance = null, fromAccount = "1234", toAccount = "9999")
 
-    private fun ruled(action: String) = RuleEngine().evaluateRules(
+    private fun ruled(action: String, type: ActionType = ActionType.SET) = RuleEngine().evaluateRules(
         transferSms.toEntity(), transferSms.smsBody, listOf(
             TransactionRule(
                 name = "rule",
                 conditions = listOf(RuleCondition(TransactionField.SMS_TEXT, ConditionOperator.CONTAINS, "Synthetic")),
-                actions = listOf(RuleAction(TransactionField.BANK_NAME, ActionType.SET, action))
+                actions = listOf(RuleAction(TransactionField.BANK_NAME, type, action))
             )
         )
     ).first
@@ -230,6 +230,14 @@ class DeferredBalanceRoutingTest {
     @Test fun ruleMoveUndoneForAnUntrackedAccountPutsTheOwnSideBack() {
         val row = keptOn(ruled("Example||1234"), tracked = emptySet(), sms = transferSms)
         assertEquals("Example Bank" to "1234", row.fromBankName to row.fromAccount)
+        assertEquals(EntityType.EXPENSE, legType(row, "Example Bank"))
+    }
+
+    @Test fun clearBankRuleLeavesTheOwnSideBanklessAndStillDebitsTheSmsAccount() {
+        val row = keptOn(ruled("", ActionType.CLEAR), tracked = emptySet(), sms = transferSms)
+        assertEquals("Example Bank" to "1234", row.bankName to row.accountNumber)
+        // The shape every transfer SMS had before #1742: matched on the last 4 alone.
+        assertNull(row.fromBankName)
         assertEquals(EntityType.EXPENSE, legType(row, "Example Bank"))
     }
 }

@@ -141,6 +141,30 @@ test('OTP, promo and non-transaction messages are skipped', () => {
   assert.equal(parseBankSms(''), null);
 });
 
+test('an instant-loan offer is not parsed as income', () => {
+  const offer =
+    'Your unplanned expenses are now covered with an instant loan of Rs. 50,000 at 1.5 % pm on Axis Bank Credit Card. Offer ends on 31-12-2026. Click to avail https://Axbk.in/AXISMR/UMoFmlNUYqY *T&C Apply';
+  assert.equal(parseBankSms(offer), null);
+});
+
+test('"credit card" / "debit card" do not decide the direction on their own', () => {
+  const credited = parseBankSms('INR 5,000 credited to your HDFC Bank Credit Card ending 1234');
+  assert.equal(credited.type, 'INCOME');
+  const spent = parseBankSms('Rs 500 spent on HDFC Bank Debit Card at Amazon');
+  assert.equal(spent.type, 'EXPENSE');
+  // The card's name alone is not a direction.
+  assert.equal(parseBankSms('Your Axis Bank Credit Card statement is ready. Total due Rs 1,200'), null);
+});
+
+test('a real transaction that also carries a promo line still parses', () => {
+  const draft = parseBankSms(
+    'Rs 500 spent on HDFC Bank Debit Card at Amazon. Get 5% cashback. Offer ends 31-12-26',
+  );
+  assert.ok(draft);
+  assert.equal(draft.type, 'EXPENSE');
+  assert.equal(draft.amountMinor, 50000);
+});
+
 test('the message timestamp is the date fallback', () => {
   const timestamp = new Date(2026, 10, 7, 18, 45).getTime();
   const draft = parseBankSms('Rs 100 debited at Chai Point', { timestamp });

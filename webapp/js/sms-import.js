@@ -72,6 +72,13 @@ export function parseSmsMessages(text) {
 
 const SKIP = /\botp\b|one[- ]time password|verification code|do not share|is your otp|valid for \d+ min/i;
 
+// Marketing/offer language. A real transaction SMS can carry a promo line too,
+// so this only skips a message when no strong transaction verb backs it up.
+const PROMO =
+  /\b(offer ends|offer valid|click to avail|to avail|click here|t&c apply|terms (?:and|&) conditions|apply now|pre[- ]approved|instant loan|limited period|hurry|book now|avail now|upgrade now)\b/i;
+const STRONG_TXN =
+  /\b(debited|credited|spent|withdrawn|deposited|received|paid|purchase of|txn of|transaction of)\b/i;
+
 const DEBIT = /\b(debit(?:ed)?|spent|withdrawn?|withdrawal|paid|purchase|deducted|sent|transferred|dr)\b/i;
 // No "cashback"/"salary" here: promo messages ("Get Rs 100 cashback") would
 // read as money in. A real one says "credited" or "received".
@@ -344,8 +351,15 @@ export function parseBankSms(body, { defaultCurrency = 'INR', timestamp = null }
   const amount = parseAmount(detectAmount(message));
   if (!amount || amount <= 0) return null;
 
-  const isDebit = DEBIT.test(message);
-  const isCredit = CREDIT.test(message);
+  // An offer ("instant loan of Rs 50,000 ... click to avail ... offer ends") is
+  // not a transaction: without a real debit/credit verb it is skipped.
+  if (PROMO.test(message) && !STRONG_TXN.test(message)) return null;
+
+  // "Credit Card"/"Debit Card" name the product, not the direction: "instant
+  // loan ... on Axis Bank Credit Card" is not money in.
+  const direction = message.replace(/\b(credit|debit)\s+card\b/gi, ' ');
+  const isDebit = DEBIT.test(direction);
+  const isCredit = CREDIT.test(direction);
   if (!isDebit && !isCredit) return null;
   const type = isDebit ? 'EXPENSE' : 'INCOME';
 

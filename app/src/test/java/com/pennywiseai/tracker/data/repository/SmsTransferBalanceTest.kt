@@ -229,12 +229,23 @@ class SmsTransferBalanceTest {
         opening("5000")
         opening("3000", bank = OTHER_BANK, at = t0.plusDays(1)) // newer, so a last-4 lookup finds it first
         // #1742: the mapper names the SMS's own side with its bank; the far side has none.
-        val t = txn(1, "500", from = A, to = A).copy(fromBankName = BANK).also { txns[it.id] = it }
+        val t = txn(1, "500", from = A, to = A).copy(fromBankName = BANK, ownLegStamped = true).also { txns[it.id] = it }
         book(t)
         assertBalance("4500")
         repo.applyDeleteBalanceShift(t)
         assertBalance("5000")
         assertEquals(listOf("3000"), forAccount(A, OTHER_BANK).map { it.balance.toPlainString() })
+    }
+
+    @Test
+    fun `a same-digits row an earlier build saved with a rule-stamped source still deletes back to where it was`() = runBlocking {
+        opening("5000")
+        // A TRANSFER_FROM_ACCOUNT rule named the source with its bank; the mapper stamped nothing.
+        val t = txn(1, "500", from = A, to = A).copy(fromBankName = BANK).also { txns[it.id] = it }
+        book(t)
+        assertBalance("5000") // both sides named the account, so it never moved
+        repo.applyDeleteBalanceShift(t)
+        assertBalance("5000")
     }
 
     /** The row [toEntity] saves for a Bank ••A "to ••A" transfer SMS: source banked, destination not (#1742). */

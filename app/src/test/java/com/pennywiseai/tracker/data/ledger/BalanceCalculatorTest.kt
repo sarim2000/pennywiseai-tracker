@@ -332,6 +332,7 @@ class BalanceCalculatorTest {
     @Test
     fun `an SMS transfer to an account with the same last 4 lowers the source`() {
         val same = smsTransfer("1111", "1111")
+        assertEquals(true, same.ownLegStamped)
         assertEquals("Bank", same.fromBankName)
         assertNull(same.toBankName)
         assertEquals(TransactionType.EXPENSE, BalanceCalculator.ownLegType(same.transactionType, same, "Bank", "1111"))
@@ -339,6 +340,16 @@ class BalanceCalculatorTest {
         assertEquals(BigDecimal.TEN, manualSum(same, "Other Bank", "1111"))
         assertEquals(BigDecimal.TEN.negate(), manualSum(same, "Bank", "1111"))
         assertEquals("-", TransferRows.transferSign(same, TransferRows.accountKey("Bank", "1111")))
+    }
+
+    @Test
+    fun `a row saved before #1742 with a banked side and a bankless one on the same digits sums as before`() {
+        // e.g. a merge of Bank ••1234 into Bank ••5678 left from=(Bank, 5678), to=(none, 5678).
+        val merged = smsTransfer("1111", "1111").copy(
+            fromBankName = "Bank", fromAccount = "5678", toAccount = "5678", ownLegStamped = false
+        )
+        assertEquals(0, manualSum(merged, "Bank", "5678").signum())
+        assertEquals(TransactionType.TRANSFER, BalanceCalculator.ownLegType(merged.transactionType, merged, "Bank", "5678"))
     }
 
     @Test

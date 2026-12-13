@@ -86,6 +86,12 @@ const STRONG_TXN =
 const CREDIT_CARD_PAYMENT =
   /\bpayment\b[^\n]{0,80}\b(?:received|credited)\b[^\n]{0,40}\b(?:towards|for|on)\b[^\n]{0,40}\bcredit\s*card\b/i;
 
+// Mandate / auto-pay notices ("NACH Mandate … UMRN … received today for
+// processing") announce a standing instruction; no money moved in the message.
+const MANDATE_NOTICE = /\b(?:umrn|nach\s+mandate|auto\s*pay)\b/i;
+const MANDATE_EVENT =
+  /\b(?:for processing|being processed|will be processed|received today|registered|is registered|created|cancell?ed|revoked)\b/i;
+
 const DEBIT = /\b(debit(?:ed)?|spent|used|charged|withdrawn?|withdrawal|paid|purchase|deducted|sent|transferred|dr)\b/i;
 // No "cashback"/"salary" here: promo messages ("Get Rs 100 cashback") would
 // read as money in. A real one says "credited" or "received".
@@ -402,6 +408,9 @@ export function bankSmsVerdict(body, { defaultCurrency = 'INR', timestamp = null
   if (!message) return { draft: null, reason: 'empty message' };
   if (SKIP.test(message)) return { draft: null, reason: 'OTP or code message' };
   if (CREDIT_CARD_PAYMENT.test(message)) return { draft: null, reason: 'credit card bill payment' };
+  if (MANDATE_NOTICE.test(message) && MANDATE_EVENT.test(message)) {
+    return { draft: null, reason: 'mandate notification' };
+  }
 
   const amount = parseAmount(detectAmount(message));
   if (!amount || amount <= 0) return { draft: null, reason: 'no amount found' };

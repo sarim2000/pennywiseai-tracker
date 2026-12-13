@@ -148,6 +148,14 @@ test('a credit card bill payment confirmation is not income', () => {
   assert.equal(parseBankSms('INR 5000 spent on IndusInd Card 123456 on 12-11-2026 at Shop').type, 'EXPENSE');
 });
 
+test('NACH mandate notices are skipped', () => {
+  const verdict = bankSmsVerdict(
+    'Auto Pay  HDFC Bank NACH Mandate : Rs. 5000.00 UMRN:HDFC1234567890123456 To:HDFC LTD Freq MON received today for processing.',
+  );
+  assert.equal(verdict.draft, null);
+  assert.equal(verdict.reason, 'mandate notification');
+});
+
 test('a skipped message says why', () => {
   assert.equal(bankSmsVerdict('Rs 450 debited at Swiggy').reason, null);
   assert.equal(bankSmsVerdict('').reason, 'empty message');

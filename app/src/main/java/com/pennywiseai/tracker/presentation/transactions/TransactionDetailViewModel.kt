@@ -1195,10 +1195,12 @@ class TransactionDetailViewModel @Inject constructor(
                 }
 
                 if (rowGone) {
-                    // Nothing was written: drop the receipt just saved and close the edit.
+                    // Nothing was written: drop the receipt just saved, close the edit,
+                    // and close the screen as a delete does: the row it shows is gone (#1629).
                     savedReceiptPath?.let(receiptManager::deleteReceipt)
                     exitEditMode()
                     _errorMessage.value = UiText.Res(R.string.txn_detail_error_gone)
+                    _deleteSuccess.value = true
                     return@launch
                 }
 

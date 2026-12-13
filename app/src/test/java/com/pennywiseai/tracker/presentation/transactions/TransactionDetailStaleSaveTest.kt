@@ -189,7 +189,7 @@ class TransactionDetailStaleSaveTest {
     }
 
     @Test
-    fun `a row removed meanwhile writes nothing and closes the edit`() {
+    fun `a row removed meanwhile writes nothing and closes the edit and the screen`() {
         val vm = viewModel()
         vm.enterEditMode()
         coEvery { transactions.getTransactionById(1) } returns null
@@ -199,6 +199,7 @@ class TransactionDetailStaleSaveTest {
         assertEquals(false, vm.isEditMode.value)
         assertEquals(false, vm.saveSuccess.value)
         assertEquals(UiText.Res(R.string.txn_detail_error_gone), vm.errorMessage.value)
+        assertTrue(vm.deleteSuccess.value)
         io.mockk.coVerify(exactly = 0) { balances.reflectTransactionEdit(any(), any()) }
     }
 

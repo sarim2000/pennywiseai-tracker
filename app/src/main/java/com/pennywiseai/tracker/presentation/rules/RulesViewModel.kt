@@ -8,10 +8,12 @@ import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.billing.EntitlementGate
 import com.pennywiseai.tracker.core.entitlement.FreeTierLimits
+import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.events.MascotMoment
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
+import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.rules.RuleSharingCodec
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
 import com.pennywiseai.tracker.domain.repository.RuleRepository
@@ -36,6 +38,7 @@ class RulesViewModel @Inject constructor(
     private val initializeRuleTemplatesUseCase: InitializeRuleTemplatesUseCase,
     private val applyRulesToPastTransactionsUseCase: ApplyRulesToPastTransactionsUseCase,
     private val accountBalanceRepository: AccountBalanceRepository,
+    categoryRepository: CategoryRepository,
     private val ignoredAccountsStore: IgnoredAccountsStore,
     private val mascotMoments: MascotMoments,
     entitlementGate: EntitlementGate,
@@ -97,6 +100,10 @@ class RulesViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = true,
     )
+
+    /** Categories the "set category" action can pick: the visible ones, as in the transaction editor. */
+    val categories: StateFlow<List<CategoryEntity>> = categoryRepository.getVisibleCategories()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Accounts the user hasn't ignored ([IgnoredAccountsStore]). */
     val accounts: StateFlow<List<AccountInfo>> = accountBalanceRepository.getAllLatestBalances()

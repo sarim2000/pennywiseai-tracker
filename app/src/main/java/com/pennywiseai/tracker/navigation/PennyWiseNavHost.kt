@@ -346,6 +346,7 @@ fun PennyWiseNavHost(
                             else -> null
                         }
                         val accounts by rulesViewModel.accounts.collectAsStateWithLifecycle()
+                        val categories by rulesViewModel.categories.collectAsStateWithLifecycle()
 
                         com.pennywiseai.tracker.presentation.rules.CreateRuleScreen(
                             onNavigateBack = {
@@ -366,7 +367,8 @@ fun PennyWiseNavHost(
                             },
                             existingRule = prefillRule,
                             isEditing = isEditing,
-                            allAccounts = accounts
+                            allAccounts = accounts,
+                            allCategories = categories
                         )
                     }
 

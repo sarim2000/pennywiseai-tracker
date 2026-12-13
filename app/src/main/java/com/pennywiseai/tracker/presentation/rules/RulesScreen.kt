@@ -100,7 +100,7 @@ fun RulesScreen(
         // Handled only once the preview is back, so a list change mid-preview runs it again.
         offerHandled = true
         // Not over a sheet the user opened meanwhile.
-        if (preview != null && !showBatchApplyDialog) {
+        if (preview != null && !showBatchApplyDialog && !showUpgradeSheet) {
             viewModel.showPreview(preview)
             selectedRuleForBatch = rule
             showBatchApplyDialog = true

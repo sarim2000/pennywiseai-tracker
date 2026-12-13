@@ -31,6 +31,11 @@ fun ParsedTransaction.toEntity(): TransactionEntity {
         com.pennywiseai.parser.core.TransactionType.BALANCE_UPDATE -> TransactionType.EXPENSE
     }
 
+    // The side that is this SMS's own account carries its bank, so another bank's account
+    // with the same last 4 is never taken for it (#1742). When both sides carry the same
+    // digits nothing is stamped: which one is the SMS's own isn't known.
+    val ownBank = bankName.takeIf { fromAccount != toAccount }
+
     return TransactionEntity(
         id = 0, // Auto-generated
         amount = amount,
@@ -51,6 +56,8 @@ fun ParsedTransaction.toEntity(): TransactionEntity {
         currency = currency,
         fromAccount = fromAccount,
         toAccount = toAccount,
+        fromBankName = ownBank?.takeIf { fromAccount != null && fromAccount == accountLast4 },
+        toBankName = ownBank?.takeIf { toAccount != null && toAccount == accountLast4 },
         reference = reference
     )
 }
@@ -108,7 +115,43 @@ internal suspend fun TransactionEntity.keptOnTrackedAccount(
     val bank = bankName
     val account = accountNumber
     if (bank != null && account != null && isTracked(bank, account)) return this
-    return copy(bankName = parsed.bankName, accountNumber = parsed.accountLast4)
+    // The side [toEntity] stamped, if it moved with the row, goes back to the SMS account.
+    // Known from [parsed], not from the moved row, whose digits may now match the other side.
+    val ownFrom = parsed.fromAccount != null && parsed.fromAccount == parsed.accountLast4 &&
+        parsed.fromAccount != parsed.toAccount
+    val ownTo = parsed.toAccount != null && parsed.toAccount == parsed.accountLast4 &&
+        parsed.fromAccount != parsed.toAccount
+    val restored = copy(bankName = parsed.bankName, accountNumber = parsed.accountLast4)
+    return when {
+        ownFrom && fromBankName == bank && fromAccount == account ->
+            restored.copy(fromBankName = parsed.bankName, fromAccount = parsed.fromAccount)
+        ownTo && toBankName == bank && toAccount == account ->
+            restored.copy(toBankName = parsed.bankName, toAccount = parsed.toAccount)
+        else -> restored
+    }
+}
+
+/**
+ * [before] moved to this row's account: the transfer side [toEntity] stamped as the SMS's
+ * own account moves with it (#1742), or it would name neither the old account nor the new
+ * one and the booking (`ownLegType` against the moved account) would move no balance. That
+ * side is the one banked and numbered as the row itself, the other side naming other digits.
+ * Only SMS rows:
+ * a manual transfer's sides are what the user picked.
+ */
+internal fun TransactionEntity.withOwnLegOf(before: TransactionEntity): TransactionEntity {
+    if (before.smsBody == null || before.bankName == null) return this
+    fun own(bank: String?, account: String?) = bank == before.bankName && account == before.accountNumber
+    // [toEntity] only stamps when the sides' digits differ, so a side is the own one only
+    // while the other side still carries other digits; once a rule gives both sides the
+    // same digits, which one the SMS meant is unknown and nothing moves (as before #1742).
+    val ownFrom = own(before.fromBankName, before.fromAccount) && before.toAccount != before.accountNumber
+    val ownTo = own(before.toBankName, before.toAccount) && before.fromAccount != before.accountNumber
+    return when {
+        ownFrom -> copy(fromBankName = bankName, fromAccount = accountNumber)
+        ownTo -> copy(toBankName = bankName, toAccount = accountNumber)
+        else -> this
+    }
 }
 
 /**

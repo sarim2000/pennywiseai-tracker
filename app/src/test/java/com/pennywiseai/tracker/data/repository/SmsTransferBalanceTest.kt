@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.ledgerType
+import com.pennywiseai.tracker.data.mapper.toEntity
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -224,6 +225,75 @@ class SmsTransferBalanceTest {
         assertBalance("5000")
     }
 
+    /** The row [toEntity] saves for a BANK ••A transfer SMS to ••[to] (#1742: the source carries BANK). */
+    private fun smsTransfer(id: Long, amount: String, to: String = UNTRACKED): TransactionEntity {
+        val at = t0.plusMinutes(id)
+        return com.pennywiseai.parser.core.ParsedTransaction(
+            amount = BigDecimal(amount), type = com.pennywiseai.parser.core.TransactionType.TRANSFER,
+            merchant = null, reference = null, accountLast4 = A, balance = null, smsBody = "synthetic transfer sms",
+            sender = "TEST", timestamp = at.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            bankName = BANK, fromAccount = A, toAccount = to
+        ).toEntity().copy(id = id).also { txns[id] = it }
+    }
+
+    @Test
+    fun `a mapped SMS transfer moves only its own bank's account through book, edit and delete`() = runBlocking {
+        opening("5000")
+        opening("3000", bank = OTHER_BANK, at = t0.plusDays(1)) // newer, so a last-4 lookup finds it first
+        val t = smsTransfer(1, "500")
+        assertEquals(BANK, t.fromBankName)
+        book(t)
+        assertBalance("4500")
+        val edited = t.copy(amount = BigDecimal("600"))
+        repo.applyTransactionBalanceShift(t, edited)
+        assertBalance("4400")
+        repo.applyDeleteBalanceShift(edited)
+        assertBalance("5000")
+        assertEquals(listOf("3000"), forAccount(A, OTHER_BANK).map { it.balance.toPlainString() })
+    }
+
+    @Test
+    fun `a mapped SMS transfer still reverts exactly after its account is renamed`() = runBlocking {
+        opening("5000")
+        val t = smsTransfer(1, "500")
+        book(t)
+        // As a rename leaves it: balance rows and the row move, and the retarget SQL moves
+        // the source side, banked with the old name, as it moves a bankless one.
+        rows.replaceAll { if (it.bankName == BANK) it.copy(bankName = RENAMED) else it }
+        val renamed = t.copy(bankName = RENAMED, fromBankName = RENAMED).also { txns[it.id] = it }
+        val edited = renamed.copy(amount = BigDecimal("600"))
+        repo.applyTransactionBalanceShift(renamed, edited)
+        assertEquals(0, BigDecimal("4400").compareTo(latest(A, RENAMED)!!.balance))
+        repo.applyDeleteBalanceShift(edited)
+        assertEquals(0, BigDecimal("5000").compareTo(latest(A, RENAMED)!!.balance))
+    }
+
+    /** A merge of BANK ••A into RENAMED ••B as production leaves it: the source's rows dropped, the target's kept. */
+    private suspend fun afterMerge(row: TransactionEntity): List<String> {
+        rows.clear()
+        opening("5000")
+        opening("3000", bank = RENAMED, acct = B)
+        txns[row.id] = row
+        book(row)
+        rows.removeAll { it.bankName == BANK && it.accountLast4 == A }
+        val merged = row.copy(bankName = RENAMED, accountNumber = B, fromBankName = RENAMED, fromAccount = B)
+            .also { txns[it.id] = it }
+        val edited = merged.copy(amount = BigDecimal("600"))
+        repo.applyTransactionBalanceShift(merged, edited)
+        val afterEdit = latest(B, RENAMED)!!.balance.toPlainString()
+        repo.applyDeleteBalanceShift(edited)
+        return listOf(afterEdit, latest(B, RENAMED)!!.balance.toPlainString())
+    }
+
+    @Test
+    fun `after a merge a mapped SMS transfer edits and deletes exactly as an unstamped one did, leaving the target as it was`() = runBlocking {
+        val stamped = afterMerge(smsTransfer(1, "500"))
+        val unstamped = afterMerge(smsTransfer(1, "500").copy(fromBankName = null))
+        assertEquals(unstamped, stamped)
+        // Its booking went with the source's dropped rows, so the target's history stays.
+        assertEquals(listOf("3000", "3000"), stamped)
+    }
+
     @Test
     fun `another bank's account with the same last 4 is never touched`() = runBlocking {
         opening("5000")
@@ -397,6 +467,7 @@ class SmsTransferBalanceTest {
         const val B = "2222"
         const val UNTRACKED = "9999"
         const val OTHER_BANK = "Other Bank"
+        const val RENAMED = "Renamed Bank"
         const val UAE_BANK = "Liv Bank"
         const val ROOM_COMPAT = "com.pennywiseai.tracker.data.database.RoomCompatKt"
     }

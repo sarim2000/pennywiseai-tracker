@@ -17380,6 +17380,126 @@
           }
         }
       }
+    },
+    "A split needs at least two parts.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحتاج التقسيم إلى جزأين على الأقل."
+          }
+        }
+      }
+    },
+    "A statement needs both a date and an amount.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحتاج كشف الحساب إلى تاريخ ومبلغ معًا."
+          }
+        }
+      }
+    },
+    "Choose a due day from 1 to 31.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختر يوم الاستحقاق من 1 إلى 31."
+          }
+        }
+      }
+    },
+    "Choose a statement day from 1 to 31.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختر يوم صدور كشف الحساب من 1 إلى 31."
+          }
+        }
+      }
+    },
+    "Choose a valid statement date.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختر تاريخ كشف حساب صحيحًا."
+          }
+        }
+      }
+    },
+    "Each category can be used once.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن استخدام كل فئة مرة واحدة فقط."
+          }
+        }
+      }
+    },
+    "Each part needs a category.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحتاج كل جزء إلى فئة."
+          }
+        }
+      }
+    },
+    "Each part needs an amount above zero.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحتاج كل جزء إلى مبلغ أكبر من صفر."
+          }
+        }
+      }
+    },
+    "Enter a credit limit above zero.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أدخل حدًا ائتمانيًا أكبر من صفر."
+          }
+        }
+      }
+    },
+    "Enter a statement amount of zero or more.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أدخل مبلغ كشف حساب يساوي صفرًا أو أكثر."
+          }
+        }
+      }
+    },
+    "The parts must add up to the transaction's amount.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يجب أن يساوي مجموع الأجزاء مبلغ المعاملة."
+          }
+        }
+      }
+    },
+    "This transaction was deleted": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم حذف هذه المعاملة"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

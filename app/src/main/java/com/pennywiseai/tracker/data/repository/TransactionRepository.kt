@@ -403,13 +403,20 @@ open class TransactionRepository @Inject constructor(
      * A duplicate whose split shares (#346) can't move to [keeperId] is kept:
      * deleting it would hide the bill those debts came from. So is one whose shares or goal
      * contributions would land on a keeper with money back linked (#1525): a linked row can
-     * hold neither, so the user unlinks first. All of it is one database transaction: the
-     * money-back totals are a cache nothing rebuilds, so they can't be left half moved.
+     * hold neither, so the user unlinks first. The same holds the other way: a duplicate with
+     * money back linked is kept when the keeper has goal contributions, split shares or a loan, which
+     * would make [RefundLinkDao.moveLinksToKeeper] drop its links. All of it is one database
+     * transaction: the money-back totals are a cache nothing rebuilds, so they can't be left
+     * half moved.
      * @return whether the duplicate was deleted.
      */
     suspend fun deleteDuplicate(duplicateId: Long, keeperId: Long): Boolean = goalRepository.writeAndCap(keeperId) {
         val hasShares = transactionDao.getShareAmounts(duplicateId).isNotEmpty()
         if ((hasShares || refundLinkDao.isGoalLinked(duplicateId)) && refundLinkDao.hasLiveLinks(keeperId)) return@writeAndCap false
+        if (refundLinkDao.hasLiveLinks(duplicateId) &&
+            (refundLinkDao.isGoalLinked(keeperId) || transactionDao.getShareAmounts(keeperId).isNotEmpty() ||
+                transactionDao.getTransactionById(keeperId)?.loanId != null)
+        ) return@writeAndCap false
         if (hasShares &&
             !transactionDao.moveSharesToKeeper(duplicateId, keeperId)
         ) return@writeAndCap false

@@ -81,6 +81,21 @@ class TransactionRepositoryGoalCapTest {
     }
 
     @Test
+    fun aDuplicateKeepsItsMoneyBackOffAKeeperWithGoalsOrShares() = runBlocking {
+        // #1748: moveLinksToKeeper would drop the link, as a goal or split row can't hold one.
+        coEvery { links.hasLiveLinks(8) } returns true
+        coEvery { dao.getShareAmounts(9) } returns listOf(BigDecimal("300"))
+        assertFalse(repo.deleteDuplicate(duplicateId = 8, keeperId = 9))
+        coEvery { dao.getShareAmounts(9) } returns emptyList()
+        coEvery { links.isGoalLinked(9) } returns true
+        assertFalse(repo.deleteDuplicate(duplicateId = 8, keeperId = 9))
+        coEvery { links.isGoalLinked(9) } returns false
+        coEvery { dao.getTransactionById(9) } returns txn("1000").copy(loanId = 5L)
+        assertFalse(repo.deleteDuplicate(duplicateId = 8, keeperId = 9))
+        coVerify(exactly = 0) { links.moveLinksToKeeper(any(), any()); goals.moveContributions(any(), any()); dao.softDeleteDuplicate(any(), any()) }
+    }
+
+    @Test
     fun aDuplicateWithSplitSharesMovesThemToTheKeeper() = runBlocking {
         coEvery { dao.getShareAmounts(8) } returns listOf(BigDecimal("300"))
         coEvery { dao.moveSharesToKeeper(8, 9) } returns true

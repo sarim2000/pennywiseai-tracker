@@ -43,6 +43,7 @@ class BackupSchemaGuardTest {
         serializer<AppPreferences>().descriptor,
         serializer<BackupReceipt>().descriptor,
         serializer<EncryptedBackupEnvelope>().descriptor,
+        serializer<UpstreamRefundLinkSnapshot>().descriptor,
     )
 
     /**

@@ -1,8 +1,12 @@
 package com.pennywiseai.tracker.data.backup
 
 import com.pennywiseai.tracker.data.database.entity.*
+import kotlinx.serialization.Contextual
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNames
+import java.math.BigDecimal
 import java.time.LocalDateTime
 
 /**
@@ -335,12 +339,39 @@ data class DatabaseSnapshot(
 
     @SerialName("transaction_links")
     val transactionLinks: List<TransactionLinkEntity> = emptyList(),
+    @SerialName("refund_links")
+    val refundLinks: List<UpstreamRefundLinkSnapshot> = emptyList(),
     @SerialName("transaction_locations")
     val transactionLocations: List<TransactionLocationEntity> = emptyList(),
     @SerialName("webhook_profiles")
     val webhookProfiles: List<WebhookProfileEntity> = emptyList(),
     @SerialName("freeze_periods")
     val freezePeriods: List<FreezePeriodEntity> = emptyList()
+)
+
+/**
+ * Upstream `RefundLinkEntity` wire model (`refund_links` in upstream `.pennywisebackup`).
+ * Upstream serializes `RefundLinkEntity` properties in camelCase (`purchaseId`, `refundId`,
+ * `createdAt`), while `@JsonNames` also accepts snake_case if ever emitted. Translated on
+ * import into [TransactionLinkEntity] for the fork's cross-currency linking table.
+ */
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class UpstreamRefundLinkSnapshot(
+    val id: Long = 0,
+
+    @JsonNames("purchase_id")
+    val purchaseId: Long = 0,
+
+    @JsonNames("refund_id")
+    val refundId: Long = 0,
+
+    @Contextual
+    val amount: BigDecimal = BigDecimal.ZERO,
+
+    @JsonNames("created_at")
+    @Contextual
+    val createdAt: LocalDateTime = LocalDateTime.now()
 )
 
 /**

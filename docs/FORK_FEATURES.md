@@ -149,7 +149,7 @@ A complete, offline financial planning brain built directly into PennyWise—**z
 
 ## 9. Backups, Cloud Sync & Beancount Accounting
 
-- **PennyWise Backup v2.0 (AES-256-GCM Encrypted):** Optional passphrase encryption protects complete backups that now preserve transaction links, locations, webhook profiles, Financial Brain profiles & sinking funds, default filters, and security preferences. Set a saved passphrase once or choose per export.
+- **PennyWise Backup v2.0 (AES-256-GCM Encrypted):** Optional passphrase encryption protects complete backups that now preserve transaction links, locations, webhook profiles, Financial Brain profiles & sinking funds, default filters, and security preferences. Set a saved passphrase once or choose per export. Importer also decrypts upstream `PWENC` backups and translates upstream `refund_links` into cross-currency transaction links, while scheduled primary folder backups automatically keep the last 3 copies (`PennyWise_Backup.pennywisebackup` + 2 dated `PennyWise_Backup_auto_*` archives, never leaving plain copies alongside encrypted ones).
 - **Beancount Plain-Text Double-Entry Ledger:**
   - **Export:** Generate human-readable `.bean` ledgers (with Needs/Wants account paths, goals, balances, linked reimbursement receivables, and excluded-transaction markers)—plain text, **OpenPGP `.bean.gpg` encrypted**, or bundled `.zip` with receipt images.
   - **Interactive Import & Review:** Pick any `.bean` or `.bean.gpg` file (auto-detected right from *Import Data*) to preview **New**, **To Update**, and **Unchanged** entries with field-level diff expansion, bulk toggles, and smart 3-tier deduplication before committing.

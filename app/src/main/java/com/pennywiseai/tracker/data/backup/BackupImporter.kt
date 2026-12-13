@@ -101,9 +101,34 @@ class BackupImporter @Inject constructor(
      */
     private suspend fun readBackupFile(uri: Uri, passphrase: String?): ReadBackupResult {
         return withContext(Dispatchers.IO) {
-            val content = context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                inputStream.bufferedReader().readText()
+            val bytes = context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                inputStream.readBytes()
             } ?: return@withContext ReadBackupResult.Error("Failed to read backup file")
+
+            if (com.pennywiseai.tracker.domain.security.BackupEncryption.isPwencEncrypted(bytes)) {
+                val effectivePassphrase = passphrase ?: userPreferencesRepository.backupPassphrase.first()
+                if (effectivePassphrase.isNullOrBlank()) {
+                    return@withContext ReadBackupResult.RequiresPassphrase(isInvalidAttempt = false)
+                }
+                val decryptedJson = try {
+                    com.pennywiseai.tracker.domain.security.BackupEncryption.decryptPwenc(
+                        bytes,
+                        effectivePassphrase.toCharArray()
+                    )
+                } catch (_: com.pennywiseai.tracker.domain.security.InvalidBackupPassphraseException) {
+                    return@withContext ReadBackupResult.RequiresPassphrase(isInvalidAttempt = true)
+                } catch (e: Exception) {
+                    return@withContext ReadBackupResult.Error("Failed to decrypt backup: ${e.message}")
+                }
+                val backup = try {
+                    backupJson.decodeFromString<PennyWiseBackup>(decryptedJson)
+                } catch (e: Exception) {
+                    return@withContext ReadBackupResult.Error("Failed to parse decrypted backup: ${e.message}")
+                }
+                return@withContext ReadBackupResult.Success(backup)
+            }
+
+            val content = bytes.decodeToString()
 
             if (content.contains("\"_encrypted\":") || content.contains("\"_encrypted\" :")) {
                 val envelope = try {
@@ -382,7 +407,10 @@ class BackupImporter @Inject constructor(
                 // ids go through the restored map; a share whose loan or bill
                 // didn't restore is skipped. Then each bill's total is rebuilt.
                 importLoanShares(backup.database.loanShares, { it.takeIf { id -> id in backupLoanIds } }, restoredTransactionIds) { skippedRows++ }
-                importTransactionLinks(backup.database.transactionLinks, restoredTransactionIds) { skippedRows++ }
+                importTransactionLinks(
+                    mergeLinksWithUpstreamRefunds(backup.database.transactionLinks, backup.database.refundLinks),
+                    restoredTransactionIds
+                ) { skippedRows++ }
                 importTransactionLocations(backup.database.transactionLocations, restoredTransactionIds) { skippedRows++ }
                 backup.database.webhookProfiles.insertEachCounting({ skippedRows++ }) { profile ->
                     database.webhookProfileDao().upsert(profile)
@@ -583,7 +611,7 @@ class BackupImporter @Inject constructor(
                     oldToNewTransactionIdMap
                 ) { skippedRows++ }
                 importTransactionLinksWithMerge(
-                    backup.database.transactionLinks,
+                    mergeLinksWithUpstreamRefunds(backup.database.transactionLinks, backup.database.refundLinks),
                     oldToNewTransactionIdMap
                 ) { skippedRows++ }
                 importTransactionLocationsWithMerge(
@@ -1056,6 +1084,28 @@ class BackupImporter @Inject constructor(
                 dao.insertLocation(loc.copy(id = 0, transactionId = txnId))
             }
         }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun mergeLinksWithUpstreamRefunds(
+        transactionLinks: List<TransactionLinkEntity>,
+        refundLinks: List<UpstreamRefundLinkSnapshot>
+    ): List<TransactionLinkEntity> {
+        if (refundLinks.isEmpty()) return transactionLinks
+        val seenPairs = transactionLinks.mapTo(HashSet()) { it.expenseId to it.incomeId }
+        val translated = refundLinks.mapNotNull { link ->
+            val pair = link.purchaseId to link.refundId
+            if (!seenPairs.add(pair)) return@mapNotNull null
+            TransactionLinkEntity(
+                id = 0,
+                expenseId = link.purchaseId,
+                incomeId = link.refundId,
+                expenseAmount = link.amount,
+                incomeAmount = link.amount,
+                createdAt = link.createdAt
+            )
+        }
+        return transactionLinks + translated
     }
 
     private suspend fun importTransactionLinks(

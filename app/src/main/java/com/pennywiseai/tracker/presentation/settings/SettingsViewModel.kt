@@ -1245,7 +1245,8 @@ class SettingsViewModel @Inject constructor(
                     exportResult.file.delete()
                 }
                 when (writeResult) {
-                    is FolderBackupWriter.Result.Success -> {
+                    is FolderBackupWriter.Result.Success,
+                    is FolderBackupWriter.Result.NameUnconfirmed -> {
                         userPreferencesRepository.setScheduledFolderBackupLastTimestamp(
                             System.currentTimeMillis()
                         )

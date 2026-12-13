@@ -3,8 +3,10 @@ package com.pennywiseai.tracker.backup.folder
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import com.pennywiseai.tracker.domain.security.BackupEncryption
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,7 +22,11 @@ class FolderBackupWriter @Inject constructor(
         return existing == null || existing.canWrite()
     }
 
-    /** Copies the backup [file] into the folder, streamed rather than loaded into memory. */
+    /**
+     * Copies [file] into [treeUri] as [ScheduledFolderBackupConstants.BACKUP_FILE_NAME],
+     * keeping up to [ScheduledFolderBackupConstants.OLDER_BACKUPS_KEPT] dated prior copies
+     * (3 backups total). Plain prior copies are deleted when the new backup is encrypted.
+     */
     fun writeBackup(treeUri: String, file: File): Result {
         val folder = DocumentFile.fromTreeUri(context, Uri.parse(treeUri))
             ?: return Result.Failure("Backup folder is no longer accessible")
@@ -29,6 +35,15 @@ class FolderBackupWriter @Inject constructor(
             return Result.Failure("Cannot write to the selected backup folder")
         }
 
+        val encrypted = BackupEncryption.isEncryptedFile(file)
+        val result = writePrimaryBackup(folder, file, encrypted)
+        if (result !is Result.Failure) {
+            pruneOlderBackups(folder, encrypted)
+        }
+        return result
+    }
+
+    private fun writePrimaryBackup(folder: DocumentFile, file: File, encrypted: Boolean): Result {
         // Write to a sibling temp file first, then swap it into place. SAF has no atomic
         // replace, so writing straight to the backup file would truncate the previous
         // (good) backup on open and leave nothing behind if the write is interrupted.
@@ -44,11 +59,32 @@ class FolderBackupWriter @Inject constructor(
             return Result.Failure(writeError)
         }
 
-        // Temp now holds a complete backup. Remove the old file, then rename temp -> final.
-        // If interrupted between the two, the fresh data still exists under the temp name.
-        folder.findFile(ScheduledFolderBackupConstants.BACKUP_FILE_NAME)?.delete()
+        // Temp now holds a complete backup. Move the old file aside under a dated name (or remove
+        // it), then rename temp -> final. If interrupted between the two, the fresh data stays
+        // under the temp name until the next run. A provider that won't rename keeps no older copy.
+        val oldFile = folder.findFile(ScheduledFolderBackupConstants.BACKUP_FILE_NAME)
+        val keptAside = oldFile != null &&
+            !(encrypted && isPlainBackup(oldFile.uri)) &&
+            oldFile.renameTo(
+                ScheduledFolderBackupConstants.olderBackupName(
+                    oldFile.lastModified().takeIf { it > 0 } ?: System.currentTimeMillis()
+                )
+            )
+        if (oldFile != null && !keptAside && !oldFile.delete()) {
+            // The provider won't delete it: write over it instead, so the name stays the
+            // backup file's. The temp is kept until that write is done, as a complete copy;
+            // if it fails, the rename below still puts this backup in the folder.
+            if (copyFile(file, oldFile.uri) == null) {
+                tempFile.delete()
+                return Result.Success
+            }
+        }
         if (tempFile.renameTo(ScheduledFolderBackupConstants.BACKUP_FILE_NAME)) {
-            return Result.Success
+            return if (tempFile.name == ScheduledFolderBackupConstants.BACKUP_FILE_NAME) {
+                Result.Success
+            } else {
+                Result.NameUnconfirmed
+            }
         }
 
         // Some SAF providers don't support rename. Fall back to a direct write of the
@@ -63,8 +99,39 @@ class FolderBackupWriter @Inject constructor(
             return Result.Failure(finalError)
         }
         tempFile.delete()
-        return Result.Success
+        return if (finalFile.name == ScheduledFolderBackupConstants.BACKUP_FILE_NAME) {
+            Result.Success
+        } else {
+            Result.NameUnconfirmed
+        }
     }
+
+    /** Deletes older backups past the newest few, and every plain one once backups are [encrypted]. */
+    private fun pruneOlderBackups(folder: DocumentFile, encrypted: Boolean) {
+        val olderBackups = folder.listFiles()
+            .filter { it.name?.let(ScheduledFolderBackupConstants::isOlderBackupName) == true }
+        val surplus = ScheduledFolderBackupConstants
+            .olderBackupsToDelete(olderBackups.mapNotNull { it.name })
+            .toSet()
+        olderBackups.forEach { doc ->
+            if (doc.name in surplus || (encrypted && isPlainBackup(doc.uri))) {
+                doc.delete()
+            }
+        }
+    }
+
+    /** True only for a file read and found not encrypted: an unreadable one is never taken for plain. */
+    private fun isPlainBackup(uri: Uri): Boolean =
+        readPrefix { context.contentResolver.openInputStream(uri) }
+            ?.let { !BackupEncryption.isEncryptedHeader(it) } == true
+
+    private fun readPrefix(open: () -> InputStream?): ByteArray? = runCatching {
+        open()?.use { stream ->
+            val buf = ByteArray(256)
+            val read = stream.read(buf)
+            if (read <= 0) null else buf.copyOf(read)
+        }
+    }.getOrNull()
 
     /** Copies the backup [file] into the folder with [finalFileName], streamed atomically via temp file. */
     fun writeTimestampedBackup(treeUri: String, file: File, finalFileName: String): Result {
@@ -128,6 +195,9 @@ class FolderBackupWriter @Inject constructor(
 
     sealed class Result {
         data object Success : Result()
+
+        /** Written and kept, but under a name that couldn't be confirmed as the backup file's. */
+        data object NameUnconfirmed : Result()
         data class Failure(val message: String) : Result()
     }
 }

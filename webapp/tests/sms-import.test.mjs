@@ -198,6 +198,17 @@ test('an IndusInd card spend keeps its merchant, card tail and 12h time', () => 
   assert.equal(draft.dateTime, '2026-11-12T22:30');
 });
 
+test('card messages using "used" or "charged" are expenses too', () => {
+  const base =
+    ' on IndusInd Card 123456 on 12-11-2026 10:30:45 PM at GISMAT ARABIC RESTUARAN. Avl Lmt: INR 120000. To dispute, call 18602677777/SMS BLOCK 9561 to 5676757';
+  for (const verb of ['used', 'charged']) {
+    const draft = parseBankSms(`INR 5000 ${verb}${base}`);
+    assert.ok(draft, `${verb} should parse`);
+    assert.equal(draft.type, 'EXPENSE');
+    assert.equal(draft.merchant, 'GISMAT ARABIC RESTUARAN');
+  }
+});
+
 test('a merchant containing "ON" is not cut at it', () => {
   const draft = parseBankSms(
     'INR 5000 spent on IndusInd Card 123456 on 12-11-2026 10:30 PM at M/S ON THE GO CAFE PVT LTD. Avl Lmt: INR 120000',

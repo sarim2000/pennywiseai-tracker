@@ -79,7 +79,7 @@ const PROMO =
 const STRONG_TXN =
   /\b(debited|credited|spent|withdrawn|deposited|received|paid|purchase of|txn of|transaction of)\b/i;
 
-const DEBIT = /\b(debit(?:ed)?|spent|withdrawn?|withdrawal|paid|purchase|deducted|sent|transferred|dr)\b/i;
+const DEBIT = /\b(debit(?:ed)?|spent|used|charged|withdrawn?|withdrawal|paid|purchase|deducted|sent|transferred|dr)\b/i;
 // No "cashback"/"salary" here: promo messages ("Get Rs 100 cashback") would
 // read as money in. A real one says "credited" or "received".
 const CREDIT = /\b(credit(?:ed)?|received|deposit(?:ed)?|refund(?:ed)?|cr)\b/i;

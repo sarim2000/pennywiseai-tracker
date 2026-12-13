@@ -93,7 +93,9 @@ struct SplitDraft {
     /// Why this can't be saved yet, or nil when it can: the same rule the database write checks.
     var problem: String? {
         guard let splits else { return String(localized: "Enter an amount for each part.") }
+        // Shared returns English; it is the catalogue key for the app language.
         return TransactionSplits.shared.problem(parentAmountMinor: totalMinor, parts: splits)
+            .map { String(localized: String.LocalizationValue($0)) }
     }
 
     /// What `part`'s picker offers: its own category and any no other part uses.
@@ -319,7 +321,8 @@ struct SplitTransactionSheet: View {
     private func save(_ splits: [SharedTransactionSplit]) {
         guard !saved else { return }
         if let problem = facade.replaceTransactionSplits(transactionId: transaction.transactionId, splits: splits) {
-            errorMessage = problem
+            // The split rule and "deleted" messages are catalogue keys; an unexpected failure's text stays as given.
+            errorMessage = String(localized: String.LocalizationValue(problem))
             return
         }
         saved = true

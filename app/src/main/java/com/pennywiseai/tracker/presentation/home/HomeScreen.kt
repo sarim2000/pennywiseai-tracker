@@ -91,6 +91,7 @@ fun HomeScreen(
     onBudgetClick: (Long) -> Unit = {},
     onNavigateToGoals: () -> Unit = {},
     onNavigateToLoans: () -> Unit = {},
+    onNavigateToReimbursements: () -> Unit = {},
     onNavigateToTransactionGroups: () -> Unit = {},
     onLoanClick: (Long) -> Unit = {},
     onNavigateToAddScreen: () -> Unit = {},
@@ -127,6 +128,7 @@ fun HomeScreen(
     val runningTrip = runningTripOf(groupSummaries, tripNow)
     var stopTripId by rememberSaveable { mutableStateOf<Long?>(null) }
     val goals by viewModel.goals.collectAsStateWithLifecycle()
+    val pendingReimbursements by viewModel.pendingReimbursements.collectAsStateWithLifecycle()
     val homeSectionLayout by viewModel.homeSectionLayout.collectAsStateWithLifecycle()
     val homeShortcuts by viewModel.homeShortcuts.collectAsStateWithLifecycle()
     val showSafeToSpend = homeSectionLayout.any { it.first == HomeSection.SAFE_TO_SPEND && it.second }
@@ -605,6 +607,7 @@ fun HomeScreen(
                         HomeSection.INSIGHTS -> topInsights.isNotEmpty()
                         HomeSection.GOALS -> goals.isNotEmpty()
                         HomeSection.LOANS -> uiState.loanSummary != null
+                        HomeSection.REIMBURSEMENTS -> pendingReimbursements.isNotEmpty()
                         HomeSection.GROUPS -> groupSummaries.isNotEmpty()
                         HomeSection.ACCOUNTS -> uiState.creditCards.isNotEmpty() || uiState.accountBalances.isNotEmpty()
                         HomeSection.SUBSCRIPTIONS -> uiState.upcomingSubscriptions.isNotEmpty()
@@ -702,6 +705,19 @@ fun HomeScreen(
                                             selectedCurrency = uiState.selectedCurrency,
                                             onNavigateToLoans = onNavigateToLoans,
                                             onLoanClick = onLoanClick
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        HomeSection.REIMBURSEMENTS -> {
+                            // Money still to be paid back (#1725); absent when nothing is waiting.
+                            if (pendingReimbursements.isNotEmpty()) {
+                                item(key = section.name) {
+                                    StaggeredEntrance(delayMs = delayMs, skip = hasAnimated) {
+                                        HomeReimbursementsSection(
+                                            pending = pendingReimbursements,
+                                            onNavigateToReimbursements = onNavigateToReimbursements
                                         )
                                     }
                                 }

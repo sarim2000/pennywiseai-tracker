@@ -134,6 +134,20 @@ test('a same-day SMS row matches the backup row it came from, even with another 
   assert.equal(preview.drafts[0].canBackfill, true);
 });
 
+test('a credit card bill payment confirmation is not income', () => {
+  for (const message of [
+    'Payment of INR 5000.00 has been received towards your Axis Bank Credit Card 123456 on 12-11-2026 - Axis Bank',
+    'Payment of Rs 26,266.00 has been received on your ICICI Bank Credit Card XX9006 through Bharat Bill Payment System on 06-DEC-25.',
+    'Payment of Rs 5000 has been successfully credited towards your ICICI Bank Credit Card. Settled in 3 seconds - CRED',
+  ]) {
+    const verdict = bankSmsVerdict(message);
+    assert.equal(verdict.draft, null, message.slice(0, 40));
+    assert.equal(verdict.reason, 'credit card bill payment');
+  }
+  // A card purchase is still an expense.
+  assert.equal(parseBankSms('INR 5000 spent on IndusInd Card 123456 on 12-11-2026 at Shop').type, 'EXPENSE');
+});
+
 test('a skipped message says why', () => {
   assert.equal(bankSmsVerdict('Rs 450 debited at Swiggy').reason, null);
   assert.equal(bankSmsVerdict('').reason, 'empty message');

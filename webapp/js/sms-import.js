@@ -79,6 +79,13 @@ const PROMO =
 const STRONG_TXN =
   /\b(debited|credited|spent|withdrawn|deposited|received|paid|purchase of|txn of|transaction of)\b/i;
 
+// "Payment of INR 5,000 has been received towards your Axis Bank Credit Card
+// 1234": money moved from the user's own account to their card, not income.
+// The account debit is the real transaction, so the confirmation is skipped
+// (as the HDFC and Canara parsers do).
+const CREDIT_CARD_PAYMENT =
+  /\bpayment\b[^\n]{0,80}\b(?:received|credited)\b[^\n]{0,40}\b(?:towards|for|on)\b[^\n]{0,40}\bcredit\s*card\b/i;
+
 const DEBIT = /\b(debit(?:ed)?|spent|used|charged|withdrawn?|withdrawal|paid|purchase|deducted|sent|transferred|dr)\b/i;
 // No "cashback"/"salary" here: promo messages ("Get Rs 100 cashback") would
 // read as money in. A real one says "credited" or "received".
@@ -394,6 +401,7 @@ export function bankSmsVerdict(body, { defaultCurrency = 'INR', timestamp = null
   const message = String(body ?? '').replace(/[^\S\r\n]+/g, ' ').trim();
   if (!message) return { draft: null, reason: 'empty message' };
   if (SKIP.test(message)) return { draft: null, reason: 'OTP or code message' };
+  if (CREDIT_CARD_PAYMENT.test(message)) return { draft: null, reason: 'credit card bill payment' };
 
   const amount = parseAmount(detectAmount(message));
   if (!amount || amount <= 0) return { draft: null, reason: 'no amount found' };

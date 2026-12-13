@@ -122,14 +122,16 @@ internal suspend fun TransactionEntity.keptOnTrackedAccount(
  * [before] moved to this row's account: the transfer side [toEntity] stamped as the SMS's
  * own account moves with it (#1742), or it would name neither the old account nor the new
  * one and the booking (`ownLegType` against the moved account) would move no balance. That
- * side is the one banked as the row itself while the other side has no bank. Only SMS rows:
+ * side is the only one banked and numbered as the row itself. Only SMS rows:
  * a manual transfer's sides are what the user picked.
  */
 internal fun TransactionEntity.withOwnLegOf(before: TransactionEntity): TransactionEntity {
     if (before.smsBody == null || before.bankName == null) return this
     fun own(bank: String?, account: String?) = bank == before.bankName && account == before.accountNumber
-    val ownFrom = own(before.fromBankName, before.fromAccount) && before.toBankName == null
-    val ownTo = own(before.toBankName, before.toAccount) && before.fromBankName == null
+    // Only one side can be the row's own account; the other may already carry a bank
+    // (a transfer-to rule that ran first).
+    val ownFrom = own(before.fromBankName, before.fromAccount) && !own(before.toBankName, before.toAccount)
+    val ownTo = own(before.toBankName, before.toAccount) && !own(before.fromBankName, before.fromAccount)
     return when {
         ownFrom -> copy(fromBankName = bankName, fromAccount = accountNumber)
         ownTo -> copy(toBankName = bankName, toAccount = accountNumber)

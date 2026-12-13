@@ -240,4 +240,26 @@ class DeferredBalanceRoutingTest {
         assertNull(row.fromBankName)
         assertEquals(EntityType.EXPENSE, legType(row, "Example Bank"))
     }
+
+    // The other side can get a bank first (a transfer-to rule); the own side still follows.
+    private fun ruledBoth(vararg actions: RuleAction) = RuleEngine().evaluateRules(
+        transferSms.toEntity(), transferSms.smsBody, listOf(
+            TransactionRule(
+                name = "rule",
+                conditions = listOf(RuleCondition(TransactionField.SMS_TEXT, ConditionOperator.CONTAINS, "Synthetic")),
+                actions = actions.toList()
+            )
+        )
+    ).first
+
+    @Test fun ownSideFollowsTheAccountMoveWhateverOrderTheRulesRunIn() {
+        val toCash = RuleAction(TransactionField.TRANSFER_TO_ACCOUNT, ActionType.SET, "Cash||9999")
+        val toB = RuleAction(TransactionField.BANK_NAME, ActionType.SET, "B||1234")
+        for (row in listOf(ruledBoth(toCash, toB), ruledBoth(toB, toCash))) {
+            val kept = keptOn(row, tracked = setOf("B" to "1234"), sms = transferSms)
+            assertEquals("B" to "1234", kept.fromBankName to kept.fromAccount)
+            assertEquals("Cash" to "9999", kept.toBankName to kept.toAccount)
+            assertEquals(EntityType.EXPENSE, legType(kept, "B"))
+        }
+    }
 }

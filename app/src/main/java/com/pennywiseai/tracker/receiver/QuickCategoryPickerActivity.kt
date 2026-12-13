@@ -403,6 +403,8 @@ class QuickCategoryPickerActivity : FragmentActivity() {
                     finish()
                 },
                 progress = if (total > 1) stringResource(R.string.quick_category_progress, walked.value + 1, total) else null,
+                // Saves nothing; the row stays unsorted for the next walk, and counts as visited for the "2 of 3".
+                onSkip = if (walkQueue != null) ({ answer(txn.id) {} }) else null,
                 excludeLabel = stringResource(if (isIncome) R.string.quick_category_not_income else R.string.quick_category_not_expense),
                 onExclude = {
                     answer(txn.id) {

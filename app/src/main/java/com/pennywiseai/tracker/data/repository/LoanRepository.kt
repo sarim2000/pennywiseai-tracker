@@ -196,7 +196,8 @@ class LoanRepository @Inject constructor(
 
     /**
      * Money back (#1525) is counted against the whole row: a loan or split would count it
-     * twice. Any link counts, even to a deleted row: it counts again once that row is restored.
+     * twice. Only a link to a live row counts: restoring a deleted one drops the link if this
+     * row can't hold it any more.
      */
     private suspend fun requireNoMoneyBack(transactionId: Long) {
         check(!database.refundLinkDao().hasLiveLinks(transactionId)) { "Transaction $transactionId has money back linked; unlink it first" }

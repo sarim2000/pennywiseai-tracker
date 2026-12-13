@@ -76,9 +76,10 @@ object MoneyBack {
      * linked purchase stays money out, unsplit and off loans, in its currency, at least what
      * came back for it; a linked refund stays plain money in, in its currency, at least its
      * linked part, and moves no budget itself (its link already takes it off the purchase).
-     * [linked] says which sides have links, counting links to deleted rows, so a refund in
-     * the trash still holds its purchase's currency and type; the amounts are the live
-     * totals, as a deleted row's link takes nothing until it's restored. The detail screen
+     * [linked] says which sides have links to live rows: a link to a row in the trash blocks
+     * no edit, and restoring that row drops the link if it no longer fits
+     * ([com.pennywiseai.tracker.data.database.dao.RefundLinkDao.dropBrokenLinks]). The amounts
+     * are the live totals, as a deleted row's link takes nothing. The detail screen
      * refuses such an edit ("Unlink it first").
      */
     fun editBreaksLinks(stored: TransactionEntity, updated: TransactionEntity, linked: LinkSides): Boolean {

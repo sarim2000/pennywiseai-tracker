@@ -383,30 +383,35 @@ function guessCategory(merchant, message, type) {
 }
 
 /**
- * Reads one bank message.
- * @returns {object|null} a transaction input, or null when the message isn't
- *   a confident transaction (OTP, promo, no amount, no debit/credit word).
+ * Why a message was or wasn't read, for the import preview:
+ * null when it became a transaction, else a short reason.
+ * @returns {{ draft: object|null, reason: string|null }}
  */
-export function parseBankSms(body, { defaultCurrency = 'INR', timestamp = null } = {}) {
+export function bankSmsVerdict(body, { defaultCurrency = 'INR', timestamp = null } = {}) {
   // Line breaks are kept (only runs of other whitespace collapse): multiline
   // messages put the account on one line and the narration on another, and
   // flattening them let the account line hide the payee.
   const message = String(body ?? '').replace(/[^\S\r\n]+/g, ' ').trim();
-  if (!message || SKIP.test(message)) return null;
+  if (!message) return { draft: null, reason: 'empty message' };
+  if (SKIP.test(message)) return { draft: null, reason: 'OTP or code message' };
 
   const amount = parseAmount(detectAmount(message));
-  if (!amount || amount <= 0) return null;
+  if (!amount || amount <= 0) return { draft: null, reason: 'no amount found' };
 
   // An offer ("instant loan of Rs 50,000 ... click to avail ... offer ends") is
   // not a transaction: without a real debit/credit verb it is skipped.
-  if (PROMO.test(message) && !STRONG_TXN.test(message)) return null;
+  if (PROMO.test(message) && !STRONG_TXN.test(message)) {
+    return { draft: null, reason: 'offer or promo, no transaction verb' };
+  }
 
   // "Credit Card"/"Debit Card" name the product, not the direction: "instant
   // loan ... on Axis Bank Credit Card" is not money in.
   const direction = message.replace(/\b(credit|debit)\s+card\b/gi, ' ');
   const isDebit = DEBIT.test(direction);
   const isCredit = CREDIT.test(direction);
-  if (!isDebit && !isCredit) return null;
+  if (!isDebit && !isCredit) {
+    return { draft: null, reason: 'no debit/credit word' };
+  }
   const type = isDebit ? 'EXPENSE' : 'INCOME';
 
   const currency = detectCurrency(message) ?? defaultCurrency;
@@ -443,20 +448,32 @@ export function parseBankSms(body, { defaultCurrency = 'INR', timestamp = null }
 
   const stated = parseStatedBalance(message, { defaultCurrency });
   return {
-    amountMinor: toMinor(amount, currency),
-    currency,
-    type,
-    merchant: merchant || 'Bank SMS',
-    category: guessCategory(merchant, message, type),
-    dateTime,
-    accountLast4,
-    note: '',
-    tags: [],
-    source: 'SMS',
-    // A balance the bank stated at this point: the opening-balance flow
-    // prefers it over any figure it would have to back-solve.
-    statedBalance: stated ? { ...stated, asOf: dateTime } : null,
+    reason: null,
+    draft: {
+      amountMinor: toMinor(amount, currency),
+      currency,
+      type,
+      merchant: merchant || 'Bank SMS',
+      category: guessCategory(merchant, message, type),
+      dateTime,
+      accountLast4,
+      note: '',
+      tags: [],
+      source: 'SMS',
+      // A balance the bank stated at this point: the opening-balance flow
+      // prefers it over any figure it would have to back-solve.
+      statedBalance: stated ? { ...stated, asOf: dateTime } : null,
+    },
   };
+}
+
+/**
+ * Reads one bank message.
+ * @returns {object|null} a transaction input, or null when the message isn't
+ *   a confident transaction (OTP, promo, no amount, no debit/credit word).
+ */
+export function parseBankSms(body, options = {}) {
+  return bankSmsVerdict(body, options).draft;
 }
 
 /**
@@ -474,7 +491,10 @@ export function smsMessagesToTransactions(messages, { defaultCurrency = 'INR' } 
     const group = byBank.get(bank) ?? { bank, messages: 0, drafts: 0, senders: new Set() };
     group.messages++;
     if (message?.sender) group.senders.add(String(message.sender).toUpperCase());
-    const draft = parseBankSms(message?.body ?? '', { defaultCurrency, timestamp: message?.timestamp ?? null });
+    const { draft, reason } = bankSmsVerdict(message?.body ?? '', {
+      defaultCurrency,
+      timestamp: message?.timestamp ?? null,
+    });
     if (draft) {
       draft.bank = bank;
       // Keep the message itself so the edit screen can show it later.
@@ -485,7 +505,7 @@ export function smsMessagesToTransactions(messages, { defaultCurrency = 'INR' } 
     } else {
       skipped++;
       const rows = skippedByBank.get(bank) ?? [];
-      rows.push({ body: String(message?.body ?? ''), sender: String(message?.sender ?? '') });
+      rows.push({ body: String(message?.body ?? ''), sender: String(message?.sender ?? ''), reason });
       skippedByBank.set(bank, rows);
     }
     byBank.set(bank, group);

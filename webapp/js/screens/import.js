@@ -530,7 +530,7 @@ function smsPreview(ctx) {
                 <span class="avatar">${raw(icon('chat', { size: 20 }))}</span>
                 <span class="tx-main">
                   <span class="tx-merchant" style="font:var(--type-body-medium)">${truncate(message.body, 110)}</span>
-                  <span class="tx-meta">${message.sender || 'Unknown sender'} · not a transaction</span>
+                  <span class="tx-meta">${message.sender || 'Unknown sender'} · ${message.reason || 'not a transaction'}</span>
                 </span>
               </div>`,
             )}

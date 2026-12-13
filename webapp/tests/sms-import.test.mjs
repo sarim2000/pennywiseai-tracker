@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   POSSIBLY_NON_BANKING,
   bankNameFor,
+  bankSmsVerdict,
   decodeXmlEntities,
   parseBankSms,
   parseSmsMessages,
@@ -131,6 +132,20 @@ test('a same-day SMS row matches the backup row it came from, even with another 
   );
   assert.equal(preview.drafts[0].duplicate, true);
   assert.equal(preview.drafts[0].canBackfill, true);
+});
+
+test('a skipped message says why', () => {
+  assert.equal(bankSmsVerdict('Rs 450 debited at Swiggy').reason, null);
+  assert.equal(bankSmsVerdict('').reason, 'empty message');
+  assert.equal(bankSmsVerdict('123456 is your OTP. Do not share.').reason, 'OTP or code message');
+  assert.equal(
+    bankSmsVerdict('Instant loan of Rs 50,000 on your card. Click to avail. Offer ends soon').reason,
+    'offer or promo, no transaction verb',
+  );
+  assert.equal(bankSmsVerdict('Your account has been updated').reason, 'no amount found');
+  assert.equal(bankSmsVerdict('Rs 500 is your minimum due').reason, 'no debit/credit word');
+  const skipped = smsMessagesToTransactions([{ body: 'Rs 500 is your minimum due' }]);
+  assert.equal(skipped.skippedByBank.get(POSSIBLY_NON_BANKING)[0].reason, 'no debit/credit word');
 });
 
 test('OTP, promo and non-transaction messages are skipped', () => {

@@ -122,16 +122,18 @@ internal suspend fun TransactionEntity.keptOnTrackedAccount(
  * [before] moved to this row's account: the transfer side [toEntity] stamped as the SMS's
  * own account moves with it (#1742), or it would name neither the old account nor the new
  * one and the booking (`ownLegType` against the moved account) would move no balance. That
- * side is the only one banked and numbered as the row itself. Only SMS rows:
+ * side is the one banked and numbered as the row itself, the other side naming other digits.
+ * Only SMS rows:
  * a manual transfer's sides are what the user picked.
  */
 internal fun TransactionEntity.withOwnLegOf(before: TransactionEntity): TransactionEntity {
     if (before.smsBody == null || before.bankName == null) return this
     fun own(bank: String?, account: String?) = bank == before.bankName && account == before.accountNumber
-    // Only one side can be the row's own account; the other may already carry a bank
-    // (a transfer-to rule that ran first).
-    val ownFrom = own(before.fromBankName, before.fromAccount) && !own(before.toBankName, before.toAccount)
-    val ownTo = own(before.toBankName, before.toAccount) && !own(before.fromBankName, before.fromAccount)
+    // [toEntity] only stamps when the sides' digits differ, so a side is the own one only
+    // while the other side still carries other digits; once a rule gives both sides the
+    // same digits, which one the SMS meant is unknown and nothing moves (as before #1742).
+    val ownFrom = own(before.fromBankName, before.fromAccount) && before.toAccount != before.accountNumber
+    val ownTo = own(before.toBankName, before.toAccount) && before.fromAccount != before.accountNumber
     return when {
         ownFrom -> copy(fromBankName = bankName, fromAccount = accountNumber)
         ownTo -> copy(toBankName = bankName, toAccount = accountNumber)

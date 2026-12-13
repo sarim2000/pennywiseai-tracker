@@ -262,4 +262,18 @@ class DeferredBalanceRoutingTest {
             assertEquals(EntityType.EXPENSE, legType(kept, "B"))
         }
     }
+
+    @Test fun ruleGivingBothSidesTheSameDigitsLeavesTheSidesAlone() {
+        // The far side picked as this very account: which side the SMS meant is unknown.
+        val toSelf = RuleAction(TransactionField.TRANSFER_TO_ACCOUNT, ActionType.SET, "Example Bank||1234")
+        val toB = RuleAction(TransactionField.BANK_NAME, ActionType.SET, "B||1234")
+        val row = ruledBoth(toSelf, toB)
+        assertEquals("Example Bank" to "1234", row.fromBankName to row.fromAccount)
+        assertEquals("Example Bank" to "1234", row.toBankName to row.toAccount)
+        // Undone for an untracked account: the row is back on the SMS account and still debits it.
+        val toUntracked = RuleAction(TransactionField.TRANSFER_TO_ACCOUNT, ActionType.SET, "B||1234")
+        val kept = keptOn(ruledBoth(toUntracked, toB), tracked = emptySet(), sms = transferSms)
+        assertEquals("Example Bank" to "1234", kept.bankName to kept.accountNumber)
+        assertEquals(EntityType.EXPENSE, legType(kept, "Example Bank"))
+    }
 }

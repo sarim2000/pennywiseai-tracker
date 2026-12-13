@@ -1,0 +1,11 @@
+{
+  "name": "pennywise-webapp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PennyWise Web - the expense tracker in your browser, local-first, no dependencies.",
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "node --test"
+  }
+}

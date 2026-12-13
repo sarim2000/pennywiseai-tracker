@@ -1,0 +1,208 @@
+/*
+ * PennyWise design tokens, ported from core/designsystem/.../ui/theme (Color.kt,
+ * Spacing.kt, Shape.kt, Type.kt). Keep these values in sync with the Android app:
+ * the web port intentionally uses the same palette, radii and spacing rhythm.
+ */
+
+@font-face {
+  font-family: "Google Sans Flex";
+  src: url("../assets/fonts/google_sans_flex.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* ---- Typeface ---------------------------------------------------------- */
+  --font-family: "Google Sans Flex", "Google Sans", "Product Sans", "Segoe UI", system-ui, -apple-system,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SF Mono", "Cascadia Code", Consolas, "Roboto Mono", monospace;
+
+  /* ---- Material type scale ---------------------------------------------- */
+  --type-display-large: 600 57px/64px var(--font-family);
+  --type-display-small: 600 36px/44px var(--font-family);
+  --type-headline-large: 600 32px/40px var(--font-family);
+  --type-headline-medium: 600 28px/36px var(--font-family);
+  --type-headline-small: 600 24px/32px var(--font-family);
+  --type-title-large: 600 22px/28px var(--font-family);
+  --type-title-medium: 600 16px/24px var(--font-family);
+  --type-title-small: 600 14px/20px var(--font-family);
+  --type-body-large: 400 16px/24px var(--font-family);
+  --type-body-medium: 400 14px/20px var(--font-family);
+  --type-body-small: 400 12px/16px var(--font-family);
+  --type-label-large: 600 14px/20px var(--font-family);
+  --type-label-medium: 600 12px/16px var(--font-family);
+  --type-label-small: 600 11px/16px var(--font-family);
+  --type-money: 600 24px/32px var(--font-family);
+
+  /* ---- Spacing ----------------------------------------------------------- */
+  --space-xxs: 2px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-smd: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-xxl: 48px;
+  --space-xxxl: 64px;
+
+  --screen-x: 16px;
+  --section-gap: 20px;
+  --header-to-content: 8px;
+  --list-gap: 8px;
+  --grouped-list-gap: 2px;
+  --scroll-bottom-padding: 24px;
+
+  /* ---- Shape ------------------------------------------------------------- */
+  --shape-xs: 4px;
+  --shape-sm: 8px;
+  --shape-md: 12px;
+  --shape-lg: 16px;
+  --shape-xl: 20px;
+  --shape-xxl: 28px;
+  --shape-xxxl: 32px;
+  --shape-full: 999px;
+
+  /* ---- Elevation --------------------------------------------------------- */
+  --elevation-none: none;
+  --elevation-card: none;
+  --elevation-bottom-bar: 0 2px 6px rgba(0, 0, 0, 0.12);
+  --elevation-fab: 0 4px 12px rgba(0, 0, 0, 0.18);
+  --elevation-dialog: 0 8px 28px rgba(0, 0, 0, 0.24);
+
+  /* ---- Layout ------------------------------------------------------------ */
+  --content-max: 1080px;
+  --nav-height: 72px;
+
+  /* ---- Motion ------------------------------------------------------------ */
+  --motion-fast: 140ms cubic-bezier(0.2, 0, 0, 1);
+  --motion-standard: 220ms cubic-bezier(0.2, 0, 0, 1);
+  --motion-emphasized: 320ms cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---- Colour scheme: light (Blue Owl) ---------------------------------- */
+  color-scheme: light;
+  --primary: #1565c0;
+  --on-primary: #ffffff;
+  --primary-container: #d1e4ff;
+  --on-primary-container: #001d36;
+  --secondary: #f57c00;
+  --on-secondary: #000000;
+  --secondary-container: #ffe0b2;
+  --on-secondary-container: #2c1600;
+  --tertiary: #0277bd;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #cae6ff;
+  --on-tertiary-container: #001e30;
+  --error: #ba1a1a;
+  --on-error: #ffffff;
+  --error-container: #ffdad6;
+  --on-error-container: #410002;
+  --outline: #79747e;
+  --outline-variant: #cac4d0;
+  --background: #ffffff;
+  --on-background: #1c1b1f;
+  --surface: #fafafa;
+  --on-surface: #1c1b1f;
+  --surface-variant: #f5f5f5;
+  --on-surface-variant: #49454f;
+  --inverse-surface: #313033;
+  --inverse-on-surface: #f4eff4;
+  --inverse-primary: #90caf9;
+  --surface-tint: #1565c0;
+  --scrim: #000000;
+
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: #f7f7f7;
+  --surface-container: #f2f2f2;
+  --surface-container-high: #ececec;
+  --surface-container-highest: #e6e6e6;
+  --surface-bright: #ffffff;
+  --surface-dim: #e2e2e2;
+
+  /* Semantic transaction colours (ColorScheme.income & co.) */
+  --income: #006e61;
+  --expense: #bb2525;
+  --credit: #a14600;
+  --transfer: #303f9f;
+  --investment: #37474f;
+  --loan: #935000;
+  --success: #286f2c;
+  --warning: #ad3b00;
+
+  /* Tonal category accents */
+  --tone-blue: #d1e4ff;
+  --tone-orange: #ffe0b2;
+  --tone-green: #c8f2c8;
+  --tone-purple: #e8ddfa;
+  --tone-pink: #ffd9e2;
+  --tone-teal: #c6f0ee;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --primary: #90caf9;
+  --on-primary: #003258;
+  --primary-container: #1e3a5f;
+  --on-primary-container: #d1e4ff;
+  --secondary: #ffb74d;
+  --on-secondary: #4a2800;
+  --secondary-container: #5d3200;
+  --on-secondary-container: #ffddb3;
+  --tertiary: #5dd4fc;
+  --on-tertiary: #00344f;
+  --tertiary-container: #004c6f;
+  --on-tertiary-container: #cae6ff;
+  --error: #ffb4ab;
+  --on-error: #690005;
+  --error-container: #93000a;
+  --on-error-container: #ffdad6;
+  --outline: #938f99;
+  --outline-variant: #49454f;
+  --background: #000000;
+  --on-background: #e6e1e5;
+  --surface: #1e1e1e;
+  --on-surface: #e6e1e5;
+  --surface-variant: #252525;
+  --on-surface-variant: #cac4d0;
+  --inverse-surface: #e6e1e5;
+  --inverse-on-surface: #313033;
+  --inverse-primary: #1565c0;
+  --surface-tint: #90caf9;
+  --scrim: #000000;
+
+  --surface-container-lowest: #000000;
+  --surface-container-low: #141414;
+  --surface-container: #1c1c1c;
+  --surface-container-high: #272727;
+  --surface-container-highest: #323232;
+  --surface-bright: #2a2a2a;
+  --surface-dim: #0a0a0a;
+
+  --income: #80cbc4;
+  --expense: #f1a19e;
+  --credit: #ffd54f;
+  --transfer: #abb4df;
+  --investment: #a9b8c0;
+  --loan: #ffca28;
+  --success: #81c784;
+  --warning: #ffb74d;
+
+  --tone-blue: #1e3a5f;
+  --tone-orange: #5d3200;
+  --tone-green: #1c3a1e;
+  --tone-purple: #332b48;
+  --tone-pink: #4a2531;
+  --tone-teal: #123c3a;
+}
+
+/* The AMOLED setting keeps the pure-black background. */
+html[data-amoled="true"][data-theme="dark"] {
+  --background: #000000;
+  --surface: #1a1a1a;
+  --surface-variant: #242424;
+  --surface-container-lowest: #000000;
+  --surface-container-low: #141414;
+  --surface-container: #1c1c1c;
+  --surface-container-high: #272727;
+  --surface-container-highest: #323232;
+}

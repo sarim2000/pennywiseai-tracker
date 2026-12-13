@@ -12,7 +12,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -133,6 +132,18 @@ fun ManageAccountsScreen(
     // the expanded Ignored section, so "Stop ignoring" is still one tap away.
     LaunchedEffect(showEditDialog) {
         if (showEditDialog) snackbarHostState.currentSnackbarData?.dismiss()
+    }
+
+    // Errors go to the snackbar, not the top of the list: an action taken far down it
+    // (editing an unlinked card) would otherwise fail with nothing visible.
+    val errorText = uiState.errorMessage?.asString()
+    LaunchedEffect(uiState.errorMessage) {
+        val shown = uiState.errorMessage ?: return@LaunchedEffect
+        errorText?.let {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message = it, duration = SnackbarDuration.Long)
+            viewModel.clearErrorMessage(shown)
+        }
     }
 
     Scaffold(
@@ -332,17 +343,6 @@ fun ManageAccountsScreen(
                                 viewModel.dismissSupportNudge()
                             })
                         }
-                    }
-                }
-
-                uiState.errorMessage?.let { message ->
-                    item {
-                        StatusBanner(
-                            text = message.asString(),
-                            icon = Icons.Default.Error,
-                            container = MaterialTheme.colorScheme.errorContainer,
-                            content = MaterialTheme.colorScheme.onErrorContainer
-                        )
                     }
                 }
 

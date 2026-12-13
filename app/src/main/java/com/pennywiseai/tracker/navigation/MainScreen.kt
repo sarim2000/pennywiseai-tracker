@@ -453,6 +453,9 @@ fun MainScreen(
                 onNavigateToLoans = {
                     openRoot(Loans)
                 },
+                onNavigateToReimbursements = {
+                    openRoot(Reimbursements)
+                },
                 onLoanClick = { loanId ->
                     openRoot(LoanDetail(loanId))
                 },

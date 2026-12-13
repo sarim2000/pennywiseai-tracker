@@ -161,7 +161,7 @@ class UserPreferencesStorageGoldenTest {
         assertEquals(
             listOf(
                 "SAFE_TO_SPEND", "SHORTCUTS", "UNSORTED", "INSIGHTS", "RECENT_TRANSACTIONS", "SUBSCRIPTIONS", "BUDGETS", "GOALS",
-                "ACCOUNTS", "LOANS", "GROUPS", "MONEY_IN_MOTION", "ACTIVITY"
+                "ACCOUNTS", "LOANS", "REIMBURSEMENTS", "GROUPS", "MONEY_IN_MOTION", "ACTIVITY"
             ).map { it to (it != "INSIGHTS") },
             repository.homeSectionLayout.first().map { (section, visible) -> section.name to visible }
         )

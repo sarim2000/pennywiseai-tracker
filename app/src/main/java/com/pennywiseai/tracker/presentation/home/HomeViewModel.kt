@@ -15,6 +15,7 @@ import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.LoanEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
+import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -177,6 +178,12 @@ class HomeViewModel @Inject constructor(
      */
     val groupSummaries: StateFlow<List<com.pennywiseai.tracker.data.repository.GroupSummary>> =
         transactionGroupRepository.observeGroupSummaries()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Purchases still waiting to be paid back (#1725), for the Home "Reimbursements" card; empty hides it. */
+    val pendingReimbursements: StateFlow<List<TransactionEntity>> =
+        transactionRepository.observeReimbursables()
+            .map { rows -> rows.filter { it.reimbursementStatus == ReimbursementStatus.PENDING } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** "Stop" on the running-trip chip: the same conditional write the trip's own screen uses. */

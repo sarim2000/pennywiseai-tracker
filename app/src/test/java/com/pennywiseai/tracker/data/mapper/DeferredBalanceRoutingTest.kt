@@ -2,9 +2,20 @@ package com.pennywiseai.tracker.data.mapper
 
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.ledger.BalanceCalculator
+import com.pennywiseai.tracker.data.ledger.signedAccountSum
+import com.pennywiseai.tracker.domain.model.rule.ActionType
+import com.pennywiseai.tracker.domain.model.rule.ConditionOperator
+import com.pennywiseai.tracker.domain.model.rule.RuleAction
+import com.pennywiseai.tracker.domain.model.rule.RuleCondition
+import com.pennywiseai.tracker.domain.model.rule.TransactionField
+import com.pennywiseai.tracker.domain.model.rule.TransactionRule
+import com.pennywiseai.tracker.domain.service.RuleEngine
 import org.junit.Assert.*
 import org.junit.Test
 import java.math.BigDecimal
+import com.pennywiseai.tracker.data.database.entity.TransactionType as EntityType
 
 class DeferredBalanceRoutingTest {
     private val parsed = ParsedTransaction(amount = BigDecimal.ONE, type = TransactionType.EXPENSE,
@@ -152,9 +163,9 @@ class DeferredBalanceRoutingTest {
         assertEquals(BigDecimal.TEN, card.toEntity().copy(accountNumber = "1999").withBalanceOf(card).balanceAfter)
     }
 
-    private fun keptOn(saved: com.pennywiseai.tracker.data.database.entity.TransactionEntity, tracked: Set<Pair<String, String>>) =
+    private fun keptOn(saved: com.pennywiseai.tracker.data.database.entity.TransactionEntity, tracked: Set<Pair<String, String>>, sms: ParsedTransaction = parsed) =
         kotlinx.coroutines.runBlocking {
-            saved.keptOnTrackedAccount(parsed) { bank, account -> (bank to account) in tracked }
+            saved.keptOnTrackedAccount(sms) { bank, account -> (bank to account) in tracked }
         }
 
     @Test fun ruleMoveToAnUntrackedAccountStaysOnTheSmsAccountWithItsBalance() {
@@ -177,5 +188,48 @@ class DeferredBalanceRoutingTest {
         val kept = keptOn(renamed, tracked = setOf("Example Bank" to "000"))
         assertEquals("Example Bank", kept.bankName)
         assertEquals("000", kept.accountNumber)
+    }
+
+    // #1742: an SMS transfer's own side carries the SMS's bank; a rule that moves the row
+    // to the same digits under another bank name moves that side along, so the booking
+    // (ownLegType against the rule's account) still finds the source.
+    private val transferSms = parsed.copy(type = TransactionType.TRANSFER, accountLast4 = "1234",
+        balance = null, fromAccount = "1234", toAccount = "9999")
+
+    private fun ruled(action: String) = RuleEngine().evaluateRules(
+        transferSms.toEntity(), transferSms.smsBody, listOf(
+            TransactionRule(
+                name = "rule",
+                conditions = listOf(RuleCondition(TransactionField.SMS_TEXT, ConditionOperator.CONTAINS, "Synthetic")),
+                actions = listOf(RuleAction(TransactionField.BANK_NAME, ActionType.SET, action))
+            )
+        )
+    ).first
+
+    private fun legType(row: TransactionEntity, bank: String) =
+        BalanceCalculator.ownLegType(row.transactionType, row, bank, "1234")
+
+    @Test fun rulePickingTheSameDigitsUnderAnotherBankNameStillDebitsATrackedAccount() {
+        val row = keptOn(ruled("Example||1234"), tracked = setOf("Example" to "1234"), sms = transferSms)
+        assertEquals("Example" to "1234", row.fromBankName to row.fromAccount)
+        assertNull(row.toBankName)
+        assertEquals(EntityType.EXPENSE, legType(row, "Example"))
+    }
+
+    @Test fun freeTextBankRuleMovesTheOwnSideToo() {
+        val row = keptOn(ruled("Example"), tracked = setOf("Example" to "1234"), sms = transferSms)
+        assertEquals("Example", row.fromBankName)
+        assertEquals(EntityType.EXPENSE, legType(row, "Example"))
+    }
+
+    @Test fun rulePickingAManualAccountWithTheSameDigitsDebitsItOnRecompute() {
+        val row = ruled("Wallet||1234")
+        assertEquals(BigDecimal.ONE.negate(), signedAccountSum("Wallet", "1234", emptyList(), listOf(row)) { true })
+    }
+
+    @Test fun ruleMoveUndoneForAnUntrackedAccountPutsTheOwnSideBack() {
+        val row = keptOn(ruled("Example||1234"), tracked = emptySet(), sms = transferSms)
+        assertEquals("Example Bank" to "1234", row.fromBankName to row.fromAccount)
+        assertEquals(EntityType.EXPENSE, legType(row, "Example Bank"))
     }
 }

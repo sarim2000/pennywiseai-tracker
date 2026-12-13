@@ -100,6 +100,18 @@ internal const val TRANSACTIONS_BY_ACCOUNT_SQL = """
         ORDER BY t.date_time DESC
     """
 
+/** [TransactionDao.retargetTransferLegRefs]. */
+internal const val RETARGET_TRANSFER_LEG_REFS_SQL = """
+        UPDATE transactions
+        SET from_account = CASE WHEN from_account = :sourceAccountLast4 AND (from_bank_name = :sourceBankName OR (from_bank_name IS NULL AND NOT (to_account IS :sourceAccountLast4 AND to_bank_name IS :sourceBankName))) THEN :targetAccountLast4 ELSE from_account END,
+            to_account = CASE WHEN to_account = :sourceAccountLast4 AND (to_bank_name = :sourceBankName OR (to_bank_name IS NULL AND NOT (from_account IS :sourceAccountLast4 AND from_bank_name IS :sourceBankName))) THEN :targetAccountLast4 ELSE to_account END,
+            from_bank_name = CASE WHEN from_account = :sourceAccountLast4 AND (from_bank_name = :sourceBankName OR (from_bank_name IS NULL AND NOT (to_account IS :sourceAccountLast4 AND to_bank_name IS :sourceBankName))) THEN :targetBankName ELSE from_bank_name END,
+            to_bank_name = CASE WHEN to_account = :sourceAccountLast4 AND (to_bank_name = :sourceBankName OR (to_bank_name IS NULL AND NOT (from_account IS :sourceAccountLast4 AND from_bank_name IS :sourceBankName))) THEN :targetBankName ELSE to_bank_name END,
+            updated_at   = :updatedAt
+        WHERE (from_account = :sourceAccountLast4 OR to_account = :sourceAccountLast4)
+          AND id IN (:transactionIds)
+    """
+
 /** A row a rebuild may delete: its id and the SMS sender and body it was parsed from. */
 data class RebuildCandidate(val id: Long, val smsSender: String?, val smsBody: String?)
 
@@ -866,16 +878,13 @@ interface TransactionDao {
     """)
     suspend fun getAccountTransferLegRefIds(bankName: String, sourceAccountLast4: String): List<Long>
 
-    @Query("""
-        UPDATE transactions
-        SET from_account = CASE WHEN from_account = :sourceAccountLast4 AND (from_bank_name IS NULL OR from_bank_name = :sourceBankName) THEN :targetAccountLast4 ELSE from_account END,
-            to_account = CASE WHEN to_account = :sourceAccountLast4 AND (to_bank_name IS NULL OR to_bank_name = :sourceBankName) THEN :targetAccountLast4 ELSE to_account END,
-            from_bank_name = CASE WHEN from_account = :sourceAccountLast4 AND (from_bank_name IS NULL OR from_bank_name = :sourceBankName) THEN :targetBankName ELSE from_bank_name END,
-            to_bank_name = CASE WHEN to_account = :sourceAccountLast4 AND (to_bank_name IS NULL OR to_bank_name = :sourceBankName) THEN :targetBankName ELSE to_bank_name END,
-            updated_at   = :updatedAt
-        WHERE (from_account = :sourceAccountLast4 OR to_account = :sourceAccountLast4)
-          AND id IN (:transactionIds)
-    """)
+    /**
+     * Moves the sides of [transactionIds] that are the source account onto the target.
+     * Matches sides as `BalanceCalculator.namesLeg` does: a bankless side is the source
+     * only when the other side doesn't already name it with its bank (#1742). SQLite reads
+     * every CASE against the row as it was before the update.
+     */
+    @Query(RETARGET_TRANSFER_LEG_REFS_SQL)
     suspend fun retargetTransferLegRefs(
         transactionIds: List<Long>,
         sourceBankName: String,

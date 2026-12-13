@@ -519,11 +519,12 @@ open class AccountBalanceRepository @Inject constructor(
         // The card's own rows, plus transfers filed under another account that name
         // it, as its Account details list shows them (a repayment from the bank).
         val key = TransferRows.accountKey(bankName, cardLast4)
+        fun filedHere(txn: TransactionEntity) = txn.bankName == bankName && txn.accountNumber == cardLast4
+        // A transfer filed elsewhere that names the card; the card's own transfer SMS,
+        // whose side names the card with its bank (#1742), is still its own row.
+        fun isLeg(txn: TransactionEntity) = !filedHere(txn) && TransferRows.isStandaloneTransferFor(txn, key)
         val transactions = transactionDao.getTransactionsByAccountOnce(bankName, cardLast4)
-            .filter {
-                (it.bankName == bankName && it.accountNumber == cardLast4) ||
-                    TransferRows.isStandaloneTransferFor(it, key)
-            }
+            .filter { filedHere(it) || isLeg(it) }
             .sortedWith(compareBy<TransactionEntity> { it.dateTime }.thenBy { it.id })
         if (existing != null) {
             val rows = accountBalanceDao.getBalanceHistoryForAccount(bankName, cardLast4)
@@ -542,7 +543,7 @@ open class AccountBalanceRepository @Inject constructor(
         // them: one whose SMS stated a balance (the replay doesn't hold that
         // figure), and a repayment from the bank (its SMS is the bank's).
         fun keepsSms(txn: TransactionEntity) =
-            txn.smsBody != null && txn.balanceAfter == null && !TransferRows.isStandaloneTransferFor(txn, key)
+            txn.smsBody != null && txn.balanceAfter == null && !isLeg(txn)
 
         // A rebuilt account keeps what the user set on it.
         fun row(
@@ -567,7 +568,7 @@ open class AccountBalanceRepository @Inject constructor(
         ).withAccountFieldsOf(existing)
 
         // Only for a card with no SMS of its own: it stops a back-dated SMS's shift.
-        val hasOwnSms = transactions.any { it.smsBody != null && !TransferRows.isStandaloneTransferFor(it, key) }
+        val hasOwnSms = transactions.any { it.smsBody != null && !isLeg(it) }
         if (!hasOwnSms) {
             val anchorAt = transactions.firstOrNull()?.dateTime
                 ?.let { minOf(it, cardCreatedAt).minusSeconds(1) }
@@ -579,7 +580,7 @@ open class AccountBalanceRepository @Inject constructor(
             running = balanceAfterOn(
                 txn = txn,
                 key = key,
-                byDirection = TransferRows.isStandaloneTransferFor(txn, key),
+                byDirection = isLeg(txn),
                 explicitBalance = null,
                 isCreditCard = true,
                 accountCurrency = accountCurrency,

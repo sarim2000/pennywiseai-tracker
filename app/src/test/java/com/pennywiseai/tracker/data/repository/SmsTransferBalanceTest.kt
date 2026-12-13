@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.ledgerType
+import com.pennywiseai.tracker.data.mapper.toEntity
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -236,6 +237,66 @@ class SmsTransferBalanceTest {
         assertEquals(listOf("3000"), forAccount(A, OTHER_BANK).map { it.balance.toPlainString() })
     }
 
+    /** The row [toEntity] saves for a Bank ••A "to ••A" transfer SMS: source banked, destination not (#1742). */
+    private fun sameDigitsSms(id: Long, amount: String): TransactionEntity {
+        val at = t0.plusMinutes(id)
+        return com.pennywiseai.parser.core.ParsedTransaction(
+            amount = BigDecimal(amount), type = com.pennywiseai.parser.core.TransactionType.TRANSFER,
+            merchant = null, reference = null, accountLast4 = A, balance = null, smsBody = "synthetic transfer sms",
+            sender = "TEST", timestamp = at.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            bankName = BANK, fromAccount = A, toAccount = A
+        ).toEntity().copy(id = id).also { txns[id] = it }
+    }
+
+    /**
+     * A rename or merge of BANK ••A onto [bank] ••[acct], as updateAccountBankName and the
+     * merge leave it: balance rows and the row move, the banked source side is retargeted
+     * (RETARGET_TRANSFER_LEG_REFS_SQL, see RetargetTransferLegRefsSqlTest), the bankless
+     * destination, another account with the same digits, stays.
+     */
+    private fun moveAccount(t: TransactionEntity, bank: String, acct: String): TransactionEntity {
+        rows.replaceAll { if (it.bankName == BANK && it.accountLast4 == A) it.copy(bankName = bank, accountLast4 = acct) else it }
+        return t.copy(bankName = bank, accountNumber = acct, fromBankName = bank, fromAccount = acct).also { txns[it.id] = it }
+    }
+
+    @Test
+    fun `a same-digits SMS transfer booked from the mapper's row, then deleted, restores the source exactly`() = runBlocking {
+        opening("5000")
+        val t = sameDigitsSms(1, "500")
+        book(t)
+        assertBalance("4500")
+        repo.applyTransactionBalanceShift(t, t.copy(amount = BigDecimal("600")))
+        assertBalance("4400")
+        repo.applyDeleteBalanceShift(t.copy(amount = BigDecimal("600")))
+        assertBalance("5000")
+    }
+
+    @Test
+    fun `a same-digits SMS transfer still reverts exactly after its account is renamed`() = runBlocking {
+        opening("5000")
+        val t = sameDigitsSms(1, "500")
+        book(t)
+        val renamed = moveAccount(t, RENAMED, A)
+        val edited = renamed.copy(amount = BigDecimal("600"))
+        repo.applyTransactionBalanceShift(renamed, edited)
+        assertEquals(0, BigDecimal("4400").compareTo(latest(A, RENAMED)!!.balance))
+        repo.applyDeleteBalanceShift(edited)
+        assertEquals(0, BigDecimal("5000").compareTo(latest(A, RENAMED)!!.balance))
+    }
+
+    @Test
+    fun `a same-digits SMS transfer still reverts exactly after its account is merged into another`() = runBlocking {
+        opening("5000")
+        val t = sameDigitsSms(1, "500")
+        book(t)
+        val merged = moveAccount(t, RENAMED, B)
+        val edited = merged.copy(amount = BigDecimal("600"))
+        repo.applyTransactionBalanceShift(merged, edited)
+        assertEquals(0, BigDecimal("4400").compareTo(latest(B, RENAMED)!!.balance))
+        repo.applyDeleteBalanceShift(edited)
+        assertEquals(0, BigDecimal("5000").compareTo(latest(B, RENAMED)!!.balance))
+    }
+
     @Test
     fun `another bank's account with the same last 4 is never touched`() = runBlocking {
         opening("5000")
@@ -409,6 +470,7 @@ class SmsTransferBalanceTest {
         const val B = "2222"
         const val UNTRACKED = "9999"
         const val OTHER_BANK = "Other Bank"
+        const val RENAMED = "Renamed Bank"
         const val UAE_BANK = "Liv Bank"
         const val ROOM_COMPAT = "com.pennywiseai.tracker.data.database.RoomCompatKt"
     }

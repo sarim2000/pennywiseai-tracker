@@ -1,0 +1,531 @@
+/** Settings hub and its subpages: categories, accounts, data & privacy. */
+
+import { currencyCodes, formatMinor, minorToInput, parseAmount, toMinor } from '../money.js';
+import { accountBalance } from '../selectors.js';
+import { promptOpeningBalances } from '../opening-balance.js';
+import { confirmDialog, html, raw, sectionHeader } from '../ui.js';
+import { icon } from '../icons.js';
+
+export const APP_VERSION = '0.1.0';
+
+function download(filename, text, mime = 'application/json') {
+  const blob = new Blob([text], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function csvEscape(value) {
+  const text = value == null ? '' : String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+export function transactionsToCsv(state) {
+  const header = ['date', 'merchant', 'category', 'type', 'amount', 'currency', 'account', 'note', 'tags'];
+  const lines = [header.join(',')];
+  for (const tx of [...state.transactions].sort((a, b) => a.dateTime.localeCompare(b.dateTime))) {
+    const account = state.accounts.find((a) => a.id === tx.accountId);
+    lines.push(
+      [
+        tx.dateTime,
+        tx.merchant,
+        tx.category,
+        tx.type,
+        minorToInput(tx.amountMinor, tx.currency),
+        tx.currency,
+        account ? `${account.bankName} ••${account.last4}` : '',
+        tx.note,
+        (tx.tags || []).join(' '),
+      ]
+        .map(csvEscape)
+        .join(','),
+    );
+  }
+  return lines.join('\r\n');
+}
+
+function row({ iconName, label, sub = '', action = '', trailing = '', attrs = '' }) {
+  return html`<button class="settings-row" data-action="${action}" ${raw(attrs)}>
+    <span class="settings-icon">${raw(icon(iconName, { size: 20 }))}</span>
+    <span class="settings-label">
+      <span class="primary">${label}</span>
+      ${sub ? html`<span class="secondary">${sub}</span>` : ''}
+    </span>
+    ${trailing || raw(icon('chevron-right', { size: 18, className: 'chevron' }))}
+  </button>`;
+}
+
+function toggleRow({ iconName, label, sub = '', action = '', on = false }) {
+  return html`<button class="settings-row" data-action="${action}" aria-pressed="${on}">
+    <span class="settings-icon">${raw(icon(iconName, { size: 20 }))}</span>
+    <span class="settings-label">
+      <span class="primary">${label}</span>
+      ${sub ? html`<span class="secondary">${sub}</span>` : ''}
+    </span>
+    <span class="switch ${on ? 'on' : ''}" aria-hidden="true"></span>
+  </button>`;
+}
+
+// ---------------------------------------------------------------- subpages
+
+function categoriesPage(ctx) {
+  const state = ctx.store.getState();
+  return html`
+    ${sectionHeader(
+      `${state.categories.length} categories`,
+      raw(`<button class="section-action" data-action="add-category">${icon('plus', { size: 14 })} Add</button>`),
+    )}
+    <div class="settings-group">
+      ${state.categories.map(
+        (cat) => html`<div class="settings-row" style="cursor:default">
+          <span class="settings-icon" style="background:color-mix(in srgb, ${cat.color} 18%, var(--surface-container-high))">${cat.emoji}</span>
+          <span class="settings-label">
+            <span class="primary">${cat.name}</span>
+            <span class="secondary">${cat.isIncome ? 'Income' : 'Expense'}${cat.builtIn ? ' · built-in' : ''}</span>
+          </span>
+          <button class="icon-btn" data-action="edit-category" data-name="${cat.name}" aria-label="Edit ${cat.name}">${raw(icon('edit', { size: 20 }))}</button>
+          ${cat.builtIn
+            ? ''
+            : html`<button class="icon-btn" data-action="delete-category" data-name="${cat.name}" aria-label="Delete ${cat.name}">${raw(icon('trash', { size: 20 }))}</button>`}
+        </div>`,
+      )}
+    </div>
+    <p class="t-body-sm" style="margin-top:12px;padding:0 4px">
+      Built-in categories can be renamed but not deleted. Deleting a category moves its transactions to Others.
+    </p>
+  `;
+}
+
+function accountsPage(ctx) {
+  const state = ctx.store.getState();
+  const masked = state.settings.hideAmounts;
+  return html`
+    ${sectionHeader(
+      'Accounts',
+      raw(`<button class="section-action" data-action="add-account">${icon('plus', { size: 14 })} Add</button>`),
+    )}
+    ${state.accounts.length
+      ? html`<div class="settings-group">
+          ${state.accounts.map((account) => {
+            const shown = accountBalance(state, account);
+            return html`<div class="settings-row" style="cursor:default">
+              <span class="settings-icon" style="background:color-mix(in srgb, ${account.color} 20%, var(--surface-container-high))">${raw(icon('bank', { size: 20 }))}</span>
+              <span class="settings-label">
+                <span class="primary">${account.bankName} ••${account.last4}</span>
+                <span class="secondary">
+                  ${account.currency}${shown.minor != null ? ` · ${formatMinor(shown.minor, account.currency, { masked })}` : ''}
+                  ${account.openingBalanceMinor != null
+                    ? ` · opening ${formatMinor(account.openingBalanceMinor, account.currency, { masked })} since ${account.openingAsOf || 'start'}`
+                    : ' · no opening balance'}
+                </span>
+              </span>
+              <button class="icon-btn" data-action="edit-account" data-id="${account.id}" aria-label="Edit account">${raw(icon('edit', { size: 20 }))}</button>
+              <button class="icon-btn" data-action="delete-account" data-id="${account.id}" aria-label="Delete account">${raw(icon('trash', { size: 20 }))}</button>
+            </div>`;
+          })}
+        </div>`
+      : html`<div class="empty-state">
+          <div class="empty-glyph">${raw(icon('bank', { size: 30 }))}</div>
+          <h3>No accounts yet</h3>
+          <p>Add a bank account to tie transactions to it and see balances.</p>
+          <button class="btn btn-filled btn-sm" data-action="add-account">Add an account</button>
+        </div>`}
+  `;
+}
+
+function dataPage(ctx) {
+  const state = ctx.store.getState();
+  return html`
+    ${sectionHeader('Backup')}
+    <div class="settings-group">
+      ${row({ iconName: 'download', label: 'Export backup', sub: 'Everything as one JSON file', action: 'export-backup' })}
+      ${row({ iconName: 'upload', label: 'Restore backup', sub: 'Replaces what is in this browser', action: 'import-backup' })}
+    </div>
+
+    ${sectionHeader('Transactions')}
+    <div class="settings-group">
+      ${row({ iconName: 'table', label: 'Import CSV or SMS', sub: 'Bank statement, spreadsheet or SMS export', action: 'go-import' })}
+      ${row({ iconName: 'file', label: 'Export CSV', sub: `${state.transactions.length} transactions`, action: 'export-csv' })}
+      ${row({ iconName: 'sparkles', label: 'Load demo data', sub: 'A realistic sample ledger', action: 'load-demo' })}
+    </div>
+
+    ${sectionHeader('Danger zone')}
+    <div class="settings-group">
+      ${row({
+        iconName: 'broom',
+        label: 'Clear all data',
+        sub: 'Transactions, budgets, goals and settings',
+        action: 'clear-all',
+        trailing: raw(icon('chevron-right', { size: 18, className: 'chevron' })),
+      })}
+    </div>
+
+    <input type="file" id="backup-file" data-file-action="backup" accept=".json,.pennywisebackup,.txt,application/json" hidden />
+  `;
+}
+
+// -------------------------------------------------------------------- screen
+
+export default {
+  id: 'settings',
+  title: 'Settings',
+  tab: null,
+  header: 'push',
+
+  render(ctx) {
+    const state = ctx.store.getState();
+    const { settings } = state;
+    const page = ctx.params[0] || '';
+    const theme = settings.theme;
+
+    if (page === 'categories') return categoriesPage(ctx);
+    if (page === 'accounts') return accountsPage(ctx);
+    if (page === 'data') return dataPage(ctx);
+
+    const initials = (settings.userName || 'P').trim().charAt(0).toUpperCase();
+    return html`
+      <div class="card primary-tonal">
+        <div class="row" style="gap:16px">
+          <span class="avatar lg" style="background:var(--on-primary-container);color:var(--primary-container)">${initials}</span>
+          <div class="grow">
+            <form data-form="profile" class="row" style="gap:8px">
+              <input class="input" name="userName" value="${settings.userName}" placeholder="Your name"
+                style="background:transparent;border-color:color-mix(in srgb, var(--on-primary-container) 30%, transparent);color:inherit;min-height:44px" />
+              <button class="btn btn-sm" type="submit" style="background:var(--on-primary-container);color:var(--primary-container)">Save</button>
+            </form>
+            <div class="t-body-sm" style="margin-top:6px;opacity:.75">PennyWise Web · everything stays in this browser</div>
+          </div>
+        </div>
+      </div>
+
+      ${sectionHeader('Appearance')}
+      <div class="settings-group">
+        <div class="settings-row" style="cursor:default">
+          <span class="settings-icon">${raw(icon('palette', { size: 20 }))}</span>
+          <span class="settings-label"><span class="primary">Theme</span></span>
+          <div class="segmented" style="max-width:240px">
+            ${[
+              { key: 'system', label: 'Auto', icon: 'monitor' },
+              { key: 'light', label: 'Light', icon: 'sun' },
+              { key: 'dark', label: 'Dark', icon: 'moon' },
+            ].map(
+              (option) => html`<button type="button" class="${theme === option.key ? 'selected' : ''}" data-action="set-theme" data-value="${option.key}" title="${option.label}">
+                ${raw(icon(option.icon, { size: 16 }))}
+              </button>`,
+            )}
+          </div>
+        </div>
+        ${toggleRow({ iconName: 'moon', label: 'AMOLED black', sub: 'Pure black in dark theme', action: 'toggle-amoled', on: settings.amoled })}
+        ${toggleRow({
+          iconName: settings.hideAmounts ? 'eye-off' : 'eye',
+          label: 'Hide amounts',
+          sub: 'Blur every figure until you show them again',
+          action: 'toggle-hide',
+          on: settings.hideAmounts,
+        })}
+      </div>
+
+      ${sectionHeader('Money')}
+      <div class="settings-group">
+        <div class="settings-row" style="cursor:default">
+          <span class="settings-icon">${raw(icon('banknote', { size: 20 }))}</span>
+          <span class="settings-label"><span class="primary">Default currency</span></span>
+          <select class="select" data-change-action="set-currency" style="max-width:130px;min-height:44px">
+            ${currencyCodes().map((code) => html`<option value="${code}" ${code === settings.currency ? raw('selected') : ''}>${code}</option>`)}
+          </select>
+        </div>
+        <div class="settings-row" style="cursor:default">
+          <span class="settings-icon">${raw(icon('globe', { size: 20 }))}</span>
+          <span class="settings-label"><span class="primary">Number format</span></span>
+          <select class="select" data-change-action="set-locale" style="max-width:170px;min-height:44px">
+            <option value="en-IN" ${settings.locale === 'en-IN' ? raw('selected') : ''}>English (India)</option>
+            <option value="en-US" ${settings.locale === 'en-US' ? raw('selected') : ''}>English (US)</option>
+            <option value="en-GB" ${settings.locale === 'en-GB' ? raw('selected') : ''}>English (UK)</option>
+          </select>
+        </div>
+      </div>
+
+      ${sectionHeader('Organise')}
+      <div class="settings-group">
+        ${row({ iconName: 'tag', label: 'Categories', sub: `${state.categories.length} categories`, action: 'go-categories' })}
+        ${row({ iconName: 'bank', label: 'Accounts', sub: `${state.accounts.length} accounts`, action: 'go-accounts' })}
+      </div>
+
+      ${sectionHeader('Data & privacy')}
+      <div class="settings-group">
+        ${row({ iconName: 'database', label: 'Backup, import & export', sub: 'Local-first: nothing leaves this device', action: 'go-data' })}
+        ${toggleRow({
+          iconName: 'lock',
+          label: 'No account, no tracking',
+          sub: 'This web build never contacts a server',
+          action: 'noop',
+          on: true,
+        })}
+      </div>
+
+      ${sectionHeader('About')}
+      <div class="settings-group">
+        ${row({ iconName: 'info', label: 'PennyWise Web', sub: `Version ${APP_VERSION} · port of the Android app`, action: 'noop', trailing: html`<span class="badge">web</span>` })}
+        ${row({ iconName: 'globe', label: 'Desktop layout', sub: 'Same app, wider window', action: 'noop' })}
+      </div>
+
+      <p class="t-body-sm" style="text-align:center;margin:24px 0 8px">
+        Made local-first. Your data never leaves this browser.
+      </p>
+    `;
+  },
+
+  changes: {
+    'set-currency': (el, event, ctx) => ctx.store.updateSettings({ currency: el.value }),
+    'set-locale': (el, event, ctx) => ctx.store.updateSettings({ locale: el.value }),
+  },
+
+  files: {
+    backup: async (file, el, ctx) => {
+      const text = await file.text();
+      try {
+        const { counts } = ctx.store.importBackup(text);
+        const parts = [];
+        if (counts) {
+          if (counts.transactions) parts.push(`${counts.transactions} transactions`);
+          if (counts.budgets) parts.push(`${counts.budgets} budgets`);
+          if (counts.goals) parts.push(`${counts.goals} goals`);
+          if (counts.bills) parts.push(`${counts.bills} bills`);
+          if (counts.accounts) parts.push(`${counts.accounts} accounts`);
+        }
+        ctx.toast(parts.length ? `Restored ${parts.join(' · ')}` : 'Backup restored');
+        // Offer to anchor accounts that came back with rows but no starting figure.
+        promptOpeningBalances(ctx, { onDone: () => ctx.navigate('home') });
+      } catch (error) {
+        ctx.toast(error.message || 'Could not read that backup');
+      }
+    },
+  },
+
+  forms: {
+    profile: (form, ctx) => {
+      const data = new FormData(form);
+      ctx.store.updateSettings({ userName: String(data.get('userName') || '').trim() });
+      ctx.toast('Saved');
+    },
+  },
+
+  actions: {
+    noop: () => {},
+    'go-categories': (el, event, ctx) => ctx.navigate('settings/categories'),
+    'go-accounts': (el, event, ctx) => ctx.navigate('settings/accounts'),
+    'go-data': (el, event, ctx) => ctx.navigate('settings/data'),
+    'go-import': (el, event, ctx) => ctx.navigate('import'),
+    'set-theme': (el, event, ctx) => ctx.store.updateSettings({ theme: el.dataset.value }),
+    'toggle-amoled': (el, event, ctx) => {
+      const settings = ctx.store.getState().settings;
+      ctx.store.updateSettings({ amoled: !settings.amoled });
+    },
+    'toggle-hide': (el, event, ctx) => {
+      const settings = ctx.store.getState().settings;
+      ctx.store.updateSettings({ hideAmounts: !settings.hideAmounts });
+    },
+    'export-backup': (el, event, ctx) => {
+      download(`pennywise-backup-${new Date().toISOString().slice(0, 10)}.json`, ctx.store.exportBackup());
+      ctx.toast('Backup downloaded');
+    },
+    'import-backup': () => document.getElementById('backup-file')?.click(),
+    'export-csv': (el, event, ctx) => {
+      download(`pennywise-transactions-${new Date().toISOString().slice(0, 10)}.csv`, transactionsToCsv(ctx.store.getState()), 'text/csv');
+      ctx.toast('CSV downloaded');
+    },
+    'load-demo': (el, event, ctx) => {
+      ctx.store.loadDemoData();
+      ctx.toast('Demo ledger loaded');
+    },
+    'clear-all': (el, event, ctx) => {
+      confirmDialog({
+        title: 'Clear all data?',
+        message: 'Every transaction, budget, goal and setting in this browser will be deleted. Export a backup first if you might want it back.',
+        confirmLabel: 'Clear everything',
+        onConfirm: () => {
+          ctx.store.clearAll();
+          ctx.toast('All data cleared');
+          ctx.navigate('home');
+        },
+      });
+    },
+    'add-category': (el, event, ctx) => categorySheet(ctx),
+    'edit-category': (el, event, ctx) => {
+      const category = ctx.store.getState().categories.find((c) => c.name === el.dataset.name);
+      if (category) categorySheet(ctx, category);
+    },
+    'delete-category': (el, event, ctx) => {
+      confirmDialog({
+        title: `Delete "${el.dataset.name}"?`,
+        message: 'Its transactions move to Others.',
+        onConfirm: () => {
+          try {
+            ctx.store.deleteCategory(el.dataset.name);
+            ctx.toast('Category deleted');
+          } catch (error) {
+            ctx.toast(error.message);
+          }
+        },
+      });
+    },
+    'add-account': (el, event, ctx) => accountSheet(ctx),
+    'edit-account': (el, event, ctx) => {
+      const account = ctx.store.getState().accounts.find((a) => a.id === el.dataset.id);
+      if (account) accountSheet(ctx, account);
+    },
+    'delete-account': (el, event, ctx) => {
+      confirmDialog({
+        title: 'Delete account?',
+        message: 'Transactions stay, but lose their account link.',
+        onConfirm: () => {
+          ctx.store.deleteAccount(el.dataset.id);
+          ctx.toast('Account deleted');
+        },
+      });
+    },
+  },
+};
+
+// ------------------------------------------------------------------- sheets
+
+function categorySheet(ctx, category = null) {
+  const editing = Boolean(category);
+  ctx.openSheet({
+    title: editing ? 'Edit category' : 'New category',
+    formId: 'category',
+    body: html`
+      <div class="field">
+        <label>Name</label>
+        <input class="input" name="name" value="${category?.name || ''}" placeholder="e.g. Pets" />
+      </div>
+      <div class="input-row">
+        <div class="field">
+          <label>Emoji</label>
+          <input class="input" name="emoji" value="${category?.emoji || '📦'}" maxlength="4" />
+        </div>
+        <div class="field">
+          <label>Colour</label>
+          <input class="input" name="color" type="color" value="${category?.color || '#5C6BC0'}" style="padding:6px" />
+        </div>
+      </div>
+      <label class="row" style="margin-top:16px;gap:12px;cursor:pointer">
+        <input type="checkbox" name="isIncome" ${category?.isIncome ? raw('checked') : ''} />
+        <span class="t-body-md">This is an income category</span>
+      </label>
+    `,
+    actions: [
+      { label: 'Cancel', action: 'cancel', variant: 'text' },
+      { label: editing ? 'Save' : 'Add category', action: 'save', variant: 'filled', submit: true },
+    ],
+    onAction: (action) => {
+      if (action === 'cancel') ctx.closeOverlay();
+    },
+    onSubmit: (form) => {
+      const data = new FormData(form);
+      const name = String(data.get('name') || '').trim();
+      const emoji = String(data.get('emoji') || '📦');
+      const color = String(data.get('color') || '#5C6BC0');
+      const isIncome = data.get('isIncome') === 'on';
+      try {
+        if (editing) {
+          if (name !== category.name) ctx.store.renameCategory(category.name, name);
+          ctx.store.updateCategory(name, { emoji, color, isIncome });
+        } else {
+          ctx.store.addCategory({ name, emoji, color, isIncome });
+        }
+        ctx.closeOverlay();
+        ctx.toast(editing ? 'Category updated' : 'Category added');
+      } catch (error) {
+        ctx.toast(error.message);
+      }
+    },
+  });
+}
+
+function accountSheet(ctx, account = null) {
+  const editing = Boolean(account);
+  const currency = account?.currency || ctx.store.getState().settings.currency;
+  ctx.openSheet({
+    title: editing ? 'Edit account' : 'New account',
+    formId: 'account',
+    body: html`
+      <div class="field">
+        <label>Bank / account name</label>
+        <input class="input" name="bankName" value="${account?.bankName || ''}" placeholder="e.g. HDFC Bank" />
+      </div>
+      <div class="input-row">
+        <div class="field">
+          <label>Last 4 digits</label>
+          <input class="input" name="last4" inputmode="numeric" maxlength="4" value="${account?.last4 || ''}" placeholder="1234" />
+        </div>
+        <div class="field">
+          <label>Currency</label>
+          <select class="select" name="currency">
+            ${currencyCodes().map((code) => html`<option value="${code}" ${code === currency ? raw('selected') : ''}>${code}</option>`)}
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label>Current balance (optional)</label>
+        <input class="input" name="balance" inputmode="decimal" value="${account?.balanceMinor != null ? minorToInput(account.balanceMinor, account.currency) : ''}" placeholder="0.00" />
+      </div>
+      <div class="field">
+        <label>Opening balance (optional)</label>
+        <div class="input-row">
+          <input
+            class="input"
+            name="opening"
+            inputmode="decimal"
+            value="${account?.openingBalanceMinor != null ? minorToInput(account.openingBalanceMinor, account.currency) : ''}"
+            placeholder="Balance at the start"
+          />
+          <input class="input" type="date" name="openingAsOf" value="${account?.openingAsOf || ''}" style="max-width:170px" aria-label="Opening as of" />
+        </div>
+        <span class="t-label-sm">
+          When set, the current balance is this plus the account's transactions from that day on.
+        </span>
+      </div>
+      <div class="field">
+        <label>Accent colour</label>
+        <input class="input" name="color" type="color" value="${account?.color || '#1565C0'}" style="padding:6px" />
+      </div>
+    `,
+    actions: [
+      { label: 'Cancel', action: 'cancel', variant: 'text' },
+      { label: editing ? 'Save' : 'Add account', action: 'save', variant: 'filled', submit: true },
+    ],
+    onAction: (action) => {
+      if (action === 'cancel') ctx.closeOverlay();
+    },
+    onSubmit: (form) => {
+      const data = new FormData(form);
+      const currency = String(data.get('currency') || 'INR');
+      const balance = parseAmount(data.get('balance'));
+      const opening = parseAmount(data.get('opening'));
+      const input = {
+        bankName: data.get('bankName'),
+        last4: data.get('last4'),
+        currency,
+        balanceMinor: balance == null ? null : toMinor(balance, currency),
+        openingBalanceMinor: opening == null ? null : toMinor(opening, currency),
+        openingAsOf: opening == null ? null : String(data.get('openingAsOf') || '') || null,
+        color: data.get('color'),
+      };
+      try {
+        if (!String(input.bankName || '').trim()) throw new Error('Enter an account name.');
+        if (editing) ctx.store.updateAccount(account.id, input);
+        else ctx.store.addAccount(input);
+        ctx.closeOverlay();
+        ctx.toast(editing ? 'Account updated' : 'Account added');
+      } catch (error) {
+        ctx.toast(error.message);
+      }
+    },
+  });
+}

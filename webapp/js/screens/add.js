@@ -5,6 +5,15 @@ import { currencyCodes, currencyMeta, minorToInput, parseAmount, toMinor } from 
 import { TX_TYPES, TX_TYPE_KEYS } from '../models.js';
 import { confirmDialog, field, html, originalSmsCard, raw, textInput } from '../ui.js';
 
+/**
+ * The known codes plus the row's own, so editing an imported row whose
+ * currency isn't in our list (a bad code from the source data) can't silently
+ * flip it to the first option on save.
+ */
+export function currencyOptions(current) {
+  return [...new Set([...currencyCodes(), String(current || '').toUpperCase()].filter(Boolean))].sort();
+}
+
 export default {
   id: 'add',
   title: 'Add transaction',
@@ -52,7 +61,7 @@ export default {
         <div class="field">
           <label for="currency">Currency</label>
           <select class="select" id="currency" name="currency">
-            ${currencyCodes().map((code) => html`<option value="${code}" ${code === currency ? raw('selected') : ''}>${code}</option>`)}
+            ${currencyOptions(currency).map((code) => html`<option value="${code}" ${code === currency ? raw('selected') : ''}>${code}</option>`)}
           </select>
         </div>
 

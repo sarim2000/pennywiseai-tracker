@@ -102,6 +102,21 @@ test('the edit screen shows the original SMS, unless amounts are hidden', () => 
   assert.doesNotMatch(hidden, /Rs\.450 debited/);
 });
 
+test('editing a row with an unknown currency keeps that currency selectable', () => {
+  const store = freshSeededStore();
+  const tx = store.addTransaction({
+    amountMinor: 12345,
+    currency: 'ART',
+    type: 'EXPENSE',
+    merchant: 'Mystery',
+    category: 'Others',
+    dateTime: '2026-11-12T13:30',
+  });
+  const output = String(add.render(context(store, { params: [tx.id] })));
+  assert.match(output, /<option value="ART" selected>ART<\/option>/);
+  assert.match(output, /<option value="INR"/, 'the known codes are still there');
+});
+
 test('renders a missing transaction gracefully', () => {
   const store = freshSeededStore();
   const output = String(detail.render(context(store, { params: ['nope'] })));

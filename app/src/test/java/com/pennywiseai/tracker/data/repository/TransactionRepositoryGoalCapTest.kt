@@ -89,6 +89,9 @@ class TransactionRepositoryGoalCapTest {
         coEvery { dao.getShareAmounts(9) } returns emptyList()
         coEvery { links.isGoalLinked(9) } returns true
         assertFalse(repo.deleteDuplicate(duplicateId = 8, keeperId = 9))
+        coEvery { links.isGoalLinked(9) } returns false
+        coEvery { dao.getTransactionById(9) } returns txn("1000").copy(loanId = 5L)
+        assertFalse(repo.deleteDuplicate(duplicateId = 8, keeperId = 9))
         coVerify(exactly = 0) { links.moveLinksToKeeper(any(), any()); goals.moveContributions(any(), any()); dao.softDeleteDuplicate(any(), any()) }
     }
 

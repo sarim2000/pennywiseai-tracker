@@ -1,8 +1,8 @@
 /** Transactions tab: search, type/period filters, per-currency totals, day groups. */
 
 import { formatDayLabel, PERIODS } from '../dates.js';
-import { formatMinor, formatTotalsByCurrency } from '../money.js';
-import { availableCurrencies, filterTransactions, groupByDay, totalsFor } from '../selectors.js';
+import { formatMinor, formatTotalsByCurrency, fromMinor } from '../money.js';
+import { availableCurrencies, filterTransactions, totalsFor } from '../selectors.js';
 import { TX_TYPES, TX_TYPE_KEYS } from '../models.js';
 import { buildQuery } from '../router.js';
 import {
@@ -15,6 +15,50 @@ import {
 } from '../ui.js';
 import { icon } from '../icons.js';
 
+export const SORTS = [
+  { key: 'newest', label: 'Newest first' },
+  { key: 'oldest', label: 'Oldest first' },
+  { key: 'amount-desc', label: 'Amount: high to low' },
+  { key: 'amount-asc', label: 'Amount: low to high' },
+  { key: 'merchant', label: 'Merchant A-Z' },
+];
+
+export function sortTransactions(rows, sort) {
+  const list = [...rows];
+  switch (sort) {
+    case 'oldest':
+      return list.sort((a, b) => a.dateTime.localeCompare(b.dateTime));
+    case 'amount-desc':
+      // Compared in major units so a 0-decimal currency (JPY) isn't ranked
+      // 100x below a 2-decimal one; each row still shows its own currency.
+      return list.sort(
+        (a, b) => fromMinor(b.amountMinor, b.currency) - fromMinor(a.amountMinor, a.currency),
+      );
+    case 'amount-asc':
+      return list.sort(
+        (a, b) => fromMinor(a.amountMinor, a.currency) - fromMinor(b.amountMinor, b.currency),
+      );
+    case 'merchant':
+      return list.sort(
+        (a, b) => a.merchant.toLowerCase().localeCompare(b.merchant.toLowerCase()) ||
+          b.dateTime.localeCompare(a.dateTime),
+      );
+    default:
+      return list.sort((a, b) => b.dateTime.localeCompare(a.dateTime));
+  }
+}
+
+/** Groups rows by day, keeping the list's own order (newest or oldest first). */
+function groupInOrder(list) {
+  const groups = new Map();
+  for (const tx of list) {
+    const key = tx.dateTime.slice(0, 10);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(tx);
+  }
+  return [...groups.entries()].map(([key, txs]) => ({ key, txs }));
+}
+
 function filtersFrom(query) {
   return {
     query: query.get('q') || '',
@@ -23,6 +67,7 @@ function filtersFrom(query) {
     currency: query.get('currency') || '',
     accountId: query.get('account') || '',
     period: query.get('period') || 'ALL',
+    sort: SORTS.some((row) => row.key === query.get('sort')) ? query.get('sort') : 'newest',
   };
 }
 
@@ -43,10 +88,22 @@ export default {
     const filters = filtersFrom(ctx.query);
     const rows = filterTransactions(state, filters);
     const totals = totalsFor(rows);
-    const groups = groupByDay(rows);
+    const sorted = sortTransactions(rows, filters.sort);
+    // Day headers only make sense while the list is ordered by date.
+    const byDay = filters.sort === 'newest' || filters.sort === 'oldest';
+    const groups = byDay ? groupInOrder(sorted) : [];
     const currencies = availableCurrencies(state);
     const categories = state.categories.map((c) => c.name);
     const accounts = state.accounts;
+
+    const txRow = (tx) => html`<button class="tx-row" data-action="open-tx" data-id="${tx.id}">
+      ${txAvatar(state, tx)}
+      <span class="tx-main">
+        <span class="tx-merchant">${tx.merchant}</span>
+        <span class="tx-meta">${tx.category}${tx.tags?.length ? ` · #${tx.tags.join(' #')}` : ''}</span>
+      </span>
+      <span class="tx-amount">${txAmount(tx, { masked })}<small>${tx.currency}</small></span>
+    </button>`;
 
     const totalsLine = (map, fallback) => {
       const lines = formatTotalsByCurrency(map, { masked });
@@ -75,9 +132,14 @@ export default {
         ${hasFilters(filters) ? chip({ label: 'Clear', action: 'clear-filters', className: 'small' }) : ''}
       </div>
 
-      ${accounts.length
-        ? html`<div class="chip-row" style="padding-top:0">
-            <select class="filter-select" data-change-action="set-account" aria-label="Filter by account">
+      <div class="chip-row" style="padding-top:0;gap:8px">
+        <select class="filter-select" data-change-action="set-sort" aria-label="Sort transactions">
+          ${SORTS.map(
+            (sort) => html`<option value="${sort.key}" ${sort.key === filters.sort ? raw('selected') : ''}>${sort.label}</option>`,
+          )}
+        </select>
+        ${accounts.length
+          ? html`<select class="filter-select" data-change-action="set-account" aria-label="Filter by account">
               <option value="">All accounts</option>
               ${accounts.map(
                 (account) =>
@@ -85,9 +147,9 @@ export default {
                     ${account.bankName} ••${account.last4} · ${account.currency}
                   </option>`,
               )}
-            </select>
-          </div>`
-        : ''}
+            </select>`
+          : ''}
+      </div>
 
       <div class="section" style="margin-top:12px">
         <div class="tx-totals">
@@ -108,26 +170,19 @@ export default {
 
       <div class="section" style="margin-top:4px">
         ${rows.length
-          ? groups.map(
-              (group) => html`
-                <div class="tx-day-header">
-                  <span>${formatDayLabel(group.txs[0].dateTime)}</span>
-                  <span>${formatTotalsByCurrency(totalsFor(group.txs).expense, { masked }).join(' · ')}</span>
-                </div>
-                <div class="card tight" style="padding-top:2px;padding-bottom:2px">
-                  ${group.txs.map(
-                    (tx) => html`<button class="tx-row" data-action="open-tx" data-id="${tx.id}">
-                      ${txAvatar(state, tx)}
-                      <span class="tx-main">
-                        <span class="tx-merchant">${tx.merchant}</span>
-                        <span class="tx-meta">${tx.category}${tx.tags?.length ? ` · #${tx.tags.join(' #')}` : ''}</span>
-                      </span>
-                      <span class="tx-amount">${txAmount(tx, { masked })}<small>${tx.currency}</small></span>
-                    </button>`,
-                  )}
-                </div>
-              `,
-            )
+          ? byDay
+            ? groups.map(
+                (group) => html`
+                  <div class="tx-day-header">
+                    <span>${formatDayLabel(group.txs[0].dateTime)}</span>
+                    <span>${formatTotalsByCurrency(totalsFor(group.txs).expense, { masked }).join(' · ')}</span>
+                  </div>
+                  <div class="card tight" style="padding-top:2px;padding-bottom:2px">
+                    ${group.txs.map(txRow)}
+                  </div>
+                `,
+              )
+            : html`<div class="card tight" style="padding-top:2px;padding-bottom:2px">${sorted.map(txRow)}</div>`
           : emptyState({
               glyph: hasFilters(filters) ? 'search' : 'receipt',
               title: hasFilters(filters) ? 'Nothing matches those filters' : 'No transactions yet',
@@ -216,6 +271,12 @@ export default {
   },
 
   changes: {
+    'set-sort': (el, event, ctx) => {
+      const next = Object.fromEntries(ctx.query);
+      if (el.value && el.value !== 'newest') next.sort = el.value;
+      else delete next.sort;
+      ctx.navigate(`transactions${buildQuery(next)}`);
+    },
     'set-account': (el, event, ctx) => {
       const next = Object.fromEntries(ctx.query);
       if (el.value) next.account = el.value;

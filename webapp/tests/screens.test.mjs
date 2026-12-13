@@ -48,6 +48,8 @@ const cases = [
   ['transactions', transactions, {}],
   ['transactions filtered', transactions, { query: 'type=EXPENSE&period=THIS_MONTH&q=food' }],
   ['transactions by account', transactions, { query: 'account=acct_hdfc' }],
+  ['transactions sorted by amount', transactions, { query: 'sort=amount-desc' }],
+  ['transactions sorted by merchant', transactions, { query: 'sort=merchant' }],
   ['add', add, {}],
   ['plan budgets', plan, { query: 'section=budgets' }],
   ['plan bills', plan, { query: 'section=bills' }],
@@ -100,6 +102,25 @@ test('the edit screen shows the original SMS, unless amounts are hidden', () => 
   const hidden = String(add.render(context(store, { params: [tx.id] })));
   assert.match(hidden, /Hidden while amounts are hidden/);
   assert.doesNotMatch(hidden, /Rs\.450 debited/);
+});
+
+test('the transactions list follows the chosen sort', () => {
+  const store = createStore(memoryAdapter());
+  const add = (merchant, amount, dateTime) =>
+    store.addTransaction({ amount, currency: 'INR', type: 'EXPENSE', merchant, category: 'Food & Dining', dateTime });
+  add('Zeta Cafe', 100, '2026-11-01T10:00');
+  add('Alpha Mart', 900, '2026-11-02T10:00');
+  add('Mid Store', 300, '2026-11-03T10:00');
+
+  const order = (query) => {
+    const output = String(transactions.render(context(store, { query })));
+    return ['Zeta Cafe', 'Alpha Mart', 'Mid Store'].sort((a, b) => output.indexOf(a) - output.indexOf(b));
+  };
+  assert.deepEqual(order(''), ['Mid Store', 'Alpha Mart', 'Zeta Cafe'], 'newest first by default');
+  assert.deepEqual(order('sort=oldest'), ['Zeta Cafe', 'Alpha Mart', 'Mid Store']);
+  assert.deepEqual(order('sort=amount-desc'), ['Alpha Mart', 'Mid Store', 'Zeta Cafe']);
+  assert.deepEqual(order('sort=amount-asc'), ['Zeta Cafe', 'Mid Store', 'Alpha Mart']);
+  assert.deepEqual(order('sort=merchant'), ['Alpha Mart', 'Mid Store', 'Zeta Cafe']);
 });
 
 test('editing a row with an unknown currency keeps that currency selectable', () => {

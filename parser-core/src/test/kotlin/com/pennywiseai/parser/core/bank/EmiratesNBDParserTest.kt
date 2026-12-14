@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedAvailableCredit
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.test.ExpectedTransaction
 import com.pennywiseai.parser.core.test.ParserTestCase
@@ -30,7 +31,9 @@ class EmiratesNBDParserTest {
                     currency = "AED",
                     type = TransactionType.CREDIT,
                     merchant = "Keeta, Dubai",
-                    accountLast4 = "9074"
+                    accountLast4 = "9074",
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("30978.13"), "AED"),
+                    expectNullBalance = true
                 )
             ),
             ParserTestCase(
@@ -76,7 +79,9 @@ class EmiratesNBDParserTest {
                     currency = "USD",
                     type = TransactionType.CREDIT,
                     merchant = "Amazon.com",
-                    accountLast4 = "9074"
+                    accountLast4 = "9074",
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("10000.00"), "USD"),
+                    expectNullBalance = true
                 )
             ),
             ParserTestCase(
@@ -88,7 +93,9 @@ class EmiratesNBDParserTest {
                     currency = "EUR",
                     type = TransactionType.CREDIT,
                     merchant = "Booking.com",
-                    accountLast4 = "4321"
+                    accountLast4 = "4321",
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("5000.00"), "EUR"),
+                    expectNullBalance = true
                 )
             ),
             ParserTestCase(

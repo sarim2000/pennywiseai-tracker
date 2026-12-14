@@ -1,3 +1,4 @@
+import com.pennywiseai.parser.core.ParsedAvailableCredit
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.bank.NationsTrustBankParser
 import com.pennywiseai.parser.core.test.ExpectedTransaction
@@ -25,7 +26,10 @@ class NationsTrustBankParserTest {
                     type = TransactionType.CREDIT,
                     merchant = "BILL PAYMENT VIA NATIONS",
                     accountLast4 = "1234",
-                    balance = BigDecimal("12345.73")
+                    creditLimit = BigDecimal("12345.73"),
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("12345.73"), "LKR"),
+                    expectNullBalance = true,
+                    isFromCard = true
                 )
             ),
             ParserTestCase(
@@ -38,7 +42,10 @@ class NationsTrustBankParserTest {
                     type = TransactionType.CREDIT,
                     merchant = "PICKME RIDE",
                     accountLast4 = "5678",
-                    balance = BigDecimal("16730.45")
+                    creditLimit = BigDecimal("16730.45"),
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("16730.45"), "LKR"),
+                    expectNullBalance = true,
+                    isFromCard = true
                 )
             ),
             ParserTestCase(

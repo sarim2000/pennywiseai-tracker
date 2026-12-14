@@ -1,5 +1,7 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.CompiledPatterns
+import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -17,12 +19,17 @@ class LivBankParser : UAEBankParser() {
 
     override fun getBankName() = "Liv Bank"
 
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+        val transaction = super.parse(smsBody, sender, timestamp) ?: return null
+        val accountCurrency = balanceMatch(smsBody)?.groupValues?.get(1)?.uppercase()
+        return if (transaction.balance != null && accountCurrency != null && accountCurrency != transaction.currency) {
+            transaction.copy(accountCurrency = accountCurrency)
+        } else transaction
+    }
+
     override fun canHandle(sender: String): Boolean {
-        val normalizedSender = sender.uppercase().replace(Regex("\\s+"), "")
-        return normalizedSender == "LIV" ||
-                normalizedSender.contains("LIV") ||
-                // DLT patterns for UAE (if they exist)
-                normalizedSender.matches(Regex("^[A-Z]{2}-LIV-[A-Z]$"))
+        val normalizedSender = sender.uppercase().replace(WHITESPACE, "")
+        return normalizedSender.contains("LIV")
     }
 
     override fun isTransactionMessage(message: String): Boolean {
@@ -113,32 +120,11 @@ class LivBankParser : UAEBankParser() {
     }
 
     override fun extractBalance(message: String): BigDecimal? {
-        // Liv Bank balance patterns: Support multi-currency
-        val balancePatterns = listOf(
-            // "Current balance is CURRENCY X,XXX.XX"
-            Regex("""Current balance is\s+([A-Z]{3})\s+([\d,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE),
-
-            // "Avl Balance is CURRENCY X,XXX.XX"
-            Regex("""Avl Balance is\s+([A-Z]{3})\s+([\d,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE),
-
-            // Generic "Balance: CURRENCY X,XXX.XX"
-            Regex("""Balance:?\s+([A-Z]{3})\s+([\d,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
-        )
-
-        for (pattern in balancePatterns) {
-            pattern.find(message)?.let { match ->
-                val balanceStr = match.groupValues[2].replace(",", "")
-                return try {
-                    BigDecimal(balanceStr)
-                } catch (e: NumberFormatException) {
-                    null
-                }
-            }
-        }
-
-        // Fallback to FAB's multi-currency balance extraction
-        return super.extractBalance(message)
+        val match = balanceMatch(message) ?: return super.extractBalance(message)
+        return match.groupValues[2].replace(",", "").toBigDecimalOrNull()
     }
+
+    private fun balanceMatch(message: String): MatchResult? = BALANCE_PATTERNS.firstNotNullOfOrNull { it.find(message) }
 
     override fun extractTransactionType(message: String): TransactionType? {
         val lowerMessage = message.lowercase()
@@ -165,9 +151,9 @@ class LivBankParser : UAEBankParser() {
 
         // Liv-specific card indicators
         return lowerMessage.contains("debit card ending") ||
-                lowerMessage.contains("credit card ending") ||
-                lowerMessage.contains("purchase of") ||  // Liv Bank uses this for card purchases
-                super.detectIsCard(message)
+            lowerMessage.contains("credit card ending") ||
+            lowerMessage.contains("purchase of") ||  // Liv Bank uses this for card purchases
+            super.detectIsCard(message)
     }
 
     override fun containsCardPurchase(message: String): Boolean {
@@ -175,8 +161,8 @@ class LivBankParser : UAEBankParser() {
 
         // Liv Bank uses "Purchase of" with "Debit Card ending" or "Credit Card ending"
         return (lowerMessage.contains("purchase of") &&
-                (lowerMessage.contains("debit card ending") || lowerMessage.contains("credit card ending"))) ||
-                super.containsCardPurchase(message)
+            (lowerMessage.contains("debit card ending") || lowerMessage.contains("credit card ending"))) ||
+            super.containsCardPurchase(message)
     }
 
     override fun extractCurrency(message: String): String? {
@@ -197,8 +183,8 @@ class LivBankParser : UAEBankParser() {
                 val currencyCode = match.groupValues[1].uppercase()
 
                 // Validate it's a 3-letter code (standard ISO currency format) but not month names
-                if (currencyCode.matches(Regex("""[A-Z]{3}""")) &&
-                    !currencyCode.matches(Regex("""^(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)$""", RegexOption.IGNORE_CASE))
+                if (currencyCode.matches(CompiledPatterns.Currency.ISO_CODE) &&
+                    !isMonthAbbreviation(currencyCode)
                 ) {
                     return currencyCode
                 }
@@ -207,5 +193,14 @@ class LivBankParser : UAEBankParser() {
 
         // Default to AED for Liv Bank (UAE Dirham)
         return "AED"
+    }
+
+    private companion object {
+        val WHITESPACE = Regex("\\s+")
+        val BALANCE_PATTERNS = listOf(
+            Regex("""Current balance is\s+([A-Z]{3})\s+([\d,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE),
+            Regex("""Avl Balance is\s+([A-Z]{3})\s+([\d,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE),
+            Regex("""Balance:?\s+([A-Z]{3})\s+([\d,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
+        )
     }
 }

@@ -115,13 +115,14 @@ part of the gate — don't use them to verify.
 |---|---|---|
 | Architecture / layers | `docs/architecture.md` | Changing layer responsibilities, DI, data flow |
 | Fork deltas & invariants | `docs/AI_DEVELOPER_GUIDE.md` | Any task touching fork features (Privacy Lock, Demo, Linking, Backup/Beancount, Tracking-Only, Automation, Freeze Periods, Schema v76) |
+| Upstream sync playbook | `docs/UPSTREAM_SYNC_GUIDE.md` | Pulling, cherry-picking, or inspecting upstream changes (`scripts/upstream_sync.py`) |
 | Design system | `docs/design.md` | Any UI work — colors, typography, components |
 | State management | `docs/state-management.md` | ViewModels, StateFlow, UI state |
 | Backup & Restore | `docs/backup-format.md` | Touching backed-up entities or `data/backup/` |
 | Adding a bank parser | `docs/adding-bank-parsers.md` | New/changed parser in `parser-core` |
 | Parser tests | `docs/parser-test-standards.md` | Writing parser tests |
 | DB migrations | `docs/database-migrations.md` | Room schema changes |
-| Supported banks | `docs/BANK_SUPPORT.md`, `docs/supported-banks.json` | Which banks/patterns are covered (170 banks, 26 countries) |
+| Supported banks | `docs/BANK_SUPPORT.md`, `docs/supported-banks.json` | Which banks/patterns are covered (185 banks, 27 countries) |
 | AI access (MCP relay, dashboard) | `docs/ai-access.md`, `relay/README.md`, `docs/adr/0002-*` | Touching `aiaccess/`, the relay or the dashboard |
 | Email sync & self-hosted Email Bridge | `docs/email-transaction-sync-spec.md`, `docs/email-bridge-setup.md`, `docs/email-ntfy-setup.md`, `email-bridge/README.md` | Touching `email/`, `email-bridge/`, or Email Sync settings |
 | Roadmap / requirements | `docs/planned-features.md`, `docs/prd-unified-currency.md` | Feature scope / intent |

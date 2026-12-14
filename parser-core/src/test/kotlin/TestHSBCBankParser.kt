@@ -21,6 +21,12 @@ class HSBCBankParserTest {
         val testCases = listOf(
             // Issue #118 - Credit transactions with account format A/c XXX-XXX***-XXX
             ParserTestCase(
+                name = "Quarterly balance requirement notice - Should Not Parse",
+                message = "Dear Customer, we observe no salary credits in your HSBC account for the quarter July -September 2026. Please initiate salary credit or build the quarterly TRB of INR 150,000 for the quarter October  December 2026 to avoid service charges.",
+                sender = "VA-HSBCIM-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
                 name = "NEFT Credit with UTR - Format A/c 074-260***-006",
                 message = "HSBC: A/c 074-260***-006 is credited with INR 5000.00 on 27NOV at 06.33.02 with UTR CHASH00007392391 as NEFT from CHAS A/c ***6983 of John Doe . Your Avl Bal is INR 15000.50.",
                 sender = "HSBC",

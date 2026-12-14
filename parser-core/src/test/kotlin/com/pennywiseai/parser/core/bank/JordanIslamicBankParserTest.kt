@@ -149,6 +149,19 @@ class JordanIslamicBankParserTest {
                 )
             ),
             ParserTestCase(
+                name = "Salary credit (no account number, ليصبح رصيدكم balance)",
+                message = "قيد راتب 750.5 دينار اردني لحسابكم ليصبح رصيدكم 812.25 دينار اردني تستوفى العمولة في حال انطباق الشروط",
+                sender = "JIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("750.5"),
+                    currency = "JOD",
+                    type = TransactionType.INCOME,
+                    merchant = "Salary",
+                    expectNullAccountLast4 = true,
+                    balance = BigDecimal("812.25")
+                )
+            ),
+            ParserTestCase(
                 name = "Declined purchase is ignored",
                 message = "رفض حركة مشتريات بقيمة  2.7 دينار اردني من SOME SHOP               AMMAN        JO " +
                     "بسبب عدم كفاية الرصيد، الرصيد المتوفر -152.496 دينار اردني",

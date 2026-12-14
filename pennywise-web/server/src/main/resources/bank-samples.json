@@ -68,11 +68,11 @@
     },
     "Arab Bank": {
       "sender": "ArabBank",
-      "message": "A Trx using Card XXXX2020 from PORKBUN COM for USD 9.84 ",
-      "currency": "USD",
-      "amount": "9.84",
+      "message": "A Trx using Card XXXX2020 from EXAMPLE SHOP for JOD 2.750 ",
+      "currency": "JOD",
+      "amount": "2.750",
       "type": "EXPENSE",
-      "merchant": "PORKBUN COM",
+      "merchant": "EXAMPLE SHOP",
       "accountLast4": "2020",
       "reference": null,
       "balance": null
@@ -231,16 +231,38 @@
       "reference": null,
       "balance": "15000.50"
     },
+    "Banque Misr": {
+      "sender": "Banque Misr",
+      "message": "Thank you for using BM card ****1234 now Debited by EGP 499.99 at ONLINE SHOP on 15/07 ,available now EGP 14500.26  For more account info join https://bnkmsr.com/online",
+      "currency": "EGP",
+      "amount": "499.99",
+      "type": "EXPENSE",
+      "merchant": "ONLINE SHOP",
+      "accountLast4": "1234",
+      "reference": null,
+      "balance": "14500.26"
+    },
+    "Belarusbank": {
+      "sender": "ASB.BY",
+      "message": "NALICHNYE 100.00 USD  KARTA #3333 DATA 26.10.2023 17:42:31 DANA MALL' RB.795 ATM>MINSK>BY MCC:6011 OSTATOK 1505.15 BYN",
+      "currency": "USD",
+      "amount": "100.00",
+      "type": "EXPENSE",
+      "merchant": "DANA MALL' RB.795 ATM",
+      "accountLast4": "3333",
+      "reference": null,
+      "balance": "1505.15"
+    },
     "CIB Egypt": {
       "sender": "CIB",
-      "message": "The transaction on your credit card#8016  from ORACLE IRELAND  with EUR .93 on 15/11/25  at 05:14 has been refunded. Please try again. Thank you",
-      "currency": "EUR",
-      "amount": "0.93",
-      "type": "INCOME",
-      "merchant": "ORACLE IRELAND",
-      "accountLast4": "8016",
-      "reference": null,
-      "balance": null
+      "message": "يرجى العلم انه تم تنفيذ عملية شراء لحظي من حسابك المنتهي بـ ********1234 بمبلغ 50.00 جم من Mobile Recharge برقم مرجعي c3d4e5f6 بتاريخ 07-01-2026 19:11 الرصيد المتاح 12500.75 جم للمزيد، برجاء الاتصال بـ 19666.",
+      "currency": "EGP",
+      "amount": "50.00",
+      "type": "EXPENSE",
+      "merchant": "Mobile Recharge",
+      "accountLast4": "1234",
+      "reference": "c3d4e5f6",
+      "balance": "12500.75"
     },
     "CIMB Thai": {
       "sender": "CIMB",
@@ -276,15 +298,15 @@
       "balance": null
     },
     "Canara Bank": {
-      "sender": "VK-CANBNK-S",
-      "message": "Dear Customer, Acct XXX123 Dr. INR 260.00 on 06/07/26 to SAMPLE MART; UPI: 123456789012; Bal INR 12,345.67.Not you? SMS BLOCKUPI to XXXXXXXXXX-CanaraBank",
+      "sender": "JD-CANBNK-S",
+      "message": "A/c XX123 Cr INR 1,00,000.00 on 30/11/26 from TEST PAYER; IMPS: 123456789012; Bal INR 1,05,000.00-CanaraBank",
       "currency": "INR",
-      "amount": "260.00",
-      "type": "EXPENSE",
-      "merchant": "SAMPLE MART",
+      "amount": "100000.00",
+      "type": "INCOME",
+      "merchant": "TEST PAYER",
       "accountLast4": "123",
       "reference": "123456789012",
-      "balance": "12345.67"
+      "balance": "105000.00"
     },
     "Central Bank of India": {
       "sender": "JD-CENTBK-S",
@@ -375,7 +397,7 @@
       "balance": null
     },
     "Commercial Bank of Ethiopia": {
-      "sender": "COMMERCIALBANK",
+      "sender": "CBEBANK",
       "message": "Dear Customer your Account 1*********1234 has been Credited with ETB 5,000.00 from Salary Payment, on 15/09/2025 at 09:00:00 with Ref No ABC123456 Your Current Balance is ETB 8,000.00. Thank you for Banking with CBE!",
       "currency": "ETB",
       "amount": "5000.00",
@@ -440,6 +462,17 @@
       "reference": "February 21, 2025",
       "balance": null
     },
+    "Doha Bank": {
+      "sender": "DohaBank",
+      "message": "QA Visa Infinite card *1234 debited QAR 22 at SUNLIFE PHARMACY AL NOOR QA on 11/27 08:31. Available limit QAR 31554.62 For enquiries call 00000000",
+      "currency": "QAR",
+      "amount": "22",
+      "type": "CREDIT",
+      "merchant": "SUNLIFE PHARMACY AL NOOR",
+      "accountLast4": "1234",
+      "reference": null,
+      "balance": null
+    },
     "Emirates Islamic": {
       "sender": "EI SMS",
       "message": "Online Banking Transfer From Account: 123XXX12XXX12 Amount: AED 12,123.00 Date: 21/12/2024 20:12 Available Balance: AED 123,123.12",
@@ -496,15 +529,15 @@
       "balance": null
     },
     "Federal Bank": {
-      "sender": "AD-FEDBNK-T",
-      "message": "Debited Rs 6000 from a/c XX3343 on 24JUN2026 21:35 via NEFT to Jerry.Ref FDRLM4175007432.Bal Rs 76.82.Not you?Call 18004251199 -Federal Bank",
+      "sender": "JK-FEDBNK-T",
+      "message": "Debited Rs 123.45 from a/c X9999 on 10Jan26 12:34 via UPI to sampleshop@o. Ref 123456789012.Bal Rs 1245.46. Not you?Call 0000000000 -Federal Bank",
       "currency": "INR",
-      "amount": "6000",
+      "amount": "123.45",
       "type": "EXPENSE",
-      "merchant": "Jerry",
-      "accountLast4": "3343",
-      "reference": "FDRLM4175007432",
-      "balance": "76.82"
+      "merchant": "sampleshop@o",
+      "accountLast4": "9999",
+      "reference": "123456789012",
+      "balance": "1245.46"
     },
     "First Abu Dhabi Bank": {
       "sender": "FAB",
@@ -540,14 +573,14 @@
       "balance": "1127.55"
     },
     "HDFC Bank": {
-      "sender": "HDFCBK",
-      "message": "Sent Rs.15000.00 From HDFC Bank A/C *1234 To TEST MERCHANT PVT LTD On 01/01/26 Ref 567890567890 Not You? Call 18005556789/SMS BLOCK UPI to 7305556789",
+      "sender": "JM-HDFC-BK",
+      "message": "A transaction of Rs. 2,222 was made using your HDFC Bank Pixel Play Credit Card at credpay.redbus@axis via UPI 000000000000 on 16/11/26 at 21:37. Not you? Block your Card: https://example.invalid/b or SMS BLOCKPCC 0000 to 1800000000",
       "currency": "INR",
-      "amount": "15000.00",
-      "type": "EXPENSE",
-      "merchant": "TEST MERCHANT",
-      "accountLast4": "1234",
-      "reference": "567890567890",
+      "amount": "2222",
+      "type": "CREDIT",
+      "merchant": "credpay.redbus",
+      "accountLast4": "0000",
+      "reference": "000000000000",
       "balance": null
     },
     "HSBC Bank": {
@@ -560,6 +593,17 @@
       "accountLast4": "0006",
       "reference": "CHASH00007392391",
       "balance": "15000.50"
+    },
+    "Hatton National Bank": {
+      "sender": "HNB",
+      "message": "HNB SMS ALERT: PURCHASE, Debit account:0123***4567,Location:DEMO JEWELLERS - CCC, LK,Amount(Approx.):3000.00 LKR,Av.Bal:85472.75 LKR,Date:15.11.26,Time:15:43, Hot Line:0112462462",
+      "currency": "LKR",
+      "amount": "3000.00",
+      "type": "EXPENSE",
+      "merchant": "DEMO JEWELLERS - CCC",
+      "accountLast4": "4567",
+      "reference": null,
+      "balance": "85472.75"
     },
     "Huntington Bank": {
       "sender": "Huntington Bank",
@@ -803,6 +847,17 @@
       "reference": "15-JAN-2025 3:45 PM",
       "balance": "3250.75"
     },
+    "Mashreq Egypt": {
+      "sender": "Mashreq NEO",
+      "message": "Your Card ending with 1234 has been used at MY FAWRY for EGP 1,250.75",
+      "currency": "EGP",
+      "amount": "1250.75",
+      "type": "EXPENSE",
+      "merchant": "MY FAWRY",
+      "accountLast4": "1234",
+      "reference": null,
+      "balance": null
+    },
     "Melli Bank": {
       "sender": "MELLIBANK",
       "message": "مبلغ 1,000,000 ریال انتقال یافت. مانده: 500,000 ریال",
@@ -911,7 +966,7 @@
       "merchant": "BILL PAYMENT VIA NATIONS",
       "accountLast4": "1234",
       "reference": null,
-      "balance": "12345.73"
+      "balance": null
     },
     "Navy Federal Credit Union": {
       "sender": "NAVYFED",
@@ -968,6 +1023,17 @@
       "reference": null,
       "balance": "2350000"
     },
+    "PhonePe Wallet": {
+      "sender": "JD-PHONPE-S",
+      "message": "You've paid Rs.120.00 via PhonePe wallet for LOADED FRIES REFUND CORNER. Not you? Call us on 022-00000000. Remaining balance: Rs.30.00. To top-up click https://phone.pe/PHONPE/ws",
+      "currency": "INR",
+      "amount": "120.00",
+      "type": "EXPENSE",
+      "merchant": "LOADED FRIES REFUND CORNER",
+      "accountLast4": null,
+      "reference": null,
+      "balance": "30.00"
+    },
     "Pluxee": {
       "sender": "AD-PLUXEE",
       "message": "Rs. 40.00 spent from Pluxee  Meal wallet, card no.xx1234 on 17-08-2026 16:03:14 at NEW SHAKTHI  . Avl bal Rs.24342.81. Not you call 18002161234",
@@ -1000,6 +1066,17 @@
       "accountLast4": "0000",
       "reference": "000000000004",
       "balance": "9000.00"
+    },
+    "QNB Qatar": {
+      "sender": "QNB",
+      "message": "Your EUR Wallet has been used for a purchase for EUR 9.5 approx. at TEST MERCHANT and the available balance is EUR 4714.41.",
+      "currency": "EUR",
+      "amount": "9.5",
+      "type": "EXPENSE",
+      "merchant": "TEST MERCHANT",
+      "accountLast4": null,
+      "reference": null,
+      "balance": "4714.41"
     },
     "SVC Co-operative Bank": {
       "sender": "SVC",
@@ -1113,14 +1190,25 @@
     },
     "Standard Chartered Bank": {
       "sender": "9220",
-      "message": "Dear Client, PKR 1,958.98 have been paid at FOOD PANDA KARACHI PAK on 23-03-26 using Credit Card no 0141. Avail Limit PKR5174.79. SCBPL",
+      "message": "Dear Client, a transaction of PKR 50,000.00 has been completed on Iban. ****9901 to ****4101 on 2025-12-21 20:30:21 through SC Raast Online Banking. Transaction ID:PK-019-000000-000000000-000000-000",
       "currency": "PKR",
-      "amount": "1958.98",
+      "amount": "50000.00",
+      "type": "TRANSFER",
+      "merchant": "Transfer to 4101",
+      "accountLast4": "9901",
+      "reference": "PK-019-000000-000000000-000000-000",
+      "balance": null
+    },
+    "Standard Chartered Bank (Bangladesh)": {
+      "sender": "StanChartBD",
+      "message": "BDT 1234.50 transaction was made on card ending 1234 at DISCOUNT STORE DHAKA BD on 18-Sep-26. Available credit: BDT 50,000.00. Enquiries:12345",
+      "currency": "BDT",
+      "amount": "1234.50",
       "type": "CREDIT",
-      "merchant": "FOOD PANDA KARACHI PAK",
-      "accountLast4": "0141",
+      "merchant": "DISCOUNT STORE DHAKA BD",
+      "accountLast4": "1234",
       "reference": null,
-      "balance": "5174.79"
+      "balance": null
     },
     "Standard Chartered Bank Nepal": {
       "sender": "SC_ALERT",
@@ -1145,13 +1233,13 @@
       "balance": "1500000.00"
     },
     "State Bank of India": {
-      "sender": "SBI CARDS AND PAYMENT SERVICES",
-      "message": "Rs.90.00 spent on your SBI Credit Card ending 5667 at SUPREMEGOURMET on 13/02/26.",
+      "sender": "JD-SBICRD-S",
+      "message": "Rs.499.00 spent on your SBI Credit Card ending with 1234 at JIOPOSTPAID on 15/11/26. Trxn. not done by you? Report at https://sbicard.com/Dispute",
       "currency": "INR",
-      "amount": "90.00",
+      "amount": "499.00",
       "type": "CREDIT",
-      "merchant": "SUPREMEGOURMET",
-      "accountLast4": "5667",
+      "merchant": "JIOPOSTPAID",
+      "accountLast4": "1234",
       "reference": null,
       "balance": null
     },
@@ -1231,6 +1319,28 @@
       "accountLast4": null,
       "reference": "3",
       "balance": "22400.00"
+    },
+    "Union Bank of India": {
+      "sender": "VM-UNIONB-S",
+      "message": "A/c *1234 Debited for Rs:100.00 on 11-08-2025 18:28:02 by Mob Bk ref no 123456789000 Avl Bal Rs:12345.67",
+      "currency": "INR",
+      "amount": "100.00",
+      "type": "EXPENSE",
+      "merchant": "Mobile Banking Transfer",
+      "accountLast4": "1234",
+      "reference": "123456789000",
+      "balance": "12345.67"
+    },
+    "West Bengal State Co-operative Bank": {
+      "sender": "JK-WBCBL-S",
+      "message": "Your a/c no. XXXXXXXXXXX  is debited for Rs.19.00 on 18-11-26 and credited to a/c no. XXXXXXXXXXXX (UPI Ref no 3194317905336963).WBSCBL",
+      "currency": "INR",
+      "amount": "19.00",
+      "type": "EXPENSE",
+      "merchant": "UPI Payment",
+      "accountLast4": null,
+      "reference": "3194317905336963",
+      "balance": null
     },
     "Yes Bank": {
       "sender": "JX-YESBNK-S",

@@ -1,3 +1,4 @@
+import com.pennywiseai.parser.core.ParsedAvailableCredit
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.bank.SBIBankParser
 import com.pennywiseai.parser.core.test.ExpectedTransaction
@@ -20,6 +21,23 @@ class SBIBankParserTest {
         )
 
         val testCases = listOf(
+            ParserTestCase(
+                name = "Debit mentioning customer care still parses",
+                message = "Rs.500 debited from A/c X0000 on 13Sep25. Avl Bal Rs.1000. If not done by you, contact customer care.",
+                sender = "VM-SBIINB-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500"),
+                    currency = "INR",
+                    type = TransactionType.EXPENSE,
+                    expectNullReportedAvailableCredit = true
+                )
+            ),
+            ParserTestCase(
+                name = "Staff retention alert - Should Not Parse",
+                message = "Rs 40,62,970.00 has been credited in CA no. XXXXX000000 of SAMPLE TRADERS. Please Contact customer to explore possibility of retention of funds in CA-SBI",
+                sender = "VM-CBSSBI-S",
+                shouldParse = false
+            ),
             ParserTestCase(
                 name = "Debit card transaction",
                 message = "Dear Customer, transaction number 1234 for Rs.383.00 by SBI Debit Card 0000 done at merchant on 13Sep25 at 21:38:26. Your updated available balance is Rs.999999999. If not done by you, forward this SMS to 7400165218/ call 1800111109/9449112211 to block card. GOI helpline for cyber fraud 1930.",
@@ -75,7 +93,8 @@ class SBIBankParserTest {
                     type = TransactionType.CREDIT,
                     merchant = "SUPREMEGOURMET",
                     accountLast4 = "5667",
-                    isFromCard = true
+                    isFromCard = true,
+                    expectNullReportedAvailableCredit = true
                 )
             ),
             ParserTestCase(
@@ -88,7 +107,8 @@ class SBIBankParserTest {
                     type = TransactionType.CREDIT,
                     accountLast4 = "1234",
                     isFromCard = true,
-                    creditLimit = BigDecimal("1235.00")
+                    creditLimit = BigDecimal("1235.00"),
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("1235.00"), "INR")
                 )
             ),
             ParserTestCase(
@@ -101,7 +121,54 @@ class SBIBankParserTest {
                     type = TransactionType.INCOME,
                     accountLast4 = "5667",
                     isFromCard = true,
-                    creditLimit = BigDecimal("48355.45")
+                    creditLimit = BigDecimal("48355.45"),
+                    expectNullReportedAvailableCredit = true
+                )
+            ),
+            ParserTestCase(
+                name = "SBI Card Bill Pay Alert reminder is not a transaction (#1255)",
+                message = "SBI Card Bill Pay Alert! Dear Cardholder, you have a new Jio Postpaid Fetch and Pay bill with account no. XXXXXXXXXX for Rs. 1234.56 due by 20-Nov-2026. Click here to pay now: https://ila.sbicard.com/d/ebp - SBI Card",
+                sender = "JD-SBICRD-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal.ZERO,
+                    currency = "INR",
+                    type = TransactionType.CREDIT
+                ),
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Bill Pay Alert wording alone is not a transaction",
+                message = "SBI Card Bill Pay Alert! Dear Cardholder, you have a new Jio Postpaid bill with account no. XXXXXXXXXX for Rs. 850.00 due by 22-Nov-2026. Click here to pay now. - SBI Card",
+                sender = "JD-SBICRD-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal.ZERO,
+                    currency = "INR",
+                    type = TransactionType.CREDIT
+                ),
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Fetch and Pay bill wording alone is not a transaction",
+                message = "Dear Cardholder, you have a new Jio Postpaid Fetch and Pay bill for Rs. 640.00 due by 25-Nov-2026. - SBI Card",
+                sender = "JD-SBICRD-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal.ZERO,
+                    currency = "INR",
+                    type = TransactionType.CREDIT
+                ),
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "SBI Card spend from JD-SBICRD-S still parses",
+                message = "Rs.499.00 spent on your SBI Credit Card ending with 1234 at JIOPOSTPAID on 15/11/26. Trxn. not done by you? Report at https://sbicard.com/Dispute",
+                sender = "JD-SBICRD-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("499.00"),
+                    currency = "INR",
+                    type = TransactionType.CREDIT,
+                    merchant = "JIOPOSTPAID",
+                    accountLast4 = "1234",
+                    isFromCard = true
                 )
             )
         )
@@ -114,6 +181,60 @@ class SBIBankParserTest {
             handleCases = handleCases,
             suiteName = "SBI Card"
         )
+    }
+
+    @TestFactory
+    fun `sbi reports only the verified explicit rupee availability`(): List<DynamicTest> {
+        val purchase = "Rs.259.00 spent on your SBI Credit Card ending with 1234 on 15Jan26."
+        fun expected(legacyLimit: String? = null, reported: String? = null) = ExpectedTransaction(
+            amount = BigDecimal("259.00"), currency = "INR", type = TransactionType.CREDIT,
+            accountLast4 = "1234", isFromCard = true, creditLimit = legacyLimit?.let(::BigDecimal),
+            reportedAvailableCredit = reported?.let { ParsedAvailableCredit(BigDecimal(it), "INR") },
+            expectNullReportedAvailableCredit = reported == null
+        )
+        val cases = listOf(
+            ParserTestCase(
+                name = "Zero available credit at the end of the notice",
+                message = purchase + " Your available limit is Rs.0.00.",
+                sender = "SBICRD", expected = expected("0.00", reported = "0.00")
+            ),
+            ParserTestCase(
+                name = "Legacy generic total limit is not a bank-reported available figure",
+                message = purchase + " Total credit limit Rs.45,000.00.",
+                sender = "SBICRD", expected = expected("45000.00")
+            ),
+            ParserTestCase(
+                name = "An available balance is not available credit",
+                message = purchase + " Your available balance is Rs.1,235.00.",
+                sender = "SBICRD", expected = expected()
+            ),
+            ParserTestCase(
+                name = "Unverified foreign currency field is not inferred as INR",
+                message = purchase + " Your available limit is USD 1,235.00.",
+                sender = "SBICRD", expected = expected()
+            ),
+            ParserTestCase(
+                name = "A conflicting currency symbol is not discarded from the typed field",
+                message = purchase + " Your available limit is Rs.1,235.00 €.",
+                sender = "SBICRD", expected = expected("1235.00")
+            ),
+            ParserTestCase(
+                name = "Malformed amount grouping keeps only the legacy parser behavior",
+                message = purchase + " Your available limit is Rs.12,34.56.",
+                sender = "SBICRD", expected = expected("1234.56")
+            ),
+            ParserTestCase(
+                name = "A third fractional digit must not become a truncated availability",
+                message = purchase + " Your available limit is Rs.1,235.005.",
+                sender = "SBICRD", expected = expected("1235.00")
+            ),
+            ParserTestCase(
+                name = "Repeated availability fields cannot prove one bank-reported amount",
+                message = purchase + " Your available limit is Rs.1,235.00. Your available limit is Rs.50.00.",
+                sender = "SBICRD", expected = expected("1235.00")
+            )
+        )
+        return ParserTestUtils.runTestSuite(SBIBankParser(), cases, suiteName = "SBI reported available credit")
     }
 
     @TestFactory

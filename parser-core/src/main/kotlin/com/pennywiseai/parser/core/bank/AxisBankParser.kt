@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -10,23 +11,23 @@ class AxisBankParser : BaseIndianBankParser() {
 
     override fun getBankName() = "Axis Bank"
 
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+        val parsed = super.parse(smsBody, sender, timestamp) ?: return null
+        if (parsed.type != TransactionType.CREDIT || parsed.amount <= BigDecimal.ZERO) return parsed
+        val card = CARD_SPEND.find(smsBody)?.groupValues?.get(1) ?: OLDER_CARD_SPEND.find(smsBody)?.groupValues?.get(1)
+        if (card == null || card != parsed.accountLast4) return parsed
+        val available = labeledCardAvailability(smsBody, AVAILABLE_CREDIT_LABEL, "INR") ?: return parsed
+        return parsed.copy(reportedAvailableCredit = available)
+    }
+
     override fun canHandle(sender: String): Boolean {
         val normalizedSender = sender.uppercase()
         return normalizedSender.contains("AXIS BANK") ||
-                normalizedSender.contains("AXISBANK") ||
-                normalizedSender.contains("AXISBK") ||
-                normalizedSender.contains("AXISB") ||
-                // DLT patterns for transactions (-S suffix)
-                normalizedSender.matches(Regex("^[A-Z]{2}-AXISBK-S$")) ||
-                normalizedSender.matches(Regex("^[A-Z]{2}-AXISBANK-S$")) ||
-                normalizedSender.matches(Regex("^[A-Z]{2}-AXIS-S$")) ||
-                // Legacy patterns
-                normalizedSender.matches(Regex("^[A-Z]{2}-AXISBK$")) ||
-                normalizedSender.matches(Regex("^[A-Z]{2}-AXIS$")) ||
-                // Direct sender IDs
-                normalizedSender == "AXISBK" ||
-                normalizedSender == "AXISBANK" ||
-                normalizedSender == "AXIS"
+            normalizedSender.contains("AXISB") ||
+            // DLT patterns (-S suffix for transactions, or legacy without suffix)
+            normalizedSender.matches(DLT_SENDER) ||
+            // Direct sender IDs
+            normalizedSender == "AXIS"
     }
 
     /**
@@ -317,5 +318,19 @@ class AxisBankParser : BaseIndianBankParser() {
 
         // Fall back to base class patterns (for Rs-based formats)
         return super.extractAvailableLimit(message)
+    }
+
+    private companion object {
+        const val SPEND_AMOUNT = """(?:[0-9,]+(?:\.\d{1,2})?|\.\d{1,2})"""
+        val CARD_SPEND = Regex(
+            """^\s*Spent\s+[A-Z]{3}\s+$SPEND_AMOUNT\s+(?:using\s+)?Axis\s+Bank\s+(?:Credit\s+)?Card\s+no\.\s*[X*]*([0-9]{4})(?!\d)""",
+            RegexOption.IGNORE_CASE
+        )
+        val OLDER_CARD_SPEND = Regex(
+            """^\s*Spent\s+Card\s+no\.\s*[X*]*([0-9]{4})(?!\d)\s+[A-Z]{3}\s+$SPEND_AMOUNT(?=\s|$)""",
+            RegexOption.IGNORE_CASE
+        )
+        val AVAILABLE_CREDIT_LABEL = Regex("""\b(?:Avl\s+(?:Limit|Lmt)|Available\s+Limit)\b\s*:?""", RegexOption.IGNORE_CASE)
+        val DLT_SENDER = Regex("^[A-Z]{2}-AXIS(?:-S)?$")
     }
 }

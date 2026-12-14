@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -22,14 +23,22 @@ class EmiratesIslamicParser : UAEBankParser() {
 
     override fun getBankName() = "Emirates Islamic"
 
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+        val parsed = super.parse(smsBody, sender, timestamp) ?: return null
+        val card = CREDIT_PURCHASE.find(smsBody)?.groupValues?.get(1)
+        if (!parsed.isFromCard || card == null || card != parsed.accountLast4) return parsed
+        val availability = labeledCardAvailability(smsBody, AVAILABLE_LIMIT, "AED") ?: return parsed
+        return parsed.copy(reportedAvailableCredit = availability)
+    }
+
     override fun canHandle(sender: String): Boolean {
         // Sender is "EI SMS"; normalize by uppercasing and stripping spaces.
         // Match the exact "EISMS" token and the full bank name, but never a bare
         // two-letter "EI" substring (far too broad; would steal other banks' SMS).
-        val normalizedSender = sender.uppercase().replace(Regex("\\s+"), "")
+        val normalizedSender = sender.uppercase().replace(WHITESPACE, "")
         return normalizedSender == "EISMS" ||
-                normalizedSender == "EMIRATESISLAMIC" ||
-                normalizedSender == "EMIRATESISLAMICBANK"
+            normalizedSender == "EMIRATESISLAMIC" ||
+            normalizedSender == "EMIRATESISLAMICBANK"
     }
 
     override fun isTransactionMessage(message: String): Boolean {
@@ -130,9 +139,9 @@ class EmiratesIslamicParser : UAEBankParser() {
     }
 
     override fun extractBalance(message: String): BigDecimal? {
-        // "Available Balance: AED 12,123.12" and credit-card "Available Limit: AED 123,123.12".
+        // "Available Limit" is remaining card credit and does not report a balance.
         val balancePattern = Regex(
-            """Available\s+(?:Balance|Limit):\s*([A-Z]{3})\s+([0-9,]+(?:\.\d{2})?)""",
+            """Available\s+Balance:\s*([A-Z]{3})\s+([0-9,]+(?:\.\d{2})?)""",
             RegexOption.IGNORE_CASE
         )
         balancePattern.find(message)?.let { match ->
@@ -145,5 +154,14 @@ class EmiratesIslamicParser : UAEBankParser() {
         }
 
         return super.extractBalance(message)
+    }
+
+    private companion object {
+        val WHITESPACE = Regex("\\s+")
+        val CREDIT_PURCHASE = Regex(
+            """^\s*Credit\s+Card\s+Purchase\s+Card\s+Ending:\s*([0-9]{4})(?!\d)""",
+            RegexOption.IGNORE_CASE
+        )
+        val AVAILABLE_LIMIT = Regex("""\bAvailable\s+Limit:""", RegexOption.IGNORE_CASE)
     }
 }

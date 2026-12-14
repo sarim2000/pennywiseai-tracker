@@ -1,5 +1,6 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedAvailableCredit
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.test.ExpectedTransaction
 import com.pennywiseai.parser.core.test.ParserTestCase
@@ -86,7 +87,8 @@ class EmiratesIslamicParserTest {
                     type = TransactionType.EXPENSE,
                     merchant = "ROXY CINEMA - Dubai Hi, Dubai",
                     accountLast4 = "1234",
-                    balance = BigDecimal("123123.12")
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("123123.12"), "AED"),
+                    expectNullBalance = true
                 )
             ),
             // Sample 5: Credit Card payment receipt -> NON-transaction (return null)
@@ -226,7 +228,8 @@ class EmiratesIslamicParserTest {
                     type = TransactionType.EXPENSE,
                     merchant = "ZARA, MADRID",
                     accountLast4 = "1234",
-                    balance = BigDecimal("5000.00")
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("5000.00"), "AED"),
+                    expectNullBalance = true
                 )
             ),
             // Inbound telegraphic transfer received in GBP.

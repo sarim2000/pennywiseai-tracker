@@ -96,6 +96,12 @@ class CanaraBankParserTest {
                 shouldParse = false
             ),
             ParserTestCase(
+                name = "Credit card bill payment received is not income",
+                message = "Payment of INR 1500.0 received for CanaraBank CreditCard 4321 on 05-11-2026. Avl limit: INR 50000.0",
+                sender = "AX-CANBNK-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
                 name = "UPI credit names the payer without the trailing ';' (#911)",
                 message = upiCredit,
                 sender = "JM-CANBNK-S",
@@ -132,6 +138,72 @@ class CanaraBankParserTest {
                     merchant = "M. K. STORES",
                     balance = BigDecimal("3669.50")
                 )
+            ),
+            ParserTestCase(
+                name = "Compact IMPS credit ('Cr INR ... from X; IMPS:')",
+                message = "A/c XX123 Cr INR 1,00,000.00 on 30/11/26 from TEST PAYER; IMPS: 123456789012; Bal INR 1,05,000.00-CanaraBank",
+                sender = "JD-CANBNK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("100000.00"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "TEST PAYER",
+                    reference = "123456789012",
+                    accountLast4 = "123",
+                    balance = BigDecimal("105000.00")
+                )
+            ),
+            ParserTestCase(
+                name = "Compact NEFT credit",
+                message = "A/c XX123 Cr INR 2,500.00 on 30/11/26 from TEST EMPLOYER; NEFT: N334260123456789; Bal INR 7,500.00-CanaraBank",
+                sender = "JD-CANBNK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2500.00"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "TEST EMPLOYER",
+                    reference = "N334260123456789",
+                    accountLast4 = "123",
+                    balance = BigDecimal("7500.00")
+                )
+            ),
+            ParserTestCase(
+                name = "Compact RTGS credit",
+                message = "A/c XX123 Cr INR 5,00,000.00 on 30/11/26 from TEST TRADERS; RTGS: CNRBR52026113000123; Bal INR 5,07,500.00-CanaraBank",
+                sender = "JD-CANBNK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500000.00"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "TEST TRADERS",
+                    reference = "CNRBR52026113000123",
+                    accountLast4 = "123",
+                    balance = BigDecimal("507500.00")
+                )
+            ),
+            ParserTestCase(
+                name = "Compact credit with a one-digit decimal keeps the decimal",
+                message = "A/c XX123 Cr INR 100.5 on 30/11/26 from TEST PAYER; IMPS: 123456789012; Bal INR 1,05,100.50-CanaraBank",
+                sender = "JD-CANBNK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("100.5"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "TEST PAYER",
+                    reference = "123456789012"
+                )
+            ),
+            ParserTestCase(
+                name = "Reminder quoting a compact Cr INR amount is ignored",
+                message = "Reminder: scheduled IMPS Cr INR 500.00 to A/c XX123 is due on 30/11/26-Canara Bank",
+                sender = "JD-CANBNK-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Promo quoting a compact Cr INR amount is ignored",
+                message = "Get Cr INR 500.00 cashback on your first UPI payment. Offer valid till 31/12/26. T&C apply.-Canara Bank",
+                sender = "JD-CANBNK-S",
+                shouldParse = false
             )
         )
 

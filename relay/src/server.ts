@@ -9,6 +9,7 @@ const baseUrl = (process.env.BASE_URL ?? `http://localhost:${port}`).replace(/\/
 const dbPath = process.env.DB_PATH ?? path.resolve(import.meta.dirname, "../data/relay.db");
 const publicDir = path.resolve(import.meta.dirname, "../public");
 const trustProxy = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY ?? "");
+const reviewedWrites = !/^(0|false|no)$/i.test(process.env.PENNYWISE_REVIEWED_WRITES ?? "");
 
 const db = new RelayDb(dbPath);
 const hub = new PhoneHub();
@@ -18,6 +19,7 @@ const { app, handleUpgrade, close } = createRelayApp({
 	hub,
 	publicDir,
 	trustProxy,
+	reviewedWrites,
 });
 
 const server = serve({

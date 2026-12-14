@@ -16,7 +16,33 @@ import {
 import { authorizePage, messagePage } from "./pages.js";
 import { RateLimiter, resolveClientIp } from "./ratelimit.js";
 import type { SafeFetcher } from "./ssrf.js";
-import { TOOL_NAMES, TOOLS } from "./tools.js";
+import {
+	TOOL_NAMES,
+	TOOLS,
+	hideNoteConditions,
+	refuseDryRun,
+	refuseHiddenConditions,
+	requireAppliedToPast,
+	requireFilterEcho,
+} from "./tools.js";
+import {
+	CHANGE_STATUS,
+	PROPOSE_ALIASES,
+	PROPOSE_CATEGORY,
+	PROPOSE_TRANSACTIONS,
+	REVIEWED_HEADER,
+	categoryProposal,
+	classificationActionForTool,
+	classificationProposal,
+	merchantAliasProposal,
+	planningActionForTool,
+	planningProposal,
+	requestedReviewedVersion,
+	reviewedTools,
+	reviewedUnavailable,
+	statusOperation,
+	transactionEditProposal,
+} from "./reviewed.js";
 
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26"];
 const DASHBOARD_CLIENT = "PennyWise dashboard";
@@ -33,10 +59,11 @@ export type RelayAppOptions = {
 	publicDir: string;
 	trustProxy?: boolean;
 	fetcher?: SafeFetcher;
+	reviewedWrites?: boolean;
 };
 
 export function createRelayApp(options: RelayAppOptions) {
-	const { db, hub, publicDir, trustProxy = false } = options;
+	const { db, hub, publicDir, trustProxy = false, reviewedWrites = true } = options;
 	const oauth = new OAuthService(options.baseUrl, db, options.fetcher);
 	const limiter = new RateLimiter();
 	const wss = new WebSocketServer({ noServer: true });
@@ -71,7 +98,7 @@ export function createRelayApp(options: RelayAppOptions) {
 	app.post("/oauth/token", (c) => oauth.handleToken(c));
 
 	app.get("/authorize", async (c) => handleAuthorizeGet(c, oauth));
-	app.post("/authorize", async (c) => handleAuthorizePost(c, oauth, db, limiter, trustProxy));
+	app.post("/authorize", async (c) => handleAuthorizePost(c, oauth, db, hub, limiter, trustProxy));
 
 	// ── Dashboard (static assets + strict CSP) ────────────────────────────────────────────────
 	app.get("/dashboard", (c) => c.redirect(`${new URL(c.req.url).origin}/dashboard/`, 301));
@@ -95,7 +122,8 @@ export function createRelayApp(options: RelayAppOptions) {
 		const auth = oauth.authenticateBearer(c);
 		if (!auth) return oauth.unauthorizedResponse();
 
-		const { deviceId } = auth;
+		const { deviceId, grant } = auth;
+		const grantId = grant.grantId;
 		if (!limiter.limit(`mcp:${deviceId}`, 120, 60_000)) {
 			return rpcError(null, -32000, "Too many requests, slow down.", 429);
 		}
@@ -131,13 +159,65 @@ export function createRelayApp(options: RelayAppOptions) {
 			}
 			case "ping":
 				return rpcResult(id, {});
-			case "tools/list":
-				return rpcResult(id, { tools: TOOLS });
+			case "tools/list": {
+				const version = hub.reviewedSocketVersion(deviceId);
+				if (version === null) return rpcResult(id, { tools: TOOLS });
+				const readable = TOOLS.filter((tool) => tool.annotations.readOnlyHint);
+				const allowReviewed = reviewedWrites && grant.clientName !== DASHBOARD_CLIENT;
+				return rpcResult(id, { tools: allowReviewed ? [...readable, ...reviewedTools(version)] : readable });
+			}
 			case "tools/call": {
 				const name = String(params.name ?? "");
+				const planning = planningActionForTool(name);
+				const classification = classificationActionForTool(name);
+				if (
+					name === PROPOSE_CATEGORY ||
+					name === PROPOSE_ALIASES ||
+					name === PROPOSE_TRANSACTIONS ||
+					name === CHANGE_STATUS ||
+					planning ||
+					classification
+				) {
+					if (!reviewedWrites || grant.clientName === DASHBOARD_CLIENT) {
+						return rpcResult(id, reviewedUnavailable());
+					}
+					if (name === PROPOSE_CATEGORY) {
+						const proposal = categoryProposal(params.arguments);
+						if (!proposal) return rpcError(id, -32602, "Give a category name and a UUID idempotency key.");
+						return rpcResult(id, await hub.proposeReviewed(deviceId, grantId, proposal));
+					}
+					if (name === PROPOSE_ALIASES) {
+						const proposal = merchantAliasProposal(params.arguments);
+						if (!proposal) return rpcError(id, -32602, "Give 1 to 20 merchant aliases and a UUID idempotency key.");
+						return rpcResult(id, await hub.proposeReviewed(deviceId, grantId, proposal));
+					}
+					if (name === PROPOSE_TRANSACTIONS) {
+						const proposal = transactionEditProposal(params.arguments);
+						if (!proposal) return rpcError(id, -32602, "Give up to 100 transaction updates and a UUID idempotency key.");
+						return rpcResult(id, await hub.proposeReviewed(deviceId, grantId, proposal));
+					}
+					if (planning) {
+						const proposal = planningProposal(planning, params.arguments);
+						if (!proposal) return rpcError(id, -32602, "Give valid budget or goal fields and a UUID idempotency key.");
+						return rpcResult(id, await hub.proposeReviewed(deviceId, grantId, proposal));
+					}
+					if (classification) {
+						const proposal = classificationProposal(classification, params.arguments);
+						if (!proposal) return rpcError(id, -32602, "Give supported merchant category or rule fields and a UUID idempotency key.");
+						return rpcResult(id, await hub.proposeReviewed(deviceId, grantId, proposal));
+					}
+					const operationId = statusOperation(params.arguments);
+					if (!operationId) return rpcError(id, -32602, "Give the UUID returned for this proposal.");
+					return rpcResult(id, await hub.reviewedStatus(deviceId, grantId, operationId));
+				}
 				if (!TOOL_NAMES.has(name)) return rpcError(id, -32602, `Unknown tool: ${name}`);
+				const refused = refuseDryRun(name, params.arguments) ?? refuseHiddenConditions(name, params.arguments);
+				if (refused) return rpcResult(id, refused);
 				const result = await hub.callTool(deviceId, name, params.arguments ?? {});
-				return rpcResult(id, result);
+				return rpcResult(
+					id,
+					hideNoteConditions(name, requireAppliedToPast(name, params.arguments, requireFilterEcho(name, params.arguments, result))),
+				);
 			}
 			default:
 				return rpcError(id, -32601, `Method not found: ${method}`);
@@ -193,6 +273,7 @@ export function createRelayApp(options: RelayAppOptions) {
 		if (!deviceId) return c.json({ error: "unauthorized" }, 401);
 		const id = c.req.param("id");
 		if (!/^[A-Za-z0-9_-]+$/.test(id)) return c.json({ error: "invalid_id" }, 400);
+		hub.stopReviewedSession(deviceId);
 		db.revokeGrant(id, deviceId);
 		return new Response(null, { status: 204 });
 	});
@@ -210,8 +291,18 @@ export function createRelayApp(options: RelayAppOptions) {
 			socket.destroy();
 			return;
 		}
+		const rawReviewed = req.headers[REVIEWED_HEADER.toLowerCase()];
+		const reviewedHeader = Array.isArray(rawReviewed) ? rawReviewed[0] : rawReviewed ?? null;
+		const reviewedVersion = reviewedHeader !== null ? requestedReviewedVersion(reviewedHeader) : null;
+		if (reviewedHeader !== null && (reviewedVersion === null || !reviewedWrites)) {
+			socket.write(
+				`HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n${JSON.stringify({ error: "reviewed_writes_unavailable" })}`,
+			);
+			socket.destroy();
+			return;
+		}
 		wss.handleUpgrade(req, socket, head, (ws) => {
-			hub.attachSocket(deviceId, ws);
+			hub.attachSocket(deviceId, ws, reviewedVersion);
 		});
 	}
 
@@ -241,6 +332,7 @@ async function handleAuthorizePost(
 	c: Context,
 	oauth: OAuthService,
 	db: RelayDb,
+	hub: PhoneHub,
 	limiter: RateLimiter,
 	trustProxy: boolean,
 ): Promise<Response> {
@@ -288,6 +380,7 @@ async function handleAuthorizePost(
 			.get(handle) as { client_id: string } | undefined;
 		const client = row ? await oauth.lookupClient(row.client_id) : null;
 		const clientName = client?.clientName ?? "AI app";
+		if (clientName === DASHBOARD_CLIENT) hub.stopReviewedSession(deviceId);
 		const redirectTo = oauth.completeAuthorization(c, handle, deviceId, clientName, clientName === DASHBOARD_CLIENT);
 		return go(redirectTo);
 	} catch (error) {

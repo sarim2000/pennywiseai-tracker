@@ -4,11 +4,15 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pennywiseai.tracker.aiaccess.AiProposalStore
 import com.pennywiseai.tracker.aiaccess.AiRelayClient
 import com.pennywiseai.tracker.aiaccess.AiSessionService
 import com.pennywiseai.tracker.aiaccess.AiSessionState
+import com.pennywiseai.tracker.aiaccess.AiWriteAccess
+import com.pennywiseai.tracker.aiaccess.AiWriteMode
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.billing.EntitlementGate
+import com.pennywiseai.tracker.widget.WidgetRefresher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,11 +38,15 @@ class AiAccessViewModel @Inject constructor(
     private val relay: AiRelayClient,
     sessionState: AiSessionState,
     entitlementGate: EntitlementGate,
+    private val writeAccess: AiWriteAccess,
+    private val proposalStore: AiProposalStore,
 ) : ViewModel() {
 
     val isProEntitled: StateFlow<Boolean> = entitlementGate.isProEntitled
     val session = sessionState.session
     val relayUrl: StateFlow<String> = relay.relayUrl
+    val writeMode: StateFlow<AiWriteMode> = writeAccess.mode
+    val proposals = proposalStore.proposals
 
     private val _state = MutableStateFlow(AiAccessUiState())
     val state: StateFlow<AiAccessUiState> = _state.asStateFlow()
@@ -48,6 +56,25 @@ class AiAccessViewModel @Inject constructor(
     fun startSession(minutes: Int) = AiSessionService.start(context, minutes)
     fun extendSession() = AiSessionService.extend(context)
     fun stopSession() = AiSessionService.stop(context)
+
+    fun setWriteMode(mode: AiWriteMode) {
+        if (writeAccess.mode.value == mode) return
+        writeAccess.setMode(mode)
+        if (session.value != null) {
+            AiSessionService.reconnect(context)
+        }
+    }
+
+    fun approveProposal(operationId: String) = viewModelScope.launch {
+        proposalStore.approve(operationId)
+        WidgetRefresher.refreshTransactionWidgets(context)
+    }
+
+    fun rejectProposal(operationId: String) = viewModelScope.launch {
+        proposalStore.reject(operationId)
+    }
+
+    fun clearResolvedProposals() = proposalStore.clearCompleted()
 
     fun newPairingCode() = work {
         val code = relay.newPairingCode()

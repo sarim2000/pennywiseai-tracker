@@ -125,11 +125,17 @@ class AiRelayClient @Inject constructor(@ApplicationContext context: Context) {
         }
     }
 
-    /** Opens the AI-session line and runs [block] until it closes. */
-    suspend fun openLine(block: suspend DefaultClientWebSocketSession.() -> Unit) {
+    /** Opens the AI-session line and runs [block] until it closes. Pass [reviewedVersion] to request reviewed-write staging. */
+    suspend fun openLine(
+        reviewedVersion: Int? = null,
+        block: suspend DefaultClientWebSocketSession.() -> Unit
+    ) {
         val (base, auth) = signed()
         http.webSocket("${base.replaceFirst("https", "wss")}/device/connect", request = {
             header(HttpHeaders.Authorization, auth)
+            if (reviewedVersion != null) {
+                header(HEADER_REVIEWED_WRITES, reviewedVersion.toString())
+            }
         }, block = block)
     }
 
@@ -140,6 +146,8 @@ class AiRelayClient @Inject constructor(@ApplicationContext context: Context) {
 
     companion object {
         const val DEFAULT_RELAY_URL = "https://ai.pennywise.zynth.dev"
+        const val HEADER_REVIEWED_WRITES = "X-PennyWise-Reviewed-Writes"
+        const val REVIEWED_PROTOCOL_VERSION = 7
         private const val KEY_ID = "device_id"
         private const val KEY_SECRET_SEALED = "device_secret_sealed"
         private const val KEY_RELAY = "relay_url"

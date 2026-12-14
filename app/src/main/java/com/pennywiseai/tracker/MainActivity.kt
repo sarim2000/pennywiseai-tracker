@@ -60,6 +60,7 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_OPEN_SMS_CHECKUP = "com.pennywiseai.tracker.OPEN_SMS_CHECKUP"
         const val EXTRA_OPEN_BILLS = "com.pennywiseai.tracker.OPEN_BILLS"
         const val ACTION_OPEN_AI_FEATURES = "com.pennywiseai.tracker.ACTION_OPEN_AI_FEATURES"
+        const val ACTION_OPEN_AI_ACCESS = "com.pennywiseai.tracker.ACTION_OPEN_AI_ACCESS"
 
         /**
          * Deep link that jumps straight to Add Transaction: `pennywise://add`.
@@ -264,6 +265,8 @@ class MainActivity : FragmentActivity() {
                 com.pennywiseai.tracker.navigation.EmailSync
             intent.action == ACTION_OPEN_AI_FEATURES ->
                 com.pennywiseai.tracker.navigation.SettingsPage(com.pennywiseai.tracker.navigation.SettingsSection.AI)
+            intent.action == ACTION_OPEN_AI_ACCESS ->
+                com.pennywiseai.tracker.navigation.AiAccess
             intent.action == com.pennywiseai.tracker.worker.FinancialBrainNotificationDispatcher.ACTION_OPEN_FINANCIAL_BRAIN ||
                 intent.getBooleanExtra(
                     com.pennywiseai.tracker.worker.FinancialBrainNotificationDispatcher.EXTRA_OPEN_FINANCIAL_BRAIN,

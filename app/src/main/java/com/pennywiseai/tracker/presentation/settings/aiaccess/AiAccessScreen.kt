@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.presentation.settings.aiaccess
 
 import com.pennywiseai.tracker.utils.AppDates
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -29,6 +31,8 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,7 +48,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -55,8 +61,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.aiaccess.AiProposalStore
 import com.pennywiseai.tracker.aiaccess.AiRelayClient
-import com.pennywiseai.tracker.presentation.paywall.UpgradeSheet
+import com.pennywiseai.tracker.aiaccess.AiStagedProposal
+import com.pennywiseai.tracker.aiaccess.AiWriteMode
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.theme.Spacing
 import kotlinx.coroutines.delay
@@ -67,9 +75,9 @@ import java.time.ZoneId
 fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val session by viewModel.session.collectAsStateWithLifecycle()
-    val isPro by viewModel.isProEntitled.collectAsStateWithLifecycle()
     val relayUrl by viewModel.relayUrl.collectAsStateWithLifecycle()
-    var showUpgrade by remember { mutableStateOf(false) }
+    val writeMode by viewModel.writeMode.collectAsStateWithLifecycle()
+    val proposals by viewModel.proposals.collectAsStateWithLifecycle()
     var confirmReset by remember { mutableStateOf(false) }
     var cautionAccepted by rememberSaveable { mutableStateOf(false) }
     var showRelay by rememberSaveable { mutableStateOf(relayUrl != AiRelayClient.DEFAULT_RELAY_URL) }
@@ -101,11 +109,6 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
                 )
             }
             item { Text(stringResource(R.string.ai_access_intro), style = MaterialTheme.typography.bodyMedium) }
-            if (!isPro) {
-                item { Text(stringResource(R.string.ai_access_pro_only), style = MaterialTheme.typography.titleMedium) }
-                item { Button(onClick = { showUpgrade = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_unlock)) } }
-                return@LazyColumn
-            }
             // The relay-address error shows under its field instead.
             state.message?.takeIf { it != R.string.ai_access_relay_invalid }?.let { message ->
                 item {
@@ -144,6 +147,58 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
                         }
                     }
                 }
+            }
+
+            // ── Proposed changes queue (#1655) ──
+            if (proposals.isNotEmpty() || writeMode == AiWriteMode.REVIEW_PROPOSALS) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            stringResource(R.string.ai_proposals_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (proposals.any { it.status != AiProposalStore.STATUS_PENDING }) {
+                            TextButton(
+                                onClick = viewModel::clearResolvedProposals,
+                                shapes = ButtonDefaults.shapes()
+                            ) {
+                                Text(stringResource(R.string.ai_proposals_clear_resolved))
+                            }
+                        }
+                    }
+                }
+                if (proposals.isEmpty()) {
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Text(
+                                stringResource(R.string.ai_proposals_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(Spacing.md)
+                            )
+                        }
+                    }
+                } else {
+                    items(proposals, key = { it.operationId }) { proposal ->
+                        ProposalCard(
+                            proposal = proposal,
+                            onApprove = { viewModel.approveProposal(proposal.operationId) },
+                            onReject = { viewModel.rejectProposal(proposal.operationId) },
+                        )
+                    }
+                }
+            }
+
+            // ── AI write mode selector ──
+            item {
+                AiWriteModeCard(
+                    selected = writeMode,
+                    onSelect = viewModel::setWriteMode,
+                )
             }
 
             // ── Connect an AI app ──
@@ -299,7 +354,6 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
             }
         )
     }
-    if (showUpgrade) UpgradeSheet(onDismiss = { showUpgrade = false })
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
@@ -322,5 +376,113 @@ private fun CopyableAddress(address: String, copyLabel: String, onCopy: () -> Un
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onCopy, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.ContentCopy, copyLabel) }
+    }
+}
+
+@Composable
+private fun AiWriteModeCard(
+    selected: AiWriteMode,
+    onSelect: (AiWriteMode) -> Unit,
+) {
+    val options = listOf(
+        Triple(AiWriteMode.REVIEW_PROPOSALS, R.string.ai_access_mode_review, R.string.ai_access_mode_review_desc),
+        Triple(AiWriteMode.DIRECT_AUTO_APPLY, R.string.ai_access_mode_direct, R.string.ai_access_mode_direct_desc),
+        Triple(AiWriteMode.READ_ONLY, R.string.ai_access_mode_readonly, R.string.ai_access_mode_readonly_desc),
+    )
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(Spacing.md).selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)
+        ) {
+            Text(stringResource(R.string.ai_access_write_mode_title), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.ai_access_write_mode_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            options.forEach { (mode, titleRes, descRes) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(mode) }
+                        .semantics { role = Role.RadioButton }
+                        .padding(vertical = Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    RadioButton(selected = selected == mode, onClick = null)
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(titleRes), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(descRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProposalCard(
+    proposal: AiStagedProposal,
+    onApprove: () -> Unit,
+    onReject: () -> Unit,
+) {
+    val isPending = proposal.status == AiProposalStore.STATUS_PENDING
+    val statusRes = when (proposal.status) {
+        AiProposalStore.STATUS_PENDING -> R.string.ai_proposal_status_pending
+        AiProposalStore.STATUS_APPLIED -> R.string.ai_proposal_status_applied
+        AiProposalStore.STATUS_UNCHANGED -> R.string.ai_proposal_status_unchanged
+        AiProposalStore.STATUS_REFUSED -> R.string.ai_proposal_status_refused
+        else -> R.string.ai_proposal_status_cancelled
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    proposal.summaryTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    color = if (isPending) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(
+                        stringResource(statusRes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isPending) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)
+                    )
+                }
+            }
+            proposal.summaryDetails.forEach { detail ->
+                Text("• $detail", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            proposal.detailMessage?.takeIf { it.isNotBlank() }?.let { msg ->
+                Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+            }
+            if (isPending) {
+                Row(
+                    modifier = Modifier.padding(top = Spacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    Button(onClick = onApprove, shapes = ButtonDefaults.shapes()) {
+                        Text(stringResource(R.string.ai_proposals_approve))
+                    }
+                    OutlinedButton(onClick = onReject, shapes = ButtonDefaults.shapes()) {
+                        Text(stringResource(R.string.ai_proposals_reject))
+                    }
+                }
+            }
+        }
     }
 }

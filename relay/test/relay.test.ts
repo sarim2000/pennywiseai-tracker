@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { serve } from "@hono/node-server";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
@@ -470,5 +470,200 @@ describe("dashboard", () => {
 		await signIn(await pair(auth), "Claude");
 		const { connections } = (await (await call("/device/connections", { headers: auth })).json()) as any;
 		expect(connections.map((c: any) => c.clientName).sort()).toEqual(["Claude", "PennyWise dashboard"]);
+	});
+});
+
+describe("reviewed write proposals (#1655)", () => {
+	type Packet = {
+		type: string;
+		version: number;
+		sessionId: string;
+		id: string;
+		grantId?: string;
+		name?: string;
+		idempotencyKey?: string;
+		arguments?: Record<string, unknown>;
+		operationId?: string;
+	};
+
+	async function connectReviewedPhone(auth: Record<string, string>, version = 7) {
+		const wsUrl = baseUrl.replace(/^http/, "ws") + "/device/connect";
+		const ws = new WebSocket(wsUrl, {
+			headers: { ...auth, "X-PennyWise-Reviewed-Writes": String(version) },
+		});
+		const seen: Packet[] = [];
+		const frames: Packet[] = [];
+		const waiting: Array<(frame: Packet) => void> = [];
+		ws.on("message", (data) => {
+			const raw = data.toString();
+			if (raw === "pong") return;
+			const packet = JSON.parse(raw) as Packet;
+			seen.push(packet);
+			const listener = waiting.shift();
+			if (listener) listener(packet);
+			else frames.push(packet);
+		});
+		await new Promise<void>((resolve, reject) => {
+			ws.once("open", () => resolve());
+			ws.once("error", reject);
+		});
+		const next = () =>
+			frames.length
+				? Promise.resolve(frames.shift()!)
+				: new Promise<Packet>((resolve) => waiting.push(resolve));
+		const ready = await next();
+		expect(ready).toMatchObject({ type: "reviewed_ready", version, sessionId: expect.any(String) });
+		return { ws, seen, next, sessionId: ready.sessionId, version };
+	}
+
+	async function mcpCall(token: string, body: unknown) {
+		const res = await mcp(token, body);
+		expect(res.status).toBe(200);
+		return (await res.json()) as {
+			result?: { isError?: boolean; content?: { text: string }[]; structuredContent?: { operation_id: string; status: string } };
+			error?: { code: number; message: string };
+		};
+	}
+
+	it("advertises read tools + v7 reviewed proposal tools and blocks legacy direct writes", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth), "Claude");
+		const phone = await connectReviewedPhone(auth, 7);
+
+		const list = (await mcpCall(token!, { jsonrpc: "2.0", id: 1, method: "tools/list" })) as {
+			result: { tools: { name: string }[] };
+		};
+		const names = list.result.tools.map((t) => t.name);
+		expect(names).toContain("search_transactions");
+		expect(names).toContain("propose_create_category");
+		expect(names).toContain("propose_update_transactions");
+		expect(names).toContain("propose_create_budget");
+		expect(names).toContain("propose_create_rule");
+		expect(names).toContain("get_change_status");
+		expect(names).not.toContain("create_category");
+
+		const legacy = await mcpCall(token!, {
+			jsonrpc: "2.0",
+			id: 2,
+			method: "tools/call",
+			params: { name: "create_category", arguments: { name: "Blocked" } },
+		});
+		expect(legacy.result?.isError).toBe(true);
+		phone.ws.close();
+	});
+
+	it("stages proposals with idempotency, acknowledges once, isolates grants, and polls terminal status", async () => {
+		const { auth } = await registerDevice();
+		const grant = await signIn(await pair(auth), "Grant A");
+		const other = await signIn(await pair(auth), "Grant B");
+		const phone = await connectReviewedPhone(auth, 7);
+
+		const key = randomUUID();
+		const stagePromise = mcpCall(grant.token!, {
+			jsonrpc: "2.0",
+			id: 10,
+			method: "tools/call",
+			params: {
+				name: "propose_set_merchant_aliases",
+				arguments: { aliases: [{ merchant: "AMZN PAY", alias: "Amazon" }], idempotency_key: key },
+			},
+		});
+		const proposeFrame = await phone.next();
+		expect(proposeFrame).toMatchObject({
+			type: "reviewed_propose",
+			version: 7,
+			sessionId: phone.sessionId,
+			idempotencyKey: key,
+			name: "set_merchant_aliases",
+		});
+
+		const operationId = randomUUID();
+		phone.ws.send(
+			JSON.stringify({
+				type: "reviewed_staged",
+				version: 7,
+				sessionId: phone.sessionId,
+				id: proposeFrame.id,
+				operationId,
+				status: "pending_confirmation",
+			}),
+		);
+		const ackFrame = await phone.next();
+		expect(ackFrame).toMatchObject({
+			type: "reviewed_ack",
+			version: 7,
+			sessionId: phone.sessionId,
+			id: proposeFrame.id,
+			operationId,
+		});
+		const stagedRes = await stagePromise;
+		expect(stagedRes.result?.structuredContent).toEqual({ operation_id: operationId, status: "pending_confirmation" });
+
+		// Grant isolation & idempotency key mismatch check
+		const otherPoll = await mcpCall(other.token!, {
+			jsonrpc: "2.0",
+			id: 11,
+			method: "tools/call",
+			params: { name: "get_change_status", arguments: { operation_id: operationId } },
+		});
+		expect(otherPoll.result?.isError).toBe(true);
+
+		const keyReuseMismatch = await mcpCall(grant.token!, {
+			jsonrpc: "2.0",
+			id: 12,
+			method: "tools/call",
+			params: { name: "propose_create_category", arguments: { name: "Other", idempotency_key: key } },
+		});
+		expect(keyReuseMismatch.result?.isError).toBe(true);
+
+		// Poll status -> phone answers applied -> cached terminal result on second poll
+		const statusPromise = mcpCall(grant.token!, {
+			jsonrpc: "2.0",
+			id: 13,
+			method: "tools/call",
+			params: { name: "get_change_status", arguments: { operation_id: operationId } },
+		});
+		const statusQuery = await phone.next();
+		expect(statusQuery).toMatchObject({ type: "reviewed_status", operationId });
+		phone.ws.send(
+			JSON.stringify({
+				type: "reviewed_status_result",
+				version: 7,
+				sessionId: phone.sessionId,
+				id: statusQuery.id,
+				operationId,
+				status: "applied",
+			}),
+		);
+		expect((await statusPromise).result?.structuredContent).toEqual({ operation_id: operationId, status: "applied" });
+
+		const cachedRes = await mcpCall(grant.token!, {
+			jsonrpc: "2.0",
+			id: 14,
+			method: "tools/call",
+			params: { name: "get_change_status", arguments: { operation_id: operationId } },
+		});
+		expect(cachedRes.result?.structuredContent).toEqual({ operation_id: operationId, status: "applied" });
+		expect(phone.seen.filter((p) => p.type === "reviewed_status")).toHaveLength(1);
+		phone.ws.close();
+	});
+
+	it("rejects bidi override and control characters in proposal inputs", async () => {
+		const { auth } = await registerDevice();
+		const { token } = await signIn(await pair(auth), "Claude");
+		const phone = await connectReviewedPhone(auth, 7);
+
+		const bad = await mcpCall(token!, {
+			jsonrpc: "2.0",
+			id: 20,
+			method: "tools/call",
+			params: {
+				name: "propose_create_category",
+				arguments: { name: "Coffee\u202e", idempotency_key: randomUUID() },
+			},
+		});
+		expect(bad.error?.code).toBe(-32602);
+		expect(phone.seen.filter((p) => p.type === "reviewed_propose")).toHaveLength(0);
+		phone.ws.close();
 	});
 });

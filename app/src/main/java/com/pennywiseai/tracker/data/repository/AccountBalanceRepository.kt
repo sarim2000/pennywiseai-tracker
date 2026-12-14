@@ -1321,17 +1321,21 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /**
-     * Seeds a brand-new manual account: an OPENING anchor (at an early timestamp)
-     * plus its current MANUAL row, both equal to [openingBalance] since there are
-     * no transactions yet. [template] carries currency / accountType / alias / etc.
+     * Seeds a newly added manual account: an OPENING anchor plus its current MANUAL row
+     * showing [currentBalance]. Entries may already exist for it (the account was deleted
+     * and added again, or a CSV import came first), and the balance the user types is the
+     * one after them, so opening = currentBalance − Σtxns, as [setManualCurrentBalance]
+     * does. Storing the typed figure as the opening counted those entries twice at the
+     * next change (#1805). [template] carries currency / accountType / alias / etc.
      */
-    suspend fun seedManualAccount(template: AccountBalanceEntity, openingBalance: BigDecimal) {
+    suspend fun seedManualAccount(template: AccountBalanceEntity, currentBalance: BigDecimal) {
         val now = LocalDateTime.now()
         database.withTransaction {
+            val existing = signedTransactionSum(template.bankName, template.accountLast4)
             accountBalanceDao.insertBalance(
                 template.copy(
                     id = 0,
-                    balance = openingBalance,
+                    balance = currentBalance - existing,
                     timestamp = now.minusSeconds(1),
                     transactionId = null,
                     sourceType = SOURCE_OPENING,
@@ -1341,7 +1345,7 @@ open class AccountBalanceRepository @Inject constructor(
             accountBalanceDao.insertBalance(
                 template.copy(
                     id = 0,
-                    balance = openingBalance,
+                    balance = currentBalance,
                     timestamp = now,
                     transactionId = null,
                     sourceType = SOURCE_MANUAL,

@@ -27,6 +27,7 @@ import com.pennywiseai.tracker.data.repository.AppLockRepository
 import com.pennywiseai.tracker.receiver.SmsBroadcastReceiver
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -94,6 +95,7 @@ class MainActivity : FragmentActivity() {
 
     @Inject lateinit var appLockRepository: AppLockRepository
     @Inject lateinit var userPreferencesRepository: UserPreferencesRepository
+    @Inject lateinit var smsScanManager: com.pennywiseai.tracker.data.manager.SmsScanManager
     @Inject lateinit var googleDriveOAuthManager: com.pennywiseai.tracker.backup.cloud.googledrive.GoogleDriveOAuthManager
     @Inject lateinit var accountConnectionCoordinator: com.pennywiseai.tracker.email.data.AccountConnectionCoordinator
 
@@ -198,6 +200,20 @@ class MainActivity : FragmentActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             applyStatusBarVisibility(false)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Only once a scan has finished and SMS tracking is active (with initial auth done):
+        // before that, onboarding owns the first scan.
+        lifecycleScope.launch {
+            if (userPreferencesRepository.getSmsTrackingEnabled() &&
+                userPreferencesRepository.getHasCompletedSmsScanAuth() &&
+                userPreferencesRepository.getLastScanTimestamp().first() != null
+            ) {
+                smsScanManager.catchUpOnForeground()
+            }
         }
     }
 

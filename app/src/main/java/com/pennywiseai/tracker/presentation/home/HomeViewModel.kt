@@ -1545,18 +1545,33 @@ class HomeViewModel @Inject constructor(
         )
 
         // Update UI to show scanning
+        smsScanWorkId = workRequest.id
+        smsScanSeen = false
         _uiState.value = _uiState.value.copy(isScanning = true)
 
         // Track work progress
         observeWorkProgress()
     }
 
+    private var smsScanWorkId: java.util.UUID? = null
+    private var smsScanSeen = false
+
     private fun observeWorkProgress() {
         val workManager = WorkManager.getInstance(context)
 
         // Use getWorkInfosById for more direct observation
         workManager.getWorkInfosByTagLiveData(OptimizedSmsReaderWorker.WORK_NAME).observeForever { workInfos ->
-            val currentWork = workInfos.firstOrNull { it.tags.contains(OptimizedSmsReaderWorker.WORK_NAME) }
+            val shown = workInfos.filterNot {
+                com.pennywiseai.tracker.data.manager.SmsScanManager.TAG_QUIET in it.tags
+            }
+            val currentWork = shown.firstOrNull { !it.state.isFinished }
+                ?: shown.firstOrNull { it.id == smsScanWorkId }
+                ?: shown.firstOrNull { it.tags.contains(OptimizedSmsReaderWorker.WORK_NAME) }
+            if (currentWork?.id == smsScanWorkId) smsScanSeen = true
+            if (currentWork == null && smsScanSeen) {
+                _uiState.value = _uiState.value.copy(isScanning = false)
+                return@observeForever
+            }
             if (currentWork != null) {
                 _smsScanWorkInfo.value = currentWork
 
@@ -1576,7 +1591,6 @@ class HomeViewModel @Inject constructor(
             }
         }
     }
-
     fun cancelSmsScan() {
         val workManager = WorkManager.getInstance(context)
         workManager.cancelUniqueWork(OptimizedSmsReaderWorker.WORK_NAME)

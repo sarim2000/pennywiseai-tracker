@@ -1,11 +1,13 @@
 package com.pennywiseai.tracker.data.manager
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.pennywiseai.tracker.core.SmsScanRunning
+import com.pennywiseai.tracker.utils.canReadSms
 import com.pennywiseai.tracker.widget.WidgetRefresher
 import com.pennywiseai.tracker.worker.OptimizedSmsReaderWorker
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -53,6 +55,25 @@ class SmsScanManager @Inject constructor(
         WidgetRefresher.refreshTrackingCheckup(context)
     }
 
+    @Volatile private var caughtUpAt: Long? = null
+
+    /**
+     * The app came to the foreground: read what arrived without the "new SMS" broadcast.
+     * A bank's verified-sender (RCS) messages never send it, so until now only Sync found
+     * them (#1521). Incremental, never replaces a running scan, and tagged [TAG_QUIET] so
+     * Home shows no progress dialog. Without SMS access it does nothing.
+     */
+    fun catchUpOnForeground(nowElapsedMillis: Long = SystemClock.elapsedRealtime()) {
+        if (!catchUpDue(nowElapsedMillis, caughtUpAt) || !context.canReadSms()) return
+        caughtUpAt = nowElapsedMillis
+        val smsReaderWork = OneTimeWorkRequestBuilder<OptimizedSmsReaderWorker>()
+            .addTag("sms_logging")
+            .addTag(OptimizedSmsReaderWorker.WORK_NAME)
+            .addTag(TAG_QUIET)
+            .build()
+        workManager.enqueueUniqueWork(OptimizedSmsReaderWorker.WORK_NAME, ExistingWorkPolicy.KEEP, smsReaderWork)
+    }
+
     /** Whether a scan is queued or running, whoever started it. */
     override fun isScanRunning(): Flow<Boolean> =
         workManager.getWorkInfosForUniqueWorkFlow(OptimizedSmsReaderWorker.WORK_NAME)
@@ -62,4 +83,15 @@ class SmsScanManager @Inject constructor(
      * Gets the work info for monitoring progress of the SMS scan.
      */
     fun getSmsScanWorkInfo() = workManager.getWorkInfosByTagLiveData("optimized_sms_processing")
+
+    companion object {
+        /** A scan nobody asked for: it runs without Home's progress dialog. */
+        const val TAG_QUIET = "sms_quiet_catch_up"
+
+        // Switching apps and back shouldn't queue a scan each time.
+        private const val CATCH_UP_GAP_MILLIS = 5 * 60 * 1000L
+
+        internal fun catchUpDue(nowMillis: Long, lastMillis: Long?): Boolean =
+            lastMillis == null || nowMillis - lastMillis >= CATCH_UP_GAP_MILLIS
+    }
 }

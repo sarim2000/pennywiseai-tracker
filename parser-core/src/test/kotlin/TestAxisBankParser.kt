@@ -270,6 +270,39 @@ Not you? SMS BLOCK 6018 to 919951860002""",
                     accountLast4 = "2225",
                     balance = BigDecimal("10000.00")
                 )
+            ),
+
+            // IMPS narration has no payee: the timestamp after "at" must not
+            // become the merchant, and the RRN is the reference.
+            ParserTestCase(
+                name = "IMPS credit - no payee in the message",
+                message = """INR 1,500.00 credited to A/c no. XX1234 at 05-11-2026 10:30:45 IST
+Ref: IMPS/P2A/510048508040/ABC100/XYZ
+For any details, call 1800000000 - Axis Bank""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("1500.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "IMPS Credit",
+                    reference = "510048508040",
+                    accountLast4 = "1234"
+                )
+            ),
+            ParserTestCase(
+                name = "IMPS received - labelled as a credit",
+                message = """INR 1,500.00 received in A/c no. XX1234
+Ref: IMPS/P2A/510048508040/ABC100/XYZ
+For any details, call 1800000000 - Axis Bank""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("1500.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "IMPS Credit",
+                    reference = "510048508040",
+                    accountLast4 = "1234"
+                )
             )
         )
 

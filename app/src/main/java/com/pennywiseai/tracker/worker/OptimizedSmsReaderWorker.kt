@@ -1268,6 +1268,12 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         rowId: Long
     ) {
         val balance = parsed.balance ?: return
+        if (accountBalanceRepository.manualAccountRejectsSmsBalance(
+                parsed.bankName,
+                AccountBalanceEntity.WALLET_ACCOUNT_MARKER,
+                parsed.accountCurrency ?: parsed.currency
+            )
+        ) return
         val existing = accountBalanceRepository.getLatestBalance(
             parsed.bankName,
             AccountBalanceEntity.WALLET_ACCOUNT_MARKER
@@ -1290,6 +1296,13 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
             lowBalanceThreshold = existing?.lowBalanceThreshold
         )
         accountBalanceRepository.insertBalance(balanceEntity)
+        accountBalanceRepository.anchorManualBalanceToSms(
+            parsed.bankName,
+            AccountBalanceEntity.WALLET_ACCOUNT_MARKER,
+            balance,
+            balanceEntity.currency,
+            entity.dateTime
+        )
         Log.i(TAG, "Saved wallet balance for ${parsed.bankName}")
     }
 

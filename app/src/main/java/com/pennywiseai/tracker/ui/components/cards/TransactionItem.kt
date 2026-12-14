@@ -475,16 +475,22 @@ fun TransactionItem(
  * account's last-4) rather than the merchant. Returns null for any other
  * row, in which case the default merchant-as-title rendering wins.
  */
+private fun shortAccountLabel(account: String): String? =
+    account.takeUnless { it == com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity.WALLET_ACCOUNT_MARKER }
+        ?.takeLast(4)?.takeIf { it.isNotBlank() }
+
 private fun transferTitleOverride(transaction: TransactionEntity, resources: Resources): String? {
     if (transaction.transactionType != TransactionType.TRANSFER) return null
     val mine = transaction.accountNumber
     val from = transaction.fromAccount
     val to = transaction.toAccount
+    val toLabel = to?.let { shortAccountLabel(it) ?: transaction.toBankName.orEmpty() }
+    val fromLabel = from?.let { shortAccountLabel(it) ?: transaction.fromBankName.orEmpty() }
     return when {
-        from != null && to != null && mine == from -> resources.getString(R.string.txn_item_transfer_to, to.takeLast(4))
-        from != null && to != null && mine == to -> resources.getString(R.string.txn_item_transfer_from, from.takeLast(4))
-        to != null && mine != to -> resources.getString(R.string.txn_item_transfer_to, to.takeLast(4))
-        from != null && mine != from -> resources.getString(R.string.txn_item_transfer_from, from.takeLast(4))
+        from != null && to != null && mine == from -> resources.getString(R.string.txn_item_transfer_to, toLabel)
+        from != null && to != null && mine == to -> resources.getString(R.string.txn_item_transfer_from, fromLabel)
+        to != null && mine != to -> resources.getString(R.string.txn_item_transfer_to, toLabel)
+        from != null && mine != from -> resources.getString(R.string.txn_item_transfer_from, fromLabel)
         else -> null
     }
 }

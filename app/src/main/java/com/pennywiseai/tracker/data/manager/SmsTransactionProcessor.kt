@@ -770,6 +770,12 @@ class SmsTransactionProcessor @Inject constructor(
         rowId: Long
     ) {
         val balance = parsedTransaction.balance ?: return
+        if (accountBalanceRepository.manualAccountRejectsSmsBalance(
+                parsedTransaction.bankName,
+                AccountBalanceEntity.WALLET_ACCOUNT_MARKER,
+                parsedTransaction.accountCurrency ?: parsedTransaction.currency
+            )
+        ) return
         val existingAccount = accountBalanceRepository.getLatestBalance(
             parsedTransaction.bankName,
             AccountBalanceEntity.WALLET_ACCOUNT_MARKER
@@ -794,6 +800,13 @@ class SmsTransactionProcessor @Inject constructor(
         )
 
         accountBalanceRepository.insertBalance(balanceEntity)
+        accountBalanceRepository.anchorManualBalanceToSms(
+            parsedTransaction.bankName,
+            AccountBalanceEntity.WALLET_ACCOUNT_MARKER,
+            balance,
+            balanceEntity.currency,
+            entity.dateTime
+        )
         Log.d(TAG, "Saved wallet balance for ${parsedTransaction.bankName}")
     }
 }

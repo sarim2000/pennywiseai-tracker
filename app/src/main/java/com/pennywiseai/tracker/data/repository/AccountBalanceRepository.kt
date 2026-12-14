@@ -1238,14 +1238,41 @@ open class AccountBalanceRepository @Inject constructor(
         }
     }
 
+    suspend fun manualAccountRejectsSmsBalance(bankName: String, accountLast4: String, smsCurrency: String): Boolean {
+        val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return false
+        return opening.isLiability || !opening.currency.equals(smsCurrency, ignoreCase = true)
+    }
+
+    /**
+     * Re-anchors a manual wallet to an SMS-stated balance when the SMS is newer than
+     * the manual balance and matches its currency.
+     */
+    suspend fun anchorManualBalanceToSms(
+        bankName: String,
+        accountLast4: String,
+        balance: BigDecimal,
+        currency: String,
+        at: LocalDateTime
+    ) {
+        database.withTransaction {
+            val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return@withTransaction
+            if (opening.isLiability || !opening.currency.equals(currency, ignoreCase = true)) return@withTransaction
+            val manual = accountBalanceDao.getManualCurrentRow(bankName, accountLast4)
+            if (manual != null && !at.isAfter(manual.timestamp)) return@withTransaction
+            val sum = signedTransactionSum(bankName, accountLast4)
+            accountBalanceDao.updateBalanceById(opening.id, balance - sum)
+            writeManualCurrentRow(bankName, accountLast4, opening, balance, at.plusNanos(1))
+        }
+    }
+
     /** Upserts the single MANUAL "current" row at `now` so it wins as the latest. */
     private suspend fun writeManualCurrentRow(
         bankName: String,
         accountLast4: String,
         opening: AccountBalanceEntity,
-        current: BigDecimal
+        current: BigDecimal,
+        now: LocalDateTime = LocalDateTime.now()
     ) {
-        val now = LocalDateTime.now()
         val existing = accountBalanceDao.getManualCurrentRow(bankName, accountLast4)
         if (existing != null) {
             accountBalanceDao.updateBalanceAndTimestampById(existing.id, current, now)

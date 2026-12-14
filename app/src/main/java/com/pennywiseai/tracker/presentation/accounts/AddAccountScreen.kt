@@ -260,14 +260,16 @@ fun AddAccountScreen(
                     onValueChange = viewModel::updateAccountLast4,
                     label = {
                         Text(
-                            if (formState.accountType == AccountType.CASH) stringResource(R.string.add_account_identifier_label) else stringResource(R.string.add_account_last4_label),
+                            if (formState.accountType.identifierIsOptional) stringResource(R.string.add_account_identifier_label) else stringResource(R.string.add_account_last4_label),
                             fontWeight = FontWeight.SemiBold
                         )
                     },
                     leadingIcon = { Icon(Icons.Default.Tag, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (formState.accountType.identifierIsOptional) KeyboardType.Text else KeyboardType.Number
+                    ),
                     shape = if (formState.accountType == AccountType.CREDIT) acctMiddleShape else acctBottomShape,
                     colors = acctColors
                 )

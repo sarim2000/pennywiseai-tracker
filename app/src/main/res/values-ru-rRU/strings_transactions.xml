@@ -1,6 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- Export transactions dialog -->
     <string name="txn_export_title_ready">Экспортировать транзакции</string>
     <string name="txn_export_title_exporting">Экспорт...</string>
     <string name="txn_export_title_success">Экспорт завершен!</string>
@@ -32,7 +31,6 @@
     <string name="txn_export_action_share">Поделиться</string>
     <string name="txn_export_action_close">Закрыть</string>
     <string name="txn_export_action_retry">Повторить попытку</string>
-    <!-- Transaction detail: errors -->
     <string name="txn_detail_error_add_adjustment">Не удалось добавить настройку: %1$s</string>
     <string name="txn_detail_error_amount_positive_number">Количество должно быть положительным числом</string>
     <string name="txn_detail_error_category_exists_income">Категория с именем \"%1$s\" уже существует в качестве дохода</string>
@@ -53,13 +51,11 @@
     <string name="txn_detail_error_delete">Не удалось удалить транзакцию</string>
     <string name="txn_detail_error_create_loan">Не удалось создать кредит: %1$s</string>
     <string name="txn_detail_error_unlink_loan">Не удалось отвязать залоговый фон: %1$s</string>
-    <!-- Transaction types -->
     <string name="txn_type_income">Доход</string>
     <string name="txn_type_expense">Расход</string>
     <string name="txn_type_credit">Кредит</string>
     <string name="txn_type_transfer">Перевод</string>
     <string name="txn_type_investment">Инвестиция</string>
-    <!-- Transaction detail -->
     <string name="txn_detail_updated">Транзакция успешно обновлена</string>
     <string name="txn_detail_title">Детали транзакции</string>
     <string name="txn_detail_title_edit">Редактировать транзакцию</string>
@@ -188,7 +184,6 @@
     <string name="txn_detail_group_name">Название группы</string>
     <string name="txn_detail_group_create">Создать</string>
     <string name="txn_detail_group_create_new">Создать новую группу</string>
-    <!-- Transaction totals card -->
     <string name="txn_totals_income">Доход</string>
     <string name="txn_totals_expense">Расход</string>
     <string name="txn_totals_expenses">Расходы</string>
@@ -197,7 +192,6 @@
     <string name="txn_totals_invest">Инвестиции</string>
     <string name="txn_totals_net">Чистая сумма</string>
     <string name="txn_totals_select_currency">Выберите валюту</string>
-    <!-- Transactions list -->
     <string name="txn_list_title">Хронология</string>
     <string name="txn_list_back">Назад</string>
     <string name="txn_list_deleted">Транзакция удалена</string>
@@ -275,7 +269,6 @@
         <item quantity="many">%1$d добавлен в \"%2$s\"</item>
         <item quantity="other">%1$d добавлен в \"%2$s\"</item>
     </plurals>
-    <!-- Add transaction / subscription -->
     <string name="add_title">Добавить новое</string>
     <string name="add_back">Назад</string>
     <string name="add_tab_transaction">Транзакция</string>
@@ -327,7 +320,6 @@
     <string name="add_error_merchant_required">Продавец/Описание обязательно</string>
     <string name="add_error_merchant_too_short">Слишком коротко</string>
     <string name="add_error_category_required">Категория обязательна</string>
-    <!-- Transaction groups -->
     <string name="groups_title">Группы транзакций</string>
     <string name="groups_create">Создать группу</string>
     <string name="groups_empty_title">Нет групп</string>
@@ -366,7 +358,6 @@
     <string name="group_detail_picker_no_results">Нет результатов</string>
     <string name="group_detail_picker_add">Добавить</string>
     <string name="group_detail_edit_title">Изменить группу</string>
-    <!-- Recurring transactions -->
     <string name="recurring_title">Повторяющийся</string>
     <string name="recurring_back">Назад</string>
     <string name="recurring_add">Добавить повторяющуюся транзакцию</string>
@@ -378,7 +369,6 @@
     <string name="recurring_frequency_weekly">Еженедельно</string>
     <string name="recurring_frequency_monthly">Ежемесячно</string>
     <string name="recurring_untitled">Без названия</string>
-    <!-- %1$s = frequency (e.g. Monthly), %2$s = next due date -->
     <string name="recurring_item_schedule">%1$s · Следующее %2$s</string>
     <string name="recurring_more_options">Больше опций</string>
     <string name="recurring_pause">Пауза</string>
@@ -403,7 +393,6 @@
     <string name="recurring_day_of_week_any">Любая</string>
     <string name="recurring_field_note">Примечание (опционально)</string>
     <string name="recurring_field_active">Активный</string>
-    <!-- Share card, sheet and banner -->
     <string name="share_card_caption_transactions">банковские тексты отслеживаются. 0 набрано.</string>
     <plurals name="share_card_caption_subscriptions">
         <item quantity="one">я забыл подписку</item>
@@ -425,25 +414,19 @@
     <string name="share_sheet_this_month">Этот месяц</string>
     <string name="share_sheet_last_month">Прошлый месяц</string>
     <string name="share_sheet_all_time">За все время</string>
-    <!-- %1$s = month name -->
     <string name="share_banner_title">%1$s, подытожил</string>
     <string name="share_banner_subtitle">Посмотрите, что отслеживает PennyWise</string>
     <string name="share_banner_dismiss">Закрыть</string>
-    <!-- Shared transaction components -->
     <string name="quick_category_title">Изменить категорию</string>
     <string name="quick_category_auto_apply_all">Автоматически применять ко всем транзакциям от "%1$s"</string>
     <string name="quick_category_not_expense">Не расход</string>
     <string name="quick_category_not_income">Не доход</string>
-    <!-- Walking the recap's unsorted rows: "2 of 3" -->
     <string name="quick_category_progress">%1$d из %2$d</string>
     <string name="quick_category_save_failed">Не удалось сохранить. Попробуйте ещё раз.</string>
-    <!-- Quick cash add sheet (the widgets' + and the evening recap) -->
     <string name="quick_add_title">Расход наличными</string>
     <string name="quick_add_more_details">Подробнее</string>
     <string name="quick_add_where_hint">Где? (необязательно)</string>
-    <!-- %1$s the cash account the spend comes out of -->
     <string name="quick_add_from">Со счета: %1$s</string>
-    <!-- %1$s amount with currency, %2$s category -->
     <string name="quick_add_saved">Сохранено: %1$s · %2$s</string>
     <string name="date_range_title">Выбрать диапазон дат</string>
     <string name="date_range_ok">ОК</string>
@@ -578,4 +561,14 @@
     </plurals>
     <string name="notif_tags_review_action_mark_all">Отметить все как проверенные</string>
     <string name="notif_tags_review_action_dismiss">Скрыть</string>
+    <string name="amount_bar_done">Done</string>
+    <string name="calculator_plus">Plus</string>
+    <string name="calculator_minus">Minus</string>
+    <string name="calculator_multiply">Multiply</string>
+    <string name="calculator_divide">Divide</string>
+    <string name="calculator_equals">Equals</string>
+    <string name="calculator_must_be_positive">The amount must be more than zero</string>
+    <string name="calculator_divide_by_zero">Can\'t divide by zero</string>
+    <string name="calculator_too_large">That amount is too large</string>
+    <string name="calculator_unfinished">Finish the sum to use it</string>
 </resources>

@@ -1,23 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- ══ Settings screen ══ -->
     <string name="settings_title">Einstellungen</string>
     <string name="settings_back">Zurück</string>
-    <!-- Shared dialog actions -->
     <string name="settings_action_cancel">Abbrechen</string>
     <string name="settings_action_ok">OK</string>
-    <!-- PennyWise Pro -->
     <string name="settings_pro_title_active">PennyWise Pro</string>
     <string name="settings_pro_title_upgrade">Upgrade auf PennyWise Pro</string>
     <string name="settings_pro_subtitle_active">Aktiv · Alle Leistungsmerkmale entsperrt</string>
     <string name="settings_pro_subtitle_upgrade">Unbegrenzte Regeln, Anweisungen, Exporte und mehr</string>
-    <!-- Personalization -->
     <string name="settings_personalization_section">Personalisierung</string>
     <string name="settings_appearance_title">Erscheinungsbild</string>
     <string name="settings_appearance_subtitle">Theme, Farben, Schriftarten &amp; Navigation</string>
     <string name="settings_language_title">Sprache</string>
     <string name="settings_language_subtitle">Wählen Sie die App-Sprache</string>
-    <!-- Currency -->
     <string name="settings_currency_section">Währung</string>
     <string name="settings_unified_currency_title">Einheitlicher Währungsmodus</string>
     <string name="settings_unified_currency_subtitle">Alle Transaktionen in Währung umwandeln</string>
@@ -46,14 +41,11 @@
     <string name="settings_number_format_international_example">150.000 (Tausend / Millionen)</string>
     <string name="settings_date_format_title">Datumsformat</string>
     <string name="settings_date_format_subtitle">Wie Daten angezeigt werden</string>
-    <!-- Budget -->
     <string name="settings_budget_cycle_title">Budgetzyklus-Starttag</string>
     <string name="settings_budget_cycle_dialog_body">Wählen Sie den Tag, an dem jeder monatliche Budgetzyklus beginnt, z. B. 25 bedeutet der Zyklus vom 25. bis zum 24. des nächsten Monats.</string>
-    <!-- Contacts -->
     <string name="settings_contacts_section">Kontakte</string>
     <string name="settings_contacts_vpa_title">UPI VPAs durch Kontaktnamen ersetzen</string>
     <string name="settings_contacts_vpa_subtitle">Zeige \'John Doe\' statt \'9876543210@paytm\'. Benötigt Kontakte Berechtigung.</string>
-    <!-- Security -->
     <string name="settings_security_section">Sicherheit</string>
     <string name="settings_app_lock_title">App-Sperre</string>
     <string name="settings_app_lock_subtitle">Diese App mit biometrischer Authentifizierung schützen</string>
@@ -79,7 +71,6 @@
         <item quantity="one">%1$d Minute</item>
         <item quantity="other">%1$d Minuten</item>
     </plurals>
-    <!-- Data Management -->
     <string name="settings_data_section">Daten &amp; Backup</string>
     <string name="settings_manage_accounts_title">Konten verwalten</string>
     <string name="settings_manage_accounts_subtitle">Ihre Bankkonten anzeigen und verwalten</string>
@@ -106,7 +97,6 @@
     <string name="settings_folder_backup_include_receipts_title">Belegfotos in automatische Backups aufnehmen</string>
     <string name="settings_folder_backup_include_receipts_subtitle">Macht jedes tägliche Backup größer</string>
     <string name="settings_backup_now_title">Jetzt sichern</string>
-    <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">Letzte Sicherung: %1$s</string>
     <string name="settings_backup_now_subtitle">Jetzt ein Backup in Ihren Ordner starten</string>
     <string name="settings_change_backup_folder_title">Backup-Ordner ändern</string>
@@ -121,10 +111,8 @@
     <string name="settings_unrecognized_sms_subtitle">Nicht unterstützte Banknachrichten anzeigen und melden</string>
     <string name="settings_delete_all_title">Alle Transaktionen löschen</string>
     <string name="settings_delete_all_subtitle">Lösche deinen Transaktionsverlauf – Konten und Budgets bleiben erhalten</string>
-    <!-- Data Management → SMS Scan Period -->
     <string name="settings_sms_scan_title">SMS-Scan Periode</string>
     <string name="settings_sms_scan_subtitle_all_time">Alle SMS-Nachrichten scannen</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_subtitle_from_date">Scan von %1$s bis heute</string>
     <string name="settings_sms_scan_subtitle_custom">Scan von einem benutzerdefinierten Startdatum bis heute</string>
     <plurals name="settings_sms_scan_subtitle_months">
@@ -133,14 +121,12 @@
     </plurals>
     <string name="settings_sms_scan_all_time">Alle Zeiten</string>
     <string name="settings_sms_scan_custom_short">Eigene</string>
-    <!-- Short badge next to the row, e.g. "3 mo" -->
     <plurals name="settings_sms_scan_months_short">
         <item quantity="one">%1$d Monat</item>
         <item quantity="other">%1$d Monat</item>
     </plurals>
     <string name="settings_sms_scan_dialog_body">Wählen Sie, wie weit SMS-Nachrichten nach Transaktionen zurückgescannt werden sollen</string>
     <string name="settings_sms_scan_option_custom">Benutzerdefiniertes Datum</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_option_custom_with_date">Benutzerdefiniertes Datum (%1$s)</string>
     <plurals name="settings_sms_scan_option_months">
         <item quantity="one">%1$d Monat</item>
@@ -150,7 +136,6 @@
         <item quantity="one">%1$d Jahr</item>
         <item quantity="other">%1$d Jahre</item>
     </plurals>
-    <!-- Data Management → Delete all transactions dialog -->
     <string name="settings_delete_all_dialog_title">Alle Transaktionen löschen?</string>
     <string name="settings_delete_all_dialog_body_data">Dadurch werden alle Transaktionen, Konten, Salden, Budgets, Kredite, Regeln, Tags und Einstellungen dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.</string>
     <plurals name="settings_delete_all_dialog_body">
@@ -158,7 +143,6 @@
         <item quantity="other">Dies löscht dauerhaft alle %1$d Transaktionen zusammen mit ihren Splits und Tags. Es kann nicht rückgängig gemacht werden.</item>
     </plurals>
     <string name="settings_delete_all_dialog_kept">Ihre Konten, Budgets, Kredite, Kategorien und Regeln werden beibehalten. Exportieren Sie zuerst die Daten, wenn Sie diesen Verlauf zurückwünschen.</string>
-    <!-- %1$s = the confirmation word the user must type; it is not translated -->
     <string name="settings_delete_all_dialog_type_to_confirm">Zum Bestätigen %1$s eingeben</string>
     <string name="settings_delete_all_dialog_deleting">Lösche…</string>
     <string name="settings_delete_all_dialog_confirm">Alle löschen</string>
@@ -173,14 +157,10 @@
         <item quantity="one">%1$d neue Transaktion ist eingetroffen, während sie rangiert.</item>
         <item quantity="other">%1$d neue Transaktionen sind eingetroffen, während es rangiert.</item>
     </plurals>
-    <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">Neue Transaktionen sind während der Bestätigung eingetroffen, also wurde nichts gelöscht. Es gibt jetzt %1$d. Überprüfen Sie die Nummer und versuchen Sie es erneut.</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_delete_all_result_error">Transaktionen konnten nicht gelöscht werden: %1$s</string>
-    <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">Backup-Status</string>
     <string name="settings_backup_created_choose">Backup erfolgreich erstellt! Wählen Sie wo es gespeichert werden soll.</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_export_failed">Export fehlgeschlagen: %1$s</string>
     <string name="settings_export_error">Exportfehler: %1$s</string>
     <string name="settings_backup_saved">Sicherung erfolgreich gespeichert!</string>
@@ -200,7 +180,6 @@
     <string name="settings_folder_not_writable">Kann nicht in den ausgewählten Sicherungsordner schreiben</string>
     <string name="settings_folder_backup_saved">Sicherung im Ordner gespeichert</string>
     <string name="settings_folder_backup_enabled">Automatische Ordnersicherung aktiviert. Sicherungen laufen täglich um 2:00 Uhr.</string>
-    <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">Backup speichern</string>
     <string name="settings_save_backup_created">Sicherung erfolgreich erstellt!</string>
     <string name="settings_save_backup_choose">Wähle wie du es speichern möchtest:</string>
@@ -208,7 +187,6 @@
     <string name="settings_save_backup_share">Teilen</string>
     <string name="settings_share_backup_subject">PennyWise-Backup</string>
     <string name="settings_share_backup_chooser">Backup teilen</string>
-    <!-- Notifications -->
     <string name="settings_notifications_section">Benachrichtigungen</string>
     <string name="settings_notification_access_title">Zugriff auf Bankbenachrichtigung</string>
     <string name="settings_notification_access_enabled">Aktiviert</string>
@@ -225,7 +203,6 @@
     <string name="settings_tracked_apps_enable_access">Aktivieren Sie zuerst den Benachrichtigungszugriff</string>
     <string name="settings_tracked_apps_search">Apps suchen</string>
     <string name="settings_tracked_apps_done">Fertig</string>
-    <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_daily_summary_title">Tägliche Zusammenfassung</string>
     <string name="settings_daily_summary_subtitle">Ein Rückblick auf die heutigen Ausgaben um 21:00 Uhr</string>
     <string name="settings_daily_summary_needs_permission">Erlauben Sie Benachrichtigungen für PennyWise, um die tägliche Zusammenfassung zu erhalten.</string>
@@ -251,10 +228,8 @@
     <string name="notif_goals_all_on_track_body">Tolle Arbeit! Alle Ihre Sparziele liegen in diesem Monat im Plan oder sogar voraus.</string>
     <string name="notif_goals_status_title">Ziele-Update: %1$d im Plan, %2$d im Rückstand</string>
     <string name="notif_goals_status_body">%1$d Ziele liegen um insgesamt %2$s zurück. Tippen Sie hier, um Ihren Sparplan anzupassen.</string>
-    <!-- AI Features -->
     <string name="settings_ai_section">KI-Funktionen</string>
     <string name="settings_ai_chat_title">KI-Chat-Assistent</string>
-    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_status_not_downloaded">KI-Modell herunterladen (%1$d MB)</string>
     <string name="settings_ai_status_downloading">KI-Modell wird heruntergeladen...</string>
     <string name="settings_ai_status_paused">Download unterbrochen</string>
@@ -266,20 +241,17 @@
     <string name="settings_ai_downloaded">Heruntergeladen</string>
     <string name="settings_ai_delete">Löschen</string>
     <string name="settings_ai_error">Fehler</string>
-    <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_download_progress">%1$d MB / %2$d MB</string>
     <string name="settings_ai_cancel_download">Download abbrechen</string>
     <string name="settings_ai_info">Chatte mit der KI über deine Ausgaben und erhalte finanzielle Einsichten. Alle Unterhaltungen bleiben privat auf deinem Gerät.</string>
     <string name="settings_ai_download_notification_title">KI-Chat-Modell</string>
     <string name="settings_ai_download_notification_description">KI-Chat-Assistent für PennyWise herunterladen</string>
-    <!-- Developer -->
     <string name="settings_developer_section">Entwicklertools</string>
     <string name="settings_developer_mode_title">Entwicklermodus</string>
     <string name="settings_developer_mode_subtitle">Technische Informationen im Chat anzeigen</string>
     <string name="settings_webhooks_title">Webhooks</string>
     <string name="settings_webhooks_subtitle">Ausgewählte Daten an Ihren Endpunkt senden</string>
     <string name="settings_webhooks_subtitle_pro">Pro · Ausgewählte Daten an Ihren Endpunkt senden</string>
-    <!-- Support & Community -->
     <string name="settings_support_section">Unterstütze &amp; Community</string>
     <string name="settings_help_faq_title">Hilfe &amp; FAQ</string>
     <string name="settings_help_faq_subtitle">Häufig gestellte Fragen und Hilfe</string>
@@ -287,7 +259,6 @@
     <string name="settings_user_guide_subtitle">Schritt-für-Schritt-Anleitungen mit Screenshots</string>
     <string name="settings_report_issue_title">Ein Problem melden</string>
     <string name="settings_report_issue_subtitle">Fehlerberichte auf GitHub senden</string>
-    <!-- %1$s = app version, e.g. 2.18.0 -->
     <string name="settings_app_version">PennyWise v%1$s</string>
     <string name="settings_hub_money">Ihre Finanzen</string>
     <string name="settings_hub_privacy_data">Datenschutz &amp; Daten</string>
@@ -327,24 +298,19 @@
     <string name="settings_subscriptions_subtitle">Rechnungen und Abos mit automatischer Verlängerung</string>
     <string name="settings_notification_types_title">Benachrichtigungstypen</string>
     <string name="settings_notification_types_subtitle">Jede Art von Hinweis in den Systemeinstellungen ein- oder ausschalten</string>
-    <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">Erscheinungsbild</string>
     <string name="appearance_back">Zurück</string>
-    <!-- Theme mode -->
     <string name="appearance_mode_system">System</string>
     <string name="appearance_mode_light">Hell</string>
     <string name="appearance_mode_dark">Dunkel</string>
-    <!-- Theme style -->
     <string name="appearance_style_dynamic">Dynamisch</string>
     <string name="appearance_style_dynamic_subtitle">Hintergrundfarben</string>
     <string name="appearance_style_default">Standard</string>
     <string name="appearance_style_default_subtitle">Rose Kiefer Farben</string>
-    <!-- Toggles -->
     <string name="appearance_amoled_title">AMOLED Schwarz</string>
     <string name="appearance_amoled_subtitle">Verwende reinen schwarzen Hintergrund für höheren Kontrast</string>
     <string name="appearance_blur_title">Unschärfeeffekte</string>
     <string name="appearance_blur_subtitle">Glasmorphismus-Unschärfeeffekte in UI-Komponenten aktivieren</string>
-    <!-- Navigation -->
     <string name="appearance_navigation_section">Navigation</string>
     <string name="appearance_bottom_bar_section">Untere Leiste</string>
     <string name="appearance_bottom_bar_subtitle">Wählen Sie, welche Tabs angezeigt werden. Die Startseite bleibt immer.</string>
@@ -354,11 +320,9 @@
     <string name="appearance_nav_floating_subtitle">Moderne &amp; Sleek</string>
     <string name="appearance_nav_normal">Normal</string>
     <string name="appearance_nav_normal_subtitle">Standard M3</string>
-    <!-- Cover style -->
     <string name="appearance_cover_section">Cover-Stil</string>
     <string name="appearance_cover_none">Keine</string>
     <string name="appearance_cover_selected">Ausgewählt</string>
-    <!-- Fonts -->
     <string name="appearance_fonts_section">Schriftarten</string>
     <string name="appearance_default_filters_section">Standardfilter</string>
     <string name="appearance_default_filters_subtitle">Legen Sie die anfänglichen Filter für Analysen und Diagramme fest</string>
@@ -380,7 +344,6 @@
     <string name="appearance_font_default_subtitle">Systemschrift</string>
     <string name="appearance_font_sn_pro_subtitle">Moderne Mono</string>
     <string name="webhooks_title">Webhooks</string>
-    <!-- ══ Webhooks screen ══ -->
     <string name="webhooks_title_add">Webhook hinzufügen</string>
     <string name="webhooks_title_edit">Webhook bearbeiten</string>
     <string name="webhooks_title_history">Zustellverlauf</string>
@@ -394,29 +357,22 @@
     <string name="webhooks_interval_apply">Übernehmen</string>
     <string name="webhooks_sync_all_now">Aktive Webhooks jetzt synchronisieren</string>
     <string name="webhooks_empty">Keine Webhooks gespeichert</string>
-    <!-- Webhook card -->
     <string name="webhooks_auto_sync_on">Automatische Synchronisierung aktiviert</string>
     <string name="webhooks_auto_sync_off">Automatische Synchronisierung deaktiviert</string>
-    <!-- %1$s = date and time of the last sync -->
     <string name="webhooks_last_sync">Letzte Synchronisierung: %1$s</string>
     <string name="webhooks_action_edit">Bearbeiten</string>
     <string name="webhooks_action_test">Testen</string>
     <string name="webhooks_action_sync">Synchronisieren</string>
     <string name="webhooks_action_history">Verlauf</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_action_delete_cd">%1$s löschen</string>
-    <!-- Delete dialog -->
     <string name="webhooks_delete_title">Webhook löschen?</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_delete_body">%1$s und den zugehörigen Zustellverlauf löschen?</string>
     <string name="webhooks_delete_confirm">Löschen</string>
     <string name="webhooks_delete_cancel">Abbrechen</string>
-    <!-- Delivery history -->
     <string name="webhooks_history_empty">Noch keine Zustellungen. Ausstehende Aufträge warten auf eine Netzwerkverbindung.</string>
     <string name="webhooks_history_delivered">Zugestellt</string>
     <string name="webhooks_history_failed">Fehlgeschlagen</string>
     <string name="webhooks_history_meta">%1$s · %2$s</string>
-    <!-- %1$s = what started the delivery (e.g. Manual), %2$s = date and time -->
     <plurals name="webhooks_history_batches">
         <item quantity="one">Zustellung mit %1$d Paket</item>
         <item quantity="other">Zustellung mit %1$d Paketen</item>
@@ -426,7 +382,6 @@
     <string name="webhooks_reason_scheduled">Geplant</string>
     <string name="webhooks_reason_test">Test</string>
     <string name="webhooks_editor_name">Name</string>
-    <!-- Editor -->
     <string name="webhooks_editor_url">HTTPS-Endpunkt-URL</string>
     <plurals name="webhooks_editor_auto_on_warning">
         <item quantity="one">PennyWise sendet die ausgewählten Finanzdaten im Abstand von %1$d Stunde von diesem Telefon an diese URL. Android kann die Zustellung im Hintergrund verzögern. Verwenden Sie nur eine URL, der Sie vertrauen.</item>
@@ -442,7 +397,6 @@
     <string name="webhooks_data_budgets">Budgets</string>
     <string name="webhooks_data_accounts">Konten</string>
     <string name="webhooks_data_subscriptions">Abonnements</string>
-    <!-- %1$s = selected date range, e.g. Today -->
     <string name="webhooks_editor_range">Zeitraum: %1$s</string>
     <string name="webhooks_editor_range_hint">„Seit letztem Erfolg“ sendet Änderungen an Transaktionen und Löschvermerke. Budgets, Konten und Abonnements werden als aktueller Stand gesendet.</string>
     <string name="webhooks_editor_start_date">Startdatum (JJJJ-MM-TT)</string>
@@ -454,7 +408,6 @@
     <string name="webhooks_editor_remove_header">Header entfernen</string>
     <string name="webhooks_editor_add_header">Header hinzufügen</string>
     <string name="webhooks_editor_save">Webhook speichern</string>
-    <!-- Date ranges -->
     <string name="webhooks_range_since_last_success">Seit letztem Erfolg</string>
     <string name="webhooks_range_today">Heute</string>
     <string name="webhooks_range_current_week">Aktuelle Woche</string>
@@ -462,14 +415,12 @@
     <string name="webhooks_range_previous_month">Vormonat</string>
     <string name="webhooks_range_last_30_days">Letzte 30 Tage</string>
     <string name="webhooks_range_custom">Eigener Zeitraum</string>
-    <!-- Status messages -->
     <string name="webhooks_msg_saved">Webhook gespeichert</string>
     <string name="webhooks_msg_interval_saved">Synchronisierungsintervall gespeichert</string>
     <string name="webhooks_msg_test_queued">Synthetischer Test in der Warteschlange. Die Zustellergebnisse erscheinen im Verlauf.</string>
     <string name="webhooks_msg_sync_queued">Synchronisierung in der Warteschlange. Die Zustellung erfolgt, sobald eine Verbindung besteht.</string>
     <string name="webhooks_msg_deleted">Webhook gelöscht</string>
     <string name="webhooks_msg_action_failed">Die Webhook-Aktion konnte nicht ausgeführt werden. Versuchen Sie es erneut.</string>
-    <!-- Validation errors -->
     <string name="webhooks_error_name_required">Webhook-Name ist erforderlich</string>
     <string name="webhooks_error_url_required">Webhook-URL ist erforderlich</string>
     <string name="webhooks_error_url_invalid">Geben Sie eine gültige HTTP- oder HTTPS-URL ein</string>
@@ -482,9 +433,7 @@
     <string name="webhooks_error_header_line_breaks">Header-Werte dürfen keine Zeilenumbrüche enthalten</string>
     <string name="webhooks_error_header_managed">Dieser Header wird automatisch verwaltet</string>
     <string name="webhooks_error_header_unique">Header-Namen müssen eindeutig sein</string>
-    <!-- %1$d = minimum hours, %2$d = maximum hours -->
     <string name="webhooks_error_interval">Geben Sie eine Zahl zwischen %1$d und %2$d ein</string>
-    <!-- ══ FAQ screen ══ -->
     <string name="faq_title">Hilfe &amp; Leitfaden</string>
     <string name="faq_back">Zurück</string>
     <string name="faq_collapse">Einklappen</string>
@@ -494,7 +443,6 @@
     <string name="faq_search_empty_title">Keine Fragen passen zu „%1$s“</string>
     <string name="faq_search_empty_subtitle">Suche nach Begriffen wie Backup, Standort, Wünsche, PIN oder Tracking.</string>
     <string name="faq_clear_search">Suche löschen</string>
-    <!-- Transaction Types & Editing -->
     <string name="faq_transaction_types_section">Transaktionen &amp; Bearbeiten</string>
     <string name="faq_wallet_credit_question">Warum sind Wallet-Transaktionen als Credit gekennzeichnet?</string>
     <string name="faq_wallet_credit_answer">Wallet-Transaktionen (Amazon Pay, Paytm, usw.) sind als Guthaben gekennzeichnet, da diese zuerst auf Ihr Bankkonto oder Ihre Kreditkarte belastet werden, nicht auf Bankeinzahlungen. Dies hilft die aktuelle Zahlungsmethode zu verfolgen.</string>
@@ -510,7 +458,6 @@
     <string name="faq_linking_refunds_answer">Öffnen Sie die Ausgabe oder Einnahme und tippen Sie auf Erstattung verknüpfen oder Ausgabe verknüpfen. Standardmäßig zeigt die Auswahl Daten am oder nach dem Buchungstag — über den Filter-Chip wechseln Sie zu älteren Einträgen. Übersteigt die Erstattung die Ausgabe, zählt der Überschuss grün als Erstattungseinnahme.</string>
     <string name="faq_splits_and_exclude_question">Kann ich jede Transaktion aufteilen oder aus der Statistik ausblenden?</string>
     <string name="faq_splits_and_exclude_answer">Ja! Alle 5 Transaktionstypen lassen sich aufteilen (auch per Wischgeste in der Liste), solange verknüpfte Erstattungen den Nettobetrag nicht auf null gesenkt haben. „Von Analyse ausschließen“ behält den Eintrag im Verlauf und Kontostand, klammert ihn aber aus Summen aus.</string>
-    <!-- SMS, Rules & Location -->
     <string name="faq_sms_parsing_section">SMS, Regeln &amp; Standort</string>
     <string name="faq_sms_not_detected_question">Warum wird meine Bank-SMS nicht erkannt?</string>
     <string name="faq_sms_not_detected_answer">Prüfen Sie Bankliste und SMS-Berechtigung, und aktivieren Sie unter Einstellungen → SMS &amp; Tracking den Benachrichtigungszugriff als Ergänzung bei verspäteten SMS. Nicht erkannte Nachrichten landen unter „Unerkannte SMS“ zum Prüfen oder Melden.</string>
@@ -520,7 +467,6 @@
     <string name="faq_transaction_location_answer">In dieser Version nutzt PennyWise den Standort nur im Vordergrund und fordert niemals Hintergrundzugriff an. Daher wird beim SMS-Empfang kein Standort automatisch gespeichert. Deine Standortdaten bleiben auf dem Gerät und werden niemals nach außen gesendet. Bei manuellen Transaktionen kannst du den Standort weiterhin hinzufügen oder bearbeiten.</string>
     <string name="faq_smart_rules_question">Was können Smart Rules außer Kategorien noch automatisieren?</string>
     <string name="faq_smart_rules_answer">Regeln können Konten, Tags, Referenzen/UTRs, Währungen, Wiederkehr-Status, Analyse-Ausschluss, SMS-Absender und sogar GPS-Radien abgleichen und ändern — inklusive Vorschau vor dem Anwenden auf ältere Transaktionen.</string>
-    <!-- Privacy, Security & Backups -->
     <string name="faq_privacy_section">Datenschutz, Sicherheit &amp; Backups</string>
     <string name="faq_data_secure_question">Sind meine Finanzdaten sicher?</string>
     <string name="faq_data_secure_answer">Ja! Alle Daten bleiben lokal auf Ihrem Smartphone ohne Tracking oder Telemetrie-SDKs. Zusätzlich lassen sich App-Sperre per Biometrie/eigener PIN, Schutz sensibler Daten, Anti-Diebstahl-Schüttelsperre und AES-256-Backups aktivieren.</string>
@@ -536,7 +482,6 @@
     <string name="faq_custom_pin_answer">Ihre 4–6-stellige App-PIN entsperrt App, sensible Daten und den Demo-Modus unabhängig vom Gerätecode (5 Fehlversuche lösen eine 30-Sekunden-Sperre aus). Zum Deaktivieren der App-Sperre oder Löschen aller Daten bleibt weiterhin Biometrie/Gerätesperre erforderlich.</string>
     <string name="faq_demo_mode_question">Was ist der Demo-Modus und verändert er meine echten Daten?</string>
     <string name="faq_demo_mode_answer">Der Demo-Modus (im Home-Menü oben rechts) lädt Beispieldaten mit 12 Monaten Verlauf zum gefahrlosen Testen. Änderungen bleiben temporär bis zum Entsperren beim Beenden, und Backup-Exporte sind währenddessen pausiert.</string>
-    <!-- AI & Financial Brain -->
     <string name="faq_ai_section">KI &amp; Financial Brain</string>
     <string name="faq_ai_download_question">Warum muss das KI-Modell geladen werden — und wo ist der Chat-Tab?</string>
     <string name="faq_ai_download_answer">Das ~1,5 GB große Qwen-2.5-Modell läuft komplett offline auf Ihrem Gerät, sodass keine Chatdaten einen Server erreichen. Da lokale KI noch experimentell ist und Fehler machen kann, ist der Chat-Tab standardmäßig ausgeblendet — aktivierbar unter Einstellungen → Darstellung → Untere Leiste.</string>
@@ -546,7 +491,6 @@
     <string name="faq_finbrain_overview_answer">Financial Brain prüft Ihr Needs/Wants/Investments-Verhältnis in 5 Modellen, führt ein fortlaufendes Wants Wallet und schützt eine 7-Monats-Notreserve samt offener Monatsrechnungen. Sinking Funds sind monatliche Rücklagen darin für große unregelmäßige Kosten — getrennt von Budgets → Ziele.</string>
     <string name="faq_finbrain_why_wait_question">Warum sagt „Kann ich das kaufen?“ Warten, obwohl Geld auf dem Konto liegt?</string>
     <string name="faq_finbrain_why_wait_answer">Wunsch-Käufe müssen zwei Hürden nehmen: genug Guthaben im Wants Wallet UND freies Geld oberhalb der 7-Monats-Notreserve plus fälliger Rechnungen. Nutzen Sie den Kompromiss-Regler oder die 70/30-Option darunter, um die Wartezeit zu verkürzen.</string>
-    <!-- Accounts, Analytics & Automation -->
     <string name="faq_accounts_section">Konten, Analyse &amp; Automatisierung</string>
     <string name="faq_manual_accounts_question">Was sind manuelle Benutzerkonten?</string>
     <string name="faq_manual_accounts_answer">Manuelle Konten ermöglichen es Ihnen, Bargeld, Anlagen oder Konten von nicht unterstützten Banken zu verfolgen. Sie aktualisieren Ihr Guthaben manuell.</string>
@@ -558,7 +502,6 @@
     <string name="faq_analytics_trends_auto_answer">Um nutzlose Ein-Balken-Diagramme zu vermeiden, erweitert Monatlich/Quartalsweise/Jährlich automatisch zu kurze Zeiträume (und „Dieser Monat“ wechselt zu Wöchentlich). Tippen Sie auf einen Balken, um Transaktionen anzuzeigen, und nutzen Sie „Als Standard festlegen“ in der Filterleiste.</string>
     <string name="faq_external_automation_question">Kann ich Transaktionen über Tasker oder MacroDroid protokollieren?</string>
     <string name="faq_external_automation_answer">Ja! Aktivieren Sie „Externe Automatisierung“ unter Einstellungen → Daten &amp; Backup (optional mit Secret Key) für Broadcast-Intents zum Erstellen, Bearbeiten und Löschen. Tipp: Kategorie und Tags im Intent müssen bereits in der App existieren.</string>
-    <!-- Still need help -->
     <string name="faq_still_need_help_section">Brauchen Sie noch Hilfe?</string>
     <string name="faq_report_issue_title">Ein Problem melden</string>
     <string name="faq_report_issue_subtitle">Fehlerberichte, Bankanfragen oder Verbesserungen von Funktionen auf GitHub senden</string>
@@ -717,7 +660,6 @@
         <item quantity="other">%1$d Transaktionen warten auf Überprüfung</item>
     </plurals>
     <string name="settings_transaction_tags_review_all_caught_up">Alle automatisch getaggten Transaktionen überprüft</string>
-    <!-- Freeze Periods -->
     <string name="settings_group_freeze_periods">Einfrierzeiträume</string>
     <string name="freeze_periods_title">Einfrierzeiträume</string>
     <string name="freeze_periods_subtitle_none">Zeiträume vor SMS-, E-Mail- &amp; App-Änderungen schützen</string>
@@ -760,4 +702,14 @@
     <string name="txn_detail_freeze_on_subtitle">Gesperrt gegen Änderungen, erneute Scans, Herabstufung und Löschung.</string>
     <string name="txn_detail_freeze_off_subtitle">Diese Transaktion vor Scans, Änderungen und Löschung schützen.</string>
     <string name="txn_detail_unfreeze_action">Aufheben</string>
+    <string name="appearance_font_google_sans_flex_subtitle">Nur lateinische Schrift</string>
+    <string name="appearance_density_section">UI Density</string>
+    <string name="appearance_density_subtitle">Adjust spacing and information density across screens</string>
+    <string name="appearance_density_compact">Compact</string>
+    <string name="appearance_density_relaxed">Relaxed</string>
+    <string name="appearance_motion_section">Motion &amp; Polish</string>
+    <string name="appearance_motion_odometer_title">Number roll animations</string>
+    <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
+    <string name="appearance_motion_reveal_title">Circular theme reveal</string>
+    <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
 </resources>

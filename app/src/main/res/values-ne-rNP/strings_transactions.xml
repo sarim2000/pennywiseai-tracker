@@ -1,6 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- Export transactions dialog -->
     <string name="txn_export_title_ready">लेनदेन निर्यात गर्नुहोस्</string>
     <string name="txn_export_title_exporting">निर्यात गर्दै...</string>
     <string name="txn_export_title_success">निर्यात पूरा!</string>
@@ -28,7 +27,6 @@
     <string name="txn_export_action_share">सेयर गर्नुहोस्</string>
     <string name="txn_export_action_close">बन्द गर्नुहोस्</string>
     <string name="txn_export_action_retry">पुन: प्रयास गर्नुहोस्</string>
-    <!-- Transaction detail: errors -->
     <string name="txn_detail_error_add_adjustment">समायोजन थप्न सकिएन: %1$s</string>
     <string name="txn_detail_error_amount_positive_number">रकम धनात्मक सङ्ख्या हुनुपर्छ</string>
     <string name="txn_detail_error_category_exists_income">\"%1$s\" नामको वर्ग आम्दानीमा पहिले नै छ</string>
@@ -49,13 +47,11 @@
     <string name="txn_detail_error_delete">लेनदेन मेटाउन असफल</string>
     <string name="txn_detail_error_create_loan">ऋण बनाउन असफल: %1$s</string>
     <string name="txn_detail_error_unlink_loan">ऋणको लिङ्क हटाउन असफल: %1$s</string>
-    <!-- Transaction types -->
     <string name="txn_type_income">आम्दानी</string>
     <string name="txn_type_expense">खर्च</string>
     <string name="txn_type_credit">क्रेडिट</string>
     <string name="txn_type_transfer">स्थानान्तरण</string>
     <string name="txn_type_investment">लगानी</string>
-    <!-- Transaction detail -->
     <string name="txn_detail_updated">लेनदेन सफलतापूर्वक अपडेट भयो</string>
     <string name="txn_detail_title">लेनदेन विवरण</string>
     <string name="txn_detail_title_edit">लेनदेन सम्पादन गर्नुहोस्</string>
@@ -178,7 +174,6 @@
     <string name="txn_detail_group_name">समूहको नाम</string>
     <string name="txn_detail_group_create">बनाउनुहोस्</string>
     <string name="txn_detail_group_create_new">नयाँ समूह बनाउनुहोस्</string>
-    <!-- Transaction totals card -->
     <string name="txn_totals_income">आम्दानी</string>
     <string name="txn_totals_expense">खर्च</string>
     <string name="txn_totals_expenses">खर्चहरू</string>
@@ -187,7 +182,6 @@
     <string name="txn_totals_invest">लगानी</string>
     <string name="txn_totals_net">नेट</string>
     <string name="txn_totals_select_currency">मुद्रा छान्नुहोस्</string>
-    <!-- Transactions list -->
     <string name="txn_list_title">टाइमलाइन</string>
     <string name="txn_list_back">पछाडि</string>
     <string name="txn_list_deleted">लेनदेन मेटाइयो</string>
@@ -257,7 +251,6 @@
         <item quantity="one">%1$d \"%2$s\" मा थपियो</item>
         <item quantity="other">%1$d \"%2$s\" मा थपिए</item>
     </plurals>
-    <!-- Add transaction / subscription -->
     <string name="add_title">नयाँ थप्नुहोस्</string>
     <string name="add_back">पछाडि</string>
     <string name="add_tab_transaction">लेनदेन</string>
@@ -309,7 +302,6 @@
     <string name="add_error_merchant_required">व्यापारी/विवरण आवश्यक छ</string>
     <string name="add_error_merchant_too_short">धेरै छोटो</string>
     <string name="add_error_category_required">वर्ग आवश्यक छ</string>
-    <!-- Transaction groups -->
     <string name="groups_title">लेनदेन समूहहरू</string>
     <string name="groups_create">समूह बनाउनुहोस्</string>
     <string name="groups_empty_title">अझै कुनै समूह छैन</string>
@@ -346,7 +338,6 @@
     <string name="group_detail_picker_no_results">केही भेटिएन</string>
     <string name="group_detail_picker_add">थप्नुहोस्</string>
     <string name="group_detail_edit_title">समूह सम्पादन गर्नुहोस्</string>
-    <!-- Recurring transactions -->
     <string name="recurring_title">पुनरावृत्ती हुने</string>
     <string name="recurring_back">पछाडि</string>
     <string name="recurring_add">पुनरावर्ती लेनदेन थप्नुहोस्</string>
@@ -358,7 +349,6 @@
     <string name="recurring_frequency_weekly">साप्ताहिक</string>
     <string name="recurring_frequency_monthly">मासिक</string>
     <string name="recurring_untitled">शीर्षकविहीन</string>
-    <!-- %1$s = frequency (e.g. Monthly), %2$s = next due date -->
     <string name="recurring_item_schedule">%1$s · अर्को %2$s</string>
     <string name="recurring_more_options">थप विकल्पहरू</string>
     <string name="recurring_pause">रोक्नुहोस्</string>
@@ -383,7 +373,6 @@
     <string name="recurring_day_of_week_any">जुनसुकै</string>
     <string name="recurring_field_note">नोट (वैकल्पिक)</string>
     <string name="recurring_field_active">सक्रिय</string>
-    <!-- Share card, sheet and banner -->
     <string name="share_card_caption_transactions">बैंक सन्देश ट्र्याक भए। 0 टाइप गरियो।</string>
     <plurals name="share_card_caption_subscriptions">
         <item quantity="one">मैले बिर्सेको सदस्यता</item>
@@ -403,25 +392,19 @@
     <string name="share_sheet_this_month">यो महिना</string>
     <string name="share_sheet_last_month">गत महिना</string>
     <string name="share_sheet_all_time">सधैं</string>
-    <!-- %1$s = month name -->
     <string name="share_banner_title">%1$s को सारांश</string>
     <string name="share_banner_subtitle">PennyWise ले तपाईंका लागि के ट्र्याक गर्‍यो हेर्नुहोस्</string>
     <string name="share_banner_dismiss">रद्ध गर्नुहोस्</string>
-    <!-- Shared transaction components -->
     <string name="quick_category_title">वर्ग बदल्नुहोस्</string>
     <string name="quick_category_auto_apply_all">"%1$s" बाट आउने सबै लेनदेनहरूमा स्वतः लागू गर्नुहोस्</string>
     <string name="quick_category_not_expense">खर्च होइन</string>
     <string name="quick_category_not_income">आम्दानी होइन</string>
-    <!-- Walking the recap's unsorted rows: "2 of 3" -->
     <string name="quick_category_progress">%2$d मध्ये %1$d</string>
     <string name="quick_category_save_failed">सेभ गर्न सकिएन। फेरि प्रयास गर्नुहोस्।</string>
-    <!-- Quick cash add sheet (the widgets' + and the evening recap) -->
     <string name="quick_add_title">नगद खर्च</string>
     <string name="quick_add_more_details">थप विवरण</string>
     <string name="quick_add_where_hint">कहाँ? (वैकल्पिक)</string>
-    <!-- %1$s the cash account the spend comes out of -->
     <string name="quick_add_from">बाट: %1$s</string>
-    <!-- %1$s amount with currency, %2$s category -->
     <string name="quick_add_saved">सुरक्षित भयो %1$s · %2$s</string>
     <string name="date_range_title">मिति सीमा चयन गर्नुहोस्</string>
     <string name="date_range_ok">ठीक छ</string>
@@ -542,4 +525,14 @@
     </plurals>
     <string name="notif_tags_review_action_mark_all">सबैलाई समीक्षित चिह्न लगाउनुहोस्</string>
     <string name="notif_tags_review_action_dismiss">खारेज गर्नुहोस्</string>
+    <string name="amount_bar_done">Done</string>
+    <string name="calculator_plus">Plus</string>
+    <string name="calculator_minus">Minus</string>
+    <string name="calculator_multiply">Multiply</string>
+    <string name="calculator_divide">Divide</string>
+    <string name="calculator_equals">Equals</string>
+    <string name="calculator_must_be_positive">The amount must be more than zero</string>
+    <string name="calculator_divide_by_zero">Can\'t divide by zero</string>
+    <string name="calculator_too_large">That amount is too large</string>
+    <string name="calculator_unfinished">Finish the sum to use it</string>
 </resources>

@@ -1,23 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- ══ Settings screen ══ -->
     <string name="settings_title">การตั้งค่า</string>
     <string name="settings_back">กลับ</string>
-    <!-- Shared dialog actions -->
     <string name="settings_action_cancel">ยกเลิก</string>
     <string name="settings_action_ok">ตกลง</string>
     <string name="settings_pro_title_active">PennyWise Pro</string>
-    <!-- PennyWise Pro -->
     <string name="settings_pro_title_upgrade">อัปเกรดเป็น PennyWise Pro</string>
     <string name="settings_pro_subtitle_active">ใช้งานอยู่ · ปลดล็อกฟีเจอร์ขั้นสูงทั้งหมดแล้ว</string>
     <string name="settings_pro_subtitle_upgrade">กฎ Statement การส่งออก และอื่นๆ ได้ไม่จำกัด</string>
-    <!-- Personalization -->
     <string name="settings_personalization_section">ปรับแต่ง</string>
     <string name="settings_appearance_title">ลักษณะ</string>
     <string name="settings_appearance_subtitle">ธีม สี แบบอักษร และการนำทาง</string>
     <string name="settings_language_title">ภาษา</string>
     <string name="settings_language_subtitle">เลือกภาษาของแอป</string>
-    <!-- Currency -->
     <string name="settings_currency_section">สกุลเงิน</string>
     <string name="settings_unified_currency_title">โหมดสกุลเงินเดียว</string>
     <string name="settings_unified_currency_subtitle">แปลงธุรกรรมทั้งหมดเป็นสกุลเงินที่แสดง</string>
@@ -46,14 +41,11 @@
     <string name="settings_number_format_international_example">150,000 (พัน / ล้าน)</string>
     <string name="settings_date_format_title">รูปแบบวันที่</string>
     <string name="settings_date_format_subtitle">วิธีแสดงวันที่</string>
-    <!-- Budget -->
     <string name="settings_budget_cycle_title">วันเริ่มรอบงบประมาณ</string>
     <string name="settings_budget_cycle_dialog_body">เลือกวันที่เริ่มรอบงบประมาณแต่ละเดือน เช่น 25 หมายถึงรอบจะเริ่มวันที่ 25 ถึงวันที่ 24 ของเดือนถัดไป</string>
-    <!-- Contacts -->
     <string name="settings_contacts_section">รายชื่อติดต่อ</string>
     <string name="settings_contacts_vpa_title">แสดงชื่อผู้ติดต่อแทน UPI VPA</string>
     <string name="settings_contacts_vpa_subtitle">แสดง \'John Doe\' แทน \'9876543210@paytm\' ต้องอนุญาตให้เข้าถึงรายชื่อติดต่อ</string>
-    <!-- Security -->
     <string name="settings_security_section">ความปลอดภัย</string>
     <string name="settings_app_lock_title">ล็อกแอป</string>
     <string name="settings_app_lock_subtitle">ปกป้องแอปนี้ด้วยการตรวจสอบสิทธิ์ด้วยไบโอเมตริกซ์</string>
@@ -77,7 +69,6 @@
     <plurals name="settings_lock_timeout_option_minutes">
         <item quantity="other">%1$d นาที</item>
     </plurals>
-    <!-- Data Management -->
     <string name="settings_data_section">ข้อมูลและการสำรองข้อมูล</string>
     <string name="settings_manage_accounts_title">จัดการบัญชี</string>
     <string name="settings_manage_accounts_subtitle">ดูและจัดการบัญชีธนาคารของคุณ</string>
@@ -104,7 +95,6 @@
     <string name="settings_folder_backup_include_receipts_title">รวมรูปใบเสร็จในการสำรองข้อมูลอัตโนมัติ</string>
     <string name="settings_folder_backup_include_receipts_subtitle">ทำให้ข้อมูลสำรองแต่ละวันใหญ่ขึ้น</string>
     <string name="settings_backup_now_title">สำรองข้อมูลตอนนี้</string>
-    <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">สำรองล่าสุด: %1$s</string>
     <string name="settings_backup_now_subtitle">สำรองข้อมูลลงโฟลเดอร์ของคุณตอนนี้</string>
     <string name="settings_change_backup_folder_title">เปลี่ยนโฟลเดอร์สำรองข้อมูล</string>
@@ -119,10 +109,8 @@
     <string name="settings_unrecognized_sms_subtitle">ดูและรายงานข้อความจากธนาคารที่ยังไม่รองรับ</string>
     <string name="settings_delete_all_title">ลบธุรกรรมทั้งหมด</string>
     <string name="settings_delete_all_subtitle">ล้างประวัติธุรกรรม บัญชีและงบประมาณจะยังอยู่</string>
-    <!-- Data Management → SMS Scan Period -->
     <string name="settings_sms_scan_title">ระยะเวลาสแกน SMS</string>
     <string name="settings_sms_scan_subtitle_all_time">สแกนข้อความ SMS ทั้งหมด</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_subtitle_from_date">สแกนตั้งแต่ %1$s ถึงวันนี้</string>
     <string name="settings_sms_scan_subtitle_custom">สแกนตั้งแต่วันที่ที่กำหนดเองถึงวันนี้</string>
     <plurals name="settings_sms_scan_subtitle_months">
@@ -130,13 +118,11 @@
     </plurals>
     <string name="settings_sms_scan_all_time">ตลอดเวลา</string>
     <string name="settings_sms_scan_custom_short">กำหนดเอง</string>
-    <!-- Short badge next to the row, e.g. "3 mo" -->
     <plurals name="settings_sms_scan_months_short">
         <item quantity="other">%1$d ด.</item>
     </plurals>
     <string name="settings_sms_scan_dialog_body">เลือกว่าจะสแกนหาธุรกรรมในข้อความ SMS ย้อนหลังไปแค่ไหน</string>
     <string name="settings_sms_scan_option_custom">กำหนดวันที่เอง</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_option_custom_with_date">กำหนดวันที่เอง (%1$s)</string>
     <plurals name="settings_sms_scan_option_months">
         <item quantity="other">%1$d เดือน</item>
@@ -144,14 +130,12 @@
     <plurals name="settings_sms_scan_option_years">
         <item quantity="other">%1$d ปี</item>
     </plurals>
-    <!-- Data Management → Delete all transactions dialog -->
     <string name="settings_delete_all_dialog_title">ลบธุรกรรมทั้งหมดไหม?</string>
     <string name="settings_delete_all_dialog_body_data">การดำเนินการนี้จะลบรายการ บัญชี ยอดคงเหลือ งบประมาณ สินเชื่อ กฎ แท็ก และการตั้งค่าทั้งหมดอย่างถาวร แอปจะว่างเปล่าทั้งหมด ไม่สามารถเลิกทำได้</string>
     <plurals name="settings_delete_all_dialog_body">
         <item quantity="other">ธุรกรรมทั้งหมด %1$d รายการจะถูกลบถาวร รวมถึงการแบ่งจ่ายและแท็ก ย้อนกลับไม่ได้นะ</item>
     </plurals>
     <string name="settings_delete_all_dialog_kept">บัญชี งบประมาณ เงินกู้ หมวดหมู่ และกฎของคุณจะยังอยู่ ถ้าอาจอยากได้ประวัตินี้คืน ให้ส่งออกข้อมูลก่อน</string>
-    <!-- %1$s = the confirmation word the user must type; it is not translated -->
     <string name="settings_delete_all_dialog_type_to_confirm">พิมพ์ %1$s เพื่อยืนยัน</string>
     <string name="settings_delete_all_dialog_deleting">กำลังลบ…</string>
     <string name="settings_delete_all_dialog_confirm">ลบทั้งหมด</string>
@@ -164,14 +148,10 @@
     <plurals name="settings_delete_all_result_arrived">
         <item quantity="other">มีธุรกรรมใหม่เข้ามา %1$d รายการระหว่างที่กำลังลบ</item>
     </plurals>
-    <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">มีธุรกรรมใหม่เข้ามาระหว่างที่คุณยืนยัน จึงยังไม่ได้ลบอะไร ตอนนี้มี %1$d รายการ ตรวจสอบจำนวนแล้วลองอีกครั้ง</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_delete_all_result_error">ลบธุรกรรมไม่ได้: %1$s</string>
-    <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">สถานะการสำรองข้อมูล</string>
     <string name="settings_backup_created_choose">สร้างข้อมูลสำรองแล้ว! เลือกที่บันทึกได้เลย</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_export_failed">ส่งออกไม่สำเร็จ: %1$s</string>
     <string name="settings_export_error">ส่งออกผิดพลาด: %1$s</string>
     <string name="settings_backup_saved">บันทึกข้อมูลสำรองแล้ว!</string>
@@ -191,7 +171,6 @@
     <string name="settings_folder_not_writable">เขียนลงโฟลเดอร์สำรองข้อมูลที่เลือกไม่ได้</string>
     <string name="settings_folder_backup_saved">บันทึกข้อมูลสำรองลงโฟลเดอร์แล้ว</string>
     <string name="settings_folder_backup_enabled">เปิดการสำรองข้อมูลลงโฟลเดอร์อัตโนมัติแล้ว จะสำรองทุกวันตอน 2:00 น.</string>
-    <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">บันทึกข้อมูลสำรอง</string>
     <string name="settings_save_backup_created">สร้างข้อมูลสำรองแล้ว!</string>
     <string name="settings_save_backup_choose">เลือกวิธีบันทึก:</string>
@@ -199,7 +178,6 @@
     <string name="settings_save_backup_share">แชร์</string>
     <string name="settings_share_backup_subject">ข้อมูลสำรอง PennyWise</string>
     <string name="settings_share_backup_chooser">แชร์ข้อมูลสำรอง</string>
-    <!-- Notifications -->
     <string name="settings_notifications_section">การแจ้งเตือน</string>
     <string name="settings_notification_access_title">การเข้าถึงการแจ้งเตือนจากธนาคาร</string>
     <string name="settings_notification_access_enabled">เปิดอยู่</string>
@@ -215,7 +193,6 @@
     <string name="settings_tracked_apps_enable_access">เปิดการเข้าถึงการแจ้งเตือนก่อน</string>
     <string name="settings_tracked_apps_search">ค้นหาแอป</string>
     <string name="settings_tracked_apps_done">เสร็จสิ้น</string>
-    <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_daily_summary_title">สรุปรายวัน</string>
     <string name="settings_daily_summary_subtitle">สรุปการใช้จ่ายของวันนี้ตอน 21:00 น.</string>
     <string name="settings_daily_summary_needs_permission">อนุญาตการแจ้งเตือนสำหรับ PennyWise เพื่อรับสรุปรายวัน</string>
@@ -241,10 +218,8 @@
     <string name="notif_goals_all_on_track_body">เยี่ยมมาก! เป้าหมายการออมทั้งหมดของคุณเป็นไปตามแผนหรือเร็วกว่ากำหนดในเดือนนี้</string>
     <string name="notif_goals_status_title">อัปเดตเป้าหมาย: %1$d เป็นไปตามแผน, %2$d ล่าช้า</string>
     <string name="notif_goals_status_body">%1$d เป้าหมายช้ากว่าแผนรวม %2$s แตะเพื่อดูและปรับแผนการออมของคุณ</string>
-    <!-- AI Features -->
     <string name="settings_ai_section">ฟีเจอร์ AI</string>
     <string name="settings_ai_chat_title">ผู้ช่วยแชท AI</string>
-    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_status_not_downloaded">ดาวน์โหลดโมเดล AI (%1$d MB)</string>
     <string name="settings_ai_status_downloading">กำลังดาวน์โหลดโมเดล AI...</string>
     <string name="settings_ai_status_paused">การดาวน์โหลดหยุดชะงัก</string>
@@ -257,19 +232,16 @@
     <string name="settings_ai_delete">ลบ</string>
     <string name="settings_ai_error">ข้อผิดพลาด</string>
     <string name="settings_ai_download_progress">%1$d MB / %2$d MB</string>
-    <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_cancel_download">ยกเลิกการดาวน์โหลด</string>
     <string name="settings_ai_info">แชทกับ AI เรื่องค่าใช้จ่ายและรับข้อมูลเชิงลึกด้านการเงิน บทสนทนาทั้งหมดอยู่ในเครื่องของคุณเท่านั้น</string>
     <string name="settings_ai_download_notification_title">โมเดลแชท AI</string>
     <string name="settings_ai_download_notification_description">กำลังดาวน์โหลดผู้ช่วยแชท AI สำหรับ PennyWise</string>
-    <!-- Developer -->
     <string name="settings_developer_section">เครื่องมือนักพัฒนา</string>
     <string name="settings_developer_mode_title">โหมดนักพัฒนา</string>
     <string name="settings_developer_mode_subtitle">แสดงข้อมูลทางเทคนิคในแชท</string>
     <string name="settings_webhooks_title">Webhooks</string>
     <string name="settings_webhooks_subtitle">ส่งข้อมูลที่เลือกไปยังปลายทางของคุณ</string>
     <string name="settings_webhooks_subtitle_pro">Pro · ส่งข้อมูลที่เลือกไปยังปลายทางของคุณ</string>
-    <!-- Support & Community -->
     <string name="settings_support_section">ความช่วยเหลือและชุมชน</string>
     <string name="settings_help_faq_title">ความช่วยเหลือและคำถามที่พบบ่อย</string>
     <string name="settings_help_faq_subtitle">คำถามที่พบบ่อยและความช่วยเหลือ</string>
@@ -316,25 +288,19 @@
     <string name="settings_subscriptions_subtitle">บิลและแพ็กเกจที่ต่ออายุโดยอัตโนมัติ</string>
     <string name="settings_notification_types_title">ประเภทการแจ้งเตือน</string>
     <string name="settings_notification_types_subtitle">เปิดหรือปิดการแจ้งเตือนแต่ละประเภทในการตั้งค่าระบบ</string>
-    <!-- %1$s = app version, e.g. 2.18.0 -->
-    <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">ลักษณะ</string>
     <string name="appearance_back">กลับ</string>
-    <!-- Theme mode -->
     <string name="appearance_mode_system">ระบบ</string>
     <string name="appearance_mode_light">สว่าง</string>
     <string name="appearance_mode_dark">มืด</string>
-    <!-- Theme style -->
     <string name="appearance_style_dynamic">ไดนามิก</string>
     <string name="appearance_style_dynamic_subtitle">สีวอลเปเปอร์</string>
     <string name="appearance_style_default">ค่าเริ่มต้น</string>
     <string name="appearance_style_default_subtitle">สีแบบ Rose Pine</string>
-    <!-- Toggles -->
     <string name="appearance_amoled_title">ดำ AMOLED</string>
     <string name="appearance_amoled_subtitle">ใช้พื้นหลังสีดำบริสุทธิ์เพื่อความคอนทราสต์ที่ลึกยิ่งขึ้น</string>
     <string name="appearance_blur_title">เอฟเฟกต์เบลอ</string>
     <string name="appearance_blur_subtitle">เปิดใช้งานเอฟเฟกต์เบลอแบบ Glassmorphism ในส่วนประกอบของ UI</string>
-    <!-- Navigation -->
     <string name="appearance_navigation_section">การนำทาง</string>
     <string name="appearance_bottom_bar_section">แถบด้านล่าง</string>
     <string name="appearance_bottom_bar_subtitle">เลือกแท็บที่จะแสดง หน้าแรกจะแสดงเสมอ</string>
@@ -344,11 +310,9 @@
     <string name="appearance_nav_floating_subtitle">ทันสมัยและเพรียวบาง</string>
     <string name="appearance_nav_normal">ปกติ</string>
     <string name="appearance_nav_normal_subtitle">มาตรฐาน M3</string>
-    <!-- Cover style -->
     <string name="appearance_cover_section">รูปแบบหน้าปก</string>
     <string name="appearance_cover_none">ไม่มี</string>
     <string name="appearance_cover_selected">ที่เลือก</string>
-    <!-- Fonts -->
     <string name="appearance_fonts_section">แบบอักษร</string>
     <string name="appearance_default_filters_section">ตัวกรองเริ่มต้น</string>
     <string name="appearance_default_filters_subtitle">ตั้งค่าตัวกรองเริ่มต้นที่ใช้ในการวิเคราะห์และแผนภูมิ</string>
@@ -369,7 +333,6 @@
     <string name="appearance_font_default">ค่าเริ่มต้น</string>
     <string name="appearance_font_default_subtitle">ระบบ</string>
     <string name="appearance_font_sn_pro_subtitle">โมโนทันสมัย</string>
-    <!-- ══ Webhooks screen ══ -->
     <string name="webhooks_title">Webhooks</string>
     <string name="webhooks_title_add">เพิ่ม Webhook</string>
     <string name="webhooks_title_edit">แก้ไข Webhook</string>
@@ -384,29 +347,22 @@
     <string name="webhooks_interval_apply">ใช้</string>
     <string name="webhooks_sync_all_now">ซิงค์ Webhook ที่เปิดอยู่ตอนนี้</string>
     <string name="webhooks_empty">ยังไม่มี Webhook ที่บันทึกไว้</string>
-    <!-- Webhook card -->
     <string name="webhooks_auto_sync_on">เปิดซิงค์อัตโนมัติแล้ว</string>
     <string name="webhooks_auto_sync_off">ปิดซิงค์อัตโนมัติอยู่</string>
-    <!-- %1$s = date and time of the last sync -->
     <string name="webhooks_last_sync">ซิงค์ล่าสุด: %1$s</string>
     <string name="webhooks_action_edit">แก้ไข</string>
     <string name="webhooks_action_test">ทดสอบ</string>
     <string name="webhooks_action_sync">ซิงค์</string>
     <string name="webhooks_action_history">ประวัติ</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_action_delete_cd">ลบ %1$s</string>
-    <!-- Delete dialog -->
     <string name="webhooks_delete_title">ลบ Webhook ไหม?</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_delete_body">ลบ %1$s และประวัติการส่งไหม?</string>
     <string name="webhooks_delete_confirm">ลบ</string>
     <string name="webhooks_delete_cancel">ยกเลิก</string>
-    <!-- Delivery history -->
     <string name="webhooks_history_empty">ยังไม่มีการส่ง งานที่อยู่ในคิวจะรอการเชื่อมต่อเครือข่าย</string>
     <string name="webhooks_history_delivered">ส่งแล้ว</string>
     <string name="webhooks_history_failed">ล้มเหลว</string>
     <string name="webhooks_history_meta">%1$s · %2$s</string>
-    <!-- %1$s = what started the delivery (e.g. Manual), %2$s = date and time -->
     <plurals name="webhooks_history_batches">
         <item quantity="other">การส่งนี้มี %1$d ชุด</item>
     </plurals>
@@ -414,7 +370,6 @@
     <string name="webhooks_reason_interval">ตามรอบเวลา</string>
     <string name="webhooks_reason_scheduled">ตามกำหนดการ</string>
     <string name="webhooks_reason_test">ทดสอบ</string>
-    <!-- Editor -->
     <string name="webhooks_editor_name">ชื่อ</string>
     <string name="webhooks_editor_url">URL ปลายทาง HTTPS</string>
     <plurals name="webhooks_editor_auto_on_warning">
@@ -430,7 +385,6 @@
     <string name="webhooks_data_budgets">งบประมาณ</string>
     <string name="webhooks_data_accounts">บัญชี</string>
     <string name="webhooks_data_subscriptions">การสมัครสมาชิก</string>
-    <!-- %1$s = selected date range, e.g. Today -->
     <string name="webhooks_editor_range">ช่วง: %1$s</string>
     <string name="webhooks_editor_range_hint">ตั้งแต่ครั้งล่าสุดที่สำเร็จ จะส่งการแก้ไขและบันทึกการลบธุรกรรม ส่วนงบประมาณ บัญชี และการสมัครสมาชิกเป็นข้อมูล ณ ปัจจุบัน</string>
     <string name="webhooks_editor_start_date">วันที่เริ่ม (YYYY-MM-DD)</string>
@@ -442,7 +396,6 @@
     <string name="webhooks_editor_remove_header">ลบ Header</string>
     <string name="webhooks_editor_add_header">เพิ่ม Header</string>
     <string name="webhooks_editor_save">บันทึก Webhook</string>
-    <!-- Date ranges -->
     <string name="webhooks_range_since_last_success">ตั้งแต่ครั้งล่าสุดที่สำเร็จ</string>
     <string name="webhooks_range_today">วันนี้</string>
     <string name="webhooks_range_current_week">สัปดาห์นี้</string>
@@ -450,14 +403,12 @@
     <string name="webhooks_range_previous_month">เดือนที่แล้ว</string>
     <string name="webhooks_range_last_30_days">30 วันที่ผ่านมา</string>
     <string name="webhooks_range_custom">กำหนดวันที่เอง</string>
-    <!-- Status messages -->
     <string name="webhooks_msg_saved">บันทึก Webhook แล้ว</string>
     <string name="webhooks_msg_interval_saved">บันทึกความถี่ในการซิงค์แล้ว</string>
     <string name="webhooks_msg_test_queued">เข้าคิวการทดสอบด้วยข้อมูลจำลองแล้ว ผลการส่งจะแสดงในประวัติ</string>
     <string name="webhooks_msg_sync_queued">เข้าคิวการซิงค์แล้ว จะส่งเมื่อออนไลน์</string>
     <string name="webhooks_msg_deleted">ลบ Webhook แล้ว</string>
     <string name="webhooks_msg_action_failed">ทำรายการ Webhook ไม่สำเร็จ ลองอีกครั้ง</string>
-    <!-- Validation errors -->
     <string name="webhooks_error_name_required">ต้องใส่ชื่อ Webhook</string>
     <string name="webhooks_error_url_required">ต้องใส่ URL ของ Webhook</string>
     <string name="webhooks_error_url_invalid">ใส่ URL แบบ HTTP หรือ HTTPS ที่ถูกต้อง</string>
@@ -470,9 +421,7 @@
     <string name="webhooks_error_header_line_breaks">ค่า Header ต้องไม่มีการขึ้นบรรทัดใหม่</string>
     <string name="webhooks_error_header_managed">Header นี้ถูกจัดการให้อัตโนมัติ</string>
     <string name="webhooks_error_header_unique">ชื่อ Header ต้องไม่ซ้ำกัน</string>
-    <!-- %1$d = minimum hours, %2$d = maximum hours -->
     <string name="webhooks_error_interval">ใส่ตัวเลขระหว่าง %1$d ถึง %2$d</string>
-    <!-- ══ FAQ screen ══ -->
     <string name="faq_title">ความช่วยเหลือและคู่มือ</string>
     <string name="faq_back">กลับ</string>
     <string name="faq_collapse">ย่อ</string>
@@ -482,7 +431,6 @@
     <string name="faq_search_empty_title">ไม่พบคำถามที่ตรงกับ “%1$s”</string>
     <string name="faq_search_empty_subtitle">ลองค้นหาคำอย่างเช่น สำรองข้อมูล ตำแหน่ง Wants PIN หรือติดตามเท่านั้น</string>
     <string name="faq_clear_search">ล้างการค้นหา</string>
-    <!-- Transaction Types & Editing -->
     <string name="faq_transaction_types_section">ธุรกรรมและการแก้ไข</string>
     <string name="faq_wallet_credit_question">ทำไมธุรกรรมวอลเล็ตถึงเป็นเครดิต?</string>
     <string name="faq_wallet_credit_answer">ธุรกรรมวอลเล็ต (Amazon Pay, Paytm ฯลฯ) ถูกจัดเป็นเครดิต เพราะจะเรียกเก็บจากบัญชีธนาคารหรือบัตรเครดิตของคุณก่อน ไม่ใช่การตัดเงินจากธนาคารโดยตรง ช่วยให้ติดตามวิธีชำระเงินจริงที่ใช้ได้</string>
@@ -498,7 +446,6 @@
     <string name="faq_linking_refunds_answer">เปิดรายการค่าใช้จ่ายหรือรายได้แล้วแตะ เชื่อมโยงเงินคืน หรือ เชื่อมโยงค่าใช้จ่าย เพื่อหักลบยอดจ่ายจริง โดยค่าเริ่มต้นจะแสดงรายการตั้งแต่วันเดียวกันขึ้นไป แตะตัวกรองเพื่อดูรายการย้อนหลัง ส่วนเกินจะได้สีเขียวเป็นรายได้จากเงินชดเชย</string>
     <string name="faq_splits_and_exclude_question">แยกรายการทุกประเภทหรือซ่อนจากสถิติได้ไหม?</string>
     <string name="faq_splits_and_exclude_answer">ได้! แยกหมวดหมู่ได้ทั้ง 5 ประเภท (รวมถึงจากเมนูสไลด์ในรายการ) เว้นแต่เงินคืนที่เชื่อมโยงไว้หักยอดสุทธิเหลือศูนย์ เปิด \"ไม่รวมในการวิเคราะห์\" เพื่อเก็บในประวัติและยอดคงเหลือโดยไม่นับรวมในผลรวม</string>
-    <!-- SMS, Rules & Location -->
     <string name="faq_sms_parsing_section">SMS กฎอัตโนมัติ และตำแหน่ง</string>
     <string name="faq_sms_not_detected_question">ทำไมแอปไม่เจอ SMS จากธนาคารของฉัน?</string>
     <string name="faq_sms_not_detected_answer">ตรวจดูรายชื่อธนาคารและสิทธิ์ SMS แล้วเปิด การเข้าถึงการแจ้งเตือน ที่ การตั้งค่า → SMS และการติดตาม เพื่อช่วยจับรายการเมื่อ SMS มาช้า ข้อความที่อ่านไม่ได้จะอยู่ใน SMS ที่ไม่รู้จัก</string>
@@ -508,7 +455,6 @@
     <string name="faq_transaction_location_answer">ในรุ่นนี้ PennyWise ใช้ตำแหน่งเฉพาะขณะเปิดแอปเท่านั้นและไม่เคยขอสิทธิ์ตำแหน่งเบื้องหลัง จึงไม่มีการบันทึกตำแหน่งอัตโนมัติเมื่อได้รับ SMS ข้อมูลตำแหน่งของคุณจะอยู่บนอุปกรณ์เท่านั้นและไม่ถูกส่งออกนอกแอป คุณยังสามารถแนบหรือแก้ไขตำแหน่งในรายการที่เพิ่มด้วยตนเองได้</string>
     <string name="faq_smart_rules_question">กฎอัจฉริยะทำงานอัตโนมัติอะไรได้อีกนอกจากหมวดหมู่?</string>
     <string name="faq_smart_rules_answer">กฎสามารถจับคู่และอัปเดตบัญชี แท็ก เลขอ้างอิง/UTR สกุลเงิน สถานะเกิดซ้ำ การยกเว้นจากการวิเคราะห์ ผู้ส่ง SMS รวมถึงรัศมี GPS พร้อมแสดงตัวอย่างการเปลี่ยนก่อนใช้กับรายการเก่า</string>
-    <!-- Privacy, Security & Backups -->
     <string name="faq_privacy_section">ความเป็นส่วนตัว ความปลอดภัย และสำรองข้อมูล</string>
     <string name="faq_data_secure_question">ข้อมูลการเงินของฉันปลอดภัยไหม?</string>
     <string name="faq_data_secure_answer">ปลอดภัย! ข้อมูลทั้งหมดอยู่ในเครื่องของคุณโดยไม่มีเซิร์ฟเวอร์หรือ SDK ติดตามใดๆ ทั้งยังเปิดล็อคแอปด้วยไบโอเมตริกหรือ PIN เฉพาะ ล็อคข้อมูลลับ กันขโมยแบบเขย่า และเข้ารหัส AES-256 ได้</string>
@@ -524,7 +470,6 @@
     <string name="faq_custom_pin_answer">PIN 4–6 หลักของแอปใช้ปลดล็อคแอป ข้อมูลลับ และออกจากโหมดสาธิตแยกจากรหัสโทรศัพท์ (ผิด 5 ครั้งจะล็อค 30 วินาที) การปิดล็อคแอปหรือล้างข้อมูลทั้งหมดยังต้องยืนยันด้วยไบโอเมตริก/รหัสเครื่อง</string>
     <string name="faq_demo_mode_question">โหมดสาธิตคืออะไร และกระทบข้อมูลจริงไหม?</string>
     <string name="faq_demo_mode_answer">โหมดสาธิต (ในเมนูมุมขวาบนหน้าแรก) จะโหลดธุรกรรมจำลองและประวัติ 12 เดือนให้ลองใช้งานทุกฟีเจอร์อย่างปลอดภัย การแก้ไขเป็นแบบชั่วคราวจนกว่าจะปลดล็อคเพื่อออก และระหว่างเปิดใช้จะหยุดส่งออกไฟล์สำรอง</string>
-    <!-- AI & Financial Brain -->
     <string name="faq_ai_section">AI และ Financial Brain</string>
     <string name="faq_ai_download_question">ทำไมต้องดาวน์โหลดโมเดล AI — และแท็บแชทอยู่ไหน?</string>
     <string name="faq_ai_download_answer">โมเดล Qwen 2.5 (~1.5 GB) ทำงานออฟไลน์บนเครื่องทั้งหมดโดยไม่ส่งข้อมูลไปเซิร์ฟเวอร์ใดๆ เนื่องจาก AI บนเครื่องยังอยู่ในขั้นทดลองและอาจผิดพลาดได้ แท็บแชทจึงซ่อนไว้เป็นค่าเริ่มต้น — เปิดได้ที่ การตั้งค่า → รูปลักษณ์ → แถบด้านล่าง</string>
@@ -534,7 +479,6 @@
     <string name="faq_finbrain_overview_answer">Financial Brain ดูแลสมดุล Needs/Wants/Investments ผ่าน 5 โมเดล จำลองกระเป๋า Wants และกันเงินสำรองฉุกเฉิน 7 เดือนรวมถึงบิลที่กำลังจะถึง ส่วน Sinking Funds คือเงินกันรายเดือนภายในฟีเจอร์นี้สำหรับรายจ่ายก้อนใหญ่ — แยกจากหน้า งบประมาณ → เป้าหมาย</string>
     <string name="faq_finbrain_why_wait_question">ทำไม \"ฉันซื้อสิ่งนี้ได้ไหม?\" บอกให้รอทั้งที่มีเงินในธนาคาร?</string>
     <string name="faq_finbrain_why_wait_answer">รายการ Wants ต้องผ่าน 2 ด่าน: มียอดพอในกระเป๋า Wants และมีเงินสดเหลือเหนือเงินสำรองฉุกเฉิน 7 เดือนกับบิลคงค้างเดือนนี้ ใช้แถบปรับลดหรือสวิตช์ 70/30 ด้านล่างเพื่อดูวิธีซื้อได้เร็วขึ้น</string>
-    <!-- Accounts, Analytics & Automation -->
     <string name="faq_accounts_section">บัญชี การวิเคราะห์ และอัตโนมัติ</string>
     <string name="faq_manual_accounts_question">บัญชีที่เพิ่มเองคืออะไร?</string>
     <string name="faq_manual_accounts_answer">บัญชีที่เพิ่มเองใช้ติดตามเงินสด การลงทุน หรือบัญชีจากธนาคารที่ยังไม่รองรับ คุณอัปเดตยอดเงินเอง</string>
@@ -546,7 +490,6 @@
     <string name="faq_analytics_trends_auto_answer">เพื่อไม่ให้กราฟเหลือแท่งเดียว การเลือกแนวโน้มรายเดือน/ไตรมาส/ปีจะขยายช่วงสั้นให้อัตโนมัติ (และเดือนนี้จะสลับเป็นรายสัปดาห์) แตะที่แท่งกราฟเพื่อดูธุรกรรม แล้วกด \"ตั้งเป็นค่าเริ่มต้น\" บนแถบตัวกรองได้เลย</string>
     <string name="faq_external_automation_question">บันทึกรายการจาก Tasker หรือ MacroDroid ได้ไหม?</string>
     <string name="faq_external_automation_answer">ได้! เปิด การทำงานอัตโนมัติภายนอก ที่ การตั้งค่า → ข้อมูลและการสำรอง (ตั้งรหัสลับได้) เพื่อส่งคำสั่งสร้าง แก้ไข หรือลบ — ดูตัวอย่างในคู่มืออัตโนมัติ เคล็ดลับ: หมวดหมู่และแท็กที่ส่งมาต้องมีอยู่แล้วในแอป</string>
-    <!-- Still need help -->
     <string name="faq_still_need_help_section">ยังต้องการความช่วยเหลือ?</string>
     <string name="faq_report_issue_title">รายงานปัญหา</string>
     <string name="faq_report_issue_subtitle">ส่งรายงานบั๊ก ขอให้รองรับธนาคาร หรือเสนอฟีเจอร์บน GitHub</string>
@@ -704,7 +647,6 @@
         <item quantity="other">มี %1$d ธุรกรรมรอการตรวจสอบ</item>
     </plurals>
     <string name="settings_transaction_tags_review_all_caught_up">ตรวจสอบธุรกรรมที่ติดแท็กอัตโนมัติทั้งหมดแล้ว</string>
-    <!-- Freeze Periods -->
     <string name="settings_group_freeze_periods">ช่วงเวลาแช่แข็ง</string>
     <string name="freeze_periods_title">ช่วงเวลาแช่แข็ง</string>
     <string name="freeze_periods_subtitle_none">ล็อกช่วงเวลาไม่ให้แก้ไขจาก SMS อีเมล หรือในแอป</string>
@@ -747,4 +689,14 @@
     <string name="txn_detail_freeze_on_subtitle">ล็อกจากการแก้ไข การสแกนซ้ำ การลดระดับ และการลบ</string>
     <string name="txn_detail_freeze_off_subtitle">ปกป้องธุรกรรมนี้จากการสแกนซ้ำ การแก้ไข และการลบ</string>
     <string name="txn_detail_unfreeze_action">ปลดล็อก</string>
+    <string name="appearance_font_google_sans_flex_subtitle">อักษรละตินเท่านั้น</string>
+    <string name="appearance_density_section">UI Density</string>
+    <string name="appearance_density_subtitle">Adjust spacing and information density across screens</string>
+    <string name="appearance_density_compact">Compact</string>
+    <string name="appearance_density_relaxed">Relaxed</string>
+    <string name="appearance_motion_section">Motion &amp; Polish</string>
+    <string name="appearance_motion_odometer_title">Number roll animations</string>
+    <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
+    <string name="appearance_motion_reveal_title">Circular theme reveal</string>
+    <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
 </resources>

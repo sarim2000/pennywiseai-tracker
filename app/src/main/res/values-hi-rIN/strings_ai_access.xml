@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- AI access: connecting Claude, ChatGPT and the dashboard to on-phone data (ADR 0002). -->
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="ai_access_settings_title">Claude / ChatGPT कनेक्ट करें</string>
     <string name="ai_access_settings_subtitle">आपकी इजाज़त रहने तक AI ऐप्स आपका डेटा पढ़ सकें</string>
@@ -62,4 +61,31 @@
     <string name="ai_access_caution_decline">अस्वीकार करें</string>
     <string name="ai_access_relay_badge">केवल विशेषज्ञों के लिए</string>
     <string name="ai_access_relay_subtitle">अधिकांश उपयोगकर्ताओं को इसकी आवश्यकता नहीं है — ऐप शुरू से ही सुरक्षित रूप से जुड़ता है।</string>
+    <string name="ai_session_notification_connected_review">Connected · review proposals</string>
+    <string name="ai_session_notification_connected_direct">Connected · auto-apply writes</string>
+    <string name="ai_access_write_mode_title">AI write mode</string>
+    <string name="ai_access_write_mode_subtitle">Choose whether AI apps can propose changes for approval or apply them directly</string>
+    <string name="ai_access_mode_review">Review &amp; Approve Proposals</string>
+    <string name="ai_access_mode_review_desc">Default · AI stages proposed edits, budgets, goals, or rules for you to approve here</string>
+    <string name="ai_access_mode_direct">Direct Auto-Apply</string>
+    <string name="ai_access_mode_direct_desc">AI writes directly during an active session (still respects Demo Mode and Freeze Periods)</string>
+    <string name="ai_access_mode_readonly">Read-only</string>
+    <string name="ai_access_mode_readonly_desc">AI apps can only query and summarize data</string>
+    <string name="ai_proposals_title">Proposed changes</string>
+    <string name="ai_proposals_empty">No proposed changes yet. When an AI app proposes edits in Review mode, they will appear here for approval.</string>
+    <string name="ai_proposals_approve">Approve</string>
+    <string name="ai_proposals_reject">Decline</string>
+    <string name="ai_proposals_clear_resolved">Clear history</string>
+    <string name="ai_proposal_status_pending">Waiting for approval</string>
+    <string name="ai_proposal_status_applied">Applied</string>
+    <string name="ai_proposal_status_unchanged">Unchanged</string>
+    <string name="ai_proposal_status_refused">Declined / Refused</string>
+    <string name="ai_proposal_status_cancelled">Cancelled</string>
+    <string name="ai_proposal_channel">AI change proposals</string>
+    <string name="ai_proposal_channel_description">Alerts when a connected AI app asks you to approve changes</string>
+    <string name="ai_proposal_notification_title">AI change proposal waiting</string>
+    <plurals name="ai_proposal_notification_body">
+        <item quantity="one">%d change proposal waiting for your approval</item>
+        <item quantity="other">%d change proposals waiting for your approval</item>
+    </plurals>
 </resources>

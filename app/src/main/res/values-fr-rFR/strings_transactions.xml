@@ -1,6 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- Export transactions dialog -->
     <string name="txn_export_title_ready">Exporter les transactions</string>
     <string name="txn_export_title_exporting">Exportation en cours...</string>
     <string name="txn_export_title_success">Exportation terminée !</string>
@@ -28,7 +27,6 @@
     <string name="txn_export_action_share">Partager</string>
     <string name="txn_export_action_close">Fermer</string>
     <string name="txn_export_action_retry">Réessayer</string>
-    <!-- Transaction detail: errors -->
     <string name="txn_detail_error_add_adjustment">Impossible d\'ajouter l\'ajustement : %1$s</string>
     <string name="txn_detail_error_amount_positive_number">Le montant doit être un nombre positif</string>
     <string name="txn_detail_error_category_exists_income">Une catégorie nommée \"%1$s\" existe déjà en tant que revenu</string>
@@ -49,13 +47,11 @@
     <string name="txn_detail_error_delete">Échec de la suppression de la transaction</string>
     <string name="txn_detail_error_create_loan">Échec de la création du prêt: %1$s</string>
     <string name="txn_detail_error_unlink_loan">Échec de la dissociation du prêt: %1$s</string>
-    <!-- Transaction types -->
     <string name="txn_type_income">Revenu</string>
     <string name="txn_type_expense">Dépenses</string>
     <string name="txn_type_credit">Crédit</string>
     <string name="txn_type_transfer">Transférer</string>
     <string name="txn_type_investment">Investissement</string>
-    <!-- Transaction detail -->
     <string name="txn_detail_updated">Transaction mise à jour avec succès</string>
     <string name="txn_detail_title">Détails de la transaction</string>
     <string name="txn_detail_title_edit">Modifier la transaction</string>
@@ -178,7 +174,6 @@
     <string name="txn_detail_group_name">Nom du groupe</string>
     <string name="txn_detail_group_create">Créer</string>
     <string name="txn_detail_group_create_new">Créer un nouveau groupe</string>
-    <!-- Transaction totals card -->
     <string name="txn_totals_income">Revenu</string>
     <string name="txn_totals_expense">Dépenses</string>
     <string name="txn_totals_expenses">Dépenses</string>
@@ -187,7 +182,6 @@
     <string name="txn_totals_invest">Investissement</string>
     <string name="txn_totals_net">NT</string>
     <string name="txn_totals_select_currency">Sélectionner une devise</string>
-    <!-- Transactions list -->
     <string name="txn_list_title">Chronologie</string>
     <string name="txn_list_back">Précédent</string>
     <string name="txn_list_deleted">Transaction supprimée</string>
@@ -257,7 +251,6 @@
         <item quantity="one">%1$d ajouté à \"%2$s\"</item>
         <item quantity="other">%1$d ajouté à \"%2$s\"</item>
     </plurals>
-    <!-- Add transaction / subscription -->
     <string name="add_title">Ajouter un nouveau</string>
     <string name="add_back">Précédent</string>
     <string name="add_tab_transaction">Opération</string>
@@ -309,7 +302,6 @@
     <string name="add_error_merchant_required">Le commerçant/la description est requis(e)</string>
     <string name="add_error_merchant_too_short">Trop court</string>
     <string name="add_error_category_required">La catégorie est requise</string>
-    <!-- Transaction groups -->
     <string name="groups_title">Groupes de transactions</string>
     <string name="groups_create">Créer un groupe</string>
     <string name="groups_empty_title">Pas encore de groupes</string>
@@ -346,7 +338,6 @@
     <string name="group_detail_picker_no_results">Aucun résultat</string>
     <string name="group_detail_picker_add">Ajouter</string>
     <string name="group_detail_edit_title">Modifier le groupe</string>
-    <!-- Recurring transactions -->
     <string name="recurring_title">Récurrents</string>
     <string name="recurring_back">Précédent</string>
     <string name="recurring_add">Ajouter une opération récurrente</string>
@@ -358,7 +349,6 @@
     <string name="recurring_frequency_weekly">Hebdomadaire</string>
     <string name="recurring_frequency_monthly">Mensuel</string>
     <string name="recurring_untitled">Sans titre</string>
-    <!-- %1$s = frequency (e.g. Monthly), %2$s = next due date -->
     <string name="recurring_item_schedule">%1$s · Prochain : %2$s</string>
     <string name="recurring_more_options">Plus d\'options</string>
     <string name="recurring_pause">Mettre en pause</string>
@@ -383,7 +373,6 @@
     <string name="recurring_day_of_week_any">N\'importe quel</string>
     <string name="recurring_field_note">Note (facultatif)</string>
     <string name="recurring_field_active">Actif</string>
-    <!-- Share card, sheet and banner -->
     <string name="share_card_caption_transactions">textes bancaires traqués. 0 saisi.</string>
     <plurals name="share_card_caption_subscriptions">
         <item quantity="one">souscription oubliée</item>
@@ -403,25 +392,19 @@
     <string name="share_sheet_this_month">Ce mois-ci</string>
     <string name="share_sheet_last_month">Le mois dernier</string>
     <string name="share_sheet_all_time">Tous les temps</string>
-    <!-- %1$s = month name -->
     <string name="share_banner_title">%1$s, résumé</string>
     <string name="share_banner_subtitle">Voir ce que PennyWise a suivi pour vous</string>
     <string name="share_banner_dismiss">Refuser</string>
-    <!-- Shared transaction components -->
     <string name="quick_category_title">Changer de catégorie</string>
     <string name="quick_category_auto_apply_all">Appliquer automatiquement à toutes les transactions de "%1$s"</string>
     <string name="quick_category_not_expense">Pas une dépense</string>
     <string name="quick_category_not_income">Pas un revenu</string>
-    <!-- Walking the recap's unsorted rows: "2 of 3" -->
     <string name="quick_category_progress">%1$d sur %2$d</string>
     <string name="quick_category_save_failed">Échec de l\'enregistrement. Réessayez.</string>
-    <!-- Quick cash add sheet (the widgets' + and the evening recap) -->
     <string name="quick_add_title">Dépense en espèces</string>
     <string name="quick_add_more_details">Plus de détails</string>
     <string name="quick_add_where_hint">Où ? (facultatif)</string>
-    <!-- %1$s the cash account the spend comes out of -->
     <string name="quick_add_from">Depuis : %1$s</string>
-    <!-- %1$s amount with currency, %2$s category -->
     <string name="quick_add_saved">Enregistré %1$s · %2$s</string>
     <string name="date_range_title">Sélectionnez la plage de dates</string>
     <string name="date_range_ok">OK</string>
@@ -542,4 +525,14 @@
     </plurals>
     <string name="notif_tags_review_action_mark_all">Tout marquer comme vérifié</string>
     <string name="notif_tags_review_action_dismiss">Ignorer</string>
+    <string name="amount_bar_done">Done</string>
+    <string name="calculator_plus">Plus</string>
+    <string name="calculator_minus">Minus</string>
+    <string name="calculator_multiply">Multiply</string>
+    <string name="calculator_divide">Divide</string>
+    <string name="calculator_equals">Equals</string>
+    <string name="calculator_must_be_positive">The amount must be more than zero</string>
+    <string name="calculator_divide_by_zero">Can\'t divide by zero</string>
+    <string name="calculator_too_large">That amount is too large</string>
+    <string name="calculator_unfinished">Finish the sum to use it</string>
 </resources>

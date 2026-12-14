@@ -1,23 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- ══ Settings screen ══ -->
     <string name="settings_title">Configurações</string>
     <string name="settings_back">Anterior</string>
-    <!-- Shared dialog actions -->
     <string name="settings_action_cancel">cancelar</string>
     <string name="settings_action_ok">OK</string>
-    <!-- PennyWise Pro -->
     <string name="settings_pro_title_active">PennyWise Pro</string>
     <string name="settings_pro_title_upgrade">Atualizar para PennyWise Pro</string>
     <string name="settings_pro_subtitle_active">Ativo · todos os recursos de energia desbloqueados</string>
     <string name="settings_pro_subtitle_upgrade">Regras ilimitadas, declarações, exportações e muito mais</string>
-    <!-- Personalization -->
     <string name="settings_personalization_section">Personalização</string>
     <string name="settings_appearance_title">Aparência</string>
     <string name="settings_appearance_subtitle">Tema, cores, fontes &amp; navegação</string>
     <string name="settings_language_title">IDIOMA</string>
     <string name="settings_language_subtitle">Escolha o idioma do aplicativo</string>
-    <!-- Currency -->
     <string name="settings_currency_section">moeda</string>
     <string name="settings_unified_currency_title">Modo de moeda unificada</string>
     <string name="settings_unified_currency_subtitle">Converter todas as transações para exibição de moeda</string>
@@ -46,14 +41,11 @@
     <string name="settings_number_format_international_example">150.000 (mil / milhões)</string>
     <string name="settings_date_format_title">Formato de data</string>
     <string name="settings_date_format_subtitle">Como as datas são exibidas</string>
-    <!-- Budget -->
     <string name="settings_budget_cycle_title">Dia Inicial do Ciclo de Orçamento</string>
     <string name="settings_budget_cycle_dialog_body">Escolha o dia que cada ciclo de orçamento mensal começa. Por exemplo, 25 significa que o ciclo corre a partir do dia 25 até o dia 24 do próximo mês.</string>
-    <!-- Contacts -->
     <string name="settings_contacts_section">CONTATOS</string>
     <string name="settings_contacts_vpa_title">Substituir APV UPI por nomes de contatos</string>
     <string name="settings_contacts_vpa_subtitle">Mostrar \'John Doe\' em vez de \'9876543210@paytm\'. Precisa de permissão de contatos.</string>
-    <!-- Security -->
     <string name="settings_security_section">Segurança</string>
     <string name="settings_app_lock_title">Bloqueio de apps</string>
     <string name="settings_app_lock_subtitle">Proteja este aplicativo com autenticação biométrica</string>
@@ -79,7 +71,6 @@
         <item quantity="one">%1$d minuto</item>
         <item quantity="other">%1$d minutos</item>
     </plurals>
-    <!-- Data Management -->
     <string name="settings_data_section">Dados e backup</string>
     <string name="settings_manage_accounts_title">Gerenciar contas</string>
     <string name="settings_manage_accounts_subtitle">Visualizar e gerenciar suas contas bancárias</string>
@@ -106,7 +97,6 @@
     <string name="settings_folder_backup_include_receipts_title">Incluir fotos de recibos nos backups automáticos</string>
     <string name="settings_folder_backup_include_receipts_subtitle">Deixa cada backup diário maior</string>
     <string name="settings_backup_now_title">Fazer backup agora</string>
-    <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">Último backup: %1$s</string>
     <string name="settings_backup_now_subtitle">Execute um backup na sua pasta agora</string>
     <string name="settings_change_backup_folder_title">Alterar pasta de Backup</string>
@@ -121,10 +111,8 @@
     <string name="settings_unrecognized_sms_subtitle">Ver e reportar mensagens bancárias não suportadas</string>
     <string name="settings_delete_all_title">Excluir Todas as Transações</string>
     <string name="settings_delete_all_subtitle">Limpar seu histórico de transações — contas e orçamentos permanecem</string>
-    <!-- Data Management → SMS Scan Period -->
     <string name="settings_sms_scan_title">Período de digitalização SMS</string>
     <string name="settings_sms_scan_subtitle_all_time">Procurar todas as mensagens SMS</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_subtitle_from_date">Escanear de %1$s para hoje</string>
     <string name="settings_sms_scan_subtitle_custom">Digitalizar de uma data de início personalizada até hoje</string>
     <plurals name="settings_sms_scan_subtitle_months">
@@ -133,14 +121,12 @@
     </plurals>
     <string name="settings_sms_scan_all_time">Todos os tempos</string>
     <string name="settings_sms_scan_custom_short">Personalizado</string>
-    <!-- Short badge next to the row, e.g. "3 mo" -->
     <plurals name="settings_sms_scan_months_short">
         <item quantity="one">%1$d mês</item>
         <item quantity="other">%1$d meses</item>
     </plurals>
     <string name="settings_sms_scan_dialog_body">Escolha o quão longe volte a verificar as mensagens SMS por transações</string>
     <string name="settings_sms_scan_option_custom">Data personalizada</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_option_custom_with_date">Data personalizada (%1$s)</string>
     <plurals name="settings_sms_scan_option_months">
         <item quantity="one">%1$d mês</item>
@@ -150,7 +136,6 @@
         <item quantity="one">%1$d ano</item>
         <item quantity="other">%1$d anos</item>
     </plurals>
-    <!-- Data Management → Delete all transactions dialog -->
     <string name="settings_delete_all_dialog_title">Excluir todas as transações?</string>
     <string name="settings_delete_all_dialog_body_data">Isso excluirá permanentemente todas as transações, contas, saldos, orçamentos, empréstimos, regras, tags e configurações. O aplicativo ficará totalmente vazio. Esta ação não pode ser desfeita.</string>
     <plurals name="settings_delete_all_dialog_body">
@@ -158,7 +143,6 @@
         <item quantity="other">Isto exclui permanentemente todas as transações %1$d , juntamente com suas divisões e etiquetas. Não pode ser desfeito.</item>
     </plurals>
     <string name="settings_delete_all_dialog_kept">Suas contas, orçamentos, empréstimos, categorias e regras são mantidas. Exporte dados primeiro se você quiser este histórico de volta.</string>
-    <!-- %1$s = the confirmation word the user must type; it is not translated -->
     <string name="settings_delete_all_dialog_type_to_confirm">Digite %1$s para confirmar</string>
     <string name="settings_delete_all_dialog_deleting">Excluindo…</string>
     <string name="settings_delete_all_dialog_confirm">Excluir todos os</string>
@@ -173,14 +157,10 @@
         <item quantity="one">%1$d nova transação chegou durante a exclusão.</item>
         <item quantity="other">%1$d novas transações chegaram durante a exclusão.</item>
     </plurals>
-    <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">Nova transação chegou enquanto você estava confirmando, então nada foi excluído. Agora há %1$d. Verifique o número e tente novamente.</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_delete_all_result_error">Não foi possível excluir transações: %1$s</string>
-    <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">Status do backup</string>
     <string name="settings_backup_created_choose">Backup criado com sucesso! Escolha onde salvá-lo.</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_export_failed">Exportação falhou: %1$s</string>
     <string name="settings_export_error">Erro de exportação: %1$s</string>
     <string name="settings_backup_saved">Backup salvo com sucesso!</string>
@@ -200,7 +180,6 @@
     <string name="settings_folder_not_writable">Não é possível gravar a pasta de backup selecionada</string>
     <string name="settings_folder_backup_saved">Backup salvo na pasta</string>
     <string name="settings_folder_backup_enabled">Backup automático de pastas ativado. Backups executam diariamente às 2:00 AM.</string>
-    <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">Salvar Backup</string>
     <string name="settings_save_backup_created">Backup criado com sucesso!</string>
     <string name="settings_save_backup_choose">Escolha como você deseja salvá-lo:</string>
@@ -208,7 +187,6 @@
     <string name="settings_save_backup_share">Compartilhar</string>
     <string name="settings_share_backup_subject">Backup PennyWise</string>
     <string name="settings_share_backup_chooser">Compartilhar backup</string>
-    <!-- Notifications -->
     <string name="settings_notifications_section">notificações</string>
     <string name="settings_notification_access_title">Acesso às notificações do banco</string>
     <string name="settings_notification_access_enabled">Ativado</string>
@@ -225,7 +203,6 @@
     <string name="settings_tracked_apps_enable_access">Ative o acesso às notificações primeiro</string>
     <string name="settings_tracked_apps_search">Pesquisar apps</string>
     <string name="settings_tracked_apps_done">Concluído</string>
-    <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_daily_summary_title">Resumo diário</string>
     <string name="settings_daily_summary_subtitle">Um resumo dos gastos de hoje às 21h</string>
     <string name="settings_daily_summary_needs_permission">Permita notificações do PennyWise para receber o resumo diário.</string>
@@ -251,10 +228,8 @@
     <string name="notif_goals_all_on_track_body">Excelente trabalho! Todas as suas metas de economia estão no ritmo ou adiantadas neste mês.</string>
     <string name="notif_goals_status_title">Atualização das metas: %1$d no caminho certo, %2$d atrasadas</string>
     <string name="notif_goals_status_body">%1$d metas estão atrasadas em um total de %2$s. Toque para ver e ajustar seu plano de economia.</string>
-    <!-- AI Features -->
     <string name="settings_ai_section">Funcionalidades IA</string>
     <string name="settings_ai_chat_title">Assistente de chat AI</string>
-    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_status_not_downloaded">Baixar modelo de IA (%1$d MB)</string>
     <string name="settings_ai_status_downloading">Baixando modelo de IA ...</string>
     <string name="settings_ai_status_paused">Download interrompido</string>
@@ -266,20 +241,17 @@
     <string name="settings_ai_downloaded">Baixado</string>
     <string name="settings_ai_delete">excluir</string>
     <string name="settings_ai_error">Erro</string>
-    <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_download_progress">%1$d MB / %2$d MB</string>
     <string name="settings_ai_cancel_download">Cancelar download</string>
     <string name="settings_ai_info">Converse com AI sobre suas despesas e receba informações financeiras. Todas as conversas permanecem privadas no seu dispositivo.</string>
     <string name="settings_ai_download_notification_title">Modelo de chat IA</string>
     <string name="settings_ai_download_notification_description">Baixando o Assistente de chat IA para PennyWise</string>
-    <!-- Developer -->
     <string name="settings_developer_section">Ferramentas do desenvolvedor</string>
     <string name="settings_developer_mode_title">Modo de desenvolvedor</string>
     <string name="settings_developer_mode_subtitle">Mostrar informações técnicas no bate-papo</string>
     <string name="settings_webhooks_title">Webhooks</string>
     <string name="settings_webhooks_subtitle">Envie os dados escolhidos para o seu endpoint</string>
     <string name="settings_webhooks_subtitle_pro">Pro · Envie os dados escolhidos para o seu endpoint</string>
-    <!-- Support & Community -->
     <string name="settings_support_section">Suporte &amp; Comunidade</string>
     <string name="settings_help_faq_title">Ajuda &amp; FAQ</string>
     <string name="settings_help_faq_subtitle">Perguntas mais frequentes e ajuda</string>
@@ -287,7 +259,6 @@
     <string name="settings_user_guide_subtitle">Guias passo a passo com capturas de tela</string>
     <string name="settings_report_issue_title">Relatar um problema</string>
     <string name="settings_report_issue_subtitle">Enviar relatórios de erros no GitHub</string>
-    <!-- %1$s = app version, e.g. 2.18.0 -->
     <string name="settings_app_version">PennyWise v%1$s</string>
     <string name="settings_hub_money">Seu dinheiro</string>
     <string name="settings_hub_privacy_data">Privacidade e dados</string>
@@ -327,24 +298,19 @@
     <string name="settings_subscriptions_subtitle">Contas e planos que se renovam sozinhos</string>
     <string name="settings_notification_types_title">Tipos de alerta</string>
     <string name="settings_notification_types_subtitle">Ative ou desative cada tipo de alerta nas configurações do sistema</string>
-    <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">Aparência</string>
     <string name="appearance_back">Anterior</string>
-    <!-- Theme mode -->
     <string name="appearance_mode_system">SISTEMA</string>
     <string name="appearance_mode_light">Fino</string>
     <string name="appearance_mode_dark">Escuro</string>
-    <!-- Theme style -->
     <string name="appearance_style_dynamic">Dinâmico</string>
     <string name="appearance_style_dynamic_subtitle">Cores do papel de parede</string>
     <string name="appearance_style_default">Padrão</string>
     <string name="appearance_style_default_subtitle">Cores de Pinheiro Rosa</string>
-    <!-- Toggles -->
     <string name="appearance_amoled_title">Preto AMOLED</string>
     <string name="appearance_amoled_subtitle">Use fundo preto puro para contraste mais profundo</string>
     <string name="appearance_blur_title">Efeitos de Desfoque</string>
     <string name="appearance_blur_subtitle">Ativar efeitos de desfocagem de vidro nos componentes UI</string>
-    <!-- Navigation -->
     <string name="appearance_navigation_section">Navegação</string>
     <string name="appearance_bottom_bar_section">Barra inferior</string>
     <string name="appearance_bottom_bar_subtitle">Escolha quais abas mostrar. A tela inicial sempre fica.</string>
@@ -354,11 +320,9 @@
     <string name="appearance_nav_floating_subtitle">Moderno &amp; Lustrado</string>
     <string name="appearance_nav_normal">Normal</string>
     <string name="appearance_nav_normal_subtitle">M3 Padrão</string>
-    <!-- Cover style -->
     <string name="appearance_cover_section">Estilo da capa</string>
     <string name="appearance_cover_none">Nenhuma</string>
     <string name="appearance_cover_selected">Selecionado</string>
-    <!-- Fonts -->
     <string name="appearance_fonts_section">Fontes</string>
     <string name="appearance_default_filters_section">Filtros Padrão</string>
     <string name="appearance_default_filters_subtitle">Defina os filtros iniciais usados em análises e gráficos</string>
@@ -380,7 +344,6 @@
     <string name="appearance_font_default_subtitle">SISTEMA</string>
     <string name="appearance_font_sn_pro_subtitle">Mono Moderno</string>
     <string name="webhooks_title">Webhooks</string>
-    <!-- ══ Webhooks screen ══ -->
     <string name="webhooks_title_add">Adicionar webhook</string>
     <string name="webhooks_title_edit">Editar webhook</string>
     <string name="webhooks_title_history">Histórico de entregas</string>
@@ -394,29 +357,22 @@
     <string name="webhooks_interval_apply">Aplicar</string>
     <string name="webhooks_sync_all_now">Sincronizar webhooks ativos agora</string>
     <string name="webhooks_empty">Nenhum webhook salvo</string>
-    <!-- Webhook card -->
     <string name="webhooks_auto_sync_on">Sincronização automática ativada</string>
     <string name="webhooks_auto_sync_off">Sincronização automática desativada</string>
-    <!-- %1$s = date and time of the last sync -->
     <string name="webhooks_last_sync">Última sincronização: %1$s</string>
     <string name="webhooks_action_edit">Editar</string>
     <string name="webhooks_action_test">Testar</string>
     <string name="webhooks_action_sync">Sincronizar</string>
     <string name="webhooks_action_history">Histórico</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_action_delete_cd">Excluir %1$s</string>
-    <!-- Delete dialog -->
     <string name="webhooks_delete_title">Excluir webhook?</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_delete_body">Excluir %1$s e o histórico de entregas?</string>
     <string name="webhooks_delete_confirm">Excluir</string>
     <string name="webhooks_delete_cancel">Cancelar</string>
-    <!-- Delivery history -->
     <string name="webhooks_history_empty">Nenhuma entrega ainda. Envios na fila esperam uma conexão de rede.</string>
     <string name="webhooks_history_delivered">Entregue</string>
     <string name="webhooks_history_failed">Falhou</string>
     <string name="webhooks_history_meta">%1$s · %2$s</string>
-    <!-- %1$s = what started the delivery (e.g. Manual), %2$s = date and time -->
     <plurals name="webhooks_history_batches">
         <item quantity="one">A entrega tem %1$d lote</item>
         <item quantity="other">A entrega tem %1$d lotes</item>
@@ -425,7 +381,6 @@
     <string name="webhooks_reason_interval">Intervalo</string>
     <string name="webhooks_reason_scheduled">Agendada</string>
     <string name="webhooks_reason_test">Teste</string>
-    <!-- Editor -->
     <string name="webhooks_editor_name">Nome</string>
     <string name="webhooks_editor_url">URL do endpoint HTTPS</string>
     <plurals name="webhooks_editor_auto_on_warning">
@@ -442,7 +397,6 @@
     <string name="webhooks_data_budgets">Orçamentos</string>
     <string name="webhooks_data_accounts">Contas</string>
     <string name="webhooks_data_subscriptions">Assinaturas</string>
-    <!-- %1$s = selected date range, e.g. Today -->
     <string name="webhooks_editor_range">Período: %1$s</string>
     <string name="webhooks_editor_range_hint">Desde o último sucesso envia edições de transações e registros de exclusão. Orçamentos, contas e assinaturas são enviados como estão no momento.</string>
     <string name="webhooks_editor_start_date">Data de início (AAAA-MM-DD)</string>
@@ -454,7 +408,6 @@
     <string name="webhooks_editor_remove_header">Remover cabeçalho</string>
     <string name="webhooks_editor_add_header">Adicionar cabeçalho</string>
     <string name="webhooks_editor_save">Salvar webhook</string>
-    <!-- Date ranges -->
     <string name="webhooks_range_since_last_success">Desde o último sucesso</string>
     <string name="webhooks_range_today">Hoje</string>
     <string name="webhooks_range_current_week">Semana atual</string>
@@ -462,14 +415,12 @@
     <string name="webhooks_range_previous_month">Mês anterior</string>
     <string name="webhooks_range_last_30_days">Últimos 30 dias</string>
     <string name="webhooks_range_custom">Datas personalizadas</string>
-    <!-- Status messages -->
     <string name="webhooks_msg_saved">Webhook salvo</string>
     <string name="webhooks_msg_interval_saved">Intervalo de sincronização salvo</string>
     <string name="webhooks_msg_test_queued">Teste fictício na fila. O resultado da entrega aparece no histórico.</string>
     <string name="webhooks_msg_sync_queued">Sincronização na fila. A entrega acontece quando houver conexão.</string>
     <string name="webhooks_msg_deleted">Webhook excluído</string>
     <string name="webhooks_msg_action_failed">Não foi possível concluir a ação do webhook. Tente de novo.</string>
-    <!-- Validation errors -->
     <string name="webhooks_error_name_required">O nome do webhook é obrigatório</string>
     <string name="webhooks_error_url_required">A URL do webhook é obrigatória</string>
     <string name="webhooks_error_url_invalid">Digite uma URL HTTP ou HTTPS válida</string>
@@ -482,9 +433,7 @@
     <string name="webhooks_error_header_line_breaks">Os valores dos cabeçalhos não podem ter quebras de linha</string>
     <string name="webhooks_error_header_managed">Este cabeçalho é gerenciado automaticamente</string>
     <string name="webhooks_error_header_unique">Os nomes dos cabeçalhos não podem se repetir</string>
-    <!-- %1$d = minimum hours, %2$d = maximum hours -->
     <string name="webhooks_error_interval">Digite um número entre %1$d e %2$d</string>
-    <!-- ══ FAQ screen ══ -->
     <string name="faq_title">Ajuda e guia</string>
     <string name="faq_back">Anterior</string>
     <string name="faq_collapse">Recolher</string>
@@ -494,7 +443,6 @@
     <string name="faq_search_empty_title">Nenhuma pergunta corresponde a “%1$s”</string>
     <string name="faq_search_empty_subtitle">Tente buscar palavras como backup, localização, desejos, PIN ou rastreamento.</string>
     <string name="faq_clear_search">Limpar busca</string>
-    <!-- Transaction Types & Editing -->
     <string name="faq_transaction_types_section">Transações e Edição</string>
     <string name="faq_wallet_credit_question">Por que as transações de carteira são marcadas como Crédito?</string>
     <string name="faq_wallet_credit_answer">As transações Wallet (Amazon Pay, Paytm, etc.) estão marcadas como Crédito porque são cobradas em sua conta bancária ou cartão de crédito primeiro, não como débitos bancários. Isso ajuda a rastrear o método de pagamento realmente usado.</string>
@@ -510,7 +458,6 @@
     <string name="faq_linking_refunds_answer">Abra a despesa ou receita e toque em Vincular reembolso ou Vincular despesa para abater o custo real. Por padrão, o seletor mostra datas iguais ou posteriores — toque no chip de filtro para ver itens passados. Qualquer excedente vira Ganho de Reembolso em verde.</string>
     <string name="faq_splits_and_exclude_question">Posso dividir qualquer transação ou ocultá-la das estatísticas?</string>
     <string name="faq_splits_and_exclude_answer">Sim! Todos os 5 tipos podem ser divididos entre categorias (inclusive pelo deslize rápido na lista), a menos que um reembolso vinculado já tenha zerado o valor líquido. Ativar Excluir da análise mantém o item no histórico e saldo fora dos totais.</string>
-    <!-- SMS, Rules & Location -->
     <string name="faq_sms_parsing_section">SMS, Regras e Localização</string>
     <string name="faq_sms_not_detected_question">Por que meu SMS bancário não está sendo detectado?</string>
     <string name="faq_sms_not_detected_answer">Confira se o banco é compatível, dê permissão de SMS e ative o Acesso a notificações em Configurações → SMS e rastreamento como apoio caso o SMS atrase. Mensagens não lidas ficam em SMS não reconhecidos para revisão ou envio.</string>
@@ -520,7 +467,6 @@
     <string name="faq_transaction_location_answer">Nesta versão, o PennyWise usa apenas a localização em primeiro plano e nunca solicita localização em segundo plano, portanto a localização não é salva automaticamente ao receber um SMS. Seus dados de localização permanecem no dispositivo e nunca são enviados para fora do app. Você ainda pode adicionar ou editar a localização em transações manuais.</string>
     <string name="faq_smart_rules_question">O que mais as Regras Inteligentes automatizam além de categorias?</string>
     <string name="faq_smart_rules_answer">As regras filtram e alteram contas, tags, referências/UTR, moedas, status recorrente, exclusão de análise, remetente de SMS e até raios de GPS — mostrando uma prévia exata antes de aplicar a transações antigas.</string>
-    <!-- Privacy, Security & Backups -->
     <string name="faq_privacy_section">Privacidade, Segurança e Backups</string>
     <string name="faq_data_secure_question">Meus dados financeiros estão seguros?</string>
     <string name="faq_data_secure_answer">Sim! Todos os dados ficam no seu telefone sem servidores ou SDKs de rastreamento. Você também pode ativar bloqueio por biometria ou PIN personalizado, Bloqueio de informações confidenciais, bloqueio antifurto por agitação e backups AES-256.</string>
@@ -536,7 +482,6 @@
     <string name="faq_custom_pin_answer">Seu PIN de 4–6 dígitos desbloqueia o app, dados sensíveis e sai do Modo Demo separado da senha do telefone (5 erros ativam bloqueio de 30 s). Desativar o bloqueio do app ou apagar tudo ainda exige a biometria/bloqueio do aparelho.</string>
     <string name="faq_demo_mode_question">O que é o Modo de Demonstração e ele afeta meus dados reais?</string>
     <string name="faq_demo_mode_answer">O Modo de Demonstração (no menu superior direito da Tela Inicial) carrega transações fictícias e 12 meses de histórico para testar tudo sem risco. As edições somem ao desbloquear para sair, e os exports de backup ficam pausados enquanto estiver ativo.</string>
-    <!-- AI & Financial Brain -->
     <string name="faq_ai_section">IA e Financial Brain</string>
     <string name="faq_ai_download_question">Por que baixar o modelo de IA — e onde está a aba Chat?</string>
     <string name="faq_ai_download_answer">O modelo Qwen 2.5 (~1,5 GB) roda totalmente offline no celular sem enviar nada a servidores. Como a IA local ainda é experimental e pode errar, a aba Chat vem oculta por padrão — ative em Configurações → Aparência → Barra inferior.</string>
@@ -546,7 +491,6 @@
     <string name="faq_finbrain_overview_answer">O Financial Brain equilibra Necessidades/Desejos/Investimentos em 5 modelos, simula uma carteira de Desejos e protege uma reserva de emergência de 7 meses mais contas a vencer. Os Fundos de Reserva são provisões mensais internas para grandes gastos — separados de Orçamentos → Metas.</string>
     <string name="faq_finbrain_why_wait_question">Por que \"Posso comprar isto?\" manda esperar mesmo com saldo no banco?</string>
     <string name="faq_finbrain_why_wait_answer">Compras de desejo passam por dois portões: saldo suficiente na Carteira de Desejos E dinheiro livre acima da reserva de 7 meses e contas do mês. Use o controle de compromissos ou a opção 70/30 abaixo para ver como antecipar.</string>
-    <!-- Accounts, Analytics & Automation -->
     <string name="faq_accounts_section">Contas, Análises e Automação</string>
     <string name="faq_manual_accounts_question">O que são contas manuais?</string>
     <string name="faq_manual_accounts_answer">Contas manuais permitem que você rastreie dinheiro, investimentos ou contas de bancos não suportados. Você atualiza saldos manualmente.</string>
@@ -558,7 +502,6 @@
     <string name="faq_analytics_trends_auto_answer">Para evitar gráficos de barra única, escolher Mensal/Trimestral/Anual amplia períodos curtos (e Este mês muda para Semanal). Toque em uma barra para ver as transações e use \"Definir como padrão\" na barra de filtros.</string>
     <string name="faq_external_automation_question">Posso registrar transações pelo Tasker ou MacroDroid?</string>
     <string name="faq_external_automation_answer">Sim! Ative a Automação externa em Configurações → Dados e Backup (com chave secreta opcional) para enviar broadcasts de Criar, Editar ou Excluir — veja o Guia no app. Dica: a categoria e as tags enviadas já precisam existir no PennyWise.</string>
-    <!-- Still need help -->
     <string name="faq_still_need_help_section">Ainda precisa de ajuda?</string>
     <string name="faq_report_issue_title">Relatar um problema</string>
     <string name="faq_report_issue_subtitle">Enviar relatórios de bugs, pedidos bancários ou melhorias em recursos no GitHub</string>
@@ -717,7 +660,6 @@
         <item quantity="other">%1$d transações aguardando revisão</item>
     </plurals>
     <string name="settings_transaction_tags_review_all_caught_up">Todas as transações com tag automática foram revisadas</string>
-    <!-- Freeze Periods -->
     <string name="settings_group_freeze_periods">Períodos de congelamento</string>
     <string name="freeze_periods_title">Períodos de congelamento</string>
     <string name="freeze_periods_subtitle_none">Bloquear datas contra alterações de SMS, e-mail e app</string>
@@ -760,4 +702,14 @@
     <string name="txn_detail_freeze_on_subtitle">Bloqueada contra edições, novas leituras, rebaixamento e exclusão.</string>
     <string name="txn_detail_freeze_off_subtitle">Proteger esta transação contra novas leituras, edições e exclusão.</string>
     <string name="txn_detail_unfreeze_action">Descongelar</string>
+    <string name="appearance_font_google_sans_flex_subtitle">Apenas alfabeto latino</string>
+    <string name="appearance_density_section">UI Density</string>
+    <string name="appearance_density_subtitle">Adjust spacing and information density across screens</string>
+    <string name="appearance_density_compact">Compact</string>
+    <string name="appearance_density_relaxed">Relaxed</string>
+    <string name="appearance_motion_section">Motion &amp; Polish</string>
+    <string name="appearance_motion_odometer_title">Number roll animations</string>
+    <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
+    <string name="appearance_motion_reveal_title">Circular theme reveal</string>
+    <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
 </resources>

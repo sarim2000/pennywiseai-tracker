@@ -1,23 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- ══ Settings screen ══ -->
     <string name="settings_title">الإعدادات</string>
     <string name="settings_back">الرجوع</string>
-    <!-- Shared dialog actions -->
     <string name="settings_action_cancel">إلغاء</string>
     <string name="settings_action_ok">موافق</string>
-    <!-- PennyWise Pro -->
     <string name="settings_pro_title_active">PennyWise Pro</string>
     <string name="settings_pro_title_upgrade">الترقية إلى PennyWise Pro</string>
     <string name="settings_pro_subtitle_active">نشط · فتح جميع ميزات الطاقة</string>
     <string name="settings_pro_subtitle_upgrade">القواعد والبيانات والصادرات وغير المحدودة والمزيد</string>
-    <!-- Personalization -->
     <string name="settings_personalization_section">التخصيص</string>
     <string name="settings_appearance_title">المظهر</string>
     <string name="settings_appearance_subtitle">السمة والألوان والخطوط &amp; التنقل</string>
     <string name="settings_language_title">اللغة</string>
     <string name="settings_language_subtitle">اختر لغة التطبيق</string>
-    <!-- Currency -->
     <string name="settings_currency_section">العملة</string>
     <string name="settings_unified_currency_title">وضع العملة الموحدة</string>
     <string name="settings_unified_currency_subtitle">تحويل جميع المعاملات إلى عملة العرض</string>
@@ -46,14 +41,11 @@
     <string name="settings_number_format_international_example">150,000 (ألف/مليون)</string>
     <string name="settings_date_format_title">تنسيق التاريخ</string>
     <string name="settings_date_format_subtitle">طريقة عرض التواريخ</string>
-    <!-- Budget -->
     <string name="settings_budget_cycle_title">يوم بداية دورة الميزانية</string>
     <string name="settings_budget_cycle_dialog_body">اختر اليوم الذي تبدأ فيه كل دورة ميزانية شهرية. على سبيل المثال، 25 يعني أن الدورة تمتد من 25 إلى 24 من الشهر التالي.</string>
-    <!-- Contacts -->
     <string name="settings_contacts_section">جهات الاتصال</string>
     <string name="settings_contacts_vpa_title">استبدال UPI VPN بأسماء جهات الاتصال</string>
     <string name="settings_contacts_vpa_subtitle">إظهار \'John Doe\' بدلا من \'9876543210@paytm\' يحتاج إلى إذن جهات الاتصال.</string>
-    <!-- Security -->
     <string name="settings_security_section">الأمان</string>
     <string name="settings_app_lock_title">قفل التطبيق</string>
     <string name="settings_app_lock_subtitle">حماية هذا التطبيق باستخدام المصادقة البيومترية</string>
@@ -87,7 +79,6 @@
         <item quantity="many">%1$d دقائق</item>
         <item quantity="other">%1$d دقائق</item>
     </plurals>
-    <!-- Data Management -->
     <string name="settings_data_section">البيانات والنسخ الاحتياطي</string>
     <string name="settings_manage_accounts_title">إدارة الحسابات</string>
     <string name="settings_manage_accounts_subtitle">عرض وإدارة حساباتك المصرفية</string>
@@ -114,7 +105,6 @@
     <string name="settings_folder_backup_include_receipts_title">تضمين صور الإيصالات في النسخ الاحتياطية التلقائية</string>
     <string name="settings_folder_backup_include_receipts_subtitle">يزيد حجم كل نسخة احتياطية يومية</string>
     <string name="settings_backup_now_title">النسخ الاحتياطي الآن</string>
-    <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">النسخة الاحتياطية الأخيرة: %1$s</string>
     <string name="settings_backup_now_subtitle">تشغيل نسخة احتياطية للمجلد الخاص بك الآن</string>
     <string name="settings_change_backup_folder_title">تغيير مجلد النسخ الاحتياطي</string>
@@ -129,10 +119,8 @@
     <string name="settings_unrecognized_sms_subtitle">عرض الرسائل المصرفية غير المدعومة والإبلاغ عنها</string>
     <string name="settings_delete_all_title">حذف جميع المعاملات</string>
     <string name="settings_delete_all_subtitle">مسح سجل المعاملات الخاص بك - تبقى الحسابات والميزانيات</string>
-    <!-- Data Management → SMS Scan Period -->
     <string name="settings_sms_scan_title">فترة مسح الرسائل النصية</string>
     <string name="settings_sms_scan_subtitle_all_time">مسح جميع رسائل SMS</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_subtitle_from_date">فحص من %1$s إلى اليوم</string>
     <string name="settings_sms_scan_subtitle_custom">فحص من تاريخ بدء مخصص إلى اليوم</string>
     <plurals name="settings_sms_scan_subtitle_months">
@@ -145,7 +133,6 @@
     </plurals>
     <string name="settings_sms_scan_all_time">كل الوقت</string>
     <string name="settings_sms_scan_custom_short">مخصص</string>
-    <!-- Short badge next to the row, e.g. "3 mo" -->
     <plurals name="settings_sms_scan_months_short">
         <item quantity="zero">%1$d شهر</item>
         <item quantity="one">%1$d شهر</item>
@@ -156,7 +143,6 @@
     </plurals>
     <string name="settings_sms_scan_dialog_body">اختر إلى أي مدى يعود لمسح رسائل SMS للمعاملات</string>
     <string name="settings_sms_scan_option_custom">تاريخ مخصص</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_option_custom_with_date">تاريخ مخصص (%1$s)</string>
     <plurals name="settings_sms_scan_option_months">
         <item quantity="zero">%1$d أشهر</item>
@@ -174,7 +160,6 @@
         <item quantity="many">%1$d سنوات</item>
         <item quantity="other">%1$d سنوات</item>
     </plurals>
-    <!-- Data Management → Delete all transactions dialog -->
     <string name="settings_delete_all_dialog_title">حذف جميع المعاملات؟</string>
     <string name="settings_delete_all_dialog_body_data">سيؤدي هذا إلى حذف جميع المعاملات والحسابات والأرصدة والميزانيات والقروض والقواعد والوسوم والإعدادات نهائيًا. سيكون التطبيق فارغًا تمامًا. لا يمكن التراجع عن هذا الإجراء.</string>
     <plurals name="settings_delete_all_dialog_body">
@@ -186,7 +171,6 @@
         <item quantity="other">هذا يحذف جميع المعاملات %1$d بشكل دائم، بالإضافة إلى التقسيمات والعلامات الخاصة بها. لا يمكن التراجع عنها.</item>
     </plurals>
     <string name="settings_delete_all_dialog_kept">حساباتك وميزانياتك وقروضك وفئاتك وقواعدها. تصدير البيانات أولا إذا كنت ترغب في استعادة هذا التاريخ.</string>
-    <!-- %1$s = the confirmation word the user must type; it is not translated -->
     <string name="settings_delete_all_dialog_type_to_confirm">اكتب %1$s للتأكيد</string>
     <string name="settings_delete_all_dialog_deleting">حذف…</string>
     <string name="settings_delete_all_dialog_confirm">حذف الكل</string>
@@ -209,14 +193,10 @@
         <item quantity="many">وصل %1$d معاملات جديدة أثناء استمرارها.</item>
         <item quantity="other">وصل %1$d معاملات جديدة أثناء استمرارها.</item>
     </plurals>
-    <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">وصلت معاملات جديدة أثناء تأكيدك، لذلك لم يتم حذف أي شيء. هناك الآن %1$d. تحقق من الرقم وحاول مرة أخرى.</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_delete_all_result_error">تعذر حذف المعاملات: %1$s</string>
-    <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">حالة النسخ الاحتياطي</string>
     <string name="settings_backup_created_choose">تم إنشاء النسخ الاحتياطي بنجاح! اختر مكان لحفظه.</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_export_failed">فشل التصدير: %1$s</string>
     <string name="settings_export_error">خطأ في التصدير: %1$s</string>
     <string name="settings_backup_saved">تم حفظ النسخ الاحتياطي بنجاح!</string>
@@ -236,7 +216,6 @@
     <string name="settings_folder_not_writable">لا يمكن الكتابة إلى مجلد النسخ الاحتياطي المحدد</string>
     <string name="settings_folder_backup_saved">تم حفظ النسخ الاحتياطي إلى المجلد</string>
     <string name="settings_folder_backup_enabled">تم تمكين النسخ الاحتياطي التلقائي للمجلد. تعمل النسخ الاحتياطي يوميا في الساعة 2:00 صباحا.</string>
-    <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">حفظ النسخ الاحتياطي</string>
     <string name="settings_save_backup_created">تم إنشاء النسخ الاحتياطي بنجاح!</string>
     <string name="settings_save_backup_choose">اختر كيف تريد حفظ:</string>
@@ -244,14 +223,12 @@
     <string name="settings_save_backup_share">مشاركة</string>
     <string name="settings_share_backup_subject">النسخ الاحتياطي لـ PennyWise</string>
     <string name="settings_share_backup_chooser">مشاركة النسخة الاحتياطية</string>
-    <!-- Notifications -->
     <string name="settings_notifications_section">الإشعارات</string>
     <string name="settings_notification_access_title">الوصول إلى إشعار البنك</string>
     <string name="settings_notification_access_enabled">تمكين</string>
     <string name="settings_notification_access_disabled">انقر لتفعيل إشعارات التطبيقات المصرفية</string>
     <string name="settings_notification_access_on">تشغيل</string>
     <string name="settings_notification_access_off">متوقف</string>
-    <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_tracked_apps_title">تتبع التطبيقات الأخرى</string>
     <string name="settings_tracked_apps_subtitle_none">اقتراح المعاملات من إشعارات أي تطبيق</string>
     <plurals name="settings_tracked_apps_subtitle_count">
@@ -291,10 +268,8 @@
     <string name="notif_goals_all_on_track_body">عمل رائع! جميع أهداف مدخراتك تسير في الموعد المحدد أو تسبقه لهذا الشهر.</string>
     <string name="notif_goals_status_title">تحديث الأهداف: %1$d في المسار الصحيح، %2$d متأخر</string>
     <string name="notif_goals_status_body">%1$d من الأهداف متأخرة بإجمالي %2$s. انقر لعرض خطة مدخراتك وتعديلها.</string>
-    <!-- AI Features -->
     <string name="settings_ai_section">خصائص الذكاء الاصطناعي</string>
     <string name="settings_ai_chat_title">مساعد الدردشة بالذكاء الاصطناعي</string>
-    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_status_not_downloaded">تحميل نموذج الذكاء الاصطناعي (%1$d MB)</string>
     <string name="settings_ai_status_downloading">جاري تحميل نموذج الذاكرة...</string>
     <string name="settings_ai_status_paused">توقف التنزيل</string>
@@ -306,20 +281,17 @@
     <string name="settings_ai_downloaded">تم التحميل</string>
     <string name="settings_ai_delete">حذف</string>
     <string name="settings_ai_error">خطأ</string>
-    <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_download_progress">%1$d ميغابايت / %2$d ميغابايت</string>
     <string name="settings_ai_cancel_download">إلغاء التحميل</string>
     <string name="settings_ai_info">دردشة مع الذكاء الاصطناعي حول مصروفاتك والحصول على رؤى مالية. جميع المحادثات تبقى خاصة على جهازك.</string>
     <string name="settings_ai_download_notification_title">نموذج الدردشة AI</string>
     <string name="settings_ai_download_notification_description">تحميل مساعد دردشة AI لـ PennyWise</string>
-    <!-- Developer -->
     <string name="settings_developer_section">أدوات المطور</string>
     <string name="settings_developer_mode_title">وضع المطور</string>
     <string name="settings_developer_mode_subtitle">عرض المعلومات التقنية في الدردشة</string>
     <string name="settings_webhooks_title">خطافات الويب (Webhooks)</string>
     <string name="settings_webhooks_subtitle">إرسال البيانات المختارة إلى نقطة النهاية الخاصة بك</string>
     <string name="settings_webhooks_subtitle_pro">Pro · إرسال البيانات المختارة إلى نقطة النهاية الخاصة بك</string>
-    <!-- Support & Community -->
     <string name="settings_support_section">دعم &amp; المجتمع</string>
     <string name="settings_help_faq_title">المساعدة &amp; أسئلة متكررة</string>
     <string name="settings_help_faq_subtitle">الأسئلة المتكررة والمساعدة</string>
@@ -327,26 +299,20 @@
     <string name="settings_user_guide_subtitle">أدلة خطوة بخطوة مع لقطات شاشة</string>
     <string name="settings_report_issue_title">الإبلاغ عن مشكلة</string>
     <string name="settings_report_issue_subtitle">تقديم تقارير الأخطاء على GitHub</string>
-    <!-- %1$s = app version, e.g. 2.18.0 -->
     <string name="settings_app_version">PennyWise الإصدار %1$s</string>
-    <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">المظهر</string>
     <string name="appearance_back">الرجوع</string>
-    <!-- Theme mode -->
     <string name="appearance_mode_system">النظام</string>
     <string name="appearance_mode_light">فاتح</string>
     <string name="appearance_mode_dark">داكن</string>
-    <!-- Theme style -->
     <string name="appearance_style_dynamic">ديناميكي</string>
     <string name="appearance_style_dynamic_subtitle">ألوان الخلفية</string>
     <string name="appearance_style_default">افتراضي</string>
     <string name="appearance_style_default_subtitle">ألوان باين الورد</string>
-    <!-- Toggles -->
     <string name="appearance_amoled_title">أسود</string>
     <string name="appearance_amoled_subtitle">استخدم خلفية سوداء نقية لتباين أعمق</string>
     <string name="appearance_blur_title">تأثيرات التمويه</string>
     <string name="appearance_blur_subtitle">تمكين تأثيرات التمويه الزجاجية في مكونات واجهة المستخدم</string>
-    <!-- Navigation -->
     <string name="appearance_navigation_section">التنقل</string>
     <string name="appearance_bottom_bar_section">الشريط السفلي</string>
     <string name="appearance_bottom_bar_subtitle">اختر علامات التبويب التي تظهر. تبقى الرئيسية ظاهرة دائمًا.</string>
@@ -356,11 +322,9 @@
     <string name="appearance_nav_floating_subtitle">عصري &amp; اظهرك</string>
     <string name="appearance_nav_normal">عادي</string>
     <string name="appearance_nav_normal_subtitle">M3 القياسي</string>
-    <!-- Cover style -->
     <string name="appearance_cover_section">نمط الغطاء</string>
     <string name="appearance_cover_none">لا يوجد</string>
     <string name="appearance_cover_selected">المحدد</string>
-    <!-- Fonts -->
     <string name="appearance_fonts_section">الخطوط</string>
     <string name="appearance_default_filters_section">عوامل التصفية الافتراضية</string>
     <string name="appearance_default_filters_subtitle">تعيين عوامل التصفية الأولية المستخدمة عبر التحليلات والرسوم البيانية</string>
@@ -381,7 +345,6 @@
     <string name="appearance_font_default">افتراضي</string>
     <string name="appearance_font_default_subtitle">النظام</string>
     <string name="appearance_font_sn_pro_subtitle">وحيد حديث</string>
-    <!-- ══ Webhooks screen ══ -->
     <string name="webhooks_title">خطافات الويب (Webhooks)</string>
     <string name="webhooks_title_add">إضافة Webhook</string>
     <string name="webhooks_title_edit">تعديل Webhook</string>
@@ -396,29 +359,22 @@
     <string name="webhooks_interval_apply">تطبيق</string>
     <string name="webhooks_sync_all_now">مزامنة الـ Webhooks المفعّلة الآن</string>
     <string name="webhooks_empty">لا توجد Webhooks محفوظة</string>
-    <!-- Webhook card -->
     <string name="webhooks_auto_sync_on">المزامنة التلقائية مفعّلة</string>
     <string name="webhooks_auto_sync_off">المزامنة التلقائية متوقفة</string>
-    <!-- %1$s = date and time of the last sync -->
     <string name="webhooks_last_sync">آخر مزامنة: %1$s</string>
     <string name="webhooks_action_edit">تعديل</string>
     <string name="webhooks_action_test">اختبار</string>
     <string name="webhooks_action_sync">مزامنة</string>
     <string name="webhooks_action_history">السجل</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_action_delete_cd">حذف %1$s</string>
-    <!-- Delete dialog -->
     <string name="webhooks_delete_title">حذف Webhook؟</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_delete_body">هل تريد حذف %1$s وسجل الإرسال الخاص به؟</string>
     <string name="webhooks_delete_confirm">حذف</string>
     <string name="webhooks_delete_cancel">إلغاء</string>
-    <!-- Delivery history -->
     <string name="webhooks_history_empty">لا توجد عمليات إرسال بعد. تنتظر المهام في قائمة الانتظار توفّر اتصال بالشبكة.</string>
     <string name="webhooks_history_delivered">تم الإرسال</string>
     <string name="webhooks_history_failed">فشل</string>
     <string name="webhooks_history_meta">%1$s · %2$s</string>
-    <!-- %1$s = what started the delivery (e.g. Manual), %2$s = date and time -->
     <plurals name="webhooks_history_batches">
         <item quantity="zero">الإرسال يحتوي على %1$d دفعة</item>
         <item quantity="one">الإرسال يحتوي على %1$d دفعة</item>
@@ -431,7 +387,6 @@
     <string name="webhooks_reason_interval">دوري</string>
     <string name="webhooks_reason_scheduled">مجدول</string>
     <string name="webhooks_reason_test">تجريبي</string>
-    <!-- Editor -->
     <string name="webhooks_editor_name">الاسم</string>
     <string name="webhooks_editor_url">رابط نقطة النهاية HTTPS</string>
     <plurals name="webhooks_editor_auto_on_warning">
@@ -452,7 +407,6 @@
     <string name="webhooks_data_budgets">الميزانيات</string>
     <string name="webhooks_data_accounts">الحسابات</string>
     <string name="webhooks_data_subscriptions">الاشتراكات</string>
-    <!-- %1$s = selected date range, e.g. Today -->
     <string name="webhooks_editor_range">الفترة: %1$s</string>
     <string name="webhooks_editor_range_hint">خيار \"منذ آخر نجاح\" يرسل تعديلات المعاملات وسجلات الحذف. أما الميزانيات والحسابات والاشتراكات فتُرسل كلقطات حالية.</string>
     <string name="webhooks_editor_start_date">تاريخ البدء (YYYY-MM-DD)</string>
@@ -464,7 +418,6 @@
     <string name="webhooks_editor_remove_header">إزالة الترويسة</string>
     <string name="webhooks_editor_add_header">إضافة ترويسة</string>
     <string name="webhooks_editor_save">حفظ Webhook</string>
-    <!-- Date ranges -->
     <string name="webhooks_range_since_last_success">منذ آخر نجاح</string>
     <string name="webhooks_range_today">اليوم</string>
     <string name="webhooks_range_current_week">الأسبوع الحالي</string>
@@ -472,14 +425,12 @@
     <string name="webhooks_range_previous_month">الشهر السابق</string>
     <string name="webhooks_range_last_30_days">آخر 30 يومًا</string>
     <string name="webhooks_range_custom">تواريخ مخصصة</string>
-    <!-- Status messages -->
     <string name="webhooks_msg_saved">تم حفظ Webhook</string>
     <string name="webhooks_msg_interval_saved">تم حفظ فترة المزامنة</string>
     <string name="webhooks_msg_test_queued">تمت إضافة اختبار تجريبي إلى قائمة الانتظار. تظهر نتائج الإرسال في السجل.</string>
     <string name="webhooks_msg_sync_queued">تمت إضافة المزامنة إلى قائمة الانتظار. يتم الإرسال عند الاتصال بالإنترنت.</string>
     <string name="webhooks_msg_deleted">تم حذف Webhook</string>
     <string name="webhooks_msg_action_failed">تعذّر إكمال إجراء Webhook. حاول مرة أخرى.</string>
-    <!-- Validation errors -->
     <string name="webhooks_error_name_required">اسم Webhook مطلوب</string>
     <string name="webhooks_error_url_required">رابط Webhook مطلوب</string>
     <string name="webhooks_error_url_invalid">أدخل رابط HTTP أو HTTPS صالحًا</string>
@@ -492,9 +443,7 @@
     <string name="webhooks_error_header_line_breaks">لا يمكن أن تحتوي قيم الترويسات على فواصل أسطر</string>
     <string name="webhooks_error_header_managed">تتم إدارة هذه الترويسة تلقائيًا</string>
     <string name="webhooks_error_header_unique">يجب أن تكون أسماء الترويسات فريدة</string>
-    <!-- %1$d = minimum hours, %2$d = maximum hours -->
     <string name="webhooks_error_interval">أدخل رقمًا بين %1$d و%2$d</string>
-    <!-- ══ FAQ screen ══ -->
     <string name="faq_title">المساعدة والدليل</string>
     <string name="faq_back">الرجوع</string>
     <string name="faq_collapse">طي</string>
@@ -504,7 +453,6 @@
     <string name="faq_search_empty_title">لا توجد أسئلة تطابق «%1$s»</string>
     <string name="faq_search_empty_subtitle">جرّب البحث عن كلمات مثل: النسخ الاحتياطي، الموقع، الرغبات، PIN، أو التتبع.</string>
     <string name="faq_clear_search">مسح البحث</string>
-    <!-- Transaction Types & Editing -->
     <string name="faq_transaction_types_section">المعاملات والتعديل</string>
     <string name="faq_wallet_credit_question">لماذا يتم وضع علامة على معاملات المحفظة كائتمان؟</string>
     <string name="faq_wallet_credit_answer">معاملات المحفظة (دفع الأمازون، بايتم، إلخ.) تعتبر ائتمانية لأنها تُحمّل على حسابك البنكي أو بطاقة الائتمان أولا، وليس على الديون المصرفية المباشرة. وهذا يساعد على تتبع طريقة الدفع الفعلية المستخدمة.</string>
@@ -520,7 +468,6 @@
     <string name="faq_linking_refunds_answer">افتح المصروف أو الدخل وانقر على ربط استرداد أو ربط مصروف لاحتساب التكلفة الصافية. افتراضيًا يعرض المنتقي التواريخ في نفس اليوم أو بعده — انقر على شريحة التصفية لعرض المعاملات الأقدم. وأي فائض يُسجّل تلقائيًا باللون الأخضر كأرباح تعويض.</string>
     <string name="faq_splits_and_exclude_question">هل يمكنني تقسيم أي معاملة أو إخفاؤها من الإحصاءات؟</string>
     <string name="faq_splits_and_exclude_answer">نعم! يمكن تقسيم جميع أنواع المعاملات الخمسة على عدة فئات (حتى من السحب السريع)، ما لم يكن استرداد مرتبط قد جعل صافيها صفرًا. وفعّل الاستبعاد من التحليلات لإبقاء المعاملة في السجل والرصيد مع استبعادها من الإجماليات.</string>
-    <!-- SMS, Rules & Location -->
     <string name="faq_sms_parsing_section">الرسائل القصيرة والقواعد والموقع</string>
     <string name="faq_sms_not_detected_question">لماذا لم يتم اكتشاف الرسائل القصيرة البنكية الخاصة بي؟</string>
     <string name="faq_sms_not_detected_answer">تحقق من دعم بنكك في القائمة وتأكد من منح إذن SMS، وفعّل الوصول إلى الإشعارات في الإعدادات ← الرسائل القصيرة والتتبُّع كخيار إضافي عند تأخر الرسائل. الرسائل غير المقروءة تُحفظ في قسم الرسائل غير المعروفة للمراجعة أو الإبلاغ.</string>
@@ -530,7 +477,6 @@
     <string name="faq_transaction_location_answer">في هذا الإصدار، يستخدم PennyWise موقع المقدمة فقط ولا يطلب إذن الموقع في الخلفية أبدًا، لذا لا يتم تسجيل الموقع تلقائيًا عند وصول رسالة SMS. تبقى بيانات موقعك على جهازك ولا تُرسل خارج التطبيق أبدًا. يمكنك إرفاق أو تعديل الموقع للمعاملات اليدوية.</string>
     <string name="faq_smart_rules_question">ماذا تستطيع القواعد الذكية أتمتته غير الفئات؟</string>
     <string name="faq_smart_rules_answer">يمكن للقواعد مطابقة وتحديث الحسابات، والوسوم، وأرقام المرجع/UTR، والعملات، وحالة التكرار، والاستبعاد من التحليلات، ومرسِل SMS، وحتى نطاقات الموقع الجغرافي — مع معاينة التغييرات قبل تطبيقها على المعاملات السابقة.</string>
-    <!-- Privacy, Security & Backups -->
     <string name="faq_privacy_section">الخصوصية والأمان والنسخ الاحتياطي</string>
     <string name="faq_data_secure_question">هل بياناتي المالية آمنة؟</string>
     <string name="faq_data_secure_answer">نعم! تبقى جميع البيانات على هاتفك دون أي خوادم أو أدوات تتبع أو إحصاءات. كما يمكنك تفعيل قفل التطبيق بالبصمة أو رمز PIN مخصص، وقفل المعلومات الحساسة، وقفل مقاومة السرقة، والنسخ المشفرة AES-256.</string>
@@ -546,7 +492,6 @@
     <string name="faq_custom_pin_answer">رمز PIN المخصص (4–6 أرقام) يفتح التطبيق والبيانات الحساسة ويُخرجك من الوضع التجريبي بشكل مستقل عن قفل الهاتف (5 محاولات خاطئة تفرض انتظار 30 ثانية). إيقاف قفل التطبيق أو مسح جميع البيانات يظل يطلب التحقق بقفل الهاتف أو البصمة.</string>
     <string name="faq_demo_mode_question">ما هو الوضع التجريبي وهل يؤثر على بياناتي الحقيقية؟</string>
     <string name="faq_demo_mode_answer">الوضع التجريبي (في قائمة الصفحة الرئيسية) يحمّل معاملات وهمية آمنة وسجلًا لـ 12 شهرًا لتجربة كل الميزات بحرية. التعديلات تبقى مؤقتة وتُمحى عند الخروج، كما تتوقف عمليات تصدير النسخ الاحتياطي أثناء تفعيله.</string>
-    <!-- AI & Financial Brain -->
     <string name="faq_ai_section">الذكاء الاصطناعي والعقل المالي</string>
     <string name="faq_ai_download_question">لماذا أحتاج لتنزيل نموذج الذكاء الاصطناعي — وأين تبويب الدردشة؟</string>
     <string name="faq_ai_download_answer">نموذج Qwen 2.5 بحجم ~1.5 غيغابايت يعمل محليًا بالكامل على هاتفك دون إرسال أي بيانات لخادم خارجي. ولأنه لا يزال تجريبيًا وقد يخطئ، فإن تبويب الدردشة مخفي افتراضيًا — فعّله من الإعدادات ← المظهر ← الشريط السفلي.</string>
@@ -556,7 +501,6 @@
     <string name="faq_finbrain_overview_answer">يتابع العقل المالي توازن الاحتياجات/الرغبات/الاستثمارات عبر 5 نماذج ميزانية، ويحاكي محفظة الرغبات، ويحمي احتياطي طوارئ لـ 7 أشهر والفواتير القادمة. الصناديق المخصصة هي مخصصات شهرية داخله للمصاريف الكبيرة غير المنتظمة — ومنفصلة عن قسم الأهداف.</string>
     <string name="faq_finbrain_why_wait_question">لماذا يطلب «هل أستطيع شراء هذا؟» الانتظار رغم وجود سيولة بالبنك؟</string>
     <string name="faq_finbrain_why_wait_answer">يجب أن تتجاوز الرغبات بابتين: رصيدًا كافيًا في محفظة الرغبات وسيولة فائضة فوق احتياطي الطوارئ لـ 7 أشهر والفواتير غير المدفوعة هذا الشهر. استخدم شريط التنازلات أو خيار 70/30 لمعرفة كيف تشتريه أسرع.</string>
-    <!-- Accounts, Analytics & Automation -->
     <string name="faq_accounts_section">الحسابات والتحليلات والأتمتة</string>
     <string name="faq_manual_accounts_question">ما هي الحسابات اليدوية؟</string>
     <string name="faq_manual_accounts_answer">الحسابات اليدوية تسمح لك بتتبع النقد، أو الاستثمارات، أو الحسابات من البنوك غير المدعومة. يمكنك تحديث الأرصدة يدويا.</string>
@@ -568,7 +512,6 @@
     <string name="faq_analytics_trends_auto_answer">لتجنب عرض عمود واحد غير مفيد، يؤدي اختيار اتجاه شهري/ربع سنوي/سنوي لتوسيع النطاقات القصيرة تلقائيًا (والعكس مع هذا الشهر). انقر على أي عمود لعرض معاملاته، واضغط «تعيين كافتراضي» في شريط الفلاتر لحفظ عرضك المفضل.</string>
     <string name="faq_external_automation_question">هل يمكن تسجيل المعاملات عبر Tasker أو MacroDroid؟</string>
     <string name="faq_external_automation_answer">نعم! فعّل الأتمتة الخارجية من الإعدادات ← البيانات والنسخ الاحتياطي (مع مفتاح سري اختياري) لإرسال أوامر الإنشاء والتعديل والحذف — راجع دليل الأتمتة داخل التطبيق. تنبيه: يجب أن تكون الفئة والوسوم موجودة مسبقًا في التطبيق.</string>
-    <!-- Still need help -->
     <string name="faq_still_need_help_section">لا تزال بحاجة إلى مساعدة؟</string>
     <string name="faq_report_issue_title">الإبلاغ عن مشكلة</string>
     <string name="faq_report_issue_subtitle">تقديم تقارير الأخطاء، طلبات البنك، أو تحسينات الميزات على GitHub</string>
@@ -769,7 +712,6 @@
         <item quantity="other">%1$d معاملة بانتظار المراجعة</item>
     </plurals>
     <string name="settings_transaction_tags_review_all_caught_up">تمت مراجعة جميع المعاملات الموسومة تلقائيًا</string>
-    <!-- Freeze Periods -->
     <string name="settings_group_freeze_periods">فترات التجميد</string>
     <string name="freeze_periods_title">فترات التجميد</string>
     <string name="freeze_periods_subtitle_none">قفل النطاقات الزمنية ضد تغييرات SMS والبريد والتطبيق</string>
@@ -816,4 +758,14 @@
     <string name="txn_detail_freeze_on_subtitle">مقفلة ضد التعديلات وإعادة الفحص والتخفيض والحذف.</string>
     <string name="txn_detail_freeze_off_subtitle">احمِ هذه المعاملة من إعادة الفحص والتعديلات والحذف.</string>
     <string name="txn_detail_unfreeze_action">إلغاء التجميد</string>
+    <string name="appearance_font_google_sans_flex_subtitle">الحروف اللاتينية فقط</string>
+    <string name="appearance_density_section">UI Density</string>
+    <string name="appearance_density_subtitle">Adjust spacing and information density across screens</string>
+    <string name="appearance_density_compact">Compact</string>
+    <string name="appearance_density_relaxed">Relaxed</string>
+    <string name="appearance_motion_section">Motion &amp; Polish</string>
+    <string name="appearance_motion_odometer_title">Number roll animations</string>
+    <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
+    <string name="appearance_motion_reveal_title">Circular theme reveal</string>
+    <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
 </resources>

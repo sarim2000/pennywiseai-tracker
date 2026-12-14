@@ -1,6 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- Export transactions dialog -->
     <string name="txn_export_title_ready">ส่งออกธุรกรรม</string>
     <string name="txn_export_title_exporting">กำลังส่งออก...</string>
     <string name="txn_export_title_success">ส่งออกเสร็จสิ้น!</string>
@@ -26,7 +25,6 @@
     <string name="txn_export_action_share">แชร์</string>
     <string name="txn_export_action_close">ปิด</string>
     <string name="txn_export_action_retry">ลองอีกครั้ง</string>
-    <!-- Transaction detail: errors -->
     <string name="txn_detail_error_add_adjustment">เพิ่มรายการปรับยอดไม่ได้: %1$s</string>
     <string name="txn_detail_error_amount_positive_number">จำนวนเงินต้องเป็นตัวเลขที่มากกว่า 0</string>
     <string name="txn_detail_error_category_exists_income">มีหมวดหมู่ชื่อ \"%1$s\" อยู่แล้วในรายได้</string>
@@ -47,13 +45,11 @@
     <string name="txn_detail_error_delete">ลบธุรกรรมไม่สำเร็จ</string>
     <string name="txn_detail_error_create_loan">สร้างเงินกู้ไม่สำเร็จ: %1$s</string>
     <string name="txn_detail_error_unlink_loan">ยกเลิกการลิงก์เงินกู้ไม่สำเร็จ: %1$s</string>
-    <!-- Transaction types -->
     <string name="txn_type_income">รายได้</string>
     <string name="txn_type_expense">ค่าใช้จ่าย</string>
     <string name="txn_type_credit">เครดิต</string>
     <string name="txn_type_transfer">โอน</string>
     <string name="txn_type_investment">การลงทุน</string>
-    <!-- Transaction detail -->
     <string name="txn_detail_updated">อัปเดตธุรกรรมสำเร็จแล้ว</string>
     <string name="txn_detail_title">รายละเอียดธุรกรรม</string>
     <string name="txn_detail_title_edit">แก้ไขธุรกรรม</string>
@@ -173,7 +169,6 @@
     <string name="txn_detail_group_name">ชื่อกลุ่ม</string>
     <string name="txn_detail_group_create">สร้าง</string>
     <string name="txn_detail_group_create_new">สร้างกลุ่มใหม่</string>
-    <!-- Transaction totals card -->
     <string name="txn_totals_income">รายได้</string>
     <string name="txn_totals_expense">ค่าใช้จ่าย</string>
     <string name="txn_totals_expenses">ค่าใช้จ่าย</string>
@@ -182,7 +177,6 @@
     <string name="txn_totals_invest">ลงทุน</string>
     <string name="txn_totals_net">สุทธิ</string>
     <string name="txn_totals_select_currency">เลือกสกุลเงิน</string>
-    <!-- Transactions list -->
     <string name="txn_list_title">ไทม์ไลน์</string>
     <string name="txn_list_back">กลับ</string>
     <string name="txn_list_deleted">ธุรกรรมถูกลบ</string>
@@ -248,7 +242,6 @@
     <plurals name="txn_list_bulk_added_to_group">
         <item quantity="other">เพิ่ม %1$d รายการลงใน \"%2$s\" แล้ว</item>
     </plurals>
-    <!-- Add transaction / subscription -->
     <string name="add_title">เพิ่มใหม่</string>
     <string name="add_back">กลับ</string>
     <string name="add_tab_transaction">ธุรกรรม</string>
@@ -300,7 +293,6 @@
     <string name="add_error_merchant_required">จำเป็นต้องระบุร้านค้าหรือคำอธิบาย</string>
     <string name="add_error_merchant_too_short">สั้นเกินไป</string>
     <string name="add_error_category_required">จำเป็นต้องระบุหมวดหมู่</string>
-    <!-- Transaction groups -->
     <string name="groups_title">กลุ่มธุรกรรม</string>
     <string name="groups_create">สร้างกลุ่ม</string>
     <string name="groups_empty_title">ยังไม่มีกลุ่ม</string>
@@ -336,7 +328,6 @@
     <string name="group_detail_picker_no_results">ไม่พบผลลัพธ์</string>
     <string name="group_detail_picker_add">เพิ่ม</string>
     <string name="group_detail_edit_title">แก้ไขกลุ่ม</string>
-    <!-- Recurring transactions -->
     <string name="recurring_title">เกิดซ้ำ</string>
     <string name="recurring_back">กลับ</string>
     <string name="recurring_add">เพิ่มธุรกรรมที่เกิดซ้ำ</string>
@@ -348,7 +339,6 @@
     <string name="recurring_frequency_weekly">รายสัปดาห์</string>
     <string name="recurring_frequency_monthly">รายเดือน</string>
     <string name="recurring_untitled">ไม่มีชื่อ</string>
-    <!-- %1$s = frequency (e.g. Monthly), %2$s = next due date -->
     <string name="recurring_item_schedule">%1$s · ครั้งถัดไป %2$s</string>
     <string name="recurring_more_options">ตัวเลือกเพิ่มเติม</string>
     <string name="recurring_pause">หยุดชั่วคราว</string>
@@ -373,7 +363,6 @@
     <string name="recurring_day_of_week_any">วันไหนก็ได้</string>
     <string name="recurring_field_note">หมายเหตุ (ไม่บังคับ)</string>
     <string name="recurring_field_active">ใช้งานอยู่</string>
-    <!-- Share card, sheet and banner -->
     <string name="share_card_caption_transactions">ข้อความธนาคารที่บันทึกให้ พิมพ์เอง 0 รายการ</string>
     <plurals name="share_card_caption_subscriptions">
         <item quantity="other">การสมัครสมาชิกที่ฉันลืมไป</item>
@@ -392,25 +381,19 @@
     <string name="share_sheet_this_month">เดือนนี้</string>
     <string name="share_sheet_last_month">เดือนที่แล้ว</string>
     <string name="share_sheet_all_time">ตลอดเวลา</string>
-    <!-- %1$s = month name -->
     <string name="share_banner_title">สรุป %1$s</string>
     <string name="share_banner_subtitle">ดูว่า PennyWise บันทึกอะไรให้คุณบ้าง</string>
     <string name="share_banner_dismiss">ปิด</string>
-    <!-- Shared transaction components -->
     <string name="quick_category_title">เปลี่ยนหมวดหมู่</string>
     <string name="quick_category_auto_apply_all">นำไปใช้กับทุกธุรกรรมจาก "%1$s" โดยอัตโนมัติ</string>
     <string name="quick_category_not_expense">ไม่ใช่รายจ่าย</string>
     <string name="quick_category_not_income">ไม่ใช่รายรับ</string>
-    <!-- Walking the recap's unsorted rows: "2 of 3" -->
     <string name="quick_category_progress">%1$d จาก %2$d</string>
     <string name="quick_category_save_failed">บันทึกไม่สำเร็จ ลองอีกครั้ง</string>
-    <!-- Quick cash add sheet (the widgets' + and the evening recap) -->
     <string name="quick_add_title">จ่ายเงินสด</string>
     <string name="quick_add_more_details">รายละเอียดเพิ่มเติม</string>
     <string name="quick_add_where_hint">ที่ไหน? (ไม่บังคับ)</string>
-    <!-- %1$s the cash account the spend comes out of -->
     <string name="quick_add_from">จาก: %1$s</string>
-    <!-- %1$s amount with currency, %2$s category -->
     <string name="quick_add_saved">บันทึก %1$s · %2$s แล้ว</string>
     <string name="date_range_title">เลือกช่วงวันที่</string>
     <string name="date_range_ok">ตกลง</string>
@@ -524,4 +507,14 @@
     </plurals>
     <string name="notif_tags_review_action_mark_all">ทำเครื่องหมายทั้งหมดว่าตรวจสอบแล้ว</string>
     <string name="notif_tags_review_action_dismiss">ปิด</string>
+    <string name="amount_bar_done">Done</string>
+    <string name="calculator_plus">Plus</string>
+    <string name="calculator_minus">Minus</string>
+    <string name="calculator_multiply">Multiply</string>
+    <string name="calculator_divide">Divide</string>
+    <string name="calculator_equals">Equals</string>
+    <string name="calculator_must_be_positive">The amount must be more than zero</string>
+    <string name="calculator_divide_by_zero">Can\'t divide by zero</string>
+    <string name="calculator_too_large">That amount is too large</string>
+    <string name="calculator_unfinished">Finish the sum to use it</string>
 </resources>

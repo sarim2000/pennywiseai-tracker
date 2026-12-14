@@ -1,23 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- ══ Settings screen ══ -->
     <string name="settings_title">Nastavení</string>
     <string name="settings_back">Zpět</string>
-    <!-- Shared dialog actions -->
     <string name="settings_action_cancel">Zrušit</string>
     <string name="settings_action_ok">OK</string>
-    <!-- PennyWise Pro -->
     <string name="settings_pro_title_active">PennyWise Pro</string>
     <string name="settings_pro_title_upgrade">Upgradovat na PennyWise Pro</string>
     <string name="settings_pro_subtitle_active">Aktivní · odemknuté funkce</string>
     <string name="settings_pro_subtitle_upgrade">Neomezená pravidla, prohlášení, vývoz a další</string>
-    <!-- Personalization -->
     <string name="settings_personalization_section">Přizpůsobení</string>
     <string name="settings_appearance_title">Vzhled</string>
     <string name="settings_appearance_subtitle">Motivy, barvy, písma &amp; navigace</string>
     <string name="settings_language_title">Jazyk</string>
     <string name="settings_language_subtitle">Vyberte jazyk aplikace</string>
-    <!-- Currency -->
     <string name="settings_currency_section">Měna</string>
     <string name="settings_unified_currency_title">Režim jednotné měny</string>
     <string name="settings_unified_currency_subtitle">Převést všechny transakce k zobrazení měny</string>
@@ -46,14 +41,11 @@
     <string name="settings_number_format_international_example">150,000 (v tisících za milion)</string>
     <string name="settings_date_format_title">Formát data</string>
     <string name="settings_date_format_subtitle">Jak se zobrazují data</string>
-    <!-- Budget -->
     <string name="settings_budget_cycle_title">Den začátku rozpočtového cyklu</string>
     <string name="settings_budget_cycle_dialog_body">Vyberte den zahájení každého měsíčního rozpočtového cyklu, např. 25 znamená, že cyklus probíhá od 25. do 24. dne následujícího měsíce.</string>
-    <!-- Contacts -->
     <string name="settings_contacts_section">Kontakty</string>
     <string name="settings_contacts_vpa_title">Nahradit VPA UPI pomocí jmen kontaktů</string>
     <string name="settings_contacts_vpa_subtitle">Zobrazit \"John Doe\" místo \"9876543210@paytm\". Potřebuje oprávnění ke kontaktům.</string>
-    <!-- Security -->
     <string name="settings_security_section">Zabezpečení</string>
     <string name="settings_app_lock_title">Zámek aplikací</string>
     <string name="settings_app_lock_subtitle">Chraňte tuto aplikaci pomocí biometrického ověření</string>
@@ -83,7 +75,6 @@
         <item quantity="many">%1$d minut</item>
         <item quantity="other">%1$d minut</item>
     </plurals>
-    <!-- Data Management -->
     <string name="settings_data_section">Data a zálohování</string>
     <string name="settings_manage_accounts_title">Správa účtů</string>
     <string name="settings_manage_accounts_subtitle">Zobrazit a spravovat vaše bankovní účty</string>
@@ -110,7 +101,6 @@
     <string name="settings_folder_backup_include_receipts_title">Zahrnout fotky účtenek do automatických záloh</string>
     <string name="settings_folder_backup_include_receipts_subtitle">Každá denní záloha bude větší</string>
     <string name="settings_backup_now_title">Zálohovat nyní</string>
-    <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">Poslední záloha: %1$s</string>
     <string name="settings_backup_now_subtitle">Spustit zálohu do složky</string>
     <string name="settings_change_backup_folder_title">Změnit záložní složku</string>
@@ -125,10 +115,8 @@
     <string name="settings_unrecognized_sms_subtitle">Zobrazit a nahlásit nepodporované bankovní zprávy</string>
     <string name="settings_delete_all_title">Odstranit všechny transakce</string>
     <string name="settings_delete_all_subtitle">Vymazat historii transakcí – účty a rozpočty zůstávají</string>
-    <!-- Data Management → SMS Scan Period -->
     <string name="settings_sms_scan_title">Perioda skenování SMS</string>
     <string name="settings_sms_scan_subtitle_all_time">Skenovat všechny SMS zprávy</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_subtitle_from_date">Skenovat od %1$s do dneška</string>
     <string name="settings_sms_scan_subtitle_custom">Skenovat od vlastního počátečního data do dneška</string>
     <plurals name="settings_sms_scan_subtitle_months">
@@ -139,7 +127,6 @@
     </plurals>
     <string name="settings_sms_scan_all_time">Celkově</string>
     <string name="settings_sms_scan_custom_short">Vlastní</string>
-    <!-- Short badge next to the row, e.g. "3 mo" -->
     <plurals name="settings_sms_scan_months_short">
         <item quantity="one">%1$d mo</item>
         <item quantity="few">%1$d mo</item>
@@ -148,7 +135,6 @@
     </plurals>
     <string name="settings_sms_scan_dialog_body">Zvolte, jak daleko lze skenovat SMS zprávy pro transakce</string>
     <string name="settings_sms_scan_option_custom">Vlastní datum</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_option_custom_with_date">Vlastní datum (%1$s)</string>
     <plurals name="settings_sms_scan_option_months">
         <item quantity="one">%1$d měsíc</item>
@@ -162,7 +148,6 @@
         <item quantity="many">%1$d let</item>
         <item quantity="other">%1$d let</item>
     </plurals>
-    <!-- Data Management → Delete all transactions dialog -->
     <string name="settings_delete_all_dialog_title">Smazat všechny transakce?</string>
     <string name="settings_delete_all_dialog_body_data">Tímto trvale smažete všechny transakce, účty, zůstatky, rozpočty, půjčky, pravidla, štítky i nastavení. Aplikace bude zcela prázdná. Akci nelze vrátit.</string>
     <plurals name="settings_delete_all_dialog_body">
@@ -172,7 +157,6 @@
         <item quantity="other">Tímto trvale smaže všechny transakce v %1$d spolu s jejich rozdělením a značkami. Nelze to vrátit zpět.</item>
     </plurals>
     <string name="settings_delete_all_dialog_kept">Vaše účty, rozpočty, půjčky, kategorie a pravidla jsou zachovány. Nejdříve exportujte data, pokud chcete tuto historii zpět.</string>
-    <!-- %1$s = the confirmation word the user must type; it is not translated -->
     <string name="settings_delete_all_dialog_type_to_confirm">Pro potvrzení zadejte %1$s</string>
     <string name="settings_delete_all_dialog_deleting">Mazání…</string>
     <string name="settings_delete_all_dialog_confirm">Smazat vše</string>
@@ -191,14 +175,10 @@
         <item quantity="many">%1$d nové transakce dorazily, zatímco na ně působí.</item>
         <item quantity="other">%1$d nové transakce dorazily, zatímco na ně působí.</item>
     </plurals>
-    <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">Při potvrzování došlo k novým transakcím, takže nic nebylo smazáno. Nyní existuje %1$d. Zkontrolujte toto číslo a zkuste to znovu.</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_delete_all_result_error">Nelze odstranit transakce: %1$s</string>
-    <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">Stav zálohy</string>
     <string name="settings_backup_created_choose">Záloha byla úspěšně vytvořena! Vyberte, kde ji chcete uložit.</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_export_failed">Export se nezdařil: %1$s</string>
     <string name="settings_export_error">Chyba exportu: %1$s</string>
     <string name="settings_backup_saved">Záloha byla úspěšně uložena!</string>
@@ -218,7 +198,6 @@
     <string name="settings_folder_not_writable">Nelze zapisovat do vybrané složky zálohy</string>
     <string name="settings_folder_backup_saved">Záloha uložena do složky</string>
     <string name="settings_folder_backup_enabled">Automatické zálohování složky povoleno. Zálohy běží denně na 2:00 hodin.</string>
-    <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">Uložit zálohu</string>
     <string name="settings_save_backup_created">Záloha byla úspěšně vytvořena!</string>
     <string name="settings_save_backup_choose">Vyberte si, jak ho chcete uložit:</string>
@@ -226,7 +205,6 @@
     <string name="settings_save_backup_share">Sdílet</string>
     <string name="settings_share_backup_subject">PennyWise zálohování</string>
     <string name="settings_share_backup_chooser">Sdílet zálohu</string>
-    <!-- Notifications -->
     <string name="settings_notifications_section">Oznámení</string>
     <string name="settings_notification_access_title">Přístup k bankovním oznámením</string>
     <string name="settings_notification_access_enabled">Povoleno</string>
@@ -245,7 +223,6 @@
     <string name="settings_tracked_apps_enable_access">Nejprve povolte přístup k oznámením</string>
     <string name="settings_tracked_apps_search">Hledat aplikace</string>
     <string name="settings_tracked_apps_done">Hotovo</string>
-    <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_daily_summary_title">Denní souhrn</string>
     <string name="settings_daily_summary_subtitle">Shrnutí dnešních výdajů ve 21:00</string>
     <string name="settings_daily_summary_needs_permission">Povolte oznámení pro PennyWise, abyste dostávali denní souhrn.</string>
@@ -271,10 +248,8 @@
     <string name="notif_goals_all_on_track_body">Skvělá práce! Všechny vaše cíle spoření jsou pro tento měsíc v předstihu nebo přesně podle plánu.</string>
     <string name="notif_goals_status_title">Aktualizace cílů: %1$d na dobré cestě, %2$d pozadu</string>
     <string name="notif_goals_status_body">%1$d cílů zaostává celkem o %2$s. Klepnutím zobrazíte a upravíte svůj plán spoření.</string>
-    <!-- AI Features -->
     <string name="settings_ai_section">Funkce AI</string>
     <string name="settings_ai_chat_title">AI Chat Asistent</string>
-    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_status_not_downloaded">Stáhnout model AI (%1$d MB)</string>
     <string name="settings_ai_status_downloading">Stahování AI modelu...</string>
     <string name="settings_ai_status_paused">Stahování přerušeno</string>
@@ -286,20 +261,17 @@
     <string name="settings_ai_downloaded">Staženo</string>
     <string name="settings_ai_delete">Vymazat</string>
     <string name="settings_ai_error">Chyba</string>
-    <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_download_progress">%1$d MB / %2$d MB</string>
     <string name="settings_ai_cancel_download">Zrušit stahování</string>
     <string name="settings_ai_info">Chatujte s AI o vašich výdajích a získejte finanční přehledy. Všechny konverzace zůstávají na vašem zařízení soukromé.</string>
     <string name="settings_ai_download_notification_title">Model AI chatu</string>
     <string name="settings_ai_download_notification_description">Stahování AI chatovacího asistenta PennyWise</string>
-    <!-- Developer -->
     <string name="settings_developer_section">Vývojářské nástroje</string>
     <string name="settings_developer_mode_title">Vývojářský režim</string>
     <string name="settings_developer_mode_subtitle">Zobrazit technické informace v chatu</string>
     <string name="settings_webhooks_title">Webhooky</string>
     <string name="settings_webhooks_subtitle">Odesílat vybraná data na váš endpoint</string>
     <string name="settings_webhooks_subtitle_pro">Pro · Odesílat vybraná data na váš endpoint</string>
-    <!-- Support & Community -->
     <string name="settings_support_section">Podpora &amp; komunita</string>
     <string name="settings_help_faq_title">Pomozte &amp; FAQ</string>
     <string name="settings_help_faq_subtitle">Často kladené otázky a pomoc</string>
@@ -307,7 +279,6 @@
     <string name="settings_user_guide_subtitle">Návody krok za krokem se snímky obrazovky</string>
     <string name="settings_report_issue_title">Nahlásit problém</string>
     <string name="settings_report_issue_subtitle">Odeslat hlášení o chybách na GitHub</string>
-    <!-- %1$s = app version, e.g. 2.18.0 -->
     <string name="settings_app_version">PennyWise v%1$s</string>
     <string name="settings_hub_money">Vaše finance</string>
     <string name="settings_hub_privacy_data">Soukromí a data</string>
@@ -347,24 +318,19 @@
     <string name="settings_subscriptions_subtitle">Pravidelné platby a předplatná</string>
     <string name="settings_notification_types_title">Typy upozornění</string>
     <string name="settings_notification_types_subtitle">Zapněte nebo vypněte jednotlivá upozornění v nastavení systému</string>
-    <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">Vzhled</string>
     <string name="appearance_back">Zpět</string>
-    <!-- Theme mode -->
     <string name="appearance_mode_system">Systém</string>
     <string name="appearance_mode_light">Světlo</string>
     <string name="appearance_mode_dark">Tmavé</string>
-    <!-- Theme style -->
     <string name="appearance_style_dynamic">Dynamické</string>
     <string name="appearance_style_dynamic_subtitle">Barvy tapety</string>
     <string name="appearance_style_default">Výchozí</string>
     <string name="appearance_style_default_subtitle">Barevné Rose</string>
-    <!-- Toggles -->
     <string name="appearance_amoled_title">AMOLED černá</string>
     <string name="appearance_amoled_subtitle">Použijte čistě černé pozadí pro hlubší kontrast</string>
     <string name="appearance_blur_title">Efekty rozostření</string>
     <string name="appearance_blur_subtitle">Povolte efekty skleněného rozostření v UI prvcích</string>
-    <!-- Navigation -->
     <string name="appearance_navigation_section">Navigace</string>
     <string name="appearance_bottom_bar_section">Spodní lišta</string>
     <string name="appearance_bottom_bar_subtitle">Vyberte, které karty se mají zobrazit. Domů zůstává vždy.</string>
@@ -374,11 +340,9 @@
     <string name="appearance_nav_floating_subtitle">Moderní &amp; Spáč</string>
     <string name="appearance_nav_normal">Normální</string>
     <string name="appearance_nav_normal_subtitle">Standardní M3</string>
-    <!-- Cover style -->
     <string name="appearance_cover_section">Styl obalu</string>
     <string name="appearance_cover_none">Nic</string>
     <string name="appearance_cover_selected">Vybrané</string>
-    <!-- Fonts -->
     <string name="appearance_fonts_section">Písma</string>
     <string name="appearance_default_filters_section">Výchozí filtry</string>
     <string name="appearance_default_filters_subtitle">Nastavte počáteční filtry používané v analýzách a grafech</string>
@@ -399,7 +363,6 @@
     <string name="appearance_font_default">Výchozí</string>
     <string name="appearance_font_default_subtitle">Systém</string>
     <string name="appearance_font_sn_pro_subtitle">Moderní Mono</string>
-    <!-- ══ Webhooks screen ══ -->
     <string name="webhooks_title">Webhooky</string>
     <string name="webhooks_title_add">Přidat webhook</string>
     <string name="webhooks_title_edit">Upravit webhook</string>
@@ -414,29 +377,22 @@
     <string name="webhooks_interval_apply">Použít</string>
     <string name="webhooks_sync_all_now">Synchronizovat zapnuté webhooky teď</string>
     <string name="webhooks_empty">Žádné uložené webhooky</string>
-    <!-- Webhook card -->
     <string name="webhooks_auto_sync_on">Automatická synchronizace zapnuta</string>
     <string name="webhooks_auto_sync_off">Automatická synchronizace vypnuta</string>
-    <!-- %1$s = date and time of the last sync -->
     <string name="webhooks_last_sync">Poslední synchronizace: %1$s</string>
     <string name="webhooks_action_edit">Upravit</string>
     <string name="webhooks_action_test">Otestovat</string>
     <string name="webhooks_action_sync">Synchronizovat</string>
     <string name="webhooks_action_history">Historie</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_action_delete_cd">Smazat %1$s</string>
-    <!-- Delete dialog -->
     <string name="webhooks_delete_title">Smazat webhook?</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_delete_body">Smazat %1$s i s historií doručení?</string>
     <string name="webhooks_delete_confirm">Smazat</string>
     <string name="webhooks_delete_cancel">Zrušit</string>
-    <!-- Delivery history -->
     <string name="webhooks_history_empty">Zatím žádná doručení. Úlohy ve frontě čekají na připojení k síti.</string>
     <string name="webhooks_history_delivered">Doručeno</string>
     <string name="webhooks_history_failed">Selhalo</string>
     <string name="webhooks_history_meta">%1$s · %2$s</string>
-    <!-- %1$s = what started the delivery (e.g. Manual), %2$s = date and time -->
     <plurals name="webhooks_history_batches">
         <item quantity="one">Doručení má %1$d dávku</item>
         <item quantity="few">Doručení má %1$d dávky</item>
@@ -447,7 +403,6 @@
     <string name="webhooks_reason_interval">Pravidelně</string>
     <string name="webhooks_reason_scheduled">Naplánováno</string>
     <string name="webhooks_reason_test">Test</string>
-    <!-- Editor -->
     <string name="webhooks_editor_name">Název</string>
     <string name="webhooks_editor_url">URL endpointu (HTTPS)</string>
     <plurals name="webhooks_editor_auto_on_warning">
@@ -466,7 +421,6 @@
     <string name="webhooks_data_budgets">Rozpočty</string>
     <string name="webhooks_data_accounts">Účty</string>
     <string name="webhooks_data_subscriptions">Předplatné</string>
-    <!-- %1$s = selected date range, e.g. Today -->
     <string name="webhooks_editor_range">Rozsah: %1$s</string>
     <string name="webhooks_editor_range_hint">Možnost Od posledního úspěchu odesílá úpravy transakcí a záznamy o smazání. Rozpočty, účty a předplatné se odesílají jako aktuální stav.</string>
     <string name="webhooks_editor_start_date">Datum začátku (RRRR-MM-DD)</string>
@@ -478,7 +432,6 @@
     <string name="webhooks_editor_remove_header">Odebrat hlavičku</string>
     <string name="webhooks_editor_add_header">Přidat hlavičku</string>
     <string name="webhooks_editor_save">Uložit webhook</string>
-    <!-- Date ranges -->
     <string name="webhooks_range_since_last_success">Od posledního úspěchu</string>
     <string name="webhooks_range_today">Dnes</string>
     <string name="webhooks_range_current_week">Tento týden</string>
@@ -486,14 +439,12 @@
     <string name="webhooks_range_previous_month">Minulý měsíc</string>
     <string name="webhooks_range_last_30_days">Posledních 30 dní</string>
     <string name="webhooks_range_custom">Vlastní data</string>
-    <!-- Status messages -->
     <string name="webhooks_msg_saved">Webhook uložen</string>
     <string name="webhooks_msg_interval_saved">Interval synchronizace uložen</string>
     <string name="webhooks_msg_test_queued">Test se smyšlenými daty je ve frontě. Výsledky doručení najdete v historii.</string>
     <string name="webhooks_msg_sync_queued">Synchronizace je ve frontě. Doručí se, až budete online.</string>
     <string name="webhooks_msg_deleted">Webhook smazán</string>
     <string name="webhooks_msg_action_failed">Akci webhooku se nepodařilo dokončit. Zkuste to znovu.</string>
-    <!-- Validation errors -->
     <string name="webhooks_error_name_required">Zadejte název webhooku</string>
     <string name="webhooks_error_url_required">Zadejte URL webhooku</string>
     <string name="webhooks_error_url_invalid">Zadejte platnou URL HTTP nebo HTTPS</string>
@@ -506,9 +457,7 @@
     <string name="webhooks_error_header_line_breaks">Hodnoty hlaviček nesmí obsahovat zalomení řádků</string>
     <string name="webhooks_error_header_managed">Tato hlavička se spravuje automaticky</string>
     <string name="webhooks_error_header_unique">Názvy hlaviček musí být jedinečné</string>
-    <!-- %1$d = minimum hours, %2$d = maximum hours -->
     <string name="webhooks_error_interval">Zadejte číslo od %1$d do %2$d</string>
-    <!-- ══ FAQ screen ══ -->
     <string name="faq_title">Nápověda a průvodce</string>
     <string name="faq_back">Zpět</string>
     <string name="faq_collapse">Sbalit</string>
@@ -518,7 +467,6 @@
     <string name="faq_search_empty_title">Žádné otázky neodpovídají „%1$s“</string>
     <string name="faq_search_empty_subtitle">Zkuste hledat slova jako záloha, poloha, přání, PIN nebo sledování.</string>
     <string name="faq_clear_search">Vymazat hledání</string>
-    <!-- Transaction Types & Editing -->
     <string name="faq_transaction_types_section">Transakce a úpravy</string>
     <string name="faq_wallet_credit_question">Proč jsou transakce peněženky označeny jako kredit?</string>
     <string name="faq_wallet_credit_answer">Peněženky (Amazon Pay, Paytm, atd.) jsou označeny jako Kredit, protože jsou účtovány na Váš bankovní účet nebo kreditní kartu jako první, nikoli přímé bankovní inkaso. To pomáhá sledovat skutečně použitý způsob platby.</string>
@@ -534,7 +482,6 @@
     <string name="faq_linking_refunds_answer">Otevřete výdaj nebo příjem a klepněte na Propojit vrácení nebo Propojit výdaj. Výchozí výběr ukazuje transakce od stejného data dále — pro starší položky přepněte filtr. Případný přebytek náhrady se automaticky započítá jako zelený Výdělek z náhrad.</string>
     <string name="faq_splits_and_exclude_question">Mohu rozdělit jakoukoli transakci nebo ji skrýt ze statistik?</string>
     <string name="faq_splits_and_exclude_answer">Ano! Všech 5 typů transakcí lze rozdělit mezi kategorie (i přejetím v seznamu), pokud propojené vrácení nesnížilo čistou částku na nulu. Volba Vyloučit z analytiky ponechá záznam v historii i zůstatku, ale vynechá jej ze součtů.</string>
-    <!-- SMS, Rules & Location -->
     <string name="faq_sms_parsing_section">SMS, pravidla a poloha</string>
     <string name="faq_sms_not_detected_question">Proč není detekována moje bankovní SMS zpráva?</string>
     <string name="faq_sms_not_detected_answer">Zkontrolujte podporu banky a oprávnění pro SMS a v Nastavení → SMS a sledování zapněte Přístup k oznámením jako zálohu při zpoždění SMS. Nerozpoznané zprávy najdete v sekci Nerozpoznané SMS ke kontrole nebo nahlášení.</string>
@@ -544,7 +491,6 @@
     <string name="faq_transaction_location_answer">V této verzi PennyWise používá polohu pouze v popředí a nikdy nežádá o přístup na pozadí, takže se poloha při přijetí SMS automaticky neukládá. Údaje o poloze zůstávají v zařízení a nikdy se neodesílají mimo aplikaci. Polohu můžete přidat nebo upravit u ručních transakcí.</string>
     <string name="faq_smart_rules_question">Co dalšího kromě kategorií umí Chytrá pravidla automatizovat?</string>
     <string name="faq_smart_rules_answer">Pravidla umí vyhodnocovat a měnit účty, štítky, reference/UTR, měny, příznak opakování, vyloučení z analytiky, odesílatele SMS i GPS okruh — a před hromadným použitím ukážou náhled změn.</string>
-    <!-- Privacy, Security & Backups -->
     <string name="faq_privacy_section">Soukromí, zabezpečení a zálohy</string>
     <string name="faq_data_secure_question">Jsou moje finanční údaje bezpečné?</string>
     <string name="faq_data_secure_answer">Ano! Všechna data zůstávají v telefonu bez jakékoli telemetrie či serverů. Můžete navíc zapnout zámek aplikace biometrií nebo vlastním PINem, uzamčení citlivých dat, ochranu proti krádeži zatřesením a šifrování AES-256.</string>
@@ -560,7 +506,6 @@
     <string name="faq_custom_pin_answer">Vlastní 4–6místný PIN odemyká aplikaci, citlivá data i Demo režim nezávisle na PINu telefonu (5 chybných pokusů spustí 30s blokaci). Vypnutí zámku aplikace nebo smazání všech dat vždy ověřuje biometrie či zámek zařízení.</string>
     <string name="faq_demo_mode_question">Co je Demo režim a ovlivní moje skutečná data?</string>
     <string name="faq_demo_mode_answer">Demo režim (v menu na Domovské obrazovce) načte bezpečné ukázkové transakce a 12 měsíců historie k vyzkoušení všech funkcí. Změny jsou dočasné až do odemčeného ukončení režimu a export záloh je během něj pozastaven.</string>
-    <!-- AI & Financial Brain -->
     <string name="faq_ai_section">AI a Finanční mozek</string>
     <string name="faq_ai_download_question">Proč stahovat model AI — a kde je karta Chat?</string>
     <string name="faq_ai_download_answer">Model Qwen 2.5 (~1,5 GB) běží plně offline v telefonu, takže dotazy nikam neodcházejí. Protože je místní AI zatím experimentální a může chybovat, karta Chat je ve výchozím nastavení skrytá — zapněte ji v Nastavení → Vzhled → Dolní lišta.</string>
@@ -570,7 +515,6 @@
     <string name="faq_finbrain_overview_answer">Finanční mozek hlídá poměr Potřeby/Přání/Investice v 5 modelech, simuluje Peněženku přání a chrání 7měsíční nouzovou rezervu i nadcházející účty. Rezervní fondy jsou měsíční rezervy uvnitř Finančního mozku na velké nepravidelné výdaje — oddělené od sekce Cíle.</string>
     <string name="faq_finbrain_why_wait_question">Proč „Mohu si to koupit?“ radí počkat, i když mám peníze na účtu?</string>
     <string name="faq_finbrain_why_wait_answer">Zbytná přání musí projít dvěma branami: mít dost v Peněžence přání A volnou hotovost nad 7měsíční nouzovou rezervou a nezaplacenými účty měsíce. Posuvník kompromisů nebo přepínač 70/30 ukáže, jak nákup urychlit.</string>
-    <!-- Accounts, Analytics & Automation -->
     <string name="faq_accounts_section">Účty, analytika a automatizace</string>
     <string name="faq_manual_accounts_question">Co je to manuální účty?</string>
     <string name="faq_manual_accounts_answer">Manuální účty umožňují sledovat hotovost, investice nebo účty u nepodporovaných bank. Zůstatky aktualizujete ručně.</string>
@@ -582,7 +526,6 @@
     <string name="faq_analytics_trends_auto_answer">Aby graf nezůstal u jediného sloupce, volba měsíčních/čtvrtletních/ročních trendů rozšíří krátké období (a Tento měsíc přepne na týdny). Klepnutím na sloupec zobrazíte transakce a tlačítko „Nastavit jako výchozí“ uloží váš pohled.</string>
     <string name="faq_external_automation_question">Mohu zapisovat transakce z Taskeru nebo MacroDroidu?</string>
     <string name="faq_external_automation_answer">Ano! V Nastavení → Data a zálohy zapněte Externí automatizaci (volitelně s tajným klíčem) a posílejte broadcasty pro vytvoření, úpravu či smazání — příklady najdete v Průvodci automatizací. Tip: kategorie a štítky v příkazu musí v aplikaci už existovat.</string>
-    <!-- Still need help -->
     <string name="faq_still_need_help_section">Stále potřebujete pomoc?</string>
     <string name="faq_report_issue_title">Nahlásit problém</string>
     <string name="faq_report_issue_subtitle">Odeslat hlášení o chybách, bankovní požadavky nebo vylepšení funkcí na GitHub</string>
@@ -743,7 +686,6 @@
         <item quantity="other">%1$d transakcí čeká na kontrolu</item>
     </plurals>
     <string name="settings_transaction_tags_review_all_caught_up">Všechny automaticky oštítkované transakce jsou zkontrolovány</string>
-    <!-- Freeze Periods -->
     <string name="settings_group_freeze_periods">Zmrazená období</string>
     <string name="freeze_periods_title">Zmrazená období</string>
     <string name="freeze_periods_subtitle_none">Uzamknout období proti změnám z SMS, e-mailů a aplikace</string>
@@ -788,4 +730,14 @@
     <string name="txn_detail_freeze_on_subtitle">Uzamčeno proti úpravám, skenování, degradaci a smazání.</string>
     <string name="txn_detail_freeze_off_subtitle">Chránit tuto transakci před skenováním, úpravami a smazáním.</string>
     <string name="txn_detail_unfreeze_action">Odmrazit</string>
+    <string name="appearance_font_google_sans_flex_subtitle">Pouze latinka</string>
+    <string name="appearance_density_section">UI Density</string>
+    <string name="appearance_density_subtitle">Adjust spacing and information density across screens</string>
+    <string name="appearance_density_compact">Compact</string>
+    <string name="appearance_density_relaxed">Relaxed</string>
+    <string name="appearance_motion_section">Motion &amp; Polish</string>
+    <string name="appearance_motion_odometer_title">Number roll animations</string>
+    <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
+    <string name="appearance_motion_reveal_title">Circular theme reveal</string>
+    <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
 </resources>

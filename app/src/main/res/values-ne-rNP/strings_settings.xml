@@ -1,23 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- ══ Settings screen ══ -->
     <string name="settings_title">सेटिङ्स</string>
     <string name="settings_back">पछाडि</string>
-    <!-- Shared dialog actions -->
     <string name="settings_action_cancel">रद्द गर्नुहोस्</string>
     <string name="settings_action_ok">ठीक छ</string>
     <string name="settings_pro_title_active">PennyWise Pro</string>
-    <!-- PennyWise Pro -->
     <string name="settings_pro_title_upgrade">PennyWise Pro मा अपग्रेड गर्नुहोस्</string>
     <string name="settings_pro_subtitle_active">सक्रिय · सबै सुविधाहरू खुला</string>
     <string name="settings_pro_subtitle_upgrade">असीमित नियम, स्टेटमेन्ट, निर्यात र अझै धेरै</string>
-    <!-- Personalization -->
     <string name="settings_personalization_section">आफ्नो अनुसार</string>
     <string name="settings_appearance_title">रुपरेखा</string>
     <string name="settings_appearance_subtitle">थिम, रङ, फन्ट र नेभिगेसन</string>
     <string name="settings_language_title">भाषा</string>
     <string name="settings_language_subtitle">एपको भाषा छान्नुहोस्</string>
-    <!-- Currency -->
     <string name="settings_currency_section">मुद्रा</string>
     <string name="settings_unified_currency_title">एकीकृत मुद्रा मोड</string>
     <string name="settings_unified_currency_subtitle">सबै लेनदेनलाई प्रदर्शन मुद्रामा रूपान्तरण गर्नुहोस्</string>
@@ -46,14 +41,11 @@
     <string name="settings_number_format_international_example">150,000 (हजार / मिलियन)</string>
     <string name="settings_date_format_title">मिति ढाँचा</string>
     <string name="settings_date_format_subtitle">मितिहरू कसरी देखाइन्छन्</string>
-    <!-- Budget -->
     <string name="settings_budget_cycle_title">बजेट चक्र सुरु हुने दिन</string>
     <string name="settings_budget_cycle_dialog_body">हरेक मासिक बजेट चक्र सुरु हुने दिन छान्नुहोस्। जस्तै 25 भनेको चक्र 25 गतेदेखि अर्को महिनाको 24 गतेसम्म चल्छ।</string>
-    <!-- Contacts -->
     <string name="settings_contacts_section">सम्पर्कहरू</string>
     <string name="settings_contacts_vpa_title">UPI VPA को सट्टा सम्पर्कको नाम देखाउनुहोस्</string>
     <string name="settings_contacts_vpa_subtitle">\'9876543210@paytm\' को सट्टा \'John Doe\' देखाउनुहोस्। सम्पर्क अनुमति चाहिन्छ।</string>
-    <!-- Security -->
     <string name="settings_security_section">सुरक्षा</string>
     <string name="settings_app_lock_title">एप लक</string>
     <string name="settings_app_lock_subtitle">बायोमेट्रिक प्रमाणीकरण मार्फत यो एप सुरक्षित गर्नुहोस्</string>
@@ -79,7 +71,6 @@
         <item quantity="one">%1$d मिनेट</item>
         <item quantity="other">%1$d मिनेट</item>
     </plurals>
-    <!-- Data Management -->
     <string name="settings_data_section">डेटा र ब्याकअप</string>
     <string name="settings_manage_accounts_title">खाता व्यवस्थापन</string>
     <string name="settings_manage_accounts_subtitle">आफ्ना बैंक खाताहरू हेर्नुहोस् र व्यवस्थापन गर्नुहोस्</string>
@@ -106,7 +97,6 @@
     <string name="settings_folder_backup_include_receipts_title">स्वचालित ब्याकअपमा रसिदका फोटो समावेश गर्नुहोस्</string>
     <string name="settings_folder_backup_include_receipts_subtitle">हरेक दैनिक ब्याकअप ठूलो बनाउँछ</string>
     <string name="settings_backup_now_title">अहिले ब्याकअप गर्नुहोस्</string>
-    <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">पछिल्लो ब्याकअप: %1$s</string>
     <string name="settings_backup_now_subtitle">अहिले नै आफ्नो फोल्डरमा ब्याकअप चलाउनुहोस्</string>
     <string name="settings_change_backup_folder_title">ब्याकअप फोल्डर बदल्नुहोस्</string>
@@ -121,10 +111,8 @@
     <string name="settings_unrecognized_sms_subtitle">समर्थन नभएका बैंक सन्देशहरू हेर्नुहोस् र रिपोर्ट गर्नुहोस्</string>
     <string name="settings_delete_all_title">सबै लेनदेन मेटाउनुहोस्</string>
     <string name="settings_delete_all_subtitle">आफ्नो लेनदेन इतिहास खाली गर्नुहोस् — खाता र बजेट रहन्छन्</string>
-    <!-- Data Management → SMS Scan Period -->
     <string name="settings_sms_scan_title">SMS स्क्यान अवधि</string>
     <string name="settings_sms_scan_subtitle_all_time">सबै SMS सन्देश स्क्यान गर्नुहोस्</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_subtitle_from_date">%1$s देखि आजसम्म स्क्यान गर्नुहोस्</string>
     <string name="settings_sms_scan_subtitle_custom">आफूले छानेको मितिदेखि आजसम्म स्क्यान गर्नुहोस्</string>
     <plurals name="settings_sms_scan_subtitle_months">
@@ -133,14 +121,12 @@
     </plurals>
     <string name="settings_sms_scan_all_time">सधैं</string>
     <string name="settings_sms_scan_custom_short">अनुकूल</string>
-    <!-- Short badge next to the row, e.g. "3 mo" -->
     <plurals name="settings_sms_scan_months_short">
         <item quantity="one">%1$d महिना</item>
         <item quantity="other">%1$d महिना</item>
     </plurals>
     <string name="settings_sms_scan_dialog_body">लेनदेनको लागि कति पुराना SMS सन्देश स्क्यान गर्ने छान्नुहोस्</string>
     <string name="settings_sms_scan_option_custom">आफ्नै मिति</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_option_custom_with_date">आफ्नै मिति (%1$s)</string>
     <plurals name="settings_sms_scan_option_months">
         <item quantity="one">%1$d महिना</item>
@@ -150,7 +136,6 @@
         <item quantity="one">%1$d वर्ष</item>
         <item quantity="other">%1$d वर्ष</item>
     </plurals>
-    <!-- Data Management → Delete all transactions dialog -->
     <string name="settings_delete_all_dialog_title">सबै लेनदेन मेटाउने?</string>
     <string name="settings_delete_all_dialog_body_data">यसले सबै कारोबार, खाता, मौज्दात, बजेट, ऋण, नियम, ट्याग र सेटिङहरू स्थायी रूपमा मेटाउनेछ। एप पूर्ण रूपमा खाली हुनेछ। यसलाई उल्टाउन सकिँदैन।</string>
     <plurals name="settings_delete_all_dialog_body">
@@ -158,7 +143,6 @@
         <item quantity="other">यसले सबै %1$d लेनदेन, तिनका विभाजन र ट्यागसहित स्थायी रूपमा मेटाउँछ। यो पूर्ववत गर्न सकिँदैन।</item>
     </plurals>
     <string name="settings_delete_all_dialog_kept">तपाईंका खाता, बजेट, ऋण, वर्ग र नियमहरू रहन्छन्। यो इतिहास फेरि चाहिन सक्छ भने पहिले डेटा निर्यात गर्नुहोस्।</string>
-    <!-- %1$s = the confirmation word the user must type; it is not translated -->
     <string name="settings_delete_all_dialog_type_to_confirm">पुष्टि गर्न %1$s टाइप गर्नुहोस्</string>
     <string name="settings_delete_all_dialog_deleting">मेटाउँदै…</string>
     <string name="settings_delete_all_dialog_confirm">सबै मेटाउनुहोस्</string>
@@ -173,14 +157,10 @@
         <item quantity="one">यो चल्दा %1$d नयाँ लेनदेन आयो।</item>
         <item quantity="other">यो चल्दा %1$d नयाँ लेनदेन आए।</item>
     </plurals>
-    <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">तपाईं पुष्टि गर्दै गर्दा नयाँ लेनदेन आए, त्यसैले केही मेटाइएन। अहिले %1$d छन्। संख्या जाँचेर फेरि प्रयास गर्नुहोस्।</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_delete_all_result_error">लेनदेन मेटाउन सकिएन: %1$s</string>
-    <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">ब्याकअप स्थिति</string>
     <string name="settings_backup_created_choose">ब्याकअप सफलतापूर्वक बन्यो! कहाँ सुरक्षित गर्ने छान्नुहोस्।</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_export_failed">निर्यात असफल: %1$s</string>
     <string name="settings_export_error">निर्यात त्रुटि: %1$s</string>
     <string name="settings_backup_saved">ब्याकअप सफलतापूर्वक सुरक्षित भयो!</string>
@@ -200,7 +180,6 @@
     <string name="settings_folder_not_writable">छानिएको ब्याकअप फोल्डरमा लेख्न सकिँदैन</string>
     <string name="settings_folder_backup_saved">ब्याकअप फोल्डरमा सुरक्षित भयो</string>
     <string name="settings_folder_backup_enabled">स्वचालित फोल्डर ब्याकअप सुरु गरियो। ब्याकअप हरेक दिन बिहान 2:00 बजे चल्छ।</string>
-    <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">ब्याकअप सुरक्षित गर्नुहोस्</string>
     <string name="settings_save_backup_created">ब्याकअप सफलतापूर्वक बन्यो!</string>
     <string name="settings_save_backup_choose">कसरी सुरक्षित गर्ने छान्नुहोस्:</string>
@@ -208,7 +187,6 @@
     <string name="settings_save_backup_share">सेयर गर्नुहोस्</string>
     <string name="settings_share_backup_subject">PennyWise ब्याकअप</string>
     <string name="settings_share_backup_chooser">ब्याकअप सेयर गर्नुहोस्</string>
-    <!-- Notifications -->
     <string name="settings_notifications_section">सूचनाहरू</string>
     <string name="settings_notification_access_title">बैंक सूचना पहुँच</string>
     <string name="settings_notification_access_enabled">सक्रिय</string>
@@ -225,7 +203,6 @@
     <string name="settings_tracked_apps_enable_access">पहिले सूचना पहुँच सक्षम गर्नुहोस्</string>
     <string name="settings_tracked_apps_search">एपहरू खोज्नुहोस्</string>
     <string name="settings_tracked_apps_done">सकियो</string>
-    <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_daily_summary_title">दैनिक सारांश</string>
     <string name="settings_daily_summary_subtitle">राति 9 बजे आजको खर्चको सारांश</string>
     <string name="settings_daily_summary_needs_permission">दैनिक सारांश पाउन PennyWise लाई सूचना अनुमति दिनुहोस्।</string>
@@ -251,10 +228,8 @@
     <string name="notif_goals_all_on_track_body">उत्कृष्ट काम! तपाईंका सबै बचत लक्ष्यहरू यो महिनाको तालिका अनुसार वा अगाडि छन्।</string>
     <string name="notif_goals_status_title">लक्ष्य अपडेट: %1$d सही मार्गमा, %2$d पछाडि</string>
     <string name="notif_goals_status_body">%1$d लक्ष्यहरू कुल %2$s ले पछाडि छन्। बचत योजना हेर्न र समायोजन गर्न ट्याप गर्नुहोस्।</string>
-    <!-- AI Features -->
     <string name="settings_ai_section">AI सुविधाहरू</string>
     <string name="settings_ai_chat_title">एआई च्याट सहायक</string>
-    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_status_not_downloaded">AI मोडेल डाउनलोड गर्नुहोस् (%1$d MB)</string>
     <string name="settings_ai_status_downloading">AI मोडेल डाउनलोड हुँदैछ...</string>
     <string name="settings_ai_status_paused">डाउनलोड रोकियो</string>
@@ -267,19 +242,16 @@
     <string name="settings_ai_delete">हटाउनुहोस्</string>
     <string name="settings_ai_error">त्रुटि</string>
     <string name="settings_ai_download_progress">%1$d MB / %2$d MB</string>
-    <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_cancel_download">डाउनलोड रद्द गर्नुहोस्</string>
     <string name="settings_ai_info">आफ्नो खर्चबारे AI सँग च्याट गर्नुहोस् र आर्थिक जानकारी पाउनुहोस्। सबै कुराकानी तपाईंकै डिभाइसमा गोप्य रहन्छ।</string>
     <string name="settings_ai_download_notification_title">AI च्याट मोडेल</string>
     <string name="settings_ai_download_notification_description">PennyWise को लागि AI च्याट सहायक डाउनलोड हुँदैछ</string>
-    <!-- Developer -->
     <string name="settings_developer_section">डेभलपर उपकरणहरू</string>
     <string name="settings_developer_mode_title">डेभलपर मोड</string>
     <string name="settings_developer_mode_subtitle">च्याटमा प्राविधिक जानकारी प्रदर्शन गर्नुहोस्</string>
     <string name="settings_webhooks_title">वेबहुकहरू</string>
     <string name="settings_webhooks_subtitle">छानिएको डेटा आफ्नो इन्डपोइन्टमा पठाउनुहोस्</string>
     <string name="settings_webhooks_subtitle_pro">Pro · छानिएको डेटा आफ्नो इन्डपोइन्टमा पठाउनुहोस्</string>
-    <!-- Support & Community -->
     <string name="settings_support_section">सहयोग र समुदाय</string>
     <string name="settings_help_faq_title">मद्दत र FAQ</string>
     <string name="settings_help_faq_subtitle">सोधिने प्रश्नहरू र मद्दत</string>
@@ -326,25 +298,19 @@
     <string name="settings_subscriptions_subtitle">बिल र योजनाहरू जुन आफैं नवीकरण हुन्छन्</string>
     <string name="settings_notification_types_title">अलर्ट प्रकारहरू</string>
     <string name="settings_notification_types_subtitle">प्रणाली सेटिङहरूमा प्रत्येक प्रकारको अलर्ट अन वा अफ गर्नुहोस्</string>
-    <!-- %1$s = app version, e.g. 2.18.0 -->
-    <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">रुपरेखा</string>
     <string name="appearance_back">पछाडि</string>
-    <!-- Theme mode -->
     <string name="appearance_mode_system">प्रणाली</string>
     <string name="appearance_mode_light">हल्का</string>
     <string name="appearance_mode_dark">गाढा</string>
-    <!-- Theme style -->
     <string name="appearance_style_dynamic">गतिशील</string>
     <string name="appearance_style_dynamic_subtitle">वॉलपेपर रङहरू</string>
     <string name="appearance_style_default">पूर्वनिर्धारित</string>
     <string name="appearance_style_default_subtitle">Rose Pine रङहरू</string>
-    <!-- Toggles -->
     <string name="appearance_amoled_title">AMOLED कालो</string>
     <string name="appearance_amoled_subtitle">गहिरो विरोधाभासको लागि पूर्ण कालो पृष्ठभूमि प्रयोग गर्नुहोस्</string>
     <string name="appearance_blur_title">ब्लर प्रभावहरू</string>
     <string name="appearance_blur_subtitle">UI कम्पोनेन्टहरूमा ग्लासमॉर्फिज्म ब्लर प्रभाव सक्षम गर्नुहोस्</string>
-    <!-- Navigation -->
     <string name="appearance_navigation_section">नेभिगेसन</string>
     <string name="appearance_bottom_bar_section">तलको बार</string>
     <string name="appearance_bottom_bar_subtitle">कुन ट्याबहरू देखाउने छान्नुहोस्। होम सधैं रहन्छ।</string>
@@ -354,11 +320,9 @@
     <string name="appearance_nav_floating_subtitle">आधुनिक र सफा</string>
     <string name="appearance_nav_normal">सामान्य</string>
     <string name="appearance_nav_normal_subtitle">मानक M3</string>
-    <!-- Cover style -->
     <string name="appearance_cover_section">कभर शैली</string>
     <string name="appearance_cover_none">कुनै छैन</string>
     <string name="appearance_cover_selected">छानिएको</string>
-    <!-- Fonts -->
     <string name="appearance_fonts_section">फन्टहरू</string>
     <string name="appearance_default_filters_section">पूर्वनिर्धारित फिल्टरहरू</string>
     <string name="appearance_default_filters_subtitle">विश्लेषण र चार्टहरूमा प्रयोग गरिने प्रारम्भिक फिल्टरहरू सेट गर्नुहोस्</string>
@@ -379,7 +343,6 @@
     <string name="appearance_font_default">पूर्वनिर्धारित</string>
     <string name="appearance_font_default_subtitle">प्रणाली</string>
     <string name="appearance_font_sn_pro_subtitle">आधुनिक मोनो</string>
-    <!-- ══ Webhooks screen ══ -->
     <string name="webhooks_title">वेबहुकहरू</string>
     <string name="webhooks_title_add">वेबहुक थप्नुहोस्</string>
     <string name="webhooks_title_edit">वेबहुक सम्पादन गर्नुहोस्</string>
@@ -394,29 +357,22 @@
     <string name="webhooks_interval_apply">लागू गर्नुहोस्</string>
     <string name="webhooks_sync_all_now">सक्रिय वेबहुक अहिले सिंक गर्नुहोस्</string>
     <string name="webhooks_empty">कुनै वेबहुक सुरक्षित छैन</string>
-    <!-- Webhook card -->
     <string name="webhooks_auto_sync_on">स्वचालित सिंक सक्रिय</string>
     <string name="webhooks_auto_sync_off">स्वचालित सिंक बन्द</string>
-    <!-- %1$s = date and time of the last sync -->
     <string name="webhooks_last_sync">पछिल्लो सिंक: %1$s</string>
     <string name="webhooks_action_edit">सम्पादन गर्नुहोस्</string>
     <string name="webhooks_action_test">परीक्षण</string>
     <string name="webhooks_action_sync">सिंक</string>
     <string name="webhooks_action_history">इतिहास</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_action_delete_cd">%1$s मेटाउनुहोस्</string>
-    <!-- Delete dialog -->
     <string name="webhooks_delete_title">वेबहुक मेटाउने?</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_delete_body">%1$s र यसको पठाएको इतिहास मेटाउने?</string>
     <string name="webhooks_delete_confirm">मेटाउनुहोस्</string>
     <string name="webhooks_delete_cancel">रद्द गर्नुहोस्</string>
-    <!-- Delivery history -->
     <string name="webhooks_history_empty">अहिलेसम्म केही पठाइएको छैन। लाइनमा रहेको काम नेटवर्क जडान पर्खन्छ।</string>
     <string name="webhooks_history_delivered">पठाइयो</string>
     <string name="webhooks_history_failed">असफल</string>
     <string name="webhooks_history_meta">%1$s · %2$s</string>
-    <!-- %1$s = what started the delivery (e.g. Manual), %2$s = date and time -->
     <plurals name="webhooks_history_batches">
         <item quantity="one">डेलिभरीमा %1$d ब्याच छ</item>
         <item quantity="other">डेलिभरीमा %1$d ब्याच छन्</item>
@@ -425,7 +381,6 @@
     <string name="webhooks_reason_interval">अन्तराल</string>
     <string name="webhooks_reason_scheduled">तालिका अनुसार</string>
     <string name="webhooks_reason_test">परीक्षण</string>
-    <!-- Editor -->
     <string name="webhooks_editor_name">नाम</string>
     <string name="webhooks_editor_url">HTTPS इन्डपोइन्ट URL</string>
     <plurals name="webhooks_editor_auto_on_warning">
@@ -442,7 +397,6 @@
     <string name="webhooks_data_budgets">बजेटहरू</string>
     <string name="webhooks_data_accounts">खाताहरू</string>
     <string name="webhooks_data_subscriptions">सदस्यताहरू</string>
-    <!-- %1$s = selected date range, e.g. Today -->
     <string name="webhooks_editor_range">दायरा: %1$s</string>
     <string name="webhooks_editor_range_hint">\"पछिल्लो सफलतादेखि\" ले लेनदेनका सम्पादन र मेटाइएका रेकर्ड पठाउँछ। बजेट, खाता र सदस्यता हालको अवस्थाका स्न्यापसट हुन्।</string>
     <string name="webhooks_editor_start_date">सुरु मिति (YYYY-MM-DD)</string>
@@ -454,7 +408,6 @@
     <string name="webhooks_editor_remove_header">हेडर हटाउनुहोस्</string>
     <string name="webhooks_editor_add_header">हेडर थप्नुहोस्</string>
     <string name="webhooks_editor_save">वेबहुक सुरक्षित गर्नुहोस्</string>
-    <!-- Date ranges -->
     <string name="webhooks_range_since_last_success">पछिल्लो सफलतादेखि</string>
     <string name="webhooks_range_today">आज</string>
     <string name="webhooks_range_current_week">यो हप्ता</string>
@@ -462,14 +415,12 @@
     <string name="webhooks_range_previous_month">अघिल्लो महिना</string>
     <string name="webhooks_range_last_30_days">पछिल्ला 30 दिन</string>
     <string name="webhooks_range_custom">आफ्नै मितिहरू</string>
-    <!-- Status messages -->
     <string name="webhooks_msg_saved">वेबहुक सुरक्षित भयो</string>
     <string name="webhooks_msg_interval_saved">सिंक अन्तराल सुरक्षित भयो</string>
     <string name="webhooks_msg_test_queued">नमुना परीक्षण लाइनमा राखियो। नतिजा इतिहासमा देखिन्छ।</string>
     <string name="webhooks_msg_sync_queued">सिंक लाइनमा राखियो। अनलाइन हुँदा पठाइन्छ।</string>
     <string name="webhooks_msg_deleted">वेबहुक मेटाइयो</string>
     <string name="webhooks_msg_action_failed">वेबहुकको काम पूरा गर्न सकिएन। फेरि प्रयास गर्नुहोस्।</string>
-    <!-- Validation errors -->
     <string name="webhooks_error_name_required">वेबहुकको नाम आवश्यक छ</string>
     <string name="webhooks_error_url_required">वेबहुक URL आवश्यक छ</string>
     <string name="webhooks_error_url_invalid">मान्य HTTP वा HTTPS URL हाल्नुहोस्</string>
@@ -482,9 +433,7 @@
     <string name="webhooks_error_header_line_breaks">हेडर मानमा लाइन ब्रेक हुन मिल्दैन</string>
     <string name="webhooks_error_header_managed">यो हेडर आफैं व्यवस्थापन हुन्छ</string>
     <string name="webhooks_error_header_unique">हेडरका नामहरू फरक-फरक हुनुपर्छ</string>
-    <!-- %1$d = minimum hours, %2$d = maximum hours -->
     <string name="webhooks_error_interval">%1$d र %2$d बीचको संख्या हाल्नुहोस्</string>
-    <!-- ══ FAQ screen ══ -->
     <string name="faq_title">मद्दत र मार्गदर्शिका</string>
     <string name="faq_back">पछाडि</string>
     <string name="faq_collapse">सङ्कुचन गर्नुहोस्</string>
@@ -494,7 +443,6 @@
     <string name="faq_search_empty_title">“%1$s” सँग मिल्ने प्रश्न भेटिएन</string>
     <string name="faq_search_empty_subtitle">ब्याकअप, स्थान, Wants, PIN वा ट्र्याकिङ जस्ता शब्द खोज्नुहोस्।</string>
     <string name="faq_clear_search">खोज सफा गर्नुहोस्</string>
-    <!-- Transaction Types & Editing -->
     <string name="faq_transaction_types_section">लेनदेन र सम्पादन</string>
     <string name="faq_wallet_credit_question">वालेट लेनदेन किन क्रेडिट भनी मार्क हुन्छन्?</string>
     <string name="faq_wallet_credit_answer">वालेट लेनदेन (Amazon Pay, Paytm आदि) क्रेडिट भनी मार्क हुन्छन्, किनकि ती सिधै बैंक डेबिट नभई पहिले तपाईंको बैंक खाता वा क्रेडिट कार्डबाट चार्ज हुन्छन्। यसले वास्तवमा प्रयोग भएको भुक्तानी माध्यम ट्र्याक गर्न मद्दत गर्छ।</string>
@@ -510,7 +458,6 @@
     <string name="faq_linking_refunds_answer">खर्च वा आम्दानी खोलेर रिफन्ड लिङ्क गर्नुहोस् वा खर्च लिङ्क गर्नुहोस् ट्याप गर्नुहोस्। पूर्वनिर्धारित रूपमा पिकरले सोही मिति वा त्यसपछिका लेनदेन देखाउँछ — अघिल्ला हेर्न फिल्टर चिप थिच्नुहोस्। खर्चभन्दा बढी आएको रकम स्वतः हरियो Reimbursement Earnings बन्छ।</string>
     <string name="faq_splits_and_exclude_question">के म जुनसुकै लेनदेन विभाजन गर्न वा तथ्याङ्कबाट लुकाउन सक्छु?</string>
     <string name="faq_splits_and_exclude_answer">सक्नुहुन्छ! लिङ्क गरिएको रिफन्डले शुद्ध रकम शून्य नबनाएसम्म सबै ५ प्रकार विभाजन गर्न मिल्छ (सूचीमा स्वाइप गरेर पनि)। \"विश्लेषणबाट हटाउनुहोस्\" अन गर्दा विवरण इतिहास र मौज्दातमा रहन्छ, तर कुल योगमा जोडिँदैन।</string>
-    <!-- SMS, Rules & Location -->
     <string name="faq_sms_parsing_section">SMS, नियम र स्थान</string>
     <string name="faq_sms_not_detected_question">मेरो बैंकका SMS किन पत्ता लागिरहेका छैनन्?</string>
     <string name="faq_sms_not_detected_answer">बैंक सूची र SMS अनुमति जाँच्नुहोस्, र SMS ढिलो हुँदाको विकल्पका रूपमा सेटिङ → SMS र ट्र्याकिङमा सूचना पहुँच खोल्नुहोस्। नपढिएका सन्देशहरू नचिनिएका SMS मा सुरक्षित हुन्छन्।</string>
@@ -520,7 +467,6 @@
     <string name="faq_transaction_location_answer">यस बिल्डमा PennyWise ले अग्रभाग (foreground) स्थान मात्र प्रयोग गर्छ र पृष्ठभूमि (background) स्थान कहिल्यै माग्दैन, त्यसैले SMS आउँदा स्थान स्वतः बचत हुँदैन। तपाईंको स्थान डेटा तपाईंको डिभाइसमै रहन्छ र एप बाहिर कहिल्यै पठाइँदैन। तपाईंले म्यानुअल कारोबारहरूमा स्थान थप्न वा सम्पादन गर्न सक्नुहुन्छ।</string>
     <string name="faq_smart_rules_question">स्मार्ट नियमहरूले श्रेणी बाहेक अरू के स्वचालित गर्छन्?</string>
     <string name="faq_smart_rules_answer">नियमले खाता, ट्याग, रिफरेन्स/UTR, मुद्रा, आवर्ती स्थिति, विश्लेषण बहिष्करण, SMS पठाउने र GPS क्षेत्रसमेत मिलाउन र अद्यावधिक गर्न सक्छन् — र पुराना लेनदेनमा लागू गर्नुअघि पूर्वावलोकन देखाउँछन्।</string>
-    <!-- Privacy, Security & Backups -->
     <string name="faq_privacy_section">गोपनीयता, सुरक्षा र ब्याकअप</string>
     <string name="faq_data_secure_question">के मेरो आर्थिक डेटा सुरक्षित छ?</string>
     <string name="faq_data_secure_answer">हो! सबै डेटा तपाईंको डिभाइसमै रहन्छ र कुनै सर्भर वा ट्र्याकिङ SDK छैन। बायोमेट्रिक वा कस्टम PIN एप लक, संवेदनशील जानकारी लक, एन्टी-थेफ्ट शेक लक र AES-256 इन्क्रिप्टेड ब्याकअप पनि प्रयोग गर्न सक्नुहुन्छ।</string>
@@ -536,7 +482,6 @@
     <string name="faq_custom_pin_answer">४–६ अङ्कको कस्टम PIN ले फोन पिनभन्दा अलग रहेर एप, संवेदनशील डेटा र डेमो मोड खोल्छ (५ गलत प्रयासमा ३० सेकेन्ड लकआउट हुन्छ)। एप लक बन्द गर्न वा सबै डेटा मेटाउन अझै डिभाइसको बायोमेट्रिक/स्क्रिन लक चाहिन्छ।</string>
     <string name="faq_demo_mode_question">डेमो मोड के हो र के यसले मेरो वास्तविक डेटामा असर गर्छ?</string>
     <string name="faq_demo_mode_answer">डेमो मोड (होम स्क्रिनको माथि दायाँ मेनुमा) ले सबै सुविधा सुरक्षित रूपमा जाँच्न १२ महिनाको नमुना इतिहास र नक्कली लेनदेन लोड गर्छ। बाहिर निस्कन अनलक गर्नुपर्छ, परिवर्तन अस्थायी हुन्छन्, र यस अवधिमा ब्याकअप निर्यात रोकिन्छ।</string>
-    <!-- AI & Financial Brain -->
     <string name="faq_ai_section">AI र Financial Brain</string>
     <string name="faq_ai_download_question">AI मोडेल किन डाउनलोड गर्ने — र च्याट ट्याब कहाँ छ?</string>
     <string name="faq_ai_download_answer">~1.5 GB को Qwen 2.5 मोडेल फोनमै पूर्ण रूपमा अफलाइन चल्छ ताकि कुनै डेटा सर्भरमा नजाओस्। लोकल AI अझै प्रयोगात्मक भएको र गल्ती गर्न सक्ने भएकाले च्याट ट्याब डिफल्टमा लुकेको छ — सेटिङ → रूप → तलको बारबाट खोल्नुहोस्।</string>
@@ -546,7 +491,6 @@
     <string name="faq_finbrain_overview_answer">Financial Brain ले ५ मोडेलमा Needs/Wants/Investments सन्तुलन, Wants Wallet र ७ महिनाको आपत्कालीन कोष तथा आगामी बिल सुरक्षित राख्छ। Sinking Funds ठूला अनियमित खर्चका लागि यहीँभित्रका मासिक संचय हुन् — बजेट → लक्ष्यहरू भन्दा अलग।</string>
     <string name="faq_finbrain_why_wait_question">बैंकमा पैसा हुँदाहुँदै पनि \"के म यो किन्न सक्छु?\" ले किन पर्खन भन्छ?</string>
     <string name="faq_finbrain_why_wait_answer">इच्छाका खरिदले दुई ढोका पार गर्नुपर्छ: Wants Wallet मा पर्याप्त मौज्दात र ७ महिनाको आपत्कालीन कोष तथा मासिक बिलभन्दा माथि खाली नगद। छिटो किन्न तलको सम्झौता स्लाइडर वा 70/30 विकल्प चलाएर हेर्नुहोस्।</string>
-    <!-- Accounts, Analytics & Automation -->
     <string name="faq_accounts_section">खाता, विश्लेषण र स्वचालन</string>
     <string name="faq_manual_accounts_question">म्यानुअल खाता भनेको के हो?</string>
     <string name="faq_manual_accounts_answer">म्यानुअल खाताले नगद, लगानी वा समर्थन नभएका बैंकका खाता ट्र्याक गर्न दिन्छ। बालान्स तपाईं आफैं अपडेट गर्नुहुन्छ।</string>
@@ -558,7 +502,6 @@
     <string name="faq_analytics_trends_auto_answer">एक-बार मात्र देखिने चार्ट नबनाउन मासिक/त्रैमासिक/वार्षिक रोज्दा छोटो अवधि स्वतः फराकिलो हुन्छ (र यो महिना रोज्दा साप्ताहिक हुन्छ)। लेनदेन हेर्न कुनै पनि बारमा ट्याप गर्नुहोस् र फिल्टर पट्टीमा \"पूर्वनिर्धारित रूपमा सेट गर्नुहोस्\" थिच्नुहोस्।</string>
     <string name="faq_external_automation_question">के म Tasker वा MacroDroid बाट लेनदेन पठाउन सक्छु?</string>
     <string name="faq_external_automation_answer">सक्नुहुन्छ! डेटा र ब्याकअपमा बाह्य स्वचालन खोल्नुहोस् (चाहेमा गोप्य कुञ्जी राख्नुहोस्) र Create, Edit वा Delete ब्रोडकास्ट पठाउनुहोस्। सुझाव: ब्रोडकास्टमा प्रयोग भएका श्रेणी र ट्याग एपमा पहिल्यै हुनुपर्छ।</string>
-    <!-- Still need help -->
     <string name="faq_still_need_help_section">अझै मद्दत चाहिन्छ?</string>
     <string name="faq_report_issue_title">समस्या रिपोर्ट गर्नुहोस्</string>
     <string name="faq_report_issue_subtitle">GitHub मा बग रिपोर्ट, बैंक अनुरोध वा सुविधा सुधार पठाउनुहोस्</string>
@@ -717,7 +660,6 @@
         <item quantity="other">%1$d कारोबारहरू समीक्षाको प्रतीक्षामा</item>
     </plurals>
     <string name="settings_transaction_tags_review_all_caught_up">स्वतः-ट्याग गरिएका सबै कारोबारहरू समीक्षा गरिए</string>
-    <!-- Freeze Periods -->
     <string name="settings_group_freeze_periods">फ्रिज अवधि</string>
     <string name="freeze_periods_title">फ्रिज अवधि</string>
     <string name="freeze_periods_subtitle_none">SMS, इमेल र एप परिवर्तनहरूबाट मिति दायरा लक गर्नुहोस्</string>
@@ -760,4 +702,14 @@
     <string name="txn_detail_freeze_on_subtitle">सम्पादन, रिस्क्यान र मेटाउनबाट लक गरिएको।</string>
     <string name="txn_detail_freeze_off_subtitle">यो कारोबारलाई रिस्क्यान, सम्पादन र मेटाउनबाट जोगाउनुहोस्।</string>
     <string name="txn_detail_unfreeze_action">अनलक</string>
+    <string name="appearance_font_google_sans_flex_subtitle">ल्याटिन मात्र</string>
+    <string name="appearance_density_section">UI Density</string>
+    <string name="appearance_density_subtitle">Adjust spacing and information density across screens</string>
+    <string name="appearance_density_compact">Compact</string>
+    <string name="appearance_density_relaxed">Relaxed</string>
+    <string name="appearance_motion_section">Motion &amp; Polish</string>
+    <string name="appearance_motion_odometer_title">Number roll animations</string>
+    <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
+    <string name="appearance_motion_reveal_title">Circular theme reveal</string>
+    <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
 </resources>

@@ -1,23 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- ══ Settings screen ══ -->
     <string name="settings_title">Настройки</string>
     <string name="settings_back">Назад</string>
-    <!-- Shared dialog actions -->
     <string name="settings_action_cancel">Отмена</string>
     <string name="settings_action_ok">ОК</string>
-    <!-- PennyWise Pro -->
     <string name="settings_pro_title_active">PennyWise Pro</string>
     <string name="settings_pro_title_upgrade">Обновить до PennyWise Pro</string>
     <string name="settings_pro_subtitle_active">Активные · все функции разблокированы</string>
     <string name="settings_pro_subtitle_upgrade">Неограниченные правила, заявления, экспорт и многое другое</string>
-    <!-- Personalization -->
     <string name="settings_personalization_section">Персонализация</string>
     <string name="settings_appearance_title">Внешний вид</string>
     <string name="settings_appearance_subtitle">Тема, цвета, шрифты &amp; навигация</string>
     <string name="settings_language_title">Язык</string>
     <string name="settings_language_subtitle">Выберите язык приложения</string>
-    <!-- Currency -->
     <string name="settings_currency_section">Валюта</string>
     <string name="settings_unified_currency_title">Режим единой валюты</string>
     <string name="settings_unified_currency_subtitle">Конвертировать все транзакции для отображения валюты</string>
@@ -46,14 +41,11 @@
     <string name="settings_number_format_international_example">150,000 (тысяча / миллион)</string>
     <string name="settings_date_format_title">Формат даты</string>
     <string name="settings_date_format_subtitle">Как отображаются даты</string>
-    <!-- Budget -->
     <string name="settings_budget_cycle_title">День начала цикла бюджета</string>
     <string name="settings_budget_cycle_dialog_body">Выберите день каждого месячного бюджетного цикла, например 25 означает, что цикл проходит с 25 по 24 следующего месяца.</string>
-    <!-- Contacts -->
     <string name="settings_contacts_section">Контакты</string>
     <string name="settings_contacts_vpa_title">Заменить UPI VPA контактными именами</string>
     <string name="settings_contacts_vpa_subtitle">Показывать \'John Doe\' вместо \'9876543210@paytm\'. Нужно разрешение для контактов.</string>
-    <!-- Security -->
     <string name="settings_security_section">Безопасность</string>
     <string name="settings_app_lock_title">Блокировка приложения</string>
     <string name="settings_app_lock_subtitle">Защитите это приложение с помощью биометрической аутентификации</string>
@@ -83,7 +75,6 @@
         <item quantity="many">%1$d минут</item>
         <item quantity="other">%1$d минуты</item>
     </plurals>
-    <!-- Data Management -->
     <string name="settings_data_section">Данные и резервное копирование</string>
     <string name="settings_manage_accounts_title">Управление аккаунтами</string>
     <string name="settings_manage_accounts_subtitle">Просмотр и управление банковскими счетами</string>
@@ -110,7 +101,6 @@
     <string name="settings_folder_backup_include_receipts_title">Включать фото чеков в автоматические резервные копии</string>
     <string name="settings_folder_backup_include_receipts_subtitle">Каждая ежедневная копия станет больше</string>
     <string name="settings_backup_now_title">Резервное копирование сейчас</string>
-    <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">Последняя резервная копия: %1$s</string>
     <string name="settings_backup_now_subtitle">Запустить резервную копию в папку сейчас</string>
     <string name="settings_change_backup_folder_title">Изменить папку резервного копирования</string>
@@ -125,10 +115,8 @@
     <string name="settings_unrecognized_sms_subtitle">Просмотр и отчет о неподдерживаемых банковских сообщениях</string>
     <string name="settings_delete_all_title">Удалить все транзакции</string>
     <string name="settings_delete_all_subtitle">Очистить историю транзакций — оставайтесь аккаунтами и бюджетами</string>
-    <!-- Data Management → SMS Scan Period -->
     <string name="settings_sms_scan_title">Период сканирования SMS</string>
     <string name="settings_sms_scan_subtitle_all_time">Сканировать все SMS</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_subtitle_from_date">Сканировать с %1$s по сегодня</string>
     <string name="settings_sms_scan_subtitle_custom">Сканировать дату начала до сегодняшнего дня</string>
     <plurals name="settings_sms_scan_subtitle_months">
@@ -139,7 +127,6 @@
     </plurals>
     <string name="settings_sms_scan_all_time">За все время</string>
     <string name="settings_sms_scan_custom_short">Пользовательский</string>
-    <!-- Short badge next to the row, e.g. "3 mo" -->
     <plurals name="settings_sms_scan_months_short">
         <item quantity="one">%1$d мес</item>
         <item quantity="few">%1$d мес</item>
@@ -148,7 +135,6 @@
     </plurals>
     <string name="settings_sms_scan_dialog_body">Выберите, как долго отсканировать SMS-сообщения для транзакций</string>
     <string name="settings_sms_scan_option_custom">Пользовательская дата</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_option_custom_with_date">Пользовательская дата (%1$s)</string>
     <plurals name="settings_sms_scan_option_months">
         <item quantity="one">%1$d месяц</item>
@@ -162,7 +148,6 @@
         <item quantity="many">%1$d лет</item>
         <item quantity="other">%1$d года</item>
     </plurals>
-    <!-- Data Management → Delete all transactions dialog -->
     <string name="settings_delete_all_dialog_title">Удалить все транзакции?</string>
     <string name="settings_delete_all_dialog_body_data">Это безвозвратно удалит все транзакции, счета, балансы, бюджеты, кредиты, правила, теги и настройки. Приложение станет полностью пустым. Это действие нельзя отменить.</string>
     <plurals name="settings_delete_all_dialog_body">
@@ -172,7 +157,6 @@
         <item quantity="other">Это навсегда удалит все %1$d транзакции вместе с их разделителями и тегами. Это не может быть отменено.</item>
     </plurals>
     <string name="settings_delete_all_dialog_kept">Ваши счета, бюджеты, кредиты, категории и правила сохраняются. Экспортируйте данные сначала, если вам нужна эта история обратно.</string>
-    <!-- %1$s = the confirmation word the user must type; it is not translated -->
     <string name="settings_delete_all_dialog_type_to_confirm">Введите %1$s для подтверждения</string>
     <string name="settings_delete_all_dialog_deleting">Удаление…</string>
     <string name="settings_delete_all_dialog_confirm">Удалить все</string>
@@ -191,14 +175,10 @@
         <item quantity="many">%1$d новых транзакций прибыло на время прохождения.</item>
         <item quantity="other">%1$d новых транзакций прибыло на время прохождения.</item>
     </plurals>
-    <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">Новые транзакции прибыли во время подтверждения, поэтому ничего не было удалено. Теперь %1$dПроверьте номер и повторите попытку.</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_delete_all_result_error">Не удалось удалить транзакции: %1$s</string>
-    <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">Статус резервного копирования</string>
     <string name="settings_backup_created_choose">Резервная копия успешно создана! Выберите, где ее сохранить.</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_export_failed">Ошибка экспорта: %1$s</string>
     <string name="settings_export_error">Ошибка экспорта: %1$s</string>
     <string name="settings_backup_saved">Резервная копия успешно сохранена!</string>
@@ -218,7 +198,6 @@
     <string name="settings_folder_not_writable">Запись в выбранную папку резервной копии невозможна</string>
     <string name="settings_folder_backup_saved">Резервное копирование сохранено в папку</string>
     <string name="settings_folder_backup_enabled">Автоматическое резервное копирование папок включено. Резервные копии выполняются ежедневно в 2:00 утра.</string>
-    <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">Сохранить резервную копию</string>
     <string name="settings_save_backup_created">Резервная копия успешно создана!</string>
     <string name="settings_save_backup_choose">Выберите, как вы хотите сохранить его:</string>
@@ -226,7 +205,6 @@
     <string name="settings_save_backup_share">Поделиться</string>
     <string name="settings_share_backup_subject">Резервное копирование PennyWise</string>
     <string name="settings_share_backup_chooser">Поделиться резервным копией</string>
-    <!-- Notifications -->
     <string name="settings_notifications_section">Уведомления</string>
     <string name="settings_notification_access_title">Доступ к банковским уведомлениям</string>
     <string name="settings_notification_access_enabled">Включено</string>
@@ -245,7 +223,6 @@
     <string name="settings_tracked_apps_enable_access">Сначала включите доступ к уведомлениям</string>
     <string name="settings_tracked_apps_search">Поиск приложений</string>
     <string name="settings_tracked_apps_done">Готово</string>
-    <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_daily_summary_title">Итоги дня</string>
     <string name="settings_daily_summary_subtitle">Сводка расходов за день в 21:00</string>
     <string name="settings_daily_summary_needs_permission">Разрешите уведомления для PennyWise, чтобы получать итоги дня.</string>
@@ -271,10 +248,8 @@
     <string name="notif_goals_all_on_track_body">Отличная работа! Все ваши цели сбережений идут по плану или с опережением в этом месяце.</string>
     <string name="notif_goals_status_title">Обновление целей: %1$d по плану, %2$d отстают</string>
     <string name="notif_goals_status_body">%1$d целей отстают от плана на общую сумму %2$s. Нажмите, чтобы просмотреть и настроить план сбережений.</string>
-    <!-- AI Features -->
     <string name="settings_ai_section">Функции AI</string>
     <string name="settings_ai_chat_title">AI-чат-ассистент</string>
-    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_status_not_downloaded">Скачать модель AI (%1$d MB)</string>
     <string name="settings_ai_status_downloading">Загрузка модели ИИ...</string>
     <string name="settings_ai_status_paused">Загрузка прервана</string>
@@ -286,20 +261,17 @@
     <string name="settings_ai_downloaded">Загружено</string>
     <string name="settings_ai_delete">Удалить</string>
     <string name="settings_ai_error">Ошибка</string>
-    <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_download_progress">%1$d МБ / %2$d МБ</string>
     <string name="settings_ai_cancel_download">Отменить загрузку</string>
     <string name="settings_ai_info">Общайтесь с ИИ о ваших расходах и получайте финансовые знания. Все разговоры остаются приватными на вашем устройстве.</string>
     <string name="settings_ai_download_notification_title">Модель чата ИИ</string>
     <string name="settings_ai_download_notification_description">Загрузка помощника AI для PennyWise</string>
-    <!-- Developer -->
     <string name="settings_developer_section">Инструменты разработчика</string>
     <string name="settings_developer_mode_title">Режим разработчика</string>
     <string name="settings_developer_mode_subtitle">Показать техническую информацию в чате</string>
     <string name="settings_webhooks_title">Вебхуки</string>
     <string name="settings_webhooks_subtitle">Отправка выбранных данных на ваш адрес</string>
     <string name="settings_webhooks_subtitle_pro">Pro · Отправка выбранных данных на ваш адрес</string>
-    <!-- Support & Community -->
     <string name="settings_support_section">Поддержка &amp; Сообщество</string>
     <string name="settings_help_faq_title">Помощь &amp; FAQ</string>
     <string name="settings_help_faq_subtitle">Часто задаваемые вопросы и помощь</string>
@@ -307,7 +279,6 @@
     <string name="settings_user_guide_subtitle">Пошаговые инструкции со скриншотами</string>
     <string name="settings_report_issue_title">Сообщить о проблеме</string>
     <string name="settings_report_issue_subtitle">Отправить сообщения об ошибках на GitHub</string>
-    <!-- %1$s = app version, e.g. 2.18.0 -->
     <string name="settings_app_version">PennyWise v%1$s</string>
     <string name="settings_hub_money">Ваши финансы</string>
     <string name="settings_hub_privacy_data">Конфиденциальность и данные</string>
@@ -347,24 +318,19 @@
     <string name="settings_subscriptions_subtitle">Счета и планы с автоматическим продлением</string>
     <string name="settings_notification_types_title">Типы оповещений</string>
     <string name="settings_notification_types_subtitle">Включение и отключение каждого типа оповещений в системных настройках</string>
-    <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">Внешний вид</string>
     <string name="appearance_back">Назад</string>
-    <!-- Theme mode -->
     <string name="appearance_mode_system">Система</string>
     <string name="appearance_mode_light">Светлый</string>
     <string name="appearance_mode_dark">Темный</string>
-    <!-- Theme style -->
     <string name="appearance_style_dynamic">Динамический</string>
     <string name="appearance_style_dynamic_subtitle">Цвета обоев</string>
     <string name="appearance_style_default">По умолчанию</string>
     <string name="appearance_style_default_subtitle">Цвета розовой сосны</string>
-    <!-- Toggles -->
     <string name="appearance_amoled_title">Чёрный AMOLED</string>
     <string name="appearance_amoled_subtitle">Использовать чисто черный фон для более глубокого контраста</string>
     <string name="appearance_blur_title">Эффекты размытия</string>
     <string name="appearance_blur_subtitle">Включить эффекты размытия в стиле glassmorphism в элементах интерфейса</string>
-    <!-- Navigation -->
     <string name="appearance_navigation_section">Навигация</string>
     <string name="appearance_bottom_bar_section">Нижняя панель</string>
     <string name="appearance_bottom_bar_subtitle">Выберите, какие вкладки показывать. Главная остается всегда.</string>
@@ -374,11 +340,9 @@
     <string name="appearance_nav_floating_subtitle">Современное &amp; сын</string>
     <string name="appearance_nav_normal">Обычный</string>
     <string name="appearance_nav_normal_subtitle">Стандарт M3</string>
-    <!-- Cover style -->
     <string name="appearance_cover_section">Стиль обложки</string>
     <string name="appearance_cover_none">Нет</string>
     <string name="appearance_cover_selected">Выбрано</string>
-    <!-- Fonts -->
     <string name="appearance_fonts_section">Шрифты</string>
     <string name="appearance_default_filters_section">Фильтры по умолчанию</string>
     <string name="appearance_default_filters_subtitle">Задайте начальные фильтры, используемые в аналитике и диаграммах</string>
@@ -399,7 +363,6 @@
     <string name="appearance_font_default">По умолчанию</string>
     <string name="appearance_font_default_subtitle">Система</string>
     <string name="appearance_font_sn_pro_subtitle">Современное моно</string>
-    <!-- ══ Webhooks screen ══ -->
     <string name="webhooks_title">Вебхуки</string>
     <string name="webhooks_title_add">Добавить вебхук</string>
     <string name="webhooks_title_edit">Изменить вебхук</string>
@@ -414,29 +377,22 @@
     <string name="webhooks_interval_apply">Применить</string>
     <string name="webhooks_sync_all_now">Синхронизировать включенные вебхуки сейчас</string>
     <string name="webhooks_empty">Нет сохраненных вебхуков</string>
-    <!-- Webhook card -->
     <string name="webhooks_auto_sync_on">Автосинхронизация включена</string>
     <string name="webhooks_auto_sync_off">Автосинхронизация выключена</string>
-    <!-- %1$s = date and time of the last sync -->
     <string name="webhooks_last_sync">Последняя синхронизация: %1$s</string>
     <string name="webhooks_action_edit">Изменить</string>
     <string name="webhooks_action_test">Тест</string>
     <string name="webhooks_action_sync">Синхронизировать</string>
     <string name="webhooks_action_history">История</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_action_delete_cd">Удалить %1$s</string>
-    <!-- Delete dialog -->
     <string name="webhooks_delete_title">Удалить вебхук?</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_delete_body">Удалить %1$s и его историю доставки?</string>
     <string name="webhooks_delete_confirm">Удалить</string>
     <string name="webhooks_delete_cancel">Отмена</string>
-    <!-- Delivery history -->
     <string name="webhooks_history_empty">Доставок пока нет. Задачи в очереди ждут подключения к сети.</string>
     <string name="webhooks_history_delivered">Доставлено</string>
     <string name="webhooks_history_failed">Ошибка</string>
     <string name="webhooks_history_meta">%1$s · %2$s</string>
-    <!-- %1$s = what started the delivery (e.g. Manual), %2$s = date and time -->
     <plurals name="webhooks_history_batches">
         <item quantity="one">В доставке %1$d пакет</item>
         <item quantity="few">В доставке %1$d пакета</item>
@@ -447,7 +403,6 @@
     <string name="webhooks_reason_interval">По интервалу</string>
     <string name="webhooks_reason_scheduled">По расписанию</string>
     <string name="webhooks_reason_test">Тест</string>
-    <!-- Editor -->
     <string name="webhooks_editor_name">Название</string>
     <string name="webhooks_editor_url">URL адреса HTTPS</string>
     <plurals name="webhooks_editor_auto_on_warning">
@@ -466,7 +421,6 @@
     <string name="webhooks_data_budgets">Бюджеты</string>
     <string name="webhooks_data_accounts">Счета</string>
     <string name="webhooks_data_subscriptions">Подписки</string>
-    <!-- %1$s = selected date range, e.g. Today -->
     <string name="webhooks_editor_range">Период: %1$s</string>
     <string name="webhooks_editor_range_hint">«С последней успешной» отправляет изменения транзакций и записи об удалениях. Бюджеты, счета и подписки отправляются в текущем состоянии.</string>
     <string name="webhooks_editor_start_date">Дата начала (ГГГГ-ММ-ДД)</string>
@@ -478,7 +432,6 @@
     <string name="webhooks_editor_remove_header">Удалить заголовок</string>
     <string name="webhooks_editor_add_header">Добавить заголовок</string>
     <string name="webhooks_editor_save">Сохранить вебхук</string>
-    <!-- Date ranges -->
     <string name="webhooks_range_since_last_success">С последней успешной</string>
     <string name="webhooks_range_today">Сегодня</string>
     <string name="webhooks_range_current_week">Текущая неделя</string>
@@ -486,14 +439,12 @@
     <string name="webhooks_range_previous_month">Прошлый месяц</string>
     <string name="webhooks_range_last_30_days">Последние 30 дней</string>
     <string name="webhooks_range_custom">Свои даты</string>
-    <!-- Status messages -->
     <string name="webhooks_msg_saved">Вебхук сохранен</string>
     <string name="webhooks_msg_interval_saved">Интервал синхронизации сохранен</string>
     <string name="webhooks_msg_test_queued">Тест с синтетическими данными в очереди. Результаты появятся в истории.</string>
     <string name="webhooks_msg_sync_queued">Синхронизация в очереди. Отправка начнется при подключении к сети.</string>
     <string name="webhooks_msg_deleted">Вебхук удален</string>
     <string name="webhooks_msg_action_failed">Не удалось выполнить действие с вебхуком. Попробуйте снова.</string>
-    <!-- Validation errors -->
     <string name="webhooks_error_name_required">Укажите название вебхука</string>
     <string name="webhooks_error_url_required">Укажите URL вебхука</string>
     <string name="webhooks_error_url_invalid">Введите корректный URL HTTP или HTTPS</string>
@@ -506,9 +457,7 @@
     <string name="webhooks_error_header_line_breaks">Значения заголовков не могут содержать переносы строк</string>
     <string name="webhooks_error_header_managed">Этот заголовок задается автоматически</string>
     <string name="webhooks_error_header_unique">Имена заголовков должны быть уникальными</string>
-    <!-- %1$d = minimum hours, %2$d = maximum hours -->
     <string name="webhooks_error_interval">Введите число от %1$d до %2$d</string>
-    <!-- ══ FAQ screen ══ -->
     <string name="faq_title">Справка и руководство</string>
     <string name="faq_back">Назад</string>
     <string name="faq_collapse">Свернуть</string>
@@ -518,7 +467,6 @@
     <string name="faq_search_empty_title">Нет вопросов по запросу «%1$s»</string>
     <string name="faq_search_empty_subtitle">Попробуйте слова: резервная копия, местоположение, желания, PIN или отслеживание.</string>
     <string name="faq_clear_search">Очистить поиск</string>
-    <!-- Transaction Types & Editing -->
     <string name="faq_transaction_types_section">Транзакции и редактирование</string>
     <string name="faq_wallet_credit_question">Почему транзакции кошелька помечены как Кредиты?</string>
     <string name="faq_wallet_credit_answer">Транзакции кошелька (Amazon Pay, Paytm и т. д.) помечены как кредиты, потому что они списаны на ваш банковский счет или кредитную карту, а не прямые банковские дебиты. Это помогает отслеживать фактический метод оплаты.</string>
@@ -534,7 +482,6 @@
     <string name="faq_linking_refunds_answer">Откройте расход или доход и нажмите «Привязать возврат» или «Привязать расход», чтобы учесть чистую трату. По умолчанию список показывает даты не раньше самой транзакции — переключите фильтр для более ранних. Излишек возмещения отобразится зеленым как доход от возмещения.</string>
     <string name="faq_splits_and_exclude_question">Можно ли разделить любую транзакцию или скрыть её из статистики?</string>
     <string name="faq_splits_and_exclude_answer">Да! Все 5 типов транзакций можно разбить по категориям (даже свайпом в списке), если привязанный возврат не обнулил сумму. Переключатель «Исключить из аналитики» оставит запись в истории и балансе, но уберет из итогов.</string>
-    <!-- SMS, Rules & Location -->
     <string name="faq_sms_parsing_section">SMS, правила и геолокация</string>
     <string name="faq_sms_not_detected_question">Почему мои банковские SMS не обнаружены?</string>
     <string name="faq_sms_not_detected_answer">Проверьте поддержку банка и права на SMS, а также включите «Доступ к уведомлениям» в Настройках → SMS и отслеживание на случай задержки SMS. Нераспознанные сообщения попадают в раздел «Нераспознанные SMS».</string>
@@ -544,7 +491,6 @@
     <string name="faq_transaction_location_answer">В этой сборке PennyWise использует геолокацию только на переднем плане и никогда не запрашивает фоновый доступ, поэтому местоположение не сохраняется автоматически при получении SMS. Данные о местоположении остаются на вашем устройстве и никогда не передаются за пределы приложения. Вы по-прежнему можете добавлять или изменять местоположение для ручных транзакций.</string>
     <string name="faq_smart_rules_question">Что ещё умеют Умные правила помимо категорий?</string>
     <string name="faq_smart_rules_answer">Правила умеют сопоставлять и менять счета, теги, референсы/UTR, валюты, регулярность, исключение из аналитики, отправителя SMS и даже радиус GPS — с предпросмотром изменений перед применением к прошлым операциям.</string>
-    <!-- Privacy, Security & Backups -->
     <string name="faq_privacy_section">Приватность, защита и копии</string>
     <string name="faq_data_secure_question">Безопасны ли мои финансовые данные?</string>
     <string name="faq_data_secure_answer">Да! Все данные остаются на вашем телефоне без серверов и SDK телеметрии. Вы также можете включить блокировку по биометрии или своему PIN, блокировку конфиденциальной информации, защиту от кражи при встряхивании и шифрование AES-256.</string>
@@ -560,7 +506,6 @@
     <string name="faq_custom_pin_answer">4–6-значный PIN приложения открывает программу, скрытые данные и выходит из Демо-режима независимо от пароля телефона (5 ошибок блокируют ввод на 30 секунд). Для отключения блокировки приложения или удаления всех данных по-прежнему нужна биометрия/пароль устройства.</string>
     <string name="faq_demo_mode_question">Что такое Демо-режим и влияет ли он на реальные данные?</string>
     <string name="faq_demo_mode_answer">Демо-режим (в меню на Главной) загружает безопасные тестовые операции и 12 месяцев истории для проверки всех функций. Правки временные до разблокированного выхода, а экспорт резервных копий на время демо приостановлен.</string>
-    <!-- AI & Financial Brain -->
     <string name="faq_ai_section">ИИ и Финансовый мозг</string>
     <string name="faq_ai_download_question">Зачем скачивать модель ИИ и где вкладка Чата?</string>
     <string name="faq_ai_download_answer">Модель Qwen 2.5 (~1,5 ГБ) работает полностью офлайн на вашем телефоне, ничего не отправляя на сервер. Поскольку локальный ИИ экспериментален и может ошибаться, вкладка Чата скрыта по умолчанию — включите её в Настройках → Внешний вид → Нижняя панель.</string>
@@ -570,7 +515,6 @@
     <string name="faq_finbrain_overview_answer">Финансовый мозг отслеживает баланс Потребности/Желания/Инвестиции по 5 моделям, ведет Кошелёк желаний и защищает 7-месячную подушку безопасности плюс предстоящие счета. Резервные фонды — это внутренние ежемесячные отчисления на крупные траты, отдельные от Бюджетов → Цели.</string>
     <string name="faq_finbrain_why_wait_question">Почему «Могу ли я это купить?» просит подождать, хотя деньги на счете есть?</string>
     <string name="faq_finbrain_why_wait_answer">Желаемые покупки должны пройти два порога: достаточно средств в Кошельке желаний И свободные деньги сверх 7-месячной подушки и неоплаченных счетов месяца. Используйте ползунок компромиссов или режим 70/30 ниже, чтобы ускорить покупку.</string>
-    <!-- Accounts, Analytics & Automation -->
     <string name="faq_accounts_section">Счета, аналитика и автоматизация</string>
     <string name="faq_manual_accounts_question">Что такое аккаунты вручную?</string>
     <string name="faq_manual_accounts_answer">Ручные счета позволяют отслеживать наличность, инвестиции или счета из неподдерживаемых банков. Вы обновляете остатки вручную.</string>
@@ -582,7 +526,6 @@
     <string name="faq_analytics_trends_auto_answer">Чтобы избежать графика из одного столбца, выбор По месяцам/кварталам/годам расширяет короткий период (а «Этот месяц» переключает масштаб на недели). Нажмите на столбец для просмотра операций и используйте «Установить по умолчанию».</string>
     <string name="faq_external_automation_question">Можно ли записывать операции из Tasker или MacroDroid?</string>
     <string name="faq_external_automation_answer">Да! Включите Внешнюю автоматизацию в Настройках → Данные и копии (при желании с секретным ключом) для отправки broadcast-команд создания, правки и удаления. Важно: категория и теги в команде уже должны существовать в приложении.</string>
-    <!-- Still need help -->
     <string name="faq_still_need_help_section">Ещё нужна помощь?</string>
     <string name="faq_report_issue_title">Сообщить о проблеме</string>
     <string name="faq_report_issue_subtitle">Отправить отчет об ошибках, банковские запросы или улучшения на GitHub</string>
@@ -743,7 +686,6 @@
         <item quantity="other">%1$d транзакций ожидают проверки</item>
     </plurals>
     <string name="settings_transaction_tags_review_all_caught_up">Все автоматически отмеченные транзакции проверены</string>
-    <!-- Freeze Periods -->
     <string name="settings_group_freeze_periods">Периоды заморозки</string>
     <string name="freeze_periods_title">Периоды заморозки</string>
     <string name="freeze_periods_subtitle_none">Блокировка диапазонов дат от изменений через SMS, почту и приложение</string>
@@ -788,4 +730,14 @@
     <string name="txn_detail_freeze_on_subtitle">Заблокирована от правок, пересканирования, понижения и удаления.</string>
     <string name="txn_detail_freeze_off_subtitle">Защитить эту транзакцию от пересканирования, правок и удаления.</string>
     <string name="txn_detail_unfreeze_action">Разморозить</string>
+    <string name="appearance_font_google_sans_flex_subtitle">Только латиница</string>
+    <string name="appearance_density_section">UI Density</string>
+    <string name="appearance_density_subtitle">Adjust spacing and information density across screens</string>
+    <string name="appearance_density_compact">Compact</string>
+    <string name="appearance_density_relaxed">Relaxed</string>
+    <string name="appearance_motion_section">Motion &amp; Polish</string>
+    <string name="appearance_motion_odometer_title">Number roll animations</string>
+    <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
+    <string name="appearance_motion_reveal_title">Circular theme reveal</string>
+    <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
 </resources>

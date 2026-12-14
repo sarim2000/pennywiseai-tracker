@@ -1,6 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- Export transactions dialog -->
     <string name="txn_export_title_ready">Exportovat transakce</string>
     <string name="txn_export_title_exporting">Exportování...</string>
     <string name="txn_export_title_success">Export dokončen!</string>
@@ -32,7 +31,6 @@
     <string name="txn_export_action_share">Sdílet</string>
     <string name="txn_export_action_close">Zavřít</string>
     <string name="txn_export_action_retry">Opakovat</string>
-    <!-- Transaction detail: errors -->
     <string name="txn_detail_error_add_adjustment">Nelze přidat úpravu: %1$s</string>
     <string name="txn_detail_error_amount_positive_number">Částka musí být kladné číslo</string>
     <string name="txn_detail_error_category_exists_income">Kategorie s názvem \"%1$s\" už existuje jako příjem</string>
@@ -53,13 +51,11 @@
     <string name="txn_detail_error_delete">Odstranění transakce se nezdařilo</string>
     <string name="txn_detail_error_create_loan">Nepodařilo se vytvořit půjčku: %1$s</string>
     <string name="txn_detail_error_unlink_loan">Nepodařilo se odpojit půjčku: %1$s</string>
-    <!-- Transaction types -->
     <string name="txn_type_income">Výnosy</string>
     <string name="txn_type_expense">Výdaje</string>
     <string name="txn_type_credit">Kredit</string>
     <string name="txn_type_transfer">Převod</string>
     <string name="txn_type_investment">Investice</string>
-    <!-- Transaction detail -->
     <string name="txn_detail_updated">Transakce byla úspěšně aktualizována</string>
     <string name="txn_detail_title">Podrobnosti transakce</string>
     <string name="txn_detail_title_edit">Upravit transakci</string>
@@ -188,7 +184,6 @@
     <string name="txn_detail_group_name">Název skupiny</string>
     <string name="txn_detail_group_create">Vytvořit</string>
     <string name="txn_detail_group_create_new">Vytvořit novou skupinu</string>
-    <!-- Transaction totals card -->
     <string name="txn_totals_income">Výnosy</string>
     <string name="txn_totals_expense">Výdaje</string>
     <string name="txn_totals_expenses">Výdaje</string>
@@ -197,7 +192,6 @@
     <string name="txn_totals_invest">Investice</string>
     <string name="txn_totals_net">Čistá hodnota</string>
     <string name="txn_totals_select_currency">Vyberte měnu</string>
-    <!-- Transactions list -->
     <string name="txn_list_title">Časová osa</string>
     <string name="txn_list_back">Zpět</string>
     <string name="txn_list_deleted">Transakce odstraněna</string>
@@ -275,7 +269,6 @@
         <item quantity="many">%1$d přidáno do \"%2$s\"</item>
         <item quantity="other">%1$d přidáno do \"%2$s\"</item>
     </plurals>
-    <!-- Add transaction / subscription -->
     <string name="add_title">Přidat nový</string>
     <string name="add_back">Zpět</string>
     <string name="add_tab_transaction">Transakce</string>
@@ -327,7 +320,6 @@
     <string name="add_error_merchant_required">Obchodník/Popis je povinný</string>
     <string name="add_error_merchant_too_short">Příliš krátké</string>
     <string name="add_error_category_required">Kategorie je povinná</string>
-    <!-- Transaction groups -->
     <string name="groups_title">Skupiny transakcí</string>
     <string name="groups_create">Vytvořit skupinu</string>
     <string name="groups_empty_title">Zatím žádné skupiny</string>
@@ -366,7 +358,6 @@
     <string name="group_detail_picker_no_results">Žádné výsledky</string>
     <string name="group_detail_picker_add">Přidat</string>
     <string name="group_detail_edit_title">Upravit skupinu</string>
-    <!-- Recurring transactions -->
     <string name="recurring_title">Opakování</string>
     <string name="recurring_back">Zpět</string>
     <string name="recurring_add">Přidat opakující se transakci</string>
@@ -378,7 +369,6 @@
     <string name="recurring_frequency_weekly">Týdně</string>
     <string name="recurring_frequency_monthly">Měsíčně</string>
     <string name="recurring_untitled">Bez názvu</string>
-    <!-- %1$s = frequency (e.g. Monthly), %2$s = next due date -->
     <string name="recurring_item_schedule">%1$s · Další %2$s</string>
     <string name="recurring_more_options">Další možnosti</string>
     <string name="recurring_pause">Pozastavit</string>
@@ -403,7 +393,6 @@
     <string name="recurring_day_of_week_any">Jakýkoliv</string>
     <string name="recurring_field_note">Poznámka (volitelné)</string>
     <string name="recurring_field_active">Aktivní</string>
-    <!-- Share card, sheet and banner -->
     <string name="share_card_caption_transactions">bankovní texty byly zaznamenány. 0 zadány.</string>
     <plurals name="share_card_caption_subscriptions">
         <item quantity="one">Zapomněl jsem předplatné</item>
@@ -425,25 +414,19 @@
     <string name="share_sheet_this_month">Tento měsíc</string>
     <string name="share_sheet_last_month">Minulý měsíc</string>
     <string name="share_sheet_all_time">Celý čas</string>
-    <!-- %1$s = month name -->
     <string name="share_banner_title">%1$ssečteno</string>
     <string name="share_banner_subtitle">Podívejte se, co pro vás PennyWise zaznamenal</string>
     <string name="share_banner_dismiss">Odmítnout</string>
-    <!-- Shared transaction components -->
     <string name="quick_category_title">Změnit kategorii</string>
     <string name="quick_category_auto_apply_all">Automaticky použít pro všechny transakce od "%1$s"</string>
     <string name="quick_category_not_expense">Není výdaj</string>
     <string name="quick_category_not_income">Není příjem</string>
-    <!-- Walking the recap's unsorted rows: "2 of 3" -->
     <string name="quick_category_progress">%1$d z %2$d</string>
     <string name="quick_category_save_failed">Uložení se nezdařilo. Zkuste to znovu.</string>
-    <!-- Quick cash add sheet (the widgets' + and the evening recap) -->
     <string name="quick_add_title">Platba hotově</string>
     <string name="quick_add_more_details">Další podrobnosti</string>
     <string name="quick_add_where_hint">Kde? (nepovinné)</string>
-    <!-- %1$s the cash account the spend comes out of -->
     <string name="quick_add_from">Z: %1$s</string>
-    <!-- %1$s amount with currency, %2$s category -->
     <string name="quick_add_saved">Uloženo %1$s · %2$s</string>
     <string name="date_range_title">Vybrat rozsah data</string>
     <string name="date_range_ok">OK</string>
@@ -578,4 +561,14 @@
     </plurals>
     <string name="notif_tags_review_action_mark_all">Označit vše jako zkontrolované</string>
     <string name="notif_tags_review_action_dismiss">Zavřít</string>
+    <string name="amount_bar_done">Done</string>
+    <string name="calculator_plus">Plus</string>
+    <string name="calculator_minus">Minus</string>
+    <string name="calculator_multiply">Multiply</string>
+    <string name="calculator_divide">Divide</string>
+    <string name="calculator_equals">Equals</string>
+    <string name="calculator_must_be_positive">The amount must be more than zero</string>
+    <string name="calculator_divide_by_zero">Can\'t divide by zero</string>
+    <string name="calculator_too_large">That amount is too large</string>
+    <string name="calculator_unfinished">Finish the sum to use it</string>
 </resources>

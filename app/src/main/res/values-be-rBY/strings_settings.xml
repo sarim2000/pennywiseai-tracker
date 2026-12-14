@@ -1,23 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <!-- ══ Settings screen ══ -->
     <string name="settings_title">Налады</string>
     <string name="settings_back">Назад</string>
-    <!-- Shared dialog actions -->
     <string name="settings_action_cancel">Скасаваць</string>
     <string name="settings_action_ok">ОК</string>
     <string name="settings_pro_title_active">PennyWise Pro</string>
-    <!-- PennyWise Pro -->
     <string name="settings_pro_title_upgrade">Перайсці на PennyWise Pro</string>
     <string name="settings_pro_subtitle_active">Актыўна · усе пашыраныя функцыі адкрыты</string>
     <string name="settings_pro_subtitle_upgrade">Неабмежаваныя правілы, выпіскі, экспарт і іншае</string>
-    <!-- Personalization -->
     <string name="settings_personalization_section">Персаналізацыя</string>
     <string name="settings_appearance_title">Знешні выгляд</string>
     <string name="settings_appearance_subtitle">Тэма, колеры, шрыфты і навігацыя</string>
     <string name="settings_language_title">Мова</string>
     <string name="settings_language_subtitle">Абярыце мову праграмы</string>
-    <!-- Currency -->
     <string name="settings_currency_section">Валюта</string>
     <string name="settings_unified_currency_title">Адзіная валюта</string>
     <string name="settings_unified_currency_subtitle">Канвертаваць усе транзакцыі ў валюту адлюстравання</string>
@@ -46,14 +41,11 @@
     <string name="settings_number_format_international_example">150,000 (тысячы / мільёны)</string>
     <string name="settings_date_format_title">Фармат даты</string>
     <string name="settings_date_format_subtitle">Як паказваюцца даты</string>
-    <!-- Budget -->
     <string name="settings_budget_cycle_title">Дзень пачатку бюджэтнага цыкла</string>
     <string name="settings_budget_cycle_dialog_body">Абярыце дзень, з якога пачынаецца кожны месячны цыкл бюджэту. Напр. 25 азначае, што цыкл ідзе з 25-га па 24-е наступнага месяца.</string>
-    <!-- Contacts -->
     <string name="settings_contacts_section">Кантакты</string>
     <string name="settings_contacts_vpa_title">Замяняць UPI VPA імёнамі кантактаў</string>
     <string name="settings_contacts_vpa_subtitle">Паказваць \'John Doe\' замест \'9876543210@paytm\'. Патрабуецца доступ да кантактаў.</string>
-    <!-- Security -->
     <string name="settings_security_section">Бяспека</string>
     <string name="settings_app_lock_title">Блакіроўка праграмы</string>
     <string name="settings_app_lock_subtitle">Абараніце гэту праграму з дапамогай біяметрычнай аўтэнтыфікацыі</string>
@@ -83,7 +75,6 @@
         <item quantity="many">%1$d хвілін</item>
         <item quantity="other">%1$d хвіліны</item>
     </plurals>
-    <!-- Data Management -->
     <string name="settings_data_section">Даныя і рэзервовае капіраванне</string>
     <string name="settings_manage_accounts_title">Кіраванне рахункамі</string>
     <string name="settings_manage_accounts_subtitle">Прагляд і кіраванне банкаўскімі рахункамі</string>
@@ -110,7 +101,6 @@
     <string name="settings_folder_backup_include_receipts_title">Уключаць фота чэкаў у аўтаматычныя копіі</string>
     <string name="settings_folder_backup_include_receipts_subtitle">Кожная штодзённая копія будзе большай</string>
     <string name="settings_backup_now_title">Стварыць копію зараз</string>
-    <!-- %1$s = date and time of the last backup -->
     <string name="settings_backup_now_last_backup">Апошняя копія: %1$s</string>
     <string name="settings_backup_now_subtitle">Зрабіць рэзервовую копію ў папку зараз</string>
     <string name="settings_change_backup_folder_title">Змяніць папку для копій</string>
@@ -125,10 +115,8 @@
     <string name="settings_unrecognized_sms_subtitle">Праглядайце непадтрымліваемыя банкаўскія паведамленні і дасылайце іх нам</string>
     <string name="settings_delete_all_title">Выдаліць усе транзакцыі</string>
     <string name="settings_delete_all_subtitle">Ачысціць гісторыю транзакцый — рахункі і бюджэты застануцца</string>
-    <!-- Data Management → SMS Scan Period -->
     <string name="settings_sms_scan_title">Перыяд сканавання SMS</string>
     <string name="settings_sms_scan_subtitle_all_time">Сканаваць усе SMS</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_subtitle_from_date">Сканаваць з %1$s па сёння</string>
     <string name="settings_sms_scan_subtitle_custom">Сканаваць са сваёй даты па сёння</string>
     <plurals name="settings_sms_scan_subtitle_months">
@@ -139,7 +127,6 @@
     </plurals>
     <string name="settings_sms_scan_all_time">Увесь час</string>
     <string name="settings_sms_scan_custom_short">Свой</string>
-    <!-- Short badge next to the row, e.g. "3 mo" -->
     <plurals name="settings_sms_scan_months_short">
         <item quantity="one">%1$d мес.</item>
         <item quantity="few">%1$d мес.</item>
@@ -148,7 +135,6 @@
     </plurals>
     <string name="settings_sms_scan_dialog_body">Абярыце, за які перыяд шукаць транзакцыі ў SMS</string>
     <string name="settings_sms_scan_option_custom">Свая дата</string>
-    <!-- %1$s = custom start date -->
     <string name="settings_sms_scan_option_custom_with_date">Свая дата (%1$s)</string>
     <plurals name="settings_sms_scan_option_months">
         <item quantity="one">%1$d месяц</item>
@@ -162,7 +148,6 @@
         <item quantity="many">%1$d гадоў</item>
         <item quantity="other">%1$d года</item>
     </plurals>
-    <!-- Data Management → Delete all transactions dialog -->
     <string name="settings_delete_all_dialog_title">Выдаліць усе транзакцыі?</string>
     <string name="settings_delete_all_dialog_body_data">Гэта назаўсёды выдаліць усе транзакцыі, рахункі, балансы, бюджэты, пазыкі, правілы, тэгі і налады. Праграма будзе цалкам пустой. Гэта нельга адмяніць.</string>
     <plurals name="settings_delete_all_dialog_body">
@@ -172,7 +157,6 @@
         <item quantity="other">Гэта назаўсёды выдаліць усе %1$d транзакцыі разам з падзеламі і тэгамі. Гэта нельга адрабіць.</item>
     </plurals>
     <string name="settings_delete_all_dialog_kept">Вашы рахункі, бюджэты, пазыкі, катэгорыі і правілы захаваюцца. Калі гэтая гісторыя можа спатрэбіцца, спачатку зрабіце экспарт даных.</string>
-    <!-- %1$s = the confirmation word the user must type; it is not translated -->
     <string name="settings_delete_all_dialog_type_to_confirm">Увядзіце %1$s для пацверджання</string>
     <string name="settings_delete_all_dialog_deleting">Выдаленне…</string>
     <string name="settings_delete_all_dialog_confirm">Выдаліць усё</string>
@@ -191,14 +175,10 @@
         <item quantity="many">За гэты час прыйшло %1$d новых транзакцый.</item>
         <item quantity="other">За гэты час прыйшло %1$d новай транзакцыі.</item>
     </plurals>
-    <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">Пакуль вы пацвярджалі, прыйшлі новыя транзакцыі, таму нічога не выдалена. Цяпер іх %1$d. Праверце колькасць і паспрабуйце зноў.</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_delete_all_result_error">Не ўдалося выдаліць транзакцыі: %1$s</string>
-    <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">Стан рэзервовага капіявання</string>
     <string name="settings_backup_created_choose">Рэзервовая копія створана! Абярыце, куды яе захаваць.</string>
-    <!-- %1$s = technical error detail -->
     <string name="settings_export_failed">Не ўдалося экспартаваць: %1$s</string>
     <string name="settings_export_error">Памылка экспарту: %1$s</string>
     <string name="settings_backup_saved">Рэзервовая копія захавана!</string>
@@ -218,7 +198,6 @@
     <string name="settings_folder_not_writable">Нельга запісаць у абраную папку для копій</string>
     <string name="settings_folder_backup_saved">Копія захавана ў папку</string>
     <string name="settings_folder_backup_enabled">Аўтаматычная копія ў папку ўключана. Копіі ствараюцца штодня ў 2:00.</string>
-    <!-- Data Management → Save backup dialog -->
     <string name="settings_save_backup_title">Захаваць копію</string>
     <string name="settings_save_backup_created">Рэзервовая копія створана!</string>
     <string name="settings_save_backup_choose">Абярыце, як яе захаваць:</string>
@@ -226,7 +205,6 @@
     <string name="settings_save_backup_share">Падзяліцца</string>
     <string name="settings_share_backup_subject">Рэзервовая копія PennyWise</string>
     <string name="settings_share_backup_chooser">Падзяліцца копіяй</string>
-    <!-- Notifications -->
     <string name="settings_notifications_section">Апавяшчэнні</string>
     <string name="settings_notification_access_title">Доступ да апавяшчэнняў банка</string>
     <string name="settings_notification_access_enabled">Уключана</string>
@@ -245,7 +223,6 @@
     <string name="settings_tracked_apps_enable_access">Спачатку дайце доступ да апавяшчэнняў</string>
     <string name="settings_tracked_apps_search">Пошук праграм</string>
     <string name="settings_tracked_apps_done">Гатова</string>
-    <!-- #994 step 4: pick apps whose notifications become suggested transactions -->
     <string name="settings_daily_summary_title">Штодзённая зводка</string>
     <string name="settings_daily_summary_subtitle">Зводка сённяшніх выдаткаў у 21:00</string>
     <string name="settings_daily_summary_needs_permission">Дазвольце апавяшчэнні для PennyWise, каб атрымліваць штодзённую зводку.</string>
@@ -271,10 +248,8 @@
     <string name="notif_goals_all_on_track_body">Выдатная праца! Усе вашы мэты зберажэнняў выконваюцца па плану або нават апярэджваюць яго ў гэтым месяцы.</string>
     <string name="notif_goals_status_title">Абнаўленне мэт: %1$d па плану, %2$d адстаюць</string>
     <string name="notif_goals_status_body">%1$d мэт адстаюць ад плана на агульную суму %2$s. Націсніце, каб прагледзець і скарэктаваць план зберажэнняў.</string>
-    <!-- AI Features -->
     <string name="settings_ai_section">Функцыі AI</string>
     <string name="settings_ai_chat_title">AI-памочнік у чаце</string>
-    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_status_not_downloaded">Спампаваць мадэль AI (%1$d МБ)</string>
     <string name="settings_ai_status_downloading">Спампоўваецца мадэль AI...</string>
     <string name="settings_ai_status_paused">Спампоўванне перапынена</string>
@@ -286,20 +261,17 @@
     <string name="settings_ai_downloaded">Спампавана</string>
     <string name="settings_ai_delete">Выдаліць</string>
     <string name="settings_ai_error">Памылка</string>
-    <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_download_progress">%1$d МБ / %2$d МБ</string>
     <string name="settings_ai_cancel_download">Скасаваць спампоўванне</string>
     <string name="settings_ai_info">Размаўляйце з AI пра свае выдаткі і атрымлівайце фінансавыя парады. Усе размовы застаюцца прыватнымі на вашай прыладзе.</string>
     <string name="settings_ai_download_notification_title">Мадэль AI-чата</string>
     <string name="settings_ai_download_notification_description">Спампоўваецца AI-памочнік для PennyWise</string>
-    <!-- Developer -->
     <string name="settings_developer_section">Інструменты распрацоўшчыка</string>
     <string name="settings_developer_mode_title">Рэжым распрацоўшчыка</string>
     <string name="settings_developer_mode_subtitle">Паказваць тэхнічную інфармацыю ў чаце</string>
     <string name="settings_webhooks_title">Вэбхукі</string>
     <string name="settings_webhooks_subtitle">Адпраўляць абраныя даныя на ваш сервер</string>
     <string name="settings_webhooks_subtitle_pro">Pro · Адпраўляць абраныя даныя на ваш сервер</string>
-    <!-- Support & Community -->
     <string name="settings_support_section">Падтрымка і супольнасць</string>
     <string name="settings_help_faq_title">Даведка і FAQ</string>
     <string name="settings_help_faq_subtitle">Частыя пытанні і дапамога</string>
@@ -346,25 +318,19 @@
     <string name="settings_subscriptions_subtitle">Рахункі і падпіскі, якія падаўжаюцца аўтаматычна</string>
     <string name="settings_notification_types_title">Тыпы апавяшчэнняў</string>
     <string name="settings_notification_types_subtitle">Уключыць або адключыць кожны тып у сістэмных наладах</string>
-    <!-- %1$s = app version, e.g. 2.18.0 -->
-    <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">Знешні выгляд</string>
     <string name="appearance_back">Назад</string>
-    <!-- Theme mode -->
     <string name="appearance_mode_system">Сістэмная</string>
     <string name="appearance_mode_light">Светлая</string>
     <string name="appearance_mode_dark">Цёмная</string>
-    <!-- Theme style -->
     <string name="appearance_style_dynamic">Дынамічныя</string>
     <string name="appearance_style_dynamic_subtitle">Колеры шпалер</string>
     <string name="appearance_style_default">Стандартныя</string>
     <string name="appearance_style_default_subtitle">Колеры Rose Pine</string>
-    <!-- Toggles -->
     <string name="appearance_amoled_title">Чорны AMOLED</string>
     <string name="appearance_amoled_subtitle">Чыста чорны фон для глыбейшага кантрасту</string>
     <string name="appearance_blur_title">Эфекты размыцця</string>
     <string name="appearance_blur_subtitle">Уключыць эфект матавага шкла ў элементах інтэрфейсу</string>
-    <!-- Navigation -->
     <string name="appearance_navigation_section">Навігацыя</string>
     <string name="appearance_bottom_bar_section">Ніжняя панэль</string>
     <string name="appearance_bottom_bar_subtitle">Абярыце, якія ўкладкі паказваць. Галоўная застаецца заўсёды.</string>
@@ -374,11 +340,9 @@
     <string name="appearance_nav_floating_subtitle">Сучасная і лёгкая</string>
     <string name="appearance_nav_normal">Звычайны</string>
     <string name="appearance_nav_normal_subtitle">Стандартная M3</string>
-    <!-- Cover style -->
     <string name="appearance_cover_section">Стыль вокладкі</string>
     <string name="appearance_cover_none">Няма</string>
     <string name="appearance_cover_selected">Абрана</string>
-    <!-- Fonts -->
     <string name="appearance_fonts_section">Шрыфты</string>
     <string name="appearance_default_filters_section">Фільтры па змаўчанні</string>
     <string name="appearance_default_filters_subtitle">Задайце пачатковыя фільтры для аналітыкі і графікаў</string>
@@ -399,7 +363,6 @@
     <string name="appearance_font_default">Стандартны</string>
     <string name="appearance_font_default_subtitle">Сістэмны</string>
     <string name="appearance_font_sn_pro_subtitle">Сучасны монашырынны</string>
-    <!-- ══ Webhooks screen ══ -->
     <string name="webhooks_title">Вэбхукі</string>
     <string name="webhooks_title_add">Дадаць вэбхук</string>
     <string name="webhooks_title_edit">Змяніць вэбхук</string>
@@ -414,29 +377,22 @@
     <string name="webhooks_interval_apply">Ужыць</string>
     <string name="webhooks_sync_all_now">Сінхранізаваць уключаныя вэбхукі зараз</string>
     <string name="webhooks_empty">Няма захаваных вэбхукаў</string>
-    <!-- Webhook card -->
     <string name="webhooks_auto_sync_on">Аўтасінхранізацыя ўключана</string>
     <string name="webhooks_auto_sync_off">Аўтасінхранізацыя адключана</string>
-    <!-- %1$s = date and time of the last sync -->
     <string name="webhooks_last_sync">Апошняя сінхранізацыя: %1$s</string>
     <string name="webhooks_action_edit">Змяніць</string>
     <string name="webhooks_action_test">Тэст</string>
     <string name="webhooks_action_sync">Сінхранізаваць</string>
     <string name="webhooks_action_history">Гісторыя</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_action_delete_cd">Выдаліць %1$s</string>
-    <!-- Delete dialog -->
     <string name="webhooks_delete_title">Выдаліць вэбхук?</string>
-    <!-- %1$s = webhook name -->
     <string name="webhooks_delete_body">Выдаліць %1$s і гісторыю яго адправак?</string>
     <string name="webhooks_delete_confirm">Выдаліць</string>
     <string name="webhooks_delete_cancel">Скасаваць</string>
-    <!-- Delivery history -->
     <string name="webhooks_history_empty">Адправак пакуль няма. Задачы ў чарзе чакаюць падключэння да сеткі.</string>
     <string name="webhooks_history_delivered">Дастаўлена</string>
     <string name="webhooks_history_failed">Памылка</string>
     <string name="webhooks_history_meta">%1$s · %2$s</string>
-    <!-- %1$s = what started the delivery (e.g. Manual), %2$s = date and time -->
     <plurals name="webhooks_history_batches">
         <item quantity="one">Адпраўка складаецца з %1$d пакета</item>
         <item quantity="few">Адпраўка складаецца з %1$d пакетаў</item>
@@ -447,7 +403,6 @@
     <string name="webhooks_reason_interval">Па інтэрвале</string>
     <string name="webhooks_reason_scheduled">Па раскладзе</string>
     <string name="webhooks_reason_test">Тэставы</string>
-    <!-- Editor -->
     <string name="webhooks_editor_name">Назва</string>
     <string name="webhooks_editor_url">URL-адрас HTTPS</string>
     <plurals name="webhooks_editor_auto_on_warning">
@@ -466,7 +421,6 @@
     <string name="webhooks_data_budgets">Бюджэты</string>
     <string name="webhooks_data_accounts">Рахункі</string>
     <string name="webhooks_data_subscriptions">Падпіскі</string>
-    <!-- %1$s = selected date range, e.g. Today -->
     <string name="webhooks_editor_range">Перыяд: %1$s</string>
     <string name="webhooks_editor_range_hint">«З апошняй паспяховай» адпраўляе змены транзакцый і запісы пра выдаленні. Бюджэты, рахункі і падпіскі адпраўляюцца ў бягучым стане.</string>
     <string name="webhooks_editor_start_date">Дата пачатку (ГГГГ-ММ-ДД)</string>
@@ -478,7 +432,6 @@
     <string name="webhooks_editor_remove_header">Выдаліць загаловак</string>
     <string name="webhooks_editor_add_header">Дадаць загаловак</string>
     <string name="webhooks_editor_save">Захаваць вэбхук</string>
-    <!-- Date ranges -->
     <string name="webhooks_range_since_last_success">З апошняй паспяховай</string>
     <string name="webhooks_range_today">Сёння</string>
     <string name="webhooks_range_current_week">Бягучы тыдзень</string>
@@ -486,14 +439,12 @@
     <string name="webhooks_range_previous_month">Мінулы месяц</string>
     <string name="webhooks_range_last_30_days">Апошнія 30 дзён</string>
     <string name="webhooks_range_custom">Свае даты</string>
-    <!-- Status messages -->
     <string name="webhooks_msg_saved">Вэбхук захаваны</string>
     <string name="webhooks_msg_interval_saved">Інтэрвал сінхранізацыі захаваны</string>
     <string name="webhooks_msg_test_queued">Тэст пастаўлены ў чаргу. Вынікі адпраўкі з\'явяцца ў гісторыі.</string>
     <string name="webhooks_msg_sync_queued">Сінхранізацыя ў чарзе. Адпраўка адбудзецца, калі з\'явіцца сетка.</string>
     <string name="webhooks_msg_deleted">Вэбхук выдалены</string>
     <string name="webhooks_msg_action_failed">Не ўдалося выканаць дзеянне з вэбхукам. Паспрабуйце зноў.</string>
-    <!-- Validation errors -->
     <string name="webhooks_error_name_required">Увядзіце назву вэбхука</string>
     <string name="webhooks_error_url_required">Увядзіце URL вэбхука</string>
     <string name="webhooks_error_url_invalid">Увядзіце правільны URL з HTTP або HTTPS</string>
@@ -506,10 +457,8 @@
     <string name="webhooks_error_header_line_breaks">Значэнні загалоўкаў не могуць змяшчаць пераносы радкоў</string>
     <string name="webhooks_error_header_managed">Гэты загаловак задаецца аўтаматычна</string>
     <string name="webhooks_error_header_unique">Назвы загалоўкаў не павінны паўтарацца</string>
-    <!-- %1$d = minimum hours, %2$d = maximum hours -->
     <string name="webhooks_error_interval">Увядзіце лік ад %1$d да %2$d</string>
     <string name="faq_title">Даведка і кіраўніцтва</string>
-    <!-- ══ FAQ screen ══ -->
     <string name="faq_back">Назад</string>
     <string name="faq_collapse">Згарнуць</string>
     <string name="faq_expand">Разгарнуць</string>
@@ -518,7 +467,6 @@
     <string name="faq_search_empty_title">Няма пытанняў па запыце «%1$s»</string>
     <string name="faq_search_empty_subtitle">Паспрабуйце словы: копія, месцазнаходжанне, жаданні, PIN або адсочванне.</string>
     <string name="faq_clear_search">Ачысціць пошук</string>
-    <!-- Transaction Types & Editing -->
     <string name="faq_transaction_types_section">Транзакцыі і рэдагаванне</string>
     <string name="faq_wallet_credit_question">Чаму транзакцыі з кашалькоў пазначаны як «Крэдыт»?</string>
     <string name="faq_wallet_credit_answer">Транзакцыі з кашалькоў (Amazon Pay, Paytm і інш.) пазначаюцца як «Крэдыт», бо спачатку яны спісваюцца з вашага банкаўскага рахунку або крэдытнай карткі, а не наўпрост з банка. Так прасцей адсочваць, якім спосабам вы фактычна плацілі.</string>
@@ -534,7 +482,6 @@
     <string name="faq_linking_refunds_answer">Адкрыйце выдатак або даход і націсніце «Звязаць вяртанне» або «Звязаць выдатак», каб улічыць рэальны чысты расход. Па змаўчанні спіс паказвае даты ад дня транзакцыі і пазней — пераключыце фільтр, каб убачыць мінулыя. Лішак кампенсацыі залічыцца як зялёны «Даход ад кампенсацыі».</string>
     <string name="faq_splits_and_exclude_question">Ці можна падзяліць любую транзакцыю або схаваць яе са статыстыкі?</string>
     <string name="faq_splits_and_exclude_answer">Так! Усе 5 тыпаў транзакцый можна разбіць па катэгорыях (нават праз хуткі свайп), калі звязанае вяртанне не зменшыла суму да нуля. Пераключальнік «Выключыць з аналітыкі» пакідае запіс у гісторыі і балансах, але прыбірае са справаздач.</string>
-    <!-- SMS, Rules & Location -->
     <string name="faq_sms_parsing_section">SMS, правілы і геалакацыя</string>
     <string name="faq_sms_not_detected_question">Чаму не распазнаюцца SMS майго банка?</string>
     <string name="faq_sms_not_detected_answer">Праверце, ці падтрымліваецца банк, ці выдадзены дазвол на SMS, і ўключыце «Доступ да апавяшчэнняў» у Наладах → SMS і адсочванне для перахопу пры затрымцы SMS. Нераспазнаныя паведамленні захоўваюцца ў раздзеле «Нераспазнаныя SMS».</string>
@@ -544,7 +491,6 @@
     <string name="faq_transaction_location_answer">У гэтай зборцы PennyWise выкарыстоўвае геалакацыю толькі на пярэднім плане і ніколі не запытвае фонавы доступ, таму месцазнаходжанне не запісваецца аўтаматычна пры атрыманні SMS. Даныя аб месцазнаходжанні застаюцца на прыладзе і ніколі не адпраўляюцца па-за межы праграмы. Вы можаце дадаваць або змяняць месцазнаходжанне для ручных транзакцый.</string>
     <string name="faq_smart_rules_question">Што могуць аўтаматызаваць Разумныя правілы акрамя катэгорый?</string>
     <string name="faq_smart_rules_answer">Правілы могуць супастаўляць і абнаўляць рахункі, тэгі, нумары спасылак/UTR, валюты, перыядычнасць, выключэнне з аналітыкі, адпраўнікоў SMS і нават GPS-радыусы — з папярэднім праглядам перад прымяненнем да старых запісаў.</string>
-    <!-- Privacy, Security & Backups -->
     <string name="faq_privacy_section">Прыватнасць, бяспека і копіі</string>
     <string name="faq_data_secure_question">Ці ў бяспецы мае фінансавыя даныя?</string>
     <string name="faq_data_secure_answer">Так! Усе даныя застаюцца на вашай прыладзе без тэлеметрыі або сервераў. Можна таксама ўключыць біяметрычны або карыстальніцкі PIN-замок, блакіроўку канфідэнцыйнай інфармацыі, антызлодзей-блакіроўку па страсянанні і шыфраванне копій AES-256.</string>
@@ -560,7 +506,6 @@
     <string name="faq_custom_pin_answer">4–6-значны PIN праграмы асобна разблакуе праграму, схаваныя сумы і Дэма-рэжым (пасля 5 памылак — паўза на 30 секунд). Адключэнне замка праграмы або поўнае выдаленне ўсіх даных усё роўна патрабуе біяметрыі або пароля прылады.</string>
     <string name="faq_demo_mode_question">Што такое Дэма-рэжым і ці кранае ён рэальныя даныя?</string>
     <string name="faq_demo_mode_answer">Дэма-рэжым (у меню на галоўным экране) загружае бяспечныя тэставыя транзакцыі і 12 месяцаў гісторыі для праверкі ўсіх функцый. Змены часовыя і знікаюць пасля выхаду (выхад патрабуе разблакіроўкі), а экспарт копій на час дэма прыпыняецца.</string>
-    <!-- AI & Financial Brain -->
     <string name="faq_ai_section">AI і Фінансавы мозг</string>
     <string name="faq_ai_download_question">Навошта спампоўваць мадэль AI і дзе ўкладка Чата?</string>
     <string name="faq_ai_download_answer">Мадэль Qwen 2.5 (~1.5 ГБ) працуе цалкам аўтаномна на прыладзе, не адпраўляючы даныя на сервер. Паколькі лакальны AI пакуль эксперыментальны і можа памыляцца, укладка Чата схавана па змаўчанні — уключыце яе ў Наладах → Выгляд → Ніжняя панэль.</string>
@@ -570,7 +515,6 @@
     <string name="faq_finbrain_overview_answer">Фінансавы мозг сочыць за балансам Патрэб/Жаданняў/Інвестыцый па 5 мадэлях, вядзе Кашалёк жаданняў і беражэ 7-месячную падушку бяспекі разам з бліжэйшымі рахункамі. Рэзервовыя фонды — гэта ўнутраныя штомесячныя назапашванні на буйныя выдаткі, асобныя ад раздзела Мэт.</string>
     <string name="faq_finbrain_why_wait_question">Чаму «Ці магу я гэта купіць?» просіць пачакаць, хоць на рахунку ёсць грошы?</string>
     <string name="faq_finbrain_why_wait_answer">Пакупкі-жаданні праходзяць два парогі: дастатковы баланс у Кашальку жаданняў І свабодную гатоўку па-над 7-месячнай падушкай бяспекі і неаплачанымі рахункамі. Выкарыстайце паўзунок кампрамісаў або рэжым 70/30, каб убачыць, як паскорыць куплю.</string>
-    <!-- Accounts, Analytics & Automation -->
     <string name="faq_accounts_section">Рахункі, аналітыка і аўтаматызацыя</string>
     <string name="faq_manual_accounts_question">Што такое ручныя рахункі?</string>
     <string name="faq_manual_accounts_answer">Ручныя рахункі дазваляюць улічваць наяўныя, інвестыцыі або рахункі ў непадтрымліваемых банках. Балансы вы абнаўляеце ўручную.</string>
@@ -582,7 +526,6 @@
     <string name="faq_analytics_trends_auto_answer">Каб не паказваць графік з аднаго слупка, выбар месяца/квартала/года пашырае кароткі перыяд (а «Гэты месяц» пераключае маштаб на тыдні). Націсніце на любы слупок для прагляду транзакцый, а кнопка «Усталяваць як асноўны» захавае вашы фільтры.</string>
     <string name="faq_external_automation_question">Ці можна дадаваць транзакцыі з Tasker або MacroDroid?</string>
     <string name="faq_external_automation_answer">Так! Уключыце знешнюю аўтаматызацыю ў Наладах → Даныя і копіі (можна задаць сакрэтны ключ), каб адпраўляць broadcast-намеры стварэння, змены або выдалення. Важна: катэгорыі і тэгі ў камандзе павінны ўжо існаваць у праграме.</string>
-    <!-- Still need help -->
     <string name="faq_still_need_help_section">Патрэбна дапамога?</string>
     <string name="faq_report_issue_title">Паведаміць пра праблему</string>
     <string name="faq_report_issue_subtitle">Дасылайце паведамленні пра памылкі, запыты на банкі або ідэі паляпшэнняў на GitHub</string>
@@ -743,7 +686,6 @@
         <item quantity="other">%1$d транзакцый чакаюць праверкі</item>
     </plurals>
     <string name="settings_transaction_tags_review_all_caught_up">Усе аўтаматычна пазначаныя транзакцыі правераны</string>
-    <!-- Freeze Periods -->
     <string name="settings_group_freeze_periods">Перыяды замарожвання</string>
     <string name="freeze_periods_title">Перыяды замарожвання</string>
     <string name="freeze_periods_subtitle_none">Блакіроўка дыяпазонаў дат ад змен праз SMS, пошту і праграму</string>
@@ -788,4 +730,14 @@
     <string name="txn_detail_freeze_on_subtitle">Заблакіравана ад змен, паўторных сканаванняў і выдалення.</string>
     <string name="txn_detail_freeze_off_subtitle">Абараніць гэтую транзакцыю ад змен, сканаванняў і выдалення.</string>
     <string name="txn_detail_unfreeze_action">Разблакіраваць</string>
+    <string name="appearance_font_google_sans_flex_subtitle">Толькі лацініца</string>
+    <string name="appearance_density_section">UI Density</string>
+    <string name="appearance_density_subtitle">Adjust spacing and information density across screens</string>
+    <string name="appearance_density_compact">Compact</string>
+    <string name="appearance_density_relaxed">Relaxed</string>
+    <string name="appearance_motion_section">Motion &amp; Polish</string>
+    <string name="appearance_motion_odometer_title">Number roll animations</string>
+    <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
+    <string name="appearance_motion_reveal_title">Circular theme reveal</string>
+    <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
 </resources>

@@ -1,6 +1,6 @@
 # AI access: Claude, ChatGPT and the dashboard
 
-PennyWise Pro can let AI apps — and a big-screen dashboard on a computer — read your data while you allow it. Your data stays on your phone: during an **AI session** the app's questions travel through PennyWise's relay to your phone, your phone answers from its own database, and the answer goes back the same way. The relay never stores or logs them. Design: [ADR 0002](adr/0002-ai-access-via-worker-relay.md).
+PennyWise lets AI apps — and a big-screen dashboard on a computer — read and optionally propose or apply changes to your financial data while you allow it. Your data stays on your phone: during an **AI session** the app's questions travel through PennyWise's relay to your phone, your phone answers from its own database, and the answer goes back the same way. The relay never stores or logs them. Design: [ADR 0002](adr/0002-ai-access-via-worker-relay.md).
 
 ## Connect Claude or ChatGPT (once)
 
@@ -24,14 +24,18 @@ If you reinstall PennyWise or clear its data, apps connected before can't reach 
 
 Open `https://ai.pennywise.zynth.dev/dashboard/` on a computer, click **Connect to my phone**, and enter a pairing code. It shows your spending over time, a category-by-month view, comparisons with the previous period, spending by account and weekday, your full transaction history with filters and CSV download, and your accounts and subscriptions. It needs an AI session on, like any AI app, and appears as “PennyWise dashboard” in your connected apps.
 
-## What AI apps can and can't see
+## What AI apps can and can't do
 
-- **Can read:** transactions (date, merchant or payee, category and split-category breakdowns, type, amount, net amount after reimbursement offsets, lent split-bill shares, currency, bank and last 4 digits of the account, tags, transaction group, profile, location coordinates if recorded), account balances, aliases, profiles, and card dues/statement days (tracking-only accounts stay hidden unless explicitly requested), active subscriptions and manual recurring templates, and your financial plan (active budgets with spending progress, savings goals, and personal loans/splits) — across your whole history and all profiles.
+- **Can read:** transactions (including IDs, merchant aliases, date, merchant or payee, category and split-category breakdowns, type, amount, net amount after reimbursement offsets, lent split-bill shares, currency, bank and last 4 digits of the account, tags, transaction group, profile, location coordinates if recorded), account balances, categories, user-created smart rules (with SMS text and notes masked), aliases, profiles, card dues/statement days (tracking-only accounts stay hidden unless explicitly requested), active subscriptions and manual recurring templates, and your budgets, savings goals, and loans.
+- **Write modes (configurable on the AI Access screen):**
+  - **Review & Approve Proposals (default):** AI apps only receive `propose_*` and `get_change_status` tools (`propose_create_category`, `propose_set_merchant_aliases`, `propose_update_transactions`, plus budget/goal/rule/merchant classification proposals). Every proposal stages on your phone with a notification and requires you to tap **Approve** or **Decline** in PennyWise before touching the database.
+  - **Direct Auto-Apply:** Opt-in mode allowing AI write tools to run immediately during an active session.
+  - **Read-only:** Rejects both write tools and write proposals.
+- **Built-in fork safeguards (always enforced):** Write operations are automatically refused while **Demo Mode** is active, frozen transactions (`isFrozen` / active **Freeze Periods**) and duplicate records (`duplicateOfId != null`) cannot be modified, and category/tag edits automatically maintain mutual exclusivity for `#Needs` / `#Wants`.
 - **Never get:** SMS text, full account numbers, UPI or reference numbers, notes/descriptions, receipts, ignored accounts, or settings.
-- **Can't change anything.** Every tool is read-only.
 - Amounts always come with their currency; totals are never added across currencies.
 - The AI app's provider (for example Anthropic or OpenAI) sees the answers it receives, under its own privacy policy.
 
 ## Custom relay server (Advanced — Experts Only)
 
-Most users do not need this—the app connects through the default relay out of the box. For full control, developers and experts can self-host the open-source relay anywhere using Docker ([relay/README.md](../relay/README.md#self-hosting-on-a-vm-with-docker)), then in the app expand **Custom relay server (Advanced)** (`Experts Only`) and enter its `https://` address. Switching relays disconnects every AI app; connect them again with the new address.
+Most users do not need this—the app connects through the default relay out of the box. For full control, developers and experts can self-host the included **Node/SQLite** `relay/` server anywhere using Docker ([relay/README.md](../relay/README.md)), which supports both standard MCP sessions and reviewed proposal staging (`PENNYWISE_REVIEWED_WRITES`, enabled by default). Enter its `https://` address under **Custom relay server (Advanced)** (`Experts Only`). Switching relays disconnects every AI app; connect them again with the new address.

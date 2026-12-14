@@ -50,12 +50,12 @@ struct GoalDraft {
     var targetProblem: String? {
         if let problem = AmountFormatter.entryProblem(field: targetText, currency: currency, locale: locale) { return problem }
         if targetText.trimmingCharacters(in: .whitespaces).isEmpty { return nil }
-        return targetMinor == nil ? "The target must be above zero." : nil
+        return targetMinor == nil ? String(localized: "The target must be above zero.") : nil
     }
 
     var alreadySavedProblem: String? {
         if let problem = AmountFormatter.entryProblem(field: alreadySavedText, currency: currency, locale: locale) { return problem }
-        return alreadySavedMinor == nil ? "The amount already saved can't be below zero." : nil
+        return alreadySavedMinor == nil ? String(localized: "The amount already saved can't be below zero.") : nil
     }
 
     var canSave: Bool {
@@ -108,8 +108,8 @@ struct GoalContributionDraft {
     var problem: String? {
         if let problem = AmountFormatter.entryProblem(field: amountText, currency: currency, locale: locale) { return problem }
         if amountText.trimmingCharacters(in: .whitespaces).isEmpty { return nil }
-        guard let signed = signedMinor else { return "Enter an amount above zero." }
-        if signed < 0, -signed > savedMinor { return "That's more than this goal has saved." }
+        guard let signed = signedMinor else { return String(localized: "Enter an amount above zero.") }
+        if signed < 0, -signed > savedMinor { return String(localized: "That's more than this goal has saved.") }
         return nil
     }
 

@@ -4,6 +4,7 @@ import com.example.SupportedBanks
 import com.example.ui.SharedComponents.APP_STORE_URL
 import com.example.ui.SharedComponents.DISCORD_URL
 import com.example.ui.SharedComponents.GITHUB_URL
+import com.example.ui.SharedComponents.IOS_SETUP_VIDEO_URL
 import com.example.ui.SharedComponents.PLAY_STORE_URL
 import com.example.ui.SharedComponents.SITE_ORIGIN
 import com.example.ui.SharedComponents.commonHead
@@ -282,6 +283,13 @@ object LandingViews {
                     div(classes = "lp-final-owl shape-cookie") { owl() }
                     h2 { +"Get PennyWise" }
                     p { +"Android 8.0 and newer, and iPhone through a Shortcuts automation. Free, with no ads." }
+                    p {
+                        a(href = IOS_SETUP_VIDEO_URL) {
+                            target = "_blank"
+                            rel = "noopener"
+                            +"Watch the 1-minute iPhone setup"
+                        }
+                    }
                     downloadButtons()
                 }
             }

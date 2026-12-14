@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="support_dialog_body_web">خارج الهند، أو تريد مقابلًا لدعمك؟ مفتاح Pro من الموقع يدعم العمل نفسه، ويفتح نسخة متجر Play إذا انتقلت إليها يومًا.</string>
+    <string name="support_get_pro_web">احصل على مفتاح Pro من الموقع</string>
+    <string name="support_no_browser">لم يُعثر على متصفح.</string>
+</resources>

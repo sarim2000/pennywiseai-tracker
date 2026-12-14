@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -31,7 +32,10 @@ import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
 import com.pennywiseai.tracker.data.repository.GoalProgress
 import com.pennywiseai.tracker.data.repository.GroupSummary
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
+import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.spending.CardTotals
+import com.pennywiseai.tracker.presentation.accounts.displayName
+import com.pennywiseai.tracker.presentation.reimbursements.pendingByCurrency
 import com.pennywiseai.tracker.ui.components.AmountByCurrency
 import com.pennywiseai.tracker.ui.components.BrandIcon
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
@@ -199,6 +203,57 @@ private fun ActiveLoansSummaryCard(
     }
 }
 
+/** Money still to be paid back (#1725), one figure per currency; opens Reimbursements. */
+@Composable
+internal fun HomeReimbursementsSection(
+    pending: List<com.pennywiseai.tracker.data.database.entity.TransactionEntity>,
+    onNavigateToReimbursements: () -> Unit
+) {
+    val totals = remember(pending) { pendingByCurrency(pending) }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(Spacing.Layout.headerToContent)
+    ) {
+        HomeSectionHeader(
+            title = stringResource(R.string.reimburse_screen_title),
+            onSeeAll = onNavigateToReimbursements,
+            modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
+        )
+        PennyWiseCardV2(
+            modifier = Modifier
+                .padding(horizontal = Dimensions.Padding.content)
+                .fillMaxWidth(),
+            onClick = onNavigateToReimbursements
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(Dimensions.Icon.medium)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    // Never one figure across currencies: "$600 · ₹500", or one mask when amounts are hidden.
+                    Text(
+                        text = CurrencyFormatter.formatByCurrency(totals),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = stringResource(R.string.reimburse_waiting_label) + " · " +
+                            pluralStringResource(R.plurals.reimburse_pending_count, pending.size, pending.size),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun HomeGroupsSection(
     groupSummaries: List<GroupSummary>,
@@ -356,13 +411,8 @@ internal fun HomeAccountsSection(
                 val isLow = !isCard && account.lowBalanceThreshold?.let { account.balance <= it } == true
                 val subtitle = listOfNotNull(
                     "••${account.accountLast4}".takeIf { account.accountLast4 != AccountBalanceEntity.WALLET_ACCOUNT_MARKER },
-                    stringResource(
-                        when {
-                            isLow -> R.string.account_card_low_balance
-                            isCard -> R.string.account_card_type_credit
-                            else -> R.string.account_card_type_savings
-                        }
-                    )
+                    // The account's own type: a Current, Cash or Wallet account isn't "Savings".
+                    if (isLow) stringResource(R.string.account_card_low_balance) else account.getAccountType().displayName()
                 ).joinToString(" · ")
                 GroupedRow(
                     position = ListItemPosition.from(index, rowCount),

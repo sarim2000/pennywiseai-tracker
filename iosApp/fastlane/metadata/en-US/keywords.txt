@@ -1,1 +1,1 @@
-spending,finance,budgeting,expenses,savings,bills,subscription,statement,offline,cashflow,wallet
+spending,finance,savings,bills,subscription,statement,offline,cashflow,wallet,upi,sms,bank,salary

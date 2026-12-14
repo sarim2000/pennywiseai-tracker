@@ -79,7 +79,9 @@ class CategorySplitShares(
         val splits = splitsByTxId[tx.id]?.takeUnless { tx.refundsFilter() } ?: return tx.forTotals()
         val counted = TransactionWithSplits(tx, splits).forTotals() ?: return null
         val share = counted.splits.filter { categories.hasCategory(it.category) }.sumOf { it.amount }
-        return tx.copy(amount = share, loanId = null, loanContribution = null, lentSharesTotal = null).forTotals()
+        return tx.copy(
+            amount = share, loanId = null, loanContribution = null, lentSharesTotal = null, refundedTotal = null, refundLinkedTotal = null
+        ).forTotals()
     }
 }
 

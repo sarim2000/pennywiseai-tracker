@@ -289,6 +289,8 @@
     <string name="chat_error_model_downloading">O modelo está sendo baixado. Por favor, aguarde.</string>
     <string name="chat_error_model_not_downloaded">O modelo AI não foi baixado. Vá para Configurações para download.</string>
     <string name="chat_error_generate_failed">Falha ao gerar resposta</string>
+    <!-- A reply failed on a 32-bit phone, where the model can never load -->
+    <!-- By the model's Download button, only on a 32-bit phone; the button is disabled -->
     <string name="chat_error_send_failed">Falha ao enviar mensagem</string>
     <string name="chat_error_no_storage">Não há espaço de armazenamento suficiente para baixar</string>
     <string name="chat_error_download_unavailable">Download do modelo AI não está disponível nesta compilação.</string>

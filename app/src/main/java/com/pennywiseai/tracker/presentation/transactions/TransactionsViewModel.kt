@@ -471,7 +471,11 @@ class TransactionsViewModel @Inject constructor(
                     it.reimbursementStatus, it.reimbursedById)
             }
 
-            transactionRepository.markAsTransferPair(expense, income)
+            // Money back (#1525) would be dropped, and Undo restores only the rows: unlink first.
+            if (!transactionRepository.markAsTransferPair(expense, income)) {
+                _bulkSnack.value = BulkSnack(UiText.Res(R.string.money_back_error_unlink_first))
+                return@launch
+            }
             refreshWidgets()
             _bulkSnack.value = BulkSnack(
                 message = UiText.Res(R.string.txn_list_bulk_marked_transfer),

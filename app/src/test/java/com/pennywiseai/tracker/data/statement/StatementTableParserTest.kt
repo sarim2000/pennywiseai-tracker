@@ -130,6 +130,8 @@ class StatementTableParserTest {
         assertEquals(LocalDate.of(2025, 1, 5), p.parseDate("5/1/2025", "dd/MM/yyyy"))
         assertEquals(LocalDate.of(2025, 1, 5), p.parseDate("05-Jan-25", "dd-MMM-yy"))
         assertEquals(LocalDate.of(2025, 1, 5), p.parseDate("05-JAN-25", "dd-MMM-yy"))
+        assertEquals(LocalDate.of(2026, 11, 2), p.parseDate("02 Nov '26", "dd MMM yy"))
+        assertEquals("dd MMM yy", p.detectDateFormat(listOf("02 NOV \u201926", "03 NOV \u201926")))
         assertEquals(LocalDate.of(2025, 1, 5), p.parseDate("2025-01-05", "yyyy-MM-dd"))
         assertEquals(LocalDate.of(2025, 1, 5), p.parseDate("05/01/2025 14:32:10", "dd/MM/yyyy"))
         // A four-digit year must not be read as two digits plus leftovers.

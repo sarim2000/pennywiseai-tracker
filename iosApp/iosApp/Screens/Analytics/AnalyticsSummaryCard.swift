@@ -92,7 +92,7 @@ struct AnalyticsSummaryCard: View {
         }
     }
 
-    private func statColumn<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
+    private func statColumn<Value: View>(_ label: LocalizedStringKey, @ViewBuilder value: () -> Value) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
             Text(label)
                 .font(AppTypography.caption2)

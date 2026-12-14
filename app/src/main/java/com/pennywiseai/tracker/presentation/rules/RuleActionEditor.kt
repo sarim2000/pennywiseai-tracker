@@ -11,9 +11,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.domain.model.rule.*
-import com.pennywiseai.tracker.ui.components.CategoryIcon
+import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
+import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
 import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
 import com.pennywiseai.tracker.ui.theme.Spacing
@@ -34,7 +36,8 @@ private fun actionTypeLabel(type: ActionType): Int = when (type) {
 internal fun ActionEditor(
     action: RuleAction,
     onActionChange: (RuleAction) -> Unit,
-    allAccounts: List<RulesViewModel.AccountInfo> = emptyList()
+    allAccounts: List<RulesViewModel.AccountInfo> = emptyList(),
+    allCategories: List<CategoryEntity> = emptyList()
 ) {
     var actionTypeDropdownExpanded by remember { mutableStateOf(false) }
     var actionFieldDropdownExpanded by remember { mutableStateOf(false) }
@@ -173,49 +176,40 @@ internal fun ActionEditor(
 
             // Dynamic value input based on selected action field
             when (action.field) {
-                TransactionField.CATEGORY -> {
-                    // Category chips and input
-                    val commonCategories = listOf(
-                        "Food & Dining", "Transportation", "Shopping",
-                        "Bills & Utilities", "Entertainment", "Healthcare",
-                        "Investments", "Others"
-                    )
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                        modifier = Modifier.fillMaxWidth()
+                // CLEAR ignores the value, so it has no category to pick.
+                TransactionField.CATEGORY -> if (action.actionType != ActionType.CLEAR) {
+                    // Picked from the real categories, not typed, so the rule can't name
+                    // one that doesn't exist (#1643). A rule saved with a category since
+                    // deleted still shows that name, unchanged until another is picked.
+                    var showCategoryPicker by remember { mutableStateOf(false) }
+                    val selected = allCategories.find { it.name == action.value }
+                    // A sheet, as in the transaction editor, so its search field gets the keyboard.
+                    ExposedDropdownMenuBox(
+                        expanded = showCategoryPicker,
+                        onExpandedChange = { showCategoryPicker = it }
                     ) {
-                        commonCategories.forEach { category ->
-                            val selected = action.value == category
-                            FilterChip(
-                                selected = selected,
-                                shapes = FilterChipDefaults.shapes(),
-                                colors = FilterChipDefaults.filterChipColors(),
-                                onClick = { onActionChange(action.copy(value = category)) },
-                                label = { Text(categoryLabel(category), style = MaterialTheme.typography.bodySmall) },
-                                leadingIcon = {
-                                    CategoryIcon(
-                                        category = category,
-                                        size = FilterChipDefaults.IconSize,
-                                        // Selected, the chip's own ink reads on its fill; the hue may not.
-                                        tint = if (selected) LocalContentColor.current else null,
-                                        decorative = true
-                                    )
-                                }
-                            )
-                        }
+                        TextField(
+                            state = rememberSyncedTextFieldState(categoryLabel(action.value)) {},
+                            readOnly = true,
+                            label = { Text(stringResource(R.string.rules_category_name_label)) },
+                            leadingIcon = { SelectedCategoryIcon(selected) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = showCategoryPicker) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                            shape = RoundedField.shape,
+                            colors = RoundedField.colors()
+                        )
                     }
-
-                    TextField(
-                        state = rememberSyncedTextFieldState(action.value) { onActionChange(action.copy(value = it)) },
-                        label = { Text(stringResource(R.string.rules_category_name_label)) },
-                        placeholder = { Text(stringResource(R.string.rules_category_name_placeholder)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        shape = RoundedField.shape,
-                        colors = RoundedField.colors()
-                    )
+                    if (showCategoryPicker) {
+                        QuickCategoryPickerSheet(
+                            currentCategory = action.value,
+                            categories = allCategories,
+                            onCategorySelected = {
+                                onActionChange(action.copy(value = it))
+                                showCategoryPicker = false
+                            },
+                            onDismiss = { showCategoryPicker = false }
+                        )
+                    }
                 }
 
                 TransactionField.TYPE -> {

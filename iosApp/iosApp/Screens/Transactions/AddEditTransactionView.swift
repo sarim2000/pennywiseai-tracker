@@ -14,10 +14,10 @@ struct TransferDraft {
 
     /// Why Save is off, or nil. Money only moves within one currency.
     var problem: String? {
-        guard let from, let to else { return "Pick the account the money leaves and the one it goes to." }
-        if from.bankName == to.bankName && from.accountLast4 == to.accountLast4 { return "Pick two different accounts." }
+        guard let from, let to else { return String(localized: "Pick the account the money leaves and the one it goes to.") }
+        if from.bankName == to.bankName && from.accountLast4 == to.accountLast4 { return String(localized: "Pick two different accounts.") }
         if from.currency.caseInsensitiveCompare(to.currency) != .orderedSame {
-            return "Both accounts need to be in the same currency. This one goes from \(from.currency) to \(to.currency)."
+            return String(localized: "Both accounts need to be in the same currency. This one goes from \(from.currency) to \(to.currency).")
         }
         return nil
     }
@@ -276,7 +276,7 @@ struct AddEditTransactionView: View {
         }
     }
 
-    private var navigationTitle: String {
+    private var navigationTitle: LocalizedStringKey {
         if editingTransfer { return "Edit Transfer" }
         return isEditing ? "Edit Transaction" : "Add Transaction"
     }
@@ -284,7 +284,7 @@ struct AddEditTransactionView: View {
     private var typePicker: some View {
         Picker("Type", selection: $selectedType) {
             ForEach(transactionTypes, id: \.self) { type in
-                Text(type.capitalized).tag(type)
+                Text(LocalizedStringKey(type.capitalized)).tag(type)
             }
         }
     }
@@ -293,7 +293,7 @@ struct AddEditTransactionView: View {
     private var transferSection: some View {
         Section {
             if editingTransfer {
-                LabeledContent("Type", value: "Transfer")
+                LabeledContent("Type", value: String(localized: "Transfer"))
             } else {
                 typePicker
                 Toggle("Between my accounts", isOn: $betweenAccounts)
@@ -335,7 +335,7 @@ struct AddEditTransactionView: View {
             }
 
             if isSplit {
-                LabeledContent("Category", value: "Split")
+                LabeledContent("Category", value: String(localized: "Split"))
             } else {
                 Picker("Category", selection: $selectedCategory) {
                     ForEach(categories, id: \.self) { category in

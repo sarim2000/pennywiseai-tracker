@@ -692,6 +692,33 @@ object PennyWiseMigrations {
         }
     }
 
+    /**
+     * Money back (#1525): the refund_links table and each side's linked total, nothing else.
+     * Reimbursement links (#1389) stay as they are, so no past month's totals change until
+     * the user links something. Plain ADD COLUMN and CREATE that SQLite 3.18 runs.
+     */
+    val MIGRATION_75_76 = object : Migration(75, 76) {
+        override suspend fun migrate(db: SQLiteConnection) {
+            if (!db.hasColumn("transactions", "refunded_total")) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN refunded_total TEXT DEFAULT NULL")
+            }
+            if (!db.hasColumn("transactions", "refund_linked_total")) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN refund_linked_total TEXT DEFAULT NULL")
+            }
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `refund_links` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`purchase_id` INTEGER NOT NULL, `refund_id` INTEGER NOT NULL, `amount` TEXT NOT NULL, " +
+                    "`created_at` TEXT NOT NULL, " +
+                    "FOREIGN KEY(`purchase_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                    "FOREIGN KEY(`refund_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_refund_links_purchase_id_refund_id` ON `refund_links` (`purchase_id`, `refund_id`)"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_refund_links_refund_id` ON `refund_links` (`refund_id`)")
+        }
+    }
+
     /** Live transaction rows matching [where], with the columns [signedAccountSum] reads. */
     internal fun SQLiteConnection.ledgerRows(where: String, vararg args: String): List<TransactionEntity> {
         val converters = Converters()
@@ -768,6 +795,7 @@ object PennyWiseMigrations {
         MIGRATION_70_71,
         MIGRATION_71_72,
         MIGRATION_73_74,
+        MIGRATION_75_76,
     )
 }
 

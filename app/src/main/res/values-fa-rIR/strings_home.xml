@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ══ Home screen ══ -->
+    <!-- Home sections (headers + edit-home sheet) -->
+    <!-- Last row of Home's accounts: the credit cards' unused limit, totalled per currency -->
+    <!-- Empty state -->
+    <!-- FABs + full resync -->
+    <!-- Home shortcut labels sit under a 64dp shape: keep them to about 10 characters -->
+    <!-- Read out for the Unsorted shortcut with its count badge -->
+    <!-- %1$d is the most shortcuts the row holds (4) -->
+    <!-- Second step before "Rebuild from scratch" runs (#1555) -->
+    <!-- More options sheet -->
+    <!-- Edit home screen sheet -->
+    <!-- Subscriptions + loans summary cards -->
+    <!-- ══ Greeting card (home header) ══ -->
+    <!-- ══ Bottom navigation ══ -->
+    <!-- ══ Shared components ══ -->
+    <!-- Spotlight tutorial -->
+    <!-- Transaction type filter (short labels) -->
+    <!-- ══ SMS scan progress dialog ══ -->
+    <!-- %1$s is a duration such as "2m 5s" -->
+    <!-- Short elapsed/remaining durations -->
+    <!-- ══ Shared cards ══ -->
+    <!-- Account carousel -->
+    <!-- Balance / spending card -->
+    <!-- %1$s is a formatted (or masked) amount -->
+    <!-- TalkBack: what tapping a figure does ("double tap to see its transactions") -->
+    <!-- Budget card -->
+    <!-- Amount the user can still spend each day for the rest of the budget window, e.g. "₹450/day" -->
+    <!-- %1$s is a weekday name -->
+    <!-- %1$d is the day of month the budget starts on -->
+    <!-- %1$s is a date range -->
+    <!-- Budget pace: spending compared with an even spend across the period -->
+    <!-- Tap action on the pace status / chart legend: shows the explanation below -->
+    <!-- Shown under the pace status on the budget card -->
+    <!-- Group cards -->
+    <!-- Transaction count · latest date -->
+    <!-- Cash flow card -->
+    <!-- Transaction row -->
+    <!-- A split row in a category-filtered list: its full amount, e.g. "Split of ₹10,000" -->
+    <!-- %1$s is the last 4 digits of the other account -->
+    <!-- ══ Home-screen widgets ══ -->
+    <!-- Add transaction widget -->
+    <!-- Budget widget -->
+    <!-- Spending pie widget -->
+    <!-- Slice that groups the smallest categories -->
+    <!-- Recent transactions widget -->
+    <!-- Spending summary widget -->
+    <!-- ══ Notifications ══ -->
+    <!-- SMS scan progress (foreground worker) -->
+    <!-- New transaction notification -->
+    <!-- Lock-screen title of the balance alert; %1$s is the bank name. No figures. -->
+    <!-- Alert title, the amount alone; the merchant is the line below. %1$s amount with currency -->
+    <!-- An SMS from a sender the user has added from before (#994): not saved until they tap Add. -->
+    <!-- Shown when the app couldn't tell the category -->
+    <!-- Marks the transaction as not counting toward spending/income totals (kept in history and the balance) -->
+    <!-- Balance check (#734); %1$s the difference with currency; the bank name opens the text -->
+    <!-- After a category is picked from the notification; %1$s is the category -->
+    <!-- Learned-note action: keep this pick, but don't remember the merchant -->
+    <!-- Evening recap notification -->
+    <!-- %1$s is today's spending, e.g. "JD 23.500" -->
+    <!-- Follows notif_daily_uncategorized after " — ": why sorting matters -->
+    <!-- Home "Needs a category" card: this month's transactions still in Others -->
+    <!-- %d is how many one round of sorting covers, oldest first -->
+    <!-- Header over a stack of transaction alerts -->
+    <!-- Balance chart legend -->
+    <!-- A selected chart point that averages several days: their first and last date -->
+    <!-- Under the date range above: the averaged amount (%1$s). Keep it short. -->
+    <!-- One-time Home card for engaged free users (#945). No price, link or website. -->
+    <!-- Home hero card. %1$s is a month name ("November") -->
+    <!-- %1$s is the user's own budget name -->
+    <!-- %1$s is a month name ("November") -->
+    <!-- %1$s is the user's own budget name -->
+    <!-- %1$s is a formatted amount -->
+    <!-- The budget limit under the progress bar; %1$s is a formatted amount -->
+    <!-- What can still be spent each day; %1$s is a formatted amount -->
+    <!-- Home nudge under the hero: the mascot's one line. %1$s is a formatted amount -->
+    <!-- Home sections -->
+    <!-- Subtitle of a recent transaction still in Others -->
+    <!-- Month-end forecast on the "Spent this month" card -->
+    <!-- Safe to spend card + breakdown sheet -->
+    <!-- Weekly guess: a Home card and its sheet. %1$s is a category name, %2$s a currency code. -->
+    <!-- %1$s is the setting's name, "Count card spend as expense". -->
+    <!-- %1$s is the guessed amount. -->
+    <!-- %1$d is a whole percent. -->
+    <!-- %1$s is an amount, %2$d a whole percent. -->
+</resources>

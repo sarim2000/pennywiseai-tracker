@@ -50,7 +50,7 @@ struct TopMerchantsList: View {
                 MaskedText(merchantAliases.displayName(for: merchant.name))
                     .font(AppTypography.body)
                     .lineLimit(1)
-                Text("\(merchant.count) \(merchant.count == 1 ? "transaction" : "transactions")")
+                Text("^[\(merchant.count) transaction](inflect: true)")
                     .font(AppTypography.caption2)
                     .foregroundStyle(.secondary)
             }

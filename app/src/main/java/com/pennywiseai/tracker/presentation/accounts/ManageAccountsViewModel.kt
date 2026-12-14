@@ -469,22 +469,14 @@ class ManageAccountsViewModel @Inject constructor(
     ) {
         viewModelScope.launch {
             try {
-                val existing = cardRepository.getCardById(cardId)
-                if (existing == null) {
-                    // The card was removed from another session between the
-                    // dialog opening and Save. Surface it so the user isn't
-                    // left wondering why nothing happened.
-                    _uiState.update {
-                        it.copy(errorMessage = UiText.Res(R.string.manage_accounts_msg_card_missing))
-                    }
-                    return@launch
-                }
                 // One transaction: if the account can't be made, the card stays as it
                 // was rather than becoming a CREDIT card that no list shows.
                 // Under the SMS lock: an SMS saved between the replay reading the card's
-                // transactions and its own balance write would be counted twice.
-                val saved = BankAccountMergeStore.mutationMutex.withLock {
-                    database.withTransaction {
+                // transactions and its own balance write would be counted twice. The card
+                // is read under it too, so an SMS that updated it while Save waited is kept.
+                val (existing, saved) = BankAccountMergeStore.mutationMutex.withLock {
+                    val existing = cardRepository.getCardById(cardId) ?: return@withLock null
+                    existing to database.withTransaction {
                         // A credit card is its own account. The card list drops it once it
                         // isn't DEBIT, so give it that account now rather than at its next SMS.
                         // Under the card's bank before this edit: its SMS are stored there,
@@ -513,6 +505,14 @@ class ManageAccountsViewModel @Inject constructor(
                         )
                         true
                     }
+                } ?: run {
+                    // The card was removed from another session between the
+                    // dialog opening and Save. Surface it so the user isn't
+                    // left wondering why nothing happened.
+                    _uiState.update {
+                        it.copy(errorMessage = UiText.Res(R.string.manage_accounts_msg_card_missing))
+                    }
+                    return@launch
                 }
                 if (!saved) {
                     _uiState.update {
@@ -707,6 +707,11 @@ class ManageAccountsViewModel @Inject constructor(
                 _uiState.update { it.copy(errorMessage = UiText.Res(R.string.manage_accounts_msg_merge_failed, listOf("${e.message}"))) }
             }
         }
+    }
+
+    /** Clears [shown] once its snackbar is done; a newer error stays to be shown. */
+    fun clearErrorMessage(shown: UiText) {
+        _uiState.update { if (it.errorMessage == shown) it.copy(errorMessage = null) else it }
     }
 
     fun dismissSupportNudge() {

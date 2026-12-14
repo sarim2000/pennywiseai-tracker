@@ -71,10 +71,13 @@ final class GoalsViewModel: ObservableObject {
     func setArchived(_ goal: SharedGoalItem, _ archived: Bool) -> String? {
         let saved = facade.setGoalArchived(id: goal.id, archived: archived)
         loadGoal(id: goal.id)
-        return saved ? nil : "This goal couldn't be \(archived ? "archived" : "restored"). Try again."
+        if saved { return nil }
+        return archived
+            ? String(localized: "This goal couldn't be archived. Try again.")
+            : String(localized: "This goal couldn't be restored. Try again.")
     }
 
     func delete(_ goal: SharedGoalItem) -> String? {
-        facade.deleteGoal(id: goal.id) ? nil : "This goal couldn't be deleted. Try again."
+        facade.deleteGoal(id: goal.id) ? nil : String(localized: "This goal couldn't be deleted. Try again.")
     }
 }

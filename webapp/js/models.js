@@ -249,9 +249,13 @@ export function createRule(input) {
         field: String(condition.field),
         op: String(condition.op),
         value: String(condition.value ?? ''),
+        // Per-condition join, as the phone stores logicalOperator. Older web
+        // rules only had rule.match, which migrates here.
+        join: (condition.join || input.match) === 'OR' ? 'OR' : 'AND',
       })),
     actions: {
       setCategory: String(input.actions?.setCategory || ''),
+      setType: String(input.actions?.setType || ''),
       addTags: parseTags(input.actions?.addTags),
       removeTags: parseTags(input.actions?.removeTags),
       block: Boolean(input.actions?.block),
@@ -264,6 +268,7 @@ export function createRule(input) {
 export function describeRule(rule) {
   const parts = [];
   if (rule.actions.setCategory) parts.push(`set category ${rule.actions.setCategory}`);
+  if (rule.actions.setType) parts.push(`set type ${rule.actions.setType}`);
   if (rule.actions.addTags.length) parts.push(`+${rule.actions.addTags.join(' +')}`);
   if (rule.actions.removeTags.length) parts.push(`-${rule.actions.removeTags.join(' -')}`);
   if (rule.actions.block) parts.push('block');

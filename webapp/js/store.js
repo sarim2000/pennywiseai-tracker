@@ -166,8 +166,13 @@ export function createStore(adapter = memoryAdapter(), options = {}) {
         const next = applyRuleResult(tx, outcome);
         // Existing rows are never deleted by a rule; a block just changes nothing here.
         if (!next) continue;
-        if (next.category !== tx.category || next.tags.join('|') !== (tx.tags ?? []).join('|')) {
+        if (
+          next.category !== tx.category ||
+          next.type !== tx.type ||
+          next.tags.join('|') !== (tx.tags ?? []).join('|')
+        ) {
           tx.category = next.category;
+          tx.type = next.type;
           tx.tags = next.tags;
           tx.updatedAt = nowISO();
           changed++;

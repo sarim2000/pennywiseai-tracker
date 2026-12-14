@@ -205,8 +205,17 @@ function valueControl(condition, index, state) {
       ${TX_TYPE_KEYS.map((type) => html`<option value="${type}" ${type === condition.value ? raw('selected') : ''}>${type}</option>`)}
     </select>`;
   }
-  return html`<input class="input" name="c_value_${index}" value="${condition.value}" placeholder="Value"
-    ${condition.field === 'AMOUNT' ? raw('inputmode="decimal"') : ''} />`;
+  const definition = RULE_FIELDS[condition.field];
+  if (definition?.date) {
+    return html`<input class="input" type="date" name="c_value_${index}" value="${condition.value}" />`;
+  }
+  if (definition?.time) {
+    return html`<input class="input" type="time" name="c_value_${index}" value="${condition.value}" />`;
+  }
+  if (definition?.number) {
+    return html`<input class="input" inputmode="decimal" name="c_value_${index}" value="${condition.value}" placeholder="Value" />`;
+  }
+  return html`<input class="input" name="c_value_${index}" value="${condition.value}" placeholder="Value" />`;
 }
 
 function renderRuleSheet(ctx, editing) {
@@ -225,18 +234,16 @@ function renderRuleSheet(ctx, editing) {
 
       <div class="field">
         <label>When</label>
-        <div class="segmented" style="margin-bottom:8px">
-          ${['AND', 'OR'].map(
-            (mode) => html`<label class="seg-option">
-              <input type="radio" name="rule_match" value="${mode}" ${draft.match === mode ? raw('checked') : ''} hidden />
-              <span>${mode === 'AND' ? 'All match' : 'Any match'}</span>
-            </label>`,
-          )}
-        </div>
 
         ${draft.conditions.map(
           (condition, index) => html`<div class="card tight" style="margin-bottom:8px;padding:10px" data-cond-index="${index}">
-            <div class="row" style="gap:8px">
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+              ${index > 0
+                ? html`<select class="select" name="c_join_${index}" aria-label="Combine with the previous condition" style="min-height:44px;max-width:84px">
+                    <option value="AND" ${condition.join !== 'OR' ? raw('selected') : ''}>and</option>
+                    <option value="OR" ${condition.join === 'OR' ? raw('selected') : ''}>or</option>
+                  </select>`
+                : ''}
               <select class="select" name="c_field_${index}" data-overlay-change="change" style="min-height:44px">
                 ${RULE_FIELD_KEYS.map(
                   (field) => html`<option value="${field}" ${field === condition.field ? raw('selected') : ''}>${RULE_FIELDS[field].label}</option>`,
@@ -281,6 +288,15 @@ function renderRuleSheet(ctx, editing) {
             ${state.categories.map(
               (category) =>
                 html`<option value="${category.name}" ${category.name === draft.actions.setCategory ? raw('selected') : ''}>${category.emoji} ${category.name}</option>`,
+            )}
+          </select>
+        </div>
+        <div class="field" style="margin-top:8px">
+          <label for="act_type">Set type</label>
+          <select class="select" id="act_type" name="act_type">
+            <option value="">Don't change</option>
+            ${TX_TYPE_KEYS.map(
+              (type) => html`<option value="${type}" ${type === draft.actions.setType ? raw('selected') : ''}>${type}</option>`,
             )}
           </select>
         </div>
@@ -341,7 +357,11 @@ function renderRuleSheet(ctx, editing) {
         return;
       }
       const hasAction =
-        draft.actions.setCategory || draft.actions.addTags.length || draft.actions.removeTags.length || draft.actions.block;
+        draft.actions.setCategory ||
+        draft.actions.setType ||
+        draft.actions.addTags.length ||
+        draft.actions.removeTags.length ||
+        draft.actions.block;
       if (!hasAction) {
         ctx.toast('Pick at least one action');
         return;
@@ -359,14 +379,15 @@ function captureRuleForm() {
   const root = document.querySelector('#overlay-form');
   if (!root || !ruleDraft) return;
   ruleDraft.name = root.querySelector('[name="rule_name"]')?.value ?? ruleDraft.name;
-  ruleDraft.match = root.querySelector('[name="rule_match"]:checked')?.value ?? ruleDraft.match;
-  ruleDraft.conditions = [...root.querySelectorAll('[data-cond-index]')].map((row) => ({
+  ruleDraft.conditions = [...root.querySelectorAll('[data-cond-index]')].map((row, index) => ({
     field: row.querySelector('[name^="c_field_"]')?.value ?? '',
     op: row.querySelector('[name^="c_op_"]')?.value ?? '',
     value: row.querySelector('[name^="c_value_"]')?.value ?? '',
+    join: index > 0 ? (row.querySelector('[name^="c_join_"]')?.value ?? 'AND') : 'AND',
   }));
   ruleDraft.actions = {
     setCategory: root.querySelector('[name="act_category"]')?.value ?? '',
+    setType: root.querySelector('[name="act_type"]')?.value ?? '',
     addTags: parseTags(root.querySelector('[name="act_add_tags"]')?.value ?? ''),
     removeTags: parseTags(root.querySelector('[name="act_remove_tags"]')?.value ?? ''),
     block: root.querySelector('[name="act_block"]')?.checked ?? false,

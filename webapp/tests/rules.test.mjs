@@ -38,7 +38,7 @@ test('conditions read the transaction fields', () => {
   assert.equal(conditionMatches({ field: 'AMOUNT', op: 'EQUALS', value: '450' }, tx(), state), true);
 });
 
-test('a rule needs conditions and honours AND / OR', () => {
+test('a rule needs conditions and honours each condition join', () => {
   const base = createRule({
     name: 'r',
     conditions: [
@@ -47,8 +47,42 @@ test('a rule needs conditions and honours AND / OR', () => {
     ],
   });
   assert.equal(ruleMatches(base, tx(), state), false, 'AND: one fails');
-  assert.equal(ruleMatches({ ...base, match: 'OR' }, tx(), state), true, 'OR: one holds');
+  const anyMatch = {
+    ...base,
+    conditions: base.conditions.map((condition, index) => ({ ...condition, join: index ? 'OR' : 'AND' })),
+  };
+  assert.equal(ruleMatches(anyMatch, tx(), state), true, 'OR: one holds');
   assert.equal(ruleMatches(createRule({ name: 'empty' }), tx(), state), false, 'no conditions never fires');
+});
+
+test('conditions fold left to right, as on the phone', () => {
+  // (false AND true) OR true = true; a plain AND/OR split would differ.
+  const rule = createRule({
+    name: 'mixed',
+    conditions: [
+      { field: 'MERCHANT', op: 'CONTAINS', value: 'Never' },
+      { field: 'MERCHANT', op: 'CONTAINS', value: 'Swiggy', join: 'AND' },
+      { field: 'TYPE', op: 'EQUALS', value: 'EXPENSE', join: 'OR' },
+    ],
+  });
+  assert.equal(ruleMatches(rule, tx(), state), true);
+});
+
+test('calendar conditions compare the transaction date and clock', () => {
+  const at = (field, op, value) => conditionMatches({ field, op, value }, tx(), state);
+  assert.equal(at('TRANSACTION_DATE', 'EQUALS', '2026-11-12'), true);
+  assert.equal(at('TRANSACTION_DATE', 'LESS_THAN', '2026-11-13'), true);
+  assert.equal(at('TRANSACTION_DATE', 'GREATER_THAN', '2026-11-12'), false);
+  assert.equal(at('TRANSACTION_TIME', 'GREATER_THAN', '13:00'), true);
+  assert.equal(at('TRANSACTION_TIME', 'LESS_THAN_OR_EQUAL', '13:30'), true);
+  assert.equal(at('TRANSACTION_HOUR', 'EQUALS', '13'), true);
+  assert.equal(at('TRANSACTION_DAY_OF_WEEK', 'EQUALS', '4'), true, '2026-11-12 is a Thursday');
+  assert.equal(at('TRANSACTION_DAY_OF_WEEK', 'IN', '1,4,7'), true);
+  assert.equal(at('TRANSACTION_DAY_OF_MONTH', 'EQUALS', '12'), true);
+  assert.equal(at('TRANSACTION_DAY_OF_MONTH', 'IN', '1,12'), true);
+  // Invalid values make the condition a non-match, never a crash.
+  assert.equal(at('TRANSACTION_DATE', 'EQUALS', '12-11-2026'), false);
+  assert.equal(at('TRANSACTION_HOUR', 'EQUALS', '99'), false);
 });
 
 test('runRules collects the actions of every matching rule', () => {
@@ -88,7 +122,15 @@ test('describeConditions reads like the rule editor', () => {
     ],
   });
   assert.equal(describeConditions(rule), 'Merchant contains "Swiggy" and Amount greater than "100"');
-  assert.equal(describeConditions({ ...rule, match: 'OR' }), 'Merchant contains "Swiggy" or Amount greater than "100"');
+  const anyMatch = createRule({
+    name: 'r',
+    match: 'OR',
+    conditions: [
+      { field: 'MERCHANT', op: 'CONTAINS', value: 'Swiggy' },
+      { field: 'AMOUNT', op: 'GREATER_THAN', value: '100' },
+    ],
+  });
+  assert.equal(describeConditions(anyMatch), 'Merchant contains "Swiggy" or Amount greater than "100"');
 });
 
 test('importing runs the rules and blocked rows are left out', () => {
@@ -167,32 +209,40 @@ test('a phone rule converts when everything it does is supported', () => {
   assert.deepEqual(rule.actions.addTags, ['big']);
 });
 
-test('a phone rule the web engine cannot fully represent is skipped, not narrowed', () => {
+test('a phone rule converts every condition the mobile evaluator knows', () => {
+  const rule = ruleFromPhone({
+    conditions: [
+      { field: 'TRANSACTION_TIME', operator: 'LESS_THAN', value: '09:00', logicalOperator: 'AND' },
+      { field: 'TRANSACTION_DAY_OF_WEEK', operator: 'IN', value: '1,6,7', logicalOperator: 'OR' },
+      { field: 'TRANSACTION_DATE', operator: 'GREATER_THAN', value: '2026-01-01', logicalOperator: 'AND' },
+    ],
+    actions: [
+      { field: 'CATEGORY', actionType: 'SET', value: 'X' },
+      { field: 'TYPE', actionType: 'SET', value: 'INCOME' },
+    ],
+  });
+  assert.ok(rule, 'no longer skipped');
+  assert.deepEqual(
+    rule.conditions.map((condition) => condition.join),
+    ['AND', 'OR', 'AND'],
+    'mixed AND / OR is kept per condition',
+  );
+  assert.equal(rule.actions.setType, 'INCOME');
+});
+
+test('a phone rule the web engine cannot represent is skipped, not narrowed', () => {
   const supported = (overrides = {}) =>
     ruleFromPhone({
       conditions: [{ field: 'MERCHANT', operator: 'CONTAINS', value: 'x' }],
       actions: [{ field: 'CATEGORY', actionType: 'SET', value: 'X' }],
       ...overrides,
     });
-  // A condition the web engine lacks (time of day).
-  assert.equal(
-    supported({ conditions: [{ field: 'TRANSACTION_TIME', operator: 'BEFORE', value: '09:00' }] }),
-    null,
-  );
-  // An operator it lacks.
+  // A field it lacks.
+  assert.equal(supported({ conditions: [{ field: 'FOO', operator: 'EQUALS', value: 'x' }] }), null);
+  // An operator it lacks for that field.
   assert.equal(supported({ conditions: [{ field: 'TYPE', operator: 'IN', value: 'EXPENSE,CREDIT' }] }), null);
   // An action it lacks (append to the merchant).
   assert.equal(supported({ actions: [{ field: 'MERCHANT', actionType: 'APPEND', value: ' y' }] }), null);
-  // Mixed AND / OR conditions.
-  assert.equal(
-    supported({
-      conditions: [
-        { field: 'MERCHANT', operator: 'CONTAINS', value: 'x', logicalOperator: 'AND' },
-        { field: 'TYPE', operator: 'EQUALS', value: 'INCOME', logicalOperator: 'OR' },
-      ],
-    }),
-    null,
-  );
   // Broken JSON.
   assert.equal(ruleFromPhone({ conditions: 'not json', actions: '[]' }), null);
 });
@@ -210,8 +260,8 @@ test('phone rules come in with an Android backup', () => {
         },
         {
           name: 'Too fancy',
-          conditions: JSON.stringify([{ field: 'TRANSACTION_HOUR', operator: 'IS', value: '9' }]),
-          actions: JSON.stringify([{ field: 'CATEGORY', actionType: 'SET', value: 'X' }]),
+          conditions: JSON.stringify([{ field: 'TRANSACTION_HOUR', operator: 'EQUALS', value: '9' }]),
+          actions: JSON.stringify([{ field: 'MERCHANT', actionType: 'APPEND', value: ' y' }]),
           isActive: true,
         },
       ],

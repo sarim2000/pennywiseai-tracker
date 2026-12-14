@@ -58,7 +58,10 @@ object CompiledPatterns {
             Regex("""to\s+([^\.\n]+?)(?:\s+on|\s+at|\s+Ref|\s+UPI)""", RegexOption.IGNORE_CASE)
         val FROM_PATTERN =
             Regex("""from\s+([^\.\n]+?)(?:\s+on|\s+at|\s+Ref|\s+UPI)""", RegexOption.IGNORE_CASE)
-        val AT_PATTERN = Regex("""at\s+([^\.\n]+?)(?:\s+on|\s+Ref)""", RegexOption.IGNORE_CASE)
+        // Not when a date or time follows: "credited ... at 05-11-2026 10:30:45 IST"
+        // has no payee after "at", and the timestamp used to be taken as one.
+        val AT_PATTERN =
+            Regex("""at\s+(?!\d{1,2}[:/-]\d)([^\.\n]+?)(?:\s+on|\s+Ref)""", RegexOption.IGNORE_CASE)
         val FOR_PATTERN =
             Regex("""for\s+([^\.\n]+?)(?:\s+on|\s+at|\s+Ref)""", RegexOption.IGNORE_CASE)
         val ALL_PATTERNS = listOf(TO_PATTERN, FROM_PATTERN, AT_PATTERN, FOR_PATTERN)

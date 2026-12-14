@@ -117,6 +117,13 @@ class GoalRepository @Inject constructor(
         realFlow = { goalDao.observeContributionsForTransaction(transactionId) }
     )
 
+    suspend fun getGoal(goalId: Long): GoalEntity? =
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            demoDataStore.goals.value.firstOrNull { it.id == goalId }
+        } else {
+            goalDao.getGoal(goalId)
+        }
+
     /** Whether a new goal may be created: Pro, or fewer active goals than the free limit. */
     suspend fun canCreateGoal(isPro: Boolean, today: LocalDate = LocalDate.now()): Boolean =
         GoalRules.canCreateGoal(isPro, observeGoals(today).first().count { it.isActive })

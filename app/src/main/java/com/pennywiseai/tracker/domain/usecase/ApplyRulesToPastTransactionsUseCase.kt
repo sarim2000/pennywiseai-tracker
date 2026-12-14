@@ -2,6 +2,8 @@ package com.pennywiseai.tracker.domain.usecase
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
+import com.pennywiseai.tracker.utils.countedAmount
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionLocationRepository
@@ -423,3 +425,7 @@ internal fun List<RuleApplication>.landedOn(kept: TransactionEntity, raw: Transa
         if (mods.isEmpty()) null else app.copy(fieldsModified = mods)
     }
 }
+
+/** Blank, or Others under its current name; rows counting for nothing are skipped. */
+fun TransactionEntity.awaitsCategoryForRules(): Boolean =
+    (category.isBlank() || category == BuiltinCategoryNames.current("Others")) && countedAmount().signum() > 0

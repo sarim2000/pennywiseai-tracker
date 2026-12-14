@@ -881,6 +881,8 @@ open class TransactionRepository @Inject constructor(
             demoDataStore.updateTransaction(tx.copy(excludedFromAnalytics = excluded, updatedAt = LocalDateTime.now()))
             return 1
         }
+        val existing = transactionDao.getTransactionById(transactionId) ?: return 0
+        if (isTransactionFrozen(existing, bypassDemo = true)) return 0
         return transactionDao.setExcludedFromAnalytics(transactionId, excluded, LocalDateTime.now())
     }
 

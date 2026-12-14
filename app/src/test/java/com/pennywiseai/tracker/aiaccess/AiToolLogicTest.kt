@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.aiaccess
 
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
+import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.RecurringFrequency
 import com.pennywiseai.tracker.data.database.entity.RecurringTransactionEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
@@ -10,6 +11,13 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.repository.LinkedTransactionSummary
+import com.pennywiseai.tracker.domain.model.rule.ActionType
+import com.pennywiseai.tracker.domain.model.rule.ConditionOperator
+import com.pennywiseai.tracker.domain.model.rule.RuleAction
+import com.pennywiseai.tracker.domain.model.rule.RuleCondition
+import com.pennywiseai.tracker.domain.model.rule.TransactionField
+import com.pennywiseai.tracker.domain.model.rule.TransactionRule
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
@@ -560,5 +568,62 @@ class AiToolLogicTest {
         assertEquals("Monthly", items[1]["billing_cycle"]!!.jsonPrimitive.content)
         assertEquals("2026-11-05", items[1]["next_payment"]!!.jsonPrimitive.content)
         assertEquals("Rent & Housing", items[1]["category"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `search and summary support aliases, exclude filters, subCategories and echo filters`() {
+        val out = AiToolLogic.searchTransactions(
+            all = listOf(txn("AMZN PAY", "500", category = "Shopping", id = 1L), txn("Swiggy", "250", category = "Dining", id = 2L)),
+            query = "Amazon",
+            category = null,
+            type = null,
+            limit = 10,
+            aliases = mapOf("AMZN PAY" to "Amazon"),
+            excludeCategories = listOf("Food"),
+            subCategories = mapOf("Food" to listOf("Dining")),
+        )
+        val rows = out["transactions"]!!.jsonArray
+        assertEquals(1, rows.size)
+        assertEquals("1", rows[0].jsonObject["id"]!!.jsonPrimitive.content)
+        assertEquals("Amazon", rows[0].jsonObject["alias"]!!.jsonPrimitive.content)
+        assertTrue("filters" in out)
+
+        val summary = AiToolLogic.spendingSummary(
+            all = listOf(txn("AMZN PAY", "500", category = "Shopping", id = 1L), txn("Swiggy", "250", category = "Dining", id = 2L)),
+            groupBy = "merchant",
+            type = "EXPENSE",
+            aliases = mapOf("AMZN PAY" to "Amazon"),
+            excludeCategories = listOf("Food"),
+            subCategories = mapOf("Food" to listOf("Dining")),
+        )
+        assertTrue("filters" in summary)
+        val groups = summary["groups"]!!.jsonArray
+        assertEquals(1, groups.size)
+        assertEquals("Amazon", groups[0].jsonObject["group"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `shareableRules masks SMS text and narration values and categories include default_tag`() {
+        val rule = TransactionRule(
+            id = "r1",
+            name = "Mask test",
+            conditions = listOf(
+                RuleCondition(TransactionField.SMS_TEXT, ConditionOperator.CONTAINS, "OTP 9988"),
+                RuleCondition(TransactionField.NARRATION, ConditionOperator.CONTAINS, "private note"),
+                RuleCondition(TransactionField.MERCHANT, ConditionOperator.CONTAINS, "Swiggy"),
+            ),
+            actions = listOf(RuleAction(TransactionField.NARRATION, ActionType.SET, "secret memo"))
+        )
+        val encoded = AiToolLogic.listRules(listOf(rule))
+        assertFalse(encoded.contains("OTP 9988"))
+        assertFalse(encoded.contains("private note"))
+        assertFalse(encoded.contains("secret memo"))
+        assertTrue(encoded.contains(AiToolLogic.HIDDEN_SMS_TEXT))
+        assertTrue(encoded.contains(AiToolLogic.HIDDEN_NOTE))
+
+        val cats = AiToolLogic.categories(
+            listOf(CategoryEntity(name = "Groceries", color = "#4CAF50", defaultTag = "NEEDS"))
+        )["categories"]!!.jsonArray
+        assertEquals("NEEDS", cats[0].jsonObject["default_tag"]!!.jsonPrimitive.content)
     }
 }

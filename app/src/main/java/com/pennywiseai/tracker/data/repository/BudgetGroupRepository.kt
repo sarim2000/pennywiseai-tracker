@@ -129,6 +129,9 @@ class BudgetGroupRepository @Inject constructor(
     suspend fun getGroupById(budgetId: Long): BudgetEntity? =
         budgetDao.getBudgetById(budgetId)
 
+    suspend fun getActiveGroup(budgetId: Long): BudgetWithCategories? =
+        getActiveGroups().first().firstOrNull { it.budget.id == budgetId }
+
     suspend fun createGroup(
         name: String,
         groupType: BudgetGroupType,

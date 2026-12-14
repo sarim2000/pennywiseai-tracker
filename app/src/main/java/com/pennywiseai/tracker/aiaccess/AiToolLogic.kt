@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.aiaccess
 
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
+import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.RecurringTransactionEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
@@ -9,17 +10,30 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.repository.LinkedTransactionSummary
+import com.pennywiseai.tracker.data.rules.RuleSharingCodec
+import com.pennywiseai.tracker.domain.model.rule.ActionType
+import com.pennywiseai.tracker.domain.model.rule.TransactionField
+import com.pennywiseai.tracker.domain.model.rule.TransactionRule
+import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.LocationUtils
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.countedAmount
 import com.pennywiseai.tracker.utils.forTotals
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Collections
@@ -65,7 +79,33 @@ data class LoanPlanItem(
  */
 object AiToolLogic {
 
+    const val HIDDEN_SMS_TEXT = "(SMS text hidden)"
+    const val HIDDEN_NOTE = "(note hidden)"
+    const val NO_NOTE_ACTIONS =
+        "Rules that write a transaction's note can't be created or changed from here: notes are hidden from AI apps. Create it in PennyWise → Rules."
+    private val HIDDEN_FIELDS = setOf(TransactionField.SMS_TEXT, TransactionField.NARRATION)
+    const val NO_HIDDEN_CONDITIONS =
+        "Rules that match on SMS text or a transaction's note can't be created or changed from here: both are hidden from AI apps. Create it in PennyWise → Rules."
+
     const val MAX_ROWS = 200
+
+    /**
+     * Rules as AI apps may see them: SMS text and notes are masked so private text never leaves the phone.
+     */
+    fun shareableRules(rules: List<TransactionRule>): List<TransactionRule> = rules.map { rule ->
+        rule.copy(
+            conditions = rule.conditions.map { c ->
+                when (c.field) {
+                    TransactionField.SMS_TEXT -> c.copy(value = HIDDEN_SMS_TEXT)
+                    TransactionField.NARRATION -> c.copy(value = HIDDEN_NOTE)
+                    else -> c
+                }
+            },
+            actions = rule.actions.map { a ->
+                if (a.field == TransactionField.NARRATION && a.value.isNotEmpty()) a.copy(value = HIDDEN_NOTE) else a
+            }
+        )
+    }
 
     data class GroupKey(val primary: String, val sub: String? = null)
 
@@ -99,11 +139,20 @@ object AiToolLogic {
         profileMap: Map<Long, String> = emptyMap(),
         accountProfileMap: Map<String, Long> = emptyMap(),
         trackingOnlyKeys: Set<String> = emptySet(),
-        ignoredKeys: Set<String> = emptySet()
+        ignoredKeys: Set<String> = emptySet(),
+        aliases: Map<String, String> = emptyMap(),
+        tagsFilter: List<String> = emptyList(),
+        excludeCategories: List<String> = emptyList(),
+        excludeTags: List<String> = emptyList(),
+        subCategories: Map<String, List<String>> = emptyMap(),
     ): JsonObject {
         val q = query?.trim()?.lowercase().orEmpty()
         val requestedType = type?.trim()?.uppercase()
-        val requestedTag = tag?.trim()?.takeIf { it.isNotEmpty() }
+        val requestedTags = buildList {
+            tag?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+            addAll(tagsFilter.filter { it.isNotBlank() })
+        }.distinctBy { it.lowercase() }
+        val excludedCats = withSubCategories(excludeCategories, subCategories)
         val requestedGroup = group?.trim()?.takeIf { it.isNotEmpty() }
         val requestedProfile = profile?.trim()?.takeIf { it.isNotEmpty() }
         val radius = radiusMeters ?: 1000.0
@@ -117,13 +166,16 @@ object AiToolLogic {
                 if (key != null && (key in trackingOnlyKeys || key in ignoredKeys)) return@filter false
             }
             if (requestedType != null && !t.transactionType.name.equals(requestedType, ignoreCase = true)) return@filter false
-            if (q.isNotEmpty() && !t.merchantName.lowercase().contains(q) && t.description?.lowercase()?.contains(q) != true) {
+            if (q.isNotEmpty() &&
+                !t.merchantName.lowercase().contains(q) &&
+                t.description?.lowercase()?.contains(q) != true &&
+                aliases[t.merchantName]?.lowercase()?.contains(q) != true
+            ) {
                 return@filter false
             }
-            if (requestedTag != null) {
-                val tags = tagMap[t.id].orEmpty()
-                if (tags.none { it.equals(requestedTag, ignoreCase = true) }) return@filter false
-            }
+            val effectiveCat = if (t.isRefund()) (t.budgetCategory ?: "").ifEmpty { "Others" } else t.category
+            if (!kept(t, effectiveCat, tagMap, requestedTags, excludedCats, excludeTags)) return@filter false
+            if (excludedCats.any { x -> x.equals(t.category, ignoreCase = true) }) return@filter false
             if (requestedGroup != null) {
                 val groupName = t.groupId?.let { groupMap[it] }
                 if (!groupName.equals(requestedGroup, ignoreCase = true)) return@filter false
@@ -166,8 +218,10 @@ object AiToolLogic {
             putJsonArray("transactions") {
                 shown.forEach { t ->
                     add(buildJsonObject {
+                        put("id", t.id.toString())
                         put("date", t.dateTime.toString())
                         put("merchant", t.merchantName)
+                        aliases[t.merchantName]?.let { put("alias", it) }
                         put("category", t.category)
                         put("type", t.transactionType.name)
                         put("amount", money(t.amount, t.currency))
@@ -219,6 +273,7 @@ object AiToolLogic {
                     })
                 }
             }
+            putFilters(requestedTags, excludeCategories, excludeTags)
         }
     }
 
@@ -248,13 +303,23 @@ object AiToolLogic {
         profileMap: Map<Long, String> = emptyMap(),
         accountProfileMap: Map<String, Long> = emptyMap(),
         trackingOnlyKeys: Set<String> = emptySet(),
-        ignoredKeys: Set<String> = emptySet()
+        ignoredKeys: Set<String> = emptySet(),
+        limit: Int? = null,
+        aliases: Map<String, String> = emptyMap(),
+        tagsFilter: List<String> = emptyList(),
+        excludeCategories: List<String> = emptyList(),
+        excludeTags: List<String> = emptyList(),
+        subCategories: Map<String, List<String>> = emptyMap(),
     ): JsonObject {
         val normType = type.trim().uppercase()
         val isIncome = normType == "INCOME"
         val isInvestment = normType == "INVESTMENT"
         val requestedCategory = category?.trim()?.takeIf { it.isNotEmpty() }
-        val requestedTag = tag?.trim()?.takeIf { it.isNotEmpty() }
+        val requestedTags = buildList {
+            tag?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+            addAll(tagsFilter.filter { it.isNotBlank() })
+        }.distinctBy { it.lowercase() }
+        val excludedCats = withSubCategories(excludeCategories, subCategories)
         val requestedGroup = group?.trim()?.takeIf { it.isNotEmpty() }
         val requestedProfile = profile?.trim()?.takeIf { it.isNotEmpty() }
 
@@ -265,7 +330,9 @@ object AiToolLogic {
             val key = accountKey(t.bankName, t.accountNumber?.takeLast(4))
             if (key != null && (key in trackingOnlyKeys || key in ignoredKeys)) return@filter false
             if (account != null && accountOf(t) != account) return@filter false
-            if (requestedTag != null && tagMap[t.id].orEmpty().none { it.equals(requestedTag, ignoreCase = true) }) return@filter false
+            val tTags = tagMap[t.id].orEmpty()
+            if (requestedTags.isNotEmpty() && tTags.none { x -> requestedTags.any { it.equals(x, ignoreCase = true) } }) return@filter false
+            if (excludeTags.any { x -> tTags.any { it.equals(x, ignoreCase = true) } }) return@filter false
             if (requestedGroup != null && !t.groupId?.let { groupMap[it] }.equals(requestedGroup, ignoreCase = true)) return@filter false
             if (requestedProfile != null && !resolveProfileName(t, profileMap, accountProfileMap).equals(requestedProfile, ignoreCase = true)) {
                 return@filter false
@@ -317,10 +384,10 @@ object AiToolLogic {
             } else {
                 listOf(SummarySlice(t, effectiveCategory(t), effectiveNet))
             }
-            return if (requestedCategory != null) {
-                slices.filter { it.category.equals(requestedCategory, ignoreCase = true) }
-            } else {
-                slices
+            return slices.filter { s ->
+                (requestedCategory == null || s.category.equals(requestedCategory, ignoreCase = true)) &&
+                    excludedCats.none { x -> x.equals(s.category, ignoreCase = true) } &&
+                    (!isRefund || excludedCats.none { x -> x.equals(t.category, ignoreCase = true) })
             }
         }
 
@@ -329,7 +396,7 @@ object AiToolLogic {
 
         val normGroupBy = groupBy.trim().lowercase()
         fun keysFor(slice: SummarySlice): List<GroupKey> = when (normGroupBy) {
-            "merchant" -> listOf(GroupKey(slice.txn.merchantName))
+            "merchant" -> listOf(GroupKey(aliases[slice.txn.merchantName] ?: slice.txn.merchantName))
             "month" -> listOf(GroupKey(month(slice.txn)))
             "day" -> listOf(GroupKey(slice.txn.dateTime.toLocalDate().toString()))
             "account" -> listOf(GroupKey(accountOf(slice.txn) ?: "Unknown account"))
@@ -382,8 +449,9 @@ object AiToolLogic {
         return buildJsonObject {
             put("type", if (isIncome) "INCOME" else if (isInvestment) "INVESTMENT" else "EXPENSE")
             put("grand_total", netTotals(countedSlices, refundSlices))
+            put("total_groups", sortedGroups.size)
             putJsonArray("groups") {
-                sortedGroups.forEach { (k, slices) ->
+                sortedGroups.take(limit?.coerceAtLeast(1) ?: sortedGroups.size).forEach { (k, slices) ->
                     add(buildJsonObject {
                         put("group", k.primary)
                         k.sub?.let { put("sub", it) }
@@ -392,6 +460,7 @@ object AiToolLogic {
                     })
                 }
             }
+            putFilters(requestedTags, excludeCategories, excludeTags)
         }
     }
 
@@ -520,10 +589,131 @@ object AiToolLogic {
         }
     }
 
+    fun categories(all: List<CategoryEntity>): JsonObject = buildJsonObject {
+        putJsonArray("categories") {
+            all.forEach { c ->
+                add(buildJsonObject {
+                    put("name", c.name)
+                    put("kind", if (c.isIncome) "income" else if (c.isInvestment) "investment" else "expense")
+                    c.defaultTag?.let { put("default_tag", it) }
+                })
+            }
+        }
+    }
+
+    fun ruleFrom(args: JsonObject, actionsFromCaller: Boolean = true): TransactionRule {
+        val rule = decodeRule(args)
+        require(rule.conditions.none { it.field in HIDDEN_FIELDS }) { NO_HIDDEN_CONDITIONS }
+        require(!actionsFromCaller || rule.actions.none { it.field == TransactionField.NARRATION }) { NO_NOTE_ACTIONS }
+        return rule
+    }
+
+    private fun decodeRule(args: JsonObject): TransactionRule {
+        val shared = buildJsonObject {
+            putJsonArray("rules") {
+                add(buildJsonObject { RULE_FIELDS.forEach { k -> args[k]?.let { put(k, it) } } })
+            }
+        }
+        val rule = try {
+            RuleSharingCodec.decode(shared.toString()).rules.single()
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException(
+                "That rule isn't valid. It needs a name, at least one condition and one action, and each condition's operator and value must suit its field.",
+                e
+            )
+        }
+        require(rule.actions.none { it.actionType == ActionType.BLOCK }) { "AI apps can't create rules that block transactions." }
+        return rule
+    }
+
+    private val RULE_FIELDS = listOf("name", "description", "priority", "conditions", "actions")
+
+    fun pastApplyRefusal(rule: TransactionRule): String? {
+        val supplied = rule.conditions.map { it.field }
+        if (TransactionField.SMS_TEXT in supplied) return "A rule that matches on SMS text can't be previewed or applied to past transactions from here: SMS text is hidden from AI apps."
+        if (TransactionField.NARRATION in supplied) return "A rule that matches on a transaction's note can't be previewed or applied to past transactions from here: notes are hidden from AI apps."
+        if (!rule.isActive) return "\"${rule.name}\" is switched off, so it changes nothing. Turn it on in PennyWise → Rules first."
+        val unsafe = rule.actions.filterNot { a ->
+            when (a.actionType) {
+                ActionType.SET -> a.field == TransactionField.CATEGORY
+                ActionType.ADD_TAG, ActionType.REMOVE_TAG -> true
+                else -> false
+            }
+        }
+        if (unsafe.isEmpty()) return null
+        val why = if (unsafe.any { it.actionType == ActionType.APPEND || it.actionType == ActionType.PREPEND }) "appends text" else "changes more than categories or tags"
+        return "This rule can be saved, but can't be applied to past transactions from here because it $why. Apply it from PennyWise → Rules."
+    }
+
+    fun ruleUpdated(existing: TransactionRule, args: JsonObject): TransactionRule {
+        val json = Json { encodeDefaults = true }
+        val keepsHidden = existing.conditions.any { it.field in HIDDEN_FIELDS }
+        if (keepsHidden) require("actions" !in args && "conditions" !in args) {
+            "\"${existing.name}\" matches on SMS text or a note, which are hidden from AI apps, so only its name, description and priority can be changed from here."
+        }
+        val build: (JsonObject) -> TransactionRule = if (keepsHidden) ::decodeRule else { a -> ruleFrom(a, actionsFromCaller = "actions" in args || "conditions" in args) }
+        val edited = build(buildJsonObject {
+            put("name", existing.name)
+            existing.description?.let { put("description", it) }
+            put("priority", existing.priority)
+            put("conditions", json.encodeToJsonElement(existing.conditions))
+            put("actions", json.encodeToJsonElement(existing.actions))
+            RULE_FIELDS.forEach { k -> args[k]?.let { put(k, it) } }
+        })
+        return existing.copy(
+            name = edited.name, description = edited.description, priority = edited.priority,
+            conditions = edited.conditions, actions = edited.actions, updatedAt = System.currentTimeMillis(),
+        )
+    }
+
+    fun listRules(rules: List<TransactionRule>): String {
+        val own = RuleSharingCodec.exportable(shareableRules(rules))
+        val set = Json.parseToJsonElement(RuleSharingCodec.encode(own)).jsonObject
+        val withIds = set["rules"]!!.jsonArray.mapIndexed { i, r -> JsonObject(r.jsonObject + ("id" to JsonPrimitive(own[i].id))) }
+        return JsonObject(set + ("rules" to JsonArray(withIds))).toString()
+    }
+
+    fun applyToPast(args: JsonObject, default: String): String {
+        val raw = args["apply_to_past"] ?: return default
+        val v = raw as? JsonPrimitive ?: throw IllegalArgumentException("apply_to_past must be none, uncategorized or all.")
+        return when {
+            v.booleanOrNull == true -> "uncategorized"
+            v.booleanOrNull == false -> "none"
+            v.isString && v.content in listOf("none", "uncategorized", "all") -> v.content
+            else -> throw IllegalArgumentException("apply_to_past must be none, uncategorized or all.")
+        }
+    }
+
+    private fun withSubCategories(names: List<String>, subCategories: Map<String, List<String>>): List<String> =
+        names + names.flatMap { n -> subCategories.entries.filter { it.key.equals(n, ignoreCase = true) }.flatMap { it.value } }
+
+    private fun JsonObjectBuilder.putFilters(tag: List<String>, excludeCategories: List<String>, excludeTags: List<String>) {
+        if (tag.isEmpty() && excludeCategories.isEmpty() && excludeTags.isEmpty()) return
+        putJsonObject("filters") {
+            putJsonArray("tag") { tag.forEach { add(it) } }
+            putJsonArray("exclude_categories") { excludeCategories.forEach { add(it) } }
+            putJsonArray("exclude_tags") { excludeTags.forEach { add(it) } }
+        }
+    }
+
+    private fun kept(
+        t: TransactionEntity,
+        category: String,
+        tagsById: Map<Long, List<String>>,
+        tag: List<String>,
+        excludeCategories: List<String>,
+        excludeTags: List<String>,
+    ): Boolean {
+        val tags = tagsById[t.id].orEmpty()
+        return (tag.isEmpty() || tags.any { x -> tag.any { it.equals(x, ignoreCase = true) } }) &&
+            excludeCategories.none { it.equals(category, ignoreCase = true) } &&
+            excludeTags.none { x -> tags.any { it.equals(x, ignoreCase = true) } }
+    }
+
     private fun money(m: Money) = money(m.amount, m.currency)
 
-    private fun money(amount: BigDecimal, currency: String) = buildJsonObject {
-        put("amount", amount.setScale(2, RoundingMode.HALF_UP).toPlainString())
+    internal fun money(amount: BigDecimal, currency: String) = buildJsonObject {
+        put("amount", amount.setScale(CurrencyFormatter.fractionDigits(currency), RoundingMode.HALF_UP).toPlainString())
         put("currency", currency)
     }
 

@@ -11,6 +11,7 @@ object BankParserFactory {
         HDFCMutualFundParser(),  // HDFC Mutual Fund (must be before HDFCBankParser to avoid interception by HDFC's broad DLT pattern)
         NaviMutualFundParser(),  // Navi Mutual Fund (AMC SIP / unit-allotment SMS — NAVAMC sender)
         HDFCBankParser(),
+        PayZappWalletParser(),  // HDFC PayZapp Wallet (India) — after HDFCBankParser so getParser(HDFC sender) stays HDFC; HDFC skips wallet bodies (#1678)
         NepalSBIBankParser(),      // Nepal SBI Bank (Nepal) — NSBI_ALERT (must be before SBIBankParser to avoid SBI-match on NSBI sender)
         SBIBankParser(),
         SaraswatBankParser(),
@@ -31,6 +32,7 @@ object BankParserFactory {
         TamilnadMercantileBankParser(),  // Tamilnad Mercantile Bank (India) (#917) — ahead of TTB, which used to claim any "TMB" sender
         KeralaGraminBankParser(),
         KeralaBankParser(),  // Kerala State Co-operative Bank (India) — KELBNK; distinct from Kerala Gramin (KGBANK)
+        WBSCBLBankParser(),  // West Bengal State Co-operative Bank (India) — WBSCBL / WBCBL (#1770)
         IDBIBankParser(),
         JupiterBankParser(),
         AxisBankParser(),

@@ -1,14 +1,5 @@
-What's new in 1.3:
+What's new in 1.3.1:
 
-• Goals, loans, trips, tags and split transactions
-• Transfers between your accounts, and net worth shown per currency
-• Recurring entries, receipts on transactions and card statement schedules
-• Payday Projection and Safe to Spend show what is left until your next pay
-• Spending Insights, with charts you can tap to see the transactions behind them
-• Home Screen widgets
-• Local profiles
-• Statement and backup imports show a preview before anything is saved
-• Review changes an AI assistant proposes to budgets, goals, rules and categories before they apply
-• More rule conditions, and bank logos on accounts
-• Arabic language support
-• Fixes: currencies with three decimal places keep the third decimal
+• First launch now shows how to add bank texts automatically
+• Clearer steps for the Shortcuts setup, matching the current Shortcuts app
+• Fix: the receipt viewer stays open the first time it is shown

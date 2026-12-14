@@ -72,7 +72,12 @@ open class AccountBalanceRepository @Inject constructor(
      * too (#1621): a later row whose SMS stated its available limit (#486) keeps
      * that available, so its limit moves with its balance; a later row whose
      * limit is the one before it (copied, or set by the user) follows that row's
-     * limit instead; see [shiftDerivedRowsAfter].
+     * limit instead; see [shiftDerivedRowsAfter]. Another transaction's row at [at] (a
+     * transfer's leg, or a second SMS in the same second, #1545) keeps its place: the new
+     * row goes to the first free millisecond after it, as the unique index would replace
+     * it, and builds on the balance just before that. This transaction's own row at [at]
+     * is replaced, so processing it again writes no second row. [build] may run twice, so
+     * it must be pure.
      */
     suspend fun insertSmsTransactionBalance(
         bankName: String,
@@ -81,19 +86,117 @@ open class AccountBalanceRepository @Inject constructor(
         rebuildStartedAt: LocalDateTime? = null,
         build: (before: BigDecimal?) -> AccountBalanceEntity
     ): AccountBalanceEntity = database.withTransaction {
-        val before = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, at)
-        val row = build(before?.balance)
+        var before = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, at)
+        var row = build(before?.balance)
+        val txnId = row.transactionId
+        fun AccountBalanceEntity.isOtherTransactions() = transactionId != null && transactionId != txnId
+        var stamp = at
+        val atRow = before?.takeIf { it.timestamp == at }
+        if (atRow != null && atRow.isOtherTransactions()) {
+            // Past it, every row not this transaction's keeps its place too.
+            stamp = at.plusNanos(1_000_000)
+            while (true) {
+                val there = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, stamp)
+                    ?.takeIf { it.timestamp == stamp }
+                if (there == null || (txnId != null && there.transactionId == txnId)) break
+                stamp = stamp.plusNanos(1_000_000)
+            }
+            // The newest row strictly before it: one of its own there is replaced.
+            before = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, stamp.minusNanos(1))
+            row = build(before?.balance).copy(timestamp = stamp)
+        }
         accountBalanceDao.insertBalance(row)
         shiftDerivedRowsAfter(
-            bankName, accountLast4, at, row.balance - (before?.balance ?: BigDecimal.ZERO), rebuildStartedAt,
+            bankName, accountLast4, stamp, row.balance - (before?.balance ?: BigDecimal.ZERO), rebuildStartedAt,
             limits = if (row.isLiability) before?.creditLimit to row.creditLimit else null
         )
         row
     }
 
+    /** Whether the account has a row an SMS wrote: one the user keeps by hand (a card or loan too) has none. */
+    suspend fun hasSmsBalance(bankName: String, accountLast4: String): Boolean =
+        accountBalanceDao.countSmsSourcedBalances(bankName, accountLast4) > 0
+
     /** True when [transactionId] already has a balance row on the account. */
     suspend fun hasBalanceForTransaction(bankName: String, accountLast4: String, transactionId: Long): Boolean =
         accountBalanceDao.getOwnBalanceRow(bankName, accountLast4, transactionId) != null
+
+    /** The oldest row [transactionId] wrote on the account, or null if it never moved it. */
+    suspend fun getOwnBalanceRow(bankName: String, accountLast4: String, transactionId: Long): AccountBalanceEntity? =
+        accountBalanceDao.getOwnBalanceRow(bankName, accountLast4, transactionId)
+
+    /**
+     * Writes the row a transfer SMS moves the user's other account at the same bank by
+     * (its far side, see SmsTransferLinker): the balance just before [at] plus the leg's
+     * effect, carried to the derived rows after it as [insertSmsTransactionBalance] does.
+     * The row holds no SMS text, so it is never an anchor, and is stamped created now, so a
+     * resync never takes it for a row that survived the wipe. A row already stamped [at]
+     * keeps its place: the leg goes a millisecond later, as the unique index would
+     * replace it. The account fields are its latest row's; a card's or loan's limit is
+     * the one in force at [at]. Null, writing nothing, when the account has no row, or its
+     * balance before [at] is in another currency than its own now.
+     */
+    suspend fun insertTransferLegBalance(
+        bankName: String,
+        accountLast4: String,
+        at: LocalDateTime,
+        transactionId: Long,
+        incoming: Boolean,
+        amount: BigDecimal,
+        rebuildStartedAt: LocalDateTime? = null
+    ): AccountBalanceEntity? = database.withTransaction {
+        val latest = accountBalanceDao.getLatestBalance(bankName, accountLast4) ?: return@withTransaction null
+        var stamp = at
+        while (accountBalanceDao.existsBalanceAt(bankName, accountLast4, stamp)) stamp = stamp.plusNanos(1_000_000)
+        val prior = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, stamp)
+        if (!legAddsToSameCurrency(prior, latest)) return@withTransaction null
+        insertSmsTransactionBalance(bankName, accountLast4, stamp, rebuildStartedAt) { before ->
+            latest.copy(
+                id = 0,
+                balance = (before ?: BigDecimal.ZERO) +
+                    BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount),
+                timestamp = stamp,
+                transactionId = transactionId,
+                creditLimit = prior?.creditLimit ?: latest.creditLimit,
+                smsSource = null,
+                sourceType = "TRANSACTION",
+                createdAt = LocalDateTime.now()
+            )
+        }
+    }
+
+    /**
+     * Whether [insertTransferLegBalance] can write a leg on the account at [at], before any
+     * other row is written: the account has a balance, and the one before [at] is in the
+     * account's currency now.
+     */
+    suspend fun canWriteTransferLeg(bankName: String, accountLast4: String, at: LocalDateTime): Boolean {
+        val latest = accountBalanceDao.getLatestBalance(bankName, accountLast4) ?: return false
+        return legAddsToSameCurrency(accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, at), latest)
+    }
+
+    /** A leg adds to the balance before it: never one in another currency than the account's now. */
+    private fun legAddsToSameCurrency(prior: AccountBalanceEntity?, latest: AccountBalanceEntity) =
+        prior == null || prior.currency == latest.currency
+
+    /**
+     * Takes back the rows [transactionId] wrote on one account, and what each changed
+     * from the derived rows after it, as [removeSmsTransactionBalances] does for all of
+     * a transaction's rows. For a transfer's far leg once the account's own SMS for the
+     * same money arrived (SmsTransferLinker). True when a row was removed.
+     */
+    suspend fun removeTransferLegBalance(
+        bankName: String,
+        accountLast4: String,
+        transactionId: Long,
+        rebuildStartedAt: LocalDateTime? = null
+    ): Boolean = database.withTransaction {
+        val rows = accountBalanceDao.getBalancesForTransaction(transactionId)
+            .filter { it.bankName == bankName && it.accountLast4 == accountLast4 }
+            .sortedByDescending { it.timestamp }
+        for (row in rows) takeBack(row, rebuildStartedAt)
+        rows.isNotEmpty()
+    }
 
     /**
      * Removes [transactionId]'s balance rows before its SMS is applied again,
@@ -104,16 +207,21 @@ open class AccountBalanceRepository @Inject constructor(
         // Newest first: taking back an older row moves the newer ones, which
         // would leave their figures in this list stale.
         for (row in accountBalanceDao.getBalancesForTransaction(transactionId).sortedByDescending { it.timestamp }) {
-            accountBalanceDao.deleteBalanceById(row.id)
-            val before = accountBalanceDao.getBalanceAtOrBefore(row.bankName, row.accountLast4, row.timestamp)
-            val delta = (before?.balance ?: BigDecimal.ZERO) - row.balance
-            shiftDerivedRowsAfter(
-                row.bankName, row.accountLast4, row.timestamp, delta, rebuildStartedAt,
-                // With no limit before it, the limit moves with the balance, as inserting the row moved it:
-                // handing on "no limit" would wipe the limit of every row after.
-                limits = if (row.isLiability) row.creditLimit to (before?.creditLimit ?: row.creditLimit?.plus(delta)) else null
-            )
+            takeBack(row, rebuildStartedAt)
         }
+    }
+
+    /** Deletes [row] and takes what it changed back from the derived rows after it. */
+    private suspend fun takeBack(row: AccountBalanceEntity, rebuildStartedAt: LocalDateTime?) {
+        accountBalanceDao.deleteBalanceById(row.id)
+        val before = accountBalanceDao.getBalanceAtOrBefore(row.bankName, row.accountLast4, row.timestamp)
+        val delta = (before?.balance ?: BigDecimal.ZERO) - row.balance
+        shiftDerivedRowsAfter(
+            row.bankName, row.accountLast4, row.timestamp, delta, rebuildStartedAt,
+            // With no limit before it, the limit moves with the balance, as inserting the row moved it:
+            // handing on "no limit" would wipe the limit of every row after.
+            limits = if (row.isLiability) row.creditLimit to (before?.creditLimit ?: row.creditLimit?.plus(delta)) else null
+        )
     }
 
     /**
@@ -411,11 +519,13 @@ open class AccountBalanceRepository @Inject constructor(
         // The card's own rows, plus transfers filed under another account that name
         // it, as its Account details list shows them (a repayment from the bank).
         val key = TransferRows.accountKey(bankName, cardLast4)
+        fun filedHere(txn: TransactionEntity) = txn.bankName == bankName && txn.accountNumber == cardLast4
+        // A transfer naming the card from another account's SMS. The card's own transfer
+        // SMS names the card with its bank too (#1742), and is still its own row.
+        fun isLeg(txn: TransactionEntity) =
+            !(filedHere(txn) && txn.smsBody != null) && TransferRows.isStandaloneTransferFor(txn, key)
         val transactions = transactionDao.getTransactionsByAccountOnce(bankName, cardLast4)
-            .filter {
-                (it.bankName == bankName && it.accountNumber == cardLast4) ||
-                    TransferRows.isStandaloneTransferFor(it, key)
-            }
+            .filter { filedHere(it) || isLeg(it) }
             .sortedWith(compareBy<TransactionEntity> { it.dateTime }.thenBy { it.id })
         if (existing != null) {
             val rows = accountBalanceDao.getBalanceHistoryForAccount(bankName, cardLast4)
@@ -434,7 +544,7 @@ open class AccountBalanceRepository @Inject constructor(
         // them: one whose SMS stated a balance (the replay doesn't hold that
         // figure), and a repayment from the bank (its SMS is the bank's).
         fun keepsSms(txn: TransactionEntity) =
-            txn.smsBody != null && txn.balanceAfter == null && !TransferRows.isStandaloneTransferFor(txn, key)
+            txn.smsBody != null && txn.balanceAfter == null && !isLeg(txn)
 
         // A rebuilt account keeps what the user set on it.
         fun row(
@@ -459,7 +569,7 @@ open class AccountBalanceRepository @Inject constructor(
         ).withAccountFieldsOf(existing)
 
         // Only for a card with no SMS of its own: it stops a back-dated SMS's shift.
-        val hasOwnSms = transactions.any { it.smsBody != null && !TransferRows.isStandaloneTransferFor(it, key) }
+        val hasOwnSms = transactions.any { it.smsBody != null && !isLeg(it) }
         if (!hasOwnSms) {
             val anchorAt = transactions.firstOrNull()?.dateTime
                 ?.let { minOf(it, cardCreatedAt).minusSeconds(1) }
@@ -471,7 +581,7 @@ open class AccountBalanceRepository @Inject constructor(
             running = balanceAfterOn(
                 txn = txn,
                 key = key,
-                byDirection = TransferRows.isStandaloneTransferFor(txn, key),
+                byDirection = isLeg(txn),
                 explicitBalance = null,
                 isCreditCard = true,
                 accountCurrency = accountCurrency,
@@ -976,14 +1086,14 @@ open class AccountBalanceRepository @Inject constructor(
         val acct = dup.accountNumber
         if (bank == null || acct == null || isManualAccount(bank, acct)) return true
         if (dup.balanceAfter != null) return false
-        val history = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
-        // The oldest own row, as [ownBalanceRow] picks it: the walk of a delete starts there.
-        val own = history.filter { it.transactionId == dup.id }.minByOrNull { it.timestamp } ?: return false
+        // The oldest own row: the walk of a delete starts there. On a debit card's linked account for its spend.
+        val own = ownBalanceRow(bank, acct, dup.id) ?: return false
+        val history = accountBalanceDao.getBalanceHistoryForAccount(bank, own.accountLast4)
         // A later row can share the duplicate's timestamp.
         val later = history.filter {
             it.timestamp > own.timestamp || (it.timestamp == own.timestamp && it.id > own.id)
         }.mapTo(HashSet()) { it.id }
-        return accountBalanceDao.getBalanceRowsAfter(bank, acct, own.timestamp.minusSeconds(1), null)
+        return accountBalanceDao.getBalanceRowsAfter(bank, own.accountLast4, own.timestamp.minusSeconds(1), null)
             .filter { it.id in later }.all { it.derived }
     }
 
@@ -1080,10 +1190,12 @@ open class AccountBalanceRepository @Inject constructor(
      * The row that carries [transactionId]'s effect on an account: its oldest balance
      * row there, or null if it never reached this account's rows (then nothing of it
      * is in the balance to take back). Found whatever the transaction's currency now
-     * is: an edit may have changed it since the row was written.
+     * is: an edit may have changed it since the row was written. A debit card's spend
+     * names the card but wrote its row on the linked account, so that row counts (#1784).
      */
     private suspend fun ownBalanceRow(bankName: String, accountLast4: String, transactionId: Long): AccountBalanceEntity? =
         accountBalanceDao.getOwnBalanceRow(bankName, accountLast4, transactionId)
+            ?: accountBalanceDao.getOwnBalanceRowViaDebitCard(bankName, accountLast4, transactionId)
 
     /**
      * What [txn] did to [own]'s account, taken from [effect]: nothing for a row the
@@ -1134,7 +1246,8 @@ open class AccountBalanceRepository @Inject constructor(
         // A side with no bank (a parsed SMS) that is the row's own account is that bank's
         // account, as [TransferRows.transferSign] reads it: another bank may share the last 4.
         val bank = bankName ?: txn.bankName?.takeIf { txn.accountNumber == accountLast4 }
-        val latest = bank?.let { accountBalanceDao.getLatestBalance(it, accountLast4) }
+        val atBank = bank?.let { accountBalanceDao.getLatestBalance(it, accountLast4) }
+        val latest = atBank
             ?: (if (bankName == null) accountBalanceDao.getLatestBalanceByLast4(accountLast4) else null)
             ?: return
         if (isManualAccount(latest.bankName, latest.accountLast4)) {
@@ -1144,12 +1257,34 @@ open class AccountBalanceRepository @Inject constructor(
         }
         val own = ownBalanceRow(latest.bankName, latest.accountLast4, txn.id)
         if (own != null) {
+            // A row with no SMS text (a manual transfer's, or a transfer SMS's far leg) never
+            // takes an amount in another currency than the one it was booked in: an edit to
+            // one moves nothing, nor does undoing it. A far leg is booked in the account's
+            // resolved currency (SmsTransferLinker); a manual transfer when the stored one
+            // matches, which on a non-INR bank's SMS account can still be the INR default.
+            if (own.smsSource == null) {
+                val resolved = CurrencyFormatter.resolveAccountCurrency(own.sourceType, own.currency, own.bankName)
+                val booked = if (txn.smsBody != null) txn.currency == resolved
+                else txn.currency == own.currency || txn.currency == resolved
+                if (!booked) return
+            }
             var effect = effectOn(own, txn) { BalanceCalculator.transferLegEffect(own.isLiability, incoming, amount) }
             if (revert) effect = effect.negate()
             shiftRowAndDerivedAfter(own, effect)
             return
         }
         if (!nowRowIfNoOwnRow) return
+        // A message's side found by its last 4 alone (a parsed SMS or statement line that
+        // named no bank) never moves an SMS account: the last 4 may be another bank's
+        // account, or someone else's. Only a manual account keeps that lookup, above, as
+        // its balance is summed by last 4; a row an earlier build wrote is still undone.
+        if (atBank == null && txn.smsBody != null) return
+        // An amount in another currency than the account's never moves it (never sum
+        // across currencies). With no row of its own there, a later undo moves nothing too.
+        // Resolved, as an SMS account at a non-INR bank may still store the INR default.
+        val accountCurrency =
+            CurrencyFormatter.resolveAccountCurrency(latest.sourceType, latest.currency, latest.bankName)
+        if (txn.currency != accountCurrency) return
         var effect = BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return

@@ -422,7 +422,9 @@ internal fun EditableExtractedInfoCard(
                 }
             }
 
-            if (transaction.transactionType == TransactionType.INCOME) {
+            // A linked payment (#1525) already comes off its purchase: no budget impact of its own.
+            val hasMoneyBack by viewModel.hasMoneyBack.collectAsStateWithLifecycle()
+            if (transaction.transactionType == TransactionType.INCOME && !hasMoneyBack) {
                 BudgetImpactSection(viewModel = viewModel)
             }
         }

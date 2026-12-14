@@ -7,11 +7,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.Help
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -33,6 +36,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.pennywiseai.tracker.R
@@ -193,6 +197,24 @@ fun TransactionItem(
         nativeAmount
     }
 
+    // Money back (#1525), in the row's own currency; not on a split share. A purchase shows what it
+    // comes to once its money back comes off; money received shows what of it still counts as income.
+    val afterMoneyBack = when {
+        splitShare != null -> null
+        transaction.transactionType == TransactionType.INCOME -> transaction.refundLinkedTotal?.let {
+            stringResource(
+                R.string.money_back_left_as_income,
+                CurrencyFormatter.signed("+", CurrencyFormatter.formatCurrency((transaction.amount - it).max(BigDecimal.ZERO), transaction.currency))
+            )
+        }
+        else -> transaction.refundedTotal?.let {
+            stringResource(
+                R.string.money_back_after_refunds,
+                CurrencyFormatter.formatCurrency((transaction.amount - it).max(BigDecimal.ZERO), transaction.currency)
+            )
+        }
+    }
+
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalNavAnimatedVisibilityScope.current
     val merchantDisplay = LocalMerchantDisplay.current
@@ -263,6 +285,22 @@ fun TransactionItem(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    afterMoneyBack?.let { MoneyBackChip(it, rowInk) }
+                }
+            } else if (afterMoneyBack != null) {
+                // Money back (#1525): the amount, struck through and greyed, over what it comes to now.
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+                ) {
+                    Text(
+                        text = CurrencyFormatter.signed(amountPrefix, formattedAmount),
+                        style = PennyWiseText.amountRow.copy(textDecoration = TextDecoration.LineThrough),
+                        color = rowInk ?: colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    MoneyBackChip(afterMoneyBack, rowInk)
                 }
             } else {
                 Text(
@@ -505,6 +543,36 @@ fun TransactionCornerBadge(
                 modifier = Modifier.size(glyphSize)
             )
             is IconResource.Emoji -> EmojiGlyph(icon.emoji, glyphSize, decorative = true)
+        }
+    }
+}
+
+/** "↩ EGP 550 after refunds", or "↩ +EGP 150 left as income" on money received (#1525). */
+@Composable
+private fun MoneyBackChip(label: String, rowInk: Color?) {
+    val ink = rowInk ?: MaterialTheme.colorScheme.onSecondaryContainer
+    androidx.compose.material3.Surface(
+        shape = MaterialTheme.shapes.small,
+        color = if (rowInk != null) Color.Transparent else MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)
+        ) {
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.AutoMirrored.Filled.Undo,
+                contentDescription = null,
+                modifier = Modifier.size(Dimensions.Icon.small),
+                tint = ink
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

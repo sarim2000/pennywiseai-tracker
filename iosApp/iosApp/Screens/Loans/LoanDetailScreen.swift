@@ -27,7 +27,7 @@ struct LoanDetailScreen: View {
                 ProgressView()
             }
         }
-        .navigationTitle(viewModel.loan?.personName ?? "Loan")
+        .navigationTitle(viewModel.loan?.personName ?? String(localized: "Loan"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let loan = viewModel.loan {
@@ -127,7 +127,7 @@ struct LoanDetailScreen: View {
                 }
                 historyRow(
                     title: day(loan.occurredAtEpochMillis),
-                    subtitle: loan.isLent ? "Lent" : "Borrowed",
+                    subtitle: loan.isLent ? String(localized: "Lent") : String(localized: "Borrowed"),
                     amountMinor: loan.amountMinor,
                     currency: loan.currency,
                     sign: ""
@@ -169,7 +169,7 @@ struct LoanDetailScreen: View {
     private func paymentRow(_ payment: SharedLoanPaymentItem) -> some View {
         historyRow(
             title: day(payment.occurredAtEpochMillis),
-            subtitle: payment.note ?? "Paid back",
+            subtitle: payment.note ?? String(localized: "Paid back"),
             amountMinor: payment.amountMinor,
             currency: payment.currency,
             sign: "\u{2212} "
@@ -197,7 +197,7 @@ struct LoanDetailScreen: View {
                     .font(AppTypography.amountLarge)
                 // Until something is paid back, what's left is the whole amount.
                 if loan.paidMinor > 0 {
-                    MoneyText(minorUnits: loan.amountMinor, currency: loan.currency, prefix: "of ")
+                    MoneyText(minorUnits: loan.amountMinor, currency: loan.currency, wording: .ofTotal)
                         .font(AppTypography.body)
                         .foregroundStyle(.secondary)
                 }
@@ -209,7 +209,7 @@ struct LoanDetailScreen: View {
                     .foregroundStyle(AppColors.income)
             } else {
                 if loan.paidMinor > 0 {
-                    MoneyText(minorUnits: loan.paidMinor, currency: loan.currency, suffix: " paid back")
+                    MoneyText(minorUnits: loan.paidMinor, currency: loan.currency, suffix: String(localized: " paid back"))
                         .font(AppTypography.caption)
                         .foregroundStyle(.secondary)
                 }

@@ -207,6 +207,22 @@ class ManualBalanceCurrencyTest {
         assertBalance("800")
     }
 
+    @Test
+    fun `an SMS transfer side with no bank still re-derives a manual account with that last 4`() = runBlocking {
+        opening = null
+        current = balanceRow(AccountBalanceRepository.SOURCE_MANUAL, "900")
+        val transfer = row(1, "100", "INR").copy(
+            transactionType = TransactionType.TRANSFER, bankName = "Other Bank", accountNumber = "9999",
+            fromBankName = null, fromAccount = ACCT, toBankName = "Other Bank", toAccount = "9999",
+            smsBody = "synthetic transfer sms"
+        )
+        ledger += transfer
+
+        edit(transfer, transfer.copy(amount = BigDecimal("200")))
+
+        assertBalance("800")
+    }
+
     private companion object {
         const val ROOM_COMPAT = "com.pennywiseai.tracker.data.database.RoomCompatKt"
         const val BANK = "Cash Wallet"

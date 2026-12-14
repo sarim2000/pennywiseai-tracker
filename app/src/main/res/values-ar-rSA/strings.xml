@@ -9,15 +9,35 @@
     <string name="widget_name_add_transaction">مصروف نقدي</string>
     <string name="widget_name_summary">ملخص الإنفاق</string>
     <!-- Menu item on the Budgets screen and a goal's screen: asks the launcher to place that widget -->
+    <string name="widget_add_to_home_screen">إضافة إلى الشاشة الرئيسية</string>
     <!-- Challenge widget: the running Plan challenge (its title reuses the challenge_* strings) -->
+    <string name="widget_name_challenge">التحدي</string>
+    <string name="widget_description_challenge">تحدّيك في الخطة: أيامه وكم تبقّى منها</string>
+    <string name="widget_challenge_empty">لا يوجد تحدٍّ جارٍ</string>
+    <string name="widget_challenge_empty_hint">بضعة أيام بلا إنفاق بداية جيدة</string>
     <!-- %d: days left in the challenge, today included -->
+    <plurals name="widget_challenge_days_left">
+        <item quantity="zero">لم يتبقَّ أي يوم</item>
+        <item quantity="one">تبقّى %d يوم</item>
+        <item quantity="two">تبقّى يومان</item>
+        <item quantity="few">تبقّت %d أيام</item>
+        <item quantity="many">تبقّى %d يومًا</item>
+        <item quantity="other">تبقّى %d يوم</item>
+    </plurals>
     <!-- The challenge's days are over; the last one counts once late bank messages are in -->
+    <string name="widget_challenge_settling">يُحتسب اليوم الأخير غدًا</string>
     <!-- Bank messages can't be read, so no day counts -->
+    <string name="widget_challenge_paused">متوقف مؤقتًا</string>
     <!-- Some days count only once the app has read their bank messages; tapping the widget opens it -->
+    <string name="widget_challenge_inbox_unread">اضغط لاحتساب أيامك</string>
     <!-- TalkBack for one of the widget's day dots, before its state (challenge_day_description); %1$d: the day's number in the challenge -->
+    <string name="widget_challenge_day">اليوم %1$d</string>
     <!-- TalkBack state of a day with spending (the widget doesn't list what counted) -->
+    <string name="widget_challenge_day_missed">لم ينجح</string>
     <!-- TalkBack state of a day that hasn't settled yet (late messages, or messages still to read) -->
+    <string name="widget_challenge_day_pending">لم يُحتسب شيء بعد</string>
     <!-- %1$s: the clean days, e.g. "1 of 3 days" -->
+    <string name="widget_challenge_ended">انتهى بنتيجة %1$s</string>
     <!-- Quick-add entry points: QS tile + launcher long-press shortcut -->
     <string name="tile_add_transaction">إضافة معاملة</string>
     <string name="shortcut_add_transaction_short">إضافة</string>
@@ -39,6 +59,7 @@
     <string name="duplicate_accounts_merge">دمج وتذكّر ذلك</string>
     <string name="duplicate_accounts_keep">إبقاؤهما منفصلين</string>
     <!-- Top-bar eye, shown on every screen while the user has hidden amounts: tapping it shows them again -->
+    <string name="amounts_show">إظهار المبالغ</string>
     <!-- Docked nav action: a finished scan's result, shown for a beat in place of the icon -->
     <plurals name="dock_result_description">
         <item quantity="zero">لا معاملات جديدة</item>
@@ -49,30 +70,139 @@
         <item quantity="other">%1$d معاملة جديدة</item>
     </plurals>
     <!-- AI chat: the badge by the latest reply's mascot. Saved: the rows of an Add card were just saved -->
+    <string name="chat_badge_saved">تم الحفظ</string>
     <!-- Developer mode: a screen showing the mascot in every shape and mood, for checking it on a device -->
+    <string name="mascot_playground_title">ساحة تجربة الشخصية</string>
+    <string name="mascot_playground_subtitle">كل الأشكال والحالات، وتفاعلات تبويب الدردشة</string>
+    <string name="mascot_playground_back">رجوع</string>
+    <string name="mascot_playground_hint">اضغط لتنكزها. اسحب لتتابع إصبعك.</string>
     <!-- The slider for the figure a shape draws (how full a jar is, where a gauge's needle sits). %1$d is a percentage -->
+    <string name="mascot_playground_value">القيمة: %1$d%%</string>
+    <string name="mascot_playground_reactions_title">تفاعلات تبويب الدردشة</string>
+    <string name="mascot_playground_reactions_body">كل زر يعلن عن عملية حفظ كما تُعلن العملية الحقيقية، فيتفاعل تبويب الدردشة في الأسفل. لا يُحفظ شيء. الضغط أثناء التفاعل يندمج فيه.</string>
+    <string name="mascot_playground_moments_title">اللحظات</string>
+    <string name="mascot_playground_moments_body">كل زر يعلن عن لحظة كما يعلنها الإجراء الحقيقي: بلوغ هدف، سداد دين، حفظ نسخة احتياطية. لا يتغيّر شيء. اللحظة الأكبر تحلّ محل الأصغر.</string>
+    <string name="mascot_playground_grid_title">كل الأشكال والحالات</string>
+    <string name="mascot_playground_grid_body">اضغط على أحدها لعرضه في الأعلى.</string>
+    <string name="update_ready_title">التحديث جاهز</string>
+    <string name="update_ready_body">تم تنزيل إصدار جديد من PennyWise. أعد التشغيل لتثبيته.</string>
+    <string name="update_restart">إعادة التشغيل</string>
+    <string name="update_later">لاحقًا</string>
     <!-- rd:home -->
     <!-- Home hero under the budget meter: "₹4,264 spent of ₹40,000"; both are formatted amounts -->
+    <string name="home_hero_view_budget">عرض الميزانية</string>
+    <string name="home_hero_see_transactions">المعاملات</string>
     <!-- Home row: this month's transactions still in Others -->
+    <plurals name="home_unsorted_row">
+        <item quantity="zero">كلها مصنّفة</item>
+        <item quantity="one">%d بلا فئة</item>
+        <item quantity="two">اثنتان بلا فئة</item>
+        <item quantity="few">%d بلا فئة</item>
+        <item quantity="many">%d بلا فئة</item>
+        <item quantity="other">%d بلا فئة</item>
+    </plurals>
     <!-- rd:insights -->
+    <string name="insights_filter_type">نوع المعاملة</string>
+    <string name="insights_filter_all_profiles">جميع الملفات الشخصية</string>
+    <string name="insights_expanded">موسَّع</string>
+    <string name="insights_collapsed">مطويّ</string>
+    <string name="insights_spending_trend">اتجاه الإنفاق</string>
+    <string name="insights_type_trend">اتجاه %1$s</string>
+    <string name="insights_chart_values">عرض قيم المخطط</string>
     <!-- Chart selection: the × on the readout under a chart, and what TalkBack offers on a selected mark -->
+    <string name="chart_selection_clear">مسح التحديد</string>
     <!-- What TalkBack offers on a chart mark that isn't selected, e.g. a day of the spending heatmap -->
+    <string name="chart_selection_select">تحديد</string>
     <!-- The readout's action under a chart: opens the transactions behind the selected day, month or slice -->
+    <string name="chart_selection_see_transactions">عرض المعاملات</string>
     <!-- What TalkBack says on the hero chart's last bar while that period is still running -->
+    <string name="chart_period_current">الفترة الحالية</string>
     <!-- What TalkBack says on the hero chart's last bar when that period has ended (e.g. Last month): the period the total above is for -->
+    <string name="chart_period_summary">فترة الملخص</string>
     <!-- What TalkBack offers on a hero chart bar that isn't selected; %1$s is the period, e.g. "October" -->
+    <string name="chart_period_show">عرض %1$s</string>
     <!-- The readout under the hero chart names the selected period, then its days: "October · 1 Oct - 31 Oct" -->
     <!-- The readout's action under the category donut: opens the selected category's detail sheet -->
+    <string name="chart_selection_details">التفاصيل</string>
     <!-- What TalkBack reads for the Insights donut drawing -->
+    <string name="analytics_pie_summary_category">مخطط الفئات</string>
+    <string name="analytics_pie_summary_tag">مخطط العلامات</string>
     <!-- What TalkBack reads for a line chart: its name (%1$s), first and last date (%2$s, %3$s), then its highest and lowest amount (%4$s, %5$s) -->
+    <string name="line_chart_summary">%1$s، من %2$s إلى %3$s. الأعلى %4$s، والأدنى %5$s.</string>
+    <string name="line_chart_previous_point">النقطة السابقة في المخطط</string>
+    <string name="line_chart_next_point">النقطة التالية في المخطط</string>
+    <string name="insights_no_transactions">لا توجد معاملات</string>
+    <string name="insights_ask">اسأل عن أموالك</string>
     <!-- rd:add -->
+    <string name="add_error_duplicate">هذه المعاملة محفوظة من قبل</string>
+    <string name="add_more_types">أنواع أخرى</string>
+    <string name="add_field_account">الحساب</string>
+    <string name="add_field_date">التاريخ</string>
+    <string name="add_field_time">الوقت</string>
+    <string name="add_field_currency">العملة: %1$s</string>
+    <string name="add_more_details_hint">الوقت، الملاحظات، العلامات، الإيصال</string>
+    <string name="add_sub_more_details_hint">الملاحظات، الأقساط</string>
+    <string name="add_detail_notes">الملاحظات</string>
+    <string name="add_detail_reference">المرجع</string>
+    <string name="add_detail_tags">العلامات</string>
+    <string name="add_detail_receipt">الإيصال</string>
+    <string name="add_sub_next_payment">الدفعة التالية</string>
+    <string name="add_select">اختر</string>
+    <string name="quick_add_all_categories">جميع الفئات</string>
+    <string name="quick_add_today">اليوم</string>
+    <string name="quick_add_yesterday">أمس</string>
+    <string name="quick_add_other_date">تاريخ آخر</string>
     <!-- rd:browse -->
+    <string name="txn_detail_more_details">تفاصيل أكثر</string>
+    <string name="ask_model_missing_title">الأسئلة السريعة تعمل الآن</string>
+    <string name="ask_model_missing_action">نزّل النموذج لطرح أسئلتك الخاصة (%1$d MB)</string>
+    <string name="ask_clear_confirm_title">مسح هذه المحادثة؟</string>
+    <string name="ask_clear_confirm_body">سيُحذف سجل المحادثة من هذا الجهاز.</string>
     <!-- rd:plan -->
+    <string name="plan_budget_remaining">متبقٍ %1$s</string>
+    <string name="plan_budget_starts">تبدأ في %1$s</string>
+    <string name="plan_budget_tracking">تتبّع الإنفاق</string>
+    <string name="plan_budget_target">المستهدف %1$s</string>
+    <string name="plan_budget_expected">المتوقع %1$s</string>
+    <string name="plan_budget_over_estimate">أعلى من التقدير</string>
+    <string name="plan_budget_category_limit">الحد</string>
+    <string name="plan_budget_missing_rate">سعر الصرف غير متوفر</string>
+    <string name="plan_budget_calculation">كيف يُحسب هذا الحد</string>
+    <string name="plan_budget_base">الحد الأساسي %1$s</string>
+    <string name="plan_budget_converted_limit">%1$s، محوَّلًا إلى %2$s</string>
+    <string name="plan_budget_pace_summary">الفعلي %1$s · وتيرة الميزانية %2$s</string>
     <!-- A day picked on a budget's pace chart: its date (%1$s), spent so far by then (%2$s), the even pace by then (%3$s), and how far over that pace (%4$s) -->
+    <string name="plan_budget_pace_day_over">%1$s · أُنفق %2$s مقابل %3$s في الخطة، بزيادة %4$s</string>
     <!-- As above, %4$s under the even pace -->
+    <string name="plan_budget_pace_day_under">%1$s · أُنفق %2$s مقابل %3$s في الخطة، أقل بـ %4$s</string>
     <!-- As above, exactly on the even pace -->
+    <string name="plan_budget_pace_day_on">%1$s · أُنفق %2$s مقابل %3$s في الخطة، وفق الخطة</string>
+    <string name="plan_goals_saved_of">تم ادّخار %1$s من %2$s</string>
+    <string name="plan_bills_monthly_estimate">التكلفة الشهرية التقديرية</string>
+    <string name="plan_bills_overdue">متأخرة</string>
+    <string name="plan_bills_upcoming">القادمة</string>
+    <string name="plan_bills_paid">مدفوعة في هذه الدورة (%1$d)</string>
+    <string name="plan_bills_income">الدخل المتكرر (%1$d)</string>
+    <string name="plan_bills_undated">بلا تاريخ (%1$d)</string>
+    <string name="plan_bills_ended">المنتهية (%1$d)</string>
+    <plurals name="plan_bills_review_suggestions">
+        <item quantity="zero">لا اقتراحات للمراجعة</item>
+        <item quantity="one">راجع %1$d اقتراح</item>
+        <item quantity="two">راجع اقتراحين</item>
+        <item quantity="few">راجع %1$d اقتراحات</item>
+        <item quantity="many">راجع %1$d اقتراحًا</item>
+        <item quantity="other">راجع %1$d اقتراح</item>
+    </plurals>
     <!-- rd:settings -->
+    <string name="settings_notifications_permission_title">السماح بالإشعارات</string>
+    <string name="settings_notifications_permission_subtitle">ملخصات PennyWise وتنبيهاته. رسائل البنك التي يقرؤها التطبيق أمر منفصل.</string>
+    <string name="appearance_accessibility_section">تسهيلات الاستخدام</string>
     <!-- rd:lead -->
+    <string name="settings_help_community_subtitle">تحدّث مع مستخدمي PennyWise الآخرين</string>
+    <string name="settings_help_rate_subtitle">قيّم PennyWise على Google Play</string>
     <!-- Settings → Security, shown while App Lock is on -->
+    <string name="settings_hide_widget_amounts_title">إخفاء المبالغ في الأدوات</string>
+    <string name="settings_hide_widget_amounts_subtitle">تعرض أدوات الشاشة الرئيسية •••• ما دام قفل التطبيق مفعّلًا</string>
     <!-- Goal widgets: what TalkBack reads for a goal's ring while amounts are hidden -->
+    <string name="widget_goal_progress_hidden">التقدّم مخفي</string>
 </resources>

@@ -99,6 +99,27 @@ interface AccountBalanceDao {
     """)
     suspend fun getOwnBalanceRow(bankName: String, accountLast4: String, transactionId: Long): AccountBalanceEntity?
 
+    /**
+     * [getOwnBalanceRow] for a spend on a debit card: the SMS names the card, but its
+     * balance row is on the account the card is linked to (#1784).
+     */
+    @Query("""
+        SELECT ab.* FROM account_balances ab
+        JOIN cards c ON c.bank_name = ab.bank_name AND c.account_last4 = ab.account_last4
+        WHERE c.bank_name = :bankName AND c.card_last4 = :cardLast4 AND c.card_type = 'DEBIT'
+            AND ab.transaction_id = :transactionId
+        ORDER BY ab.timestamp ASC
+        LIMIT 1
+    """)
+    suspend fun getOwnBalanceRowViaDebitCard(bankName: String, cardLast4: String, transactionId: Long): AccountBalanceEntity?
+
+    /** Whether the account has a row stamped exactly [at]: inserting another there replaces it (unique index). */
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM account_balances
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4 AND timestamp = :at)
+    """)
+    suspend fun existsBalanceAt(bankName: String, accountLast4: String, at: LocalDateTime): Boolean
+
     @Query("""
         SELECT * FROM account_balances
         WHERE bank_name = :bankName AND account_last4 = :accountLast4
@@ -408,21 +429,30 @@ interface AccountBalanceDao {
     """)
     suspend fun countTransactionLinkedBalances(bankName: String, accountLast4: String): Int
 
-    /**
-     * One row per distinct (account, source_type, did-the-linked-SMS-state-a-balance)
-     * — the input to [com.pennywiseai.tracker.data.ledger.BalanceCalculator.unanchoredAccounts].
-     * `statedBalance` is the linked transaction's `balance_after IS NOT NULL`, or
-     * null when the row has no (surviving) transaction. (#982)
-     */
-    @Query("""
-        SELECT DISTINCT ab.bank_name AS bankName, ab.account_last4 AS accountLast4,
-            ab.source_type AS sourceType,
-            CASE WHEN t.id IS NULL THEN NULL WHEN t.balance_after IS NULL THEN 0 ELSE 1 END AS statedBalance
-        FROM account_balances ab
-        LEFT JOIN transactions t ON t.id = ab.transaction_id
-    """)
+    /** See [BALANCE_SOURCE_ROWS_SQL]. */
+    @Query(BALANCE_SOURCE_ROWS_SQL)
     fun getBalanceSourceRows(): Flow<List<BalanceSourceRow>>
 }
+
+/**
+ * One row per distinct (account, source_type, did-the-bank-state-this-row's-balance):
+ * the input to [com.pennywiseai.tracker.data.ledger.BalanceCalculator.unanchoredAccounts].
+ * `statedBalance` is null when the row has no (surviving) transaction. A row counts as
+ * stated only when it holds its SMS's own figure (`sms_source` set) and that SMS stated
+ * a balance, the rule [AccountBalanceDao.getBalanceRowsAfter] uses for an anchor. A row
+ * the app wrote for a transaction (an edit's correction, a transfer leg) has
+ * no `sms_source`, so the stated balance of the account the SMS came from doesn't anchor
+ * it. (#982)
+ */
+internal const val BALANCE_SOURCE_ROWS_SQL = """
+    SELECT DISTINCT ab.bank_name AS bankName, ab.account_last4 AS accountLast4,
+        ab.source_type AS sourceType,
+        CASE WHEN t.id IS NULL THEN NULL
+            WHEN ab.sms_source IS NOT NULL AND t.balance_after IS NOT NULL THEN 1
+            ELSE 0 END AS statedBalance
+    FROM account_balances ab
+    LEFT JOIN transactions t ON t.id = ab.transaction_id
+"""
 
 /** See [AccountBalanceDao.getBalanceRowsAfter]. */
 data class BalanceRowAfter(val id: Long, val balance: BigDecimal, val creditLimit: BigDecimal?, val derived: Boolean)

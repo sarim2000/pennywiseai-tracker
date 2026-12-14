@@ -1,29 +1,48 @@
-PennyWise is a private expense tracker and budget app that keeps your money — and your data — entirely on your device. No accounts. No cloud. No tracking. No ads.
+PennyWise is an expense tracker that keeps your money data on your iPhone. No account, no cloud, no ads, no tracking.
 
-Add expenses in seconds, import your bank statements, and watch a clean, categorized timeline of where your money goes — with budgets, trends, and insights that never leave your iPhone.
+It answers the question most budget apps skip: how much can I spend today and still reach payday?
 
-Why PennyWise
-• 100% on-device & private — your data never leaves your phone
-• No sign-up, no accounts — open the app and start
-• Import statements — bring in Google Pay & PhonePe PDF statements
-• Smart analytics — spending trends, category breakdowns, top merchants
-• Budgets — set limits per category, with custom monthly cycles
-• Subscription tracking — keep an eye on recurring payments
-• Smart rules — auto-categorize your transactions
-• Multi-currency support
-• Beautiful dark mode
-• Open source (AGPL-3.0)
+KNOW WHAT'S LEFT
+• Safe to Spend shows a daily amount after your bills and budgets
+• Payday Projection shows what will be left when your next pay arrives
+• Net worth across accounts, cards and loans, shown per currency
 
-Expense tracking, your way
-Add income and expenses fast, or import a statement to backfill your history. Every transaction lands in a searchable, categorized timeline — a spending tracker that's always up to date.
+LESS TYPING
+• Add an expense in seconds
+• Bank texts can be added automatically through a Shortcuts automation you set up once
+• Import Google Pay and PhonePe PDF statements to fill in your history, with a preview before anything is saved
+• Rules sort transactions into categories for you
+• Recurring entries add rent, salary and other repeats on schedule
 
-Budgets that fit real life
-Set category budgets and track progress at a glance. Custom cycle start days mean your "month" can begin on payday, not the 1st.
+GETTING STARTED
+• Add expenses by hand, or import a statement to fill in your history
+• To add bank texts automatically, open Settings > Auto-add bank SMS and follow the steps. It takes about two minutes per bank, and the screen has a test button to check it works
+• Video walkthrough of the setup: youtube.com/shorts/-SfDE6eKOnc
+• iPhone apps cannot read texts on their own, so this one-time Shortcuts setup is what passes each bank text to PennyWise
 
-Private by design
-All processing happens on your device — no servers, no API calls, nothing leaving your phone. There are no accounts to create, and the full source is open (AGPL-3.0) so anyone can verify exactly what the app does.
+SEE WHERE IT GOES
+• Spending Insights with charts you can tap to see the transactions behind them
+• Budgets per category, on a cycle that starts on your payday
+• Upcoming subscriptions and bills
+• Home Screen widgets
 
-Free & open source
-PennyWise is completely free, with no ads and no in-app purchases. The full source is open (AGPL-3.0).
+PLAN AHEAD
+• Goals with progress
+• Loans and card statement schedules
+• Trips, tags and split transactions
+• Reimbursable expenses, tracked until you are paid back
+• Transfers between your own accounts
 
-Download PennyWise for private, effortless expense tracking and budgeting.
+ASK YOUR SPENDING
+On iPhones with Apple Intelligence, ask questions like "How much did I spend on food this month?" The answer comes from Apple's on-device model. Nothing is sent to a server, and any change the assistant suggests waits for your confirmation.
+
+PRIVATE BY DESIGN
+• Everything is stored and processed on your device
+• No sign-up
+• App lock with Face ID
+• Back up to a folder you choose, and restore a backup from PennyWise on Android
+• Multiple local profiles
+• English and Arabic
+
+FREE AND OPEN SOURCE
+PennyWise is free, with no ads and no in-app purchases. The source code is public under AGPL-3.0, so anyone can check what the app does.

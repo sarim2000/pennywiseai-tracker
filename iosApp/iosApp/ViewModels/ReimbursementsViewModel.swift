@@ -33,6 +33,6 @@ final class ReimbursementsViewModel: ObservableObject {
         let saved = facade.setReimbursementStatus(transactionId: row.transactionId, status: state.stored)
         // Read back either way: a row deleted elsewhere drops off the list.
         load()
-        return saved ? nil : "This transaction couldn't be updated. It may have been deleted."
+        return saved ? nil : String(localized: "This transaction couldn't be updated. It may have been deleted.")
     }
 }

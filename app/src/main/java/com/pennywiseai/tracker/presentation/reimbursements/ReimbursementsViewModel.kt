@@ -21,7 +21,7 @@ data class ReimbursementsUiState(
     val pendingTotals: Map<String, Money> = emptyMap(),
 )
 
-/** Every reimbursable expense across all time (#1389): what's still owed back first. */
+/** Every purchase waiting to be paid back or paid back, across all time (#1389, #1525): what's still owed back first. */
 @HiltViewModel
 class ReimbursementsViewModel @Inject constructor(
     transactionRepository: TransactionRepository,

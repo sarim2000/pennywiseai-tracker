@@ -25,7 +25,7 @@ class CategoriesViewModel: ObservableObject {
             CategoryIconStore.shared.set(icon, for: name)
             loadCategories()
         } else {
-            errorMessage = "Couldn’t create the category. Check whether the name is already in use."
+            errorMessage = String(localized: "Couldn’t create the category. Check whether the name is already in use.")
         }
         return success
     }
@@ -40,7 +40,7 @@ class CategoriesViewModel: ObservableObject {
             CategoryIconStore.shared.set(icon, for: category.isSystem ? category.name : name, replacingName: category.name)
             loadCategories()
         } else {
-            errorMessage = "Failed to update category"
+            errorMessage = String(localized: "Failed to update category")
         }
         return success
     }
@@ -52,7 +52,7 @@ class CategoriesViewModel: ObservableObject {
             if let category { CategoryIconStore.shared.set(nil, for: category.name) }
             loadCategories()
         } else {
-            errorMessage = "Cannot delete system category"
+            errorMessage = String(localized: "Cannot delete system category")
         }
         return success
     }
@@ -60,7 +60,7 @@ class CategoriesViewModel: ObservableObject {
     func reorderCustomCategories(_ categories: [SharedCategoryItem]) {
         let ids = categories.map { KotlinLong(value: $0.id) }
         if !facade.reorderCustomCategories(ids: ids) {
-            errorMessage = "The categories changed. Try reordering them again."
+            errorMessage = String(localized: "The categories changed. Try reordering them again.")
         }
         loadCategories()
     }

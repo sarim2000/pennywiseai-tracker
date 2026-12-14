@@ -20,12 +20,12 @@ enum TransactionTypeFilter: String, CaseIterable {
 
     var displayName: String {
         switch self {
-        case .all: return "All Types"
-        case .income: return "Income"
-        case .expense: return "Expense"
-        case .credit: return "Credit"
-        case .transfer: return "Transfer"
-        case .investment: return "Investment"
+        case .all: return String(localized: "All Types")
+        case .income: return String(localized: "Income")
+        case .expense: return String(localized: "Expense")
+        case .credit: return String(localized: "Credit")
+        case .transfer: return String(localized: "Transfer")
+        case .investment: return String(localized: "Investment")
         }
     }
 
@@ -430,15 +430,15 @@ struct TransactionListView: View {
                             }
                         } label: {
                             if selectedDatePeriod == period {
-                                Label(period.rawValue, systemImage: "checkmark")
+                                Label(LocalizedStringKey(period.rawValue), systemImage: "checkmark")
                             } else {
-                                Text(period.rawValue)
+                                Text(LocalizedStringKey(period.rawValue))
                             }
                         }
                     }
                 } label: {
                     FilterMenuChipLabel(
-                        label: selectedDatePeriod == .custom ? customDateLabel : selectedDatePeriod.rawValue,
+                        label: selectedDatePeriod == .custom ? customDateLabel : NSLocalizedString(selectedDatePeriod.rawValue, comment: "Transaction date filter"),
                         icon: "calendar",
                         isActive: true
                     )
@@ -461,7 +461,7 @@ struct TransactionListView: View {
                     }
                 } label: {
                     FilterMenuChipLabel(
-                        label: selectedTypeFilter == .all ? "Type" : selectedTypeFilter.displayName,
+                        label: selectedTypeFilter == .all ? String(localized: "Type") : selectedTypeFilter.displayName,
                         icon: selectedTypeFilter == .all ? "line.3.horizontal.decrease" : selectedTypeFilter.icon,
                         isActive: selectedTypeFilter != .all
                     )
@@ -507,7 +507,7 @@ struct TransactionListView: View {
                         }
                     } label: {
                         FilterMenuChipLabel(
-                            label: selectedTag.map { AmountPrivacy.maskAmounts(in: $0.name, hidden: amountsHidden) } ?? "Tag",
+                            label: selectedTag.map { AmountPrivacy.maskAmounts(in: $0.name, hidden: amountsHidden) } ?? String(localized: "Tag"),
                             icon: "number",
                             isActive: selectedTag != nil
                         )
@@ -817,7 +817,7 @@ struct TransactionListView: View {
         }
     }
 
-    private var emptyStateMessage: String {
+    private var emptyStateMessage: LocalizedStringKey {
         if !searchText.isEmpty {
             return "No transactions match \"\(searchText)\". Try a different search."
         }
@@ -852,7 +852,7 @@ struct TransactionListView: View {
                     sortOrder = order
                 } label: {
                     HStack {
-                        Text(order.rawValue)
+                        Text(LocalizedStringKey(order.rawValue))
                         if sortOrder == order {
                             Image(systemName: "checkmark")
                         }

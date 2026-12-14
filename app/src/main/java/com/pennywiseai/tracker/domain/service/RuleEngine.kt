@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.domain.service
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
+import com.pennywiseai.tracker.data.mapper.withOwnLegOf
 import com.pennywiseai.tracker.domain.model.rule.*
 import com.pennywiseai.tracker.utils.toLatinDigits
 import kotlinx.serialization.decodeFromString
@@ -358,7 +359,7 @@ class RuleEngine @Inject constructor() {
                     val updated = if ((transaction.bankName == bank && sameNumber) || transaction.isPairedTransferLeg) {
                         transaction
                     } else {
-                        transaction.copy(bankName = bank, accountNumber = last4)
+                        transaction.copy(bankName = bank, accountNumber = last4).withOwnLegOf(transaction)
                     }
                     return updated to action.value
                 }
@@ -369,7 +370,7 @@ class RuleEngine @Inject constructor() {
                     ActionType.CLEAR -> ""
                     else -> transaction.bankName ?: ""
                 }
-                transaction.copy(bankName = newValue.takeIf { it.isNotBlank() }) to newValue
+                transaction.copy(bankName = newValue.takeIf { it.isNotBlank() }).withOwnLegOf(transaction) to newValue
             }
             TransactionField.TRANSFER_FROM_ACCOUNT,
             TransactionField.TRANSFER_TO_ACCOUNT -> {

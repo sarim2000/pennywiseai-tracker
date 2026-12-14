@@ -291,6 +291,9 @@ class GoalRepository @Inject constructor(
         }
         val transaction = checkNotNull(transactionDao.getTransactionById(transactionId)) { "Transaction $transactionId not found" }
         require(!transaction.isDeleted) { "Transaction $transactionId is deleted" }
+        // A row with money back (#1525) counts less than its amount; unlink it first. Only a link
+        // to a live row counts: restoring a deleted one drops the link if this row can't hold it.
+        require(!database.refundLinkDao().hasLiveLinks(transactionId)) { "Transaction $transactionId has money back linked" }
         require(c.originalCurrency == null || c.originalCurrency == transaction.currency) {
             "A transaction share is in the transaction's currency"
         }

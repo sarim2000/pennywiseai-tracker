@@ -25,6 +25,7 @@
     <string name="split_error_settled">تمت تسوية قرض %1$s. أعد فتحه من القروض لتغيير حصته.</string>
     <string name="split_error_transfer">لا يمكن أن تكون الفاتورة المقسّمة تحويلًا. أزل التقسيم أولًا.</string>
     <string name="split_error_type_locked">هذه الفاتورة مقسّمة. أزل التقسيم قبل تغيير نوعها.</string>
+    <string name="split_error_currency_locked">هذه الفاتورة مقسّمة. أزل التقسيم قبل تغيير عملتها.</string>
     <string name="split_error_amount_below_shares">هذه الفاتورة مقسّمة. لا يمكن أن يكون مبلغها أقل من الحصص التي أقرضتها.</string>
     <string name="split_section_title">مقسّمة مع</string>
     <string name="split_settled">تمت التسوية</string>

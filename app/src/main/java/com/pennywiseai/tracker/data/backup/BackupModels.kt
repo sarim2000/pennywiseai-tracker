@@ -174,6 +174,9 @@ data class BackupStatistics(
     @SerialName("total_loan_shares")
     val totalLoanShares: Int = 0,
 
+    @SerialName("total_refund_links")
+    val totalRefundLinks: Int = 0,
+
     @SerialName("date_range")
     val dateRange: DateRange? = null
 )
@@ -285,7 +288,12 @@ data class DatabaseSnapshot(
     // Split-bill shares (#346): each points at a loan and a transaction by id;
     // the importer remaps both.
     @SerialName("loan_shares")
-    val loanShares: List<LoanShareEntity> = emptyList()
+    val loanShares: List<LoanShareEntity> = emptyList(),
+
+    // Money back (#1525): each links a purchase and an incoming transaction by id; the
+    // importer remaps both. Older backups carry reimbursedById on transactions instead.
+    @SerialName("refund_links")
+    val refundLinks: List<RefundLinkEntity> = emptyList()
 )
 
 /**

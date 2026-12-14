@@ -257,7 +257,7 @@ private struct BillShareEditor: View {
                             .keyboardType(.decimalPad)
                     }
                     if let availability {
-                        MoneyText(minorUnits: availability.availableMinor, currency: availability.currency, suffix: " available")
+                        MoneyText(minorUnits: availability.availableMinor, currency: availability.currency, suffix: String(localized: " available"))
                             .font(AppTypography.caption)
                             .foregroundStyle(.secondary)
                     }

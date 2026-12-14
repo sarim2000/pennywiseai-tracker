@@ -83,6 +83,7 @@ object StatementTableParser {
     /** Pseudo-format: the Date column holds Excel day numbers (see [detectDateFormat]). */
     const val EXCEL_SERIAL = "excel-serial"
     private val YEARS = 1990..2100
+    private val YEAR_APOSTROPHE = Regex("""['\u2018\u2019](?=\d{2}(?!\d))""")
 
     const val STATEMENT_SENDER = "STATEMENT"
     private const val HEADER_SCAN_ROWS = 50
@@ -312,7 +313,8 @@ object StatementTableParser {
      * stray number in a text-date column (a summary row's count) is not a date.
      */
     fun parseDate(raw: String?, pattern: String?): LocalDate? {
-        val text = raw?.trim().orEmpty()
+        // "02 Nov '26" (slice .xlsx, #1644) reads as "02 Nov 26".
+        val text = raw?.trim().orEmpty().replace(YEAR_APOSTROPHE, "")
         if (text.isEmpty() || pattern == null) return null
         if (pattern == EXCEL_SERIAL) {
             // Range-checked before any date arithmetic: a reference number picked as

@@ -16,6 +16,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.domain.model.rule.*
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
@@ -72,7 +73,8 @@ fun CreateRuleScreen(
     // Defaults to false: a non-null prefill must NOT imply edit, or a duplicate that
     // omits this flag would overwrite its source. Callers state edit intent explicitly.
     isEditing: Boolean = false,
-    allAccounts: List<RulesViewModel.AccountInfo> = emptyList()
+    allAccounts: List<RulesViewModel.AccountInfo> = emptyList(),
+    allCategories: List<CategoryEntity> = emptyList()
 ) {
     var ruleName by remember(existingRule) { mutableStateOf(existingRule?.name ?: "") }
     var description by remember(existingRule) { mutableStateOf(existingRule?.description ?: "") }
@@ -544,6 +546,7 @@ fun CreateRuleScreen(
                                 ActionEditor(
                                     action = action,
                                     allAccounts = allAccounts,
+                                    allCategories = allCategories,
                                     onActionChange = { updated ->
                                         // BLOCK is terminal — it drops the transaction, so the other
                                         // actions can't run. If the user switches to BLOCK while other

@@ -2,16 +2,18 @@ package com.pennywiseai.tracker.presentation.reimbursements
 
 import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.domain.refund.MoneyBack
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.sumByCurrency
 
 /*
- * Reimbursable expenses (#1389): money paid out that someone, often an employer,
- * pays back. A row is PENDING until then and REIMBURSED after, optionally linked
- * to the incoming payment. It's a label: totals count the row as before.
+ * Paid back (#1389, #1525): money paid out that someone pays back. A purchase waits
+ * (PENDING) until nothing is left on it; the money linked back to it comes off its
+ * spending, in its month. REIMBURSED with no link is a label for money paid back
+ * outside the app: it doesn't change totals.
  */
 
-/** What's still waiting to be paid back, one total per currency, never summed across them. */
+/** What's still to come back on the waiting rows, one total per currency, never summed across them. */
 fun pendingByCurrency(rows: List<TransactionEntity>): Map<String, Money> =
     rows.filter { it.reimbursementStatus == ReimbursementStatus.PENDING }
-        .sumByCurrency({ it.currency }, { it.amount })
+        .sumByCurrency({ it.currency }, { MoneyBack.leftOn(it) })

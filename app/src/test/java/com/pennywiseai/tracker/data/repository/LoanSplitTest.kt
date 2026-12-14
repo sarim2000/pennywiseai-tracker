@@ -13,6 +13,7 @@ import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.countedAmount
 import com.pennywiseai.tracker.domain.loan.SplitShare
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
@@ -40,7 +41,7 @@ class LoanSplitTest {
 
     private val loanDao = mockk<LoanDao>(relaxed = true)
     private val transactionDao = mockk<TransactionDao>(relaxed = true)
-    private val database = mockk<PennyWiseDatabase>()
+    private val database = mockk<PennyWiseDatabase> { every { refundLinkDao() } returns mockk(relaxed = true) }
     private val repo = LoanRepository(loanDao, transactionDao, database)
 
     private fun d(v: String) = BigDecimal(v)
@@ -291,6 +292,14 @@ class LoanSplitTest {
 
         assertEquals(d("200"), txns.getValue(1).lentSharesTotal)
         assertEquals(d("800"), txns.getValue(1).countedAmount())
+    }
+
+    @Test
+    fun `a card purchase splits like an expense`() = runBlocking {
+        txn(1, "1000", TransactionType.CREDIT)
+        repo.saveSplit(1, listOf(SplitShare("Alex", d("600"))))
+        assertEquals(0, d("600").compareTo(loanOf("Alex").remainingAmount))
+        assertEquals(0, d("400").compareTo(txns.getValue(1).countedAmount()))
     }
 
     @Test

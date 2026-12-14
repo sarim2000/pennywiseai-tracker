@@ -53,7 +53,10 @@ struct RecordLoanPaymentSheet: View {
                 Button {
                     fillMaximum()
                 } label: {
-                    MoneyText(minorUnits: maximumMinor, currency: loan.currency, prefix: source == nil ? "Everything Left: " : "Available Share: ")
+                    MoneyText(
+                        minorUnits: maximumMinor, currency: loan.currency,
+                        prefix: source == nil ? String(localized: "Everything Left: ") : String(localized: "Available Share: ")
+                    )
                 }
             } header: {
                 Text("Amount Paid Back")

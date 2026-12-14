@@ -3,11 +3,11 @@ package com.pennywiseai.tracker.data.database.entity
 import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
+import kotlinx.serialization.Contextual
+import kotlinx.serialization.Serializable
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
-import kotlinx.serialization.Contextual
-import kotlinx.serialization.Serializable
 
 /**
  * A user-defined recurring / scheduled MANUAL transaction template (#706).
@@ -101,6 +101,22 @@ data class RecurringTransactionEntity(
     @Contextual
     val updatedAt: LocalDateTime = LocalDateTime.now(),
 ) {
+    /**
+     * Occurrences due on or before [today], starting at [nextDueDate]: every
+     * step of [nextDueAfter] that still lands on or before [today] counts.
+     * Materialisation creates a row for the first and skips the rest, so
+     * callers report `dueOccurrencesThrough(today) - 1` as skipped cycles.
+     */
+    fun dueOccurrencesThrough(today: LocalDate): Int {
+        var count = 0
+        var due = nextDueDate
+        while (!due.isAfter(today)) {
+            count++
+            due = nextDueAfter(due)
+        }
+        return count
+    }
+
     /**
      * The next due date strictly after [from], **re-anchored** to this
      * template's [dayOfMonth] / [dayOfWeek]. Stepping off the previous

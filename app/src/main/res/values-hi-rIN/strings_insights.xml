@@ -34,6 +34,17 @@
     <!-- Bills due. %1$s = total, %2$d = days -->
     <!-- %1$s = the subscriptions due, soonest first, as a list ("Spotify and Netflix"), %2$s = date of the first -->
     <!-- The first is due today. %1$s = the subscriptions due, soonest first, as a list -->
+    <!-- Insights: a chart of the last cycles' income beside their spending -->
+    <!-- Under the chart: what the small figure above each cycle's pair of bars is -->
+    <!-- A selected cycle that kept some of its income; the amount follows on the next line. %1$s = its days, e.g. "1 Nov - 30 Nov" -->
+    <!-- The same for the cycle still running: what is left of its income today -->
+    <!-- A selected cycle that spent more than came in; the amount over follows on the next line. %1$s = its days -->
+    <!-- A selected cycle with no income recorded; what it spent follows on the next line. %1$s = its days -->
+    <!-- %1$s = income amount, %2$s = spent amount -->
+    <!-- %1$s = income amount, %2$s = spent amount, %3$s = percentage, e.g. "27%" -->
+    <!-- TalkBack, one cycle of the chart. %1$s = its days, %2$s = income, %3$s = spent, %4$s = saved -->
+    <!-- %4$s = how much more was spent than came in -->
+    <!-- %1$s = its days, %2$s = spent -->
     <!-- Insights: whether the balance covers the bills due before the next income -->
     <!-- %1$s = the expected income's name, e.g. "Salary"; %2$s = its date, e.g. "25 Nov" -->
     <!-- No income is set up, so the projection runs to the budget cycle's last day. %1$s = that date, e.g. "30 Nov" -->

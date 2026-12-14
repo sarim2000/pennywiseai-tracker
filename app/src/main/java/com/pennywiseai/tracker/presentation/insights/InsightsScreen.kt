@@ -71,6 +71,7 @@ import com.pennywiseai.tracker.domain.insights.Insight
 import com.pennywiseai.tracker.domain.insights.InsightAction
 import com.pennywiseai.tracker.domain.insights.InsightRules
 import com.pennywiseai.tracker.domain.insights.InsightSeverity
+import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.review.CycleTotal
 import com.pennywiseai.tracker.domain.review.ReviewRange
 import com.pennywiseai.tracker.domain.review.isCalendarMonth
@@ -231,8 +232,21 @@ private fun InsightsContent(
     if (cycleSelection != null && selectedCycle == null) {
         LaunchedEffect(cycleSelection) { cycleSelection = null }
     }
-    // Here with the selection, not in the summary's lazy item, which can scroll out of composition.
-    ClearSelectionOnBack(selected = selectedCycle != null) { cycleSelection = null }
+    // The income-and-spending chart's selected cycle, kept the same way. One selection at a
+    // time: picking a cycle in either chart drops the other's, so Back clears whichever shows.
+    var flowSelection by rememberSaveable { mutableStateOf<String?>(null) }
+    val flowShown = !AmountPrivacy.hidden && showsIncomeAndSpending(state.cycles)
+    val selectedFlowCycle = ScopedChartDate.decode(flowSelection)?.dayIn(cycleScope)
+        ?.let { day -> state.cycles.firstOrNull { it.start == day && it.hasChartActivity } }
+        ?.takeIf { flowShown }
+    if (flowSelection != null && selectedFlowCycle == null) {
+        LaunchedEffect(flowSelection) { flowSelection = null }
+    }
+    // Here with the selections, not in the charts' lazy items, which can scroll out of composition.
+    ClearSelectionOnBack(selected = selectedCycle != null || selectedFlowCycle != null) {
+        cycleSelection = null
+        flowSelection = null
+    }
     var showDismissed by rememberSaveable { mutableStateOf(false) }
     var showAllHeadsUp by rememberSaveable { mutableStateOf(false) }
     val sections = InsightSeverity.entries.mapNotNull { severity ->
@@ -334,13 +348,40 @@ private fun InsightsContent(
                     state = state,
                     showChart = chartShown,
                     selectedCycle = selectedCycle?.start,
-                    onSelectCycle = { cycleSelection = it?.let { day -> ScopedChartDate(day, cycleScope).encode() } },
+                    onSelectCycle = {
+                        cycleSelection = it?.let { day -> ScopedChartDate(day, cycleScope).encode() }
+                        if (it != null) flowSelection = null
+                    },
                     onSeeCycle = { cycle ->
                         state.currency?.let {
                             onOpenTransactions(CycleDrillDown(it, cycle.start, cycle.end, state.spendFilter, state.profileId))
                         }
                     },
                 )
+            }
+        }
+
+        val flowCurrency = state.currency
+        if (flowShown && flowCurrency != null) {
+            item(key = "flow") {
+                val openCycle = { cycle: CycleTotal, type: TransactionTypeFilter ->
+                    onOpenTransactions(CycleDrillDown(flowCurrency, cycle.start, cycle.end, type, state.profileId))
+                }
+                Column(Modifier.animateItem()) {
+                    SectionHeaderV2(title = stringResource(R.string.insights_flow_title))
+                    Spacer(Modifier.height(Spacing.Layout.headerToContent))
+                    IncomeSpendCard(
+                        cycles = state.cycles,
+                        currency = flowCurrency,
+                        selectedCycle = selectedFlowCycle?.start,
+                        onSelectCycle = {
+                            flowSelection = it?.let { day -> ScopedChartDate(day, cycleScope).encode() }
+                            if (it != null) cycleSelection = null
+                        },
+                        onSeeSpending = { openCycle(it, state.spendFilter) },
+                        onSeeIncome = { openCycle(it, TransactionTypeFilter.INCOME) },
+                    )
+                }
             }
         }
 
@@ -499,7 +540,7 @@ private fun PeriodSummaryCard(
  * cycle before. The running cycle isn't compared: it's still going.
  */
 // A fully refunded cycle still has spending rows to inspect.
-private val CycleTotal.hasChartActivity: Boolean get() = hasActivity || byCategory.isNotEmpty()
+internal val CycleTotal.hasChartActivity: Boolean get() = hasActivity || byCategory.isNotEmpty()
 
 @Composable
 private fun cycleReadout(

@@ -188,13 +188,13 @@ class IndusIndBankParserTest {
             // #1802: "ach" inside a sender's name is not an investment
             ParserTestCase(
                 name = "IMPS credit from a name containing ach - Income",
-                message = "Your account XXXXXXX1234 is credited by Rs.54321 on 07-11-25 received from account XXXXXXX4321/SACHIN (IMPS Ref no. 123456789). Call 18602677777 to report issue-IndusInd Bank",
+                message = "Your account XXXXXXX1234 is credited by Rs.54321 on 07-11-25 received from account XXXXXXX4321/TESTACHSHOP (IMPS Ref no. 123456789). Call 18602677777 to report issue-IndusInd Bank",
                 sender = "VM-INDUSB-T",
                 expected = ExpectedTransaction(
                     amount = BigDecimal("54321"),
                     currency = "INR",
                     type = TransactionType.INCOME,
-                    merchant = "SACHIN",
+                    merchant = "TESTACHSHOP",
                     accountLast4 = "1234",
                     reference = "123456789"
                 )

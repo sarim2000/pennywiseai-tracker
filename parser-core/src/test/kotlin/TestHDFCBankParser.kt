@@ -118,7 +118,7 @@ T&C. Ignore if paid""",
             ),
             ParserTestCase(
                 name = "UPI debit to a handle containing kite - Expense",
-                message = "Rs.500.00 debited from A/c XX1234 on 20-Oct-25 to ankitenterprises@okaxis (UPI Ref No 123456789012)",
+                message = "Rs.500.00 debited from A/c XX1234 on 20-Oct-25 to testkitepayee@okaxis (UPI Ref No 123456789012)",
                 sender = "CP-HDFCBK-S",
                 expected = ExpectedTransaction(
                     amount = BigDecimal("500.00"),

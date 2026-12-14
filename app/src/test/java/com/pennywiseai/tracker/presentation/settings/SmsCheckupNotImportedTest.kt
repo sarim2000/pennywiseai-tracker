@@ -27,4 +27,12 @@ class SmsCheckupNotImportedTest {
         assertEquals(NotImported.AllRead, notImported(waiting = 0, lastScan = scanThatFound(0)))
         assertEquals(NotImported.AllRead, notImported(waiting = 0, lastScan = null))
     }
+
+    @Test
+    fun `email scan with unrecognized formats prevents claiming everything was read`() {
+        assertEquals(
+            NotImported.NoneWaiting,
+            notImported(waiting = 0, lastScan = scanThatFound(0), lastEmailScan = scanThatFound(2))
+        )
+    }
 }

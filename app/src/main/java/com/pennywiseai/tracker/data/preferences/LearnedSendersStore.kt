@@ -2,6 +2,8 @@ package com.pennywiseai.tracker.data.preferences
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.pennywiseai.tracker.data.manager.EmailChannelTag
+import com.pennywiseai.tracker.email.model.EmailSenderFormatter
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -51,9 +53,16 @@ class LearnedSendersStore @Inject constructor(
         private val DLT_PREFIX = Regex("^[A-Z0-9]{2}-")
         private val DLT_SUFFIX = Regex("-[A-Z]$")
 
-        /** "JD-KBLBNK-S" and "VM-KBLBNK" are one sender: drop the operator prefix and the DLT suffix. */
+        /**
+         * "JD-KBLBNK-S" and "VM-KBLBNK" are one sender: drop the operator prefix and the DLT suffix.
+         * Email senders are keyed by lowercase address with the `EMAIL:` channel prefix preserved.
+         */
         fun normalize(sender: String): String =
-            sender.trim().uppercase().replace(DLT_PREFIX, "").replace(DLT_SUFFIX, "")
+            if (EmailChannelTag.isEmailSender(sender)) {
+                EmailSenderFormatter.normalizeEmailKey(sender)
+            } else {
+                sender.trim().uppercase().replace(DLT_PREFIX, "").replace(DLT_SUFFIX, "")
+            }
 
         /**
          * The learned account, unless the SMS names other digits (a second card

@@ -115,8 +115,8 @@
     <string name="settings_import_csv_subtitle">استيراد من تصدير PennyWise CSV</string>
     <string name="settings_import_statement_title">استيراد كشف حساب</string>
     <string name="settings_import_statement_subtitle">كشوف حساب بنكية (Excel وCSV) أو ملفات PDF من تطبيقات UPI</string>
-    <string name="settings_unrecognized_sms_title">الرسائل القصيرة غير المعترف بها</string>
-    <string name="settings_unrecognized_sms_subtitle">عرض الرسائل المصرفية غير المدعومة والإبلاغ عنها</string>
+    <string name="settings_unrecognized_sms_title">رسائل SMS أو البريد الإلكتروني غير المعترف بها</string>
+    <string name="settings_unrecognized_sms_subtitle">مراجعة وتعليم رسائل SMS والبريد الإلكتروني المصرفية غير المدعومة</string>
     <string name="settings_delete_all_title">حذف جميع المعاملات</string>
     <string name="settings_delete_all_subtitle">مسح سجل المعاملات الخاص بك - تبقى الحسابات والميزانيات</string>
     <string name="settings_sms_scan_title">فترة مسح الرسائل النصية</string>

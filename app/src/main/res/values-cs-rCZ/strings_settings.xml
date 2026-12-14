@@ -111,8 +111,8 @@
     <string name="settings_import_csv_subtitle">Import z PennyWise CSV exportu</string>
     <string name="settings_import_statement_title">Prohlášení o importu</string>
     <string name="settings_import_statement_subtitle">Bankovní výpisy (Excel, CSV) nebo PDF z UPI aplikací</string>
-    <string name="settings_unrecognized_sms_title">Nerozpoznané SMS</string>
-    <string name="settings_unrecognized_sms_subtitle">Zobrazit a nahlásit nepodporované bankovní zprávy</string>
+    <string name="settings_unrecognized_sms_title">Nerozpoznané SMS nebo e-maily</string>
+    <string name="settings_unrecognized_sms_subtitle">Zkontrolovat a naučit nepodporované bankovní SMS a e-maily</string>
     <string name="settings_delete_all_title">Odstranit všechny transakce</string>
     <string name="settings_delete_all_subtitle">Vymazat historii transakcí – účty a rozpočty zůstávají</string>
     <string name="settings_sms_scan_title">Perioda skenování SMS</string>

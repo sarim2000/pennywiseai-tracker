@@ -38,31 +38,32 @@
     <string name="permission_rationale">Возможно, ранее вы отклонили доступ к SMS, поэтому видите этот экран. Если вы хотите сканировать сообщения, нажмите \'Настройки\' ниже и предоставьте разрешение на SMS.</string>
     <string name="permission_enable_button">Включить автоматическое обнаружение</string>
     <!-- ══ Unrecognized SMS ══ -->
-    <string name="unrecognized_title">Нераспознанные СМС</string>
+    <string name="unrecognized_title">Нераспознанные СМС или письма</string>
     <string name="unrecognized_back">Назад</string>
     <string name="unrecognized_header_title">Неопознанные банковские сообщения</string>
-    <string name="unrecognized_header_body">Эти сообщения от потенциальных банков не удалось автоматически распознать. Помогите улучшить PennyWise, сообщая о них, чтобы мы могли добавить поддержку большего числа банков.</string>
-    <string name="unrecognized_show_reported">Показать отправленные отчеты</string>
+    <string name="unrecognized_header_body">Эти СМС и электронные письма от возможных банков не удалось распознать автоматически. Научите PennyWise читать их или добавьте вручную.</string>
     <plurals name="unrecognized_new_count">
         <item quantity="one">%1$d новых</item>
         <item quantity="few">%1$d новых</item>
         <item quantity="many">%1$d новых</item>
         <item quantity="other">%1$d новых</item>
     </plurals>
-    <plurals name="unrecognized_reported_count">
-        <item quantity="one">%1$d сообщил</item>
-        <item quantity="few">%1$d сообщил</item>
-        <item quantity="many">%1$d сообщил</item>
-        <item quantity="other">%1$d сообщил</item>
-    </plurals>
     <string name="unrecognized_empty_title">Все сообщения распознаны</string>
-    <string name="unrecognized_empty_body">Не найдено нераспознанных банковских сообщений</string>
+    <string name="unrecognized_empty_body">Нераспознанных банковских СМС или писем не найдено</string>
     <string name="unrecognized_delete_title">Удалить сообщение</string>
     <string name="unrecognized_delete_body">Вы уверены, что хотите удалить это неопознанное сообщение? Это действие нельзя отменить.</string>
     <string name="unrecognized_delete">Удалить</string>
     <string name="unrecognized_cancel">Отмена</string>
-    <string name="unrecognized_reported_badge">Сообщено</string>
-    <string name="unrecognized_report">Пожаловаться</string>
+    <string name="unrecognized_email_badge">Почта</string>
+    <string name="unrecognized_scan_all_emails_title">Сканировать все письма</string>
+    <string name="unrecognized_scan_all_emails_body">Проверяет все входящие письма от любого отправителя (%1$s), чтобы найти неразобранные банковские письма.</string>
+    <string name="unrecognized_scan_all_emails_button">Сканировать почту</string>
+    <string name="unrecognized_scan_all_emails_progress">Сканирование писем (%1$d/%2$d)…</string>
+    <string name="unrecognized_scan_all_emails_starting">Сканирование входящих писем…</string>
+    <string name="unrecognized_scan_all_emails_not_connected">Подключите Gmail, IMAP или Email Bridge в Синхронизации почты, чтобы сканировать все письма.</string>
+    <string name="unrecognized_scan_all_emails_setup">Настроить почту</string>
+    <string name="unrecognized_scan_all_emails_done">Проверено %1$d писем: сохранено %2$d, нераспознанных %3$d</string>
+    <string name="unrecognized_scan_all_emails_failed">Не удалось просканировать письма</string>
     <string name="unrecognized_suggestion">Похоже на: %1$s</string>
     <string name="unrecognized_suggestion_debit">%1$s списание</string>
     <string name="unrecognized_suggestion_credit">%1$s зачисление</string>

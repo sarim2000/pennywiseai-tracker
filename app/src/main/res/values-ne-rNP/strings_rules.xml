@@ -36,27 +36,30 @@
     <string name="permission_rationale">तपाईंले पहिले नै SMS पहुँच अस्वीकार गर्नुभएको हुनुपर्छ, त्यसैले यो स्क्रिन देख्नुभएको हो। यदि तपाईं आफ्ना सन्देशहरू स्क्यान गर्न चाहनुहुन्छ भने, कृपया तल \'सेटिङहरू\' मा ट्याप गर्नुहोस् र SMS अनुमति दिनुहोस्।</string>
     <string name="permission_enable_button">आफैं पत्ता लगाउने सक्षम गर्नुहोस्</string>
     <!-- ══ Unrecognized SMS ══ -->
-    <string name="unrecognized_title">नचिनिएका SMS</string>
+    <string name="unrecognized_title">नचिनिएका SMS वा इमेल</string>
     <string name="unrecognized_back">पछाडि</string>
     <string name="unrecognized_header_title">अचिन्तित बैंक सन्देशहरू</string>
-    <string name="unrecognized_header_body">संभावित बैंकहरूबाट आएका यी सन्देशहरू स्वचालित रुपमा पार्स गर्न सकिएन। कृपया तिनीहरूलाई रिपोर्ट गरेर PennyWise सुधार गर्न मद्दत गर्नुहोस् ताकि हामी थप बैंकहरूको समर्थन थप्न सकौं।</string>
-    <string name="unrecognized_show_reported">रिपोर्ट गरिएको देखाउनुहोस्</string>
+    <string name="unrecognized_header_body">सम्भावित बैंकहरूका यी SMS र इमेल सन्देशहरू स्वतः पार्स गर्न सकिएन। PennyWise लाई चिन्न सिकाउनुहोस् वा म्यानुअल रूपमा थप्नुहोस्।</string>
     <plurals name="unrecognized_new_count">
         <item quantity="one">%1$d नयाँ</item>
         <item quantity="other">%1$d नयाँ</item>
     </plurals>
-    <plurals name="unrecognized_reported_count">
-        <item quantity="one">%1$d प्रतिवेदन</item>
-        <item quantity="other">%1$d प्रतिवेदन</item>
-    </plurals>
     <string name="unrecognized_empty_title">सबै सन्देश चिनियो</string>
-    <string name="unrecognized_empty_body">कुनै नचिनिएको बैंक सन्देश भेटिएन</string>
+    <string name="unrecognized_empty_body">कुनै नचिनिएका बैंक SMS वा इमेल फेला परेनन्</string>
     <string name="unrecognized_delete_title">सन्देश मेट्नुहोस्</string>
     <string name="unrecognized_delete_body">तपाईँ यो नचिनिएको सन्देश मेट्न निश्चित हुनुहुन्छ? यो कार्य पूर्ववत गर्न सकिँदैन ।</string>
     <string name="unrecognized_delete">हटाउनुहोस्</string>
     <string name="unrecognized_cancel">रद्द गर्नुहोस्</string>
-    <string name="unrecognized_reported_badge">रिपोर्ट गरिएको</string>
-    <string name="unrecognized_report">प्रतिवेदन</string>
+    <string name="unrecognized_email_badge">इमेल</string>
+    <string name="unrecognized_scan_all_emails_title">सबै इमेल स्क्यान गर्नुहोस्</string>
+    <string name="unrecognized_scan_all_emails_body">पार्स नभएका बैंक इमेलहरू फेला पार्न कुनै पनि प्रेषकका सबै इनबक्स इमेल (%1$s) जाँच गर्छ।</string>
+    <string name="unrecognized_scan_all_emails_button">इमेल स्क्यान गर्नुहोस्</string>
+    <string name="unrecognized_scan_all_emails_progress">इमेल स्क्यान हुँदैछन् (%1$d/%2$d)…</string>
+    <string name="unrecognized_scan_all_emails_starting">इनबक्स इमेल स्क्यान हुँदैछन्…</string>
+    <string name="unrecognized_scan_all_emails_not_connected">सबै इमेल स्क्यान गर्न इमेल सिंकमा Gmail, IMAP, वा Email Bridge जडान गर्नुहोस्।</string>
+    <string name="unrecognized_scan_all_emails_setup">इमेल सिंक सेटअप गर्नुहोस्</string>
+    <string name="unrecognized_scan_all_emails_done">%1$d इमेल जाँच गरियो: %2$d बचत भयो, %3$d नचिनिएका</string>
+    <string name="unrecognized_scan_all_emails_failed">इमेल स्क्यान गर्न सकिएन</string>
     <string name="unrecognized_suggestion">यस्तो देखिन्छ: %1$s</string>
     <string name="unrecognized_suggestion_debit">%1$s डेबिट</string>
     <string name="unrecognized_suggestion_credit">%1$s क्रेडिट</string>

@@ -4,6 +4,7 @@ import android.util.Log
 import com.pennywiseai.parser.core.MessageTemplates
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.bank.BankParserFactory
+import com.pennywiseai.parser.core.email.EmailParserFactory
 import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
@@ -166,8 +167,18 @@ class TaughtMessageBooker @Inject constructor(
         null
     }
 
-    private fun builtInReads(sender: String, body: String, timestamp: Long): Boolean =
-        BankParserFactory.getParsers(sender).any { it.parse(body, sender, timestamp) != null }
+    private fun builtInReads(sender: String, body: String, timestamp: Long): Boolean {
+        if (EmailChannelTag.isEmailSender(sender)) {
+            val rawSender = EmailChannelTag.decodeSender(sender)
+            return EmailParserFactory.parseEmail(
+                subject = "",
+                body = body,
+                sender = rawSender,
+                timestamp = timestamp
+            ) != null
+        }
+        return BankParserFactory.getParsers(sender).any { it.parse(body, sender, timestamp) != null }
+    }
 
     private companion object {
         const val TAG = "TaughtMessageBooker"

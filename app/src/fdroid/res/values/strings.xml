@@ -11,7 +11,7 @@
 
     <!-- F-Droid location strings (background location for optional SMS auto-capture) -->
     <string name="settings_record_location_subtitle_fdroid">Save device location when an SMS is received or a transaction is added</string>
-    <string name="location_permission_rationale_desc_fdroid">You have previously denied location access. To record transaction location automatically when an SMS arrives or use your current location, please tap \'Settings\' below and select \'Allow all the time\'. Your location data stays on your device and is never sent outside the app. Without \'Allow all the time\', the app cannot know your location when it is not in the foreground and can only add location manually while inside the app.</string>
+    <string name="location_permission_rationale_desc_fdroid">You have previously denied location access. To record transaction location automatically when an SMS or Email arrives, please tap \'Settings\' below and select \'Allow all the time\'. Your location data stays on your device and is never sent outside the app.</string>
     <string name="faq_transaction_location_question_fdroid">Why wasn\'t location saved for an SMS — and why can\'t I edit it?</string>
     <string name="faq_transaction_location_answer_fdroid">Automatic GPS capture on incoming SMS requires Location permission set to Allow all the time; otherwise location only saves when adding manual entries. Your location data stays on your device and is never sent outside the app. For accuracy, SMS-parsed locations can\'t be edited in Details — only manual transactions let you pick on a map or change location there.</string>
 </resources>

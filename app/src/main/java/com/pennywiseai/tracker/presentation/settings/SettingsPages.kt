@@ -346,17 +346,6 @@ private fun TrackingPage(
     }
 
     SectionHeaderV2(title = stringResource(R.string.settings_group_sms))
-    SettingsGroup {
-        SettingsNavItem(
-            icon = Icons.Default.Troubleshoot,
-            iconBgColor = MaterialTheme.colorScheme.primaryContainer,
-            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-            title = stringResource(R.string.sms_checkup_title),
-            subtitle = stringResource(R.string.sms_checkup_settings_subtitle),
-            onClick = { onNavigate(SmsCheckup) },
-            position = ListItemPosition.Single
-        )
-    }
 
     SettingsGroup {
         SettingsSwitchRow(
@@ -550,24 +539,43 @@ private fun TrackingPage(
         )
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = Spacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        verticalAlignment = Alignment.Top
+    SectionHeaderV2(title = stringResource(R.string.sms_checkup_title))
+    SettingsGroup {
+        SettingsNavItem(
+            icon = Icons.Default.Troubleshoot,
+            iconBgColor = MaterialTheme.colorScheme.primaryContainer,
+            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+            title = stringResource(R.string.sms_checkup_title),
+            subtitle = stringResource(R.string.sms_checkup_settings_subtitle),
+            onClick = { onNavigate(SmsCheckup) },
+            position = ListItemPosition.Single
+        )
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium
     ) {
-        Icon(
-            imageVector = Icons.Default.VerifiedUser,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.size(20.dp)
-        )
-        Text(
-            text = stringResource(R.string.settings_tracking_dedup_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onBackground
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.VerifiedUser,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = stringResource(R.string.settings_tracking_dedup_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 
     if (showTrackedAppsDialog) {

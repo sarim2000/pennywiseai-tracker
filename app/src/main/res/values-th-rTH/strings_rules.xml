@@ -35,25 +35,29 @@
     <string name="permission_rationale">คุณน่าจะเคยปฏิเสธการเข้าถึง SMS มาก่อน จึงเห็นหน้าจอนี้ หากต้องการสแกนข้อความ โปรดแตะที่ \'การตั้งค่า\' ด้านล่างและอนุญาตสิทธิ์ SMS</string>
     <string name="permission_enable_button">เปิดการตรวจจับอัตโนมัติ</string>
     <!-- ══ Unrecognized SMS ══ -->
-    <string name="unrecognized_title">SMS ที่ไม่รู้จัก</string>
+    <string name="unrecognized_title">SMS หรืออีเมลที่ไม่รู้จัก</string>
     <string name="unrecognized_back">กลับ</string>
     <string name="unrecognized_header_title">ข้อความธนาคารที่ไม่รู้จัก</string>
-    <string name="unrecognized_header_body">ข้อความเหล่านี้จากธนาคารที่อาจเกิดขึ้นไม่สามารถแยกวิเคราะห์โดยอัตโนมัติได้ ช่วยปรับปรุง PennyWise โดยรายงานพวกเขาเพื่อให้เราสนับสนุนธนาคารเพิ่มเติม</string>
-    <string name="unrecognized_show_reported">แสดงที่รายงานแล้ว</string>
+    <string name="unrecognized_header_body">ไม่สามารถแยกวิเคราะห์ข้อความ SMS และอีเมลจากธนาคารที่อาจเกิดขึ้นเหล่านี้ได้โดยอัตโนมัติ สอน PennyWise ให้จดจำหรือเพิ่มด้วยตนเอง</string>
     <plurals name="unrecognized_new_count">
         <item quantity="other">%1$d ใหม่</item>
     </plurals>
-    <plurals name="unrecognized_reported_count">
-        <item quantity="other">%1$d รายงาน</item>
-    </plurals>
     <string name="unrecognized_empty_title">รู้จักข้อความทั้งหมดแล้ว</string>
-    <string name="unrecognized_empty_body">ไม่พบข้อความธนาคารที่ไม่รู้จัก</string>
+    <string name="unrecognized_empty_body">ไม่พบ SMS หรืออีเมลจากธนาคารที่ไม่รู้จัก</string>
     <string name="unrecognized_delete_title">ลบข้อความ</string>
     <string name="unrecognized_delete_body">คุณแน่ใจหรือว่าต้องการลบข้อความที่ไม่รู้จักนี้? การกระทำนี้ไม่สามารถยกเลิกได้</string>
     <string name="unrecognized_delete">ลบ</string>
     <string name="unrecognized_cancel">ยกเลิก</string>
-    <string name="unrecognized_reported_badge">รายงานแล้ว</string>
-    <string name="unrecognized_report">รายงาน</string>
+    <string name="unrecognized_email_badge">อีเมล</string>
+    <string name="unrecognized_scan_all_emails_title">สแกนอีเมลทั้งหมด</string>
+    <string name="unrecognized_scan_all_emails_body">ตรวจสอบอีเมลในกล่องขาเข้าทั้งหมดจากผู้ส่งทุกราย (%1$s) เพื่อค้นหาอีเมลธนาคารที่ยังไม่ได้แยกวิเคราะห์</string>
+    <string name="unrecognized_scan_all_emails_button">สแกนอีเมล</string>
+    <string name="unrecognized_scan_all_emails_progress">กำลังสแกนอีเมล (%1$d/%2$d)…</string>
+    <string name="unrecognized_scan_all_emails_starting">กำลังสแกนอีเมลในกล่องขาเข้า…</string>
+    <string name="unrecognized_scan_all_emails_not_connected">เชื่อมต่อ Gmail, IMAP หรือ Email Bridge ในการซิงค์อีเมลเพื่อสแกนอีเมลทั้งหมด</string>
+    <string name="unrecognized_scan_all_emails_setup">ตั้งค่าซิงค์อีเมล</string>
+    <string name="unrecognized_scan_all_emails_done">ตรวจสอบอีเมลแล้ว %1$d ฉบับ: บันทึก %2$d, ไม่รู้จัก %3$d</string>
+    <string name="unrecognized_scan_all_emails_failed">ไม่สามารถสแกนอีเมลได้</string>
     <string name="unrecognized_suggestion">น่าจะเป็น: %1$s</string>
     <string name="unrecognized_suggestion_debit">เงินออก %1$s</string>
     <string name="unrecognized_suggestion_credit">เงินเข้า %1$s</string>

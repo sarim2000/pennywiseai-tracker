@@ -1,6 +1,9 @@
 package com.pennywiseai.tracker.email.sync
 
 import com.pennywiseai.tracker.backup.cloud.googledrive.GoogleDriveOAuthManager
+import com.pennywiseai.tracker.domain.smsimport.SmsScanCounts
+import com.pennywiseai.tracker.domain.smsimport.SmsScanRecord
+import com.pennywiseai.tracker.domain.smsimport.SmsScanState
 import com.pennywiseai.tracker.email.client.EmailBridgeClient
 import com.pennywiseai.tracker.email.client.GmailApiClient
 import com.pennywiseai.tracker.email.client.ImapClient
@@ -10,15 +13,22 @@ import com.pennywiseai.tracker.email.model.EmailFetchBatch
 import com.pennywiseai.tracker.email.model.EmailPreview
 import com.pennywiseai.tracker.email.model.EmailSyncStrategy
 import com.pennywiseai.tracker.email.model.FetchedEmail
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 data class EmailSyncOutcome(
     val success: Boolean,
     val fetchedCount: Int,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val counts: SmsScanCounts = SmsScanCounts()
 )
 
 /**
@@ -36,6 +46,9 @@ class EmailSyncManager @Inject constructor(
     private val ingestionSink: EmailIngestionSink
 ) {
     private val syncMutex = Mutex()
+
+    private val _isSyncing = MutableStateFlow(false)
+    val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
 
     @Volatile
     private var lastForegroundSyncAttemptMs: Long = 0L
@@ -57,114 +70,183 @@ class EmailSyncManager @Inject constructor(
     suspend fun rescanWithinPeriod(
         forceResync: Boolean = false,
         onProgress: suspend (processed: Int, total: Int, parsed: Int, saved: Int) -> Unit = { _, _, _, _ -> }
+    ): EmailSyncOutcome = rescanWithinPeriod(
+        forceResync = forceResync,
+        includeAllSenders = false,
+        onProgress = onProgress
+    )
+
+    suspend fun rescanWithinPeriod(
+        forceResync: Boolean = false,
+        includeAllSenders: Boolean = false,
+        onProgress: suspend (processed: Int, total: Int, parsed: Int, saved: Int) -> Unit = { _, _, _, _ -> }
     ): EmailSyncOutcome = syncMutex.withLock {
-        val now = nowProvider()
-        val strategy = preferencesStore.getSyncStrategy()
-        val mode = preferencesStore.getConnectionMode()
-        val bridgeConfig = preferencesStore.getBridgeConfig()
-        val sinceMillis = preferencesStore.getEmailScanPeriod().resolveStartMillis()
+        _isSyncing.value = true
+        val startedAt = nowProvider()
+        val previousRecord = preferencesStore.getLastEmailScanRecord()
+        preferencesStore.saveEmailScanRecord(
+            SmsScanRecord(
+                state = SmsScanState.RUNNING,
+                startedAt = startedAt,
+                lastSucceededAt = previousRecord?.lastSucceededAt
+            )
+        )
 
-        val useBridge = strategy == EmailSyncStrategy.EMAIL_BRIDGE ||
-            (strategy == EmailSyncStrategy.NTFY_WAKEUP && bridgeConfig.baseUrl.isNotBlank())
+        var recordedTerminal = false
+        try {
+            val strategy = preferencesStore.getSyncStrategy()
+            val mode = preferencesStore.getConnectionMode()
+            val bridgeConfig = preferencesStore.getBridgeConfig()
+            val sinceMillis = preferencesStore.getEmailScanPeriod().resolveStartMillis()
 
-        if (useBridge) {
-            val batchResult = if (bridgeConfig.baseUrl.isBlank()) {
-                Result.failure(IllegalStateException("Email Bridge URL is not configured"))
-            } else {
-                val token = preferencesStore.readBridgeToken()
-                bridgeClient.rescanMessages(bridgeConfig.baseUrl, token, sinceMillis) { processed, total ->
-                    onProgress(processed, total, 0, 0)
+            val useBridge = strategy == EmailSyncStrategy.EMAIL_BRIDGE ||
+                (strategy == EmailSyncStrategy.NTFY_WAKEUP && bridgeConfig.baseUrl.isNotBlank())
+
+            if (useBridge) {
+                val batchResult = if (bridgeConfig.baseUrl.isBlank()) {
+                    Result.failure(IllegalStateException("Email Bridge URL is not configured"))
+                } else {
+                    val token = preferencesStore.readBridgeToken()
+                    bridgeClient.rescanMessages(bridgeConfig.baseUrl, token, sinceMillis) { processed, total ->
+                        onProgress(processed, total, 0, 0)
+                    }
                 }
+                if (batchResult.isFailure) {
+                    val message = batchResult.exceptionOrNull()?.message ?: "Email rescan failed"
+                    recordFailure(startedAt, previousRecord, message)
+                    recordedTerminal = true
+                    return@withLock EmailSyncOutcome(success = false, fetchedCount = 0, errorMessage = message)
+                }
+                val batch = batchResult.getOrThrow()
+                val summary = if (batch.emails.isNotEmpty()) {
+                    ingestionSink.onEmailsFetchedDetailed(batch.emails, forceResync = forceResync)
+                } else {
+                    EmailIngestionSummary()
+                }
+                batch.nextCursor?.takeIf { it.isNotBlank() }?.let { cursor ->
+                    preferencesStore.setBridgeCursor(cursor)
+                    val token = preferencesStore.readBridgeToken()
+                    bridgeClient.ackMessages(bridgeConfig.baseUrl, token, cursor)
+                }
+                recordSuccess(
+                    startedAt = startedAt,
+                    previousRecord = previousRecord,
+                    error = null,
+                    emails = batch.emails,
+                    summary = summary
+                )
+                recordedTerminal = true
+                onProgress(batch.emails.size, batch.emails.size, summary.acceptedCount, summary.counts.saved)
+                return@withLock EmailSyncOutcome(
+                    success = true,
+                    fetchedCount = batch.emails.size,
+                    counts = summary.counts
+                )
             }
-            if (batchResult.isFailure) {
-                val message = batchResult.exceptionOrNull()?.message ?: "Email rescan failed"
-                preferencesStore.recordSyncOutcome(now, message, emptyList(), emptyList())
+
+            val oauthConnected = oAuthManager.isConnected()
+            val hasGmailScope = oauthConnected && oAuthManager.hasGmailScope()
+            val imapConfig = preferencesStore.getImapConfig()
+            val imapPassword = if (imapConfig.email.isNotBlank()) preferencesStore.readImapPassword() else null
+            val hasImapCreds = imapConfig.email.isNotBlank() && !imapPassword.isNullOrBlank()
+
+            val runGmail = hasGmailScope
+            val runImap = hasImapCreds
+            if (!runGmail && !runImap) {
+                val msg = unconfiguredMessage(mode, oauthConnected)
+                recordFailure(startedAt, previousRecord, msg)
+                recordedTerminal = true
+                return@withLock EmailSyncOutcome(success = false, fetchedCount = 0, errorMessage = msg)
+            }
+
+            val gmailResult = if (runGmail) {
+                if (includeAllSenders) {
+                    gmailApiClient.rescanAllInboxMessages(sinceMillis) { processed, total ->
+                        onProgress(processed, total, 0, 0)
+                    }
+                } else {
+                    gmailApiClient.rescanMessages(sinceMillis) { processed, total ->
+                        onProgress(processed, total, 0, 0)
+                    }
+                }
+            } else null
+
+            val imapResult = if (runImap) {
+                if (includeAllSenders) {
+                    imapClient.rescanAllInboxMessages(
+                        imapConfig.host, imapConfig.port, imapConfig.email, imapPassword!!, sinceMillis
+                    ) { processed, total -> onProgress(processed, total, 0, 0) }
+                } else {
+                    imapClient.rescanMessages(
+                        imapConfig.host, imapConfig.port, imapConfig.email, imapPassword!!, sinceMillis
+                    ) { processed, total -> onProgress(processed, total, 0, 0) }
+                }
+            } else null
+
+            val allEmails = buildList {
+                gmailResult?.getOrNull()?.emails?.let(::addAll)
+                imapResult?.getOrNull()?.emails?.let(::addAll)
+            }
+            val anySuccess = (gmailResult?.isSuccess == true) || (imapResult?.isSuccess == true)
+            val firstError = listOfNotNull(gmailResult, imapResult)
+                .firstOrNull { it.isFailure }
+                ?.exceptionOrNull()
+                ?.message
+
+            if (!anySuccess) {
+                val message = firstError ?: "Email rescan failed"
+                recordFailure(startedAt, previousRecord, message)
+                recordedTerminal = true
                 return@withLock EmailSyncOutcome(success = false, fetchedCount = 0, errorMessage = message)
             }
-            val batch = batchResult.getOrThrow()
-            val accepted = if (batch.emails.isNotEmpty()) {
-                ingestionSink.onEmailsFetched(batch.emails, forceResync = forceResync)
-            } else 0
-            batch.nextCursor?.takeIf { it.isNotBlank() }?.let { cursor ->
-                preferencesStore.setBridgeCursor(cursor)
-                val token = preferencesStore.readBridgeToken()
-                bridgeClient.ackMessages(bridgeConfig.baseUrl, token, cursor)
-            }
-            val previews = batch.emails.toPreviews()
-            preferencesStore.recordSyncOutcome(now, null, previews, batch.emails.map { it.externalId })
-            onProgress(batch.emails.size, batch.emails.size, accepted, accepted)
-            return@withLock EmailSyncOutcome(success = true, fetchedCount = batch.emails.size)
-        }
 
-        val oauthConnected = oAuthManager.isConnected()
-        val hasGmailScope = oauthConnected && oAuthManager.hasGmailScope()
-        val imapConfig = preferencesStore.getImapConfig()
-        val imapPassword = if (imapConfig.email.isNotBlank()) preferencesStore.readImapPassword() else null
-        val hasImapCreds = imapConfig.email.isNotBlank() && !imapPassword.isNullOrBlank()
-
-        val runGmail = hasGmailScope
-        val runImap = hasImapCreds
-        if (!runGmail && !runImap) {
-            val msg = if (mode == ConnectionMode.GOOGLE_OAUTH || oauthConnected) {
-                if (!oauthConnected) "Google OAuth is not connected"
-                else "Gmail permission missing. Reconnect Google OAuth or configure IMAP in Email Sync."
+            val summary = if (allEmails.isNotEmpty()) {
+                ingestionSink.onEmailsFetchedDetailed(allEmails, forceResync = forceResync)
             } else {
-                "No email account or Email Bridge configured"
+                EmailIngestionSummary()
             }
-            preferencesStore.recordSyncOutcome(now, msg, emptyList(), emptyList())
-            return@withLock EmailSyncOutcome(success = false, fetchedCount = 0, errorMessage = msg)
-        }
 
-        val gmailResult = if (runGmail) {
-            gmailApiClient.rescanMessages(sinceMillis) { processed, total ->
-                onProgress(processed, total, 0, 0)
+            gmailResult?.getOrNull()?.nextCursor?.takeIf { it.isNotBlank() }?.let {
+                preferencesStore.setGmailHistoryId(it)
             }
-        } else null
-
-        val imapResult = if (runImap) {
-            imapClient.rescanMessages(imapConfig.host, imapConfig.port, imapConfig.email, imapPassword!!, sinceMillis) { processed, total ->
-                onProgress(processed, total, 0, 0)
+            imapResult?.getOrNull()?.let { batch ->
+                if (batch.uidValidity != null || batch.lastUid != null) {
+                    preferencesStore.setImapCursor(batch.uidValidity, batch.lastUid)
+                }
             }
-        } else null
 
-        val allEmails = buildList {
-            gmailResult?.getOrNull()?.emails?.let(::addAll)
-            imapResult?.getOrNull()?.emails?.let(::addAll)
-        }
-        val anySuccess = (gmailResult?.isSuccess == true) || (imapResult?.isSuccess == true)
-        val firstError = listOfNotNull(gmailResult, imapResult)
-            .firstOrNull { it.isFailure }
-            ?.exceptionOrNull()
-            ?.message
-
-        if (!anySuccess) {
-            val message = firstError ?: "Email rescan failed"
-            preferencesStore.recordSyncOutcome(now, message, emptyList(), emptyList())
-            return@withLock EmailSyncOutcome(success = false, fetchedCount = 0, errorMessage = message)
-        }
-
-        val accepted = if (allEmails.isNotEmpty()) {
-            ingestionSink.onEmailsFetched(allEmails, forceResync = forceResync)
-        } else 0
-
-        gmailResult?.getOrNull()?.nextCursor?.takeIf { it.isNotBlank() }?.let {
-            preferencesStore.setGmailHistoryId(it)
-        }
-        imapResult?.getOrNull()?.let { batch ->
-            if (batch.uidValidity != null || batch.lastUid != null) {
-                preferencesStore.setImapCursor(batch.uidValidity, batch.lastUid)
+            recordSuccess(
+                startedAt = startedAt,
+                previousRecord = previousRecord,
+                error = firstError,
+                emails = allEmails,
+                summary = summary
+            )
+            recordedTerminal = true
+            onProgress(allEmails.size, allEmails.size, summary.acceptedCount, summary.counts.saved)
+            EmailSyncOutcome(
+                success = true,
+                fetchedCount = allEmails.size,
+                errorMessage = firstError,
+                counts = summary.counts
+            )
+        } catch (e: CancellationException) {
+            if (!recordedTerminal) {
+                withContext(NonCancellable) {
+                    preferencesStore.saveEmailScanRecord(
+                        SmsScanRecord(
+                            state = SmsScanState.CANCELLED,
+                            startedAt = startedAt,
+                            finishedAt = nowProvider(),
+                            lastSucceededAt = previousRecord?.lastSucceededAt
+                        )
+                    )
+                }
             }
+            throw e
+        } finally {
+            _isSyncing.value = false
         }
-
-        val previews = allEmails.toPreviews()
-        preferencesStore.recordSyncOutcome(
-            syncedAtMillis = now,
-            error = firstError,
-            newPreviews = previews,
-            newIds = allEmails.map { it.externalId }
-        )
-        onProgress(allEmails.size, allEmails.size, accepted, accepted)
-        EmailSyncOutcome(success = true, fetchedCount = allEmails.size, errorMessage = firstError)
     }
 
     suspend fun syncOnForegroundIfDue(): EmailSyncOutcome? {
@@ -193,101 +275,205 @@ class EmailSyncManager @Inject constructor(
         reason: String = "manual",
         onProgress: suspend (processed: Int, total: Int, parsed: Int, saved: Int) -> Unit = { _, _, _, _ -> }
     ): EmailSyncOutcome = syncMutex.withLock {
-        val now = nowProvider()
-        val strategy = preferencesStore.getSyncStrategy()
-        val mode = preferencesStore.getConnectionMode()
-        val bridgeConfig = preferencesStore.getBridgeConfig()
-
-        val useBridge = strategy == EmailSyncStrategy.EMAIL_BRIDGE ||
-            (strategy == EmailSyncStrategy.NTFY_WAKEUP && bridgeConfig.baseUrl.isNotBlank())
-
-        if (useBridge) {
-            val batchResult = fetchFromBridge(bridgeConfig.baseUrl)
-            if (batchResult.isFailure) {
-                val message = batchResult.exceptionOrNull()?.message ?: "Email sync failed ($reason)"
-                preferencesStore.recordSyncOutcome(now, message, emptyList(), emptyList())
-                return@withLock EmailSyncOutcome(success = false, fetchedCount = 0, errorMessage = message)
-            }
-            val batch = batchResult.getOrThrow()
-            val seenIds = preferencesStore.getRecentFetchedIds()
-            val freshEmails = batch.emails.filter { it.externalId !in seenIds }
-            onProgress(freshEmails.size, freshEmails.size, 0, 0)
-            val accepted = if (freshEmails.isNotEmpty()) {
-                ingestionSink.onEmailsFetched(freshEmails, forceResync = false)
-            } else 0
-            onProgress(freshEmails.size, freshEmails.size, accepted, accepted)
-            val cursor = batch.nextCursor
-            if (!cursor.isNullOrBlank()) {
-                preferencesStore.setBridgeCursor(cursor)
-                val token = preferencesStore.readBridgeToken()
-                bridgeClient.ackMessages(bridgeConfig.baseUrl, token, cursor)
-            }
-            preferencesStore.recordSyncOutcome(now, null, freshEmails.toPreviews(), freshEmails.map { it.externalId })
-            return@withLock EmailSyncOutcome(success = true, fetchedCount = freshEmails.size)
-        }
-
-        val oauthConnected = oAuthManager.isConnected()
-        val hasGmailScope = oauthConnected && oAuthManager.hasGmailScope()
-        val imapConfig = preferencesStore.getImapConfig()
-        val imapPassword = if (imapConfig.email.isNotBlank()) preferencesStore.readImapPassword() else null
-        val hasImapCreds = imapConfig.email.isNotBlank() && !imapPassword.isNullOrBlank()
-
-        if (!hasGmailScope && !hasImapCreds) {
-            val msg = if (mode == ConnectionMode.GOOGLE_OAUTH || oauthConnected) {
-                if (!oauthConnected) "Google OAuth is not connected"
-                else "Gmail permission missing. Reconnect Google OAuth or configure IMAP in Email Sync."
-            } else {
-                "No email account or Email Bridge configured"
-            }
-            preferencesStore.recordSyncOutcome(now, msg, emptyList(), emptyList())
-            return@withLock EmailSyncOutcome(success = false, fetchedCount = 0, errorMessage = msg)
-        }
-
-        val gmailResult = if (hasGmailScope) fetchFromGmailOAuth() else null
-        val imapResult = if (hasImapCreds) fetchFromImapWith(imapConfig.host, imapConfig.port, imapConfig.email, imapPassword!!) else null
-
-        val fetchedEmails = buildList {
-            gmailResult?.getOrNull()?.emails?.let(::addAll)
-            imapResult?.getOrNull()?.emails?.let(::addAll)
-        }
-        val anySuccess = (gmailResult?.isSuccess == true) || (imapResult?.isSuccess == true)
-        val firstError = listOfNotNull(gmailResult, imapResult)
-            .firstOrNull { it.isFailure }
-            ?.exceptionOrNull()
-            ?.message
-
-        if (!anySuccess) {
-            val message = firstError ?: "Email sync failed ($reason)"
-            preferencesStore.recordSyncOutcome(now, message, emptyList(), emptyList())
-            return@withLock EmailSyncOutcome(success = false, fetchedCount = 0, errorMessage = message)
-        }
-
-        val seenIds = preferencesStore.getRecentFetchedIds()
-        val freshEmails = fetchedEmails.filter { it.externalId !in seenIds }
-        onProgress(freshEmails.size, freshEmails.size, 0, 0)
-
-        val accepted = if (freshEmails.isNotEmpty()) {
-            ingestionSink.onEmailsFetched(freshEmails, forceResync = false)
-        } else 0
-        onProgress(freshEmails.size, freshEmails.size, accepted, accepted)
-
-        gmailResult?.getOrNull()?.nextCursor?.takeIf { it.isNotBlank() }?.let {
-            preferencesStore.setGmailHistoryId(it)
-        }
-        imapResult?.getOrNull()?.let { batch ->
-            if (batch.uidValidity != null || batch.lastUid != null) {
-                preferencesStore.setImapCursor(batch.uidValidity, batch.lastUid)
-            }
-        }
-
-        preferencesStore.recordSyncOutcome(
-            syncedAtMillis = now,
-            error = firstError,
-            newPreviews = freshEmails.toPreviews(),
-            newIds = freshEmails.map { it.externalId }
+        _isSyncing.value = true
+        val startedAt = nowProvider()
+        val previousRecord = preferencesStore.getLastEmailScanRecord()
+        preferencesStore.saveEmailScanRecord(
+            SmsScanRecord(
+                state = SmsScanState.RUNNING,
+                startedAt = startedAt,
+                lastSucceededAt = previousRecord?.lastSucceededAt
+            )
         )
 
-        EmailSyncOutcome(success = true, fetchedCount = freshEmails.size, errorMessage = firstError)
+        var recordedTerminal = false
+        try {
+            val strategy = preferencesStore.getSyncStrategy()
+            val mode = preferencesStore.getConnectionMode()
+            val bridgeConfig = preferencesStore.getBridgeConfig()
+
+            val useBridge = strategy == EmailSyncStrategy.EMAIL_BRIDGE ||
+                (strategy == EmailSyncStrategy.NTFY_WAKEUP && bridgeConfig.baseUrl.isNotBlank())
+
+            if (useBridge) {
+                val batchResult = fetchFromBridge(bridgeConfig.baseUrl)
+                if (batchResult.isFailure) {
+                    val message = batchResult.exceptionOrNull()?.message ?: "Email sync failed ($reason)"
+                    recordFailure(startedAt, previousRecord, message)
+                    recordedTerminal = true
+                    return@withLock EmailSyncOutcome(success = false, fetchedCount = 0, errorMessage = message)
+                }
+                val batch = batchResult.getOrThrow()
+                val seenIds = preferencesStore.getRecentFetchedIds()
+                val freshEmails = batch.emails.filter { it.externalId !in seenIds }
+                onProgress(freshEmails.size, freshEmails.size, 0, 0)
+                val summary = if (freshEmails.isNotEmpty()) {
+                    ingestionSink.onEmailsFetchedDetailed(freshEmails, forceResync = false)
+                } else {
+                    EmailIngestionSummary()
+                }
+                onProgress(freshEmails.size, freshEmails.size, summary.acceptedCount, summary.counts.saved)
+                val cursor = batch.nextCursor
+                if (!cursor.isNullOrBlank()) {
+                    preferencesStore.setBridgeCursor(cursor)
+                    val token = preferencesStore.readBridgeToken()
+                    bridgeClient.ackMessages(bridgeConfig.baseUrl, token, cursor)
+                }
+                recordSuccess(
+                    startedAt = startedAt,
+                    previousRecord = previousRecord,
+                    error = null,
+                    emails = freshEmails,
+                    summary = summary
+                )
+                recordedTerminal = true
+                return@withLock EmailSyncOutcome(
+                    success = true,
+                    fetchedCount = freshEmails.size,
+                    counts = summary.counts
+                )
+            }
+
+            val oauthConnected = oAuthManager.isConnected()
+            val hasGmailScope = oauthConnected && oAuthManager.hasGmailScope()
+            val imapConfig = preferencesStore.getImapConfig()
+            val imapPassword = if (imapConfig.email.isNotBlank()) preferencesStore.readImapPassword() else null
+            val hasImapCreds = imapConfig.email.isNotBlank() && !imapPassword.isNullOrBlank()
+
+            if (!hasGmailScope && !hasImapCreds) {
+                val msg = unconfiguredMessage(mode, oauthConnected)
+                recordFailure(startedAt, previousRecord, msg)
+                recordedTerminal = true
+                return@withLock EmailSyncOutcome(success = false, fetchedCount = 0, errorMessage = msg)
+            }
+
+            val gmailResult = if (hasGmailScope) fetchFromGmailOAuth() else null
+            val imapResult = if (hasImapCreds) fetchFromImapWith(imapConfig.host, imapConfig.port, imapConfig.email, imapPassword!!) else null
+
+            val fetchedEmails = buildList {
+                gmailResult?.getOrNull()?.emails?.let(::addAll)
+                imapResult?.getOrNull()?.emails?.let(::addAll)
+            }
+            val anySuccess = (gmailResult?.isSuccess == true) || (imapResult?.isSuccess == true)
+            val firstError = listOfNotNull(gmailResult, imapResult)
+                .firstOrNull { it.isFailure }
+                ?.exceptionOrNull()
+                ?.message
+
+            if (!anySuccess) {
+                val message = firstError ?: "Email sync failed ($reason)"
+                recordFailure(startedAt, previousRecord, message)
+                recordedTerminal = true
+                return@withLock EmailSyncOutcome(success = false, fetchedCount = 0, errorMessage = message)
+            }
+
+            val seenIds = preferencesStore.getRecentFetchedIds()
+            val freshEmails = fetchedEmails.filter { it.externalId !in seenIds }
+            onProgress(freshEmails.size, freshEmails.size, 0, 0)
+
+            val summary = if (freshEmails.isNotEmpty()) {
+                ingestionSink.onEmailsFetchedDetailed(freshEmails, forceResync = false)
+            } else {
+                EmailIngestionSummary()
+            }
+            onProgress(freshEmails.size, freshEmails.size, summary.acceptedCount, summary.counts.saved)
+
+            gmailResult?.getOrNull()?.nextCursor?.takeIf { it.isNotBlank() }?.let {
+                preferencesStore.setGmailHistoryId(it)
+            }
+            imapResult?.getOrNull()?.let { batch ->
+                if (batch.uidValidity != null || batch.lastUid != null) {
+                    preferencesStore.setImapCursor(batch.uidValidity, batch.lastUid)
+                }
+            }
+
+            recordSuccess(
+                startedAt = startedAt,
+                previousRecord = previousRecord,
+                error = firstError,
+                emails = freshEmails,
+                summary = summary
+            )
+            recordedTerminal = true
+            EmailSyncOutcome(
+                success = true,
+                fetchedCount = freshEmails.size,
+                errorMessage = firstError,
+                counts = summary.counts
+            )
+        } catch (e: CancellationException) {
+            if (!recordedTerminal) {
+                withContext(NonCancellable) {
+                    preferencesStore.saveEmailScanRecord(
+                        SmsScanRecord(
+                            state = SmsScanState.CANCELLED,
+                            startedAt = startedAt,
+                            finishedAt = nowProvider(),
+                            lastSucceededAt = previousRecord?.lastSucceededAt
+                        )
+                    )
+                }
+            }
+            throw e
+        } finally {
+            _isSyncing.value = false
+        }
+    }
+
+    private fun unconfiguredMessage(mode: ConnectionMode, oauthConnected: Boolean): String =
+        if (mode == ConnectionMode.GOOGLE_OAUTH || oauthConnected) {
+            if (!oauthConnected) "Google OAuth is not connected"
+            else "Gmail permission missing. Reconnect Google OAuth or configure IMAP in Email Sync."
+        } else {
+            "No email account or Email Bridge configured"
+        }
+
+    private suspend fun recordFailure(
+        startedAt: Long,
+        previousRecord: SmsScanRecord?,
+        error: String
+    ) {
+        val finishedAt = nowProvider()
+        preferencesStore.recordSyncOutcome(finishedAt, error, emptyList(), emptyList())
+        preferencesStore.saveEmailScanRecord(
+            SmsScanRecord(
+                state = SmsScanState.FAILED,
+                startedAt = startedAt,
+                finishedAt = finishedAt,
+                lastSucceededAt = previousRecord?.lastSucceededAt
+            )
+        )
+    }
+
+    private suspend fun recordSuccess(
+        startedAt: Long,
+        previousRecord: SmsScanRecord?,
+        error: String?,
+        emails: List<FetchedEmail>,
+        summary: EmailIngestionSummary
+    ) {
+        val finishedAt = nowProvider()
+        val lastSucceededAt = if (summary.counts.failed == 0) {
+            finishedAt
+        } else {
+            previousRecord?.lastSucceededAt
+        }
+        preferencesStore.recordSyncOutcome(
+            syncedAtMillis = finishedAt,
+            error = error,
+            newPreviews = emails.toPreviews(),
+            newIds = emails.map { it.externalId }
+        )
+        preferencesStore.saveEmailScanRecord(
+            SmsScanRecord(
+                state = SmsScanState.SUCCEEDED,
+                startedAt = startedAt,
+                finishedAt = finishedAt,
+                counts = summary.counts,
+                lastSucceededAt = lastSucceededAt
+            )
+        )
+        summary.latestEmailTimestamp?.let { preferencesStore.updateLastLiveEmailAt(it) }
     }
 
     private fun List<FetchedEmail>.toPreviews(): List<EmailPreview> = map {

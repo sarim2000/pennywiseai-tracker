@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="support_dialog_body_web">Upo nje ya India, au unataka kitu kama shukrani? Funguo ya Pro kutoka kwenye tovuti inasaidia kazi hii hiyo — na inafungua toleo la Play Store ukiamua kubadilisha baadaye.</string>
+    <string name="support_get_pro_web">Pata funguo ya Pro kwenye tovuti</string>
+    <string name="support_no_browser">Hakuna kivinjari kilichopatikana.</string>
+    <string name="settings_record_location_subtitle_fdroid">Hifadhi eneo la kifaa wakati SMS inapopokelewa au muamala unapoongezwa</string>
+    <string name="location_permission_rationale_desc_fdroid">Uliwahi kukataa ruhusa ya eneo awali. Ili kurekodi eneo la muamala moja kwa moja wakati SMS au Barua pepe inapowasili, tafadhali gusa \'Mipangilio\' hapa chini na uchague \'Ruhusu wakati wote\'. Data yako ya eneo inabaki kwenye kifaa chako na haitumiwi kamwe nje ya programu.</string>
+    <string name="faq_transaction_location_question_fdroid">Kwa nini eneo halikuhifadhiwa kwa SMS — na kwa nini siwezi kulihariri?</string>
+    <string name="faq_transaction_location_answer_fdroid">Upatikanaji wa GPS wa moja kwa moja kwenye SMS zinazoingia unahitaji Ruhusa ya Eneo iwekwe kuwa Ruhusu wakati wote; vinginevyo eneo linahifadhiwa tu wakati wa kuongeza miamala ya mkono. Data yako ya eneo inabaki kwenye kifaa chako na haitumiwi kamwe nje ya programu. Kwa usahihi, maeneo yaliyosomwa kutoka kwenye SMS hayawezi kuhaririwa kwenye Maelezo — miamala ya mkono pekee ndiyo inayokuruhusu kuchagua kwenye ramani au kubadilisha eneo hapo.</string>
+</resources>

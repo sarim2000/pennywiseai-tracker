@@ -36,27 +36,30 @@
     <string name="permission_rationale">Yaelekea ulikataa ufikiaji wa SMS hapo awali, ndiyo maana unaona skrini hii. Ikiwa ungependa kuchanganua ujumbe wako, tafadhali gusa \'Mipangilio\' hapa chini na uruhusu ruhusa ya SMS.</string>
     <string name="permission_enable_button">Washa Utambuzi Kiotomatiki</string>
     <!-- ══ Unrecognized SMS ══ -->
-    <string name="unrecognized_title">SMS Zisizotambuliwa</string>
+    <string name="unrecognized_title">SMS au Barua pepe Zisizotambuliwa</string>
     <string name="unrecognized_back">Rudi</string>
     <string name="unrecognized_header_title">Ujumbe wa Benki Usiotambuliwa</string>
-    <string name="unrecognized_header_body">Ujumbe huu kutoka kwa benki zinazowezekana haukuweza kusomwa moja kwa moja. Saidia kuboresha PennyWise kwa kuuripoti ili tuongeze benki zaidi.</string>
-    <string name="unrecognized_show_reported">Onyesha Zilizoripotiwa</string>
+    <string name="unrecognized_header_body">Ujumbe huu wa SMS na barua pepe kutoka kwa benki zinazowezekana haukuweza kusomwa kiotomatiki. Fundisha PennyWise kuzitambua au uziongeze mwenyewe.</string>
     <plurals name="unrecognized_new_count">
         <item quantity="one">%1$d mpya</item>
         <item quantity="other">%1$d mpya</item>
     </plurals>
-    <plurals name="unrecognized_reported_count">
-        <item quantity="one">%1$d imeripotiwa</item>
-        <item quantity="other">%1$d zimeripotiwa</item>
-    </plurals>
     <string name="unrecognized_empty_title">Ujumbe wote umetambuliwa</string>
-    <string name="unrecognized_empty_body">Hakuna ujumbe wa benki usiotambuliwa</string>
+    <string name="unrecognized_empty_body">Hakuna SMS au barua pepe za benki zisizotambuliwa zilizopatikana</string>
     <string name="unrecognized_delete_title">Futa Ujumbe</string>
     <string name="unrecognized_delete_body">Una uhakika unataka kufuta ujumbe huu usiotambuliwa? Hatua hii haiwezi kutenduliwa.</string>
     <string name="unrecognized_delete">Futa</string>
     <string name="unrecognized_cancel">Ghairi</string>
-    <string name="unrecognized_reported_badge">Imeripotiwa</string>
-    <string name="unrecognized_report">Ripoti</string>
+    <string name="unrecognized_email_badge">Barua pepe</string>
+    <string name="unrecognized_scan_all_emails_title">Changanua barua pepe zote</string>
+    <string name="unrecognized_scan_all_emails_body">Hukagua barua pepe zote za kikasha kutoka kwa mtumaji yeyote (%1$s) ili kupata barua pepe za benki ambazo hazijasomwa.</string>
+    <string name="unrecognized_scan_all_emails_button">Changanua barua pepe</string>
+    <string name="unrecognized_scan_all_emails_progress">Inachanganua barua pepe (%1$d/%2$d)…</string>
+    <string name="unrecognized_scan_all_emails_starting">Inachanganua barua pepe za kikasha…</string>
+    <string name="unrecognized_scan_all_emails_not_connected">Unganisha Gmail, IMAP, au Email Bridge katika Usawazishaji wa Barua pepe ili kuchanganua zote.</string>
+    <string name="unrecognized_scan_all_emails_setup">Sanidi Barua pepe</string>
+    <string name="unrecognized_scan_all_emails_done">Barua pepe %1$d zimekaguliwa: %2$d zimehifadhiwa, %3$d hazijatambuliwa</string>
+    <string name="unrecognized_scan_all_emails_failed">Haikuweza kuchanganua barua pepe</string>
     <string name="unrecognized_suggestion">Inaonekana kama: %1$s</string>
     <string name="unrecognized_suggestion_debit">%1$s zimetoka</string>
     <string name="unrecognized_suggestion_credit">%1$s zimeingia</string>

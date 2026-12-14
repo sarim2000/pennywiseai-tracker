@@ -98,6 +98,7 @@ fun AnalyticsScreen(
     onNavigateToTransactions: (TransactionsDrillDown) -> Unit = {},
     onShowTransactions: ((TransactionsDrillDown) -> Unit)? = null,
     isTransactionsTabVisible: Boolean = true,
+    onScanSms: (() -> Unit)? = null,
     onNavigateToHome: () -> Unit = {},
     onNavigateToSecuritySettings: (() -> Unit)? = null,
     onNavigateToAppearanceSetting: ((String) -> Unit)? = null,
@@ -990,7 +991,15 @@ fun AnalyticsScreen(
         // Empty state
         if (uiState.topMerchants.isEmpty() && uiState.categoryBreakdown.isEmpty() && !uiState.isLoading && !(isIncomeMasked && isSensitiveOnly)) {
             item {
-                EmptyAnalyticsState(onScanSmsClick = onNavigateToHome)
+                EmptyAnalyticsState(
+                    onScanSmsClick = {
+                        if (onScanSms != null) {
+                            onScanSms()
+                        } else {
+                            onNavigateToHome()
+                        }
+                    }
+                )
             }
         }
     }

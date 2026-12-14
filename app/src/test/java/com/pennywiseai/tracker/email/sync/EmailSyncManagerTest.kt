@@ -62,7 +62,8 @@ class EmailSyncManagerTest {
 
         assertTrue(outcome.success)
         assertEquals(1, outcome.fetchedCount)
-        coVerify(exactly = 1) { sink.onEmailsFetched(listOf(email("gmail:new")), forceResync = false) }
+        coVerify(exactly = 1) { sink.onEmailsFetchedDetailed(listOf(email("gmail:new")), forceResync = false) }
+        coVerify(atLeast = 1) { store.saveEmailScanRecord(any()) }
         coVerify(exactly = 1) { store.setGmailHistoryId("200") }
     }
 
@@ -206,7 +207,7 @@ class EmailSyncManagerTest {
 
         val outcome = manager.rescanWithinPeriod(forceResync = true)
         assertTrue(outcome.success)
-        coVerify(exactly = 1) { sink.onEmailsFetched(listOf(email("gmail:f1")), forceResync = true) }
+        coVerify(exactly = 1) { sink.onEmailsFetchedDetailed(listOf(email("gmail:f1")), forceResync = true) }
     }
 
     @Test
@@ -255,8 +256,46 @@ class EmailSyncManagerTest {
 
         assertTrue(outcome.success)
         assertEquals(2, outcome.fetchedCount)
-        coVerify(exactly = 1) { sink.onEmailsFetched(listOf(gmailMsg, imapMsg), forceResync = false) }
+        coVerify(exactly = 1) { sink.onEmailsFetchedDetailed(listOf(gmailMsg, imapMsg), forceResync = false) }
         coVerify(exactly = 1) { store.setGmailHistoryId("11") }
         coVerify(exactly = 1) { store.setImapCursor(1L, 25L) }
+    }
+
+    @Test
+    fun `rescanWithinPeriod with includeAllSenders forwards allSenders true to Gmail and IMAP`() = runBlocking {
+        val store = mockk<EmailPreferencesStore>(relaxed = true)
+        val oauth = mockk<GoogleDriveOAuthManager>()
+        val gmail = mockk<GmailApiClient>()
+        val imap = mockk<ImapClient>()
+        val bridge = mockk<EmailBridgeClient>()
+        val sink = mockk<EmailIngestionSink>(relaxed = true)
+
+        coEvery { store.getSyncStrategy() } returns EmailSyncStrategy.DIRECT_POLLING
+        coEvery { store.getConnectionMode() } returns ConnectionMode.GOOGLE_OAUTH
+        coEvery { store.getBridgeConfig() } returns EmailBridgeConfigSnapshot()
+        coEvery { store.getEmailScanPeriod() } returns EmailScanPeriodConfig(allTime = true)
+        coEvery { store.getImapConfig() } returns com.pennywiseai.tracker.email.model.ImapConfigSnapshot(
+            email = "alerts@bank.test",
+            host = "imap.bank.test",
+            port = 993,
+            hasPassword = true
+        )
+        coEvery { store.readImapPassword() } returns "pw"
+        coEvery { oauth.isConnected() } returns true
+        coEvery { oauth.hasGmailScope() } returns true
+        coEvery { gmail.rescanAllInboxMessages(null, any()) } returns Result.success(
+            EmailFetchBatch(emails = listOf(email("gmail:all1")), nextCursor = "400", resetOccurred = true)
+        )
+        coEvery { imap.rescanAllInboxMessages("imap.bank.test", 993, "alerts@bank.test", "pw", null, any()) } returns Result.success(
+            EmailFetchBatch(emails = emptyList(), uidValidity = 1L, lastUid = 10L, resetOccurred = true)
+        )
+
+        val manager = EmailSyncManager(store, oauth, gmail, imap, bridge, sink)
+        val outcome = manager.rescanWithinPeriod(forceResync = false, includeAllSenders = true)
+
+        assertTrue(outcome.success)
+        assertEquals(1, outcome.fetchedCount)
+        coVerify(exactly = 1) { gmail.rescanAllInboxMessages(null, any()) }
+        coVerify(exactly = 1) { imap.rescanAllInboxMessages("imap.bank.test", 993, "alerts@bank.test", "pw", null, any()) }
     }
 }

@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.Sms
@@ -52,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.smsimport.LastScanStatus
 import com.pennywiseai.tracker.domain.smsimport.SmsScanCounts
+import com.pennywiseai.tracker.domain.smsimport.SmsScanRecord
 import com.pennywiseai.tracker.presentation.permission.PermissionViewModel
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
@@ -59,19 +63,22 @@ import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.IconTile
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.success
 import com.pennywiseai.tracker.ui.theme.warning
+import com.pennywiseai.tracker.utils.findFragmentActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import java.text.NumberFormat
 
-/** One place that answers "why didn't my transaction show up?". */
+/** One place that answers "why didn't my transaction show up?" across SMS and Email. */
 @Composable
 fun SmsCheckupScreen(
     onNavigateBack: () -> Unit,
     onOpenUnrecognized: () -> Unit,
+    onOpenEmailSync: () -> Unit = {},
     viewModel: SmsCheckupViewModel = hiltViewModel(),
     permissionViewModel: PermissionViewModel = hiltViewModel(),
 ) {
@@ -94,15 +101,12 @@ fun SmsCheckupScreen(
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
-        val read = result[Manifest.permission.READ_SMS] == true ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
-        val receive = result[Manifest.permission.RECEIVE_SMS] == true ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
-        hasReadSms = read
-        hasReceiveSms = receive
-        if (read && receive) {
+        val hadSms = hasReadSms && hasReceiveSms
+        hasReadSms = result[Manifest.permission.READ_SMS] ?: hasReadSms
+        hasReceiveSms = result[Manifest.permission.RECEIVE_SMS] ?: hasReceiveSms
+        if (hasReadSms && hasReceiveSms) {
             permissionDeniedOnce = false
-            viewModel.onSmsAccessGranted()
+            if (!hadSms) viewModel.onSmsAccessGranted()
         } else {
             permissionDeniedOnce = true
         }
@@ -110,22 +114,22 @@ fun SmsCheckupScreen(
 
     val notificationAccessLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) { permissionViewModel.refreshNotificationAccess() }
-
-    // Every fix happens in system Settings, so every check reruns on return.
-    LifecycleResumeEffect(Unit) {
+    ) {
         permissionViewModel.refreshNotificationAccess()
-        val read = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
-        val receive = ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
-        if (read && receive && (!hasReadSms || !hasReceiveSms)) {
-            viewModel.onSmsAccessGranted()
-        }
-        hasReadSms = read
-        hasReceiveSms = receive
-        onPauseOrDispose {}
     }
 
-    // Relative times ("5 minutes ago") tick each minute while the screen is started.
+    LifecycleResumeEffect(Unit) {
+        val hadSms = hasReadSms && hasReceiveSms
+        hasReadSms = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
+        hasReceiveSms = ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+        if (hasReadSms && hasReceiveSms) {
+            permissionDeniedOnce = false
+            if (!hadSms) viewModel.onSmsAccessGranted()
+        }
+        permissionViewModel.refreshNotificationAccess()
+        onPauseOrDispose { }
+    }
+
     val now by remember { minuteTicks() }.collectAsStateWithLifecycle(System.currentTimeMillis())
 
     PennyWiseScaffold(
@@ -138,7 +142,9 @@ fun SmsCheckupScreen(
     ) { innerPadding ->
         val scan = state ?: return@PennyWiseScaffold
         val smsOk = hasReadSms && hasReceiveSms
-        val issues = listOf(!smsOk, scan.status.needsAttention).count { it }
+        val emailAccessOk = scan.emailTrackingEnabled && scan.emailConnected
+        val emailNeedsAttention = scan.emailTrackingEnabled && (!scan.emailConnected || scan.emailStatus.needsAttention)
+        val issues = listOf(!smsOk, scan.status.needsAttention, emailNeedsAttention).count { it }
 
         val requestSmsAccess: () -> Unit = {
             if (permissionDeniedOnce) {
@@ -194,6 +200,17 @@ fun SmsCheckupScreen(
                     },
                     optional = true
                 ),
+                CheckupStep(
+                    title = stringResource(R.string.sms_checkup_email_title),
+                    done = emailAccessOk,
+                    why = stringResource(
+                        if (scan.emailTrackingEnabled) R.string.sms_checkup_email_why_connect
+                        else R.string.sms_checkup_email_why_optional
+                    ),
+                    actionLabel = stringResource(R.string.sms_checkup_email_action),
+                    onAction = onOpenEmailSync,
+                    optional = !scan.emailTrackingEnabled
+                )
             )
             GroupedList {
                 accessSteps.forEachIndexed { index, step ->
@@ -203,11 +220,45 @@ fun SmsCheckupScreen(
 
             SectionHeaderV2(title = stringResource(R.string.sms_checkup_section_scan))
             LastScanCard(
-                scan,
+                channelLabel = stringResource(R.string.sms_checkup_channel_sms),
+                channelIcon = Icons.Default.Sms,
+                status = scan.status,
+                record = scan.record,
+                lastLiveAt = scan.lastLiveSmsAt,
+                liveAtRes = R.string.sms_checkup_live_sms,
+                neverBody = stringResource(R.string.sms_checkup_scan_never_body),
+                needsAccessBody = if (permissionDeniedOnce) {
+                    stringResource(
+                        R.string.sms_checkup_scan_needs_access_settings,
+                        stringResource(R.string.sms_checkup_open_settings)
+                    )
+                } else {
+                    stringResource(R.string.sms_checkup_scan_needs_access)
+                },
                 now = now,
                 canScan = hasReadSms,
-                accessInSettings = permissionDeniedOnce,
-                onRescan = viewModel::rescan
+                isEmail = false,
+                onRescan = {
+                    val act = context.findFragmentActivity()
+                    viewModel.rescanWithAuth(act)
+                }
+            )
+            LastScanCard(
+                channelLabel = stringResource(R.string.sms_checkup_channel_email),
+                channelIcon = Icons.Default.Email,
+                status = scan.emailStatus,
+                record = scan.emailRecord,
+                lastLiveAt = scan.lastLiveEmailAt,
+                liveAtRes = R.string.sms_checkup_live_email,
+                neverBody = stringResource(R.string.sms_checkup_email_scan_never_body),
+                needsAccessBody = stringResource(
+                    R.string.sms_checkup_email_needs_access,
+                    stringResource(R.string.sms_checkup_email_action)
+                ),
+                now = now,
+                canScan = emailAccessOk,
+                isEmail = true,
+                onRescan = viewModel::scanEmailIncremental
             )
 
             SectionHeaderV2(title = stringResource(R.string.sms_checkup_section_not_imported))
@@ -281,21 +332,27 @@ private fun CheckupRow(step: CheckupStep, position: ListItemPosition) {
 
 @Composable
 private fun LastScanCard(
-    scan: SmsCheckupState,
+    channelLabel: String,
+    channelIcon: ImageVector,
+    status: LastScanStatus,
+    record: SmsScanRecord?,
+    lastLiveAt: Long?,
+    liveAtRes: Int,
+    neverBody: String,
+    needsAccessBody: String,
     now: Long,
     canScan: Boolean,
-    accessInSettings: Boolean,
+    isEmail: Boolean,
     onRescan: () -> Unit
 ) {
-    val record = scan.record
     val ended = record?.finishedAt?.let { relativeTime(it, now) }.orEmpty()
     val (icon, color) = when {
-        scan.status == LastScanStatus.SUCCEEDED -> Icons.Default.Check to MaterialTheme.colorScheme.success
-        scan.status == LastScanStatus.RUNNING -> Icons.Default.Sync to MaterialTheme.colorScheme.primary
-        scan.status.needsAttention -> Icons.Default.PriorityHigh to MaterialTheme.colorScheme.warning
+        status == LastScanStatus.SUCCEEDED -> Icons.Default.Check to MaterialTheme.colorScheme.success
+        status == LastScanStatus.RUNNING -> Icons.Default.Sync to MaterialTheme.colorScheme.primary
+        status.needsAttention -> Icons.Default.PriorityHigh to MaterialTheme.colorScheme.warning
         else -> Icons.Default.Sync to MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val title = when (scan.status) {
+    val title = when (status) {
         LastScanStatus.NEVER -> stringResource(R.string.sms_checkup_scan_never)
         LastScanStatus.RUNNING -> stringResource(R.string.sms_checkup_scan_running)
         LastScanStatus.SUCCEEDED -> stringResource(R.string.sms_checkup_scan_succeeded, ended)
@@ -304,53 +361,60 @@ private fun LastScanCard(
         LastScanStatus.CANCELLED -> stringResource(R.string.sms_checkup_scan_cancelled, ended)
         LastScanStatus.INTERRUPTED -> stringResource(R.string.sms_checkup_scan_interrupted)
     }
-    val counts = record?.counts?.takeIf { it.examined > 0 && scan.status != LastScanStatus.RUNNING }
+    val counts = record?.counts?.takeIf { it.examined > 0 && status != LastScanStatus.RUNNING }
     val lines = buildList {
         when {
-            scan.status == LastScanStatus.NEVER -> add(stringResource(R.string.sms_checkup_scan_never_body))
-            scan.status.endedEarly -> add(stringResource(R.string.sms_checkup_scan_ended_early_body))
-            scan.status == LastScanStatus.SAVE_FAILED -> record?.counts?.failed?.let { failed ->
+            status == LastScanStatus.NEVER -> add(neverBody)
+            status.endedEarly -> add(stringResource(R.string.sms_checkup_scan_ended_early_body))
+            status == LastScanStatus.SAVE_FAILED -> record?.counts?.failed?.let { failed ->
                 add(pluralStringResource(R.plurals.sms_checkup_scan_save_failed_body, failed, formatCount(failed)))
             }
         }
-        if (scan.status.needsAttention || scan.status == LastScanStatus.RUNNING) {
+        if (status.needsAttention || status == LastScanStatus.RUNNING) {
             record?.lastSucceededAt?.let { add(stringResource(R.string.sms_checkup_last_success, relativeTime(it, now))) }
         }
-        if (counts != null) add(scanSummary(counts, stoppedEarly = scan.status.endedEarly))
-        scan.lastLiveSmsAt?.let { add(stringResource(R.string.sms_checkup_live_sms, relativeTime(it, now))) }
+        if (counts != null) add(scanSummary(counts, stoppedEarly = status.endedEarly))
+        lastLiveAt?.let { add(stringResource(liveAtRes, relativeTime(it, now))) }
         if (!canScan) {
-            add(
-                if (accessInSettings) {
-                    stringResource(
-                        R.string.sms_checkup_scan_needs_access_settings,
-                        stringResource(R.string.sms_checkup_open_settings)
-                    )
-                } else {
-                    stringResource(R.string.sms_checkup_scan_needs_access)
-                }
-            )
+            add(needsAccessBody)
         }
     }
-    var showDetails by rememberSaveable { mutableStateOf(false) }
+    var showDetails by rememberSaveable(channelLabel) { mutableStateOf(false) }
 
     GroupedColumn(position = ListItemPosition.Single) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = channelIcon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(Dimensions.Icon.small)
+            )
+            Text(
+                text = channelLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
         StatusHeader(icon, color, title)
         lines.forEach { line ->
             Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (counts != null && showDetails) CountDetails(counts)
+        if (counts != null && showDetails) CountDetails(counts, hideSpecialWhenZero = isEmail)
         Row(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Button(
                 onClick = onRescan,
-                enabled = canScan && scan.status != LastScanStatus.RUNNING,
+                enabled = canScan && status != LastScanStatus.RUNNING,
                 shapes = ButtonDefaults.shapes()
             ) {
                 Text(
                     stringResource(
-                        if (scan.status == LastScanStatus.NEVER) R.string.sms_checkup_scan_now else R.string.sms_checkup_scan_again
+                        if (status == LastScanStatus.NEVER) R.string.sms_checkup_scan_now else R.string.sms_checkup_scan_again
                     )
                 )
             }
@@ -381,13 +445,13 @@ private fun scanSummary(counts: SmsScanCounts, stoppedEarly: Boolean): String {
 }
 
 @Composable
-private fun CountDetails(counts: SmsScanCounts) {
+private fun CountDetails(counts: SmsScanCounts, hideSpecialWhenZero: Boolean = false) {
     val rows = listOfNotNull(
         R.string.sms_checkup_count_saved to counts.saved,
         R.string.sms_checkup_count_duplicates to counts.duplicates,
         R.string.sms_checkup_count_excluded to counts.excluded,
         R.string.sms_checkup_count_unrecognised to counts.unrecognised,
-        R.string.sms_checkup_count_special to counts.special,
+        (R.string.sms_checkup_count_special to counts.special).takeIf { !hideSpecialWhenZero || counts.special > 0 },
         R.string.sms_checkup_count_discarded to counts.discarded,
         (R.string.sms_checkup_count_failed to counts.failed).takeIf { counts.failed > 0 },
         (R.string.sms_checkup_count_not_read to counts.notRead).takeIf { counts.notRead > 0 },
@@ -417,7 +481,7 @@ private fun NotImportedCard(notImported: NotImported, onReview: () -> Unit) {
         when (notImported) {
             is NotImported.Waiting -> {
                 StatusHeader(
-                    Icons.Default.Sms,
+                    Icons.Default.Inbox,
                     MaterialTheme.colorScheme.warning,
                     pluralStringResource(R.plurals.sms_checkup_not_imported_title, notImported.count, notImported.count)
                 )

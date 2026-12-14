@@ -54,6 +54,7 @@ class EmailTransactionIngestionSinkTest {
             )
         )
 
+        assertEquals("4+ workers concurrency default was 4 -> now 8 threads", 8, EmailTransactionIngestionSink.MIN_PARSE_WORKERS)
         assertEquals(1, accepted)
         assertEquals(BigDecimal("97.80"), parsedSlot.captured.amount)
         assertTrue(EmailChannelTag.isEmailSender(parsedSlot.captured.sender))
@@ -96,5 +97,48 @@ class EmailTransactionIngestionSinkTest {
         val accepted = sink.onEmailsFetched(emails)
         assertEquals(6, accepted)
         assertEquals(savedTimestamps.sorted(), savedTimestamps)
+    }
+
+    @Test
+    fun `captures unrecognized financial candidate emails with EMAIL tag and discards promos`() = runTest {
+        val processor = mockk<SmsTransactionProcessor>()
+        val unrecRepo = mockk<com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository>(relaxed = true)
+        val unrecSlot = slot<com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity>()
+        coEvery { unrecRepo.insertOrRevive(capture(unrecSlot)) } returns 1L
+
+        val sink = EmailTransactionIngestionSink(
+            smsTransactionProcessor = processor,
+            unrecognizedSmsRepository = unrecRepo,
+            taughtMessageBooker = null,
+            transactionRepository = null
+        )
+
+        val summary = sink.onEmailsFetchedDetailed(
+            listOf(
+                FetchedEmail(
+                    externalId = "msg-unrec",
+                    sourceChannel = EmailSourceChannel.IMAP,
+                    sender = "Custom Bank <alerts@custombank.example>",
+                    subject = "Debit Alert",
+                    bodyText = "Your account A/C XX1234 was debited for Rs. 450.00 at Coffee Shop.",
+                    receivedAtMillis = 1768873241000L
+                ),
+                FetchedEmail(
+                    externalId = "msg-promo",
+                    sourceChannel = EmailSourceChannel.IMAP,
+                    sender = "Offers <promo@shop.example>",
+                    subject = "Weekend sale",
+                    bodyText = "Sign up today for exciting rewards!",
+                    receivedAtMillis = 1768873242000L
+                )
+            )
+        )
+
+        assertEquals(2, summary.counts.examined)
+        assertEquals(1, summary.counts.unrecognised)
+        assertEquals(1, summary.counts.discarded)
+        assertEquals("EMAIL:Custom Bank <alerts@custombank.example>", unrecSlot.captured.sender)
+        assertTrue(unrecSlot.captured.smsBody.contains("Debit Alert"))
+        assertTrue(unrecSlot.captured.smsBody.contains("450.00"))
     }
 }

@@ -65,7 +65,9 @@ import com.pennywiseai.parser.core.MessageTemplates
 import com.pennywiseai.parser.core.TemplateField
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.manager.EmailChannelTag
 import com.pennywiseai.tracker.data.repository.SmsInboxReader
+import com.pennywiseai.tracker.email.model.EmailSenderFormatter
 import com.pennywiseai.tracker.receiver.BankNotificationConfig
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
@@ -128,7 +130,19 @@ fun TeachMessageSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text(stringResource(R.string.teach_title), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        remember(state.sender) { BankNotificationConfig.displayName(context, state.sender) },
+                        remember(state.sender) {
+                            if (EmailChannelTag.isEmailSender(state.sender)) {
+                                val parsed = EmailSenderFormatter.parse(state.sender)
+                                when {
+                                    parsed.displayName.isNotBlank() && parsed.emailAddress.isNotBlank() ->
+                                        "${parsed.displayName} (${parsed.emailAddress})"
+                                    parsed.emailAddress.isNotBlank() -> parsed.emailAddress
+                                    else -> EmailChannelTag.decodeSender(state.sender)
+                                }
+                            } else {
+                                BankNotificationConfig.displayName(context, state.sender)
+                            }
+                        },
                         style = PennyWiseText.rowSubtitle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

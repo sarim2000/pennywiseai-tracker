@@ -36,27 +36,30 @@
     <string name="permission_rationale">Sie haben den SMS-Zugriff zuvor möglicherweise verweigert, daher wird dieser Bildschirm angezeigt. Wenn Sie Ihre Nachrichten scannen möchten, tippen Sie unten auf \'Einstellungen\' und erlauben Sie die SMS-Berechtigung.</string>
     <string name="permission_enable_button">Automatische Erkennung aktivieren</string>
     <!-- ══ Unrecognized SMS ══ -->
-    <string name="unrecognized_title">Unbekannte SMS</string>
+    <string name="unrecognized_title">Unbekannte SMS oder E-Mails</string>
     <string name="unrecognized_back">Zurück</string>
     <string name="unrecognized_header_title">Unbekannte Banknachrichten</string>
-    <string name="unrecognized_header_body">Diese Nachrichten von potenziellen Banken konnten nicht automatisch geparst werden. Hilf dabei, PennyWise zu verbessern, indem du sie meldest, damit wir Unterstützung für mehr Banken hinzufügen können.</string>
-    <string name="unrecognized_show_reported">Gemeldete anzeigen</string>
+    <string name="unrecognized_header_body">Diese SMS und E-Mails von möglichen Banken konnten nicht automatisch erkannt werden. Bringe PennyWise bei, sie zu lesen, oder füge sie manuell hinzu.</string>
     <plurals name="unrecognized_new_count">
         <item quantity="one">%1$d neu</item>
         <item quantity="other">%1$d neu</item>
     </plurals>
-    <plurals name="unrecognized_reported_count">
-        <item quantity="one">%1$d gemeldet</item>
-        <item quantity="other">%1$d gemeldet</item>
-    </plurals>
     <string name="unrecognized_empty_title">Alle Nachrichten erkannt</string>
-    <string name="unrecognized_empty_body">Keine unbekannten Banknachrichten gefunden</string>
+    <string name="unrecognized_empty_body">Keine unerkannten Bank-SMS oder -E-Mails gefunden</string>
     <string name="unrecognized_delete_title">Nachricht löschen</string>
     <string name="unrecognized_delete_body">Sind Sie sicher, dass Sie diese nicht erkannte Nachricht löschen möchten? Diese Aktion kann nicht rückgängig gemacht werden.</string>
     <string name="unrecognized_delete">Löschen</string>
     <string name="unrecognized_cancel">Abbrechen</string>
-    <string name="unrecognized_reported_badge">Gemeldet</string>
-    <string name="unrecognized_report">Bericht</string>
+    <string name="unrecognized_email_badge">E-Mail</string>
+    <string name="unrecognized_scan_all_emails_title">Alle E-Mails scannen</string>
+    <string name="unrecognized_scan_all_emails_body">Durchsucht alle Posteingangs-E-Mails beliebiger Absender (%1$s) nach nicht erkannten Bank-E-Mails.</string>
+    <string name="unrecognized_scan_all_emails_button">E-Mails scannen</string>
+    <string name="unrecognized_scan_all_emails_progress">E-Mails werden gescannt (%1$d/%2$d)…</string>
+    <string name="unrecognized_scan_all_emails_starting">Posteingang wird gescannt…</string>
+    <string name="unrecognized_scan_all_emails_not_connected">Verbinde Gmail, IMAP oder Email Bridge in der E-Mail-Synchronisierung, um alle E-Mails zu scannen.</string>
+    <string name="unrecognized_scan_all_emails_setup">E-Mail-Sync einrichten</string>
+    <string name="unrecognized_scan_all_emails_done">%1$d E-Mails geprüft: %2$d gespeichert, %3$d unerkannt</string>
+    <string name="unrecognized_scan_all_emails_failed">E-Mails konnten nicht gescannt werden</string>
     <string name="unrecognized_suggestion">Sieht aus wie: %1$s</string>
     <string name="unrecognized_suggestion_debit">%1$s Belastung</string>
     <string name="unrecognized_suggestion_credit">%1$s Gutschrift</string>

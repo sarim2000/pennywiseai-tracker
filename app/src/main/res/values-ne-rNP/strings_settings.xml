@@ -107,8 +107,8 @@
     <string name="settings_import_csv_subtitle">PennyWise CSV निर्यातबाट आयात गर्नुहोस्</string>
     <string name="settings_import_statement_title">स्टेटमेन्ट आयात गर्नुहोस्</string>
     <string name="settings_import_statement_subtitle">बैंक स्टेटमेन्ट (Excel, CSV) वा UPI एपका PDF</string>
-    <string name="settings_unrecognized_sms_title">नचिनिएका SMS</string>
-    <string name="settings_unrecognized_sms_subtitle">समर्थन नभएका बैंक सन्देशहरू हेर्नुहोस् र रिपोर्ट गर्नुहोस्</string>
+    <string name="settings_unrecognized_sms_title">नचिनिएका SMS वा इमेल</string>
+    <string name="settings_unrecognized_sms_subtitle">समर्थन नभएका बैंक SMS र इमेल समीक्षा गरी सिकाउनुहोस्</string>
     <string name="settings_delete_all_title">सबै लेनदेन मेटाउनुहोस्</string>
     <string name="settings_delete_all_subtitle">आफ्नो लेनदेन इतिहास खाली गर्नुहोस् — खाता र बजेट रहन्छन्</string>
     <string name="settings_sms_scan_title">SMS स्क्यान अवधि</string>

@@ -36,27 +36,30 @@
     <string name="permission_rationale">Deve ter recusado o acesso aos SMS anteriormente, daí visualizar este ecrã. Se pretender analisar as suas mensagens, toque em \'Definições\' abaixo e conceda a permissão de SMS.</string>
     <string name="permission_enable_button">Ativar detecção automática</string>
     <!-- ══ Unrecognized SMS ══ -->
-    <string name="unrecognized_title">SMS não reconhecido</string>
+    <string name="unrecognized_title">SMS ou e-mails não reconhecidos</string>
     <string name="unrecognized_back">Anterior</string>
     <string name="unrecognized_header_title">Mensagens Bancárias Não Reconhecidas</string>
-    <string name="unrecognized_header_body">Estas mensagens de potenciais bancos não puderam ser analisadas automaticamente. Ajude a melhorar o PennyWise reportando para que possamos adicionar suporte para mais bancos.</string>
-    <string name="unrecognized_show_reported">Mostrar relatados</string>
+    <string name="unrecognized_header_body">Estas mensagens SMS e e-mails de potenciais bancos não puderam ser analisados automaticamente. Ensine o PennyWise a reconhecê-los ou adicione manualmente.</string>
     <plurals name="unrecognized_new_count">
         <item quantity="one">%1$d novo</item>
         <item quantity="other">%1$d novo</item>
     </plurals>
-    <plurals name="unrecognized_reported_count">
-        <item quantity="one">%1$d denunciado</item>
-        <item quantity="other">%1$d denunciado</item>
-    </plurals>
     <string name="unrecognized_empty_title">Todas as mensagens reconhecidas</string>
-    <string name="unrecognized_empty_body">Nenhuma mensagem bancária não reconhecida encontrada</string>
+    <string name="unrecognized_empty_body">Nenhum SMS ou e-mail bancário não reconhecido encontrado</string>
     <string name="unrecognized_delete_title">Excluir mensagem</string>
     <string name="unrecognized_delete_body">Tem certeza que deseja apagar esta mensagem não reconhecida? Esta ação não pode ser desfeita.</string>
     <string name="unrecognized_delete">excluir</string>
     <string name="unrecognized_cancel">cancelar</string>
-    <string name="unrecognized_reported_badge">Reportado</string>
-    <string name="unrecognized_report">Denunciar</string>
+    <string name="unrecognized_email_badge">E-mail</string>
+    <string name="unrecognized_scan_all_emails_title">Analisar todos os e-mails</string>
+    <string name="unrecognized_scan_all_emails_body">Verifica todos os e-mails recebidos de qualquer remetente (%1$s) para encontrar e-mails bancários por analisar.</string>
+    <string name="unrecognized_scan_all_emails_button">Analisar e-mails</string>
+    <string name="unrecognized_scan_all_emails_progress">A analisar e-mails (%1$d/%2$d)…</string>
+    <string name="unrecognized_scan_all_emails_starting">A analisar caixa de entrada…</string>
+    <string name="unrecognized_scan_all_emails_not_connected">Ligue o Gmail, IMAP ou Email Bridge na Sincronização de E-mail para analisar todos os e-mails.</string>
+    <string name="unrecognized_scan_all_emails_setup">Configurar e-mail</string>
+    <string name="unrecognized_scan_all_emails_done">%1$d e-mails verificados: %2$d guardados, %3$d não reconhecidos</string>
+    <string name="unrecognized_scan_all_emails_failed">Não foi possível analisar os e-mails</string>
     <string name="unrecognized_suggestion">Parece ser: %1$s</string>
     <string name="unrecognized_suggestion_debit">Débito de %1$s</string>
     <string name="unrecognized_suggestion_credit">Crédito de %1$s</string>

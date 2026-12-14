@@ -59,7 +59,6 @@ import com.pennywiseai.tracker.presentation.add.message
 import com.pennywiseai.tracker.domain.security.BiometricAuthManager
 import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.core.Constants
-import com.pennywiseai.tracker.utils.SmsReportUrlBuilder
 import com.pennywiseai.tracker.utils.isPairedTransferLeg
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -1856,15 +1855,6 @@ class TransactionDetailViewModel @Inject constructor(
         } else {
             _errorMessage.value = null
         }
-    }
-    
-    fun getReportUrl(): String {
-        val txn = _transaction.value ?: return ""
-        val smsBody = txn.smsBody ?: "Transaction: ${txn.merchantName} - ${txn.amount}"
-        android.util.Log.d("TransactionDetailVM", "Generating report URL for transaction")
-        val url = SmsReportUrlBuilder.buildUrl(context, smsBody, txn.smsSender)
-        android.util.Log.d("TransactionDetailVM", "Report URL: ${url.take(200)}...")
-        return url
     }
     
     fun showDeleteDialog() {

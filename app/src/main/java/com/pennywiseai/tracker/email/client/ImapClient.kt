@@ -116,15 +116,50 @@ class ImapClient @Inject constructor() {
         password: String,
         sinceMillis: Long?,
         onProgress: suspend (processed: Int, total: Int) -> Unit = { _, _ -> }
+    ): Result<EmailFetchBatch> = executeRescan(
+        host = host,
+        port = port,
+        email = email,
+        password = password,
+        sinceMillis = sinceMillis,
+        allSenders = false,
+        onProgress = onProgress
+    )
+
+    suspend fun rescanAllInboxMessages(
+        host: String,
+        port: Int,
+        email: String,
+        password: String,
+        sinceMillis: Long?,
+        onProgress: suspend (processed: Int, total: Int) -> Unit = { _, _ -> }
+    ): Result<EmailFetchBatch> = executeRescan(
+        host = host,
+        port = port,
+        email = email,
+        password = password,
+        sinceMillis = sinceMillis,
+        allSenders = true,
+        onProgress = onProgress
+    )
+
+    private suspend fun executeRescan(
+        host: String,
+        port: Int,
+        email: String,
+        password: String,
+        sinceMillis: Long?,
+        allSenders: Boolean,
+        onProgress: suspend (processed: Int, total: Int) -> Unit
     ): Result<EmailFetchBatch> = withContext(Dispatchers.IO) {
         runCatching {
             openSession(host, port, email, password).use { session ->
                 val status = session.examineInbox()
-                val senderFilters = senderFiltersProvider()
-                val targetUids = if (senderFilters.isEmpty()) {
-                    emptyList()
-                } else {
-                    session.uidSearchSinceFromSenders(sinceMillis, senderFilters).takeLast(MAX_RESCAN_UIDS)
+                val senderFilters = if (allSenders) emptyList() else senderFiltersProvider()
+                val targetUids = when {
+                    allSenders -> session.uidSearchSinceAll(sinceMillis).takeLast(ALL_SENDERS_MAX_RESCAN_UIDS)
+                    senderFilters.isEmpty() -> emptyList()
+                    else -> session.uidSearchSinceFromSenders(sinceMillis, senderFilters).takeLast(MAX_RESCAN_UIDS)
                 }
 
                 val total = targetUids.size
@@ -142,8 +177,8 @@ class ImapClient @Inject constructor() {
                 val fetched = mutableListOf<FetchedEmail>()
                 var processed = 0
                 targetUids.chunked(RESCAN_BATCH_SIZE).forEach { chunk ->
-                    fetched += session.uidFetchMessages(chunk, status.uidValidity)
-                        .filter { senderMatchesFilters(it.sender, senderFilters) }
+                    val batch = session.uidFetchMessages(chunk, status.uidValidity)
+                    fetched += if (allSenders) batch else batch.filter { senderMatchesFilters(it.sender, senderFilters) }
                     processed += chunk.size
                     onProgress(processed, total)
                 }
@@ -235,6 +270,20 @@ class ImapClient @Inject constructor() {
                 "UID SEARCH SINCE $date $fromClause"
             } else {
                 "UID SEARCH $fromClause"
+            }
+            val res = runCommand(command)
+            if (!res.isOk) return emptyList()
+            return parseSearchUids(res.untagged)
+        }
+
+        fun uidSearchSinceAll(sinceMillis: Long?): List<Long> {
+            val command = if (sinceMillis != null) {
+                val date = Instant.ofEpochMilli(sinceMillis)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .format(IMAP_SEARCH_DATE_FORMAT)
+                "UID SEARCH SINCE $date"
+            } else {
+                "UID SEARCH ALL"
             }
             val res = runCommand(command)
             if (!res.isOk) return emptyList()
@@ -445,6 +494,7 @@ class ImapClient @Inject constructor() {
         private const val INITIAL_UID_LIMIT = 10
         private const val MAX_UIDS_PER_SYNC = 40
         private const val MAX_RESCAN_UIDS = 500
+        private const val ALL_SENDERS_MAX_RESCAN_UIDS = 1000
         private const val RESCAN_BATCH_SIZE = 20
         private const val MAX_BODY_BYTES = 16_384
 

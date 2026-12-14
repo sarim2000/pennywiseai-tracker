@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="support_dialog_body_web">Außerhalb von Indien oder möchten Sie etwas als Gegenleistung? Ein Pro-Schlüssel von der Website unterstützt dieselbe Arbeit – und schaltet die Play Store-Version frei, falls Sie jemals zu dieser wechseln.</string>
+    <string name="support_get_pro_web">Pro-Schlüssel im Web holen</string>
+    <string name="support_no_browser">Kein Browser gefunden.</string>
+    <string name="settings_record_location_subtitle_fdroid">Gerätestandort speichern, wenn eine SMS empfangen oder eine Transaktion hinzugefügt wird</string>
+    <string name="location_permission_rationale_desc_fdroid">Sie haben den Standortzugriff zuvor abgelehnt. Um den Standort von Transaktionen automatisch zu erfassen, wenn eine SMS oder E-Mail eingeht, tippen Sie unten auf \'Einstellungen\' und wählen Sie \'Immer zulassen\'. Ihre Standortdaten verbleiben auf Ihrem Gerät und werden niemals nach außen gesendet.</string>
+    <string name="faq_transaction_location_question_fdroid">Warum wurde der Standort für eine SMS nicht gespeichert – und warum kann ich ihn nicht bearbeiten?</string>
+    <string name="faq_transaction_location_answer_fdroid">Die automatische GPS-Erfassung bei eingehenden SMS erfordert die Standortberechtigung \'Immer zulassen\'; andernfalls wird der Standort nur beim manuellen Hinzufügen von Einträgen gespeichert. Ihre Standortdaten verbleiben auf Ihrem Gerät und werden niemals nach außen gesendet. Aus Genauigkeitsgründen können aus SMS ausgelesene Standorte in den Details nicht bearbeitet werden – nur bei manuellen Transaktionen können Sie einen Standort auf der Karte auswählen oder dort ändern.</string>
+</resources>

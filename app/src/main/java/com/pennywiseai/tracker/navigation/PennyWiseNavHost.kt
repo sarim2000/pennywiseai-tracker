@@ -564,7 +564,8 @@ fun PennyWiseNavHost(
         entry<SmsCheckup> { key ->
             com.pennywiseai.tracker.presentation.settings.SmsCheckupScreen(
                 onNavigateBack = { backStack.pop(key) },
-                onOpenUnrecognized = { backStack.navigate(UnrecognizedSms) }
+                onOpenUnrecognized = { backStack.navigate(UnrecognizedSms) },
+                onOpenEmailSync = { backStack.navigate(EmailSync) }
             )
         }
 

@@ -38,31 +38,32 @@
     <string name="permission_rationale">Відаць, раней вы адхілілі доступ да SMS, таму бачыце гэты экран. Калі вы хочаце сканаваць свае паведамленні, націсніце \'Налады\' ніжэй і дазвольце доступ да SMS.</string>
     <string name="permission_enable_button">Уключыць аўтараспазнаванне</string>
     <!-- ══ Unrecognized SMS ══ -->
-    <string name="unrecognized_title">Нераспазнаныя SMS</string>
+    <string name="unrecognized_title">Нераспазнаныя SMS або лісты</string>
     <string name="unrecognized_back">Назад</string>
     <string name="unrecognized_header_title">Нераспазнаныя банкаўскія паведамленні</string>
-    <string name="unrecognized_header_body">Гэтыя паведамленні ад магчымых банкаў не ўдалося разабраць аўтаматычна. Дапамажыце палепшыць PennyWise: паведаміце пра іх, і мы дададзім падтрымку новых банкаў.</string>
-    <string name="unrecognized_show_reported">Паказаць адпраўленыя</string>
+    <string name="unrecognized_header_body">Гэтыя SMS і электронныя лісты ад магчымых банкаў не атрымалася разабраць аўтаматычна. Навучыце PennyWise распазнаваць іх або дадайце ўручную.</string>
     <plurals name="unrecognized_new_count">
         <item quantity="one">Новых: %1$d</item>
         <item quantity="few">Новых: %1$d</item>
         <item quantity="many">Новых: %1$d</item>
         <item quantity="other">Новых: %1$d</item>
     </plurals>
-    <plurals name="unrecognized_reported_count">
-        <item quantity="one">Адпраўлена: %1$d</item>
-        <item quantity="few">Адпраўлена: %1$d</item>
-        <item quantity="many">Адпраўлена: %1$d</item>
-        <item quantity="other">Адпраўлена: %1$d</item>
-    </plurals>
     <string name="unrecognized_empty_title">Усе паведамленні распазнаны</string>
-    <string name="unrecognized_empty_body">Нераспазнаных банкаўскіх паведамленняў няма</string>
+    <string name="unrecognized_empty_body">Нераспазнаных банкаўскіх SMS або лістоў не знойдзена</string>
     <string name="unrecognized_delete_title">Выдаліць паведамленне</string>
     <string name="unrecognized_delete_body">Сапраўды выдаліць гэтае нераспазнанае паведамленне? Гэта дзеянне нельга адрабіць.</string>
     <string name="unrecognized_delete">Выдаліць</string>
     <string name="unrecognized_cancel">Скасаваць</string>
-    <string name="unrecognized_reported_badge">Адпраўлена</string>
-    <string name="unrecognized_report">Паведаміць</string>
+    <string name="unrecognized_email_badge">Пошта</string>
+    <string name="unrecognized_scan_all_emails_title">Прасканаваць усе лісты</string>
+    <string name="unrecognized_scan_all_emails_body">Правярае ўсе ўваходныя лісты ад любога адпраўшчыка (%1$s), каб знайсці неразабраныя банкаўскія лісты.</string>
+    <string name="unrecognized_scan_all_emails_button">Сканаваць пошту</string>
+    <string name="unrecognized_scan_all_emails_progress">Сканаванне лістоў (%1$d/%2$d)…</string>
+    <string name="unrecognized_scan_all_emails_starting">Сканаванне ўваходных лістоў…</string>
+    <string name="unrecognized_scan_all_emails_not_connected">Падключыце Gmail, IMAP або Email Bridge у Сінхранізацыі пошты, каб прасканаваць усе лісты.</string>
+    <string name="unrecognized_scan_all_emails_setup">Наладзіць сінхранізацыю пошты</string>
+    <string name="unrecognized_scan_all_emails_done">Праверана %1$d лістоў: захавана %2$d, нераспазнаных %3$d</string>
+    <string name="unrecognized_scan_all_emails_failed">Не атрымалася прасканаваць лісты</string>
     <string name="unrecognized_suggestion">Падобна на: %1$s</string>
     <string name="unrecognized_suggestion_debit">Спісанне %1$s</string>
     <string name="unrecognized_suggestion_credit">Залічэнне %1$s</string>

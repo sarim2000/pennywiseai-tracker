@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="support_dialog_body_web">Fora da Índia ou quer algo em troca? Uma chave Pro obtida no site apoia o mesmo trabalho — e desbloqueia a versão da Play Store se alguma vez mudar para ela.</string>
+    <string name="support_get_pro_web">Obter chave Pro no site</string>
+    <string name="support_no_browser">Nenhuma aplicação de navegação encontrada.</string>
+    <string name="settings_record_location_subtitle_fdroid">Guardar a localização do dispositivo ao receber uma SMS ou adicionar uma transação</string>
+    <string name="location_permission_rationale_desc_fdroid">Anteriormente recusou o acesso à localização. Para registar a localização da transação automaticamente quando chegar uma SMS ou e-mail, toque em \'Definições\' abaixo e selecione \'Permitir sempre\'. Os seus dados de localização permanecem no seu dispositivo e nunca são enviados para fora da aplicação.</string>
+    <string name="faq_transaction_location_question_fdroid">Por que razão a localização não foi guardada para uma SMS — e por que razão não a posso editar?</string>
+    <string name="faq_transaction_location_answer_fdroid">A captura automática de GPS em SMS recebidas requer a permissão de localização definida como Permitir sempre; caso contrário, a localização só é guardada ao adicionar entradas manuais. Os seus dados de localização permanecem no seu dispositivo e nunca são enviados para fora da aplicação. Para maior precisão, as localizações lidas de SMS não podem ser editadas nos Detalhes — apenas as transações manuais permitem escolher num mapa ou alterar a localização.</string>
+</resources>

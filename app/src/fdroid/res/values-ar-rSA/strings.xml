@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="support_dialog_body_web">خارج الهند، أم تريد الحصول على شيء بالمقابل؟ مفتاح Pro من الموقع الإلكتروني يدعم العمل نفسه — ويفتح إصدار متجر Play إذا انتقلت إليه لاحقًا.</string>
+    <string name="support_get_pro_web">الحصول على مفتاح Pro من الويب</string>
+    <string name="support_no_browser">لم يتم العثور على أي متصفح.</string>
+    <string name="settings_record_location_subtitle_fdroid">حفظ موقع الجهاز عند استلام رسالة SMS أو إضافة معاملة</string>
+    <string name="location_permission_rationale_desc_fdroid">لقد رفضت إذن الوصول إلى الموقع سابقًا. لتسجيل موقع المعاملة تلقائيًا عند وصول رسالة SMS أو بريد إلكتروني، يُرجى الضغط على \'الإعدادات\' أدناه واختيار \'السماح طوال الوقت\'. تبقى بيانات موقعك على جهازك ولا تُرسل أبدًا خارج التطبيق.</string>
+    <string name="faq_transaction_location_question_fdroid">لماذا لم يُحفظ الموقع لرسالة SMS — ولماذا لا يمكنني تعديله؟</string>
+    <string name="faq_transaction_location_answer_fdroid">يتطلب الالتقاط التلقائي للموقع عبر GPS عند الرسائل الواردة ضبط إذن الموقع على \'السماح طوال الوقت\'؛ وإلا فلن يُحفظ الموقع إلا عند إضافة معاملات يدويًا. تبقى بيانات موقعك على جهازك ولا تُرسل أبدًا خارج التطبيق. للدقة، لا يمكن تعديل المواقع المستخرجة من رسائل SMS في التفاصيل — المعاملات اليدوية فقط هي التي تتيح لك التحديد على الخريطة أو تغيير الموقع هناك.</string>
+</resources>

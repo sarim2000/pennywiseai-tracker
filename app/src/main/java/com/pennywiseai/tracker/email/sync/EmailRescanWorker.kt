@@ -87,13 +87,31 @@ class EmailRescanWorker @AssistedInject constructor(
 
         val outcome = when (mode) {
             MODE_INCREMENTAL_SYNC -> emailSyncManager.syncNow("manual", onProgress = progressCallback)
-            MODE_FORCE_RESYNC -> emailSyncManager.rescanWithinPeriod(forceResync = true, onProgress = progressCallback)
-            else -> emailSyncManager.rescanWithinPeriod(forceResync = false, onProgress = progressCallback)
+            MODE_FORCE_RESYNC -> emailSyncManager.rescanWithinPeriod(
+                forceResync = true,
+                includeAllSenders = false,
+                onProgress = progressCallback
+            )
+            MODE_RESCAN_ALL_SENDERS -> emailSyncManager.rescanWithinPeriod(
+                forceResync = false,
+                includeAllSenders = true,
+                onProgress = progressCallback
+            )
+            else -> emailSyncManager.rescanWithinPeriod(
+                forceResync = false,
+                includeAllSenders = false,
+                onProgress = progressCallback
+            )
         }
 
         return if (outcome.success) {
             Result.success(
-                workDataOf(OptimizedSmsReaderWorker.PROGRESS_SAVED to outcome.fetchedCount)
+                workDataOf(
+                    OptimizedSmsReaderWorker.PROGRESS_SAVED to outcome.fetchedCount,
+                    KEY_SAVED to outcome.counts.saved,
+                    KEY_EXAMINED to outcome.fetchedCount,
+                    KEY_UNRECOGNIZED to outcome.counts.unrecognised
+                )
             )
         } else {
             Result.failure(
@@ -105,9 +123,13 @@ class EmailRescanWorker @AssistedInject constructor(
     companion object {
         const val WORK_NAME = "pennywise_email_rescan_work"
         const val KEY_ERROR = "email_rescan_error"
+        const val KEY_SAVED = "email_rescan_saved"
+        const val KEY_EXAMINED = "email_rescan_examined"
+        const val KEY_UNRECOGNIZED = "email_rescan_unrecognized"
         const val KEY_MODE = "email_rescan_mode"
         const val MODE_RESCAN = "rescan"
         const val MODE_INCREMENTAL_SYNC = "incremental_sync"
         const val MODE_FORCE_RESYNC = "force_resync"
+        const val MODE_RESCAN_ALL_SENDERS = "rescan_all_senders"
     }
 }

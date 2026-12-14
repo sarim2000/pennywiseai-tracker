@@ -1,39 +1,55 @@
 package com.pennywiseai.tracker.presentation.unrecognized
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pennywiseai.tracker.core.Constants
-import com.pennywiseai.tracker.core.Constants.Links
-import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
-import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
-import com.pennywiseai.tracker.data.preferences.TrackedNotificationAppsStore
-import com.pennywiseai.tracker.navigation.AddTransaction
-import com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository
-import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.combine
-import com.pennywiseai.tracker.utils.SmsReportUrlBuilder
-import com.pennywiseai.parser.core.GenericTransactionExtractor
-import com.pennywiseai.parser.core.ParsedTransaction
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.pennywiseai.parser.core.AmountFormat
+import com.pennywiseai.parser.core.GenericTransactionExtractor
 import com.pennywiseai.parser.core.MessageTemplate
 import com.pennywiseai.parser.core.MessageTemplates
+import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.bank.BankParserFactory
+import com.pennywiseai.parser.core.email.EmailParserFactory
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
+import com.pennywiseai.tracker.data.manager.EmailChannelTag
 import com.pennywiseai.tracker.data.manager.TaughtMessageBooker
+import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
 import com.pennywiseai.tracker.data.preferences.TaughtSenderAutoAddStore
 import com.pennywiseai.tracker.data.preferences.TaughtTemplatesStore
+import com.pennywiseai.tracker.data.preferences.TrackedNotificationAppsStore
 import com.pennywiseai.tracker.data.repository.SmsInboxReader
+import com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository
+import com.pennywiseai.tracker.email.data.AccountConnectionCoordinator
+import com.pennywiseai.tracker.email.data.EmailPreferencesStore
+import com.pennywiseai.tracker.email.model.EmailScanPeriodConfig
+import com.pennywiseai.tracker.email.model.EmailSenderFormatter
+import com.pennywiseai.tracker.email.sync.EmailRescanWorker
+import com.pennywiseai.tracker.navigation.AddTransaction
 import com.pennywiseai.tracker.receiver.BankNotificationConfig
+import com.pennywiseai.tracker.worker.OptimizedSmsReaderWorker
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.UUID
 import javax.inject.Inject
@@ -47,34 +63,52 @@ class UnrecognizedSmsViewModel @Inject constructor(
     private val taughtTemplatesStore: TaughtTemplatesStore,
     private val taughtMessageBooker: TaughtMessageBooker,
     private val autoAddStore: TaughtSenderAutoAddStore,
-    private val smsInboxReader: SmsInboxReader
+    private val smsInboxReader: SmsInboxReader,
+    accountConnectionCoordinator: AccountConnectionCoordinator,
+    emailPreferencesStore: EmailPreferencesStore
 ) : ViewModel() {
-    
+
     private companion object {
         const val TAG = "UnrecognizedSmsViewModel"
     }
 
+    private val workManager by lazy { WorkManager.getInstance(context) }
+
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
-    
-    private val _showReported = MutableStateFlow(true)
-    val showReported: StateFlow<Boolean> = _showReported.asStateFlow()
-    
+
     private val allMessages = unrecognizedSmsRepository.getAllVisible()
-    
-    val unrecognizedMessages: StateFlow<List<UnrecognizedSmsEntity>> = 
-        combine(allMessages, _showReported) { messages, showReported ->
-            if (showReported) {
-                messages
-            } else {
-                messages.filter { !it.reported }
-            }
-        }.stateIn(
+
+    val unrecognizedMessages: StateFlow<List<UnrecognizedSmsEntity>> =
+        allMessages.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
-    
+
+    val isEmailConnected: StateFlow<Boolean> = combine(
+        accountConnectionCoordinator.activeConnectionFlow,
+        emailPreferencesStore.bridgeConfigFlow
+    ) { conn, bridge ->
+        (conn.isOAuthConnected && conn.hasGmailScope) ||
+            conn.isImapConnected ||
+            bridge.baseUrl.isNotBlank()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val emailScanPeriod: StateFlow<EmailScanPeriodConfig> = emailPreferencesStore.emailScanPeriodFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), EmailScanPeriodConfig())
+
+    private val emailRescanTag = "unrecognized_email_all_senders"
+
+    val emailScanWorkInfo: StateFlow<WorkInfo?> =
+        workManager.getWorkInfosForUniqueWorkFlow(EmailRescanWorker.WORK_NAME)
+            .map { infos -> infos.firstOrNull { !it.state.isFinished } ?: infos.firstOrNull() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val isEmailScanning: StateFlow<Boolean> = emailScanWorkInfo
+        .map { it != null && !it.state.isFinished }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     /**
      * What each message looks like it says (#994), by message id; only the ones worth
      * suggesting. A sender the user has added from before, or an app they chose to
@@ -143,6 +177,52 @@ class UnrecognizedSmsViewModel @Inject constructor(
     /** One-off results, as string resources to show in a snackbar. */
     val notices = _notices.receiveAsFlow()
 
+    private val _textNotices = Channel<String>(Channel.BUFFERED)
+    /** One-off formatted strings (e.g. Scan all emails outcome). */
+    val textNotices = _textNotices.receiveAsFlow()
+
+    private var trackedScanWorkId: UUID? = null
+
+    init {
+        viewModelScope.launch {
+            workManager.getWorkInfosForUniqueWorkFlow(EmailRescanWorker.WORK_NAME).collect { infos ->
+                val trackedId = trackedScanWorkId ?: return@collect
+                val info = infos.firstOrNull { it.id == trackedId } ?: return@collect
+                if (info.state == WorkInfo.State.SUCCEEDED) {
+                    trackedScanWorkId = null
+                    val examined = info.outputData.getInt(EmailRescanWorker.KEY_EXAMINED, 0)
+                    val saved = info.outputData.getInt(EmailRescanWorker.KEY_SAVED, 0)
+                    val unrec = info.outputData.getInt(EmailRescanWorker.KEY_UNRECOGNIZED, 0)
+                    _textNotices.send(
+                        context.getString(R.string.unrecognized_scan_all_emails_done, examined, saved, unrec)
+                    )
+                } else if (info.state == WorkInfo.State.FAILED || info.state == WorkInfo.State.CANCELLED) {
+                    trackedScanWorkId = null
+                    val err = info.outputData.getString(EmailRescanWorker.KEY_ERROR)
+                    _textNotices.send(
+                        err?.takeIf { it.isNotBlank() }
+                            ?: context.getString(R.string.unrecognized_scan_all_emails_failed)
+                    )
+                }
+            }
+        }
+    }
+
+    /** Scans all inbox emails across all senders within the configured Email Scan Period. */
+    fun scanAllEmails() {
+        val request = OneTimeWorkRequestBuilder<EmailRescanWorker>()
+            .setInputData(workDataOf(EmailRescanWorker.KEY_MODE to EmailRescanWorker.MODE_RESCAN_ALL_SENDERS))
+            .addTag(EmailRescanWorker.WORK_NAME)
+            .addTag(emailRescanTag)
+            .build()
+        trackedScanWorkId = request.id
+        workManager.enqueueUniqueWork(
+            EmailRescanWorker.WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
+    }
+
     val canReadInbox: Boolean get() = smsInboxReader.canRead()
 
     fun openInboxPicker() {
@@ -151,7 +231,6 @@ class UnrecognizedSmsViewModel @Inject constructor(
             val messages = runCatching { smsInboxReader.recentUntracked() }
                 .onFailure { Log.e(TAG, "Error reading the inbox", it) }
                 .getOrDefault(emptyList())
-            // Still open: closing it while it read shouldn't bring it back.
             _inboxPicker.update { picker -> picker?.copy(messages = messages) }
         }
     }
@@ -197,7 +276,22 @@ class UnrecognizedSmsViewModel @Inject constructor(
         val currency = state.currency ?: return
         val type = state.type ?: return
         if (state.missing != null) return
-        val parsers = BankParserFactory.getParsers(state.sender)
+        val bankName = if (EmailChannelTag.isEmailSender(state.sender)) {
+            val rawEmailSender = EmailChannelTag.decodeSender(state.sender)
+            val emailParser = EmailParserFactory.getParser(rawEmailSender, "")
+            val parsedSender = EmailSenderFormatter.parse(state.sender)
+            emailParser?.getBankName()
+                ?: parsedSender.displayName.ifBlank {
+                    parsedSender.emailAddress
+                        .substringAfter('@', "")
+                        .substringBefore('.')
+                        .replaceFirstChar { it.uppercase() }
+                        .ifBlank { parsedSender.emailAddress }
+                }
+        } else {
+            val parsers = BankParserFactory.getParsers(state.sender)
+            parsers.firstOrNull()?.getBankName() ?: BankNotificationConfig.displayName(context, state.sender)
+        }
         val template = MessageTemplates.build(
             id = UUID.randomUUID().toString(),
             senderKey = LearnedSendersStore.normalize(state.sender),
@@ -205,7 +299,7 @@ class UnrecognizedSmsViewModel @Inject constructor(
             selection = selection,
             type = type,
             currency = currency,
-            bankName = parsers.firstOrNull()?.getBankName() ?: BankNotificationConfig.displayName(context, state.sender),
+            bankName = bankName,
             amountFormat = state.amountFormat ?: MessageTemplates.inferFormat(state.amountText.orEmpty(), currency),
             fixedMerchant = state.merchantTyped.trim().takeIf { state.merchant == null && it.isNotEmpty() }
         )
@@ -246,49 +340,24 @@ class UnrecognizedSmsViewModel @Inject constructor(
     private fun UnrecognizedSmsEntity.timestampMillis(): Long =
         receivedAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-    fun toggleShowReported() {
-        _showReported.value = !_showReported.value
-    }
-    
-    fun reportMessage(message: UnrecognizedSmsEntity) {
-        viewModelScope.launch {
-            try {
-                val url = SmsReportUrlBuilder.buildUrl(context, message.smsBody, message.sender)
-                Log.d("UnrecognizedSmsViewModel", "Full URL length: ${url.length}")
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                context.startActivity(intent)
-                
-                // Mark as reported
-                unrecognizedSmsRepository.markAsReported(listOf(message.id))
-                
-                Log.d("UnrecognizedSmsViewModel", "Opened report for message from: ${message.sender}")
-            } catch (e: Exception) {
-                Log.e("UnrecognizedSmsViewModel", "Error opening report", e)
-            }
-        }
-    }
-    
     fun deleteMessage(message: UnrecognizedSmsEntity) {
         viewModelScope.launch {
             try {
-                // Delete the specific message
                 unrecognizedSmsRepository.deleteMessage(message.id)
-                Log.d("UnrecognizedSmsViewModel", "Deleted message from: ${message.sender}")
+                Log.d(TAG, "Deleted message from: ${message.sender}")
             } catch (e: Exception) {
-                Log.e("UnrecognizedSmsViewModel", "Error deleting message", e)
+                Log.e(TAG, "Error deleting message", e)
             }
         }
     }
-    
+
     fun deleteAllMessages() {
         viewModelScope.launch {
             try {
                 unrecognizedSmsRepository.deleteAll()
-                Log.d("UnrecognizedSmsViewModel", "Deleted all unrecognized messages")
+                Log.d(TAG, "Deleted all unrecognized messages")
             } catch (e: Exception) {
-                Log.e("UnrecognizedSmsViewModel", "Error deleting all messages", e)
+                Log.e(TAG, "Error deleting all messages", e)
             }
         }
     }

@@ -40,11 +40,10 @@
     <string name="permission_rationale">يجب أنك رفضت سابقًا الوصول إلى الرسائل القصيرة، ولذلك ترى هذه الشاشة. إذا كنت ترغب في فحص رسائلك، يرجى النقر على \'الإعدادات\' أدناه والسماح بإذن الرسائل القصيرة.</string>
     <string name="permission_enable_button">تمكين الكشف التلقائي</string>
     <!-- ══ Unrecognized SMS ══ -->
-    <string name="unrecognized_title">الرسائل القصيرة غير المعترف بها</string>
+    <string name="unrecognized_title">رسائل SMS أو البريد الإلكتروني غير المعترف بها</string>
     <string name="unrecognized_back">الرجوع</string>
     <string name="unrecognized_header_title">رسائل البنوك غير المعروفة</string>
-    <string name="unrecognized_header_body">لا يمكن تحليل هذه الرسائل من البنوك المحتملة تلقائياً. ساعد في تحسين PennyWise عن طريق الإبلاغ عنها حتى نتمكن من دعم المزيد من البنوك.</string>
-    <string name="unrecognized_show_reported">عرض التقارير المبلغ عنها</string>
+    <string name="unrecognized_header_body">تعذر تحليل رسائل SMS والبريد الإلكتروني هذه من بنوك محتملة تلقائياً. علّم PennyWise كيفية التعرف عليها أو أضفها يدوياً.</string>
     <plurals name="unrecognized_new_count">
         <item quantity="zero">%1$d جديد</item>
         <item quantity="one">%1$d جديد</item>
@@ -53,22 +52,22 @@
         <item quantity="many">%1$d جديد</item>
         <item quantity="other">%1$d جديد</item>
     </plurals>
-    <plurals name="unrecognized_reported_count">
-        <item quantity="zero">%1$d تم الإبلاغ عنه</item>
-        <item quantity="one">%1$d تم الإبلاغ عنه</item>
-        <item quantity="two">%1$d تم الإبلاغ عنه</item>
-        <item quantity="few">%1$d تم الإبلاغ عنه</item>
-        <item quantity="many">%1$d تم الإبلاغ عنه</item>
-        <item quantity="other">%1$d تم الإبلاغ عنه</item>
-    </plurals>
     <string name="unrecognized_empty_title">تم التعرف على جميع الرسائل</string>
-    <string name="unrecognized_empty_body">لم يتم العثور على رسائل مصرفية غير معترف بها</string>
+    <string name="unrecognized_empty_body">لم يتم العثور على رسائل SMS أو بريد إلكتروني مصرفية غير معترف بها</string>
     <string name="unrecognized_delete_title">حذف الرسالة</string>
     <string name="unrecognized_delete_body">هل أنت متأكد من أنك تريد حذف هذه الرسالة غير المعروفة؟ لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="unrecognized_delete">حذف</string>
     <string name="unrecognized_cancel">إلغاء</string>
-    <string name="unrecognized_reported_badge">تم الإبلاغ</string>
-    <string name="unrecognized_report">الإبلاغ</string>
+    <string name="unrecognized_email_badge">البريد الإلكتروني</string>
+    <string name="unrecognized_scan_all_emails_title">فحص جميع رسائل البريد الإلكتروني</string>
+    <string name="unrecognized_scan_all_emails_body">يفحص جميع رسائل البريد الوارد من أي مرسل (%1$s) للعثور على رسائل بنكية غير محللة.</string>
+    <string name="unrecognized_scan_all_emails_button">فحص البريد الإلكتروني</string>
+    <string name="unrecognized_scan_all_emails_progress">جارٍ فحص الرسائل (%1$d/%2$d)…</string>
+    <string name="unrecognized_scan_all_emails_starting">جارٍ فحص البريد الوارد…</string>
+    <string name="unrecognized_scan_all_emails_not_connected">قم بتوصيل Gmail أو IMAP أو Email Bridge في مزامنة البريد الإلكتروني لفحص جميع الرسائل.</string>
+    <string name="unrecognized_scan_all_emails_setup">إعداد مزامنة البريد الإلكتروني</string>
+    <string name="unrecognized_scan_all_emails_done">تم فحص %1$d رسالة بريد: تم حفظ %2$d، %3$d غير معترف بها</string>
+    <string name="unrecognized_scan_all_emails_failed">تعذر فحص رسائل البريد الإلكتروني</string>
     <string name="unrecognized_suggestion">يبدو أنها: %1$s</string>
     <string name="unrecognized_suggestion_debit">خصم %1$s</string>
     <string name="unrecognized_suggestion_credit">إيداع %1$s</string>

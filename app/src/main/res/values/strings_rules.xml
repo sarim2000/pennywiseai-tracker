@@ -36,28 +36,31 @@
     <string name="permission_notification_open_settings">Open Notification Access Settings</string>
     <string name="permission_rationale">You must\'ve previously denied SMS access, hence you see this screen. If you wish to scan your messages, please tap on \'Settings\' below and allow SMS permission.</string>
     <string name="permission_enable_button">Enable Automatic Detection</string>
-    <!-- ══ Unrecognized SMS ══ -->
-    <string name="unrecognized_title">Unrecognized SMS</string>
+    <!-- ══ Unrecognized SMS or Email ══ -->
+    <string name="unrecognized_title">Unrecognized SMS or Email</string>
     <string name="unrecognized_back">Back</string>
     <string name="unrecognized_header_title">Unrecognized Bank Messages</string>
-    <string name="unrecognized_header_body">These messages from potential banks couldn\'t be automatically parsed. Help improve PennyWise by reporting them so we can add support for more banks.</string>
-    <string name="unrecognized_show_reported">Show Reported</string>
+    <string name="unrecognized_header_body">These SMS and email messages from potential banks couldn\'t be automatically parsed. Teach PennyWise to recognize them or add them manually.</string>
     <plurals name="unrecognized_new_count">
-        <item quantity="one">%1$d new</item>
-        <item quantity="other">%1$d new</item>
-    </plurals>
-    <plurals name="unrecognized_reported_count">
-        <item quantity="one">%1$d reported</item>
-        <item quantity="other">%1$d reported</item>
+        <item quantity="one">%1$d waiting</item>
+        <item quantity="other">%1$d waiting</item>
     </plurals>
     <string name="unrecognized_empty_title">All messages recognized</string>
-    <string name="unrecognized_empty_body">No unrecognized bank messages found</string>
+    <string name="unrecognized_empty_body">No unrecognized bank SMS or emails found</string>
     <string name="unrecognized_delete_title">Delete Message</string>
     <string name="unrecognized_delete_body">Are you sure you want to delete this unrecognized message? This action cannot be undone.</string>
     <string name="unrecognized_delete">Delete</string>
     <string name="unrecognized_cancel">Cancel</string>
-    <string name="unrecognized_reported_badge">Reported</string>
-    <string name="unrecognized_report">Report</string>
+    <string name="unrecognized_email_badge">Email</string>
+    <string name="unrecognized_scan_all_emails_title">Scan all emails</string>
+    <string name="unrecognized_scan_all_emails_body">Checks all inbox emails from any sender (%1$s) to find unparsed bank emails.</string>
+    <string name="unrecognized_scan_all_emails_button">Scan emails</string>
+    <string name="unrecognized_scan_all_emails_progress">Scanning emails (%1$d/%2$d)…</string>
+    <string name="unrecognized_scan_all_emails_starting">Scanning inbox emails…</string>
+    <string name="unrecognized_scan_all_emails_not_connected">Connect Gmail, IMAP, or Email Bridge in Email Sync to scan all emails.</string>
+    <string name="unrecognized_scan_all_emails_setup">Set up Email Sync</string>
+    <string name="unrecognized_scan_all_emails_done">Checked %1$d emails: %2$d saved, %3$d unrecognized</string>
+    <string name="unrecognized_scan_all_emails_failed">Couldn\'t scan emails</string>
     <string name="unrecognized_suggestion">Looks like: %1$s</string>
     <string name="unrecognized_suggestion_debit">%1$s debit</string>
     <string name="unrecognized_suggestion_credit">%1$s credit</string>

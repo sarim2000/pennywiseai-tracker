@@ -424,9 +424,13 @@ fun MainScreen(
         }
 
         entry<Analytics> { key ->
+                val context = LocalContext.current
                 val isTxTabVisible = BottomNavItem.Transactions.route !in themeState.hiddenNavTabs
                 com.pennywiseai.tracker.presentation.analytics.AnalyticsScreen(
                     isTransactionsTabVisible = isTxTabVisible,
+                    onScanSms = {
+                        mainViewModel.scanSmsWithAuth(context.findFragmentActivity(), rescanAll = true)
+                    },
                     onNavigateToChat = {
                         if (BottomNavItem.Chat.route !in themeState.hiddenNavTabs) {
                             open(tab, Chat)
@@ -560,6 +564,9 @@ fun MainScreen(
                     },
                     onOpenUnrecognized = {
                         open(tab, UnrecognizedSms)
+                    },
+                    onOpenEmailSync = {
+                        openFromSettings(tab, EmailSync)
                     }
                 )
         }
@@ -579,6 +586,9 @@ fun MainScreen(
                     },
                     onAddSuggestion = { draft ->
                         openRoot(draft)
+                    },
+                    onOpenEmailSync = {
+                        openFromSettings(tab, EmailSync)
                     }
                 )
         }

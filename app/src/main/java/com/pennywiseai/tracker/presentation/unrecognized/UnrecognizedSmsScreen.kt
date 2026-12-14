@@ -1,54 +1,92 @@
 package com.pennywiseai.tracker.presentation.unrecognized
 
-import androidx.compose.ui.platform.LocalContext
-import com.pennywiseai.tracker.receiver.BankNotificationConfig
-import com.pennywiseai.tracker.utils.AppDates
-
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import com.pennywiseai.tracker.ui.effects.overScrollVertical
-import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.MarkEmailRead
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import com.pennywiseai.tracker.R
-import com.pennywiseai.tracker.ui.components.skeleton.TransactionItemSkeleton
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
-import com.pennywiseai.tracker.navigation.AddTransaction
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
+import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
+import com.pennywiseai.tracker.data.manager.EmailChannelTag
+import com.pennywiseai.tracker.email.model.EmailScanPeriodConfig
+import com.pennywiseai.tracker.email.model.EmailSenderFormatter
+import com.pennywiseai.tracker.navigation.AddTransaction
+import com.pennywiseai.tracker.receiver.BankNotificationConfig
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
+import com.pennywiseai.tracker.ui.components.skeleton.TransactionItemSkeleton
+import com.pennywiseai.tracker.ui.effects.overScrollVertical
+import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.utils.AppDates
+import com.pennywiseai.tracker.utils.CurrencyFormatter
+import com.pennywiseai.tracker.worker.OptimizedSmsReaderWorker
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
-import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,12 +94,16 @@ fun UnrecognizedSmsScreen(
     modifier: Modifier = Modifier,
     onNavigateBack: () -> Unit,
     onAddSuggestion: (AddTransaction) -> Unit,
+    onOpenEmailSync: () -> Unit = {},
     viewModel: UnrecognizedSmsViewModel = hiltViewModel()
 ) {
     val unrecognizedMessages by viewModel.unrecognizedMessages.collectAsStateWithLifecycle()
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-    val showReported by viewModel.showReported.collectAsStateWithLifecycle()
+    val isEmailConnected by viewModel.isEmailConnected.collectAsStateWithLifecycle()
+    val isEmailScanning by viewModel.isEmailScanning.collectAsStateWithLifecycle()
+    val emailScanWorkInfo by viewModel.emailScanWorkInfo.collectAsStateWithLifecycle()
+    val emailScanPeriod by viewModel.emailScanPeriod.collectAsStateWithLifecycle()
     val formatChanged by viewModel.formatChanged.collectAsStateWithLifecycle()
     val taughtTemplates by viewModel.taughtTemplates.collectAsStateWithLifecycle()
     val taughtSenders by viewModel.taughtSenders.collectAsStateWithLifecycle()
@@ -73,6 +115,9 @@ fun UnrecognizedSmsScreen(
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         viewModel.notices.collect { snackbarHostState.showSnackbar(context.getString(it)) }
+    }
+    LaunchedEffect(Unit) {
+        viewModel.textNotices.collect { snackbarHostState.showSnackbar(it) }
     }
     var selectedMessage by remember { mutableStateOf<UnrecognizedSmsEntity?>(null) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
@@ -160,8 +205,20 @@ fun UnrecognizedSmsScreen(
                                 Text(
                                     text = stringResource(R.string.unrecognized_header_title),
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                if (unrecognizedMessages.isNotEmpty()) {
+                                    Badge(containerColor = MaterialTheme.colorScheme.primary) {
+                                        Text(
+                                            pluralStringResource(
+                                                R.plurals.unrecognized_new_count,
+                                                unrecognizedMessages.size,
+                                                unrecognizedMessages.size
+                                            )
+                                        )
+                                    }
+                                }
                             }
 
                             Text(
@@ -169,48 +226,6 @@ fun UnrecognizedSmsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-
-                            // Filter toggle
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                            ) {
-                                FilterChip(
-                                    selected = showReported,
-                                    shapes = FilterChipDefaults.shapes(),
-                                    colors = FilterChipDefaults.filterChipColors(),
-                                    onClick = { viewModel.toggleShowReported() },
-                                    label = { Text(stringResource(R.string.unrecognized_show_reported)) },
-                                    leadingIcon = if (showReported) {
-                                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(Dimensions.Icon.small)) }
-                                    } else null
-                                )
-
-                                Spacer(modifier = Modifier.weight(1f))
-
-                                if (unrecognizedMessages.isNotEmpty()) {
-                                    val reportedCount = unrecognizedMessages.count { it.reported }
-                                    val unreportedCount = unrecognizedMessages.size - reportedCount
-
-                                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                        if (unreportedCount > 0) {
-                                            Badge(
-                                                containerColor = MaterialTheme.colorScheme.primary
-                                            ) {
-                                                Text(pluralStringResource(R.plurals.unrecognized_new_count, unreportedCount, unreportedCount))
-                                            }
-                                        }
-                                        if (reportedCount > 0) {
-                                            Badge(
-                                                containerColor = MaterialTheme.colorScheme.surfaceVariant
-                                            ) {
-                                                Text(pluralStringResource(R.plurals.unrecognized_reported_count, reportedCount, reportedCount))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
 
                             if (viewModel.canReadInbox || taughtTemplates.isNotEmpty()) {
                                 Row(
@@ -262,6 +277,19 @@ fun UnrecognizedSmsScreen(
                 }
             }
 
+            // Broad scan-all-emails action before the first SMS/Email card
+            item(key = "scan_all_emails_card") {
+                ScanAllEmailsCard(
+                    isEmailConnected = isEmailConnected,
+                    isScanning = isEmailScanning,
+                    processed = emailScanWorkInfo?.progress?.getInt(OptimizedSmsReaderWorker.PROGRESS_PROCESSED, 0) ?: 0,
+                    total = emailScanWorkInfo?.progress?.getInt(OptimizedSmsReaderWorker.PROGRESS_TOTAL, 0) ?: 0,
+                    periodLabel = formatEmailScanPeriod(emailScanPeriod),
+                    onScanAll = viewModel::scanAllEmails,
+                    onSetupEmail = onOpenEmailSync
+                )
+            }
+
             // Loading State — skeleton items
             if (isLoading) {
                 items(4) {
@@ -303,9 +331,6 @@ fun UnrecognizedSmsScreen(
                             },
                             formatChanged = message.id in formatChanged,
                             onTeach = { viewModel.teachWaiting(message) },
-                            onReport = {
-                                viewModel.reportMessage(message)
-                            },
                             onDelete = {
                                 selectedMessage = message
                                 showDeleteConfirmation = true
@@ -391,13 +416,113 @@ fun UnrecognizedSmsScreen(
 }
 
 @Composable
+private fun ScanAllEmailsCard(
+    isEmailConnected: Boolean,
+    isScanning: Boolean,
+    processed: Int,
+    total: Int,
+    periodLabel: String,
+    onScanAll: () -> Unit,
+    onSetupEmail: () -> Unit
+) {
+    PennyWiseCardV2(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Email,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = stringResource(R.string.unrecognized_scan_all_emails_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Text(
+                text = if (isEmailConnected) {
+                    stringResource(R.string.unrecognized_scan_all_emails_body, periodLabel)
+                } else {
+                    stringResource(R.string.unrecognized_scan_all_emails_not_connected)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (isScanning) {
+                if (total > 0) {
+                    LinearProgressIndicator(
+                        progress = { (processed.toFloat() / total).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = stringResource(R.string.unrecognized_scan_all_emails_progress, processed, total),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(
+                        text = stringResource(R.string.unrecognized_scan_all_emails_starting),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                if (isEmailConnected) {
+                    FilledTonalButton(
+                        onClick = onScanAll,
+                        enabled = !isScanning,
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(Dimensions.Icon.small)
+                        )
+                        Spacer(modifier = Modifier.width(Spacing.xs))
+                        Text(stringResource(R.string.unrecognized_scan_all_emails_button))
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onSetupEmail,
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Text(stringResource(R.string.unrecognized_scan_all_emails_setup))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun formatEmailScanPeriod(config: EmailScanPeriodConfig): String = when {
+    config.allTime -> stringResource(R.string.settings_sms_scan_all_time)
+    config.useCustomDate && config.customDateMillis != null -> {
+        val date = java.time.Instant.ofEpochMilli(config.customDateMillis)
+            .atZone(java.time.ZoneId.systemDefault())
+            .toLocalDate()
+        stringResource(R.string.settings_sms_scan_subtitle_from_date, date.format(AppDates.dateFormatter()))
+    }
+    config.useCustomDate -> stringResource(R.string.settings_sms_scan_subtitle_custom)
+    else -> pluralStringResource(R.plurals.settings_sms_scan_subtitle_months, config.scanMonths, config.scanMonths)
+}
+
+@Composable
 private fun UnrecognizedSmsItem(
     message: UnrecognizedSmsEntity,
     suggestion: ParsedTransaction?,
     onAddSuggestion: (ParsedTransaction) -> Unit,
     formatChanged: Boolean,
     onTeach: () -> Unit,
-    onReport: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -405,11 +530,21 @@ private fun UnrecognizedSmsItem(
         modifier = modifier.fillMaxWidth()
     ) {
         val context = LocalContext.current
-        val displayName = remember(message.sender) { BankNotificationConfig.displayName(context, message.sender) }
+        val isEmail = EmailChannelTag.isEmailSender(message.sender)
+        val parsedEmail = remember(message.sender, isEmail) {
+            if (isEmail) EmailSenderFormatter.parse(message.sender) else null
+        }
+        val smsDisplayName = remember(message.sender, isEmail) {
+            if (!isEmail) BankNotificationConfig.displayName(context, message.sender) else ""
+        }
+        val emailTitle = remember(parsedEmail) {
+            if (parsedEmail == null) ""
+            else parsedEmail.displayName.ifBlank { parsedEmail.emailAddress.ifBlank { EmailChannelTag.decodeSender(message.sender) } }
+        }
         Column(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            // Header with sender and date
+            // Header with sender (or Email Name + Email ID) and date
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -417,11 +552,21 @@ private fun UnrecognizedSmsItem(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = displayName,
+                        text = if (isEmail) emailTitle else smsDisplayName,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
                     )
+                    if (isEmail) {
+                        val emailAddress = parsedEmail?.emailAddress.orEmpty()
+                        if (emailAddress.isNotBlank()) {
+                            Text(
+                                text = emailAddress,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     Text(
                         text = message.receivedAt.format(
                             AppDates.dateTimeFormatter()
@@ -431,12 +576,13 @@ private fun UnrecognizedSmsItem(
                     )
                 }
 
-                if (message.reported) {
+                if (isEmail) {
                     Badge(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     ) {
                         Text(
-                            stringResource(R.string.unrecognized_reported_badge),
+                            stringResource(R.string.unrecognized_email_badge),
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
@@ -475,16 +621,6 @@ private fun UnrecognizedSmsItem(
                         contentDescription = stringResource(R.string.unrecognized_delete),
                         modifier = Modifier.size(Dimensions.Icon.inline)
                     )
-                }
-
-                if (!message.reported) {
-                    IconButton(onClick = onReport, shapes = IconButtonDefaults.shapes()) {
-                        Icon(
-                            Icons.Default.BugReport,
-                            contentDescription = stringResource(R.string.unrecognized_report),
-                            modifier = Modifier.size(Dimensions.Icon.inline)
-                        )
-                    }
                 }
 
                 Spacer(modifier = Modifier.weight(1f))

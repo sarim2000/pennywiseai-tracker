@@ -38,31 +38,32 @@
     <string name="permission_rationale">Dříve jste pravděpodobně zamítli přístup k SMS, proto se zobrazuje tato obrazovka. Pokud si přejete zprávy skenovat, klepněte níže na \'Nastavení\' a povolte oprávnění k SMS.</string>
     <string name="permission_enable_button">Povolit automatické rozpoznávání</string>
     <!-- ══ Unrecognized SMS ══ -->
-    <string name="unrecognized_title">Nerozpoznané SMS</string>
+    <string name="unrecognized_title">Nerozpoznané SMS nebo e-maily</string>
     <string name="unrecognized_back">Zpět</string>
     <string name="unrecognized_header_title">Nerozpoznané bankovní zprávy</string>
-    <string name="unrecognized_header_body">Tyto zprávy od potenciálních bank nelze automaticky analyzovat. Pomozte zlepšit PennyWise jejich oznámením, abychom mohli přidat podporu pro více bank.</string>
-    <string name="unrecognized_show_reported">Zobrazit nahlášené</string>
+    <string name="unrecognized_header_body">Tyto zprávy SMS a e-maily od možných bank nebylo možné automaticky zpracovat. Naučte PennyWise je rozpoznat nebo je přidejte ručně.</string>
     <plurals name="unrecognized_new_count">
         <item quantity="one">%1$d nové</item>
         <item quantity="few">%1$d nové</item>
         <item quantity="many">%1$d nové</item>
         <item quantity="other">%1$d nové</item>
     </plurals>
-    <plurals name="unrecognized_reported_count">
-        <item quantity="one">%1$d nahlášeno</item>
-        <item quantity="few">%1$d nahlášeno</item>
-        <item quantity="many">%1$d nahlášeno</item>
-        <item quantity="other">%1$d nahlášeno</item>
-    </plurals>
     <string name="unrecognized_empty_title">Všechny zprávy byly rozpoznány</string>
-    <string name="unrecognized_empty_body">Nebyly nalezeny žádné nerozpoznané bankovní zprávy</string>
+    <string name="unrecognized_empty_body">Nebyly nalezeny žádné nerozpoznané bankovní SMS ani e-maily</string>
     <string name="unrecognized_delete_title">Odstranit zprávu</string>
     <string name="unrecognized_delete_body">Opravdu chcete odstranit tuto nerozpoznanou zprávu? Tuto akci nelze vrátit zpět.</string>
     <string name="unrecognized_delete">Vymazat</string>
     <string name="unrecognized_cancel">Zrušit</string>
-    <string name="unrecognized_reported_badge">Nahlášeno</string>
-    <string name="unrecognized_report">Nahlásit</string>
+    <string name="unrecognized_email_badge">E-mail</string>
+    <string name="unrecognized_scan_all_emails_title">Prohledat všechny e-maily</string>
+    <string name="unrecognized_scan_all_emails_body">Zkontroluje všechny doručené e-maily od jakéhokoli odesílatele (%1$s) a najde nezpracované bankovní e-maily.</string>
+    <string name="unrecognized_scan_all_emails_button">Prohledat e-maily</string>
+    <string name="unrecognized_scan_all_emails_progress">Prohledávání e-mailů (%1$d/%2$d)…</string>
+    <string name="unrecognized_scan_all_emails_starting">Prohledávání doručené pošty…</string>
+    <string name="unrecognized_scan_all_emails_not_connected">Připojte Gmail, IMAP nebo Email Bridge v Synchronizaci e-mailů pro prohledání všech e-mailů.</string>
+    <string name="unrecognized_scan_all_emails_setup">Nastavit synchronizaci e-mailů</string>
+    <string name="unrecognized_scan_all_emails_done">Zkontrolováno %1$d e-mailů: uloženo %2$d, nerozpoznaných %3$d</string>
+    <string name="unrecognized_scan_all_emails_failed">E-maily se nepodařilo prohledat</string>
     <string name="unrecognized_suggestion">Vypadá jako: %1$s</string>
     <string name="unrecognized_suggestion_debit">%1$s výdaj</string>
     <string name="unrecognized_suggestion_credit">%1$s příjem</string>

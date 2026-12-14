@@ -132,8 +132,8 @@
     <string name="settings_import_csv_subtitle">Import from a PennyWise CSV export</string>
     <string name="settings_import_statement_title">Import Statement</string>
     <string name="settings_import_statement_subtitle">Bank statements (Excel, CSV) or UPI app PDFs</string>
-    <string name="settings_unrecognized_sms_title">Unrecognized SMS</string>
-    <string name="settings_unrecognized_sms_subtitle">View and report unsupported bank messages</string>
+    <string name="settings_unrecognized_sms_title">Unrecognized SMS or Email</string>
+    <string name="settings_unrecognized_sms_subtitle">Review and teach unsupported bank SMS and emails</string>
     <string name="settings_delete_all_title">Delete All Data</string>
     <string name="settings_delete_all_subtitle">Permanently wipe all transactions, accounts, budgets, and user data</string>
 
@@ -709,7 +709,7 @@
     <string name="txn_detail_location_pick_on_map">Pick on Map</string>
     <string name="location_permission_required">Location permission is required to record transaction location.</string>
     <string name="location_permission_rationale_title">Location Permission Required</string>
-    <string name="location_permission_rationale_desc">You have previously denied location access. Tap \'Settings\' below to allow foreground (\'While using the app\') location permission so you can attach your current location when adding or editing manual transactions. Your location data stays strictly on your device and is never sent outside the app. Because the app only uses foreground location, it cannot know your location when it is not in the foreground.</string>
+    <string name="location_permission_rationale_desc">You have previously denied location access. Tap \'Settings\' below to allow foreground (\'While using the app\') location permission so you can attach your current location when adding or editing manual transactions. Your location data stays strictly on your device and is never sent outside the app.</string>
     <string name="location_unable_to_get">Unable to get current location. Please check if device GPS or location services are enabled.</string>
     <string name="add_merchant_suggestions_title">Suggested Merchants</string>
 

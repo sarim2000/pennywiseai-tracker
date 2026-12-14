@@ -135,10 +135,25 @@ class GmailApiClient @Inject constructor(
     suspend fun rescanMessages(
         sinceMillis: Long?,
         onProgress: suspend (processed: Int, total: Int) -> Unit = { _, _ -> }
+    ): Result<EmailFetchBatch> = executeRescan(sinceMillis = sinceMillis, allSenders = false, onProgress = onProgress)
+
+    suspend fun rescanAllInboxMessages(
+        sinceMillis: Long?,
+        onProgress: suspend (processed: Int, total: Int) -> Unit = { _, _ -> }
+    ): Result<EmailFetchBatch> = executeRescan(sinceMillis = sinceMillis, allSenders = true, onProgress = onProgress)
+
+    private suspend fun executeRescan(
+        sinceMillis: Long?,
+        allSenders: Boolean,
+        onProgress: suspend (processed: Int, total: Int) -> Unit
     ): Result<EmailFetchBatch> = withContext(Dispatchers.IO) {
         val profile = fetchProfile().getOrElse { return@withContext Result.failure(it) }
-        val senderFilters = senderFiltersProvider()
-        val query = buildInboxSenderQuery(senderFilters, sinceMillis)
+        val senderFilters = if (allSenders) emptyList() else senderFiltersProvider()
+        val query = if (allSenders) {
+            buildAllInboxQuery(sinceMillis)
+        } else {
+            buildInboxSenderQuery(senderFilters, sinceMillis)
+        }
         if (query == null) {
             onProgress(0, 0)
             return@withContext Result.success(
@@ -150,10 +165,12 @@ class GmailApiClient @Inject constructor(
             )
         }
 
+        val maxMessages = if (allSenders) ALL_SENDERS_MAX_RESCAN_MESSAGES else MAX_RESCAN_MESSAGES
+        val maxPages = if (allSenders) ALL_SENDERS_MAX_RESCAN_PAGES else MAX_RESCAN_PAGES
         val messageIds = mutableListOf<String>()
         var pageToken: String? = null
         var pages = 0
-        while (pages < MAX_RESCAN_PAGES && messageIds.size < MAX_RESCAN_MESSAGES) {
+        while (pages < maxPages && messageIds.size < maxMessages) {
             pages++
             val url = buildString {
                 append("${apiBase()}/messages")
@@ -172,12 +189,13 @@ class GmailApiClient @Inject constructor(
             if (pageToken == null) break
         }
 
-        val targetIds = messageIds.distinct().take(MAX_RESCAN_MESSAGES)
+        val targetIds = messageIds.distinct().take(maxMessages)
         val total = targetIds.size
         onProgress(0, total)
         val emails = fetchMessagesConcurrently(
             ids = targetIds,
             senderFilters = senderFilters,
+            filterBySender = !allSenders,
             onProgress = onProgress
         )
 
@@ -251,6 +269,7 @@ class GmailApiClient @Inject constructor(
     private suspend fun fetchMessagesConcurrently(
         ids: List<String>,
         senderFilters: List<String>,
+        filterBySender: Boolean = true,
         onProgress: suspend (processed: Int, total: Int) -> Unit = { _, _ -> }
     ): List<FetchedEmail> {
         if (ids.isEmpty()) return emptyList()
@@ -268,7 +287,7 @@ class GmailApiClient @Inject constructor(
                         val idx = nextIndex.getAndIncrement()
                         if (idx >= total) break
                         val fetched = fetchMessage(ids[idx]).getOrNull()
-                            ?.takeIf { senderMatchesFilters(it.sender, senderFilters) }
+                            ?.takeIf { !filterBySender || senderMatchesFilters(it.sender, senderFilters) }
                         results.set(idx, fetched)
                         val done = completed.incrementAndGet()
                         progressMutex.withLock {
@@ -460,7 +479,17 @@ class GmailApiClient @Inject constructor(
         private const val MAX_INCREMENTAL_SEARCH_PAGES = 5
         private const val MAX_RESCAN_PAGES = 10
         private const val MAX_RESCAN_MESSAGES = 500
-        private const val FETCH_CONCURRENCY = 4
+        private const val ALL_SENDERS_MAX_RESCAN_PAGES = 20
+        private const val ALL_SENDERS_MAX_RESCAN_MESSAGES = 1000
+        private const val FETCH_CONCURRENCY = 8
+
+        /** Query spanning all inbox emails within [sinceMillis] when user requests an unscoped discovery scan. */
+        internal fun buildAllInboxQuery(sinceMillis: Long? = null): String = buildString {
+            append("in:inbox")
+            if (sinceMillis != null) {
+                append(" after:").append(sinceMillis / 1000L)
+            }
+        }
 
         /**
          * Builds a Gmail search query scoped to supported bank senders (never an unscoped `get all`

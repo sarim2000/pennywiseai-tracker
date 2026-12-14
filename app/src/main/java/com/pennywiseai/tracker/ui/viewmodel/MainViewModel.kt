@@ -8,6 +8,8 @@ import com.pennywiseai.tracker.data.contacts.ContactsResolver
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.MerchantAliasRepository
 import kotlinx.coroutines.flow.map
+import androidx.fragment.app.FragmentActivity
+import com.pennywiseai.tracker.domain.security.SmsScanAuthCoordinator
 import com.pennywiseai.tracker.ui.components.WhatsNewContent
 import com.pennywiseai.tracker.ui.components.WhatsNewVersion
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -25,7 +27,8 @@ class MainViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val merchantAliasRepository: MerchantAliasRepository,
-    internal val contactsResolver: ContactsResolver
+    internal val contactsResolver: ContactsResolver,
+    private val smsScanAuthCoordinator: SmsScanAuthCoordinator
 ) : ViewModel() {
 
     private val _whatsNewVersion = MutableStateFlow<WhatsNewVersion?>(null)
@@ -70,6 +73,16 @@ class MainViewModel @Inject constructor(
                     }
                 }
             }
+        }
+    }
+
+    fun scanSmsWithAuth(activity: FragmentActivity?, rescanAll: Boolean = true) {
+        viewModelScope.launch {
+            smsScanAuthCoordinator.scanWithAuth(
+                activity = activity,
+                scope = viewModelScope,
+                rescanAll = rescanAll
+            )
         }
     }
 

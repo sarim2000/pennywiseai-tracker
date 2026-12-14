@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pennywiseai.tracker.domain.smsimport.SmsScanRecord
 import com.pennywiseai.tracker.email.model.ConnectionMode
 import com.pennywiseai.tracker.email.model.EmailBridgeConfigSnapshot
 import com.pennywiseai.tracker.email.model.EmailPreview
@@ -109,6 +110,14 @@ class EmailPreferencesStore @Inject constructor(
 
     val recentPreviewsFlow: Flow<List<EmailPreview>> = context.emailSyncDataStore.data.map { prefs ->
         decodePreviews(prefs[KEY_RECENT_PREVIEWS_JSON])
+    }
+
+    val lastEmailScanRecordFlow: Flow<SmsScanRecord?> = context.emailSyncDataStore.data.map { prefs ->
+        SmsScanRecord.fromJson(prefs[KEY_EMAIL_SCAN_RECORD_JSON])
+    }
+
+    val lastLiveEmailAtFlow: Flow<Long?> = context.emailSyncDataStore.data.map { prefs ->
+        prefs[KEY_LAST_LIVE_EMAIL_AT]
     }
 
     val emailScanPeriodFlow: Flow<EmailScanPeriodConfig> = context.emailSyncDataStore.data.map { prefs ->
@@ -343,6 +352,26 @@ class EmailPreferencesStore @Inject constructor(
         }
     }
 
+    suspend fun saveEmailScanRecord(record: SmsScanRecord) {
+        context.emailSyncDataStore.edit { prefs ->
+            val current = SmsScanRecord.fromJson(prefs[KEY_EMAIL_SCAN_RECORD_JSON])
+            if (record.mayReplace(current)) {
+                prefs[KEY_EMAIL_SCAN_RECORD_JSON] = record.toJson()
+            }
+        }
+    }
+
+    suspend fun updateLastLiveEmailAt(timestampMillis: Long) {
+        context.emailSyncDataStore.edit { prefs ->
+            val existing = prefs[KEY_LAST_LIVE_EMAIL_AT]
+            if (existing == null || timestampMillis > existing) {
+                prefs[KEY_LAST_LIVE_EMAIL_AT] = timestampMillis
+            }
+        }
+    }
+
+    suspend fun getLastEmailScanRecord(): SmsScanRecord? = lastEmailScanRecordFlow.first()
+
     suspend fun clearSyncHistory() {
         context.emailSyncDataStore.edit { prefs ->
             prefs.remove(KEY_GMAIL_HISTORY_ID)
@@ -355,6 +384,8 @@ class EmailPreferencesStore @Inject constructor(
             prefs.remove(KEY_LAST_FETCHED_COUNT)
             prefs.remove(KEY_RECENT_FETCHED_IDS_JSON)
             prefs.remove(KEY_RECENT_PREVIEWS_JSON)
+            prefs.remove(KEY_EMAIL_SCAN_RECORD_JSON)
+            prefs.remove(KEY_LAST_LIVE_EMAIL_AT)
         }
     }
 
@@ -414,5 +445,7 @@ class EmailPreferencesStore @Inject constructor(
         private val KEY_EMAIL_SCAN_ALL_TIME = booleanPreferencesKey("email_scan_all_time")
         private val KEY_EMAIL_SCAN_USE_CUSTOM_DATE = booleanPreferencesKey("email_scan_use_custom_date")
         private val KEY_EMAIL_SCAN_CUSTOM_DATE = longPreferencesKey("email_scan_custom_date")
+        private val KEY_EMAIL_SCAN_RECORD_JSON = stringPreferencesKey("email_scan_record_json")
+        private val KEY_LAST_LIVE_EMAIL_AT = longPreferencesKey("last_live_email_at")
     }
 }

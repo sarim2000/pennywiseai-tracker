@@ -107,8 +107,8 @@
     <string name="settings_import_csv_subtitle">Importer depuis un export CSV PennyWise</string>
     <string name="settings_import_statement_title">Importer un relevé</string>
     <string name="settings_import_statement_subtitle">Relevés bancaires (Excel, CSV) ou PDF d\'apps UPI</string>
-    <string name="settings_unrecognized_sms_title">SMS non reconnu</string>
-    <string name="settings_unrecognized_sms_subtitle">Voir et signaler les messages bancaires non pris en charge</string>
+    <string name="settings_unrecognized_sms_title">SMS ou e-mails non reconnus</string>
+    <string name="settings_unrecognized_sms_subtitle">Examiner et enseigner les SMS et e-mails bancaires non pris en charge</string>
     <string name="settings_delete_all_title">Supprimer toutes les transactions</string>
     <string name="settings_delete_all_subtitle">Vider l\'historique de vos transactions - les comptes et les budgets restent</string>
     <string name="settings_sms_scan_title">Période de scan SMS</string>

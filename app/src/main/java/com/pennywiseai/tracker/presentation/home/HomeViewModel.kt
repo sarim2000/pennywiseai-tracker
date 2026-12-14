@@ -1232,9 +1232,11 @@ class HomeViewModel @Inject constructor(
                 // A running scan wins (so an earlier, finished one sharing the tag can't
                 // end it early), then the user's own scan, then any (scans started
                 // elsewhere, e.g. onboarding or SmsScanManager, still drive isScanning).
-                val currentWork = workInfos.firstOrNull { !it.state.isFinished }
-                    ?: workInfos.firstOrNull { it.id == scanWorkId }
-                    ?: workInfos.firstOrNull()
+                // A quiet catch-up on app open (#1521) never raises the progress dialog.
+                val shown = workInfos.filterNot { com.pennywiseai.tracker.worker.SmsScanManager.TAG_QUIET in it.tags }
+                val currentWork = shown.firstOrNull { !it.state.isFinished }
+                    ?: shown.firstOrNull { it.id == scanWorkId }
+                    ?: shown.firstOrNull()
                 if (currentWork != null) {
                     _smsScanWorkInfo.value = currentWork
 

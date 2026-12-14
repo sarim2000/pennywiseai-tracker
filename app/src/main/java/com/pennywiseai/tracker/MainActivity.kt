@@ -26,6 +26,7 @@ import com.pennywiseai.tracker.receiver.SmsBroadcastReceiver
 import com.pennywiseai.tracker.utils.withLatinDigits
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -116,6 +117,8 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var appLockRepository: AppLockRepository
     @Inject lateinit var chatDrafts: com.pennywiseai.tracker.data.manager.ChatDraftInbox
     @Inject lateinit var inAppUpdateManager: com.pennywiseai.tracker.data.manager.InAppUpdateManager
+    @Inject lateinit var smsScanManager: com.pennywiseai.tracker.worker.SmsScanManager
+    @Inject lateinit var userPreferencesRepository: com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 
     // Play's update sheet reports "No thanks" here, so only a real decline is remembered.
     private val updateFlow = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
@@ -211,6 +214,14 @@ class MainActivity : FragmentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Only once a scan has finished: before that, onboarding owns the first one.
+        lifecycleScope.launch {
+            if (userPreferencesRepository.getLastScanTimestamp().first() != null) smsScanManager.catchUpOnForeground()
         }
     }
 

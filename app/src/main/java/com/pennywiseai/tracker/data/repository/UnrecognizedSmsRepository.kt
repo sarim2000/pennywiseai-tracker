@@ -24,6 +24,8 @@ class UnrecognizedSmsRepository @Inject constructor(
      * Get count of unreported messages
      */
     fun getUnreportedCount(): Flow<Int> = dao.getUnreportedCount()
+
+    fun getVisibleCount(): Flow<Int> = dao.getVisibleCount()
     
     /**
      * Get all unreported messages

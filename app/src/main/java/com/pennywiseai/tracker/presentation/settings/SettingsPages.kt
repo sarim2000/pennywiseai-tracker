@@ -96,11 +96,13 @@ import com.pennywiseai.tracker.navigation.EmailSync
 import com.pennywiseai.tracker.navigation.FreezePeriods
 import com.pennywiseai.tracker.navigation.ExchangeRates
 import com.pennywiseai.tracker.navigation.ImportStatement
+import com.pennywiseai.tracker.navigation.LearnedCategories
 import com.pennywiseai.tracker.navigation.Loans
 import com.pennywiseai.tracker.navigation.ManageAccounts
 import com.pennywiseai.tracker.navigation.RecurringTransactions
 import com.pennywiseai.tracker.navigation.Rules
 import com.pennywiseai.tracker.navigation.SettingsSection
+import com.pennywiseai.tracker.navigation.SmsCheckup
 import com.pennywiseai.tracker.navigation.Subscriptions
 import com.pennywiseai.tracker.navigation.TagsReview
 import com.pennywiseai.tracker.navigation.TransactionGroups
@@ -344,6 +346,18 @@ private fun TrackingPage(
     }
 
     SectionHeaderV2(title = stringResource(R.string.settings_group_sms))
+    SettingsGroup {
+        SettingsNavItem(
+            icon = Icons.Default.Troubleshoot,
+            iconBgColor = MaterialTheme.colorScheme.primaryContainer,
+            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+            title = stringResource(R.string.sms_checkup_title),
+            subtitle = stringResource(R.string.sms_checkup_settings_subtitle),
+            onClick = { onNavigate(SmsCheckup) },
+            position = ListItemPosition.Single
+        )
+    }
+
     SettingsGroup {
         SettingsSwitchRow(
             icon = Icons.Default.Sms,
@@ -794,6 +808,15 @@ private fun AccountsPage(
             title = stringResource(R.string.settings_smart_rules_title),
             subtitle = stringResource(R.string.settings_smart_rules_subtitle),
             onClick = { onNavigate(Rules) },
+            position = ListItemPosition.Middle
+        )
+        SettingsNavItem(
+            icon = Icons.Default.Lightbulb,
+            iconBgColor = orange_light,
+            iconTint = orange_dark,
+            title = stringResource(R.string.learned_categories_title),
+            subtitle = stringResource(R.string.learned_categories_subtitle),
+            onClick = { onNavigate(LearnedCategories) },
             position = ListItemPosition.Middle
         )
         SettingsSwitchRow(

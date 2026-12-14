@@ -15,6 +15,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.pennywiseai.tracker.data.share.ShareCardConfig
 import com.pennywiseai.tracker.data.share.ShareHero
 import com.pennywiseai.tracker.data.share.SharePeriod
+import com.pennywiseai.tracker.domain.smsimport.SmsScanRecord
 import com.pennywiseai.tracker.domain.finbrain.AlertToggles
 import com.pennywiseai.tracker.domain.finbrain.BudgetingModelId
 import com.pennywiseai.tracker.domain.finbrain.CeilingCategoryMapping
@@ -119,6 +120,8 @@ open class UserPreferencesRepository @Inject constructor(
         val SMS_SCAN_CUSTOM_DATE = longPreferencesKey("sms_scan_custom_date")
         val LAST_SCAN_TIMESTAMP = longPreferencesKey("last_scan_timestamp")
         val LAST_SCAN_PERIOD = intPreferencesKey("last_scan_period")
+        val LAST_SCAN_RECORD = stringPreferencesKey("last_scan_record")
+        val LAST_LIVE_SMS_AT = longPreferencesKey("last_live_sms_at")
         val SMS_TRACKING_ENABLED = booleanPreferencesKey("sms_tracking_enabled")
         val BASE_CURRENCY = stringPreferencesKey("base_currency")
 
@@ -773,6 +776,27 @@ open class UserPreferencesRepository @Inject constructor(
     suspend fun setLastScanPeriod(period: Int) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.LAST_SCAN_PERIOD] = period
+        }
+    }
+
+    val lastScanRecord: Flow<SmsScanRecord?> = context.dataStore.data
+        .map { preferences -> preferences[PreferencesKeys.LAST_SCAN_RECORD]?.let(SmsScanRecord::decode) }
+
+    suspend fun setLastScanRecord(record: SmsScanRecord) {
+        context.dataStore.edit { preferences ->
+            val current = preferences[PreferencesKeys.LAST_SCAN_RECORD]?.let(SmsScanRecord::decode)
+            if (record.mayReplace(current)) {
+                preferences[PreferencesKeys.LAST_SCAN_RECORD] = record.encode()
+            }
+        }
+    }
+
+    val lastLiveSmsAt: Flow<Long?> = context.dataStore.data
+        .map { preferences -> preferences[PreferencesKeys.LAST_LIVE_SMS_AT] }
+
+    suspend fun setLastLiveSmsAt(millis: Long) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.LAST_LIVE_SMS_AT] = millis
         }
     }
 

@@ -53,6 +53,7 @@ import com.pennywiseai.tracker.domain.model.rule.locationChange
 import com.pennywiseai.tracker.domain.model.rule.tagChanges
 import com.pennywiseai.tracker.domain.repository.RuleRepository
 import com.pennywiseai.tracker.domain.service.RuleEngine
+import com.pennywiseai.tracker.domain.smsimport.SmsScanCounts
 import com.pennywiseai.tracker.presentation.common.isCategoryNameCompatibleWithType
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dagger.assisted.Assisted
@@ -68,6 +69,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Currency
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.system.measureTimeMillis
 
 /**
@@ -341,6 +343,12 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         val saved     = AtomicInteger(0)
         val duplicates = AtomicInteger(0)
         val blocked   = AtomicInteger(0)
+        val excluded  = AtomicInteger(0)
+        val unrecognised = AtomicInteger(0)
+        val special   = AtomicInteger(0)
+        val discarded = AtomicInteger(0)
+        val failed    = AtomicInteger(0)
+        val notRead   = AtomicInteger(0)
         val startTime = System.currentTimeMillis()
 
         private val RING_SIZE          = 8192
@@ -386,13 +394,27 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
             val remaining = total - processed.get()
             return if (mps > 0f && remaining > 0) maxOf(0, (remaining / mps).toInt()) else 0
         }
+
+        fun counts() = SmsScanCounts(
+            saved = saved.get(),
+            duplicates = duplicates.get(),
+            excluded = excluded.get(),
+            unrecognised = unrecognised.get(),
+            special = special.get(),
+            discarded = discarded.get(),
+            failed = failed.get(),
+            notRead = notRead.get(),
+        )
+
+        fun mayAdvanceCursor(): Boolean = failed.get() == 0 && notRead.get() == 0
     }
 
     private enum class SaveOutcome {
         SAVED,
         UPDATED_DUPLICATE,
         SKIPPED_DUPLICATE,
-        SKIPPED
+        EXCLUDED,
+        FAILED
     }
 
     private data class DeferredBalanceUpdate(
@@ -409,15 +431,6 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
     // ─── Entry point ──────────────────────────────────────────────────────────
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val hasPermission = ContextCompat.checkSelfPermission(
-            applicationContext,
-            Manifest.permission.READ_SMS
-        ) == PackageManager.PERMISSION_GRANTED
-        if (!hasPermission) {
-            Log.w(TAG, "Cannot run SMS scan: READ_SMS permission not granted")
-            return@withContext Result.failure()
-        }
-
         if (!userPreferencesRepository.getHasCompletedSmsScanAuth()) {
             Log.w(TAG, "Cannot run SMS scan: initial SMS biometric authentication not completed")
             return@withContext Result.failure()
@@ -425,6 +438,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
 
         Process.setThreadPriority(Process.THREAD_PRIORITY_FOREGROUND)
         thirtyDaysAgoMillis = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+        val recorder = ScanOutcomeRecorder(userPreferencesRepository)
         runCatching {
             setForeground(
                 ScanNotificationHelper.createForegroundInfo(
@@ -441,14 +455,29 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
 
         Trace.beginSection("SmsWorker.doWork")
         try {
-            val forceResync = inputData.getBoolean(INPUT_FORCE_RESYNC, false)
-            val rescanAll = inputData.getBoolean(INPUT_RESCAN_ALL, false)
-            val isDbEmpty = transactionRepository.countAllTransactions() == 0
-            Log.i(TAG, "Starting SMS worker (forceResync=$forceResync, rescanAll=$rescanAll, isDbEmpty=$isDbEmpty)")
+            recorder.run(isStopped = { isStopped }) {
+                val hasPermission = ContextCompat.checkSelfPermission(
+                    applicationContext,
+                    Manifest.permission.READ_SMS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!hasPermission) {
+                    Log.w(TAG, "Cannot run SMS scan: READ_SMS permission not granted")
+                    throw SecurityException("READ_SMS permission not granted")
+                }
 
-            // The window is computed before any delete: a rebuild may only drop
-            // rows it will re-read.
-            val (scanStartTime, needsFullScan) = computeScanParams(forceResync || rescanAll || isDbEmpty)
+                val forceResync = inputData.getBoolean(INPUT_FORCE_RESYNC, false)
+                val rescanAll = inputData.getBoolean(INPUT_RESCAN_ALL, false)
+                val isDbEmpty = transactionRepository.countAllTransactions() == 0
+                val retryWindow = recorder.fullWindow
+                Log.i(
+                    TAG,
+                    "Starting SMS worker (forceResync=$forceResync, rescanAll=$rescanAll, isDbEmpty=$isDbEmpty, retryWindow=$retryWindow)"
+                )
+
+                // The window is computed before any delete: a rebuild may only drop
+                // rows it will re-read.
+                val (scanStartTime, needsFullScan) = computeScanParams(forceResync || rescanAll || isDbEmpty || retryWindow)
+                if (needsFullScan) recorder.markFullWindow()
 
             if (forceResync) {
                 rebuildStartedAt = LocalDateTime.now()
@@ -509,18 +538,36 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
             val parserConcurrency = maxOf(1, Runtime.getRuntime().availableProcessors() - 1)
             Log.i(TAG, "Pipeline: $parserConcurrency parsers | 1 saver | $total messages")
 
-            val stats = ProcessingStats(total = total)
+            val stats = ProcessingStats(total = total).also { s ->
+                recorder.countsProvider = s::counts
+            }
             reportProgress(stats)
 
-            val totalTime = measureTimeMillis {
-                streamPipeline(scanStartTime, needsFullScan, now, stats, parserConcurrency)
+            val totalTime = try {
+                measureTimeMillis {
+                    streamPipeline(scanStartTime, stats, parserConcurrency)
+                    if (stats.mayAdvanceCursor() || recorder.givesUpOnFailedSaves) {
+                        persistScanState(now, needsFullScan)
+                    } else {
+                        Log.w(
+                            TAG,
+                            "${stats.failed.get()} saves / ${stats.notRead.get()} reads failed: scan cursor kept so the next scan reads them again"
+                        )
+                    }
+                    reportProgress(stats)
+                }
+            } finally {
+                // Rows rebuilt from balance-only SMS don't pass through processBalanceUpdate,
+                // so put each typed account's type and card bill fields back even if interrupted (#792, #1328).
+                withContext(NonCancellable) {
+                    runCatching {
+                        for (row in accountsBeforeRebuild.values) accountBalanceRepository.restoreAccountType(row)
+                        for (row in latestBeforeRebuild) accountBalanceRepository.keepAccountFields(row)
+                    }.onFailure { err -> Log.e(TAG, "Failed to restore rebuilt accounts", err) }
+                }
             }
 
             Log.i(TAG, buildSummary(stats, totalTime))
-            // Rows rebuilt from balance-only SMS don't pass through processBalanceUpdate,
-            // so put each typed account's type back on the rows that lost it (#792).
-            for (row in accountsBeforeRebuild.values) accountBalanceRepository.restoreAccountType(row)
-            for (row in latestBeforeRebuild) accountBalanceRepository.keepAccountFields(row)
             cleanUpAndFinalize(stats)
             // Materialise any due income-autopay phantoms (#371). Runs after
             // SMS processing so a real INCOME SMS that landed for the same
@@ -539,7 +586,10 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
             Result.success(
                 completionData(stats.total, stats.processed.get(), stats.parsed.get(), stats.saved.get())
             )
+            }
 
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Fatal error in SMS worker", e)
             Result.failure()
@@ -548,23 +598,38 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         }
     }
 
+    private suspend fun persistScanState(now: Long, needsFullScan: Boolean) {
+        userPreferencesRepository.setLastScanTimestamp(now)
+        if (needsFullScan) {
+            val scanMonths = userPreferencesRepository.getSmsScanMonths()
+            val scanAllTime = userPreferencesRepository.getSmsScanAllTime()
+            val scanUseCustomDate = userPreferencesRepository.getSmsScanUseCustomDate()
+            userPreferencesRepository.setLastScanPeriod(
+                SmsScanParamsCalculator.resolveLastScanPeriod(
+                    scanAllTime = scanAllTime,
+                    scanUseCustomDate = scanUseCustomDate,
+                    scanMonths = scanMonths,
+                )
+            )
+        }
+    }
+
     // ─── Pipeline ─────────────────────────────────────────────────────────────
 
     private suspend fun streamPipeline(
         scanStartTime: Long,
-        needsFullScan: Boolean,
-        now: Long,
         stats: ProcessingStats,
         parserConcurrency: Int
     ) = coroutineScope {
         val feed    = Channel<SmsMessage>(PARSE_CHANNEL_CAPACITY)
         val results = Channel<ParseResult>(RESULT_CHANNEL_CAPACITY)
+        val feedError = AtomicReference<Exception?>(null)
 
         // Stage 1 – Feed (streams SMS cursor + RCS directly into the channel)
         launch(Dispatchers.IO) {
             try {
-                streamSmsToChannel(feed, scanStartTime)
-                streamRcsToChannel(feed, scanStartTime / 1000)
+                streamSmsToChannel(feed, scanStartTime, feedError)
+                streamRcsToChannel(feed, scanStartTime / 1000, stats, feedError)
             } finally {
                 feed.close()
             }
@@ -626,15 +691,22 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                     stats.recordCompletion()
 
                     when (result) {
-                        is ParseResult.Discard            -> Unit
+                        is ParseResult.Discard            -> stats.discarded.incrementAndGet()
                         is ParseResult.StoreUnrecognized  -> {
+                            stats.unrecognised.incrementAndGet()
                             unrecognizedBatch.add(result.sms)
                             if (unrecognizedBatch.size >= UNRECOGNIZED_BATCH_SIZE)
-                                flushUnrecognizedBatch(unrecognizedBatch)
+                                flushUnrecognizedAndCount(unrecognizedBatch, stats)
                         }
                         is ParseResult.SpecialNotification -> {
-                            try { result.onSave() }
-                            catch (e: Exception) { Log.e(TAG, "Error saving special notification: ${e.message}") }
+                            try {
+                                result.onSave()
+                                stats.special.incrementAndGet()
+                            } catch (e: Exception) {
+                                if (e is CancellationException) throw e
+                                Log.e(TAG, "Error saving special notification: ${e.message}")
+                                stats.failed.incrementAndGet()
+                            }
                         }
                         is ParseResult.Transaction -> {
                             stats.parsed.incrementAndGet()
@@ -652,7 +724,8 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                                     SaveOutcome.SKIPPED_DUPLICATE -> {
                                         stats.duplicates.incrementAndGet()
                                     }
-                                    SaveOutcome.SKIPPED -> Unit
+                                    SaveOutcome.EXCLUDED -> stats.excluded.incrementAndGet()
+                                    SaveOutcome.FAILED -> stats.failed.incrementAndGet()
                                 }
                             } finally {
                                 Trace.endSection()
@@ -670,7 +743,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 Trace.endSection()
             }
 
-            if (unrecognizedBatch.isNotEmpty()) flushUnrecognizedBatch(unrecognizedBatch)
+            if (unrecognizedBatch.isNotEmpty()) flushUnrecognizedAndCount(unrecognizedBatch, stats)
             if (widgetNeedsUpdate) {
                 com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(applicationContext)
             }
@@ -679,21 +752,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         saver.join()
         balanceUpdates.close()
         balanceUpdater.join()
-
-        // Persist scan state after all stages (including saving) finish successfully
-        userPreferencesRepository.setLastScanTimestamp(now)
-        if (needsFullScan) {
-            val scanMonths = userPreferencesRepository.getSmsScanMonths()
-            val scanAllTime = userPreferencesRepository.getSmsScanAllTime()
-            val scanUseCustomDate = userPreferencesRepository.getSmsScanUseCustomDate()
-            userPreferencesRepository.setLastScanPeriod(
-                SmsScanParamsCalculator.resolveLastScanPeriod(
-                    scanAllTime = scanAllTime,
-                    scanUseCustomDate = scanUseCustomDate,
-                    scanMonths = scanMonths,
-                )
-            )
-        }
+        feedError.get()?.let { throw it }
 
         reportProgress(stats)
     }
@@ -879,7 +938,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                     transactionHash = "${resolvedParsed.generateTransactionId()}_$smsIdSuffix"
                 )
                 val entity = parsed.toEntity()
-                if (isTimeFrozen(entity.dateTime)) return@coroutineScope SaveOutcome.SKIPPED
+                if (isTimeFrozen(entity.dateTime)) return@coroutineScope SaveOutcome.EXCLUDED
 
                 // Track exact physical inbox message occurrences in this scan so genuine identical-text
                 // SMS remain separate while a ±1 min rescan matches 1-to-1 with Inbox count.
@@ -901,7 +960,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                         linkedAccountLast4
                     )
                 ) {
-                    return@coroutineScope SaveOutcome.SKIPPED
+                    return@coroutineScope SaveOutcome.EXCLUDED
                 }
 
                 val hashDeferred = async { transactionRepository.getTransactionByHash(entity.transactionHash) }
@@ -915,7 +974,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                     isCategoryNameCompatibleWithType(categoryName, categoryMap, type)
                 }
 
-                if (hashDeferred.await() != null) return@coroutineScope SaveOutcome.SKIPPED
+                if (hashDeferred.await() != null) return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
 
                 // Check exact 1-to-1 rescan window (±1 min) against stored rows with matching body+sender.
                 // Older parser versions used legacy hashes without `_sms_<id>`, and live broadcasts use `_t<ts>`.
@@ -930,7 +989,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                     if (stored != null && !stored.isDeleted && !isTxFrozen(stored) && TransactionDeduplication.isParseArtifact(stored, entity)) {
                         transactionRepository.correctParsedAmount(stored, entity)
                     }
-                    return@coroutineScope SaveOutcome.SKIPPED
+                    return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
                 }
 
                 var linkedDuplicateOfId: Long? = null
@@ -949,7 +1008,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                         )
                     }
                     if (notifMatch != null) {
-                        if (notifMatch.isDeleted) return@coroutineScope SaveOutcome.SKIPPED
+                        if (notifMatch.isDeleted) return@coroutineScope SaveOutcome.EXCLUDED
                         linkedDuplicateOfId = notifMatch.duplicateOfId ?: notifMatch.id
                     }
                 }
@@ -994,7 +1053,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
 
                     if (confidentEmailMatch != null) {
                         val existing = confidentEmailMatch
-                        if (existing.isDeleted) return@coroutineScope SaveOutcome.SKIPPED
+                        if (existing.isDeleted) return@coroutineScope SaveOutcome.EXCLUDED
                         if (EmailChannelTag.isEmailSender(existing.smsSender) && !isTxFrozen(existing)) {
                             // SMS always takes priority over Email automatically: SMS becomes the
                             // winner and the previously stored Email row becomes a linked duplicate.
@@ -1012,7 +1071,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 ) != null
                 if (isBlocked) {
                     stats.blocked.incrementAndGet()
-                    return@coroutineScope SaveOutcome.SKIPPED
+                    return@coroutineScope SaveOutcome.EXCLUDED
                 }
 
                 val (withRules, ruleApps) = ruleEngine.evaluateRules(
@@ -1057,7 +1116,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                         }
                     }
                 }
-                if (rowId == -1L) return@coroutineScope SaveOutcome.SKIPPED
+                if (rowId == -1L) return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
 
                 saveRuleApplications(rowId, ruleApps, finalEntity.category, finalEntity.transactionType)
                 if (finalEntity.duplicateOfId != null) {
@@ -1082,7 +1141,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
     } catch (e: Exception) {
         if (e is CancellationException) throw e
         Log.e(TAG, "Error saving transaction: ${e.message}")
-        SaveOutcome.SKIPPED
+        SaveOutcome.FAILED
     }
 
     private suspend fun replaceRuleApplications(
@@ -1312,12 +1371,22 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
 
     // ─── Unrecognized SMS batch ────────────────────────────────────────────────
 
-    private suspend fun flushUnrecognizedBatch(batch: ArrayList<SmsMessage>) {
+    private suspend fun flushUnrecognizedAndCount(batch: ArrayList<SmsMessage>, stats: ProcessingStats) {
+        val lost = flushUnrecognizedBatch(batch)
+        if (lost > 0) {
+            stats.unrecognised.addAndGet(-lost)
+            stats.failed.addAndGet(lost)
+        }
+    }
+
+    private suspend fun flushUnrecognizedBatch(batch: ArrayList<SmsMessage>): Int {
         fun SmsMessage.toRow() = UnrecognizedSmsEntity(
             sender     = sender,
             smsBody    = body,
             receivedAt = timestamp.toLocalDateTime()
         )
+        val attempted = batch.size
+        var lost = 0
         val (taught, others) = batch.partition(::matchesTaughtTemplate)
         try {
             unrecognizedSmsRepository.insertAll(others.map { it.toRow() })
@@ -1330,8 +1399,10 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.e(TAG, "Error storing unrecognized SMS batch: ${e.message}")
+            lost = attempted
         }
         batch.clear()
+        return lost
     }
 
     // ─── Cleanup ──────────────────────────────────────────────────────────────
@@ -1615,7 +1686,8 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
     /** Streams SMS cursor rows directly into the feed channel — no intermediate list. */
     private suspend fun streamSmsToChannel(
         feed: SendChannel<SmsMessage>,
-        scanStartTime: Long
+        scanStartTime: Long,
+        feedError: AtomicReference<Exception?>
     ) {
         var count = 0
         try {
@@ -1645,6 +1717,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.e(TAG, "Error streaming SMS", e)
+            feedError.compareAndSet(null, e)
         }
         Log.i(TAG, "Streamed $count SMS messages to pipeline")
     }
@@ -1652,7 +1725,9 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
     /** Streams RCS messages into the feed channel. */
     private suspend fun streamRcsToChannel(
         feed: SendChannel<SmsMessage>,
-        scanStartSeconds: Long
+        scanStartSeconds: Long,
+        stats: ProcessingStats,
+        feedError: AtomicReference<Exception?>
     ) {
         var count = 0
         try {
@@ -1666,23 +1741,29 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 "date ASC"
             )?.use { c ->
                 while (c.moveToNext()) {
-                    val messageId = c.getLong(c.getColumnIndexOrThrow("_id"))
-                    val date      = c.getLong(c.getColumnIndexOrThrow("date"))
-                    val trId      = c.getColumnIndex("tr_id").takeIf { it >= 0 }
-                        ?.let { c.getString(it) } ?: continue
-                    if (!trId.startsWith("proto:")) continue
+                    try {
+                        val messageId = c.getLong(c.getColumnIndexOrThrow("_id"))
+                        val date      = c.getLong(c.getColumnIndexOrThrow("date"))
+                        val trId      = c.getColumnIndex("tr_id").takeIf { it >= 0 }
+                            ?.let { c.getString(it) } ?: continue
+                        if (!trId.startsWith("proto:")) continue
 
-                    val sender = extractRcsSender(trId) ?: continue
-                    var text = getRcsMessageText(messageId) ?: continue
-                    if (text.trim().startsWith("{")) text = extractTextFromRcsJson(text) ?: continue
+                        val sender = extractRcsSender(trId) ?: continue
+                        var text = getRcsMessageText(messageId) ?: continue
+                        if (text.trim().startsWith("{")) text = extractTextFromRcsJson(text) ?: continue
 
-                    feed.send(SmsMessage(messageId, sender, date * 1000, text, Telephony.Sms.MESSAGE_TYPE_INBOX, isRcs = true))
-                    count++
+                        feed.send(SmsMessage(messageId, sender, date * 1000, text, Telephony.Sms.MESSAGE_TYPE_INBOX, isRcs = true))
+                        count++
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        stats.notRead.incrementAndGet()
+                    }
                 }
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.e(TAG, "Error streaming RCS", e)
+            if (e is SecurityException) feedError.compareAndSet(null, e)
         }
         Log.i(TAG, "Streamed $count RCS messages to pipeline")
     }

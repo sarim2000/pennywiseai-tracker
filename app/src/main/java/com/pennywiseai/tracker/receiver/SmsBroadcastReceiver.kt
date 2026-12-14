@@ -37,6 +37,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -748,6 +749,13 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             if (!receiverEntryPoint.userPreferencesRepository().getSmsTrackingEnabled()) {
                 Log.d(TAG, "SMS tracking is disabled in settings; ignoring incoming SMS")
                 return
+            }
+            // Device-only timestamp showing live SMS delivery works (#1328).
+            try {
+                receiverEntryPoint.userPreferencesRepository().setLastLiveSmsAt(System.currentTimeMillis())
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.e(TAG, "Couldn't record the live SMS time", e)
             }
             // Use the shared processor to parse and save the transaction
             val result = processor.processAndSaveTransaction(sender, body, timestamp, isLiveSms = true)

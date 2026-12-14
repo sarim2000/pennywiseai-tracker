@@ -33,6 +33,9 @@ interface UnrecognizedSmsDao {
     
     @Query("SELECT COUNT(*) FROM unrecognized_sms WHERE reported = 0 AND is_deleted = 0")
     fun getUnreportedCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM unrecognized_sms WHERE is_deleted = 0")
+    fun getVisibleCount(): Flow<Int>
     
     @Query("UPDATE unrecognized_sms SET reported = 1 WHERE id IN (:ids)")
     suspend fun markAsReported(ids: List<Long>)

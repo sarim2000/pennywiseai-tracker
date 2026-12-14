@@ -555,6 +555,19 @@ fun PennyWiseNavHost(
             )
         }
 
+        entry<LearnedCategories> { key ->
+            com.pennywiseai.tracker.presentation.settings.LearnedCategoriesScreen(
+                onNavigateBack = { backStack.pop(key) }
+            )
+        }
+
+        entry<SmsCheckup> { key ->
+            com.pennywiseai.tracker.presentation.settings.SmsCheckupScreen(
+                onNavigateBack = { backStack.pop(key) },
+                onOpenUnrecognized = { backStack.navigate(UnrecognizedSms) }
+            )
+        }
+
         entry<TagsReview> { key ->
             com.pennywiseai.tracker.presentation.tagsreview.TagsReviewScreen(
                 onNavigateBack = { backStack.pop(key) }

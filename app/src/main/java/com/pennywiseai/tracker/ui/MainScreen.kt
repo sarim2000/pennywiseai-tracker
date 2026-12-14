@@ -69,6 +69,7 @@ import com.pennywiseai.tracker.navigation.FinancialBrainEligibility
 import com.pennywiseai.tracker.navigation.GoalDetail
 import com.pennywiseai.tracker.navigation.Home
 import com.pennywiseai.tracker.navigation.ImportStatement
+import com.pennywiseai.tracker.navigation.LearnedCategories
 import com.pennywiseai.tracker.navigation.LoanDetail
 import com.pennywiseai.tracker.navigation.Loans
 import com.pennywiseai.tracker.navigation.ManageAccounts
@@ -77,6 +78,7 @@ import com.pennywiseai.tracker.navigation.Rules
 import com.pennywiseai.tracker.navigation.Settings
 import com.pennywiseai.tracker.navigation.SettingsPage
 import com.pennywiseai.tracker.navigation.SettingsSection
+import com.pennywiseai.tracker.navigation.SmsCheckup
 import com.pennywiseai.tracker.navigation.Subscriptions
 import com.pennywiseai.tracker.navigation.TagsReview
 import com.pennywiseai.tracker.navigation.TransactionDetail
@@ -539,6 +541,25 @@ fun MainScreen(
                 com.pennywiseai.tracker.presentation.categories.CategoriesScreen(
                     onNavigateBack = {
                         backFrom(tab, key)
+                    }
+                )
+        }
+
+        entry<LearnedCategories> { key ->
+                com.pennywiseai.tracker.presentation.settings.LearnedCategoriesScreen(
+                    onNavigateBack = {
+                        backFrom(tab, key)
+                    }
+                )
+        }
+
+        entry<SmsCheckup> { key ->
+                com.pennywiseai.tracker.presentation.settings.SmsCheckupScreen(
+                    onNavigateBack = {
+                        backFrom(tab, key)
+                    },
+                    onOpenUnrecognized = {
+                        open(tab, UnrecognizedSms)
                     }
                 )
         }

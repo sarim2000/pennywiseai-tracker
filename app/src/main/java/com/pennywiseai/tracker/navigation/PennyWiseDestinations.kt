@@ -179,7 +179,13 @@ data class TransactionsWithFilter(
 ) : NavKey
 
 // Screens inside MainScreen's tab stacks (Settings, SettingsPage, Categories, Faq,
-// UnrecognizedSms and ImportStatement live only there).
+// UnrecognizedSms, LearnedCategories, SmsCheckup and ImportStatement live only there).
+@Serializable
+data object LearnedCategories : NavKey
+
+@Serializable
+data object SmsCheckup : NavKey
+
 @Serializable
 data object Subscriptions : NavKey
 

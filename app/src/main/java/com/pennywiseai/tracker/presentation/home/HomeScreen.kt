@@ -103,6 +103,8 @@ import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.ui.components.SmsParsingProgressDialog
+import com.pennywiseai.tracker.ui.components.rememberTripNow
+import com.pennywiseai.tracker.data.trip.runningTripOf
 import com.pennywiseai.tracker.ui.components.cards.AccountCarousel
 import com.pennywiseai.tracker.ui.components.cards.BudgetCarousel
 import com.pennywiseai.tracker.ui.components.cards.CashFlowCard
@@ -184,6 +186,9 @@ fun HomeScreen(
     val isSmsTrackingEnabled by viewModel.isSmsTrackingEnabled.collectAsStateWithLifecycle()
     val isEmailTrackingEnabled by viewModel.isEmailTrackingEnabled.collectAsStateWithLifecycle()
     val groupSummaries by viewModel.groupSummaries.collectAsState()
+    val tripNow = rememberTripNow(groupSummaries.map { it.group })
+    val runningTrip = runningTripOf(groupSummaries, tripNow)
+    var stopTripId by rememberSaveable { mutableStateOf<Long?>(null) }
     val goals by viewModel.goals.collectAsStateWithLifecycle()
     val financialBrainState by viewModel.financialBrainState.collectAsStateWithLifecycle()
     val homeSectionLayout by viewModel.homeSectionLayout.collectAsStateWithLifecycle()
@@ -759,6 +764,18 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // A running trip: one compact row near the top of Home.
+            runningTrip?.let { trip ->
+                item(key = "running_trip") {
+                    HomeTripChip(
+                        summary = trip,
+                        onOpen = { onGroupClick(trip.group.id) },
+                        onStop = { stopTripId = trip.group.id },
+                        modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
+                    )
                 }
             }
 
@@ -1995,6 +2012,25 @@ fun HomeScreen(
                 pendingSplitEditTx = null
             },
             onDismiss = { pendingSplitEditTx = null }
+        )
+    }
+
+    groupSummaries.firstOrNull { it.group.id == stopTripId && it.group.id == runningTrip?.group?.id }?.let { trip ->
+        AlertDialog(
+            onDismissRequest = { stopTripId = null },
+            title = { Text(stringResource(R.string.trip_stop_confirm_title, trip.group.name)) },
+            text = { Text(stringResource(R.string.trip_stop_confirm_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.stopTrip(trip.group.id); stopTripId = null },
+                    shapes = ButtonDefaults.shapes()
+                ) { Text(stringResource(R.string.trip_stop)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { stopTripId = null }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.group_cancel))
+                }
+            }
         )
     }
 }

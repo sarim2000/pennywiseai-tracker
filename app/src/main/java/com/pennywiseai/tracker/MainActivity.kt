@@ -52,6 +52,8 @@ class MainActivity : FragmentActivity() {
 
         /** Goal widgets (#914): open a goal, the Budgets screen, or "New goal" there. */
         const val EXTRA_OPEN_GOAL_ID = "com.pennywiseai.tracker.OPEN_GOAL_ID"
+        // A trip's reminder opens that group.
+        const val EXTRA_OPEN_GROUP_ID = "com.pennywiseai.tracker.OPEN_GROUP_ID"
         private const val KEY_LAUNCH_PENDING = "launch_request_pending"
         const val EXTRA_OPEN_BUDGETS = "com.pennywiseai.tracker.OPEN_BUDGETS"
         const val EXTRA_CREATE_GOAL = "com.pennywiseai.tracker.CREATE_GOAL"
@@ -247,6 +249,7 @@ class MainActivity : FragmentActivity() {
     private fun handleWidgetIntent(intent: Intent?) {
         intent ?: return
         val goalId = intent.getLongExtra(EXTRA_OPEN_GOAL_ID, -1L)
+        val groupId = intent.getLongExtra(EXTRA_OPEN_GROUP_ID, -1L)
         widgetDestination = when {
             intent.action == com.pennywiseai.tracker.email.idle.ImapIdleService.ACTION_OPEN_EMAIL_SYNC ->
                 com.pennywiseai.tracker.navigation.EmailSync
@@ -266,6 +269,7 @@ class MainActivity : FragmentActivity() {
                 windowEndMillis = intent.getLongExtra(com.pennywiseai.tracker.worker.TagsReviewWorker.EXTRA_WINDOW_END_MILLIS, -1L)
             )
             goalId > 0 -> com.pennywiseai.tracker.navigation.GoalDetail(goalId)
+            groupId > 0 -> com.pennywiseai.tracker.navigation.TransactionGroupDetail(groupId)
             intent.getBooleanExtra(EXTRA_OPEN_UNRECOGNIZED, false) ->
                 com.pennywiseai.tracker.navigation.UnrecognizedSms
             intent.getBooleanExtra(EXTRA_OPEN_BUDGETS, false) ->

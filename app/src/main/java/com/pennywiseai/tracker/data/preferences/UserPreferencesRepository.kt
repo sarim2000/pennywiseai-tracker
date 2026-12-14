@@ -15,6 +15,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.pennywiseai.tracker.data.share.ShareCardConfig
 import com.pennywiseai.tracker.data.share.ShareHero
 import com.pennywiseai.tracker.data.share.SharePeriod
+import com.pennywiseai.tracker.data.trip.TripNudgeState
+import com.pennywiseai.tracker.data.trip.claimedNudge
+import com.pennywiseai.tracker.data.trip.keepGoingNudge
 import com.pennywiseai.tracker.domain.smsimport.SmsScanRecord
 import com.pennywiseai.tracker.domain.finbrain.AlertToggles
 import com.pennywiseai.tracker.domain.finbrain.BudgetingModelId
@@ -798,6 +801,36 @@ open class UserPreferencesRepository @Inject constructor(
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.LAST_LIVE_SMS_AT] = millis
         }
+    }
+
+    private fun tripNudgeKey(tripId: Long) = stringPreferencesKey("trip_nudge_$tripId")
+
+    suspend fun claimTripNudge(trip: com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity, now: java.time.LocalDateTime): Boolean {
+        val key = tripNudgeKey(trip.id)
+        var claimed = false
+        context.dataStore.edit { preferences ->
+            claimedNudge(trip, now, TripNudgeState.decode(preferences[key]))?.let {
+                preferences[key] = it.encode()
+                claimed = true
+            }
+        }
+        return claimed
+    }
+
+    suspend fun keepTripGoing(trip: com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity, now: java.time.LocalDateTime): Boolean {
+        val key = tripNudgeKey(trip.id)
+        var kept = false
+        context.dataStore.edit { preferences ->
+            keepGoingNudge(trip, now)?.let {
+                preferences[key] = it.encode()
+                kept = true
+            }
+        }
+        return kept
+    }
+
+    suspend fun clearTripNudge(tripId: Long) {
+        context.dataStore.edit { it.remove(tripNudgeKey(tripId)) }
     }
 
     val smsTrackingEnabled: Flow<Boolean> = context.dataStore.data

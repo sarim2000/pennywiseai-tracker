@@ -252,6 +252,11 @@
             android:name=".receiver.BillReminderActionReceiver"
             android:exported="false" />
 
+        <!-- "Still on your trip?" actions: stop it / keep going -->
+        <receiver
+            android:name=".receiver.TripNudgeActionReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".receiver.TagsReviewActionReceiver"
             android:exported="false" />

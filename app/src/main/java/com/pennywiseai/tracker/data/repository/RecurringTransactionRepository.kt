@@ -126,7 +126,8 @@ class RecurringTransactionRepository @Inject constructor(
                     val rowId = accountBalanceRepository.insertTransactionWithBalance(
                         transaction = transaction,
                         bankName = fresh.bankName,
-                        accountLast4 = fresh.accountLast4
+                        accountLast4 = fresh.accountLast4,
+                        joinTrip = false
                     )
                     // Advance the schedule regardless of whether the insert was a
                     // fresh row or a dedup no-op (-1): the intent is "this due

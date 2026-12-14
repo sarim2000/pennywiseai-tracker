@@ -11,12 +11,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,9 +32,14 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.trip.TripStatus
+import com.pennywiseai.tracker.data.trip.isTrip
+import com.pennywiseai.tracker.data.trip.tripStatus
+import com.pennywiseai.tracker.data.trip.tripSummaryOf
 import com.pennywiseai.tracker.presentation.transactions.ExportTransactionsDialog
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
+import com.pennywiseai.tracker.ui.components.rememberTripNow
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
 import com.pennywiseai.tracker.ui.theme.*
@@ -59,6 +67,7 @@ fun TransactionGroupDetailScreen(
     }
 
     val group = uiState.group
+    val tripNow = rememberTripNow(listOfNotNull(group))
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehaviorLarge.nestedScrollConnection),
@@ -170,6 +179,38 @@ fun TransactionGroupDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        if (group.isTrip) {
+                            val status = group.tripStatus(tripNow)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        tripWindowText(group),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        stringResource(
+                                            when (status) {
+                                                TripStatus.SCHEDULED -> R.string.trip_status_scheduled
+                                                TripStatus.RUNNING -> R.string.trip_status_running
+                                                else -> R.string.trip_status_ended
+                                            }
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (status == TripStatus.RUNNING) {
+                                    TextButton(onClick = { viewModel.stopTrip() }, shapes = ButtonDefaults.shapes()) {
+                                        Text(stringResource(R.string.trip_stop))
+                                    }
+                                }
+                            }
+                        }
                         HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.xs))
                         // Up to four figures (count, spent, invested, received),
                         // each possibly listing several currencies — wrap onto a
@@ -242,6 +283,14 @@ fun TransactionGroupDetailScreen(
                 }
             }
 
+            val tripStatus = group.tripStatus(tripNow)
+            if (tripStatus == TripStatus.RUNNING || tripStatus == TripStatus.ENDED) {
+                val figures = tripSummaryOf(group, uiState.linkedTransactions, tripNow)
+                if (figures.totalByCurrency.isNotEmpty()) {
+                    item(key = "trip_summary") { TripSummaryCard(figures, tripStatus) }
+                }
+            }
+
             if (uiState.linkedTransactions.isNotEmpty()) {
                 item {
                     Text(
@@ -308,9 +357,16 @@ fun TransactionGroupDetailScreen(
         EditGroupDialog(
             currentName = group.name,
             currentNote = group.note,
+            currentTrip = TripDraft.of(group),
+            tripOverlap = uiState.tripOverlap,
+            isSaving = uiState.isSaving,
+            onTripDatesChanged = { viewModel.clearTripOverlap() },
             onDismiss = { viewModel.hideEditDialog() },
-            onSave = { name, note -> viewModel.updateGroupName(name, note) }
+            onSave = { name, note, trip -> viewModel.updateGroupName(name, note, trip) }
         )
+    }
+    uiState.backfill?.let { offer ->
+        TripBackfillSheet(offer = offer, onAdd = viewModel::addBackfill, onSkip = viewModel::skipBackfill)
     }
 
     // Export dialog — reuses the transactions CSV exporter (same Pro/free
@@ -549,17 +605,25 @@ private fun AddTransactionToGroupSheet(
 private fun EditGroupDialog(
     currentName: String,
     currentNote: String?,
+    currentTrip: TripDraft,
+    tripOverlap: String?,
+    isSaving: Boolean,
+    onTripDatesChanged: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (String, String?) -> Unit
+    onSave: (String, String?, TripDraft) -> Unit
 ) {
     var name by remember { mutableStateOf(currentName) }
     var note by remember { mutableStateOf(currentNote ?: "") }
+    var trip by rememberSaveable(currentTrip, stateSaver = TripDraft.Saver) { mutableStateOf(currentTrip) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.group_detail_edit_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
                 TextField(
                     value = name,
                     onValueChange = { name = it },
@@ -585,12 +649,18 @@ private fun EditGroupDialog(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
+                TripFields(
+                    draft = trip,
+                    onChange = { trip = it },
+                    error = tripOverlap?.let { stringResource(R.string.trip_overlap_error, it) },
+                    onDatesChanged = onTripDatesChanged
+                )
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(name, note.ifBlank { null }) },
-                enabled = name.isNotBlank(),
+                onClick = { onSave(name, note.ifBlank { null }, trip) },
+                enabled = name.isNotBlank() && !isSaving,
                 shapes = ButtonDefaults.shapes()
             ) {
                 Text(stringResource(R.string.group_save))

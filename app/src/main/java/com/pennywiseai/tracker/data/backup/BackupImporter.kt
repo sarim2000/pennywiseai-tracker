@@ -16,6 +16,7 @@ import com.pennywiseai.tracker.data.database.entity.*
 import com.pennywiseai.tracker.billing.license.LicenseManager
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
+import com.pennywiseai.tracker.data.trip.demoteIfOverlapping
 import com.pennywiseai.tracker.utils.findUnlinkedTransferPairs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
@@ -252,8 +253,16 @@ class BackupImporter @Inject constructor(
                 backup.database.loans.insertEachCounting({ skippedRows++ }) { loan ->
                     database.loanDao().insertLoan(loan)
                 }
+                val restoredGroupIds = mutableSetOf<Long>()
                 backup.database.transactionGroups.insertEachCounting({ skippedRows++ }) { group ->
                     database.transactionGroupDao().insertGroup(group)
+                    restoredGroupIds += group.id
+                }
+                // Groups keep their ids on a full restore, so no remap. An exclusion whose group is
+                // not in the backup is skipped here: its foreign key would fail the whole restore.
+                backup.database.tripExclusions.insertEachCounting({ skippedRows++ }) { exclusion ->
+                    check(exclusion.groupId in restoredGroupIds) { "Group ${exclusion.groupId} not in backup" }
+                    database.transactionGroupDao().insertTripExclusion(exclusion)
                 }
                 val profileIdMap = importProfilesAndBuildMap(backup.database.profiles)
 
@@ -534,12 +543,26 @@ class BackupImporter @Inject constructor(
                     (it.name to it.createdAt) to it.id
                 }
                 val oldToNewGroupIdMap = mutableMapOf<Long, Long>()
+                val keptTrips = existingGroups.filter { it.tripStart != null }.toMutableList()
+                val tripGroupIds = existingGroups.filter { it.tripStart != null }.map { it.id }.toHashSet()
                 backup.database.transactionGroups.insertEachCounting({ skippedRows++ }) { group ->
                     val key = group.name to group.createdAt
                     val existingId = existingGroupKeyToId[key]
-                    val newId = existingId
-                        ?: database.transactionGroupDao().insertGroup(group.copy(id = 0))
+                    val newId = existingId ?: run {
+                        val toInsert = demoteIfOverlapping(group.copy(id = 0), keptTrips)
+                        database.transactionGroupDao().insertGroup(toInsert).also {
+                            if (toInsert.tripStart != null) {
+                                keptTrips += toInsert.copy(id = it)
+                                tripGroupIds += it
+                            }
+                        }
+                    }
                     if (group.id != 0L) oldToNewGroupIdMap[group.id] = newId
+                }
+                backup.database.tripExclusions.insertEachCounting({ skippedRows++ }) { exclusion ->
+                    val newId = checkNotNull(oldToNewGroupIdMap[exclusion.groupId]) { "Group ${exclusion.groupId} not restored" }
+                    check(newId in tripGroupIds) { "Group $newId is not a trip" }
+                    database.transactionGroupDao().insertTripExclusion(exclusion.copy(groupId = newId))
                 }
 
                 // Build profile id map up-front so transactions and account

@@ -9,6 +9,7 @@ import android.util.Log
 import android.widget.Toast
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
 import com.pennywiseai.tracker.domain.usecase.LearnCategoryUseCase
@@ -39,6 +40,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         fun transactionRepository(): TransactionRepository
         fun trackRepeatChargeUseCase(): TrackRepeatChargeUseCase
         fun taughtMessageBooker(): com.pennywiseai.tracker.data.manager.TaughtMessageBooker
+        fun transactionGroupRepository(): TransactionGroupRepository
     }
 
     companion object {
@@ -56,6 +58,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_TRACK_RECURRING = "com.pennywiseai.tracker.ACTION_TRACK_RECURRING"
         const val ACTION_UPDATE_PRICE = "com.pennywiseai.tracker.ACTION_UPDATE_PRICE"
         const val ACTION_ADD_TAUGHT = "com.pennywiseai.tracker.ACTION_ADD_TAUGHT"
+        const val ACTION_REMOVE_FROM_TRIP = "com.pennywiseai.tracker.ACTION_REMOVE_FROM_TRIP"
+        private const val EXTRA_TRIP_ID = "trip_id"
         private const val EXTRA_UNRECOGNIZED_SMS_ID = "unrecognized_sms_id"
         private const val EXTRA_BILLING_CYCLE = "billing_cycle"
         private const val EXTRA_PREVIOUS_CATEGORY = "previous_category"
@@ -79,6 +83,20 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     putExtra(EXTRA_PREVIOUS_MAPPING, learned.previousMapping)
                     putExtra(EXTRA_MOVED_IDS, learned.movedIds.toLongArray())
                     putExtra(EXTRA_MAPPED_AT, learned.mappedAt?.toString())
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+        /** The alert's "Remove from trip": takes the transaction out of trip [tripId] through the same path as the screens. */
+        fun removeFromTripIntent(context: Context, requestCode: Int, transactionId: Long, notificationId: Int, tripId: Long): PendingIntent =
+            PendingIntent.getBroadcast(
+                context,
+                requestCode,
+                Intent(context, NotificationActionReceiver::class.java).apply {
+                    action = ACTION_REMOVE_FROM_TRIP
+                    putExtra(EXTRA_TRANSACTION_ID, transactionId)
+                    putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+                    putExtra(EXTRA_TRIP_ID, tripId)
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -216,6 +234,18 @@ class NotificationActionReceiver : BroadcastReceiver() {
                             if (exclude && txn != null) SmsBroadcastReceiver.showExcludedNotification(context, notificationId, txn)
                             else dismissNotification(context, notificationId)
                         }.onFailure { Log.e(TAG, "Error setting excluded=$exclude", it) }
+                    }
+                    ACTION_REMOVE_FROM_TRIP -> {
+                        runCatching {
+                            val groups = entryPoint.transactionGroupRepository()
+                            val txn = entryPoint.transactionRepository().getTransactionById(transactionId)
+                            val trip = groups.getGroupById(intent.getLongExtra(EXTRA_TRIP_ID, -1L))
+                            if (txn != null && trip != null && groups.removeTransactionFromGroupIfIn(transactionId, trip.id)) {
+                                SmsBroadcastReceiver.showRemovedFromTripNotification(context, notificationId, txn, trip.name)
+                            } else {
+                                dismissNotification(context, notificationId)
+                            }
+                        }.onFailure { Log.e(TAG, "Error removing a transaction from its trip", it) }
                     }
                     else -> {
                         Log.w(TAG, "Unknown action: ${intent.action}")

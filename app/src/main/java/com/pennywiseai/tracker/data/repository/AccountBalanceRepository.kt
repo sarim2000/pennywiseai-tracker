@@ -16,6 +16,8 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.preferences.NotificationPreferences
+import com.pennywiseai.tracker.data.trip.withTripGroup
 import com.pennywiseai.tracker.domain.model.toDatabaseString
 import com.pennywiseai.tracker.presentation.accounts.AccountType
 import com.pennywiseai.tracker.utils.BalanceCalculator
@@ -640,12 +642,15 @@ open class AccountBalanceRepository @Inject constructor(
     suspend fun insertTransactionWithBalance(
         transaction: TransactionEntity,
         bankName: String?,
-        accountLast4: String?
+        accountLast4: String?,
+        joinTrip: Boolean = true
     ): Long = database.withTransaction {
         if (bankName != null && accountLast4 != null) {
             ensureManualOpening(bankName, accountLast4)
         }
-        val rowId = transactionDao.insertTransaction(transaction)
+        val row = if (joinTrip) transactionDao.withTripGroup(listOf(transaction)).single() else transaction
+        val rowId = transactionDao.insertTransaction(row)
+        if (joinTrip && rowId != -1L && row.groupId != null) transactionDao.clearDanglingGroup(rowId)
         if (rowId != -1L && bankName != null && accountLast4 != null) {
             applyTransactionToBalance(
                 bankName = bankName,

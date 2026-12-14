@@ -10,6 +10,10 @@ import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.sumByCurrency
+import com.pennywiseai.tracker.data.trip.TripBackfill
+import com.pennywiseai.tracker.data.trip.TripNudges
+import com.pennywiseai.tracker.data.trip.backfillWindowEnd
+import com.pennywiseai.tracker.data.trip.tripBackfillOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
@@ -68,9 +72,13 @@ fun groupTotalsOf(transactions: List<TransactionEntity>): GroupTotals = GroupTot
 @Singleton
 class TransactionGroupRepository @Inject constructor(
     private val groupDao: TransactionGroupDao,
+    private val tripNudges: TripNudges? = null,
     private val demoModeManager: DemoModeManager? = null,
     private val demoDataStore: DemoDataStore? = null
 ) {
+    private companion object {
+        const val BACKFILL_LIMIT = 500
+    }
     private fun <T> withDemoBranch(
         demoFlow: () -> Flow<T>,
         realFlow: () -> Flow<T>
@@ -162,27 +170,55 @@ class TransactionGroupRepository @Inject constructor(
         return groupDao.getGroupById(id)
     }
 
-    suspend fun createGroup(name: String, note: String?): Long {
+    suspend fun createGroup(
+        name: String,
+        note: String?,
+        tripStart: LocalDateTime? = null,
+        tripEnd: LocalDateTime? = null
+    ): Long {
         val group = TransactionGroupEntity(
             name = name.trim(),
-            note = note?.trim()?.takeIf { it.isNotEmpty() }
+            note = note?.trim()?.takeIf { it.isNotEmpty() },
+            tripStart = tripStart,
+            tripEnd = tripStart?.let { tripEnd }
         )
-        return groupDao.insertGroup(group)
+        return groupDao.insertGroupChecked(group)
     }
 
     suspend fun updateGroup(group: TransactionGroupEntity) {
-        groupDao.updateGroup(group.copy(updatedAt = LocalDateTime.now()))
+        groupDao.updateGroupChecked(group.copy(updatedAt = LocalDateTime.now()))
+        if (group.tripStart == null || group.tripEnd != null) tripNudges?.clear(group.id)
+    }
+
+    /** "Stop trip": the window ends now, in one conditional UPDATE. False when it wasn't running. */
+    suspend fun stopTrip(groupId: Long, now: LocalDateTime = LocalDateTime.now()): Boolean {
+        val stopped = groupDao.stopTripIfRunning(groupId, now) > 0
+        if (stopped) tripNudges?.clear(groupId)
+        return stopped
     }
 
     suspend fun deleteGroup(groupId: Long) {
         val group = groupDao.getGroupById(groupId) ?: return
         groupDao.unlinkAndDeleteGroup(group)
+        tripNudges?.clear(groupId)
     }
 
     suspend fun addTransactionToGroup(transactionId: Long, groupId: Long) {
-        groupDao.linkTransaction(transactionId, groupId)
-        val group = groupDao.getGroupById(groupId) ?: return
-        groupDao.updateGroup(group.copy(updatedAt = LocalDateTime.now()))
+        groupDao.addToGroup(transactionId, groupId)
+        groupDao.touchGroup(groupId, LocalDateTime.now())
+    }
+
+    /** Existing ungrouped rows that would have auto-joined this trip; empty for a plain group. */
+    suspend fun tripBackfillCandidates(groupId: Long, now: LocalDateTime = LocalDateTime.now()): TripBackfill {
+        val trip = groupDao.getGroupById(groupId) ?: return TripBackfill(emptyList(), false)
+        val start = trip.tripStart ?: return TripBackfill(emptyList(), false)
+        val fetched = groupDao.getTripBackfillCandidates(groupId, start, backfillWindowEnd(trip.tripEnd, now), BACKFILL_LIMIT + 1)
+        return tripBackfillOf(fetched, trip, now, BACKFILL_LIMIT)
+    }
+
+    /** Links all of [transactionIds] in one database transaction. */
+    suspend fun addTransactionsToGroup(transactionIds: List<Long>, groupId: Long) {
+        if (transactionIds.isNotEmpty()) groupDao.addAllToGroup(transactionIds, groupId, LocalDateTime.now())
     }
 
     suspend fun createGroupWithTransaction(name: String, note: String?, transactionId: Long): Long {
@@ -193,7 +229,11 @@ class TransactionGroupRepository @Inject constructor(
         return groupDao.createGroupAndLink(group, transactionId)
     }
 
+    /** Removes the row only if it is still in [groupId]; false when it had moved. */
+    suspend fun removeTransactionFromGroupIfIn(transactionId: Long, groupId: Long): Boolean =
+        groupDao.removeFromGroupIfIn(transactionId, groupId)
+
     suspend fun removeTransactionFromGroup(transactionId: Long) {
-        groupDao.unlinkTransaction(transactionId)
+        groupDao.removeFromGroup(transactionId)
     }
 }

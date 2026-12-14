@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.data.database.dao
 
 import androidx.room3.*
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
@@ -289,6 +290,35 @@ interface TransactionDao {
         endDate: LocalDateTime
     ): Double?
     
+    @Query("""
+        SELECT * FROM transaction_groups
+        WHERE trip_start IS NOT NULL AND trip_start <= :now AND (trip_end IS NULL OR trip_end >= :now)
+        ORDER BY trip_start DESC LIMIT 1
+    """)
+    suspend fun getRunningTrip(now: LocalDateTime): TransactionGroupEntity?
+
+    @Query("UPDATE transactions SET group_id = NULL WHERE id = :id AND group_id IS NOT NULL AND group_id NOT IN (SELECT id FROM transaction_groups)")
+    suspend fun clearDanglingGroup(id: Long)
+
+    @Query("UPDATE transactions SET group_id = NULL WHERE transaction_hash IN (:hashes) AND group_id IS NOT NULL AND group_id NOT IN (SELECT id FROM transaction_groups)")
+    suspend fun clearDanglingGroups(hashes: List<String>)
+
+    @Transaction
+    suspend fun insertClearingDanglingGroup(transaction: TransactionEntity): Long {
+        val id = insertTransaction(transaction)
+        if (id != -1L && transaction.groupId != null) clearDanglingGroup(id)
+        return id
+    }
+
+    @Transaction
+    suspend fun insertAllClearingDanglingGroups(transactions: List<TransactionEntity>) {
+        insertTransactions(transactions)
+        transactions.filter { it.groupId != null }.map { it.transactionHash }.chunked(500).forEach { clearDanglingGroups(it) }
+    }
+
+    @Query("SELECT transaction_hash FROM trip_exclusions WHERE group_id = :groupId")
+    suspend fun getTripExclusions(groupId: Long): List<String>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTransaction(transaction: TransactionEntity): Long
     

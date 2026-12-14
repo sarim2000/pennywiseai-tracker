@@ -26,6 +26,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.statement.StatementTransactionEnricher
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
+import com.pennywiseai.tracker.data.trip.withTripGroup
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.utils.forTotals
 import java.math.BigDecimal
@@ -306,20 +307,27 @@ open class TransactionRepository @Inject constructor(
         endDate: LocalDateTime
     ): Double? = transactionDao.getTotalAmountByTypeAndPeriod(type, startDate, endDate)
     
-    suspend fun insertTransaction(transaction: TransactionEntity, bypassDemo: Boolean = false): Long {
+    suspend fun insertTransaction(
+        transaction: TransactionEntity,
+        bypassDemo: Boolean = false,
+        joinTrip: Boolean = true
+    ): Long {
         if (isTimestampFrozen(transaction.dateTime, bypassDemo = bypassDemo)) {
             return -1L
         }
         if (!bypassDemo && demoModeManager?.isDemoActive == true && demoDataStore != null) {
             return demoDataStore.insertTransaction(transaction)
         }
-        return transactionDao.insertTransaction(withCurrentCategoryNames(listOf(transaction)).single())
+        val named = withCurrentCategoryNames(listOf(transaction))
+        val row = (if (joinTrip) transactionDao.withTripGroup(named) else named).single()
+        return if (joinTrip) transactionDao.insertClearingDanglingGroup(row) else transactionDao.insertTransaction(row)
     }
 
     suspend fun insertTransactions(transactions: List<TransactionEntity>) {
         val allowed = transactions.filterNot { isTimestampFrozen(it.dateTime, bypassDemo = true) }
         if (allowed.isEmpty()) return
-        transactionDao.insertTransactions(withCurrentCategoryNames(allowed))
+        val rows = transactionDao.withTripGroup(withCurrentCategoryNames(allowed))
+        transactionDao.insertAllClearingDanglingGroups(rows)
     }
 
     /**

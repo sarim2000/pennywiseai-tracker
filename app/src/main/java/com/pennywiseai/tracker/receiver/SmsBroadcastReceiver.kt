@@ -16,6 +16,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.manager.SmsTransactionProcessor
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
@@ -27,6 +28,7 @@ import com.pennywiseai.tracker.presentation.unrecognized.Suggestion
 import com.pennywiseai.parser.core.GenericTransactionExtractor
 import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.data.trip.isTrip
 import com.pennywiseai.tracker.domain.usecase.LearnCategoryUseCase
 import com.pennywiseai.tracker.domain.usecase.TrackRepeatChargeUseCase
 import com.pennywiseai.tracker.ui.components.forPicker
@@ -67,6 +69,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
         fun taughtMessageBooker(): com.pennywiseai.tracker.data.manager.TaughtMessageBooker
         fun financialBrainRealtimeEvaluator(): com.pennywiseai.tracker.worker.FinancialBrainRealtimeEvaluator
         fun budgetThresholdAlertEvaluator(): com.pennywiseai.tracker.worker.BudgetThresholdAlertEvaluator
+        fun transactionGroupRepository(): com.pennywiseai.tracker.data.repository.TransactionGroupRepository
     }
 
     companion object {
@@ -85,6 +88,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
         private const val CATEGORY_SLOT_BASE = 10
         private const val PICKER_SLOT = 9
         private const val TRACK_SLOT = 7
+        private const val TRIP_SLOT = 6
 
         internal fun categoryRequestCode(transactionId: Long, slotIndex: Int): Int =
             (transactionId * CATEGORY_SLOT_BASE + slotIndex).toInt()
@@ -115,11 +119,12 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             type: TransactionType,
             uncategorized: Boolean,
             alreadyExcluded: Boolean,
-            billAction: Boolean = false
+            billAction: Boolean = false,
+            tripAction: Boolean = false
         ): Pair<Int, Boolean> {
             val exclude = !billAction && !alreadyExcluded &&
                 type != TransactionType.TRANSFER && type != TransactionType.INVESTMENT
-            val picks = if (uncategorized) 2 - listOf(billAction, exclude).count { it } else 0
+            val picks = if (uncategorized) 2 - listOf(billAction, exclude, tripAction).count { it } else 0
             return picks to exclude
         }
 
@@ -535,6 +540,24 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             updateAlertGroup(context, removedId = notificationId)
         }
 
+        fun showRemovedFromTripNotification(context: Context, notificationId: Int, transaction: TransactionEntity, tripName: String) {
+            if (notificationId == -1) return
+            val merchant = context.bidiIsolate(transaction.merchantName.ifBlank { context.getString(R.string.notif_txn_unknown_merchant) })
+            ensureChannel(context).notify(
+                notificationId,
+                NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setContentTitle(context.getString(R.string.notif_txn_removed_from_trip, context.bidiIsolate(tripName)))
+                    .setContentText("$merchant · ${CurrencyFormatter.formatCurrency(transaction.amount, transaction.currency, maskIfHidden = false)}")
+                    .setContentIntent(openTransactionIntent(context, transaction.id))
+                    .setAutoCancel(true)
+                    .setSilent(true)
+                    .setTimeoutAfter(LEARNED_TIMEOUT_MS)
+                    .build()
+            )
+            updateAlertGroup(context, removedId = notificationId)
+        }
+
         // Long enough to reach Undo after the picker closes the shade.
         private const val LEARNED_TIMEOUT_MS = 15_000L
         private const val UNDO_SLOT = 8
@@ -809,9 +832,12 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                     CurrencyFormatter.formatCurrency(saved.amount, saved.currency, maskIfHidden = false)
                 )
             }
+            val trip = runCatching {
+                saved.groupId?.let { entryPoint.transactionGroupRepository().getGroupById(it) }?.takeIf { it.isTrip }
+            }.onFailure { Log.e(TAG, "Couldn't read the trip for the alert", it) }.getOrNull()
             val posted = showTransactionNotification(
                 context, saved, repository, entryPoint.categoryRepository(),
-                priceLine, trackCycle, offerPriceUpdate = priceChange != null
+                priceLine, trackCycle, offerPriceUpdate = priceChange != null, trip = trip
             )
             if (trackCycle != null && !posted) {
                 runCatching { entryPoint.userPreferencesRepository().releaseRecurringOffer(offerKey, today) }
@@ -842,7 +868,8 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
         categoryRepository: CategoryRepository,
         priceLine: String? = null,
         trackCycle: String? = null,
-        offerPriceUpdate: Boolean = false
+        offerPriceUpdate: Boolean = false,
+        trip: TransactionGroupEntity? = null
     ): Boolean {
         try {
             val notificationManager = ensureChannel(context)
@@ -863,15 +890,16 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             // Unsorted: ask, with one-tap answers. Sorted: the category sits in the header.
             val uncategorized = transaction.category == BuiltinCategoryNames.current("Others")
             val summaryLine = if (uncategorized) context.getString(R.string.notif_txn_ask_category, bankName) else bankName
-            val content = listOfNotNull(summaryLine, priceLine).joinToString("\n")
+            val tripLine = trip?.let { context.getString(R.string.notif_txn_added_to_trip, context.bidiIsolate(it.name)) }
+            val content = listOfNotNull(summaryLine, tripLine, priceLine).joinToString("\n")
 
             val notificationBuilder = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(title)
                 .setContentText(content)
                 .setSubText(if (uncategorized) null else CategoryMapping.label(context, transaction.category, categories))
-                // A price change adds a second line.
-                .apply { if (priceLine != null) setStyle(NotificationCompat.BigTextStyle().bigText(content)) }
+                // A price change or trip note adds a second line.
+                .apply { if (priceLine != null || tripLine != null) setStyle(NotificationCompat.BigTextStyle().bigText(content)) }
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
@@ -925,7 +953,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                 )
             }
             val (pickCount, canExclude) =
-                alertLayout(transaction.transactionType, uncategorized, transaction.excludedFromAnalytics, billAction)
+                alertLayout(transaction.transactionType, uncategorized, transaction.excludedFromAnalytics, billAction, tripAction = trip != null)
             if (pickCount > 0) {
                 quickPicksFor(transaction, repository, categoryRepository).take(pickCount).forEachIndexed { index, pick ->
                     val categoryIntent = Intent(context, NotificationActionReceiver::class.java).apply {
@@ -957,6 +985,20 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                         transactionId,
                         notificationId,
                         undo = false
+                    )
+                )
+            }
+
+            if (trip != null) {
+                notificationBuilder.addAction(
+                    0,
+                    context.getString(R.string.notif_txn_action_remove_from_trip),
+                    NotificationActionReceiver.removeFromTripIntent(
+                        context,
+                        categoryRequestCode(transactionId, TRIP_SLOT),
+                        transactionId,
+                        notificationId,
+                        trip.id
                     )
                 )
             }

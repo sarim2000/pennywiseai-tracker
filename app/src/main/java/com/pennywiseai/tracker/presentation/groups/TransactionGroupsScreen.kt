@@ -11,12 +11,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +38,11 @@ import com.pennywiseai.tracker.ui.theme.*
 import com.pennywiseai.tracker.ui.theme.investment
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
+import com.pennywiseai.tracker.ui.components.rememberTripNow
 import com.pennywiseai.tracker.data.repository.GroupSummary
+import com.pennywiseai.tracker.data.trip.TripStatus
+import com.pennywiseai.tracker.data.trip.isTrip
+import com.pennywiseai.tracker.data.trip.tripStatus
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import java.math.BigDecimal
@@ -79,6 +86,7 @@ fun TransactionGroupsScreen(
         }
     ) { paddingValues ->
         val lazyListState = rememberLazyListState()
+        val now = rememberTripNow(uiState.groups.map { it.group })
 
         if (uiState.isLoading) {
             Box(
@@ -123,6 +131,7 @@ fun TransactionGroupsScreen(
             items(uiState.groups, key = { it.group.id }) { summary ->
                 GroupListItem(
                     summary = summary,
+                    now = now,
                     onClick = { onNavigateToGroupDetail(summary.group.id) }
                 )
             }
@@ -131,15 +140,22 @@ fun TransactionGroupsScreen(
 
     if (uiState.showCreateDialog) {
         CreateGroupDialog(
+            tripOverlap = uiState.tripOverlap,
+            isSaving = uiState.isSaving,
+            onTripDatesChanged = { viewModel.clearTripOverlap() },
             onDismiss = { viewModel.hideCreateDialog() },
-            onCreate = { name, note -> viewModel.createGroup(name, note) }
+            onCreate = { name, note, trip -> viewModel.createGroup(name, note, trip) }
         )
+    }
+    uiState.backfill?.let { offer ->
+        TripBackfillSheet(offer = offer, onAdd = viewModel::addBackfill, onSkip = viewModel::skipBackfill)
     }
 }
 
 @Composable
 private fun GroupListItem(
     summary: GroupSummary,
+    now: java.time.LocalDateTime,
     onClick: () -> Unit
 ) {
     val isDark = isDarkTheme()
@@ -176,6 +192,24 @@ private fun GroupListItem(
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                if (summary.group.isTrip) {
+                    val statusLabel = stringResource(
+                        when (summary.group.tripStatus(now)) {
+                            TripStatus.SCHEDULED -> R.string.trip_status_scheduled
+                            TripStatus.RUNNING -> R.string.trip_status_running
+                            else -> R.string.trip_status_ended
+                        }
+                    )
+                    Text(
+                        "${tripWindowText(summary.group)} · $statusLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (summary.group.tripStatus(now) == TripStatus.RUNNING) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
                 if (!summary.group.note.isNullOrBlank()) {
                     Text(
                         summary.group.note,
@@ -225,17 +259,24 @@ private fun GroupListItem(
 
 @Composable
 private fun CreateGroupDialog(
+    tripOverlap: String?,
+    isSaving: Boolean,
+    onTripDatesChanged: () -> Unit,
     onDismiss: () -> Unit,
-    onCreate: (String, String?) -> Unit
+    onCreate: (String, String?, TripDraft) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var trip by rememberSaveable(stateSaver = TripDraft.Saver) { mutableStateOf(TripDraft()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.groups_new_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
                 TextField(
                     value = name,
                     onValueChange = { name = it },
@@ -261,12 +302,18 @@ private fun CreateGroupDialog(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
+                TripFields(
+                    draft = trip,
+                    onChange = { trip = it },
+                    error = tripOverlap?.let { stringResource(R.string.trip_overlap_error, it) },
+                    onDatesChanged = onTripDatesChanged
+                )
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onCreate(name, note.ifBlank { null }) },
-                enabled = name.isNotBlank(),
+                onClick = { onCreate(name, note.ifBlank { null }, trip) },
+                enabled = name.isNotBlank() && !isSaving,
                 shapes = ButtonDefaults.shapes()
             ) {
                 Text(stringResource(R.string.groups_create_confirm))

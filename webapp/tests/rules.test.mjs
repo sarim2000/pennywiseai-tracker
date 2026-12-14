@@ -93,8 +93,10 @@ test('runRules collects the actions of every matching rule', () => {
   ];
   const outcome = runRules(rules, tx(), state);
   assert.equal(outcome.blocked, true);
-  assert.equal(outcome.patch.category, 'Food & Dining');
-  assert.deepEqual(outcome.patch.addTags, ['eating out']);
+  assert.deepEqual(outcome.actions, [
+    { type: 'SET', field: 'CATEGORY', value: 'Food & Dining' },
+    { type: 'ADD_TAG', field: 'TAGS', value: 'eating out' },
+  ]);
   assert.equal(outcome.ruleIds.length, 3);
 
   const applied = applyRuleResult(tx(), runRules([rules[0], rules[1]], tx(), state));
@@ -187,7 +189,7 @@ test('rules round-trip through a backup', () => {
   copy.importBackup(store.exportBackup());
   assert.equal(copy.getState().rules.length, 1);
   assert.equal(copy.getState().rules[0].name, 'Keep me');
-  assert.equal(copy.getState().rules[0].actions.block, true);
+  assert.deepEqual(copy.getState().rules[0].actions, [{ type: 'BLOCK', field: 'CATEGORY', value: '' }]);
 });
 
 test('a phone rule converts when everything it does is supported', () => {
@@ -205,8 +207,10 @@ test('a phone rule converts when everything it does is supported', () => {
   assert.equal(rule.name, 'Large HDFC spends are food');
   assert.equal(rule.match, 'AND');
   assert.equal(rule.conditions.length, 2);
-  assert.equal(rule.actions.setCategory, 'Food & Dining');
-  assert.deepEqual(rule.actions.addTags, ['big']);
+  assert.deepEqual(rule.actions, [
+    { type: 'SET', field: 'CATEGORY', value: 'Food & Dining' },
+    { type: 'ADD_TAG', field: 'TAGS', value: 'big' },
+  ]);
 });
 
 test('a phone rule converts every condition the mobile evaluator knows', () => {
@@ -227,7 +231,10 @@ test('a phone rule converts every condition the mobile evaluator knows', () => {
     ['AND', 'OR', 'AND'],
     'mixed AND / OR is kept per condition',
   );
-  assert.equal(rule.actions.setType, 'INCOME');
+  assert.deepEqual(rule.actions, [
+    { type: 'SET', field: 'CATEGORY', value: 'X' },
+    { type: 'SET', field: 'TYPE', value: 'INCOME' },
+  ]);
 });
 
 test('a phone rule the web engine cannot represent is skipped, not narrowed', () => {
@@ -240,9 +247,9 @@ test('a phone rule the web engine cannot represent is skipped, not narrowed', ()
   // A field it lacks.
   assert.equal(supported({ conditions: [{ field: 'FOO', operator: 'EQUALS', value: 'x' }] }), null);
   // An operator it lacks for that field.
-  assert.equal(supported({ conditions: [{ field: 'TYPE', operator: 'IN', value: 'EXPENSE,CREDIT' }] }), null);
-  // An action it lacks (append to the merchant).
-  assert.equal(supported({ actions: [{ field: 'MERCHANT', actionType: 'APPEND', value: ' y' }] }), null);
+  assert.equal(supported({ conditions: [{ field: 'MERCHANT', operator: 'GREATER_THAN', value: '5' }] }), null);
+  // An action it lacks (moving the row to another bank account).
+  assert.equal(supported({ actions: [{ field: 'BANK_NAME', actionType: 'SET', value: 'HDFC Bank||1234' }] }), null);
   // Broken JSON.
   assert.equal(ruleFromPhone({ conditions: 'not json', actions: '[]' }), null);
 });
@@ -261,7 +268,7 @@ test('phone rules come in with an Android backup', () => {
         {
           name: 'Too fancy',
           conditions: JSON.stringify([{ field: 'TRANSACTION_HOUR', operator: 'EQUALS', value: '9' }]),
-          actions: JSON.stringify([{ field: 'MERCHANT', actionType: 'APPEND', value: ' y' }]),
+          actions: JSON.stringify([{ field: 'BANK_NAME', actionType: 'SET', value: 'HDFC Bank||1234' }]),
           isActive: true,
         },
       ],
@@ -272,7 +279,7 @@ test('phone rules come in with an Android backup', () => {
   assert.equal(result.counts.rules, 1);
   assert.equal(result.counts.rulesSkipped, 1);
   assert.equal(store.getState().rules[0].name, 'Tag rent');
-  assert.deepEqual(store.getState().rules[0].actions.addTags, ['fixed']);
+  assert.deepEqual(store.getState().rules[0].actions, [{ type: 'ADD_TAG', field: 'TAGS', value: 'fixed' }]);
 });
 
 test('phone rules come in with an iPhone backup', () => {
@@ -301,7 +308,7 @@ test('phone rules come in with an iPhone backup', () => {
   const store = createStore(memoryAdapter());
   const result = store.importBackup(JSON.stringify(backup));
   assert.equal(result.counts.rules, 1);
-  assert.equal(store.getState().rules[0].actions.block, true);
+  assert.deepEqual(store.getState().rules[0].actions, [{ type: 'BLOCK', field: 'CATEGORY', value: '' }]);
 });
 
 test('normalizeState repairs malformed rules', () => {
@@ -314,5 +321,8 @@ test('normalizeState repairs malformed rules', () => {
   });
   assert.equal(normalized.rules.length, 1);
   assert.equal(normalized.rules[0].conditions.length, 1);
-  assert.deepEqual(normalized.rules[0].actions.addTags, ['a', 'b']);
+  assert.deepEqual(normalized.rules[0].actions, [
+    { type: 'ADD_TAG', field: 'TAGS', value: 'a' },
+    { type: 'ADD_TAG', field: 'TAGS', value: 'b' },
+  ]);
 });

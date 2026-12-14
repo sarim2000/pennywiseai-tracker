@@ -1,8 +1,19 @@
 /** Settings hub and its subpages: categories, accounts, data & privacy. */
 
 import { currencyCodes, formatMinor, minorToInput, parseAmount, toMinor } from '../money.js';
-import { TX_TYPE_KEYS, describeRule, parseTags } from '../models.js';
-import { OP_LABELS, RULE_FIELDS, RULE_FIELD_KEYS, accountKey, describeConditions } from '../rules.js';
+import { TX_TYPE_KEYS, parseTags } from '../models.js';
+import {
+  ACTION_FIELDS,
+  ACTION_FIELD_KEYS,
+  ACTION_TYPE_LABELS,
+  OP_LABELS,
+  RULE_FIELDS,
+  RULE_FIELD_KEYS,
+  accountKey,
+  describeConditions,
+  describeRule,
+  isSupportedAction,
+} from '../rules.js';
 import { accountBalance, unknownCurrencies } from '../selectors.js';
 import { promptOpeningBalances } from '../opening-balance.js';
 import { confirmDialog, emptyState, html, raw, sectionHeader } from '../ui.js';
@@ -281,33 +292,44 @@ function renderRuleSheet(ctx, editing) {
 
       <div class="field">
         <label>Then</label>
-        <div class="field" style="margin-top:0">
-          <label for="act_category">Set category</label>
-          <select class="select" id="act_category" name="act_category">
-            <option value="">Don't change</option>
-            ${state.categories.map(
-              (category) =>
-                html`<option value="${category.name}" ${category.name === draft.actions.setCategory ? raw('selected') : ''}>${category.emoji} ${category.name}</option>`,
-            )}
-          </select>
+        ${draft.actions.map(
+          (action, index) => html`<div class="card tight" style="margin-bottom:8px;padding:10px" data-action-index="${index}">
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+              <select class="select" name="a_field_${index}" data-overlay-change="change" style="min-height:44px">
+                ${ACTION_FIELD_KEYS.map(
+                  (field) => html`<option value="${field}" ${field === action.field ? raw('selected') : ''}>${ACTION_FIELDS[field].label}</option>`,
+                )}
+              </select>
+              <select class="select" name="a_type_${index}" style="min-height:44px;max-width:150px">
+                ${(ACTION_FIELDS[action.field]?.types ?? []).map(
+                  (type) => html`<option value="${type}" ${type === action.type ? raw('selected') : ''}>${ACTION_TYPE_LABELS[type]}</option>`,
+                )}
+              </select>
+              <button type="button" class="icon-btn" data-overlay-action="remove-action" data-index="${index}" aria-label="Remove action">
+                ${raw(icon('close', { size: 18 }))}
+              </button>
+            </div>
+            ${actionValueControl(action, index, state)}
+          </div>`,
+        )}
+
+        <div class="card tight" style="padding:10px;background:var(--surface-container)">
+          <div class="t-label-md" style="margin-bottom:6px">Add an action</div>
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <select class="select" name="new_a_field" style="min-height:44px">
+              ${ACTION_FIELD_KEYS.map((field) => html`<option value="${field}">${ACTION_FIELDS[field].label}</option>`)}
+            </select>
+            <select class="select" name="new_a_type" style="min-height:44px;max-width:150px">
+              ${Object.keys(ACTION_TYPE_LABELS).map(
+                (type) => html`<option value="${type}">${ACTION_TYPE_LABELS[type]}</option>`,
+              )}
+            </select>
+          </div>
+          <div class="row" style="gap:8px;margin-top:8px">
+            <input class="input" name="new_a_value" placeholder="Value" />
+            <button type="button" class="btn btn-tonal btn-sm" data-overlay-action="add-action">Add</button>
+          </div>
         </div>
-        <div class="field" style="margin-top:8px">
-          <label for="act_type">Set type</label>
-          <select class="select" id="act_type" name="act_type">
-            <option value="">Don't change</option>
-            ${TX_TYPE_KEYS.map(
-              (type) => html`<option value="${type}" ${type === draft.actions.setType ? raw('selected') : ''}>${type}</option>`,
-            )}
-          </select>
-        </div>
-        <div class="input-row" style="margin-top:8px">
-          <input class="input" name="act_add_tags" value="${draft.actions.addTags.join(', ')}" placeholder="Add tags" />
-          <input class="input" name="act_remove_tags" value="${draft.actions.removeTags.join(', ')}" placeholder="Remove tags" />
-        </div>
-        <label class="row" style="margin-top:12px;gap:12px;cursor:pointer">
-          <input type="checkbox" name="act_block" ${draft.actions.block ? raw('checked') : ''} />
-          <span class="t-body-md">Block (skip this transaction when importing)</span>
-        </label>
       </div>
     `,
     actions: [
@@ -341,7 +363,32 @@ function renderRuleSheet(ctx, editing) {
           ctx.toast('Pick a field, an operator and a value');
           return;
         }
-        ruleDraft.conditions.push({ field, op, value });
+        ruleDraft.conditions.push({ field, op, value, join: 'AND' });
+        renderRuleSheet(ctx, editing);
+        return;
+      }
+      if (action === 'remove-action') {
+        captureRuleForm();
+        ruleDraft.actions.splice(Number(el?.dataset?.index), 1);
+        renderRuleSheet(ctx, editing);
+        return;
+      }
+      if (action === 'add-action') {
+        captureRuleForm();
+        const form = document.querySelector('#overlay-form');
+        const field = form?.querySelector('[name="new_a_field"]')?.value;
+        const type = form?.querySelector('[name="new_a_type"]')?.value;
+        const value = form?.querySelector('[name="new_a_value"]')?.value?.trim() ?? '';
+        const candidate = { type, field, value };
+        if (!field || !type || !isSupportedAction(candidate)) {
+          ctx.toast("That action isn't supported");
+          return;
+        }
+        if (type !== 'CLEAR' && type !== 'BLOCK' && !value) {
+          ctx.toast('Enter a value for the action');
+          return;
+        }
+        ruleDraft.actions.push(candidate);
         renderRuleSheet(ctx, editing);
       }
     },
@@ -356,12 +403,7 @@ function renderRuleSheet(ctx, editing) {
         ctx.toast('Add at least one condition');
         return;
       }
-      const hasAction =
-        draft.actions.setCategory ||
-        draft.actions.setType ||
-        draft.actions.addTags.length ||
-        draft.actions.removeTags.length ||
-        draft.actions.block;
+      const hasAction = draft.actions.length > 0;
       if (!hasAction) {
         ctx.toast('Pick at least one action');
         return;
@@ -385,13 +427,36 @@ function captureRuleForm() {
     value: row.querySelector('[name^="c_value_"]')?.value ?? '',
     join: index > 0 ? (row.querySelector('[name^="c_join_"]')?.value ?? 'AND') : 'AND',
   }));
-  ruleDraft.actions = {
-    setCategory: root.querySelector('[name="act_category"]')?.value ?? '',
-    setType: root.querySelector('[name="act_type"]')?.value ?? '',
-    addTags: parseTags(root.querySelector('[name="act_add_tags"]')?.value ?? ''),
-    removeTags: parseTags(root.querySelector('[name="act_remove_tags"]')?.value ?? ''),
-    block: root.querySelector('[name="act_block"]')?.checked ?? false,
-  };
+  ruleDraft.actions = [...root.querySelectorAll('[data-action-index]')].map((row) => ({
+    type: row.querySelector('[name^="a_type_"]')?.value ?? '',
+    field: row.querySelector('[name^="a_field_"]')?.value ?? '',
+    value: row.querySelector('[name^="a_value_"]')?.value ?? '',
+  }));
+}
+
+/** The value input for one action: category/type pickers, a tag or free text. */
+function actionValueControl(action, index, state) {
+  if (action.type === 'CLEAR' || action.type === 'BLOCK') return '';
+  if (action.field === 'CATEGORY') {
+    return html`<div style="margin-top:8px">
+      <select class="select" name="a_value_${index}" aria-label="Category">
+        ${state.categories.map(
+          (category) =>
+            html`<option value="${category.name}" ${category.name === action.value ? raw('selected') : ''}>${category.emoji} ${category.name}</option>`,
+        )}
+      </select>
+    </div>`;
+  }
+  if (action.field === 'TYPE') {
+    return html`<div style="margin-top:8px">
+      <select class="select" name="a_value_${index}" aria-label="Type">
+        ${TX_TYPE_KEYS.map((type) => html`<option value="${type}" ${type === action.value ? raw('selected') : ''}>${type}</option>`)}
+      </select>
+    </div>`;
+  }
+  return html`<div style="margin-top:8px">
+    <input class="input" name="a_value_${index}" value="${action.value}" placeholder="${action.field === 'TAGS' ? 'Tag name' : 'Value'}" />
+  </div>`;
 }
 
 function dataPage(ctx) {
@@ -408,7 +473,6 @@ function dataPage(ctx) {
     <div class="settings-group">
       ${row({ iconName: 'table', label: 'Import CSV or SMS', sub: 'Bank statement, spreadsheet or SMS export', action: 'go-import' })}
       ${row({ iconName: 'file', label: 'Export CSV', sub: `${state.transactions.length} transactions`, action: 'export-csv' })}
-      ${row({ iconName: 'sparkles', label: 'Load demo data', sub: 'A realistic sample ledger', action: 'load-demo' })}
     </div>
 
     ${odd.size
@@ -653,10 +717,6 @@ export default {
     'export-csv': (el, event, ctx) => {
       download(`pennywise-transactions-${new Date().toISOString().slice(0, 10)}.csv`, transactionsToCsv(ctx.store.getState()), 'text/csv');
       ctx.toast('CSV downloaded');
-    },
-    'load-demo': (el, event, ctx) => {
-      ctx.store.loadDemoData();
-      ctx.toast('Demo ledger loaded');
     },
     'review-currencies': (el, event, ctx) => {
       const state = ctx.store.getState();

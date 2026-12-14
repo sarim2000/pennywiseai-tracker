@@ -23,7 +23,6 @@ import { applyRuleResult, runRules } from './rules.js';
 import { androidBackupToState, isAndroidBackup, isEncryptedBackup } from './android-backup.js';
 import { createTransactionMatcher } from './duplicates.js';
 import { iosBackupToState, isIosBackup } from './ios-backup.js';
-import { demoState } from './seed.js';
 import { memoryAdapter } from './storage.js';
 
 export function createStore(adapter = memoryAdapter(), options = {}) {
@@ -166,13 +165,10 @@ export function createStore(adapter = memoryAdapter(), options = {}) {
         const next = applyRuleResult(tx, outcome);
         // Existing rows are never deleted by a rule; a block just changes nothing here.
         if (!next) continue;
-        if (
-          next.category !== tx.category ||
-          next.type !== tx.type ||
-          next.tags.join('|') !== (tx.tags ?? []).join('|')
-        ) {
-          tx.category = next.category;
-          tx.type = next.type;
+        const fields = ['category', 'type', 'merchant', 'note'];
+        const tagsChanged = next.tags.join('|') !== (tx.tags ?? []).join('|');
+        if (fields.some((field) => next[field] !== tx[field]) || tagsChanged) {
+          for (const field of fields) tx[field] = next[field];
           tx.tags = next.tags;
           tx.updatedAt = nowISO();
           changed++;
@@ -478,37 +474,6 @@ export function createStore(adapter = memoryAdapter(), options = {}) {
     return { state: next, counts };
   }
 
-  function loadDemoData() {
-    const demo = demoState(options.now ? options.now() : new Date());
-    mutate((draft) => {
-      const seen = new Set(
-        draft.transactions.map((tx) => `${tx.dateTime}|${tx.amountMinor}|${tx.currency}|${tx.merchant}`),
-      );
-      for (const tx of demo.transactions) {
-        const key = `${tx.dateTime}|${tx.amountMinor}|${tx.currency}|${tx.merchant}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          draft.transactions.push(tx);
-        }
-      }
-      draft.transactions.sort((a, b) => b.dateTime.localeCompare(a.dateTime));
-      for (const budget of demo.budgets) {
-        if (!draft.budgets.some((b) => b.name === budget.name)) draft.budgets.push(budget);
-      }
-      for (const goal of demo.goals) {
-        if (!draft.goals.some((g) => g.name === goal.name)) draft.goals.push(goal);
-      }
-      for (const bill of demo.bills) {
-        if (!draft.bills.some((b) => b.name === bill.name)) draft.bills.push(bill);
-      }
-      for (const account of demo.accounts) {
-        if (!draft.accounts.some((a) => a.id === account.id)) draft.accounts.push(account);
-      }
-      if (draft.chat.length === 0) draft.chat = demo.chat;
-      draft.meta.demoSeeded = true;
-    });
-  }
-
   function clearAll() {
     commit(defaultState());
   }
@@ -566,7 +531,6 @@ export function createStore(adapter = memoryAdapter(), options = {}) {
     importTransactions,
     exportBackup,
     importBackup,
-    loadDemoData,
     clearAll,
     resetSettings,
   };

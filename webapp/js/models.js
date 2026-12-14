@@ -234,9 +234,37 @@ export function createBill(input) {
 
 /**
  * A Smart Rule (docs/rules.md on the mobile app): conditions are combined
- * with AND/OR; actions set the category, tag or untag, and optionally block
- * the transaction from being imported.
+ * with AND/OR; actions are an ordered list applied in order, as the phone
+ * stores them ({type, field, value}).
  */
+function normalizeActionList(actions) {
+  if (Array.isArray(actions)) {
+    return actions
+      .filter((action) => action && (action.type || action.actionType))
+      .map((action) => {
+        const type = String(action.type ?? action.actionType).toUpperCase();
+        return {
+          type,
+          field: type === 'BLOCK' ? 'CATEGORY' : String(action.field ?? '').toUpperCase(),
+          value: String(action.value ?? ''),
+        };
+      });
+  }
+  // Older web rules kept actions as one object; so does the phone's legacy shape.
+  if (actions && typeof actions === 'object') {
+    const out = [];
+    if (actions.setCategory) out.push({ type: 'SET', field: 'CATEGORY', value: String(actions.setCategory) });
+    if (actions.setType) out.push({ type: 'SET', field: 'TYPE', value: String(actions.setType) });
+    for (const tag of parseTags(actions.addTags)) out.push({ type: 'ADD_TAG', field: 'TAGS', value: tag });
+    for (const tag of parseTags(actions.removeTags)) out.push({ type: 'REMOVE_TAG', field: 'TAGS', value: tag });
+    if (actions.block) out.push({ type: 'BLOCK', field: 'CATEGORY', value: '' });
+    if (actions.category) out.push({ type: 'SET', field: 'CATEGORY', value: String(actions.category) });
+    if (actions.transactionType) out.push({ type: 'SET', field: 'TYPE', value: String(actions.transactionType) });
+    return out;
+  }
+  return [];
+}
+
 export function createRule(input) {
   return {
     id: input.id || uid('rule'),
@@ -253,26 +281,9 @@ export function createRule(input) {
         // rules only had rule.match, which migrates here.
         join: (condition.join || input.match) === 'OR' ? 'OR' : 'AND',
       })),
-    actions: {
-      setCategory: String(input.actions?.setCategory || ''),
-      setType: String(input.actions?.setType || ''),
-      addTags: parseTags(input.actions?.addTags),
-      removeTags: parseTags(input.actions?.removeTags),
-      block: Boolean(input.actions?.block),
-    },
+    actions: normalizeActionList(input.actions),
     createdAt: input.createdAt || nowISO(),
   };
-}
-
-/** What a rule does, in one line for the list. */
-export function describeRule(rule) {
-  const parts = [];
-  if (rule.actions.setCategory) parts.push(`set category ${rule.actions.setCategory}`);
-  if (rule.actions.setType) parts.push(`set type ${rule.actions.setType}`);
-  if (rule.actions.addTags.length) parts.push(`+${rule.actions.addTags.join(' +')}`);
-  if (rule.actions.removeTags.length) parts.push(`-${rule.actions.removeTags.join(' -')}`);
-  if (rule.actions.block) parts.push('block');
-  return parts.join(' · ') || 'no action';
 }
 
 // ------------------------------------------------------------------ accounts
@@ -326,7 +337,6 @@ export function defaultState() {
     meta: {
       createdAt: nowISO(),
       updatedAt: nowISO(),
-      demoSeeded: false,
     },
   };
 }

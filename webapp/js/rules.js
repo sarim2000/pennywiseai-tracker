@@ -1,12 +1,16 @@
 /**
  * Smart Rules for the web port, following the mobile app's model
- * (docs/rules.md): conditions on a transaction's fields, folded left to right
- * with each condition's own AND/OR (as SharedRuleEvaluator does), and actions
- * that change or block it.
+ * (docs/rules.md, RuleEngine.kt, SharedRuleEvaluator.kt):
+ * - conditions on a transaction's fields, folded left to right with each
+ *   condition's own AND/OR;
+ * - an ordered list of actions (set/append/prepend/clear a field, tag, block),
+ *   applied in order.
  */
 
 import { fromMinor, parseAmount } from './money.js';
 import { createRule } from './models.js';
+
+// ---------------------------------------------------------------- conditions
 
 export const RULE_FIELDS = {
   MERCHANT: { label: 'Merchant', ops: ['CONTAINS', 'EQUALS', 'NOT_EQUALS', 'STARTS_WITH'] },
@@ -14,7 +18,7 @@ export const RULE_FIELDS = {
   NARRATION: { label: 'Note', ops: ['CONTAINS', 'EQUALS', 'NOT_EQUALS', 'STARTS_WITH'] },
   SMS_TEXT: { label: 'SMS text', ops: ['CONTAINS', 'EQUALS', 'NOT_EQUALS', 'STARTS_WITH'] },
   BANK_NAME: { label: 'Bank name', ops: ['CONTAINS', 'EQUALS', 'NOT_EQUALS', 'STARTS_WITH'] },
-  TYPE: { label: 'Type', ops: ['EQUALS', 'NOT_EQUALS'], type: true },
+  TYPE: { label: 'Type', ops: ['EQUALS', 'NOT_EQUALS', 'IN', 'NOT_IN'], type: true },
   ACCOUNT: { label: 'Account', ops: ['EQUALS', 'NOT_EQUALS'], account: true },
   AMOUNT: { label: 'Amount', ops: ['EQUALS', 'GREATER_THAN', 'LESS_THAN'], number: true },
   TRANSACTION_DATE: { label: 'Date', ops: ['EQUALS', 'LESS_THAN', 'GREATER_THAN'], date: true },
@@ -40,7 +44,63 @@ export const OP_LABELS = {
   GREATER_THAN_OR_EQUAL: 'at least',
   LESS_THAN_OR_EQUAL: 'at most',
   IN: 'is any of',
+  NOT_IN: 'is none of',
 };
+
+// ------------------------------------------------------------------- actions
+
+/** What the phone's rule engine can do to a field (supportedActionTypes). */
+export const ACTION_FIELDS = {
+  CATEGORY: { label: 'Category', types: ['SET', 'CLEAR'], value: 'category' },
+  MERCHANT: { label: 'Merchant', types: ['SET', 'APPEND', 'PREPEND', 'CLEAR'], value: 'text' },
+  NARRATION: { label: 'Note', types: ['SET', 'APPEND', 'PREPEND', 'CLEAR'], value: 'text' },
+  TYPE: { label: 'Type', types: ['SET'], value: 'type' },
+  TAGS: { label: 'Tags', types: ['ADD_TAG', 'REMOVE_TAG'], value: 'tag' },
+  BLOCK: { label: 'Block', types: ['BLOCK'], value: 'none' },
+};
+
+export const ACTION_FIELD_KEYS = Object.keys(ACTION_FIELDS);
+
+export const ACTION_TYPE_LABELS = {
+  SET: 'set',
+  APPEND: 'append',
+  PREPEND: 'prepend',
+  CLEAR: 'clear',
+  ADD_TAG: 'add tag',
+  REMOVE_TAG: 'remove tag',
+  BLOCK: 'block',
+};
+
+/** Normalises one action; BLOCK is stored on CATEGORY like the phone does. */
+export function normalizeRuleAction(action) {
+  const type = String(action?.type ?? action?.actionType ?? '').toUpperCase();
+  const field = type === 'BLOCK' ? 'CATEGORY' : String(action?.field ?? '').toUpperCase();
+  return { type, field, value: String(action?.value ?? '') };
+}
+
+/** Whether the web engine can carry this action out. */
+export function isSupportedAction(action) {
+  const { type, field } = normalizeRuleAction(action);
+  if (type === 'BLOCK') return true;
+  if (field === 'TAGS') return type === 'ADD_TAG' || type === 'REMOVE_TAG';
+  return Boolean(ACTION_FIELDS[field]?.types.includes(type));
+}
+
+/** One action in words, for lists. */
+export function describeAction(action) {
+  const { type, field, value } = normalizeRuleAction(action);
+  if (type === 'BLOCK') return 'block';
+  const label = ACTION_FIELDS[field]?.label ?? field;
+  return `${ACTION_TYPE_LABELS[type] ?? type} ${label.toLowerCase()}${value && type !== 'CLEAR' ? ` "${value}"` : ''}`;
+}
+
+/** A rule's actions in one line. */
+export function describeRule(rule) {
+  const parts = (rule.actions ?? []).map(describeAction);
+  return parts.join(' · ') || 'no action';
+}
+
+// ----------------------------------------------------------------- matching
 
 /** "BankName||1234", as the phone stores an account condition. */
 export function accountKey(account) {
@@ -99,6 +159,8 @@ function compare(actual, expected, op) {
   switch (op) {
     case 'IN':
       return expected.includes(actual);
+    case 'NOT_IN':
+      return !expected.includes(actual);
     case 'EQUALS':
       return actual === expected[0];
     case 'NOT_EQUALS':
@@ -145,10 +207,15 @@ export function conditionMatches(condition, tx, state) {
   const op = condition.op;
   const expected = String(condition.value ?? '');
 
-  if (RULE_FIELDS[field]?.date || RULE_FIELDS[field]?.time || field === 'TRANSACTION_HOUR' ||
-    field === 'TRANSACTION_DAY_OF_WEEK' || field === 'TRANSACTION_DAY_OF_MONTH') {
+  if (
+    RULE_FIELDS[field]?.date ||
+    RULE_FIELDS[field]?.time ||
+    field === 'TRANSACTION_HOUR' ||
+    field === 'TRANSACTION_DAY_OF_WEEK' ||
+    field === 'TRANSACTION_DAY_OF_MONTH'
+  ) {
     const actual = calendarActual(field, calendarParts(tx.dateTime));
-    const parts = op === 'IN' ? expected.split(',') : [expected];
+    const parts = op === 'IN' || op === 'NOT_IN' ? expected.split(',') : [expected];
     const values = parts.map((part) => calendarValue(field, part));
     if (actual == null || values.some((value) => value == null)) return false;
     return compare(actual, values, op);
@@ -169,6 +236,11 @@ export function conditionMatches(condition, tx, state) {
       return text(actual) !== text(expected);
     case 'STARTS_WITH':
       return text(actual).startsWith(text(expected));
+    case 'IN':
+    case 'NOT_IN': {
+      const list = expected.split(',').map((part) => text(part.trim()));
+      return op === 'IN' ? list.includes(text(actual)) : !list.includes(text(actual));
+    }
     case 'GREATER_THAN':
       return Number(actual) > Number(parseAmount(expected) ?? expected);
     case 'LESS_THAN':
@@ -196,96 +268,186 @@ export function ruleMatches(rule, tx, state) {
   return Boolean(result);
 }
 
+// ----------------------------------------------------------------- applying
+
 /**
  * Runs every enabled rule over [tx], in order.
  * @returns {{ blocked: boolean, ruleIds: string[],
- *   patch: { category?: string, type?: string, addTags: string[], removeTags: string[] } }}
+ *   actions: { type: string, field: string, value: string }[] }}
  */
 export function runRules(rules, tx, state) {
-  const result = { blocked: false, ruleIds: [], patch: { addTags: [], removeTags: [] } };
+  const result = { blocked: false, ruleIds: [], actions: [] };
   for (const rule of rules ?? []) {
     if (!rule.enabled) continue;
     if (!ruleMatches(rule, tx, state)) continue;
     result.ruleIds.push(rule.id);
-    const actions = rule.actions ?? {};
-    if (actions.block) result.blocked = true;
-    if (actions.setCategory) result.patch.category = actions.setCategory;
-    if (actions.setType) result.patch.type = actions.setType;
-    result.patch.addTags.push(...(actions.addTags ?? []));
-    result.patch.removeTags.push(...(actions.removeTags ?? []));
+    for (const action of rule.actions ?? []) {
+      const normalized = normalizeRuleAction(action);
+      if (normalized.type === 'BLOCK') result.blocked = true;
+      else result.actions.push(normalized);
+    }
   }
   return result;
 }
 
-/** The transaction after a rule run: patched fields, or null when blocked. */
+function applyOneAction(next, action) {
+  const { type, field, value } = action;
+  const append = (current, text, prepend) =>
+    prepend ? `${text} ${current ?? ''}`.trim() : `${current ?? ''} ${text}`.trim();
+  switch (`${type}:${field}`) {
+    case 'SET:CATEGORY':
+      next.category = value;
+      break;
+    case 'CLEAR:CATEGORY':
+      next.category = 'Others';
+      break;
+    case 'SET:TYPE':
+      next.type = value;
+      break;
+    case 'SET:MERCHANT':
+      next.merchant = value;
+      break;
+    case 'APPEND:MERCHANT':
+      next.merchant = append(next.merchant, value, false);
+      break;
+    case 'PREPEND:MERCHANT':
+      next.merchant = append(next.merchant, value, true);
+      break;
+    case 'CLEAR:MERCHANT':
+      next.merchant = 'Unknown';
+      break;
+    case 'SET:NARRATION':
+      next.note = value;
+      break;
+    case 'APPEND:NARRATION':
+      next.note = append(next.note, value, false);
+      break;
+    case 'PREPEND:NARRATION':
+      next.note = append(next.note, value, true);
+      break;
+    case 'CLEAR:NARRATION':
+      next.note = '';
+      break;
+    case 'ADD_TAG:TAGS':
+      if (!next.tags.includes(value)) next.tags.push(value);
+      break;
+    case 'REMOVE_TAG:TAGS':
+      next.tags = next.tags.filter((tag) => tag !== value);
+      break;
+    default:
+      break;
+  }
+}
+
+/** The transaction after a rule run (actions in order), or null when blocked. */
 export function applyRuleResult(tx, outcome) {
   if (outcome.blocked) return null;
-  const { category, type, addTags, removeTags } = outcome.patch;
-  if (!category && !type && !addTags.length && !removeTags.length) return tx;
-  const tags = new Set(tx.tags ?? []);
-  for (const tag of addTags) tags.add(tag);
-  for (const tag of removeTags) tags.delete(tag);
-  return {
-    ...tx,
-    category: category || tx.category,
-    type: type || tx.type,
-    tags: [...tags],
-  };
+  const actions = outcome.actions ?? [];
+  if (!actions.length) return tx;
+  const next = { ...tx, tags: [...(tx.tags ?? [])] };
+  for (const action of actions) applyOneAction(next, action);
+  return next;
 }
+
+// ------------------------------------------------------- phone rule import
 
 function parseJson(value) {
   if (Array.isArray(value)) return value;
+  if (value && typeof value === 'object') return value;
   try {
-    const parsed = JSON.parse(value ?? '[]');
-    return Array.isArray(parsed) ? parsed : null;
+    return JSON.parse(value ?? 'null');
   } catch {
     return null;
   }
 }
 
 /**
- * Converts a rule from a phone backup (conditions/actions as JSON, either a
- * string or already parsed) into a web rule. Mirrors what the mobile evaluator
- * accepts, so every rule it can run is imported; a rule with something it
- * can't represent is skipped rather than narrowed.
+ * Converts a rule from a phone backup into a web rule, or null when the web
+ * engine can't represent it (then it is skipped, never narrowed).
+ *
+ * Accepts both stored shapes the phone can read: the compound array
+ * (`{field, operator, value, logicalOperator}`) and the legacy single object
+ * (`{type: "merchant_contains", value}` for conditions, `{category,
+ * transactionType}` for actions).
  */
 export function ruleFromPhone(input) {
-  const conditions = parseJson(input?.conditions);
-  const actions = parseJson(input?.actions);
-  if (!conditions?.length || !actions?.length) return null;
+  const rawConditions = parseJson(input?.conditions);
+  const rawActions = parseJson(input?.actions);
+  if (!rawConditions || !rawActions) return null;
 
-  const mapped = [];
-  for (const [index, condition] of conditions.entries()) {
+  // Legacy single-condition object.
+  let conditionList;
+  if (Array.isArray(rawConditions)) {
+    conditionList = rawConditions;
+  } else if (rawConditions.type === 'merchant_contains' && rawConditions.value) {
+    conditionList = [{ field: 'MERCHANT', operator: 'CONTAINS', value: rawConditions.value }];
+  } else {
+    return null;
+  }
+
+  const conditions = [];
+  for (const [index, condition] of conditionList.entries()) {
     const field = String(condition?.field ?? '').toUpperCase();
     const op = String(condition?.operator ?? '').toUpperCase();
     if (!RULE_FIELDS[field]?.ops.includes(op)) return null;
     const join = index === 0 ? 'AND' : String(condition?.logicalOperator ?? 'AND').toUpperCase();
     if (join !== 'AND' && join !== 'OR') return null;
-    mapped.push({ field, op, value: String(condition?.value ?? ''), join });
+    conditions.push({ field, op, value: String(condition?.value ?? ''), join });
+  }
+  if (!conditions.length) return null;
+
+  // Legacy single-action object.
+  let actionList;
+  if (Array.isArray(rawActions)) {
+    actionList = rawActions;
+  } else {
+    actionList = [];
+    if (rawActions.category) actionList.push({ field: 'CATEGORY', actionType: 'SET', value: rawActions.category });
+    if (rawActions.transactionType) actionList.push({ field: 'TYPE', actionType: 'SET', value: rawActions.transactionType });
+    if (!actionList.length) return null;
   }
 
-  const result = { setCategory: '', setType: '', addTags: [], removeTags: [], block: false };
-  for (const action of actions) {
+  const actions = [];
+  for (const action of actionList) {
     const type = String(action?.actionType ?? '').toUpperCase();
     const field = String(action?.field ?? '').toUpperCase();
     const value = String(action?.value ?? '').trim();
-    if (type === 'SET' && field === 'CATEGORY' && value) result.setCategory = value;
-    else if (type === 'SET' && field === 'TYPE' && value) result.setType = value;
-    else if (type === 'ADD_TAG' && value) result.addTags.push(value);
-    else if (type === 'REMOVE_TAG' && value) result.removeTags.push(value);
-    else if (type === 'BLOCK' && (field === 'CATEGORY' || !field)) result.block = true;
-    else return null;
-  }
-  if (!result.setCategory && !result.setType && !result.addTags.length && !result.removeTags.length && !result.block) {
+    if (type === 'BLOCK') {
+      actions.push({ type: 'BLOCK', field: 'CATEGORY', value: '' });
+      continue;
+    }
+    if (field === 'TAGS') {
+      if ((type !== 'ADD_TAG' && type !== 'REMOVE_TAG') || !value) return null;
+      actions.push({ type, field: 'TAGS', value });
+      continue;
+    }
+    if (field === 'CATEGORY' && (type === 'SET' || type === 'CLEAR')) {
+      actions.push({ type, field: 'CATEGORY', value });
+      continue;
+    }
+    if ((field === 'MERCHANT' || field === 'NARRATION') && ['SET', 'APPEND', 'PREPEND', 'CLEAR'].includes(type)) {
+      actions.push({ type, field, value });
+      continue;
+    }
+    if (field === 'TYPE' && type === 'SET' && value) {
+      actions.push({ type, field, value });
+      continue;
+    }
+    // Anything else (bank/account moves, transfer legs, unknown shapes) can't be
+    // represented without changing what the rule does.
     return null;
   }
+  if (!actions.length) return null;
+
+  const enabled =
+    input?.enabled === false ? false : input?.isActive == null ? true : Boolean(input.isActive);
 
   return createRule({
     name: input?.name,
-    enabled: input?.enabled !== false,
+    enabled,
     match: 'AND',
-    conditions: mapped,
-    actions: result,
+    conditions,
+    actions,
     createdAt: input?.createdAt,
   });
 }

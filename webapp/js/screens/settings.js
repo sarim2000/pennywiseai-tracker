@@ -459,6 +459,35 @@ function actionValueControl(action, index, state) {
   </div>`;
 }
 
+/** Lists the rules a restore couldn't bring over, with the reason for each. */
+function showSkippedRules(ctx, skippedRules) {
+  ctx.openSheet({
+    title: 'Rules not imported',
+    body: html`
+      <p class="t-body-sm">
+        These rules use something the web app can't represent yet. They were left out
+        whole - never imported with a changed meaning. You can recreate them in
+        Settings → Rules, or tell the developer which shape is missing.
+      </p>
+      <div class="settings-group" style="margin-top:12px">
+        ${skippedRules.map(
+          (rule) => html`<div class="settings-row" style="cursor:default">
+            <span class="settings-icon">${raw(icon('filter', { size: 20 }))}</span>
+            <span class="settings-label">
+              <span class="primary">${rule.name}</span>
+              <span class="secondary">${rule.reason || 'not supported'}</span>
+            </span>
+          </div>`,
+        )}
+      </div>
+    `,
+    actions: [{ label: 'Close', action: 'close', variant: 'text' }],
+    onAction: (action) => {
+      if (action === 'close') ctx.closeOverlay();
+    },
+  });
+}
+
 function dataPage(ctx) {
   const state = ctx.store.getState();
   const odd = unknownCurrencies(state);
@@ -624,7 +653,7 @@ export default {
     backup: async (file, el, ctx) => {
       const text = await file.text();
       try {
-        const { counts } = ctx.store.importBackup(text);
+        const { counts, skippedRules = [] } = ctx.store.importBackup(text);
         const parts = [];
         if (counts) {
           if (counts.transactions) parts.push(`${counts.transactions} transactions`);
@@ -635,7 +664,11 @@ export default {
           if (counts.rules) parts.push(`${counts.rules} rules`);
           if (counts.rulesSkipped) parts.push(`${counts.rulesSkipped} rules not supported`);
         }
-        ctx.toast(parts.length ? `Restored ${parts.join(' · ')}` : 'Backup restored');
+        ctx.toast(parts.length ? `Restored ${parts.join(' · ')}` : 'Backup restored', {
+          actionLabel: skippedRules.length ? 'Review' : '',
+          onAction: skippedRules.length ? () => showSkippedRules(ctx, skippedRules) : null,
+          duration: skippedRules.length ? 8000 : 3500,
+        });
         // Offer to anchor accounts that came back with rows but no starting figure.
         promptOpeningBalances(ctx, { onDone: () => ctx.navigate('home') });
       } catch (error) {

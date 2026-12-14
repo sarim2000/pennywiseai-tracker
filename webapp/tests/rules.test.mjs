@@ -280,6 +280,10 @@ test('phone rules come in with an Android backup', () => {
   assert.equal(result.counts.rulesSkipped, 1);
   assert.equal(store.getState().rules[0].name, 'Tag rent');
   assert.deepEqual(store.getState().rules[0].actions, [{ type: 'ADD_TAG', field: 'TAGS', value: 'fixed' }]);
+  // The skipped rule is reported by name and reason, so it can be reviewed.
+  assert.equal(result.skippedRules.length, 1);
+  assert.equal(result.skippedRules[0].name, 'Too fancy');
+  assert.match(result.skippedRules[0].reason, /BANK_NAME/);
 });
 
 test('phone rules come in with an iPhone backup', () => {

@@ -9,7 +9,7 @@
 
 import { toISODateTime } from './dates.js';
 import { TX_TYPE_KEYS, builtinCategories, defaultState } from './models.js';
-import { ruleFromPhone } from './rules.js';
+import { inspectPhoneRule } from './rules.js';
 
 const text = (value) => (value == null ? '' : String(value));
 
@@ -160,10 +160,10 @@ function mapGoals(rows) {
 
 function mapRules(rows) {
   const rules = [];
-  let skipped = 0;
+  const skippedRules = [];
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!row) continue;
-    const rule = ruleFromPhone({
+    const { rule, reason } = inspectPhoneRule({
       name: text(row.name),
       conditions: row.conditionsJson,
       actions: row.actionsJson,
@@ -171,9 +171,9 @@ function mapRules(rows) {
       createdAt: epochToDateTime(row.createdAtEpochMillis),
     });
     if (rule) rules.push(rule);
-    else skipped++;
+    else skippedRules.push({ name: text(row.name) || 'Untitled rule', reason });
   }
-  return { rules, skipped };
+  return { rules, skipped: skippedRules.length, skippedRules };
 }
 
 function mapSettings(preferences) {
@@ -193,7 +193,7 @@ export function iosBackupToState(payload) {
   const categories = mapCategories(payload.categories);
   const budgets = mapBudgets(payload.budgets);
   const goals = mapGoals(payload.goals);
-  const { rules, skipped: rulesSkipped } = mapRules(payload.extras?.rules);
+  const { rules, skipped: rulesSkipped, skippedRules } = mapRules(payload.extras?.rules);
 
   const state = {
     ...defaultState(),
@@ -221,5 +221,6 @@ export function iosBackupToState(payload) {
       rules: rules.length,
       rulesSkipped,
     },
+    skippedRules,
   };
 }

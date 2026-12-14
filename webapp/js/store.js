@@ -451,14 +451,17 @@ export function createStore(adapter = memoryAdapter(), options = {}) {
     }
     let raw;
     let counts = null;
+    let skippedRules = [];
     if (isAndroidBackup(parsed)) {
       const converted = androidBackupToState(parsed);
       raw = converted.state;
       counts = converted.counts;
+      skippedRules = converted.skippedRules ?? [];
     } else if (isIosBackup(parsed)) {
       const converted = iosBackupToState(parsed);
       raw = converted.state;
       counts = converted.counts;
+      skippedRules = converted.skippedRules ?? [];
     } else if (parsed && parsed.state) {
       raw = parsed.state;
     } else {
@@ -471,7 +474,7 @@ export function createStore(adapter = memoryAdapter(), options = {}) {
       throw new Error('The backup has transactions, but none could be read.');
     }
     commit(next);
-    return { state: next, counts };
+    return { state: next, counts, skippedRules };
   }
 
   function clearAll() {

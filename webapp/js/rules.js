@@ -362,18 +362,20 @@ function parseJson(value) {
 }
 
 /**
- * Converts a rule from a phone backup into a web rule, or null when the web
- * engine can't represent it (then it is skipped, never narrowed).
+ * Converts a rule from a phone backup, saying why when it can't:
+ * `{ rule }` on success, `{ rule: null, reason }` otherwise.
  *
  * Accepts both stored shapes the phone can read: the compound array
  * (`{field, operator, value, logicalOperator}`) and the legacy single object
  * (`{type: "merchant_contains", value}` for conditions, `{category,
  * transactionType}` for actions).
  */
-export function ruleFromPhone(input) {
+export function inspectPhoneRule(input) {
+  const refuse = (reason) => ({ rule: null, reason });
   const rawConditions = parseJson(input?.conditions);
   const rawActions = parseJson(input?.actions);
-  if (!rawConditions || !rawActions) return null;
+  if (!rawConditions) return refuse('conditions are not readable');
+  if (!rawActions) return refuse('actions are not readable');
 
   // Legacy single-condition object.
   let conditionList;
@@ -382,19 +384,20 @@ export function ruleFromPhone(input) {
   } else if (rawConditions.type === 'merchant_contains' && rawConditions.value) {
     conditionList = [{ field: 'MERCHANT', operator: 'CONTAINS', value: rawConditions.value }];
   } else {
-    return null;
+    return refuse('unrecognised conditions');
   }
 
   const conditions = [];
   for (const [index, condition] of conditionList.entries()) {
     const field = String(condition?.field ?? '').toUpperCase();
     const op = String(condition?.operator ?? '').toUpperCase();
-    if (!RULE_FIELDS[field]?.ops.includes(op)) return null;
+    if (!RULE_FIELDS[field]) return refuse(`unknown condition field "${field}"`);
+    if (!RULE_FIELDS[field].ops.includes(op)) return refuse(`unsupported operator "${op}" for ${field}`);
     const join = index === 0 ? 'AND' : String(condition?.logicalOperator ?? 'AND').toUpperCase();
-    if (join !== 'AND' && join !== 'OR') return null;
+    if (join !== 'AND' && join !== 'OR') return refuse(`unsupported logic "${join}"`);
     conditions.push({ field, op, value: String(condition?.value ?? ''), join });
   }
-  if (!conditions.length) return null;
+  if (!conditions.length) return refuse('no conditions');
 
   // Legacy single-action object.
   let actionList;
@@ -404,7 +407,7 @@ export function ruleFromPhone(input) {
     actionList = [];
     if (rawActions.category) actionList.push({ field: 'CATEGORY', actionType: 'SET', value: rawActions.category });
     if (rawActions.transactionType) actionList.push({ field: 'TYPE', actionType: 'SET', value: rawActions.transactionType });
-    if (!actionList.length) return null;
+    if (!actionList.length) return refuse('unrecognised actions');
   }
 
   const actions = [];
@@ -417,7 +420,9 @@ export function ruleFromPhone(input) {
       continue;
     }
     if (field === 'TAGS') {
-      if ((type !== 'ADD_TAG' && type !== 'REMOVE_TAG') || !value) return null;
+      if ((type !== 'ADD_TAG' && type !== 'REMOVE_TAG') || !value) {
+        return refuse(`unsupported tag action "${type}"`);
+      }
       actions.push({ type, field: 'TAGS', value });
       continue;
     }
@@ -433,23 +438,30 @@ export function ruleFromPhone(input) {
       actions.push({ type, field, value });
       continue;
     }
-    // Anything else (bank/account moves, transfer legs, unknown shapes) can't be
-    // represented without changing what the rule does.
-    return null;
+    // Bank/account moves, transfer legs and unknown shapes can't be represented
+    // without changing what the rule does.
+    return refuse(`unsupported action "${type} ${field}"`);
   }
-  if (!actions.length) return null;
+  if (!actions.length) return refuse('no actions');
 
   const enabled =
     input?.enabled === false ? false : input?.isActive == null ? true : Boolean(input.isActive);
 
-  return createRule({
-    name: input?.name,
-    enabled,
-    match: 'AND',
-    conditions,
-    actions,
-    createdAt: input?.createdAt,
-  });
+  return {
+    rule: createRule({
+      name: input?.name,
+      enabled,
+      match: 'AND',
+      conditions,
+      actions,
+      createdAt: input?.createdAt,
+    }),
+  };
+}
+
+/** Converts a rule from a phone backup into a web rule, or null when it can't be represented. */
+export function ruleFromPhone(input) {
+  return inspectPhoneRule(input).rule;
 }
 
 /** A rule's conditions in one line, for the list. */

@@ -11,7 +11,7 @@
 import { toISODateTime } from './dates.js';
 import { toMinor } from './money.js';
 import { TX_TYPE_KEYS, builtinCategories, defaultState } from './models.js';
-import { ruleFromPhone } from './rules.js';
+import { inspectPhoneRule } from './rules.js';
 
 export const ANDROID_BACKUP_PREFIX = 'PennyWise Backup v';
 export const ENCRYPTED_MAGIC = 'PWENC';
@@ -274,13 +274,16 @@ function mapSubscriptions(rows, today) {
 
 // ------------------------------------------------------------------- rules
 
-/** transaction_rules rows -> web rules, counting what can't be represented. */
+/**
+ * transaction_rules rows -> web rules, with the rules that can't be
+ * represented kept by name and reason so the user can review them.
+ */
 export function mapPhoneRules(rows, { conditionsKey = 'conditions', actionsKey = 'actions' } = {}) {
   const rules = [];
-  let skipped = 0;
+  const skippedRules = [];
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!row) continue;
-    const rule = ruleFromPhone({
+    const { rule, reason } = inspectPhoneRule({
       name: text(row.name),
       conditions: row[conditionsKey],
       actions: row[actionsKey],
@@ -288,9 +291,9 @@ export function mapPhoneRules(rows, { conditionsKey = 'conditions', actionsKey =
       createdAt: toLocalDateTime(row.createdAt ?? row.createdAtEpochMillis),
     });
     if (rule) rules.push(rule);
-    else skipped++;
+    else skippedRules.push({ name: text(row.name) || 'Untitled rule', reason });
   }
-  return { rules, skipped };
+  return { rules, skipped: skippedRules.length, skippedRules };
 }
 
 // ---------------------------------------------------------------- settings
@@ -329,7 +332,7 @@ export function androidBackupToState(backup) {
   const today = new Date().toISOString().slice(0, 10);
   const bills = mapSubscriptions(database.subscriptions, today);
   const categories = mapCategories(database.categories);
-  const { rules, skipped: rulesSkipped } = mapPhoneRules(database.rules);
+  const { rules, skipped: rulesSkipped, skippedRules } = mapPhoneRules(database.rules);
   const settings = mapSettings(backup.preferences);
 
   const state = {
@@ -358,5 +361,6 @@ export function androidBackupToState(backup) {
       rules: rules.length,
       rulesSkipped,
     },
+    skippedRules,
   };
 }

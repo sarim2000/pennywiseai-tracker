@@ -547,6 +547,8 @@ export default {
           if (counts.goals) parts.push(`${counts.goals} goals`);
           if (counts.bills) parts.push(`${counts.bills} bills`);
           if (counts.accounts) parts.push(`${counts.accounts} accounts`);
+          if (counts.rules) parts.push(`${counts.rules} rules`);
+          if (counts.rulesSkipped) parts.push(`${counts.rulesSkipped} rules not supported`);
         }
         ctx.toast(parts.length ? `Restored ${parts.join(' · ')}` : 'Backup restored');
         // Offer to anchor accounts that came back with rows but no starting figure.

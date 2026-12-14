@@ -9,6 +9,7 @@
 
 import { toISODateTime } from './dates.js';
 import { TX_TYPE_KEYS, builtinCategories, defaultState } from './models.js';
+import { ruleFromPhone } from './rules.js';
 
 const text = (value) => (value == null ? '' : String(value));
 
@@ -157,6 +158,24 @@ function mapGoals(rows) {
     .filter(Boolean);
 }
 
+function mapRules(rows) {
+  const rules = [];
+  let skipped = 0;
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row) continue;
+    const rule = ruleFromPhone({
+      name: text(row.name),
+      conditions: row.conditionsJson,
+      actions: row.actionsJson,
+      enabled: row.isActive !== false,
+      createdAt: epochToDateTime(row.createdAtEpochMillis),
+    });
+    if (rule) rules.push(rule);
+    else skipped++;
+  }
+  return { rules, skipped };
+}
+
 function mapSettings(preferences) {
   const prefs = preferences && typeof preferences === 'object' ? preferences : {};
   const settings = {};
@@ -174,6 +193,7 @@ export function iosBackupToState(payload) {
   const categories = mapCategories(payload.categories);
   const budgets = mapBudgets(payload.budgets);
   const goals = mapGoals(payload.goals);
+  const { rules, skipped: rulesSkipped } = mapRules(payload.extras?.rules);
 
   const state = {
     ...defaultState(),
@@ -182,6 +202,7 @@ export function iosBackupToState(payload) {
     budgets,
     goals,
     accounts,
+    rules,
     settings: { ...defaultState().settings, ...mapSettings(payload.preferences) },
   };
 
@@ -197,6 +218,8 @@ export function iosBackupToState(payload) {
       goals: goals.length,
       bills: 0,
       accounts: accounts.length,
+      rules: rules.length,
+      rulesSkipped,
     },
   };
 }

@@ -5,6 +5,7 @@
  */
 
 import { fromMinor, parseAmount } from './money.js';
+import { createRule } from './models.js';
 
 export const RULE_FIELDS = {
   MERCHANT: { label: 'Merchant', ops: ['CONTAINS', 'EQUALS', 'STARTS_WITH'] },
@@ -131,6 +132,68 @@ export function applyRuleResult(tx, outcome) {
     category: category || tx.category,
     tags: [...tags],
   };
+}
+
+const SUPPORTED_OPS = new Set(['EQUALS', 'NOT_EQUALS', 'CONTAINS', 'STARTS_WITH', 'GREATER_THAN', 'LESS_THAN']);
+
+function parseJson(value) {
+  if (Array.isArray(value)) return value;
+  try {
+    const parsed = JSON.parse(value ?? '[]');
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Converts a rule from a phone backup (conditions/actions as JSON, either a
+ * string or already parsed) into a web rule, or null when it can't be
+ * represented faithfully: a condition or action the web engine doesn't have
+ * would change what the rule does, so it is skipped instead of narrowed.
+ *
+ * @param {{ name?: string, conditions: string|object[], actions: string|object[],
+ *   enabled?: boolean, createdAt?: string }} input
+ */
+export function ruleFromPhone(input) {
+  const conditions = parseJson(input?.conditions);
+  const actions = parseJson(input?.actions);
+  if (!conditions?.length || !actions?.length) return null;
+
+  const mapped = [];
+  for (const condition of conditions) {
+    const field = String(condition?.field ?? '').toUpperCase();
+    const op = String(condition?.operator ?? '').toUpperCase();
+    if (!RULE_FIELDS[field] || !SUPPORTED_OPS.has(op)) return null;
+    mapped.push({ field, op, value: String(condition?.value ?? '') });
+  }
+
+  // One condition may be OR-ed with the rest on the phone; the web rule has a
+  // single mode, so only a consistent rule is imported.
+  const modes = new Set(conditions.map((condition) => String(condition?.logicalOperator ?? 'AND').toUpperCase()));
+  if (modes.size > 1) return null;
+
+  const result = { setCategory: '', addTags: [], removeTags: [], block: false };
+  for (const action of actions) {
+    const type = String(action?.actionType ?? '').toUpperCase();
+    const field = String(action?.field ?? '').toUpperCase();
+    const value = String(action?.value ?? '').trim();
+    if (type === 'SET' && field === 'CATEGORY' && value) result.setCategory = value;
+    else if (type === 'ADD_TAG' && value) result.addTags.push(value);
+    else if (type === 'REMOVE_TAG' && value) result.removeTags.push(value);
+    else if (type === 'BLOCK') result.block = true;
+    else return null;
+  }
+  if (!result.setCategory && !result.addTags.length && !result.removeTags.length && !result.block) return null;
+
+  return createRule({
+    name: input?.name,
+    enabled: input?.enabled !== false,
+    match: modes.has('OR') ? 'OR' : 'AND',
+    conditions: mapped,
+    actions: result,
+    createdAt: input?.createdAt,
+  });
 }
 
 /** A rule's conditions in one line, for the list. */

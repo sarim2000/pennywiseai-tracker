@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createStore } from '../js/store.js';
 import { memoryAdapter } from '../js/storage.js';
 import { createRule, normalizeState } from '../js/models.js';
-import { applyRuleResult, conditionMatches, describeConditions, runRules, ruleMatches } from '../js/rules.js';
+import { applyRuleResult, conditionMatches, describeConditions, ruleFromPhone, runRules, ruleMatches } from '../js/rules.js';
 
 const state = { accounts: [{ id: 'a1', bankName: 'HDFC Bank', last4: '4821' }] };
 
@@ -146,6 +146,112 @@ test('rules round-trip through a backup', () => {
   assert.equal(copy.getState().rules.length, 1);
   assert.equal(copy.getState().rules[0].name, 'Keep me');
   assert.equal(copy.getState().rules[0].actions.block, true);
+});
+
+test('a phone rule converts when everything it does is supported', () => {
+  const rule = ruleFromPhone({
+    name: 'Large HDFC spends are food',
+    conditions: JSON.stringify([
+      { field: 'ACCOUNT', operator: 'EQUALS', value: 'HDFC Bank||1234', logicalOperator: 'AND' },
+      { field: 'AMOUNT', operator: 'GREATER_THAN', value: '500', logicalOperator: 'AND' },
+    ]),
+    actions: JSON.stringify([
+      { field: 'CATEGORY', actionType: 'SET', value: 'Food & Dining' },
+      { field: 'TAGS', actionType: 'ADD_TAG', value: 'big' },
+    ]),
+  });
+  assert.equal(rule.name, 'Large HDFC spends are food');
+  assert.equal(rule.match, 'AND');
+  assert.equal(rule.conditions.length, 2);
+  assert.equal(rule.actions.setCategory, 'Food & Dining');
+  assert.deepEqual(rule.actions.addTags, ['big']);
+});
+
+test('a phone rule the web engine cannot fully represent is skipped, not narrowed', () => {
+  const supported = (overrides = {}) =>
+    ruleFromPhone({
+      conditions: [{ field: 'MERCHANT', operator: 'CONTAINS', value: 'x' }],
+      actions: [{ field: 'CATEGORY', actionType: 'SET', value: 'X' }],
+      ...overrides,
+    });
+  // A condition the web engine lacks (time of day).
+  assert.equal(
+    supported({ conditions: [{ field: 'TRANSACTION_TIME', operator: 'BEFORE', value: '09:00' }] }),
+    null,
+  );
+  // An operator it lacks.
+  assert.equal(supported({ conditions: [{ field: 'TYPE', operator: 'IN', value: 'EXPENSE,CREDIT' }] }), null);
+  // An action it lacks (append to the merchant).
+  assert.equal(supported({ actions: [{ field: 'MERCHANT', actionType: 'APPEND', value: ' y' }] }), null);
+  // Mixed AND / OR conditions.
+  assert.equal(
+    supported({
+      conditions: [
+        { field: 'MERCHANT', operator: 'CONTAINS', value: 'x', logicalOperator: 'AND' },
+        { field: 'TYPE', operator: 'EQUALS', value: 'INCOME', logicalOperator: 'OR' },
+      ],
+    }),
+    null,
+  );
+  // Broken JSON.
+  assert.equal(ruleFromPhone({ conditions: 'not json', actions: '[]' }), null);
+});
+
+test('phone rules come in with an Android backup', () => {
+  const backup = {
+    _format: 'PennyWise Backup v1.3',
+    database: {
+      rules: [
+        {
+          name: 'Tag rent',
+          conditions: JSON.stringify([{ field: 'CATEGORY', operator: 'EQUALS', value: 'Rent' }]),
+          actions: JSON.stringify([{ field: 'TAGS', actionType: 'ADD_TAG', value: 'fixed' }]),
+          isActive: true,
+        },
+        {
+          name: 'Too fancy',
+          conditions: JSON.stringify([{ field: 'TRANSACTION_HOUR', operator: 'IS', value: '9' }]),
+          actions: JSON.stringify([{ field: 'CATEGORY', actionType: 'SET', value: 'X' }]),
+          isActive: true,
+        },
+      ],
+    },
+  };
+  const store = createStore(memoryAdapter());
+  const result = store.importBackup(JSON.stringify(backup));
+  assert.equal(result.counts.rules, 1);
+  assert.equal(result.counts.rulesSkipped, 1);
+  assert.equal(store.getState().rules[0].name, 'Tag rent');
+  assert.deepEqual(store.getState().rules[0].actions.addTags, ['fixed']);
+});
+
+test('phone rules come in with an iPhone backup', () => {
+  const backup = {
+    version: 22,
+    exportDate: '2026-11-20T10:00:00Z',
+    transactions: [],
+    categories: [],
+    budgets: [],
+    accounts: [],
+    extras: {
+      rules: [
+        {
+          id: 'r1',
+          name: 'Block OTP',
+          priority: 1,
+          conditionsJson: JSON.stringify([{ field: 'SMS_TEXT', operator: 'CONTAINS', value: 'OTP' }]),
+          actionsJson: JSON.stringify([{ field: 'CATEGORY', actionType: 'BLOCK', value: '' }]),
+          isActive: true,
+          isSystemTemplate: false,
+          createdAtEpochMillis: 1762348800000,
+        },
+      ],
+    },
+  };
+  const store = createStore(memoryAdapter());
+  const result = store.importBackup(JSON.stringify(backup));
+  assert.equal(result.counts.rules, 1);
+  assert.equal(store.getState().rules[0].actions.block, true);
 });
 
 test('normalizeState repairs malformed rules', () => {

@@ -58,7 +58,22 @@ object CompiledPatterns {
             Regex("""to\s+([^\.\n]+?)(?:\s+on|\s+at|\s+Ref|\s+UPI)""", RegexOption.IGNORE_CASE)
         val FROM_PATTERN =
             Regex("""from\s+([^\.\n]+?)(?:\s+on|\s+at|\s+Ref|\s+UPI)""", RegexOption.IGNORE_CASE)
-        val AT_PATTERN = Regex("""at\s+([^\.\n]+?)(?:\s+on|\s+Ref)""", RegexOption.IGNORE_CASE)
+        // Not when a complete date or time follows: "credited ... at 05-11-2026
+        // 10:30:45 IST" has no payee after "at", and the timestamp used to be
+        // taken as one. A complete shape is required, so a merchant like
+        // "24-7 Market" still matches, and a month name needs a real date after
+        // it ("3 Octopus Cafe" is not a date). The leading [ \t]* keeps \s+
+        // from backtracking around the guard when the message has a double space.
+        private const val MONTH_TOKEN =
+            """(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?""" +
+                """|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"""
+        val AT_PATTERN = Regex(
+            """at\s+(?![ \t]*\d{1,2}:\d{2})(?![ \t]*\d{1,2}[/-]\d{1,2}[/-]\d{2,4})""" +
+                """(?![ \t]*\d{4}[/-]\d{1,2}[/-]\d{1,2})""" +
+                """(?![ \t]*\d{1,2}\s+$MONTH_TOKEN\b(?=[ \t]*[,.]?[ \t]*\d))""" +
+                """([^\.\n]+?)(?:\s+on|\s+Ref)""",
+            RegexOption.IGNORE_CASE
+        )
         val FOR_PATTERN =
             Regex("""for\s+([^\.\n]+?)(?:\s+on|\s+at|\s+Ref)""", RegexOption.IGNORE_CASE)
         val ALL_PATTERNS = listOf(TO_PATTERN, FROM_PATTERN, AT_PATTERN, FOR_PATTERN)

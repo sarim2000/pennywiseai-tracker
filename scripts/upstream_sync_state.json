@@ -1,0 +1,8 @@
+{
+  "upstream_remote": "origin",
+  "upstream_branch": "origin/main",
+  "base_commit": "55edab802c8023dd62cc3af8bf4ebe807e104df5",
+  "base_description": "Upstream commit tree-identical to fork parent 140f3ca15 (#1138, 2026-11-07)",
+  "fork_schema_version": 76,
+  "last_updated": "2026-12-14T01:25:00+05:30"
+}

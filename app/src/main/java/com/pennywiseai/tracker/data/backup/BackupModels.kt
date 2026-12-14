@@ -226,6 +226,8 @@ data class BackupStatistics(
     val totalWebhookProfiles: Int = 0,
     @SerialName("total_freeze_periods")
     val totalFreezePeriods: Int = 0,
+    @SerialName("total_trip_exclusions")
+    val totalTripExclusions: Int = 0,
 
     @SerialName("date_range")
     val dateRange: DateRange? = null
@@ -341,6 +343,8 @@ data class DatabaseSnapshot(
     val transactionLinks: List<TransactionLinkEntity> = emptyList(),
     @SerialName("refund_links")
     val refundLinks: List<UpstreamRefundLinkSnapshot> = emptyList(),
+    @SerialName("trip_exclusions")
+    val tripExclusions: List<TripExclusionEntity> = emptyList(),
     @SerialName("transaction_locations")
     val transactionLocations: List<TransactionLocationEntity> = emptyList(),
     @SerialName("webhook_profiles")
@@ -580,7 +584,60 @@ data class AppPreferences(
     val tagsReviewEnabled: Boolean = false,
 
     @SerialName("tags_review_period")
-    val tagsReviewPeriod: String = "PAST_DAY"
+    val tagsReviewPeriod: String = "PAST_DAY",
+
+    @SerialName("taught_templates")
+    val taughtTemplates: List<TaughtTemplate> = emptyList(),
+
+    @SerialName("weekend_country")
+    val weekendCountry: String? = null
+)
+
+/**
+ * One taught message shape, as stored on the device and in backups. Fields and enums
+ * travel by name so older/newer versions decode cleanly.
+ */
+@Serializable
+data class TaughtTemplate(
+    @SerialName("version")
+    val version: Int = CURRENT_VERSION,
+
+    @SerialName("id")
+    val id: String = "",
+
+    @SerialName("sender_key")
+    val senderKey: String = "",
+
+    @SerialName("parts")
+    val parts: List<TaughtTemplatePart> = emptyList(),
+
+    @SerialName("type")
+    val type: String = "",
+
+    @SerialName("currency")
+    val currency: String = "",
+
+    @SerialName("bank_name")
+    val bankName: String = "",
+
+    @SerialName("amount_format")
+    val amountFormat: String? = null,
+
+    @SerialName("fixed_merchant")
+    val fixedMerchant: String? = null
+) {
+    companion object {
+        const val CURRENT_VERSION = 1
+    }
+}
+
+@Serializable
+data class TaughtTemplatePart(
+    @SerialName("field")
+    val field: String = "",
+
+    @SerialName("text")
+    val text: String = ""
 )
 
 /**
@@ -592,7 +649,8 @@ sealed class ImportResult {
         val importedTransactions: Int,
         val importedCategories: Int,
         val skippedDuplicates: Int,
-        val skippedRows: Int = 0
+        val skippedRows: Int = 0,
+        val skippedReceipts: Int = 0
     ) : ImportResult()
 
     data class Error(val message: String) : ImportResult()
@@ -605,7 +663,7 @@ sealed class ImportResult {
  * Export result.
  */
 sealed class ExportResult {
-    data class Success(val file: java.io.File) : ExportResult()
+    data class Success(val file: java.io.File, val skippedReceipts: Int = 0) : ExportResult()
     data class Error(val message: String) : ExportResult()
 }
 

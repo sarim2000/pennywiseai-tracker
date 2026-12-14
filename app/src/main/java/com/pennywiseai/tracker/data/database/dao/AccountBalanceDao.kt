@@ -333,6 +333,37 @@ interface AccountBalanceDao {
     @Query("UPDATE account_balances SET statement_day = :statementDay WHERE bank_name = :bankName AND account_last4 = :accountLast4")
     suspend fun updateStatementDay(bankName: String, accountLast4: String, statementDay: Int?): Int
 
+    @Query("""
+        UPDATE account_balances
+        SET card_due_day = :dueDay, card_bill_amount = :amount, card_bill_as_of = :asOf
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4
+    """)
+    suspend fun setCardBill(
+        bankName: String,
+        accountLast4: String,
+        dueDay: Int?,
+        amount: BigDecimal?,
+        asOf: LocalDateTime?,
+    ): Int
+
+    @Query("""
+        UPDATE account_balances SET
+            statement_day = COALESCE(statement_day, :statementDay),
+            card_due_day = COALESCE(card_due_day, :dueDay),
+            card_bill_amount = COALESCE(card_bill_amount, CASE WHEN currency = :billCurrency THEN :billAmount END),
+            card_bill_as_of = COALESCE(card_bill_as_of, CASE WHEN currency = :billCurrency THEN :billAsOf END)
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4
+    """)
+    suspend fun fillMissingAccountFields(
+        bankName: String,
+        accountLast4: String,
+        statementDay: Int?,
+        dueDay: Int?,
+        billAmount: BigDecimal?,
+        billAsOf: LocalDateTime?,
+        billCurrency: String,
+    ): Int
+
     @Query("UPDATE account_balances SET profile_id = :profileId WHERE bank_name = :bankName AND account_last4 = :accountLast4")
     suspend fun setAccountProfile(bankName: String, accountLast4: String, profileId: Long): Int
 

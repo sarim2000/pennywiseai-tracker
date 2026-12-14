@@ -54,7 +54,7 @@ data class AccountBalanceEntity(
     val sourceType: String? = null,  // TRANSACTION, SMS_BALANCE, MANUAL, CARD_LINK
 
     @ColumnInfo(name = "account_type")
-    val accountType: String? = null,  // SAVINGS, CURRENT, CREDIT, CASH, LOAN
+    val accountType: String? = null,  // SAVINGS, CURRENT, CREDIT, CASH, WALLET, LOAN
 
     @ColumnInfo(name = "created_at")
     @Contextual
@@ -78,7 +78,21 @@ data class AccountBalanceEntity(
     // BigDecimal as a plain string and old backups without the key default to null.
     @ColumnInfo(name = "lowBalanceThreshold")
     @Contextual
-    val lowBalanceThreshold: BigDecimal? = null
+    val lowBalanceThreshold: BigDecimal? = null,
+
+    /** Day of the month the card's bill is due (1-31). Distinct from [statementDay]. */
+    @ColumnInfo(name = "card_due_day", defaultValue = "NULL")
+    val cardDueDay: Int? = null,
+
+    /** Latest statement amount entered by the user, in [currency]. */
+    @ColumnInfo(name = "card_bill_amount", defaultValue = "NULL")
+    @Contextual
+    val cardBillAmount: BigDecimal? = null,
+
+    /** Timestamp when [cardBillAmount] was recorded. */
+    @ColumnInfo(name = "card_bill_as_of", defaultValue = "NULL")
+    @Contextual
+    val cardBillAsOf: LocalDateTime? = null
 ) {
     /**
      * Label to show wherever the user picks or reads this account: the user-set
@@ -101,6 +115,24 @@ data class AccountBalanceEntity(
      */
     val isLiability: Boolean
         get() = isCreditCard || isLoan
+
+    /**
+     * Copies account-level card statement and bill fields from [from].
+     * Bill amount/date stay only when currencies match so an INR bill is not carried onto USD.
+     */
+    fun withAccountFieldsOf(from: AccountBalanceEntity?): AccountBalanceEntity =
+        if (from == null) {
+            this
+        } else {
+            val sameCurrency = from.currency == currency
+            copy(
+                statementDay = from.statementDay,
+                cardDueDay = from.cardDueDay,
+                cardBillAmount = from.cardBillAmount.takeIf { sameCurrency },
+                cardBillAsOf = from.cardBillAsOf.takeIf { sameCurrency },
+                lowBalanceThreshold = from.lowBalanceThreshold
+            )
+        }
 
     companion object {
         // Sentinel account_last4 for mobile-money wallets (eMola, M-Pesa

@@ -84,7 +84,14 @@ data class BudgetEntity(
 
     @ColumnInfo(name = "updated_at")
     @Contextual
-    val updatedAt: LocalDateTime = LocalDateTime.now()
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
+
+    @ColumnInfo(name = "rollover_enabled", defaultValue = "0")
+    val rolloverEnabled: Boolean = false,
+
+    @ColumnInfo(name = "rollover_since", defaultValue = "NULL")
+    @Contextual
+    val rolloverSince: LocalDate? = null
 )
 
 @Serializable

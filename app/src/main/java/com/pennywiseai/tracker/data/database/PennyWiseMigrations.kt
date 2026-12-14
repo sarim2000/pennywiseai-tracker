@@ -666,6 +666,53 @@ object PennyWiseMigrations {
     }
 
     /**
+     * Fork v76->77: Consolidates upstream Phase 6 schema additions cleanly on top of fork v76
+     * (all SQLite 3.18 / API 26 compatible; excludes upstream reimbursement_status / refund_links):
+     * - account_balances: card_due_day, card_bill_amount, card_bill_as_of
+     * - budgets: rollover_enabled, rollover_since
+     * - subscriptions: total_payments, payments_made
+     * - transaction_groups: trip_start, trip_end
+     * - trip_exclusions table + transactions(date_time) index
+     */
+    val MIGRATION_76_77 = object : Migration(76, 77) {
+        override suspend fun migrate(db: SQLiteConnection) {
+            for ((column, type) in listOf(
+                "card_due_day" to "INTEGER",
+                "card_bill_amount" to "TEXT",
+                "card_bill_as_of" to "TEXT",
+            )) {
+                if (!db.hasColumn("account_balances", column)) {
+                    db.execSQL("ALTER TABLE account_balances ADD COLUMN $column $type DEFAULT NULL")
+                }
+            }
+            if (!db.hasColumn("budgets", "rollover_enabled")) {
+                db.execSQL("ALTER TABLE budgets ADD COLUMN rollover_enabled INTEGER NOT NULL DEFAULT 0")
+            }
+            if (!db.hasColumn("budgets", "rollover_since")) {
+                db.execSQL("ALTER TABLE budgets ADD COLUMN rollover_since TEXT DEFAULT NULL")
+            }
+            if (!db.hasColumn("subscriptions", "total_payments")) {
+                db.execSQL("ALTER TABLE subscriptions ADD COLUMN total_payments INTEGER DEFAULT NULL")
+            }
+            if (!db.hasColumn("subscriptions", "payments_made")) {
+                db.execSQL("ALTER TABLE subscriptions ADD COLUMN payments_made INTEGER NOT NULL DEFAULT 0")
+            }
+            if (!db.hasColumn("transaction_groups", "trip_start")) {
+                db.execSQL("ALTER TABLE transaction_groups ADD COLUMN trip_start TEXT DEFAULT NULL")
+            }
+            if (!db.hasColumn("transaction_groups", "trip_end")) {
+                db.execSQL("ALTER TABLE transaction_groups ADD COLUMN trip_end TEXT DEFAULT NULL")
+            }
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `trip_exclusions` (`group_id` INTEGER NOT NULL, " +
+                    "`transaction_hash` TEXT NOT NULL, PRIMARY KEY(`group_id`, `transaction_hash`), " +
+                    "FOREIGN KEY(`group_id`) REFERENCES `transaction_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_date_time` ON `transactions` (`date_time`)")
+        }
+    }
+
+    /**
      * Single source of truth for the migration list. Both the Hilt-built
      * database (DatabaseModule.providePennyWiseDatabase) and the
      * BroadcastReceiver fallback path (PennyWiseDatabase.getInstance) reference this.
@@ -703,6 +750,7 @@ object PennyWiseMigrations {
         MIGRATION_73_74,
         MIGRATION_74_75,
         MIGRATION_75_76,
+        MIGRATION_76_77,
     )
 }
 

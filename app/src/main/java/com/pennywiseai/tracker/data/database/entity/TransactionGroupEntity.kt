@@ -30,5 +30,13 @@ data class TransactionGroupEntity(
 
     @ColumnInfo(name = "updated_at")
     @Contextual
-    val updatedAt: LocalDateTime = LocalDateTime.now()
+    val updatedAt: LocalDateTime = LocalDateTime.now(),
+
+    @ColumnInfo(name = "trip_start", defaultValue = "NULL")
+    @Contextual
+    val tripStart: LocalDateTime? = null,
+
+    @ColumnInfo(name = "trip_end", defaultValue = "NULL")
+    @Contextual
+    val tripEnd: LocalDateTime? = null
 )

@@ -13,7 +13,8 @@ import kotlinx.serialization.Serializable
     tableName = "transactions",
     indices = [
         Index(value = ["transaction_hash"], unique = true),
-        Index(value = ["duplicate_of_id"])
+        Index(value = ["duplicate_of_id"]),
+        Index(value = ["date_time"])
     ]
 )
 @Serializable

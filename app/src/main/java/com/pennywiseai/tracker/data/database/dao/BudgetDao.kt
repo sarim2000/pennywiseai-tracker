@@ -139,6 +139,9 @@ interface BudgetDao {
     @Query("UPDATE budgets SET limit_amount = :amount, updated_at = datetime('now') WHERE id = :budgetId")
     suspend fun updateBudgetLimitAmount(budgetId: Long, amount: java.math.BigDecimal)
 
+    @Query("UPDATE budgets SET rollover_since = :since WHERE id = :budgetId")
+    suspend fun updateRolloverSince(budgetId: Long, since: LocalDate?)
+
     @Query("SELECT COUNT(*) FROM budgets WHERE is_active = 1")
     suspend fun getActiveGroupCount(): Int
 

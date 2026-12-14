@@ -95,6 +95,12 @@ data class SubscriptionEntity(
     @ColumnInfo(name = "last_paid_at")
     @Contextual
     val lastPaidAt: LocalDate? = null,
+
+    @ColumnInfo(name = "total_payments", defaultValue = "NULL")
+    val totalPayments: Int? = null,
+
+    @ColumnInfo(name = "payments_made", defaultValue = "0")
+    val paymentsMade: Int = 0
 )
 
 @Serializable

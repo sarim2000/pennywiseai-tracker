@@ -100,6 +100,9 @@ open class UserPreferencesRepository @Inject constructor(
         val IS_AMOLED_MODE = booleanPreferencesKey("is_amoled_mode")
         val HIDE_STATUS_BAR = booleanPreferencesKey("hide_status_bar")
         val APP_FONT = stringPreferencesKey("app_font")
+        val UI_DENSITY = stringPreferencesKey("ui_density")
+        val ODOMETER_ANIMATIONS_ENABLED = booleanPreferencesKey("odometer_animations_enabled")
+        val CIRCULAR_THEME_REVEAL_ENABLED = booleanPreferencesKey("circular_theme_reveal_enabled")
         val HAS_SKIPPED_SMS_PERMISSION = booleanPreferencesKey("has_skipped_sms_permission")
         val HAS_COMPLETED_SMS_SCAN_AUTH = booleanPreferencesKey("has_completed_sms_scan_auth")
         val DEVELOPER_MODE_ENABLED = booleanPreferencesKey("developer_mode_enabled")
@@ -392,6 +395,11 @@ open class UserPreferencesRepository @Inject constructor(
                 appFont = preferences[PreferencesKeys.APP_FONT]?.let {
                     try { AppFont.valueOf(it) } catch (_: Exception) { AppFont.SYSTEM }
                 } ?: AppFont.SYSTEM,
+                uiDensity = preferences[PreferencesKeys.UI_DENSITY]?.let {
+                    try { UiDensity.valueOf(it) } catch (_: Exception) { UiDensity.COMPACT }
+                } ?: UiDensity.COMPACT,
+                odometerAnimationsEnabled = preferences[PreferencesKeys.ODOMETER_ANIMATIONS_ENABLED] ?: true,
+                circularThemeRevealEnabled = preferences[PreferencesKeys.CIRCULAR_THEME_REVEAL_ENABLED] ?: true,
                 hasSkippedSmsPermission = preferences[PreferencesKeys.HAS_SKIPPED_SMS_PERMISSION] ?: false,
                 hasCompletedSmsScanAuth = preferences[PreferencesKeys.HAS_COMPLETED_SMS_SCAN_AUTH] ?: false,
                 isDeveloperModeEnabled = preferences[PreferencesKeys.DEVELOPER_MODE_ENABLED] ?: false,
@@ -547,6 +555,24 @@ open class UserPreferencesRepository @Inject constructor(
     suspend fun updateAppFont(appFont: AppFont) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.APP_FONT] = appFont.name
+        }
+    }
+
+    suspend fun updateUiDensity(uiDensity: UiDensity) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.UI_DENSITY] = uiDensity.name
+        }
+    }
+
+    suspend fun updateOdometerAnimationsEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.ODOMETER_ANIMATIONS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun updateCircularThemeRevealEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.CIRCULAR_THEME_REVEAL_ENABLED] = enabled
         }
     }
 
@@ -2184,6 +2210,9 @@ data class UserPreferences(
     val isAmoledMode: Boolean = false,
     val hideStatusBar: Boolean = false,
     val appFont: AppFont = AppFont.SYSTEM,
+    val uiDensity: UiDensity = UiDensity.COMPACT,
+    val odometerAnimationsEnabled: Boolean = true,
+    val circularThemeRevealEnabled: Boolean = true,
     val hasSkippedSmsPermission: Boolean = false,
     val hasCompletedSmsScanAuth: Boolean = false,
     val isDeveloperModeEnabled: Boolean = false,

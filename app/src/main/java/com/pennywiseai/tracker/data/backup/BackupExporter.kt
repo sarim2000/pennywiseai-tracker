@@ -324,7 +324,11 @@ class BackupExporter @Inject constructor(
                 theme = ThemePreferences(
                     isDarkThemeEnabled = prefs.isDarkThemeEnabled,
                     isDynamicColorEnabled = prefs.isDynamicColorEnabled,
-                    hiddenNavTabs = prefs.hiddenNavTabs.toList()
+                    hiddenNavTabs = prefs.hiddenNavTabs.toList(),
+                    appFont = prefs.appFont.name,
+                    uiDensity = prefs.uiDensity.name,
+                    odometerAnimationsEnabled = prefs.odometerAnimationsEnabled,
+                    circularThemeRevealEnabled = prefs.circularThemeRevealEnabled
                 ),
                 sms = SmsPreferences(
                     hasSkippedSmsPermission = prefs.hasSkippedSmsPermission,

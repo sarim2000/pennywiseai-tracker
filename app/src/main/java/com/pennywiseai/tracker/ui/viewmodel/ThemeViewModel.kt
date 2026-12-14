@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.data.preferences.AccentColor
 import com.pennywiseai.tracker.data.preferences.AppFont
+import com.pennywiseai.tracker.data.preferences.UiDensity
 import com.pennywiseai.tracker.data.preferences.CoverStyle
 import com.pennywiseai.tracker.data.preferences.NavBarStyle
 import com.pennywiseai.tracker.data.preferences.ThemeStyle
@@ -118,6 +119,9 @@ class ThemeViewModel @Inject constructor(
                 isAmoledMode = preferences.isAmoledMode,
                 hideStatusBar = preferences.hideStatusBar,
                 appFont = preferences.appFont,
+                uiDensity = preferences.uiDensity,
+                odometerAnimationsEnabled = preferences.odometerAnimationsEnabled,
+                circularThemeRevealEnabled = preferences.circularThemeRevealEnabled,
                 hasSkippedSmsPermission = preferences.hasSkippedSmsPermission,
                 blurEffectsEnabled = preferences.blurEffectsEnabled,
                 navBarStyle = preferences.navBarStyle,
@@ -181,6 +185,24 @@ class ThemeViewModel @Inject constructor(
     fun updateAppFont(appFont: AppFont) {
         viewModelScope.launch {
             userPreferencesRepository.updateAppFont(appFont)
+        }
+    }
+
+    fun updateUiDensity(uiDensity: UiDensity) {
+        viewModelScope.launch {
+            userPreferencesRepository.updateUiDensity(uiDensity)
+        }
+    }
+
+    fun updateOdometerAnimationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.updateOdometerAnimationsEnabled(enabled)
+        }
+    }
+
+    fun updateCircularThemeRevealEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.updateCircularThemeRevealEnabled(enabled)
         }
     }
 
@@ -300,6 +322,9 @@ data class ThemeUiState(
     val isAmoledMode: Boolean = false,
     val hideStatusBar: Boolean = false,
     val appFont: AppFont = AppFont.SYSTEM,
+    val uiDensity: UiDensity = UiDensity.COMPACT,
+    val odometerAnimationsEnabled: Boolean = true,
+    val circularThemeRevealEnabled: Boolean = true,
     val hasSkippedSmsPermission: Boolean = false,
     val blurEffectsEnabled: Boolean = false,
     val navBarStyle: NavBarStyle = NavBarStyle.NORMAL,

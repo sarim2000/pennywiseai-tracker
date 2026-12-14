@@ -1261,6 +1261,20 @@ class BackupImporter @Inject constructor(
         preferences.theme.hiddenNavTabs?.let {
             userPreferencesRepository.updateHiddenNavTabs(it.toSet())
         }
+        preferences.theme.appFont?.let { raw ->
+            runCatching { com.pennywiseai.tracker.data.preferences.AppFont.valueOf(raw) }
+                .getOrNull()?.let { userPreferencesRepository.updateAppFont(it) }
+        }
+        preferences.theme.uiDensity?.let { raw ->
+            runCatching { com.pennywiseai.tracker.data.preferences.UiDensity.valueOf(raw) }
+                .getOrNull()?.let { userPreferencesRepository.updateUiDensity(it) }
+        }
+        preferences.theme.odometerAnimationsEnabled?.let {
+            userPreferencesRepository.updateOdometerAnimationsEnabled(it)
+        }
+        preferences.theme.circularThemeRevealEnabled?.let {
+            userPreferencesRepository.updateCircularThemeRevealEnabled(it)
+        }
         
         // SMS preferences
         userPreferencesRepository.updateHasSkippedSmsPermission(preferences.sms.hasSkippedSmsPermission)

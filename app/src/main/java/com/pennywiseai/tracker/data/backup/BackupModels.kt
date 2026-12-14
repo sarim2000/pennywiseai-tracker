@@ -408,7 +408,19 @@ data class ThemePreferences(
     // Routes of hidden bottom-bar tabs (#912). Null in older backups, so a
     // restore of one leaves the current choice alone.
     @SerialName("hidden_nav_tabs")
-    val hiddenNavTabs: List<String>? = null
+    val hiddenNavTabs: List<String>? = null,
+
+    @SerialName("app_font")
+    val appFont: String? = null,
+
+    @SerialName("ui_density")
+    val uiDensity: String? = null,
+
+    @SerialName("odometer_animations_enabled")
+    val odometerAnimationsEnabled: Boolean? = null,
+
+    @SerialName("circular_theme_reveal_enabled")
+    val circularThemeRevealEnabled: Boolean? = null
 )
 
 @Serializable

@@ -1,11 +1,13 @@
 package com.pennywiseai.tracker.ui.theme
 
 import android.app.Activity
+import android.icu.util.ULocale
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -14,14 +16,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
 import com.pennywiseai.tracker.data.preferences.AccentColor
 import com.pennywiseai.tracker.data.preferences.AppFont
 import com.pennywiseai.tracker.data.preferences.ThemeStyle
+import com.pennywiseai.tracker.data.preferences.UiDensity
+import com.pennywiseai.tracker.ui.animations.LocalOdometerAnimations
 import com.pennywiseai.tracker.ui.effects.LocalBlurEffects
 
 internal val LightColorScheme = lightColorScheme(
@@ -128,6 +137,25 @@ val ColorScheme.investment: Color
     @Composable
     get() = if (isDarkTheme()) investment_dark else investment_light
 
+val LocalUiDensity = staticCompositionLocalOf { UiDensity.COMPACT }
+
+/**
+ * Resolves typography for [appFont]. Bundled fonts only ship Latin glyphs, so
+ * non-Latin locales automatically fall back to the system family.
+ */
+internal fun typographyFor(appFont: AppFont, latinScript: Boolean, darkTheme: Boolean = false): Typography =
+    if (!latinScript) {
+        getTypography(FontFamily.Default)
+    } else {
+        when (appFont) {
+            AppFont.SYSTEM -> getTypography(FontFamily.Default)
+            AppFont.SN_PRO -> getTypography(SNProFontFamily)
+            AppFont.GOOGLE_SANS_FLEX -> googleSansFlexTypography(
+                if (darkTheme) GoogleSansFlexAxes.DARK_GRADE else GoogleSansFlexAxes.LIGHT_GRADE
+            )
+        }
+    }
+
 @Composable
 fun PennyWiseTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -137,6 +165,10 @@ fun PennyWiseTheme(
     isAmoledMode: Boolean = false,
     appFont: AppFont = AppFont.SYSTEM,
     blurEffects: Boolean = true,
+    uiDensity: UiDensity = UiDensity.COMPACT,
+    odometerAnimations: Boolean = true,
+    darkStatusBars: Boolean = darkTheme,
+    darkNavigationBars: Boolean = darkTheme,
     content: @Composable () -> Unit
 ) {
     var colorScheme = when {
@@ -182,25 +214,35 @@ fun PennyWiseTheme(
 
             // Control whether status bar icons should be dark or light
             val windowInsetsController = WindowCompat.getInsetsController(window, view)
-            windowInsetsController.isAppearanceLightStatusBars = !darkTheme
-            windowInsetsController.isAppearanceLightNavigationBars = !darkTheme
+            windowInsetsController.isAppearanceLightStatusBars = !darkStatusBars
+            windowInsetsController.isAppearanceLightNavigationBars = !darkNavigationBars
         }
     }
 
-    val fontFamily = when (appFont) {
-        AppFont.SYSTEM -> FontFamily.Default
-        AppFont.SN_PRO -> SNProFontFamily
+    val locale = LocalConfiguration.current.locales[0]
+    val latinScript = remember(locale) { ULocale.addLikelySubtags(ULocale.forLocale(locale)).script == "Latn" }
+    val typography = remember(appFont, latinScript, darkTheme) { typographyFor(appFont, latinScript, darkTheme) }
+    val baseDensity = LocalDensity.current
+    val effectiveDensity = remember(baseDensity, uiDensity) {
+        when (uiDensity) {
+            UiDensity.COMPACT -> baseDensity
+            UiDensity.RELAXED -> Density(baseDensity.density * 1.06f, baseDensity.fontScale)
+        }
     }
 
     CompositionLocalProvider(
         LocalBlurEffects provides blurEffects,
-        LocalDarkTheme provides darkTheme
+        LocalDarkTheme provides darkTheme,
+        LocalGoogleSansFlexActive provides (latinScript && appFont == AppFont.GOOGLE_SANS_FLEX),
+        LocalUiDensity provides uiDensity,
+        LocalOdometerAnimations provides odometerAnimations,
+        LocalDensity provides effectiveDensity,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             // Springy, overshooting spatial motion for every M3 component.
             motionScheme = MotionScheme.expressive(),
-            typography = getTypography(fontFamily = fontFamily),
+            typography = typography,
             shapes = Shapes,
             content = content
         )

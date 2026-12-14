@@ -458,6 +458,20 @@
     <string name="appearance_font_default">Default</string>
     <string name="appearance_font_default_subtitle">System</string>
     <string name="appearance_font_sn_pro_subtitle">Modern Mono</string>
+    <string name="appearance_font_google_sans_flex_subtitle">Latin only</string>
+
+    <!-- UI Density -->
+    <string name="appearance_density_section">UI Density</string>
+    <string name="appearance_density_subtitle">Adjust spacing and information density across screens</string>
+    <string name="appearance_density_compact">Compact</string>
+    <string name="appearance_density_relaxed">Relaxed</string>
+
+    <!-- Motion polish -->
+    <string name="appearance_motion_section">Motion &amp; Polish</string>
+    <string name="appearance_motion_odometer_title">Number roll animations</string>
+    <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
+    <string name="appearance_motion_reveal_title">Circular theme reveal</string>
+    <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
 
     <!-- ══ Webhooks screen ══ -->
     <string name="webhooks_title">Webhooks</string>

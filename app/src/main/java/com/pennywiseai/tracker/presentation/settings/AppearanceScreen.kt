@@ -49,6 +49,8 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Tonality
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -101,7 +103,9 @@ import com.pennywiseai.tracker.data.preferences.AppFont
 import com.pennywiseai.tracker.data.preferences.CoverStyle
 import com.pennywiseai.tracker.data.preferences.NavBarStyle
 import com.pennywiseai.tracker.data.preferences.ThemeStyle
+import com.pennywiseai.tracker.data.preferences.UiDensity
 import com.pennywiseai.tracker.presentation.navigation.BottomNavItem
+import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.PreferenceSwitch
@@ -186,6 +190,7 @@ import com.pennywiseai.tracker.ui.theme.RosePine_Surface_tertiary
 import com.pennywiseai.tracker.ui.theme.RosePine_Text
 import com.pennywiseai.tracker.ui.theme.RosePine_Text_secondary
 import com.pennywiseai.tracker.ui.theme.RosePine_Text_tertiary
+import com.pennywiseai.tracker.ui.theme.GoogleSansFlexHeadingFamily
 import com.pennywiseai.tracker.ui.theme.SNProFontFamily
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.viewmodel.ThemeViewModel
@@ -412,6 +417,25 @@ fun AppearanceScreen(
                     onStyleSelected = { themeViewModel.updateCoverStyle(it) }
                 )
 
+                // UI Density Section
+                SectionHeaderV2(
+                    title = stringResource(R.string.appearance_density_section),
+                    subtitle = stringResource(R.string.appearance_density_subtitle),
+                    modifier = Modifier.padding(start = Dimensions.Padding.content)
+                )
+                ConnectedChoiceRow(
+                    options = listOf(UiDensity.COMPACT, UiDensity.RELAXED),
+                    selected = themeUiState.uiDensity,
+                    onSelect = { themeViewModel.updateUiDensity(it) },
+                    label = { density ->
+                        when (density) {
+                            UiDensity.COMPACT -> stringResource(R.string.appearance_density_compact)
+                            UiDensity.RELAXED -> stringResource(R.string.appearance_density_relaxed)
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = Spacing.md)
+                )
+
                 // Font Selection Section
                 SectionHeaderV2(
                     title = stringResource(R.string.appearance_fonts_section),
@@ -421,6 +445,50 @@ fun AppearanceScreen(
                     currentFont = themeUiState.appFont,
                     onFontSelected = { themeViewModel.updateAppFont(it) }
                 )
+
+                // Motion & Polish Section
+                SectionHeaderV2(
+                    title = stringResource(R.string.appearance_motion_section),
+                    modifier = Modifier.padding(start = Dimensions.Padding.content)
+                )
+                GroupedList {
+                    PreferenceSwitch(
+                        title = stringResource(R.string.appearance_motion_odometer_title),
+                        subtitle = stringResource(R.string.appearance_motion_odometer_subtitle),
+                        checked = themeUiState.odometerAnimationsEnabled,
+                        onCheckedChange = { themeViewModel.updateOdometerAnimationsEnabled(it) },
+                        leadingIcon = {
+                            IconTile(
+                                icon = Icons.Default.Speed,
+                                containerColor = if (themeUiState.odometerAnimationsEnabled) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = if (themeUiState.odometerAnimationsEnabled) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        position = ListItemPosition.Top
+                    )
+                    PreferenceSwitch(
+                        title = stringResource(R.string.appearance_motion_reveal_title),
+                        subtitle = stringResource(R.string.appearance_motion_reveal_subtitle),
+                        checked = themeUiState.circularThemeRevealEnabled,
+                        onCheckedChange = { themeViewModel.updateCircularThemeRevealEnabled(it) },
+                        leadingIcon = {
+                            IconTile(
+                                icon = Icons.Default.Tonality,
+                                containerColor = if (themeUiState.circularThemeRevealEnabled) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = if (themeUiState.circularThemeRevealEnabled) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        position = ListItemPosition.Bottom
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(Spacing.xl))
             }
@@ -1064,12 +1132,7 @@ private fun FontSelector(
                 modifier = Modifier
                     .weight(1f)
                     .height(80.dp)
-                    .clip(
-                        RoundedCornerShape(
-                            topStart = 4.dp, topEnd = 16.dp,
-                            bottomStart = 4.dp, bottomEnd = 16.dp
-                        )
-                    )
+                    .clip(RoundedCornerShape(4.dp))
                     .background(
                         color = if (currentFont == AppFont.SN_PRO)
                             MaterialTheme.colorScheme.tertiaryContainer
@@ -1094,6 +1157,47 @@ private fun FontSelector(
                         fontFamily = SNProFontFamily,
                         color = if (currentFont == AppFont.SN_PRO)
                             MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Google Sans Flex Option
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(80.dp)
+                    .clip(
+                        RoundedCornerShape(
+                            topStart = 4.dp, topEnd = 16.dp,
+                            bottomStart = 4.dp, bottomEnd = 16.dp
+                        )
+                    )
+                    .background(
+                        color = if (currentFont == AppFont.GOOGLE_SANS_FLEX)
+                            MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerLow
+                    )
+                    .clickable { onFontSelected(AppFont.GOOGLE_SANS_FLEX) },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Google Sans Flex",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = GoogleSansFlexHeadingFamily,
+                        maxLines = 1,
+                        color = if (currentFont == AppFont.GOOGLE_SANS_FLEX)
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = stringResource(R.string.appearance_font_google_sans_flex_subtitle),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = GoogleSansFlexHeadingFamily,
+                        color = if (currentFont == AppFont.GOOGLE_SANS_FLEX)
+                            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

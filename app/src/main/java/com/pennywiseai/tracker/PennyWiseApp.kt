@@ -35,6 +35,11 @@ import com.pennywiseai.tracker.navigation.Home
 import com.pennywiseai.tracker.navigation.OnBoarding
 import com.pennywiseai.tracker.navigation.PennyWiseNavHost
 import com.pennywiseai.tracker.navigation.navigate
+import com.pennywiseai.tracker.data.preferences.AccentColor
+import com.pennywiseai.tracker.data.preferences.AppFont
+import com.pennywiseai.tracker.data.preferences.ThemeStyle
+import com.pennywiseai.tracker.data.preferences.UiDensity
+import com.pennywiseai.tracker.ui.animations.ThemeReveal
 import com.pennywiseai.tracker.ui.theme.PennyWiseTheme
 import com.pennywiseai.tracker.ui.ShakeToHideAmounts
 import com.pennywiseai.tracker.presentation.applock.AppLockViewModel
@@ -230,50 +235,79 @@ fun PennyWiseApp(
         coverForLock(checks, isLockEnabled, isLocked, unlockedOnScreen, onLockScreen)
     }
 
-    PennyWiseTheme(
+    val look = AppearanceLook(
         darkTheme = darkTheme,
         dynamicColor = themeUiState.isDynamicColorEnabled,
         themeStyle = themeUiState.themeStyle,
         accentColor = themeUiState.accentColor,
         isAmoledMode = themeUiState.isAmoledMode,
         appFont = themeUiState.appFont,
-        blurEffects = themeUiState.blurEffectsEnabled
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            PennyWiseNavHost(
-                backStack = backStack,
-                // Out of the accessibility tree too, or TalkBack reads what the cover hides.
-                modifier = if (covered) Modifier.clearAndSetSemantics { } else Modifier,
-                onEditComplete = onEditComplete ?: {}
-            )
-            if (covered) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                        // Swallow touches meant for the screen it hides.
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) awaitPointerEvent().changes.forEach { it.consume() }
+        uiDensity = themeUiState.uiDensity,
+    )
+
+    ThemeReveal(
+        target = look,
+        enabled = !covered && themeUiState.circularThemeRevealEnabled,
+    ) { shown, statusBars, navBars ->
+        PennyWiseTheme(
+            darkTheme = shown.darkTheme,
+            darkStatusBars = statusBars.darkTheme,
+            darkNavigationBars = navBars.darkTheme,
+            dynamicColor = shown.dynamicColor,
+            themeStyle = shown.themeStyle,
+            accentColor = shown.accentColor,
+            isAmoledMode = shown.isAmoledMode,
+            appFont = shown.appFont,
+            blurEffects = themeUiState.blurEffectsEnabled,
+            uiDensity = shown.uiDensity,
+            odometerAnimations = themeUiState.odometerAnimationsEnabled,
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                PennyWiseNavHost(
+                    backStack = backStack,
+                    // Out of the accessibility tree too, or TalkBack reads what the cover hides.
+                    modifier = if (covered) Modifier.clearAndSetSemantics { } else Modifier,
+                    onEditComplete = onEditComplete ?: {}
+                )
+                if (covered) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            // Swallow touches meant for the screen it hides.
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                                }
                             }
-                        }
-                )
-            }
+                    )
+                }
 
-            val pinPromptRequest by actualAppLockViewModel.appAuthManager.pinPromptRequest.collectAsStateWithLifecycle()
-            if (pinPromptRequest != null) {
-                com.pennywiseai.tracker.ui.components.security.CustomPinPromptSheet(
-                    title = pinPromptRequest!!.title,
-                    subtitle = pinPromptRequest!!.subtitle,
-                    appAuthManager = actualAppLockViewModel.appAuthManager,
-                    onSuccess = { actualAppLockViewModel.appAuthManager.onPinPromptSuccess() },
-                    onDismiss = { actualAppLockViewModel.appAuthManager.dismissPinPrompt() }
-                )
-            }
+                val pinPromptRequest by actualAppLockViewModel.appAuthManager.pinPromptRequest.collectAsStateWithLifecycle()
+                if (pinPromptRequest != null) {
+                    com.pennywiseai.tracker.ui.components.security.CustomPinPromptSheet(
+                        title = pinPromptRequest!!.title,
+                        subtitle = pinPromptRequest!!.subtitle,
+                        appAuthManager = actualAppLockViewModel.appAuthManager,
+                        onSuccess = { actualAppLockViewModel.appAuthManager.onPinPromptSuccess() },
+                        onDismiss = { actualAppLockViewModel.appAuthManager.dismissPinPrompt() }
+                    )
+                }
 
+            }
         }
     }
 }
+
+private data class AppearanceLook(
+    val darkTheme: Boolean,
+    val dynamicColor: Boolean,
+    val themeStyle: ThemeStyle,
+    val accentColor: AccentColor,
+    val isAmoledMode: Boolean,
+    val appFont: AppFont,
+    val uiDensity: UiDensity,
+)
 
 /**
  * Whether to hide the app behind a plain cover. The lock screen is pushed only

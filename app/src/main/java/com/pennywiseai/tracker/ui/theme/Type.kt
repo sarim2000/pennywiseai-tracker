@@ -30,6 +30,17 @@ val SNProFontFamily = FontFamily(
 )
 
 /**
+ * Google Sans Flex — Material 3 Expressive's typeface — from one variable font
+ * (`res/font/google_sans_flex.ttf`, instanced down to its `wght`, `ROND`,
+ * `opsz` and `GRAD` axes).
+ */
+val GoogleSansFlexFamily = googleSansFlexFamily(GoogleSansFlexAxes.BODY_ROUNDNESS, opticalSize = 18f, grade = 0f)
+
+/** Display, headline and title roles: the rounded, expressive cut. */
+val GoogleSansFlexHeadingFamily =
+    googleSansFlexFamily(GoogleSansFlexAxes.HEADING_ROUNDNESS, opticalSize = 18f, grade = 0f)
+
+/**
  * The type scale.
  *
  * Two deliberate departures from stock Material 3, both aimed at making
@@ -60,65 +71,68 @@ val SNProFontFamily = FontFamily(
  * | `labelLarge` | Buttons, prominent inline actions |
  * | `labelMedium`/`Small` | Chips, badges, axis ticks, overlines |
  */
-private fun baseTypography(fontFamily: FontFamily): Typography = Typography(
+private fun baseTypography(
+    fontFamily: FontFamily,
+    headingFamily: FontFamily = fontFamily,
+): Typography = Typography(
     displayLarge = TextStyle(
-        fontFamily = fontFamily,
+        fontFamily = headingFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 57.sp,
         lineHeight = 64.sp,
         letterSpacing = (-1).sp
     ),
     displayMedium = TextStyle(
-        fontFamily = fontFamily,
+        fontFamily = headingFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 45.sp,
         lineHeight = 52.sp,
         letterSpacing = (-0.5).sp
     ),
     displaySmall = TextStyle(
-        fontFamily = fontFamily,
+        fontFamily = headingFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 36.sp,
         lineHeight = 44.sp,
         letterSpacing = (-0.25).sp
     ),
     headlineLarge = TextStyle(
-        fontFamily = fontFamily,
+        fontFamily = headingFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 32.sp,
         lineHeight = 40.sp,
         letterSpacing = (-0.25).sp
     ),
     headlineMedium = TextStyle(
-        fontFamily = fontFamily,
+        fontFamily = headingFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 28.sp,
         lineHeight = 36.sp,
         letterSpacing = (-0.2).sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = fontFamily,
+        fontFamily = headingFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 24.sp,
         lineHeight = 32.sp,
         letterSpacing = (-0.15).sp
     ),
     titleLarge = TextStyle(
-        fontFamily = fontFamily,
+        fontFamily = headingFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
         letterSpacing = (-0.1).sp
     ),
     titleMedium = TextStyle(
-        fontFamily = fontFamily,
+        fontFamily = headingFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 24.sp,
         letterSpacing = 0.sp
     ),
     titleSmall = TextStyle(
-        fontFamily = fontFamily,
+        fontFamily = headingFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 20.sp,
@@ -180,10 +194,35 @@ private fun baseTypography(fontFamily: FontFamily): Typography = Typography(
  * (the Home balance, a screen's large title) — emphasis everywhere is emphasis
  * nowhere.
  */
+fun getTypography(
+    fontFamily: FontFamily = FontFamily.Default,
+    headingFamily: FontFamily = fontFamily,
+): Typography = baseTypography(fontFamily, headingFamily).withEmphasized()
+
+/**
+ * The scale in Google Sans Flex, each role pinned to the optical size of its
+ * font size in sp, never under 18 (see [GoogleSansFlexAxes.OPTICAL_SIZES]).
+ */
+internal fun googleSansFlexTypography(grade: Float): Typography {
+    val b = baseTypography(FontFamily.Default, FontFamily.Default)
+    fun TextStyle.heading() =
+        copy(fontFamily = googleSansFlexFamily(GoogleSansFlexAxes.HEADING_ROUNDNESS, fontSize, grade))
+    fun TextStyle.body() = copy(fontFamily = googleSansFlexFamily(GoogleSansFlexAxes.BODY_ROUNDNESS, fontSize, grade))
+    return Typography(
+        displayLarge = b.displayLarge.heading(), displayMedium = b.displayMedium.heading(),
+        displaySmall = b.displaySmall.heading(),
+        headlineLarge = b.headlineLarge.heading(), headlineMedium = b.headlineMedium.heading(),
+        headlineSmall = b.headlineSmall.heading(),
+        titleLarge = b.titleLarge.heading(), titleMedium = b.titleMedium.heading(), titleSmall = b.titleSmall.heading(),
+        bodyLarge = b.bodyLarge.body(), bodyMedium = b.bodyMedium.body(), bodySmall = b.bodySmall.body(),
+        labelLarge = b.labelLarge.body(), labelMedium = b.labelMedium.body(), labelSmall = b.labelSmall.body(),
+    ).withEmphasized()
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-fun getTypography(fontFamily: FontFamily = FontFamily.Default): Typography {
-    val b = baseTypography(fontFamily)
-    // 400 → 500, 600 → 700: Material's own emphasized step.
+private fun Typography.withEmphasized(): Typography {
+    val b = this
+    // 400 -> 500, 600 -> 700: Material's own emphasized step.
     fun TextStyle.emphasized() =
         copy(fontWeight = FontWeight(((fontWeight ?: FontWeight.Normal).weight + 100).coerceAtMost(900)))
     return Typography(

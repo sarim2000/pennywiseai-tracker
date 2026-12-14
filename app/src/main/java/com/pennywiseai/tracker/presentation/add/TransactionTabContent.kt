@@ -196,7 +196,7 @@ private fun AccountSelectorCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TransactionTabContent(
     viewModel: AddViewModel,
@@ -1540,7 +1540,7 @@ fun ReceiptManager.PdfProblem.message(): UiText = UiText.Res(
     }
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AddBudgetImpactSection(
     budgetImpactType: BudgetImpactType?,

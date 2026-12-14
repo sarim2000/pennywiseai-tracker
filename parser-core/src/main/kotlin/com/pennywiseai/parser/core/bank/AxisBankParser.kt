@@ -220,8 +220,9 @@ class AxisBankParser : BaseIndianBankParser() {
         // payee anywhere in the message still wins.
         // Operation codes are alphanumeric: P2A (person to account), P2M, ...
         if (Regex("""\bIMPS[/-][A-Z0-9]{3}[/-]""", RegexOption.IGNORE_CASE).containsMatchIn(message)) {
-            val credited = Regex("""\bcredited\b""", RegexOption.IGNORE_CASE).containsMatchIn(message)
-            return if (credited) "IMPS Credit" else "IMPS Debit"
+            // Same direction the row is typed with, so "received"/"deposited" count too.
+            val incoming = extractTransactionType(message) == TransactionType.INCOME
+            return if (incoming) "IMPS Credit" else "IMPS Debit"
         }
         return null
     }

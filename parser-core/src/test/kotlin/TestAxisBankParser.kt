@@ -288,6 +288,21 @@ For any details, call 1800000000 - Axis Bank""",
                     reference = "510048508040",
                     accountLast4 = "1234"
                 )
+            ),
+            ParserTestCase(
+                name = "IMPS received - labelled as a credit",
+                message = """INR 1,500.00 received in A/c no. XX1234
+Ref: IMPS/P2A/510048508040/ABC100/XYZ
+For any details, call 1800000000 - Axis Bank""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("1500.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "IMPS Credit",
+                    reference = "510048508040",
+                    accountLast4 = "1234"
+                )
             )
         )
 

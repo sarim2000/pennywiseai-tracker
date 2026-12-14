@@ -1208,6 +1208,7 @@ class HomeViewModel @Inject constructor(
 
         // Update UI to show scanning
         scanWorkId = workRequest.id
+        scanSeen = false
         // A rebuild deletes and recreates SMS rows, so its saved count isn't "new".
         scanReportsNew = !forceResync
         scanResultJob?.cancel()
@@ -1237,6 +1238,11 @@ class HomeViewModel @Inject constructor(
                 val currentWork = shown.firstOrNull { !it.state.isFinished }
                     ?: shown.firstOrNull { it.id == scanWorkId }
                     ?: shown.firstOrNull()
+                if (currentWork?.id == scanWorkId) scanSeen = true
+                // The scan shown here finished and a quiet one replaced its record before
+                // this collector saw it end: it is over. (Not before it was first seen: a
+                // scan just asked for may not be listed yet.)
+                if (currentWork == null && scanSeen) _uiState.value = _uiState.value.copy(isScanning = false)
                 if (currentWork != null) {
                     _smsScanWorkInfo.value = currentWork
 
@@ -1265,6 +1271,7 @@ class HomeViewModel @Inject constructor(
     }
 
     private var scanWorkId: java.util.UUID? = null
+    private var scanSeen = false
     private var scanReportsNew = true
     private var scanResultJob: kotlinx.coroutines.Job? = null
 

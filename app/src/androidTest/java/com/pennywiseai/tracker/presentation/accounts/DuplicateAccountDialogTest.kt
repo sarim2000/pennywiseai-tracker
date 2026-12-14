@@ -146,9 +146,12 @@ class DuplicateAccountDialogTest {
             assertEquals("000", updated.fromAccount)
             assertEquals("Another Bank", updated.fromBankName)
             balances.seedManualAccount(AccountBalanceEntity(bankName = "Target Bank", accountLast4 = "1000",
-                balance = BigDecimal.ZERO, timestamp = time), BigDecimal.ZERO)
+                balance = BigDecimal.ONE, timestamp = time), BigDecimal.ONE)
             balances.recomputeManualBalance("Target Bank", "1000")
-            assertEquals(BigDecimal.ONE, balances.getLatestBalance("Target Bank", "1000")?.balance)
+            // The moved leg counts on its new account: the balance typed (1) is the one
+            // after it, so the opening is 0 and the recompute lands on 1 again.
+            assertEquals(0, db.accountBalanceDao().getOpeningRow("Target Bank", "1000")!!.balance.signum())
+            assertEquals(0, BigDecimal.ONE.compareTo(balances.getLatestBalance("Target Bank", "1000")?.balance))
         } finally { db.close() }
     }
 

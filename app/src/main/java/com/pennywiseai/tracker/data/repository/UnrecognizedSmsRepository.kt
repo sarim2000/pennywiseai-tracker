@@ -66,6 +66,20 @@ class UnrecognizedSmsRepository @Inject constructor(
     suspend fun insertAll(smsList: List<UnrecognizedSmsEntity>) {
         dao.insertAll(smsList)
     }
+
+    suspend fun find(sender: String, body: String): UnrecognizedSmsEntity? = dao.findBySenderAndBody(sender, body)
+
+    /**
+     * Marks this message handled: hides its row (inserting one first when picked from the inbox)
+     * so future scans do not offer it again.
+     */
+    suspend fun settle(sender: String, body: String, receivedAt: LocalDateTime) {
+        val id = dao.findBySenderAndBody(sender, body)?.id
+            ?: dao.insert(UnrecognizedSmsEntity(sender = sender, smsBody = body, receivedAt = receivedAt)).takeIf { it > 0 }
+            ?: return
+        dao.softDeleteById(id)
+        SmsBroadcastReceiver.cancelSuggestion(context, id)
+    }
     
     /**
      * Mark messages as reported
@@ -101,7 +115,7 @@ class UnrecognizedSmsRepository @Inject constructor(
         SmsBroadcastReceiver.cancelSuggestion(context, id)
     }
     
-    private companion object {
+    companion object {
         val REDELIVERY_WINDOW: Duration = Duration.ofMinutes(2)
     }
 

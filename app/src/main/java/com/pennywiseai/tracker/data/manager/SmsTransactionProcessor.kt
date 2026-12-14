@@ -97,7 +97,11 @@ class SmsTransactionProcessor @Inject constructor(
         /** Set when this charge may be a subscription at a new price; nothing changes until the user confirms. */
         val priceChange: PriceChange? = null,
         /** True when a duplicate from the opposite channel (SMS <-> Email) was merged in place. */
-        val mergedDuplicate: Boolean = false
+        val mergedDuplicate: Boolean = false,
+        /** True when saving threw, so nothing was decided about this message and it is worth keeping. */
+        val failed: Boolean = false,
+        /** True when one of the user's blocking rules stopped it. */
+        val blockedByRule: Boolean = false
     )
 
     /** [subscriptionName] bills [previousAmount]; the saved charge carries the new amount and currency. */
@@ -213,7 +217,8 @@ class SmsTransactionProcessor @Inject constructor(
         smsBody: String,
         dateOnlyPrecision: Boolean = false,
         bypassConflictCheck: Boolean = false,
-        restoreDeleted: Boolean = false
+        restoreDeleted: Boolean = false,
+        sameEventWindow: java.time.Duration? = null
     ): ProcessingResult = saveParsedTransactionInternal(
         parsedInput = parsedInput,
         smsBody = smsBody,
@@ -222,7 +227,8 @@ class SmsTransactionProcessor @Inject constructor(
         restoreDeleted = restoreDeleted,
         isLiveSms = false,
         forcedDuplicateOfId = null,
-        supersedeWinnerId = null
+        supersedeWinnerId = null,
+        sameEventWindow = sameEventWindow
     )
 
     private suspend fun saveParsedTransactionInternal(
@@ -233,7 +239,8 @@ class SmsTransactionProcessor @Inject constructor(
         restoreDeleted: Boolean,
         isLiveSms: Boolean,
         forcedDuplicateOfId: Long?,
-        supersedeWinnerId: Long?
+        supersedeWinnerId: Long?,
+        sameEventWindow: java.time.Duration? = null
     ): ProcessingResult = BankAccountMergeStore.mutationMutex.withLock {
         // One lock across the SMS receiver and the notification listener: a bank
         // that texts and pushes at the same moment would otherwise let both pass
@@ -295,6 +302,20 @@ class SmsTransactionProcessor @Inject constructor(
                     // Transaction already exists and not deleted - normal deduplication
                     Log.d(TAG, "Transaction already exists: ${entity.transactionHash}")
                     return ProcessingResult(false, reason = "Duplicate transaction")
+                }
+            }
+
+            if (sameEventWindow != null) {
+                entity.smsBody?.let { body ->
+                    transactionRepository.getAnyBySmsAround(body, entity.smsSender, entity.dateTime, sameEventWindow)?.let { stored ->
+                        if (isTxFrozen(stored)) {
+                            return ProcessingResult(false, reason = "Existing transaction is frozen", intentionallySkipped = true)
+                        }
+                        if (stored.isDeleted && !restoreDeleted) {
+                            return ProcessingResult(false, reason = "Transaction was previously deleted")
+                        }
+                        return ProcessingResult(false, reason = "Duplicate transaction")
+                    }
                 }
             }
 
@@ -467,7 +488,7 @@ class SmsTransactionProcessor @Inject constructor(
 
             if (blockingRule != null) {
                 Log.d(TAG, "Transaction blocked by rule: ${blockingRule.name}")
-                return ProcessingResult(false, reason = "Blocked by rule: ${blockingRule.name}")
+                return ProcessingResult(false, reason = "Blocked by rule: ${blockingRule.name}", blockedByRule = true)
             }
 
             val (entityWithRules, ruleApplications) = ruleEngine.evaluateRules(
@@ -617,7 +638,7 @@ class SmsTransactionProcessor @Inject constructor(
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error saving transaction: ${e.message}")
-            return ProcessingResult(false, reason = e.message)
+            return ProcessingResult(false, reason = e.message, failed = true)
         }
     }
 

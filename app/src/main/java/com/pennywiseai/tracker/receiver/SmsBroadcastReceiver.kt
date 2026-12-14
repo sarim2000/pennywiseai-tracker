@@ -63,6 +63,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
         fun ignoredAccountsStore(): IgnoredAccountsStore
         fun unrecognizedSmsRepository(): UnrecognizedSmsRepository
         fun userPreferencesRepository(): com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
+        fun taughtMessageBooker(): com.pennywiseai.tracker.data.manager.TaughtMessageBooker
         fun financialBrainRealtimeEvaluator(): com.pennywiseai.tracker.worker.FinancialBrainRealtimeEvaluator
         fun budgetThresholdAlertEvaluator(): com.pennywiseai.tracker.worker.BudgetThresholdAlertEvaluator
     }
@@ -572,6 +573,35 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                 SmsBroadcastReceiverEntryPoint::class.java
             )
             val learned = entryPoint.learnedSendersStore()
+            val booker = entryPoint.taughtMessageBooker()
+            val receivedAt = if (fromTrackedApp) timestamp else System.currentTimeMillis()
+            fun row(at: Long = timestamp) = UnrecognizedSmsEntity(
+                sender = sender,
+                smsBody = body,
+                receivedAt = java.time.LocalDateTime.ofInstant(
+                    java.time.Instant.ofEpochMilli(at), java.time.ZoneId.systemDefault()
+                )
+            )
+            // Taught shapes (#279) + automatic adding after 3 confirmations (#1650)
+            booker.read(sender, body, receivedAt)?.let { taught ->
+                if (booker.isIgnored(taught)) return
+                val fromSmsApp = fromTrackedApp && sender == android.provider.Telephony.Sms.getDefaultSmsPackage(context)
+                (if (fromSmsApp) null else booker.autoAdd(sender, body, receivedAt))?.let { added ->
+                    val id = added.transactionId
+                    if (added.success && id != null) {
+                        SmsBroadcastReceiver().announceSaved(context, id, added.priceChange, body, receivedAt)
+                    }
+                    return
+                }
+                val sms = row(receivedAt)
+                val id = entryPoint.unrecognizedSmsRepository().insertOrRevive(sms).takeIf { it > 0 } ?: return
+                showSuggestionNotification(context, Suggestion(sms.copy(id = id), taught, null, taught = true))
+                return
+            }
+            if (booker.formatChanged(sender, body, receivedAt)) {
+                entryPoint.unrecognizedSmsRepository().insertOrRevive(row(receivedAt))
+                return
+            }
             // A parser that turned this SMS down (an OTP, a promo) knows the sender better than we do.
             val isLearned = learned.isLearned(sender)
             if (!fromTrackedApp && (!isLearned || BankParserFactory.getParsers(sender).isNotEmpty())) return
@@ -580,13 +610,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             LearnedSendersStore.accountToUse(learnedAccount, transaction.accountLast4, transaction.currency)?.let {
                 if (entryPoint.ignoredAccountsStore().isIgnored(it.bankName, it.accountLast4)) return
             }
-            val sms = UnrecognizedSmsEntity(
-                sender = sender,
-                smsBody = body,
-                receivedAt = java.time.LocalDateTime.ofInstant(
-                    java.time.Instant.ofEpochMilli(timestamp), java.time.ZoneId.systemDefault()
-                )
-            )
+            val sms = row()
             // Already offered (the same SMS delivered twice): -1, no second alert.
             val id = entryPoint.unrecognizedSmsRepository().insertOrRevive(sms).takeIf { it > 0 } ?: return
             if (isLearned) showSuggestionNotification(context, Suggestion(sms.copy(id = id), transaction, learnedAccount))
@@ -602,7 +626,13 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             } else {
                 context.getString(R.string.notif_suggestion_title_spent, amount, merchant)
             }
-            val intent = Intent(context, MainActivity::class.java).apply {
+            val intent = if (suggestion.taught) {
+                Intent(context, MainActivity::class.java).apply {
+                    action = ACTION_ADD_SUGGESTION
+                    putExtra(MainActivity.EXTRA_OPEN_UNRECOGNIZED, true)
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+            } else Intent(context, MainActivity::class.java).apply {
                 action = ACTION_ADD_SUGGESTION
                 putExtra(MainActivity.EXTRA_OPEN_ADD_TRANSACTION, true)
                 putExtra(MainActivity.EXTRA_ADD_AMOUNT, draft.amount)
@@ -622,7 +652,12 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                 NotificationCompat.Builder(context, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(title)
-                    .setContentText(context.getString(R.string.notif_suggestion_text, context.bidiIsolate(BankNotificationConfig.displayName(context, suggestion.sms.sender))))
+                    .setContentText(
+                        context.getString(
+                            if (suggestion.taught) R.string.notif_taught_text else R.string.notif_suggestion_text,
+                            context.bidiIsolate(BankNotificationConfig.displayName(context, suggestion.sms.sender))
+                        )
+                    )
                     .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                     .setContentIntent(
                         PendingIntent.getActivity(
@@ -633,6 +668,15 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                         )
                     )
                     .setAutoCancel(true)
+                    .apply {
+                        if (suggestion.taught) {
+                            addAction(
+                                0,
+                                context.getString(R.string.unrecognized_suggestion_add),
+                                NotificationActionReceiver.addTaughtIntent(context, notificationId, suggestion.sms.id)
+                            )
+                        }
+                    }
                     .build()
             )
         }
@@ -709,26 +753,35 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             val result = processor.processAndSaveTransaction(sender, body, timestamp, isLiveSms = true)
             if (!result.success || result.transactionId == null) {
                 Log.d(TAG, "Transaction not saved: ${result.reason}")
-                if (!result.mergedDuplicate && !result.intentionallySkipped) {
+                if (!result.mergedDuplicate && !result.intentionallySkipped && !result.blockedByRule) {
                     suggestFromLearnedSender(context, sender, body, timestamp)
                 }
                 return
             }
-            Log.d(TAG, "Transaction saved with ID: ${result.transactionId}")
+            announceSaved(context, result.transactionId, result.priceChange, body, timestamp)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error processing SMS", e)
+        }
+    }
+
+    internal suspend fun announceSaved(
+        context: Context,
+        transactionId: Long,
+        priceChange: SmsTransactionProcessor.PriceChange?,
+        body: String,
+        timestamp: Long
+    ) {
+        try {
+            Log.d(TAG, "Transaction saved with ID: $transactionId")
 
             val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext,
                 SmsBroadcastReceiverEntryPoint::class.java
             )
             val repository = entryPoint.transactionRepository()
-            val saved = repository.getTransactionById(result.transactionId) ?: return
+            val saved = repository.getTransactionById(transactionId) ?: return
             runCatching { entryPoint.financialBrainRealtimeEvaluator().evaluateAndNotifyIfNeeded() }
             runCatching { entryPoint.budgetThresholdAlertEvaluator().evaluateAndNotify() }
-            // The same bill as last month (or week, or year)? Offer to track it.
-            // Capped (one offer per merchant per 90 days, one a day): a missed offer
-            // isn't lost, the Subscriptions screen lists it under "Suggested".
-            // An offer nobody can see mustn't use up the merchant's 90 days: skip it
-            // while the alerts are off, and hand the slot back if posting fails.
             val offerKey = com.pennywiseai.tracker.domain.spending.RecurringSuggestions.keyFor(saved.merchantName, saved.currency)
             val today = java.time.LocalDate.now()
             val trackCycle = runCatching {
@@ -739,11 +792,8 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             }
                 .onFailure { Log.e(TAG, "Error checking for a repeat charge", it) }
                 .getOrNull()
-            // The open app shows the new row itself, but has nowhere to ask "Track
-            // as … bill?" or "Update price?", so those still get the alert.
-            if (result.priceChange == null && trackCycle == null && isAppInForeground(context)) return
-            // Maybe a subscription at a new price: ask, don't apply.
-            val priceLine = result.priceChange?.let { change ->
+            if (priceChange == null && trackCycle == null && isAppInForeground(context)) return
+            val priceLine = priceChange?.let { change ->
                 context.getString(
                     if (saved.amount > change.previousAmount) R.string.recurring_alert_price_up else R.string.recurring_alert_price_down,
                     context.bidiIsolate(change.subscriptionName),
@@ -753,7 +803,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             }
             val posted = showTransactionNotification(
                 context, saved, repository, entryPoint.categoryRepository(),
-                priceLine, trackCycle, offerPriceUpdate = result.priceChange != null
+                priceLine, trackCycle, offerPriceUpdate = priceChange != null
             )
             if (trackCycle != null && !posted) {
                 runCatching { entryPoint.userPreferencesRepository().releaseRecurringOffer(offerKey, today) }
@@ -764,7 +814,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                 ?.let { showBalanceDiscrepancyNotification(context, saved, it) }
                 ?: cancelBalanceDiscrepancyNotification(context, saved)
         } catch (e: Exception) {
-            Log.e(TAG, "Error processing SMS", e)
+            Log.e(TAG, "Error announcing saved SMS", e)
         }
     }
 

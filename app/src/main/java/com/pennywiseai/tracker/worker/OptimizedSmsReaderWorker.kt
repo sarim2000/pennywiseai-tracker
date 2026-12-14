@@ -19,6 +19,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.hilt.work.HiltWorker
 import androidx.work.*
+import com.pennywiseai.parser.core.MessageTemplate
+import com.pennywiseai.parser.core.MessageTemplates
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.bank.*
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
@@ -41,6 +43,8 @@ import com.pennywiseai.tracker.core.TimeConstants
 import com.pennywiseai.tracker.data.manager.SmsScanParamsCalculator
 import com.pennywiseai.tracker.data.manager.SmsScanParamsInput
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
+import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
+import com.pennywiseai.tracker.data.preferences.TaughtTemplatesStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.*
 import com.pennywiseai.tracker.domain.model.rule.LocationRuleChange
@@ -104,9 +108,13 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
     private val categoryRepository: com.pennywiseai.tracker.data.repository.CategoryRepository,
     private val emailConflictStore: EmailConflictStore,
     private val emailConflictNotifier: EmailConflictNotifier,
-    private val freezePeriodDao: com.pennywiseai.tracker.data.database.dao.FreezePeriodDao
+    private val freezePeriodDao: com.pennywiseai.tracker.data.database.dao.FreezePeriodDao,
+    taughtTemplatesStore: TaughtTemplatesStore
 ) : CoroutineWorker(appContext, workerParams) {
     private val bankAccountMerges = BankAccountMergeStore(appContext)
+    private val taughtTemplates by lazy {
+        taughtTemplatesStore.all().groupBy { it.senderKey }
+    }
 
     companion object {
         const val TAG                               = "OptimizedSmsReaderWorker"
@@ -167,6 +175,15 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                     m.groupValues[1].ifEmpty { m.groupValues[2] } in ISO_CURRENCY_CODES
                 }
         }
+
+        internal fun taughtSenderKeeps(
+            templates: List<MessageTemplate>,
+            sender: String,
+            body: String,
+            timestamp: Long,
+            recentSince: Long
+        ): Boolean = MessageTemplates.matchAny(templates, body, sender, timestamp) != null ||
+            (timestamp > recentSince && MessageTemplates.looksLikeMoney(sender, body))
 
         private val SMS_PROJECTION = arrayOf(
             Telephony.Sms._ID,
@@ -687,7 +704,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
 
         val parsers = cachedParsers(sms.sender)
         val parser = parsers.firstOrNull()
-            ?: return if (isUnrecognizedCandidate(sms.sender, sms.body))
+            ?: return if (isUnrecognizedCandidate(sms.sender, sms.body) || keptForTaughtSender(sms))
                 ParseResult.StoreUnrecognized(sms)
             else
                 ParseResult.Discard(sms)
@@ -700,9 +717,19 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
 
         // Shared senders (M-Pesa KE/TZ/MZ): first candidate whose content parses.
         val parsed = parsers.firstNotNullOfOrNull { it.parse(sms.body, sms.sender, sms.timestamp) }
-            ?: return ParseResult.Discard(sms)
+            ?: return if (keptForTaughtSender(sms)) ParseResult.StoreUnrecognized(sms) else ParseResult.Discard(sms)
 
         return ParseResult.Transaction(sms, parsed)
+    }
+
+    private fun keptForTaughtSender(sms: SmsMessage): Boolean {
+        val templates = taughtTemplates[LearnedSendersStore.normalize(sms.sender)] ?: return false
+        return taughtSenderKeeps(templates, sms.sender, sms.body, sms.timestamp, thirtyDaysAgoMillis)
+    }
+
+    private fun matchesTaughtTemplate(sms: SmsMessage): Boolean {
+        val templates = taughtTemplates[LearnedSendersStore.normalize(sms.sender)] ?: return false
+        return MessageTemplates.matchAny(templates, sms.body, sms.sender, sms.timestamp) != null
     }
 
     // ─── Subscription / balance detection (pure parse, zero DB access) ────────
@@ -1269,15 +1296,20 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
     // ─── Unrecognized SMS batch ────────────────────────────────────────────────
 
     private suspend fun flushUnrecognizedBatch(batch: ArrayList<SmsMessage>) {
-        val entities = batch.map { sms ->
-            UnrecognizedSmsEntity(
-                sender     = sms.sender,
-                smsBody    = sms.body,
-                receivedAt = sms.timestamp.toLocalDateTime()
-            )
-        }
+        fun SmsMessage.toRow() = UnrecognizedSmsEntity(
+            sender     = sender,
+            smsBody    = body,
+            receivedAt = timestamp.toLocalDateTime()
+        )
+        val (taught, others) = batch.partition(::matchesTaughtTemplate)
         try {
-            unrecognizedSmsRepository.insertAll(entities)
+            unrecognizedSmsRepository.insertAll(others.map { it.toRow() })
+            taught.forEach { sms ->
+                val booked = transactionRepository.getAnyBySmsAround(
+                    sms.body, sms.sender, sms.timestamp.toLocalDateTime(), UnrecognizedSmsRepository.REDELIVERY_WINDOW
+                )
+                if (booked == null) unrecognizedSmsRepository.insertOrRevive(sms.toRow())
+            }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.e(TAG, "Error storing unrecognized SMS batch: ${e.message}")

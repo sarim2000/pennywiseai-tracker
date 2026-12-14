@@ -152,6 +152,16 @@ open class TransactionRepository @Inject constructor(
         return transactionDao.getTransactionById(id)
     }
 
+    /** See [TransactionDao.getAnyBySmsBetween]. */
+    suspend fun getAnyBySmsAround(
+        smsBody: String,
+        smsSender: String?,
+        time: LocalDateTime,
+        window: java.time.Duration
+    ): TransactionEntity? = transactionDao.getAnyBySmsBetween(
+        smsBody, smsSender, time.minus(window), time.plus(window)
+    )
+
     /** The other, live leg of a marked transfer pair; null for any other row. */
     open suspend fun getPairPartner(txn: TransactionEntity): TransactionEntity? {
         val pairId = txn.transferPairId ?: return null

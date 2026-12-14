@@ -1285,6 +1285,7 @@ class BackupImporter @Inject constructor(
         // Additive, like ignored accounts: a restore never brings back a suggestion
         // dismissed on this device.
         userPreferencesRepository.addDismissedRecurringSuggestions(preferences.app.dismissedRecurringSuggestions)
+        com.pennywiseai.tracker.data.preferences.TaughtTemplatesStore(context).restore(preferences.app.taughtTemplates)
 
         // Like the license: fills in a missing UPI ID, never replaces one set here (#346).
         preferences.app.upiId?.takeIf { com.pennywiseai.tracker.domain.loan.UpiRequest.isValidUpiId(it) }?.let { id ->

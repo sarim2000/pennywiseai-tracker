@@ -365,6 +365,7 @@ interface TransactionDao {
           AND sms_sender IS NOT NULL
           AND sms_sender NOT LIKE '% PDF'
           AND sms_sender NOT IN (:notificationAliases)
+          AND transaction_hash NOT LIKE 'taught_%'
           AND date_time >= :from
     """)
     suspend fun deleteRebuildableSmsTransactions(notificationAliases: List<String>, from: LocalDateTime)
@@ -693,10 +694,11 @@ interface TransactionDao {
         INNER JOIN (
             SELECT sms_body AS body, IFNULL(sms_sender, '') AS sender FROM transactions
             WHERE is_deleted = 0 AND sms_body IS NOT NULL AND sms_body != ''
+              AND transaction_hash NOT LIKE 'taught_%'
             GROUP BY sms_body, IFNULL(sms_sender, '')
             HAVING COUNT(*) > 1
         ) d ON t.sms_body = d.body AND IFNULL(t.sms_sender, '') = d.sender
-        WHERE t.is_deleted = 0
+        WHERE t.is_deleted = 0 AND t.transaction_hash NOT LIKE 'taught_%'
         ORDER BY t.sms_body, t.id
         """
     )

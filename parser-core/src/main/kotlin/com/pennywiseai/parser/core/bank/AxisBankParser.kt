@@ -218,7 +218,8 @@ class AxisBankParser : BaseIndianBankParser() {
         // IMPS narration names no payee ("Ref: IMPS/P2A/RRN/..."): label it by
         // direction instead of leaving no merchant at all. Last, so a real
         // payee anywhere in the message still wins.
-        if (Regex("""\bIMPS[/-][A-Z]{3}[/-]""", RegexOption.IGNORE_CASE).containsMatchIn(message)) {
+        // Operation codes are alphanumeric: P2A (person to account), P2M, ...
+        if (Regex("""\bIMPS[/-][A-Z0-9]{3}[/-]""", RegexOption.IGNORE_CASE).containsMatchIn(message)) {
             val credited = Regex("""\bcredited\b""", RegexOption.IGNORE_CASE).containsMatchIn(message)
             return if (credited) "IMPS Credit" else "IMPS Debit"
         }
@@ -266,8 +267,8 @@ class AxisBankParser : BaseIndianBankParser() {
             return match.groupValues[1]
         }
 
-        // IMPS RRN: "Ref: IMPS/P2A/510048508040/..."
-        val impsRefPattern = Regex("""IMPS/[A-Z]{3}/(\d{6,})""", RegexOption.IGNORE_CASE)
+        // IMPS RRN: "Ref: IMPS/P2A/510048508040/..." (operation codes can hold digits).
+        val impsRefPattern = Regex("""IMPS/[A-Z0-9]{3}/(\d{6,})""", RegexOption.IGNORE_CASE)
         impsRefPattern.find(message)?.let { match ->
             return match.groupValues[1]
         }

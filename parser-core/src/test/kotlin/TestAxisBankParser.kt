@@ -278,7 +278,7 @@ Not you? SMS BLOCK 6018 to 919951860002""",
                 name = "IMPS credit - no payee in the message",
                 message = """INR 1,500.00 credited to A/c no. XX1234 at 05-11-2026 10:30:45 IST
 Ref: IMPS/P2A/510048508040/ABC100/XYZ
-For any details, call 18001035577 - Axis Bank""",
+For any details, call 1800000000 - Axis Bank""",
                 sender = "AD-AXISBK-S",
                 expected = ExpectedTransaction(
                     amount = BigDecimal("1500.00"),

@@ -20,9 +20,9 @@ import androidx.compose.ui.text.font.FontWeight
  * These are derived from the theme typography rather than declared from
  * scratch, so they follow the user's font choice and any future scale change.
  */
-object PennyWiseText {
+internal const val TABULAR = "tnum"
 
-    private const val TABULAR = "tnum"
+object PennyWiseText {
 
     /** The one big number on a screen — Home balance, account balance. */
     val heroAmount: TextStyle

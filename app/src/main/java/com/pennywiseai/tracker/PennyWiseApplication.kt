@@ -82,6 +82,9 @@ class PennyWiseApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var budgetThresholdAlertEvaluator: com.pennywiseai.tracker.worker.BudgetThresholdAlertEvaluator
 
+    @Inject
+    lateinit var nextBillsWidgetChanges: com.pennywiseai.tracker.widget.NextBillsWidgetChanges
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var activityReferences = 0
     private var isInForeground = false
@@ -172,6 +175,7 @@ class PennyWiseApplication : Application(), Configuration.Provider {
         }
         applicationScope.launch { webhookSyncScheduler.observeSchedule() }
         applicationScope.launch { emailSyncScheduler.observeSchedule() }
+        applicationScope.launch { nextBillsWidgetChanges.watch() }
         applicationScope.launch {
             kotlinx.coroutines.flow.combine(
                 emailPreferencesStore.emailTrackingEnabledFlow,

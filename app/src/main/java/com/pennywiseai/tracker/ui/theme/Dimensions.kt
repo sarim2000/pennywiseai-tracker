@@ -107,6 +107,9 @@ object Dimensions {
 
         /** Full-bleed illustrative icon for a whole-screen empty state. */
         val extraLarge = 96.dp
+
+        /** Hero icon / action inside large widget layouts. */
+        val hero = 56.dp
     }
 
     // ── Corner radius ─────────────────────────────────────────────────────

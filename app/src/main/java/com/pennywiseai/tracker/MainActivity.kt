@@ -57,6 +57,8 @@ class MainActivity : FragmentActivity() {
         private const val KEY_LAUNCH_PENDING = "launch_request_pending"
         const val EXTRA_OPEN_BUDGETS = "com.pennywiseai.tracker.OPEN_BUDGETS"
         const val EXTRA_CREATE_GOAL = "com.pennywiseai.tracker.CREATE_GOAL"
+        const val EXTRA_OPEN_SMS_CHECKUP = "com.pennywiseai.tracker.OPEN_SMS_CHECKUP"
+        const val EXTRA_OPEN_BILLS = "com.pennywiseai.tracker.OPEN_BILLS"
         const val ACTION_OPEN_AI_FEATURES = "com.pennywiseai.tracker.ACTION_OPEN_AI_FEATURES"
 
         /**
@@ -198,6 +200,13 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // If the user just came back from granting notification/battery access or changing SMS prefs,
+        // refresh the tracking check-up widget immediately.
+        com.pennywiseai.tracker.widget.WidgetRefresher.refreshTrackingCheckup(this)
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(
@@ -270,6 +279,10 @@ class MainActivity : FragmentActivity() {
             )
             goalId > 0 -> com.pennywiseai.tracker.navigation.GoalDetail(goalId)
             groupId > 0 -> com.pennywiseai.tracker.navigation.TransactionGroupDetail(groupId)
+            intent.getBooleanExtra(EXTRA_OPEN_SMS_CHECKUP, false) ->
+                com.pennywiseai.tracker.navigation.SmsCheckup
+            intent.getBooleanExtra(EXTRA_OPEN_BILLS, false) ->
+                com.pennywiseai.tracker.navigation.Subscriptions
             intent.getBooleanExtra(EXTRA_OPEN_UNRECOGNIZED, false) ->
                 com.pennywiseai.tracker.navigation.UnrecognizedSms
             intent.getBooleanExtra(EXTRA_OPEN_BUDGETS, false) ->

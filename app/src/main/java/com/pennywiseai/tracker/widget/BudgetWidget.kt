@@ -32,6 +32,7 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import com.pennywiseai.tracker.MainActivity
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.theme.Spacing
@@ -43,7 +44,7 @@ import java.math.BigDecimal
 /** The month's budget: what's left (or how far over), the bar, and the limit. */
 class BudgetWidget : GlanceAppWidget() {
 
-    override val sizeMode = SizeMode.Responsive(setOf(COMPACT, REGULAR, LARGE))
+    override val sizeMode = SizeMode.Responsive(setOf(COMPACT, COMPACT_WIDE, REGULAR, REGULAR_WIDE, LARGE, TALL, HUGE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val initial = try {
@@ -57,8 +58,6 @@ class BudgetWidget : GlanceAppWidget() {
 
         val privacy = WidgetPrivacy.load(context)
         provideContent {
-            // A session still alive when the worker writes recomposes from
-            // here; provideGlance doesn't run again for it.
             val data by remember { BudgetWidgetDataStore.getData(context) }.collectAsState(initial)
             WidgetRoot(privacy) {
                 Content(data)
@@ -80,7 +79,6 @@ class BudgetWidget : GlanceAppWidget() {
             horizontalAlignment = startAlignment()
         ) {
             if (!data.hasLimit) {
-                // The whole widget opens Budgets too; the button only once there's room for it.
                 val roomy = size.height >= REGULAR.height
                 WidgetEmptyState(
                     title = context.getString(R.string.widget_budget_empty_title),
@@ -88,54 +86,103 @@ class BudgetWidget : GlanceAppWidget() {
                     button = if (roomy) context.getString(R.string.widget_budget_create) else null,
                     onButton = if (roomy) openBudgets(context) else null
                 )
+            } else if (size.height >= REGULAR.height * textGrowth()) {
+                Hero(
+                    data,
+                    tall = size.height >= TALL.height * textGrowth(),
+                    large = size.width >= LARGE.width,
+                    huge = size.width >= HUGE.width && size.height >= HUGE.height * textGrowth()
+                )
             } else {
-                Overview(data, compact = size.height < REGULAR.height, large = size.width >= LARGE.width)
+                Overview(data)
             }
         }
     }
 
     @Composable
-    private fun Overview(data: BudgetWidgetData, compact: Boolean, large: Boolean) {
+    private fun Hero(data: BudgetWidgetData, tall: Boolean, large: Boolean, huge: Boolean) {
         val context = LocalContext.current
         val statusColor = PennyWiseWidgetTheme.budgetStatusColor(data.percentageUsed)
-        // On the shown figure: 0.3 over reads "Left · JD 0", not "Over · JD 0".
-        val over = wholeUnits(data.remaining) < BigDecimal.ZERO
-        val label = when {
-            compact && over -> R.string.widget_summary_over
-            compact -> R.string.widget_summary_left
-            over -> R.string.widget_budget_over_label
-            else -> R.string.widget_budget_left_label
-        }
-
-        // Compact has no room for a title row: the label says "in budget" and carries the percent.
-        WidgetRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            item {
-                if (compact) WidgetLabel(context.getString(label), GlanceModifier.defaultWeight())
-                else WidgetTitle(context.getString(R.string.widget_budget_title), GlanceModifier.defaultWeight())
+        val over = budgetOver(data.remaining, amountsHidden())
+        val showPercent = !amountsHidden()
+        Column(modifier = GlanceModifier.fillMaxSize(), horizontalAlignment = startAlignment()) {
+            WidgetRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                item { WidgetTitle(context.getString(R.string.widget_budget_title), GlanceModifier.defaultWeight()) }
+                if (showPercent) {
+                    item { Spacer(GlanceModifier.width(Spacing.sm)) }
+                    item { PercentUsed(data, statusColor) }
+                }
             }
-            item { Spacer(GlanceModifier.width(Spacing.sm)) }
-            item {
-                Text(
-                    text = context.latinString(R.string.widget_budget_percent_used, data.percentageUsed.toInt()),
-                    maxLines = 1,
-                    style = TextStyle(
-                        color = statusColor,
-                        fontSize = Typography.labelLarge.fontSize,
-                        fontWeight = FontWeight.Bold
-                    )
+            Spacer(GlanceModifier.defaultWeight())
+            if (over != null) {
+                WidgetLabel(context.getString(if (over) R.string.widget_budget_over_label else R.string.widget_budget_left_label))
+            }
+            val figure = totalText(data.remaining.abs(), data.currency)
+            Text(
+                text = figure,
+                maxLines = 1,
+                style = TextStyle(
+                    color = if (over == true) PennyWiseWidgetTheme.savingsColor(false) else GlanceTheme.colors.onSurface,
+                    fontSize = fitFontSize(
+                        figure,
+                        LocalSize.current.width - WidgetDefaults.padding * 2,
+                        when {
+                            huge -> Typography.displayMedium.fontSize
+                            tall -> Typography.displaySmall.fontSize
+                            else -> Typography.headlineSmall.fontSize
+                        }
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    textAlign = startTextAlign()
                 )
+            )
+            Spacer(GlanceModifier.defaultWeight())
+            WidgetProgressBar(data.percentageUsed / 100f, statusColor, height = WidgetDefaults.barHeightLarge)
+            if (!amountsHidden()) {
+                Spacer(GlanceModifier.height(Spacing.sm))
+                WidgetRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    item { WidgetLabel(budgetMeta(data), GlanceModifier.defaultWeight()) }
+                    if (large && data.totalIncome > BigDecimal.ZERO) {
+                        item { Spacer(GlanceModifier.width(Spacing.sm)) }
+                        item { Savings(data) }
+                    }
+                }
             }
         }
+    }
 
-        if (!compact) {
-            Spacer(GlanceModifier.height(Spacing.sm))
-            WidgetLabel(context.getString(label))
+    @Composable
+    private fun PercentUsed(data: BudgetWidgetData, color: ColorProvider) {
+        Text(
+            text = LocalContext.current.latinString(R.string.widget_budget_percent_used, data.percentageUsed.toInt()),
+            maxLines = 1,
+            style = TextStyle(color = color, fontSize = Typography.labelLarge.fontSize, fontWeight = FontWeight.Bold)
+        )
+    }
+
+    @Composable
+    private fun Overview(data: BudgetWidgetData) {
+        val context = LocalContext.current
+        val statusColor = PennyWiseWidgetTheme.budgetStatusColor(data.percentageUsed)
+        val over = budgetOver(data.remaining, amountsHidden())
+        val label = when (over) {
+            null -> R.string.widget_budget_title
+            true -> R.string.widget_summary_over
+            false -> R.string.widget_summary_left
+        }
+        val showPercent = !amountsHidden()
+        WidgetRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            item { WidgetLabel(context.getString(label), GlanceModifier.defaultWeight()) }
+            if (showPercent) {
+                item { Spacer(GlanceModifier.width(Spacing.sm)) }
+                item { PercentUsed(data, statusColor) }
+            }
         }
         Text(
             text = totalText(data.remaining.abs(), data.currency),
             maxLines = 1,
             style = TextStyle(
-                color = if (over) PennyWiseWidgetTheme.savingsColor(false) else GlanceTheme.colors.onSurface,
+                color = if (over == true) PennyWiseWidgetTheme.savingsColor(false) else GlanceTheme.colors.onSurface,
                 fontSize = Typography.headlineSmall.fontSize,
                 fontWeight = FontWeight.Bold,
                 textAlign = startTextAlign()
@@ -143,16 +190,6 @@ class BudgetWidget : GlanceAppWidget() {
         )
         Spacer(GlanceModifier.height(Spacing.sm))
         WidgetProgressBar(data.percentageUsed / 100f, statusColor)
-
-        if (compact || amountsHidden()) return
-        Spacer(GlanceModifier.height(Spacing.xs))
-        WidgetRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            item { WidgetLabel(budgetMeta(data), GlanceModifier.defaultWeight()) }
-            if (large && data.totalIncome > BigDecimal.ZERO) {
-                item { Spacer(GlanceModifier.width(Spacing.sm)) }
-                item { Savings(data) }
-            }
-        }
     }
 
     @Composable
@@ -181,11 +218,17 @@ class BudgetWidget : GlanceAppWidget() {
 
     private companion object {
         val COMPACT = DpSize(180.dp, 80.dp)
-        // Title, label, figure, bar and the limit line need ~110dp inside the padding.
+        val COMPACT_WIDE = DpSize(260.dp, 80.dp)
         val REGULAR = DpSize(180.dp, 140.dp)
+        val REGULAR_WIDE = DpSize(260.dp, 140.dp)
         val LARGE = DpSize(280.dp, 160.dp)
+        val TALL = DpSize(280.dp, 180.dp)
+        val HUGE = DpSize(440.dp, 240.dp)
     }
 }
+
+internal fun budgetOver(remaining: BigDecimal, hidden: Boolean): Boolean? =
+    if (hidden) null else wholeUnits(remaining) < BigDecimal.ZERO
 
 /** "of JD 360 · JD 18/day": the limit and, while there's any left, the per-day pace. */
 @Composable

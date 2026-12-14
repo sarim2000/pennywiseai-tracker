@@ -31,9 +31,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.lifecycle.lifecycleScope
 import com.pennywiseai.tracker.MainActivity
 import com.pennywiseai.tracker.R
@@ -154,12 +151,7 @@ class GoalWidgetConfigActivity : FragmentActivity() {
 
     private fun choose(appWidgetId: Int, goalId: Long) {
         lifecycleScope.launch {
-            val glanceId = GlanceAppWidgetManager(this@GoalWidgetConfigActivity).getGlanceIdBy(appWidgetId)
-            updateAppWidgetState(this@GoalWidgetConfigActivity, PreferencesGlanceStateDefinition, glanceId) { prefs ->
-                prefs.toMutablePreferences().apply { this[GOAL_WIDGET_GOAL_ID] = goalId }
-            }
-            GoalWidget().update(this@GoalWidgetConfigActivity, glanceId)
-            GoalWidgetUpdateWorker.enqueueOneShot(this@GoalWidgetConfigActivity)
+            setGoalWidgetGoal(this@GoalWidgetConfigActivity, appWidgetId, goalId)
             setResult(RESULT_OK, resultIntent(appWidgetId))
             finish()
         }

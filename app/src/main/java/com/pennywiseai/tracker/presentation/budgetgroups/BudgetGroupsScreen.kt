@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +63,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.graphics.SolidColor
 import com.pennywiseai.tracker.utils.CurrencyFormatter
+import com.pennywiseai.tracker.widget.WidgetPinning
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import ir.ehsannarmani.compose_charts.LineChart
@@ -109,6 +111,7 @@ fun BudgetGroupsScreen(
                 scrollBehaviorLarge = scrollBehaviorLarge,
                 title = stringResource(R.string.budgets_title),
                 hasBackButton = true,
+                actionContent = { if (uiState.hasGroups) PinBudgetWidgetMenu() },
                 navigationContent = {
                     IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.budgets_back))
@@ -239,6 +242,26 @@ private fun FinBrainPromoBanner(
             ) {
                 Text(stringResource(R.string.budgets_finbrain_promo_cta))
             }
+        }
+    }
+}
+
+/** "Add to home screen" for the Budget Overview widget, where the launcher can pin one. */
+@Composable
+private fun PinBudgetWidgetMenu() {
+    val context = LocalContext.current
+    if (!remember { WidgetPinning.isSupported(context) }) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.budgets_more_options))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.large) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.widget_add_to_home_screen)) },
+                leadingIcon = { Icon(Icons.Default.Widgets, contentDescription = null) },
+                onClick = { open = false; WidgetPinning.pinBudgetWidget(context) },
+            )
         }
     }
 }

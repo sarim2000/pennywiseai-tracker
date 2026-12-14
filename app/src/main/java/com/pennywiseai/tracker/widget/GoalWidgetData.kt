@@ -37,6 +37,14 @@ data class GoalWidgetItem(
     val tone: GoalTone = GoalTone.NEUTRAL,
 )
 
+fun GoalWidgetItem.shownLine(short: Boolean, hidden: Boolean): String = when {
+    hidden -> HIDDEN_AMOUNT
+    short -> shortLine
+    else -> line
+}
+
+fun GoalWidgetItem.shownTone(hidden: Boolean): GoalTone = if (hidden) GoalTone.NEUTRAL else tone
+
 /**
  * [context] is in the app's language ([inAppLanguage]): amounts are isolated
  * for Arabic and digits Latin, so "JD 40/شهر · تبقى 12 شهرًا" reads in order.

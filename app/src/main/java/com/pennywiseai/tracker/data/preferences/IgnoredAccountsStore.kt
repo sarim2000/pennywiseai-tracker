@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.data.preferences
 import android.content.Context
 import android.content.SharedPreferences
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.CardEntity
 import com.pennywiseai.tracker.widget.WidgetRefresher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.awaitClose
@@ -87,6 +88,21 @@ class IgnoredAccountsStore @Inject constructor(
                 return keyFor(bankName, AccountBalanceEntity.WALLET_ACCOUNT_MARKER) in ignored
             }
             return identified.any { keyFor(bankName, it!!) in ignored }
+        }
+
+        fun withLinkedCards(
+            ignored: Set<String>,
+            cards: List<CardEntity>,
+            balances: List<AccountBalanceEntity>,
+        ): Set<String> {
+            if (ignored.isEmpty()) return ignored
+            val accountKeys = balances.map { keyFor(it.bankName, it.accountLast4) }.toSet()
+            return ignored + cards.mapNotNull { card ->
+                val account = card.accountLast4 ?: return@mapNotNull null
+                if (keyFor(card.bankName, account) !in ignored) return@mapNotNull null
+                val cardKey = keyFor(card.bankName, card.cardLast4)
+                if (cardKey in accountKeys && cardKey !in ignored) null else cardKey
+            }
         }
     }
 }

@@ -31,6 +31,17 @@ object PennyWiseWidgetTheme {
         if (isPositive) ColorProvider(day = budget_safe_light, night = budget_safe_dark)
         else ColorProvider(day = budget_danger_light, night = budget_danger_dark)
 
+    /** A bill due today or tomorrow. */
+    val dueSoonColor: ColorProvider = ColorProvider(day = budget_warning_light, night = budget_warning_dark)
+
+    /** The tracking check-up's icon: green while tracking works, amber when something needs a fix. */
+    @Composable
+    fun trackingColor(health: TrackingHealth): ColorProvider = when {
+        health == TrackingHealth.ON -> ColorProvider(day = budget_safe_light, night = budget_safe_dark)
+        health.needsFix -> ColorProvider(day = budget_warning_light, night = budget_warning_dark)
+        else -> GlanceTheme.colors.primary
+    }
+
     /** A row's amount: income stands out; spending, most rows, stays plain rather than a wall of red. */
     @Composable
     fun transactionAmountColor(type: TransactionType): ColorProvider = when (type) {

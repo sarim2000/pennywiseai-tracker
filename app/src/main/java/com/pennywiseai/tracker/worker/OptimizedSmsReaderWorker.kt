@@ -594,6 +594,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
             Log.e(TAG, "Fatal error in SMS worker", e)
             Result.failure()
         } finally {
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTrackingCheckup(applicationContext)
             Trace.endSection()
         }
     }

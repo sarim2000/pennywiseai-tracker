@@ -5,6 +5,8 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.pennywiseai.tracker.core.SmsScanRunning
+import com.pennywiseai.tracker.widget.WidgetRefresher
 import com.pennywiseai.tracker.worker.OptimizedSmsReaderWorker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -19,7 +21,7 @@ import javax.inject.Singleton
 @Singleton
 class SmsScanManager @Inject constructor(
     @ApplicationContext private val context: Context
-) {
+) : SmsScanRunning {
     private val workManager = WorkManager.getInstance(context)
 
     /**
@@ -40,6 +42,7 @@ class SmsScanManager @Inject constructor(
             ExistingWorkPolicy.REPLACE,
             smsReaderWork
         )
+        WidgetRefresher.refreshTrackingCheckup(context)
     }
 
     /**
@@ -47,10 +50,11 @@ class SmsScanManager @Inject constructor(
      */
     fun cancelSmsScanning() {
         workManager.cancelUniqueWork(OptimizedSmsReaderWorker.WORK_NAME)
+        WidgetRefresher.refreshTrackingCheckup(context)
     }
 
     /** Whether a scan is queued or running, whoever started it. */
-    fun isScanRunning(): Flow<Boolean> =
+    override fun isScanRunning(): Flow<Boolean> =
         workManager.getWorkInfosForUniqueWorkFlow(OptimizedSmsReaderWorker.WORK_NAME)
             .map { infos -> infos.any { !it.state.isFinished } }
 

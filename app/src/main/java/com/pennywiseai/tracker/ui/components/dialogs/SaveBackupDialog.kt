@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.theme.Spacing
@@ -30,14 +31,21 @@ fun SaveBackupDialog(
     googleDriveEmail: String?,
     onGoogleDriveClick: () -> Unit,
     onSaveToFilesClick: () -> Unit,
-    onShareClick: () -> Unit
+    onShareClick: () -> Unit,
+    skippedReceipts: Int = 0
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(stringResource(R.string.settings_save_backup_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text(stringResource(R.string.settings_save_backup_created))
+                Text(
+                    if (skippedReceipts > 0) {
+                        pluralStringResource(R.plurals.settings_backup_created_skipped_receipts, skippedReceipts, skippedReceipts)
+                    } else {
+                        stringResource(R.string.settings_save_backup_created)
+                    }
+                )
                 if (isGoogleDriveConnected) {
                     Text(
                         "Google Drive: Connected (${googleDriveEmail ?: "Account linked"})",

@@ -29,7 +29,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 // OutOfMemoryError isn't an Exception: without this, too many photos crash the app.
-private const val TOO_LARGE = "Export failed: too many receipt photos for one backup. Turn off \"Include receipt photos\" and try again."
+private const val TOO_LARGE = "Export failed: too many receipts for one backup. Turn off \"Include receipts\" and try again."
 
 /**
  * A deleted transaction as a backup carries it (#1690): a record that the user deleted
@@ -69,7 +69,7 @@ class BackupExporter @Inject constructor(
             return ExportResult.Error("Cannot export backup while Demo Mode is active. Turn off Demo Mode first.")
         }
         return try {
-            val backup = createBackup(privacy, includeReceipts)
+            val (backup, skippedReceipts) = createBackup(privacy, includeReceipts)
             val file = createBackupFile()
             val effectivePassphrase = passphrase ?: userPreferencesRepository.backupPassphrase.first()
             try {
@@ -94,7 +94,7 @@ class BackupExporter @Inject constructor(
                 file.delete() // don't leave a partial backup in cache
                 throw e
             }
-            ExportResult.Success(file)
+            ExportResult.Success(file, skippedReceipts)
         } catch (e: Exception) {
             ExportResult.Error("Export failed: ${e.message}")
         } catch (e: OutOfMemoryError) {
@@ -103,10 +103,8 @@ class BackupExporter @Inject constructor(
     }
 
     
-    /**
-     * Create backup data structure
-     */
-    private suspend fun createBackup(privacy: ExportPrivacy, includeReceipts: Boolean): PennyWiseBackup {
+    /** Creates the backup, and counts the PDF receipts too large to go in it. */
+    private suspend fun createBackup(privacy: ExportPrivacy, includeReceipts: Boolean): Pair<PennyWiseBackup, Int> {
         // Get all database data (including linked duplicates so duplicate_of_id clusters restore intact)
         val transactions = database.transactionDao().getAllActiveTransactionsIncludingDuplicatesSync()
         // FULL only: the other modes redact sms_body, the one thing the rescan matches on.
@@ -242,11 +240,12 @@ class BackupExporter @Inject constructor(
         val exportedFreezePeriods = if (privacy == ExportPrivacy.FULL) freezePeriods else emptyList()
         // Receipt photos (#839): only when the caller opts in, and only in FULL
         // exports — a photo of a bill is exactly what masking is meant to hide.
-        val exportedReceipts = if (includeReceipts && privacy == ExportPrivacy.FULL) {
+        val collectedReceipts = if (includeReceipts && privacy == ExportPrivacy.FULL) {
             withContext(Dispatchers.IO) {
                 BackupReceipts.collect(context.filesDir, finalTransactions.mapNotNull { it.receiptPath })
             }
-        } else emptyList()
+        } else BackupReceipts.Collected(emptyList(), skipped = 0)
+        val exportedReceipts = collectedReceipts.receipts
 
         return PennyWiseBackup(
             metadata = BackupMetadata(
@@ -403,7 +402,7 @@ class BackupExporter @Inject constructor(
                 )
             ),
             receipts = exportedReceipts
-        )
+        ) to collectedReceipts.skipped
     }
     
     /**

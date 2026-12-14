@@ -266,6 +266,7 @@ open class UserPreferencesRepository @Inject constructor(
         val SCHEDULED_FOLDER_BACKUP_ENABLED = booleanPreferencesKey("scheduled_folder_backup_enabled")
         val SCHEDULED_FOLDER_BACKUP_TREE_URI = stringPreferencesKey("scheduled_folder_backup_tree_uri")
         val SCHEDULED_FOLDER_BACKUP_LAST_TIMESTAMP = longPreferencesKey("scheduled_folder_backup_last_timestamp")
+        val SCHEDULED_FOLDER_BACKUP_LAST_SKIPPED_RECEIPTS = intPreferencesKey("scheduled_folder_backup_last_skipped_receipts")
 
         // Embed receipt photos in backups (#839). Manual export defaults ON;
         // the daily folder backup defaults OFF (photos make every copy large).
@@ -1736,6 +1737,9 @@ open class UserPreferencesRepository @Inject constructor(
             preferences[PreferencesKeys.SCHEDULED_FOLDER_BACKUP_LAST_TIMESTAMP]
         }
 
+    val scheduledFolderBackupLastSkippedReceipts: Flow<Int> = context.dataStore.data
+        .map { it[PreferencesKeys.SCHEDULED_FOLDER_BACKUP_LAST_SKIPPED_RECEIPTS] ?: 0 }
+
     suspend fun isScheduledFolderBackupEnabled(): Boolean {
         return scheduledFolderBackupEnabled.first()
     }
@@ -1759,6 +1763,14 @@ open class UserPreferencesRepository @Inject constructor(
     suspend fun setScheduledFolderBackupLastTimestamp(timestamp: Long) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.SCHEDULED_FOLDER_BACKUP_LAST_TIMESTAMP] = timestamp
+        }
+    }
+
+    suspend fun recordScheduledFolderBackup(timestamp: Long, skippedReceipts: Int) {
+        // One edit, so "Last backup" never pairs a new time with the previous backup's count.
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.SCHEDULED_FOLDER_BACKUP_LAST_TIMESTAMP] = timestamp
+            preferences[PreferencesKeys.SCHEDULED_FOLDER_BACKUP_LAST_SKIPPED_RECEIPTS] = skippedReceipts
         }
     }
 

@@ -8,6 +8,7 @@ import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
 import com.pennywiseai.tracker.data.currency.CurrencyConversionService
@@ -24,6 +25,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.ui.components.SplitItem
+import com.pennywiseai.tracker.data.receipt.ReceiptFiles
 import com.pennywiseai.tracker.data.receipt.ReceiptManager
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
@@ -53,6 +55,7 @@ import com.pennywiseai.tracker.data.repository.LinkedItem
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.domain.loan.LoanCurrencyRules
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
+import com.pennywiseai.tracker.presentation.add.message
 import com.pennywiseai.tracker.domain.security.BiometricAuthManager
 import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.core.Constants
@@ -841,8 +844,10 @@ class TransactionDetailViewModel @Inject constructor(
         _editableTransaction.value = _transaction.value?.copy()
         _isEditMode.value = true
         _errorMessage.value = null
+        cancelReceiptCheck()
         _pendingReceiptUri.value = null
         _receiptRemoved.value = false
+        _receiptError.value = null
 
         // Seed the editable tag list from the persisted tags.
         _transaction.value?.let { txn ->
@@ -884,8 +889,10 @@ class TransactionDetailViewModel @Inject constructor(
         _existingTransactionCount.value = 0
         _merchantAlias.value = ""
         _originalMerchantAlias = ""
+        cancelReceiptCheck()
         _pendingReceiptUri.value = null
         _receiptRemoved.value = false
+        _receiptError.value = null
 
         // Reset split state to original values
         _splits.value = _originalSplits.value
@@ -1318,6 +1325,7 @@ class TransactionDetailViewModel @Inject constructor(
 
     fun saveChanges() {
         val toSave = _editableTransaction.value ?: return
+        if (_checkingReceipt.value) return
 
         // Validate before saving
         if (toSave.merchantName.isBlank()) {
@@ -1404,20 +1412,18 @@ class TransactionDetailViewModel @Inject constructor(
             }
             _isSaving.value = true
             try {
-                // Handle receipt changes
-                var newReceiptPath = toSave.receiptPath
-                var savedReceiptPath: String? = null
+                // Handle receipt changes: save the new file first so a failed copy keeps the old receipt.
                 val pendingUri = _pendingReceiptUri.value
-
-                if (_receiptRemoved.value || pendingUri != null) {
-                    // Delete old receipt file if it exists
-                    toSave.receiptPath?.let { receiptManager.deleteReceipt(it) }
-                    newReceiptPath = null
+                val savedReceiptPath = pendingUri?.let { uri ->
+                    receiptManager.saveReceipt(uri) ?: run {
+                        _receiptError.value = UiText.Res(R.string.add_receipt_save_failed)
+                        return@launch
+                    }
                 }
-
-                if (pendingUri != null) {
-                    newReceiptPath = receiptManager.saveReceipt(pendingUri)
-                    savedReceiptPath = newReceiptPath
+                val newReceiptPath = when {
+                    pendingUri != null -> savedReceiptPath
+                    _receiptRemoved.value -> null
+                    else -> toSave.receiptPath
                 }
 
                 // Reconcile the bank with the selected account so the balance
@@ -1466,9 +1472,15 @@ class TransactionDetailViewModel @Inject constructor(
                     val partner = originalTxn?.let { pairPartnerBefore(it, normalizedTransaction) }
 
                     // Pin opening anchors from the PRE-update snapshot for affected manual accounts (#913).
-                    accountBalanceRepository.pinManualOpenings(originalTxn, normalizedTransaction, partner)
+                    persistReceiptChange(
+                        oldPath = toSave.receiptPath,
+                        newPath = newReceiptPath,
+                        deleteReceipt = receiptManager::deleteReceipt
+                    ) {
+                        accountBalanceRepository.pinManualOpenings(originalTxn, normalizedTransaction, partner)
 
-                    transactionRepository.updateTransaction(normalizedTransaction)
+                        transactionRepository.updateTransaction(normalizedTransaction)
+                    }
                     val updatedPartner = partner?.copy(amount = normalizedTransaction.amount)
                     if (updatedPartner != null) {
                         transactionRepository.updateTransaction(updatedPartner)
@@ -1604,6 +1616,7 @@ class TransactionDetailViewModel @Inject constructor(
                 // Whatever is stored for the saved merchant is now the truth.
                 val trimmedAlias = merchantAliasRepository.getAliasForMerchant(newMerchantName) ?: ""
 
+                discardReplacedReceipt(toSave.receiptPath, newReceiptPath, receiptManager::deleteReceipt)
                 _transaction.value = normalizedTransaction
                 loadReceiptUri(normalizedTransaction)
                 _pendingReceiptUri.value = null
@@ -2003,17 +2016,60 @@ class TransactionDetailViewModel @Inject constructor(
     private val _showFullScreenReceipt = MutableStateFlow(false)
     val showFullScreenReceipt: StateFlow<Boolean> = _showFullScreenReceipt.asStateFlow()
 
+    // Shown under the receipt picker: a PDF that was turned away, or a save that failed.
+    private val _receiptError = MutableStateFlow<UiText?>(null)
+    val receiptError: StateFlow<UiText?> = _receiptError.asStateFlow()
+
+    // A picked receipt is still being checked; Save waits for it.
+    private val _checkingReceipt = MutableStateFlow(false)
+    val checkingReceipt: StateFlow<Boolean> = _checkingReceipt.asStateFlow()
+
+    private var receiptCheck: kotlinx.coroutines.Job? = null
+
+    /** Stops checking the file just picked (a provider can stall); the receipt already chosen stays. */
+    fun cancelReceiptCheck() {
+        receiptCheck?.cancel()
+        _checkingReceipt.value = false
+    }
+
     fun showFullScreenReceipt() { _showFullScreenReceipt.value = true }
     fun hideFullScreenReceipt() { _showFullScreenReceipt.value = false }
 
     fun updatePendingReceiptUri(uri: Uri?) {
+        cancelReceiptCheck()
+        if (uri == null) {
+            setPendingReceipt(null)
+            return
+        }
+        _checkingReceipt.value = true
+        _receiptError.value = null
+        receiptCheck = viewModelScope.launch {
+            val problem = receiptManager.checkReceipt(uri)
+            if (problem == null) setPendingReceipt(uri) else _receiptError.value = problem.message()
+            _checkingReceipt.value = false
+        }
+    }
+
+    private fun setPendingReceipt(uri: Uri?) {
         _pendingReceiptUri.value = uri
         _receiptRemoved.value = false
+        _receiptError.value = null
     }
 
     fun removeReceipt() {
+        cancelReceiptCheck()
         _pendingReceiptUri.value = null
         _receiptRemoved.value = true
+        _receiptError.value = null
+    }
+
+    /** Opens a PDF receipt in another app, which may read it until it closes. Null when there's none. */
+    fun pdfReceiptViewIntent(): Intent? {
+        val path = _transaction.value?.receiptPath?.takeIf { ReceiptFiles.isPdfPath(it) } ?: return null
+        val uri = receiptManager.shareableUri(path) ?: return null
+        return Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, ReceiptManager.PDF_MIME)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
     fun createCameraUri(): Uri = receiptManager.createCameraUri()
@@ -2024,10 +2080,13 @@ class TransactionDetailViewModel @Inject constructor(
     val receiptMissing: StateFlow<Boolean> = _receiptMissing.asStateFlow()
 
     private fun loadReceiptUri(transaction: TransactionEntity) {
+        // Cleared first, so a receipt removed in an edit doesn't linger on screen.
+        _receiptUri.value = null
         _receiptMissing.value = false
         transaction.receiptPath?.let { path ->
-            val file = receiptManager.getReceiptFile(path)
-            if (file.exists()) {
+            // A restored backup's path is untrusted: only a file directly in receipts/ is shown.
+            val file = receiptManager.storedReceiptFile(path)
+            if (file != null && file.exists()) {
                 val uri = file.toUri()
                 _receiptUri.value = uri
                 if (_initialReceiptUri.value == null) {
@@ -2542,10 +2601,27 @@ class TransactionDetailViewModel @Inject constructor(
     fun saveReceiptDirectly(uri: Uri) {
         val txn = _transaction.value ?: return
         viewModelScope.launch {
-            txn.receiptPath?.let { receiptManager.deleteReceipt(it) }
+            _receiptError.value = null
+            _checkingReceipt.value = true
+            val problem = try {
+                receiptManager.checkReceipt(uri)
+            } finally {
+                _checkingReceipt.value = false
+            }
+            if (problem != null) {
+                _receiptError.value = problem.message()
+                return@launch
+            }
             val newPath = receiptManager.saveReceipt(uri)
+            if (newPath == null) {
+                _receiptError.value = UiText.Res(R.string.add_receipt_save_failed)
+                return@launch
+            }
             val updated = txn.copy(receiptPath = newPath)
-            transactionRepository.updateTransaction(updated)
+            persistReceiptChange(txn.receiptPath, newPath, receiptManager::deleteReceipt) {
+                transactionRepository.updateTransaction(updated)
+            }
+            discardReplacedReceipt(txn.receiptPath, newPath, receiptManager::deleteReceipt)
             _transaction.value = updated
             loadReceiptUri(updated)
         }
@@ -2554,11 +2630,12 @@ class TransactionDetailViewModel @Inject constructor(
     fun removeReceiptDirectly() {
         val txn = _transaction.value ?: return
         viewModelScope.launch {
-            txn.receiptPath?.let { receiptManager.deleteReceipt(it) }
             val updated = txn.copy(receiptPath = null)
             transactionRepository.updateTransaction(updated)
+            discardReplacedReceipt(txn.receiptPath, null, receiptManager::deleteReceipt)
             _transaction.value = updated
             _receiptUri.value = null
+            _receiptError.value = null
         }
     }
 
@@ -2566,6 +2643,34 @@ class TransactionDetailViewModel @Inject constructor(
         /** Types a transaction can be split across categories. */
         val SPLITTABLE_TYPES = TransactionType.entries.toSet()
     }
+}
+
+/**
+ * Runs [persist], which writes a row whose receipt goes from [oldPath] to [newPath].
+ * If it fails, the just-saved new file is deleted and the old one kept. The old file
+ * is left for [discardReplacedReceipt] once the whole save is done. A cancellation
+ * deletes nothing: the write may already have committed, and an orphaned file is
+ * harmless where a dangling path is not.
+ */
+internal suspend fun persistReceiptChange(
+    oldPath: String?,
+    newPath: String?,
+    deleteReceipt: (String) -> Unit,
+    persist: suspend () -> Unit
+) {
+    try {
+        persist()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (newPath != null && newPath != oldPath) deleteReceipt(newPath)
+        throw e
+    }
+}
+
+/** Deletes the receipt a finished save replaced or removed; called after every step of the save. */
+internal fun discardReplacedReceipt(oldPath: String?, newPath: String?, deleteReceipt: (String) -> Unit) {
+    if (oldPath != null && oldPath != newPath) deleteReceipt(oldPath)
 }
 
 /**

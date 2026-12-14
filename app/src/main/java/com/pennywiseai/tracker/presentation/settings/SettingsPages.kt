@@ -1827,6 +1827,7 @@ private fun DataPage(
     val isBackupOperationInProgress by settingsViewModel.isBackupOperationInProgress.collectAsStateWithLifecycle()
     val backupOperationStatusText by settingsViewModel.backupOperationStatusText.collectAsStateWithLifecycle()
     val exportedBackupFile by settingsViewModel.exportedBackupFile.collectAsStateWithLifecycle()
+    val exportSkippedReceipts by settingsViewModel.exportSkippedReceipts.collectAsStateWithLifecycle()
     val deleteAllTransactionsCount by settingsViewModel.deleteAllTransactionsCount.collectAsStateWithLifecycle()
     val isDeletingAllTransactions by settingsViewModel.isDeletingAllTransactions.collectAsStateWithLifecycle()
     val deleteAllTransactionsResult by settingsViewModel.deleteAllTransactionsResult.collectAsStateWithLifecycle()
@@ -2472,7 +2473,8 @@ private fun DataPage(
                 showExportOptionsDialog = false
                 pendingGoogleDriveUploadAfterConnect = false
                 settingsViewModel.clearImportExportMessage()
-            }
+            },
+            skippedReceipts = exportSkippedReceipts
         )
     }
 

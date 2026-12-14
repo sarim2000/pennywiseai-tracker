@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ fun ReceiptOptionsSheet(
     onViewReceipt: () -> Unit,
     onTakePhoto: () -> Unit,
     onChooseFromGallery: () -> Unit,
+    onChoosePdf: () -> Unit = {},
     onRemoveReceipt: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -77,6 +79,16 @@ fun ReceiptOptionsSheet(
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                     onDismiss()
                     onChooseFromGallery()
+                }
+            )
+
+            @Suppress("DEPRECATION")
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.add_receipt_pdf)) },
+                leadingContent = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) },
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                    onDismiss()
+                    onChoosePdf()
                 }
             )
 

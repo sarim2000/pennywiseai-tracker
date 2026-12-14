@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.presentation.add
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -52,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.receipt.ReceiptManager
+import com.pennywiseai.tracker.presentation.common.ReceiptPreview
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.LoanDirection
@@ -234,6 +237,18 @@ fun TransactionEntryScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let { viewModel.updateReceiptUri(it) }
+    }
+    val pdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { viewModel.updateReceiptUri(it) }
+    }
+    val pickPdf = {
+        try {
+            pdfLauncher.launch(arrayOf(ReceiptManager.PDF_MIME))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, R.string.add_receipt_no_app, Toast.LENGTH_SHORT).show()
+        }
     }
 
     val typeColor = remember(uiState.transactionType, isDark) {
@@ -827,13 +842,29 @@ fun TransactionEntryScreen(
                     DetailInfoRow(
                         icon = Icons.Default.Receipt,
                         label = stringResource(R.string.txn_detail_receipt),
-                        value = if (uiState.receiptUri != null) "1 attached" else "+ Attach receipt",
+                        value = when {
+                            uiState.checkingReceipt -> stringResource(R.string.add_receipt_checking)
+                            uiState.receiptUri != null -> "1 attached"
+                            else -> "+ Attach receipt"
+                        },
                         onClick = {
-                            dismissKeyboardAndOpen {
-                                showReceiptOptionsSheet = true
+                            if (uiState.checkingReceipt) {
+                                viewModel.cancelReceiptCheck()
+                            } else {
+                                dismissKeyboardAndOpen {
+                                    showReceiptOptionsSheet = true
+                                }
                             }
                         }
                     )
+                    uiState.receiptError?.asString()?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                        )
+                    }
 
                     // Location
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -900,7 +931,7 @@ fun TransactionEntryScreen(
             ) {
                 Button(
                     onClick = { viewModel.saveTransaction(onSuccess = onNavigateBack) },
-                    enabled = uiState.isValid && !uiState.isLoading,
+                    enabled = uiState.isValid && !uiState.isLoading && !uiState.checkingReceipt,
                     modifier = Modifier
                         .padding(top = Spacing.lg)
                         .navigationBarsPadding()
@@ -1114,6 +1145,7 @@ fun TransactionEntryScreen(
             onChooseFromGallery = {
                 galleryLauncher.launch("image/*")
             },
+            onChoosePdf = pickPdf,
             onRemoveReceipt = {
                 viewModel.updateReceiptUri(null)
             },

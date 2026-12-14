@@ -49,8 +49,9 @@ class ScheduledFolderBackupWorker @AssistedInject constructor(
                 when (writeResult) {
                     is FolderBackupWriter.Result.Success,
                     is FolderBackupWriter.Result.NameUnconfirmed -> {
-                        userPreferencesRepository.setScheduledFolderBackupLastTimestamp(
-                            System.currentTimeMillis()
+                        userPreferencesRepository.recordScheduledFolderBackup(
+                            System.currentTimeMillis(),
+                            exportResult.skippedReceipts
                         )
                         Log.i(TAG, "Scheduled folder backup completed")
                         Result.success()

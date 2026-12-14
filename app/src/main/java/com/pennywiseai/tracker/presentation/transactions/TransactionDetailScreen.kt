@@ -27,6 +27,7 @@ import com.pennywiseai.tracker.presentation.split.SplitSection
 import com.pennywiseai.tracker.presentation.split.canSplit
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import com.pennywiseai.tracker.data.contacts.LocalMerchantDisplay
@@ -63,7 +64,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import com.pennywiseai.tracker.data.receipt.ReceiptManager
 import com.pennywiseai.tracker.presentation.add.ReceiptPickerSection
+import com.pennywiseai.tracker.presentation.common.ReceiptPreview
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -98,6 +101,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -184,6 +188,7 @@ fun TransactionDetailScreen(
     val isEditMode by viewModel.isEditMode.collectAsStateWithLifecycle()
     val editableTransaction by viewModel.editableTransaction.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+    val checkingReceipt by viewModel.checkingReceipt.collectAsStateWithLifecycle()
     val saveSuccess by viewModel.saveSuccess.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
     val applyToAllFromMerchant by viewModel.applyToAllFromMerchant.collectAsStateWithLifecycle()
@@ -521,7 +526,7 @@ fun TransactionDetailScreen(
                     } else if (isEditMode) {
                         TextButton(
                             onClick = { viewModel.saveChanges() },
-                            enabled = !isSaving,
+                            enabled = !isSaving && !checkingReceipt,
                             shapes = ButtonDefaults.shapes()
                         ) {
                             if (isSaving) {
@@ -1088,6 +1093,11 @@ private fun TransactionReceipt(
     ) { uri ->
         uri?.let { viewModel.saveReceiptDirectly(it) }
     }
+    val pdfLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { viewModel.saveReceiptDirectly(it) }
+    }
 
     var isEditingDescription by remember { mutableStateOf(false) }
     var descriptionInputValue by remember(transaction.description) {
@@ -1624,18 +1634,33 @@ private fun TransactionReceipt(
 
             // Receipt Row
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            val checkingDirectReceipt by viewModel.checkingReceipt.collectAsStateWithLifecycle()
+            val directReceiptError by viewModel.receiptError.collectAsStateWithLifecycle()
             DetailInfoRow(
                 icon = Icons.Default.Receipt,
                 label = stringResource(R.string.txn_detail_receipt),
-                value = if (isIncomeMasked) AmountPrivacy.MASK else if (hasReceipt) "1 attached" else "+ Attach receipt",
+                value = when {
+                    isIncomeMasked -> AmountPrivacy.MASK
+                    checkingDirectReceipt -> stringResource(R.string.add_receipt_checking)
+                    hasReceipt -> "1 attached"
+                    else -> "+ Attach receipt"
+                },
                 onClick = {
                     if (isIncomeMasked) {
                         onUnlockIncome()
-                    } else {
+                    } else if (!checkingDirectReceipt) {
                         showReceiptOptionsSheet = true
                     }
                 }
             )
+            directReceiptError?.asString()?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                )
+            }
 
             // Location
             val isManual = transaction.smsBody == null
@@ -1877,11 +1902,29 @@ private fun TransactionReceipt(
         // ── Receipt Section ──
         val receiptUri by viewModel.receiptUri.collectAsStateWithLifecycle()
         receiptUri?.let { uri ->
+            val pdfIntent = remember(uri) { viewModel.pdfReceiptViewIntent() }
+            var canOpen by remember(pdfIntent) { mutableStateOf(true) }
+            LifecycleResumeEffect(pdfIntent) {
+                canOpen = pdfIntent == null || pdfIntent.resolveActivity(context.packageManager) != null
+                onPauseOrDispose { }
+            }
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable { viewModel.showFullScreenReceipt() },
+                    .clickable(enabled = canOpen) {
+                        if (pdfIntent == null) {
+                            viewModel.showFullScreenReceipt()
+                        } else {
+                            try {
+                                context.startActivity(pdfIntent)
+                            } catch (_: ActivityNotFoundException) {
+                                Toast.makeText(context, R.string.txn_detail_receipt_no_pdf_app, Toast.LENGTH_SHORT).show()
+                            } catch (_: SecurityException) {
+                                Toast.makeText(context, R.string.txn_detail_receipt_no_pdf_app, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(12.dp)
             ) {
@@ -1902,22 +1945,31 @@ private fun TransactionReceipt(
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.weight(1f))
-                        Text(
-                            text = stringResource(R.string.txn_detail_receipt_tap_to_view),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (canOpen) {
+                            Text(
+                                text = stringResource(R.string.txn_detail_receipt_tap_to_view),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(Spacing.sm))
-                    AsyncImage(
-                        model = uri,
+                    ReceiptPreview(
+                        uri = uri,
                         contentDescription = stringResource(R.string.txn_detail_receipt),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 200.dp)
-                            .clip(RoundedCornerShape(8.dp)),
-                        contentScale = ContentScale.Crop
+                            .clip(RoundedCornerShape(8.dp))
                     )
+                    if (!canOpen) {
+                        Spacer(modifier = Modifier.height(Spacing.sm))
+                        Text(
+                            text = stringResource(R.string.txn_detail_receipt_no_pdf_viewer),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -2219,7 +2271,20 @@ private fun TransactionReceipt(
         if (showReceiptOptionsSheet) {
             ReceiptOptionsSheet(
                 hasReceipt = hasReceipt,
-                onViewReceipt = { viewModel.showFullScreenReceipt() },
+                onViewReceipt = {
+                    val pdfIntent = viewModel.pdfReceiptViewIntent()
+                    if (pdfIntent != null) {
+                        try {
+                            context.startActivity(pdfIntent)
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(context, R.string.txn_detail_receipt_no_pdf_app, Toast.LENGTH_SHORT).show()
+                        } catch (_: SecurityException) {
+                            Toast.makeText(context, R.string.txn_detail_receipt_no_pdf_app, Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        viewModel.showFullScreenReceipt()
+                    }
+                },
                 onTakePhoto = {
                     val uri = viewModel.createCameraUri()
                     pendingCameraUri = uri
@@ -2227,6 +2292,13 @@ private fun TransactionReceipt(
                 },
                 onChooseFromGallery = {
                     galleryLauncher.launch("image/*")
+                },
+                onChoosePdf = {
+                    try {
+                        pdfLauncher.launch(arrayOf(ReceiptManager.PDF_MIME))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, R.string.add_receipt_no_app, Toast.LENGTH_SHORT).show()
+                    }
                 },
                 onRemoveReceipt = {
                     viewModel.removeReceiptDirectly()
@@ -3447,7 +3519,10 @@ private fun EditableExtractedInfoCard(
             receiptUri = displayReceiptUri,
             onReceiptSelected = { uri -> viewModel.updatePendingReceiptUri(uri) },
             onReceiptRemoved = { viewModel.removeReceipt() },
-            onCreateCameraUri = { viewModel.createCameraUri() }
+            onCreateCameraUri = { viewModel.createCameraUri() },
+            receiptError = viewModel.receiptError.collectAsStateWithLifecycle().value?.asString(),
+            checking = viewModel.checkingReceipt.collectAsStateWithLifecycle().value,
+            onCancelCheck = viewModel::cancelReceiptCheck
         )
 
         // Bank (read-only)
@@ -4529,6 +4604,7 @@ private fun ReceiptOptionsSheet(
     onViewReceipt: () -> Unit,
     onTakePhoto: () -> Unit,
     onChooseFromGallery: () -> Unit,
+    onChoosePdf: () -> Unit = {},
     onRemoveReceipt: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -4581,6 +4657,16 @@ private fun ReceiptOptionsSheet(
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                     onDismiss()
                     onChooseFromGallery()
+                }
+            )
+
+            @Suppress("DEPRECATION")
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.add_receipt_pdf)) },
+                leadingContent = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) },
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                    onDismiss()
+                    onChoosePdf()
                 }
             )
 

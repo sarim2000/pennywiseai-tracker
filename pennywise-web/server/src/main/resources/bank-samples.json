@@ -1233,14 +1233,14 @@
       "balance": "1500000.00"
     },
     "State Bank of India": {
-      "sender": "JD-SBICRD-S",
-      "message": "Rs.499.00 spent on your SBI Credit Card ending with 1234 at JIOPOSTPAID on 15/11/26. Trxn. not done by you? Report at https://sbicard.com/Dispute",
+      "sender": "AD-SBINB-S",
+      "message": "Dear Customer, Your a/c no. XXXXXXXX1234 is credited by Rs.2500.50 on 12-11-26 by a/c linked to mobile XXXXXXXXXX - SAMPLE USER (IMPS Ref no 510048508040).If not done by you, call 1800000000. -SBI",
       "currency": "INR",
-      "amount": "499.00",
-      "type": "CREDIT",
-      "merchant": "JIOPOSTPAID",
+      "amount": "2500.50",
+      "type": "INCOME",
+      "merchant": "SAMPLE USER",
       "accountLast4": "1234",
-      "reference": null,
+      "reference": "510048508040",
       "balance": null
     },
     "Suryoday Small Finance Bank": {

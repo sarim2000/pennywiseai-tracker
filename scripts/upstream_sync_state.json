@@ -1,8 +1,8 @@
 {
-  "upstream_remote": "origin",
-  "upstream_branch": "origin/main",
-  "base_commit": "6986d0a5b113b2d21587b3dceede4da65bd062f0",
-  "base_description": "Upstream commit tree-identical to fork parent 140f3ca15 (#1138, 2026-11-07)",
+  "upstream_remote": "upstream",
+  "upstream_branch": "upstream/main",
+  "base_commit": "45c2014eb57b1c8ac21ad69efa0186093b3748c1",
+  "base_description": "Merged upstream commits through #1809 on top of fork v77",
   "fork_schema_version": 77,
-  "last_updated": "2026-12-14T21:29:29+05:30"
+  "last_updated": "2026-12-15T01:55:00+05:30"
 }

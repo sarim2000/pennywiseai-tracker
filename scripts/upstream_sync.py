@@ -107,8 +107,8 @@ def load_state() -> dict:
     if STATE_FILE.exists():
         return json.loads(STATE_FILE.read_text(encoding="utf-8"))
     return {
-        "upstream_remote": "origin",
-        "upstream_branch": "origin/main",
+        "upstream_remote": "upstream",
+        "upstream_branch": "upstream/main",
         "base_commit": DEFAULT_BASE,
         "fork_schema_version": 76,
     }

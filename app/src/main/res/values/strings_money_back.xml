@@ -12,6 +12,8 @@
     <string name="money_back_unlink">Unlink %1$s</string>
     <!-- On money received, under the purchases it pays back. %1$s is an amount -->
     <string name="money_back_not_linked">%1$s not linked, counts as income</string>
+    <!-- The same, on money received that is excluded from analytics, so it counts as nothing -->
+    <string name="money_back_not_linked_excluded">%1$s not linked</string>
 
     <!-- "What paid it back?" sheet. %1$s is what a ticked payment gives, %2$s what was free on it -->
     <string name="money_back_sheet_uses">uses %1$s of %2$s</string>
@@ -33,7 +35,6 @@
     <string name="money_back_link_purchase_hint">Pick the purchases this paid back</string>
     <!-- Money received, under the purchases it pays back, while some of it isn't linked -->
     <string name="money_back_link_another">Link another purchase</string>
-    <!-- Money received with nothing linked: why "Link to a purchase" shows. %1$d is a count, %2$s a currency code -->
 
     <!-- "What did it pay back?" sheet, opened from money received -->
     <string name="money_back_pays_sheet_title">What did it pay back?</string>
@@ -46,6 +47,8 @@
     <string name="money_back_pays_sheet_used_up">Nothing left of this payment</string>
     <!-- %1$s is what the ticked purchases take, %2$s the payment's amount, %3$s what still counts as income -->
     <string name="money_back_pays_sheet_progress">%1$s of %2$s used · %3$s stays income</string>
+    <!-- The same, on a payment excluded from analytics: what isn't linked counts as nothing -->
+    <string name="money_back_pays_sheet_progress_excluded">%1$s of %2$s used · %3$s not linked</string>
     <!-- Warning on a payment set as a refund in a category. %1$s is the category -->
     <string name="money_back_pays_sheet_clears_refund">Linking takes this off %1$s\'s refunds.</string>
     <!-- Warning on a payment set as extra budget for a category. %1$s is the category -->
@@ -54,6 +57,8 @@
     <string name="money_back_pays_sheet_clears_impact">Linking takes this off your budget.</string>
     <!-- Follows one of the warnings above. %1$s is what isn't linked -->
     <string name="money_back_pays_sheet_rest_income">%1$s not linked counts as income.</string>
+    <!-- The same, on a payment excluded from analytics -->
+    <string name="money_back_pays_sheet_rest_excluded">%1$s isn\'t linked.</string>
 
     <!-- Transaction list: chip under a purchase's struck-through amount. %1$s is what it comes to -->
     <string name="money_back_after_refunds">%1$s after refunds</string>

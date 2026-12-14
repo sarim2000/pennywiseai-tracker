@@ -56,6 +56,7 @@ import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.spending
+import com.pennywiseai.tracker.ui.theme.tabular
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import java.math.BigDecimal
@@ -167,6 +168,7 @@ private fun LazyListScope.purchaseGroup(
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
+                .animateItem()
                 .padding(horizontal = Spacing.sm)
                 .padding(top = Spacing.xs)
                 .semantics { heading() },
@@ -195,7 +197,7 @@ private fun LazyListScope.purchaseGroup(
             position = ListItemPosition.from(i, purchases.size),
             enabled = enabled,
             onClick = { onPick(purchase.id) },
-            modifier = Modifier.semantics {
+            modifier = Modifier.animateItem().semantics {
                 role = Role.Checkbox
                 selected = isTicked
             },
@@ -233,12 +235,12 @@ private fun PaysBackFooter(
     Column(Modifier.padding(horizontal = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(
             stringResource(
-                R.string.money_back_pays_sheet_progress,
+                if (payment.excludedFromAnalytics) R.string.money_back_pays_sheet_progress_excluded else R.string.money_back_pays_sheet_progress,
                 CurrencyFormatter.formatCurrency(used, payment.currency),
                 payment.formatAmount(),
                 CurrencyFormatter.formatCurrency(rest, payment.currency),
             ),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.tabular(),
             color = MaterialTheme.colorScheme.onSurface,
         )
         payment.budgetImpactType?.let { impact ->
@@ -249,7 +251,9 @@ private fun PaysBackFooter(
                 else -> stringResource(R.string.money_back_pays_sheet_clears_extra, category)
             }
             val warning = if (rest.signum() > 0) {
-                clears + " " + stringResource(R.string.money_back_pays_sheet_rest_income, CurrencyFormatter.formatCurrency(rest, payment.currency))
+                clears + " " + stringResource(
+                    if (payment.excludedFromAnalytics) R.string.money_back_pays_sheet_rest_excluded else R.string.money_back_pays_sheet_rest_income,
+                    CurrencyFormatter.formatCurrency(rest, payment.currency))
             } else {
                 clears
             }
@@ -265,7 +269,7 @@ private fun PaysBackFooter(
                     verticalAlignment = Alignment.Top,
                 ) {
                     Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(Dimensions.Icon.small))
-                    Text(warning, style = MaterialTheme.typography.bodyMedium)
+                    Text(warning, style = MaterialTheme.typography.bodyMedium.tabular())
                 }
             }
         }

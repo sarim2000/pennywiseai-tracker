@@ -267,6 +267,8 @@ private fun PaysBackRows(
     onPickPurchase: () -> Unit,
 ) {
     val free = MoneyBack.freeOn(transaction)
+    // Money excluded from analytics counts as nothing, so its unlinked part isn't income either.
+    val notLinked = if (transaction.excludedFromAnalytics) R.string.money_back_not_linked_excluded else R.string.money_back_not_linked
     val hasLinks = paysBack.isNotEmpty() || oldPaidBack.isNotEmpty()
     // Linked: "Link another purchase" says what's free. Nothing linked: the section shows while
     // there is a purchase to link (ReimbursementSection's title).
@@ -314,7 +316,7 @@ private fun PaysBackRows(
                     RowLabels(
                         title = stringResource(if (hasLinks) R.string.money_back_link_another else R.string.money_back_link_purchase),
                         subtitle = if (hasLinks) {
-                            stringResource(R.string.money_back_not_linked, CurrencyFormatter.formatCurrency(free, transaction.currency))
+                            stringResource(notLinked, CurrencyFormatter.formatCurrency(free, transaction.currency))
                         } else {
                             stringResource(R.string.money_back_link_purchase_hint)
                         },
@@ -325,7 +327,7 @@ private fun PaysBackRows(
         }
         if (!linkRow && paysBack.isNotEmpty() && free.signum() > 0) {
             Text(
-                stringResource(R.string.money_back_not_linked, CurrencyFormatter.formatCurrency(free, transaction.currency)),
+                stringResource(notLinked, CurrencyFormatter.formatCurrency(free, transaction.currency)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = Spacing.sm),

@@ -131,7 +131,7 @@ class TransactionReimbursementViewModel @Inject constructor(
     private suspend fun purchasesFor(txn: TransactionEntity?, creditAsExpense: Boolean, ignored: Set<String>): List<TransactionEntity>? {
         if (txn == null || txn.transactionType != TransactionType.INCOME || MoneyBack.freeOn(txn).signum() <= 0) return null
         if (!transactionRepository.canPayMoneyBack(txn)) return null
-        return transactionRepository.getPurchasesPaidBackCandidates(txn).filter { MoneyBack.countsInTotals(it, creditAsExpense, ignored) }
+        return transactionRepository.getPurchasesPaidBackCandidates(txn, includeCredit = creditAsExpense).filter { MoneyBack.countsInTotals(it, creditAsExpense, ignored) }
     }
 
     /** The "What did it pay back?" sheet's choices; null while loading. */

@@ -347,12 +347,28 @@ class RefundLinkDaoTest {
         insert(11, "100", TransactionType.INCOME, at = day.minusDays(1))
         dao.link(10, listOf(11L to null))
 
-        val ids = dao.getPurchaseCandidates(8, "egp", day.minusDays(60), day.plusDays(1), limit = 50).map { it.id }
+        val ids = dao.getPurchaseCandidates(8, "egp", day.minusDays(60), day.plusDays(1), includeCredit = true, limit = 50).map { it.id }
 
         // Waiting first from any day; then newest first inside the window, whatever else their
         // status. Not: another currency, after the payment, money received, outside the window,
         // one linked to it already, or one with nothing left to come back.
         assertEquals(listOf(2L, 1L, 9L), ids)
+    }
+
+    @Test fun purchaseCandidatesLeaveCardSpendOutOfTheLimitWhenItIsNotCounted() = runBlocking {
+        val day = LocalDateTime.of(2026, 12, 10, 12, 0)
+        insert(1, "100", TransactionType.EXPENSE, at = day.minusDays(5))
+        insert(2, "100", TransactionType.CREDIT, at = day.minusDays(1))
+        insert(3, "100", TransactionType.CREDIT, at = day.minusDays(2))
+        insert(4, "300", TransactionType.INCOME, at = day)
+
+        fun candidates(includeCredit: Boolean) = runBlocking {
+            dao.getPurchaseCandidates(4, "EGP", day.minusDays(60), day.plusDays(1), includeCredit = includeCredit, limit = 2).map { it.id }
+        }
+
+        // The newer card purchases would fill the limit of 2 and push the expense out.
+        assertEquals(listOf(2L, 3L), candidates(includeCredit = true))
+        assertEquals(listOf(1L), candidates(includeCredit = false))
     }
 
     @Test fun anSmsAmountRepairSkipsALinkedRow() = runBlocking {

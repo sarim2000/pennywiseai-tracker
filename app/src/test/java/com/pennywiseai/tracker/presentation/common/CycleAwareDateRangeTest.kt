@@ -68,7 +68,6 @@ class CycleAwareDateRangeTest {
     fun `periods that do not follow the cycle are unchanged`() {
         assertEquals(false, TimePeriod.ALL.followsBudgetCycle)
         assertEquals(false, TimePeriod.CURRENT_FY.followsBudgetCycle)
-        assertEquals(false, TimePeriod.LAST_FY.followsBudgetCycle)
         assertEquals(false, TimePeriod.CUSTOM.followsBudgetCycle)
         assertEquals(true, TimePeriod.THIS_MONTH.followsBudgetCycle)
         assertEquals(true, TimePeriod.LAST_MONTH.followsBudgetCycle)
@@ -76,10 +75,6 @@ class CycleAwareDateRangeTest {
         assertEquals(
             getDateRangeForPeriod(TimePeriod.CURRENT_FY),
             getCycleAwareDateRange(TimePeriod.CURRENT_FY, cycleStartDay = 25)
-        )
-        assertEquals(
-            getDateRangeForPeriod(TimePeriod.LAST_FY),
-            getCycleAwareDateRange(TimePeriod.LAST_FY, cycleStartDay = 25)
         )
         assertEquals(null, getCycleAwareDateRange(TimePeriod.CUSTOM, cycleStartDay = 25))
     }
@@ -102,17 +97,30 @@ class CycleAwareDateRangeTest {
         // Calendar cycle keeps the plain label; non-cycle periods are untouched.
         assertEquals("This Month", TimePeriod.THIS_MONTH.chipLabel(cycleStartDay = 1, customRangeLabel = null, label = "This Month", today = today))
         assertEquals("Current FY", TimePeriod.CURRENT_FY.chipLabel(cycleStartDay = 11, customRangeLabel = null, label = "Current FY", today = today))
-        assertEquals("Last FY", TimePeriod.LAST_FY.chipLabel(cycleStartDay = 11, customRangeLabel = null, label = "Last FY", today = today))
         assertEquals("Aug 1 - Aug 5", TimePeriod.CUSTOM.chipLabel(cycleStartDay = 11, customRangeLabel = "Aug 1 - Aug 5", label = "Custom Range", today = today))
     }
 
     @Test
-    fun `Last FY date range covers previous financial year correctly`() {
-        val range = getDateRangeForPeriod(TimePeriod.LAST_FY)!!
-        val today = LocalDate.now()
-        val currentYear = today.year
-        val expectedStartYear = if (today.monthValue >= 4) currentYear - 1 else currentYear - 2
-        assertEquals(LocalDate.of(expectedStartYear, 4, 1), range.first)
-        assertEquals(LocalDate.of(expectedStartYear + 1, 3, 31), range.second)
+    fun `last working day cycle tiles seamlessly with no gaps`() {
+        val originalLocale = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.US)
+            val today = LocalDate.of(2026, 10, 15)
+            val thisMonth = getCycleAwareDateRange(TimePeriod.THIS_MONTH, com.pennywiseai.tracker.domain.model.BudgetCycle.LAST_WORKING_DAY, today)!!
+            val lastMonth = getCycleAwareDateRange(TimePeriod.LAST_MONTH, com.pennywiseai.tracker.domain.model.BudgetCycle.LAST_WORKING_DAY, today)!!
+
+            assertEquals(
+                "Last working day cycle leaves a gap or overlap",
+                thisMonth.first.minusDays(1),
+                lastMonth.second
+            )
+            // Sep 30 is last working day of Sep; Oct 30 is last working day of Oct
+            assertEquals(LocalDate.of(2026, 9, 30), thisMonth.first)
+            assertEquals(LocalDate.of(2026, 10, 29), thisMonth.second)
+            assertEquals(LocalDate.of(2026, 8, 31), lastMonth.first)
+            assertEquals(LocalDate.of(2026, 9, 29), lastMonth.second)
+        } finally {
+            java.util.Locale.setDefault(originalLocale)
+        }
     }
 }

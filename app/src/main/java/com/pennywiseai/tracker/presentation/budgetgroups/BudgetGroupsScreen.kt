@@ -776,8 +776,12 @@ private fun BudgetCard(
                         }
                     }
                     groupSpending.periodType == BudgetPeriodType.MONTHLY -> {
-                        val startDay = groupSpending.group.budget.monthStartDay
-                            ?: groupSpending.windowStart.dayOfMonth
+                        val rawStart = groupSpending.group.budget.monthStartDay
+                        val startDay = if (rawStart == com.pennywiseai.tracker.domain.model.BudgetCycle.LAST_WORKING_DAY) {
+                            groupSpending.windowEnd.plusDays(1).dayOfMonth
+                        } else {
+                            rawStart ?: groupSpending.windowStart.dayOfMonth
+                        }
                         val renewalIn = (groupSpending.daysRemaining - 1).coerceAtLeast(0)
                         if (renewalIn == 0) {
                             stringResource(R.string.budgets_resets_today_monthly, startDay)

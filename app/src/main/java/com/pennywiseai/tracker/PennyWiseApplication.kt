@@ -120,6 +120,7 @@ class PennyWiseApplication : Application(), Configuration.Provider {
         CategoryMapping.userStyles
         // Same for the hide-amounts switch, which every money format reads.
         AmountPrivacy.hidden
+        com.pennywiseai.tracker.data.preferences.WeekendCountryStore.load(this)
         registerActivityLifecycleCallbacks(AppLockLifecycleObserver())
         lastLocales = resources.configuration.locales
         com.pennywiseai.tracker.utils.useLatinDigitsByDefault()

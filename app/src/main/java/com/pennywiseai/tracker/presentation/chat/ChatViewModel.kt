@@ -14,6 +14,7 @@ import com.pennywiseai.tracker.data.repository.ModelRepository
 import com.pennywiseai.tracker.data.repository.ModelState
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.ui.UiText
+import com.pennywiseai.tracker.ui.components.canRunAiModel
 import com.pennywiseai.tracker.utils.TokenUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -384,6 +385,10 @@ class ChatViewModel @Inject constructor(
         error.message?.contains("memory is full") == true -> UiText.Res(R.string.chat_error_memory_full)
         error.message?.contains("downloading") == true -> UiText.Res(R.string.chat_error_model_downloading)
         error.message?.contains("not downloaded") == true -> UiText.Res(R.string.chat_error_model_not_downloaded)
+        fallback == R.string.chat_error_generate_failed && !canRunAiModel() ->
+            // A model reply on a 32-bit install: the reason, and the way to get the storage
+            // back. Quick actions don't use the model and keep their own message.
+            UiText.Res(R.string.chat_error_model_unsupported)
         else -> error.message?.let { UiText.Plain(it) } ?: UiText.Res(fallback)
     }
 

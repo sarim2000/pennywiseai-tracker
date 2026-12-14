@@ -394,7 +394,12 @@ fun ChatScreen(
                                         Text(stringResource(R.string.chat_cancel))
                                     }
                                 } else {
-                                    Button(onClick = { viewModel.startModelDownload() }, shapes = ButtonDefaults.shapes()) {
+                                    com.pennywiseai.tracker.ui.components.ModelUnsupportedNote()
+                                    Button(
+                                        onClick = { viewModel.startModelDownload() },
+                                        enabled = com.pennywiseai.tracker.ui.components.canRunAiModel(),
+                                        shapes = ButtonDefaults.shapes()
+                                    ) {
                                         Icon(
                                             Icons.Default.Download,
                                             contentDescription = null,
@@ -496,8 +501,10 @@ fun ChatScreen(
                                         ),
                                         style = MaterialTheme.typography.bodySmall
                                     )
+                                    // On the card's own colour: error red is unreadable on this container.
+                                    com.pennywiseai.tracker.ui.components.ModelUnsupportedNote(color = LocalContentColor.current)
                                 }
-                                Button(
+                                if (com.pennywiseai.tracker.ui.components.canRunAiModel()) Button(
                                     onClick = { viewModel.startModelDownload() },
                                     modifier = Modifier.padding(start = Spacing.sm),
                                     shapes = ButtonDefaults.shapes()

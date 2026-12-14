@@ -2884,6 +2884,8 @@ private fun AiChatSettingsItem(
 
         HorizontalDivider()
 
+        com.pennywiseai.tracker.ui.components.ModelUnsupportedNote()
+
         // Download options for each model
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -2946,7 +2948,11 @@ private fun AiModelDownloadRow(
 
                 when (item.downloadState) {
                     DownloadState.NOT_DOWNLOADED, DownloadState.PAUSED -> {
-                        FilledTonalButton(onClick = onDownload, shapes = ButtonDefaults.shapes()) {
+                        FilledTonalButton(
+                            onClick = onDownload,
+                            enabled = com.pennywiseai.tracker.ui.components.canRunAiModel(),
+                            shapes = ButtonDefaults.shapes()
+                        ) {
                             Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(Dimensions.Icon.small))
                             Spacer(modifier = Modifier.width(Spacing.xs))
                             Text(stringResource(R.string.settings_ai_download))
@@ -2979,6 +2985,7 @@ private fun AiModelDownloadRow(
                     DownloadState.FAILED, DownloadState.ERROR_INSUFFICIENT_SPACE -> {
                         FilledTonalButton(
                             onClick = onDownload,
+                            enabled = com.pennywiseai.tracker.ui.components.canRunAiModel(),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer

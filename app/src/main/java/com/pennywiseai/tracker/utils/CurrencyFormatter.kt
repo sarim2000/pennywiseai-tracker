@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.utils
 import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.data.preferences.NumberFormatStyle
 import java.math.BigDecimal
+import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.util.Currency
 import java.util.Locale
@@ -61,6 +62,9 @@ object CurrencyFormatter {
     /** Decimal places a currency keeps in storage and formatted amounts (3 for dinars/rials, 2 otherwise). */
     fun fractionDigits(currencyCode: String?): Int =
         if (currencyCode != null && currencyCode.uppercase() in THREE_DECIMAL_CURRENCIES) 3 else 2
+
+    fun decimalSeparator(currencyCode: String): Char =
+        DecimalFormatSymbols.getInstance(groupingLocale(currencyCode)).decimalSeparator
 
     /**
      * Currency symbol mapping for display

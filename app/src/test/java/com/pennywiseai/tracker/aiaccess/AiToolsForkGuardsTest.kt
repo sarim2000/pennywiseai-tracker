@@ -87,7 +87,7 @@ class AiToolsForkGuardsTest {
         val appContext = mockk<Context>(relaxed = true)
         val budgetsGoals = AiBudgetsGoals(budgets, goals, categories, preferences, database, appContext)
         val applyUseCase = ApplyRulesToPastTransactionsUseCase(
-            transactions, rules, RuleEngine(), tags, mockk(relaxed = true), database
+            transactions, rules, RuleEngine(), tags, mockk(relaxed = true), categories
         )
         tools = AiTools(
             transactions = transactions,

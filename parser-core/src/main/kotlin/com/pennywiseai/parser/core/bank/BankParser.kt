@@ -32,6 +32,9 @@ abstract class BankParser {
 
         // National Stock Exchange as a whole word; plain "nse" also matches "finserv"/"expense".
         private val NSE_WORD = Regex("""\bnse\b""")
+        // Short investment words that also sit inside names: "gossip", "ankit enterprises",
+        // "hippo", "website". Whole words only (#1801).
+        private val SHORT_INVESTMENT_WORD = Regex("""\b(?:sip|kite|ipo|bse|elss)\b""")
         /** ACH/NACH/ECS as a word, or glued to ICICI's "Info" ("InfoACH*…"). Lowercase input. */
         private val AUTO_PAY_RAIL = Regex("""(?:\b|info)(?:n?ach|ecs)\b""")
 
@@ -391,7 +394,6 @@ abstract class BankParser {
             "groww",
             "zerodha",
             "upstox",
-            "kite",
             "kuvera",
             "paytm money",
             "etmoney",
@@ -412,9 +414,6 @@ abstract class BankParser {
 
             // Investment types
             "mutual fund",
-            "sip",                          // Systematic Investment Plan
-            "elss",                         // Tax saving funds
-            "ipo",                          // Initial Public Offering
             "folio",                        // Mutual fund folio
             "demat",
             "stockbroker",
@@ -422,12 +421,13 @@ abstract class BankParser {
             "sovereign gold",               // Sovereign Gold Bonds
 
             // Stock exchanges
-            "bse",                          // Bombay Stock Exchange
             "cdsl",                         // Central Depository Services
             "nsdl"                          // National Securities Depository
         )
 
         if (NSE_WORD.containsMatchIn(lowerMessage)) return true
+        // SIP, Kite, IPO, BSE, ELSS
+        if (SHORT_INVESTMENT_WORD.containsMatchIn(lowerMessage)) return true
         if (investmentKeywords.any { lowerMessage.contains(it) }) return true
 
         // Auto-pay rails (excluding mandate/UMRN to avoid subscription false

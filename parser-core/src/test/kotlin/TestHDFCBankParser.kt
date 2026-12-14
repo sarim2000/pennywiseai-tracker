@@ -103,6 +103,32 @@ T&C. Ignore if paid""",
                 )
             ),
 
+            // #1801: "sip" and "kite" inside a payee's name are not investments
+            ParserTestCase(
+                name = "Sent to a payee whose name contains sip - Expense",
+                message = "Sent Rs.450.00 From HDFC Bank A/C *1234 To GOSSIP CAFE On 12/12/26 Ref 567890567890 Not You? Call 18005556789/SMS BLOCK UPI to 7305556789",
+                sender = "HDFCBK",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("450.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    accountLast4 = "1234",
+                    merchant = "GOSSIP CAFE"
+                )
+            ),
+            ParserTestCase(
+                name = "UPI debit to a handle containing kite - Expense",
+                message = "Rs.500.00 debited from A/c XX1234 on 20-Oct-25 to ankitenterprises@okaxis (UPI Ref No 123456789012)",
+                sender = "CP-HDFCBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    accountLast4 = "1234",
+                    reference = "123456789012"
+                )
+            ),
+
             // PayZapp Wallet spends (#1136) are left to PayZappWalletParser, the wallet's own account (#1678)
             ParserTestCase(
                 name = "PayZapp Wallet deduction is left to the wallet parser",

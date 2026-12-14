@@ -117,6 +117,7 @@ Keep these verified quirks in mind before modifying adjacent files:
 
 ## 5. Related Topic Docs
 
+- [UPSTREAM_SYNC_GUIDE.md](UPSTREAM_SYNC_GUIDE.md) — Mandatory AI protocol, Windows `scripts/upstream_sync.py` tool, schema v76 boundary, and upstream sync decisions
 - [architecture.md](architecture.md) — Core MVVM, Clean Architecture, Hilt, Room & Navigation 3 layout
 - [financial-brain.md](financial-brain.md) — Detailed Financial Brain formulas, models & solvers
 - [ai-access.md](ai-access.md) & [ADR 0002](adr/0002-ai-access-via-worker-relay.md) — MCP relay privacy boundary & dashboard

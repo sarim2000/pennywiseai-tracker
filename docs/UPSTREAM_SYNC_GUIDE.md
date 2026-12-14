@@ -44,13 +44,16 @@ Whenever a user asks an AI agent to check, plan, or perform an upstream sync, **
 |---|---|---|
 | `main` (fork baseline) | `1df2ca346` (`feels ready before app rename`) | Fork golden baseline (729 files changed on top of `140f3ca15`). |
 | `140f3ca15` | Parent of `1df2ca346` (`#1138`, 2026-11-07) | **Tree-identical** to upstream `55edab802` (`git diff --stat 140f3ca15 55edab802` is empty). |
-| `55edab802` | Upstream equivalent of `140f3ca15` (`#1138`) | **Initial recorded base** in `scripts/upstream_sync_state.json` (`55edab802..origin/main` = 490 commits as of `6986d0a5b`, 2026-12-13). |
-| `11d9dfbd4` | `v2.15.25` (2025-09-29) | What `git merge-base HEAD origin/main` erroneously returns because upstream history diverged/rewrote before `#1138`. |
+| `55edab802` | Upstream equivalent of `140f3ca15` (`#1138`) | Historical anchor (`git merge -s ours 55edab802`) bridging the pre-divergence tree. |
+| `7abbafe2d` | Real merge commit of `origin/main` (`6986d0a5b`) | Merged upstream `55edab802..6986d0a5b` into the sync branch; `git merge-base HEAD origin/main` is now `6986d0a5b`. |
 | `origin/main` | `6986d0a5b` (`https://github.com/sarim2000/pennywiseai-tracker.git`) | Upstream `main`. |
 
 ### Hard Git Rules (Never Violate)
-1. **NEVER run `git pull` or `git merge origin/main`.** Git sees `11d9dfbd4` as the merge base instead of `55edab802`, so a standard merge tries to reconcile ~1,607 commits instead of the real delta since Nov 7, 2026.
-2. **Always create a unique timestamped safety branch before any sync activity:**
+1. **Do NOT run `git pull` on un-anchored `main` (`1df2ca346`),** because its `merge-base` is `11d9dfbd4` (Sept 2025). On the sync branch (`sync/upstream-*`), `6986d0a5b` is already merged and anchored, so **future** `git fetch origin` + `git merge --no-commit origin/main` will work cleanly from `6986d0a5b` onward!
+2. **Preserve upstream authorship & history:**
+   - Use real `git merge` commits for `origin/main` so `git blame` and `git log` attribute untouched upstream files to their original authors.
+   - When cherry-picking or adapting individual upstream fixes/features (Phase 5+), use `git cherry-pick -x <sha>` when clean, or `--author` + `Co-authored-by:` / `Cherry-picked-from: <sha>` when adapted to fork code.
+3. **Always create a unique timestamped safety branch before any sync activity:**
    - Run `python scripts/upstream_sync.py snapshot` (never reuse a static branch name).
    - Creates `backup/pre-sync-YYYYMMDD-HHMMSS` (branch) + `pre-sync-YYYYMMDD-HHMMSS` (tag) at current `HEAD`, creates working branch `sync/upstream-YYYYMMDD-HHMMSS`, and prints the exact 1-command rollback (`git switch main && git reset --hard backup/pre-sync-...`).
    - Leaves existing untracked working-tree files (`scripts/migrate_axio_to_pennywise.py`, `scripts/test_migrate_axio_to_pennywise.py`) completely untouched.
@@ -58,7 +61,8 @@ Whenever a user asks an AI agent to check, plan, or perform an upstream sync, **
    - Diff upstream changes: `git diff <base> origin/main -- <path>`
    - List upstream commits: `git log --oneline <base>..origin/main -- <path>`
    - 3-way merge deterministic files using `<base>` (`git merge-file`).
-4. **Update `scripts/upstream_sync_state.json`** only after a sync cycle passes full verification and merges cleanly.
+4. **Slow-Laptop Verification Policy:** Do **not** run full Gradle compilation/tests after every small phase. Batch edits and run `verify` only after substantial multi-file code changes (when catching compile/type drift early saves rework) and at the final verification gate.
+5. **Update `scripts/upstream_sync_state.json`** only after a sync cycle passes full verification and merges cleanly.
 
 ---
 

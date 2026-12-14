@@ -342,6 +342,7 @@
     <!-- Chat errors -->
     <string name="chat_error_apply_failed">Couldn\'t apply that: %1$s</string>
     <string name="chat_error_memory_full">Chat memory is full. Please clear the chat to continue.</string>
+    <string name="chat_error_message_too_long">That message is too long for the AI. Try a shorter one.</string>
     <string name="chat_error_model_downloading">Model is downloading. Please wait.</string>
     <string name="chat_error_model_not_downloaded">AI model not downloaded. Go to Settings to download.</string>
     <string name="chat_error_generate_failed">Failed to generate response</string>

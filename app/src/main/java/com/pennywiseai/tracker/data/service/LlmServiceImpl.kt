@@ -8,11 +8,14 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.ThinkingConfig
 import com.google.ai.edge.litertlm.tool
 import com.pennywiseai.tracker.domain.service.LlmEvent
+import com.pennywiseai.tracker.domain.service.isContextFull
+import com.pennywiseai.tracker.domain.service.isModelOutputError
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
@@ -23,14 +26,19 @@ import kotlinx.coroutines.flow.transform
 import com.pennywiseai.tracker.domain.service.LlmService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -57,6 +65,12 @@ class LlmServiceImpl @Inject constructor(
     // True from a GPU start until its first reply completes; KEY_GPU_FAILED stays armed meanwhile.
     @Volatile private var gpuUnconfirmed = false
 
+    // The last send's prefill, until its first callback. Closing a conversation in that window
+    // crashes natively (LiteRT-LM #3771, still in 0.19.0): only the prefill callback reaches the
+    // freed session. Once any callback arrives, a close just waits for the decode to drain.
+    @Volatile private var prefilling: CompletableDeferred<Unit>? = null
+    private var undrained = false
+
     private val backendPrefs by lazy { context.getSharedPreferences("llm_backend", Context.MODE_PRIVATE) }
 
     override suspend fun initialize(modelPath: String): Result<Unit> =
@@ -70,7 +84,7 @@ class LlmServiceImpl @Inject constructor(
         lifecycle.withLock { initializeLocked(modelPath, useQwenTemplate, disableThinking) }
     }
 
-    private fun initializeLocked(
+    private suspend fun initializeLocked(
         modelPath: String,
         useQwenTemplate: Boolean,
         disableThinking: Boolean
@@ -85,7 +99,7 @@ class LlmServiceImpl @Inject constructor(
             return Result.success(Unit)
         }
         if (engine != null) {
-            takeConversation()?.closeQuietly()
+            takeConversation()?.closeSafely()
             closeEngine()
             conversationConfig = null
         }
@@ -93,11 +107,6 @@ class LlmServiceImpl @Inject constructor(
         this.useQwenTemplate = useQwenTemplate
         this.disableThinking = disableThinking
         return try {
-            // GPU first; devices without a usable OpenCL/GPU delegate throw here, so fall back to CPU.
-            // A buggy driver can instead crash natively, which no catch sees: the flag is
-            // written before trying and cleared only once the GPU finishes its first reply
-            // (a driver can also die creating the conversation or generating), so a GPU
-            // attempt that crashed or threw is never retried and later starts go to CPU.
             val cpu = {
                 gpuUnconfirmed = false
                 startEngine(modelPath, Backend.CPU()).also { Log.i(TAG, "Engine initialized on CPU backend") }
@@ -108,6 +117,7 @@ class LlmServiceImpl @Inject constructor(
                 backendPrefs.edit().putBoolean(KEY_GPU_FAILED, true).commit()
                 startEngine(modelPath, Backend.GPU()).also {
                     gpuUnconfirmed = true
+                    backendPrefs.edit().putBoolean(KEY_GPU_FAILED, false).commit()
                     Log.i(TAG, "Engine initialized on GPU backend")
                 }
             } catch (e: Throwable) { // incl. UnsatisfiedLinkError when the OpenCL lib is missing
@@ -116,7 +126,7 @@ class LlmServiceImpl @Inject constructor(
             }
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to initialize engine", e)
+            Log.e(TAG, "Failed to initialize engine (${e.javaClass.simpleName})")
             Result.failure(e)
         }
     }
@@ -130,10 +140,10 @@ class LlmServiceImpl @Inject constructor(
             val currentEngine = engine ?: return@withLock Result.failure(
                 IllegalStateException("Engine not initialized")
             )
+            // A conversation that never drained may still run on this engine: nothing new beside it.
+            check(!undrained) { "A conversation never finished its prefill" }
 
-            // Close any existing conversation. Taken first, so a failed close can't
-            // leave a dead conversation behind for the next caller to close again.
-            takeConversation()?.closeQuietly()
+            takeConversation()?.closeSafely()
 
             val config = chatConversationConfig(
                 systemPrompt = systemPrompt,
@@ -142,12 +152,24 @@ class LlmServiceImpl @Inject constructor(
                 useQwenTemplate = useQwenTemplate,
                 disableThinking = disableThinking
             )
-            conversation = currentEngine.createConversation(config)
             conversationConfig = config
+            conversation = try {
+                if (gpuUnconfirmed) backendPrefs.edit().putBoolean(KEY_GPU_FAILED, true).commit()
+                currentEngine.createConversation(config).also {
+                    if (gpuUnconfirmed) backendPrefs.edit().putBoolean(KEY_GPU_FAILED, false).commit()
+                }
+            } catch (e: Exception) {
+                if (gpuUnconfirmed && e.isContextFull()) backendPrefs.edit().putBoolean(KEY_GPU_FAILED, false).commit()
+                if (!gpuUnconfirmed || e.isContextFull()) throw e
+                Log.w(TAG, "GPU failed to prefill the conversation (${e.javaClass.simpleName}), retrying on CPU")
+                closeEngine()
+                gpuUnconfirmed = false
+                startEngine(modelPath ?: throw e, Backend.CPU()).also { engine = it }.createConversation(config)
+            }
             Log.d(TAG, "Conversation created with ${history.size} history messages")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to create conversation", e)
+            Log.e(TAG, "Failed to create conversation (${e.javaClass.simpleName})")
             Result.failure(e)
         }
     } }
@@ -161,34 +183,36 @@ class LlmServiceImpl @Inject constructor(
 
         Log.d(TAG, "Sending message (${message.length} chars)")
 
-        // A GPU engine can start fine and only fail once it generates (the emulator's
-        // "Can not find OpenCL library"). Rather than fail the user's first message,
-        // retry it once on the CPU, if nothing was streamed yet.
         return flow {
             val onUnconfirmedGpu = gpuUnconfirmed
             var streamed = false
-            emitAll(
-                stream(activeConversation, message)
-                    .onEach { streamed = true }
-                    .catch { e ->
-                        if (e is CancellationException || !onUnconfirmedGpu || streamed) throw e
-                        Log.w(TAG, "GPU failed its first reply (${e.javaClass.simpleName}), retrying on CPU")
-                        val cpuConversation = restartOnCpu(activeConversation) ?: throw e
-                        emitAll(stream(cpuConversation, message))
-                    }
-            )
+            var used = activeConversation
+            try {
+                emitAll(
+                    stream(activeConversation, message)
+                        .onEach { streamed = true }
+                        .catch { e ->
+                            if (e is CancellationException || !onUnconfirmedGpu || streamed || e.isModelOutputError()) throw e
+                            Log.w(TAG, "GPU failed its first reply (${e.javaClass.simpleName}), retrying on CPU")
+                            used = restartOnCpu(activeConversation) ?: throw e
+                            emitAll(stream(used, message))
+                        }
+                )
+            } catch (e: Throwable) {
+                withContext(NonCancellable + Dispatchers.IO) { closeIfCurrent(used) }
+                throw e
+            }
         }
     }
 
     private fun stream(activeConversation: Conversation, message: String): Flow<LlmEvent> =
-        activeConversation.sendMessageAsync(message)
+        nativeReply(activeConversation, message)
             // Re-arm after a cancelled first reply; commit() so a native crash still finds it.
             .onStart { if (gpuUnconfirmed) backendPrefs.edit().putBoolean(KEY_GPU_FAILED, true).commit() }
             .onCompletion { cause ->
-                // Finished: the GPU works. Cancelled (chat closed): no verdict, so the next
-                // start may try GPU again. A thrown error keeps the flag, so it starts on CPU.
-                if (gpuUnconfirmed && (cause == null || cause is CancellationException)) {
-                    if (cause == null) gpuUnconfirmed = false
+                val worked = cause == null || cause.isModelOutputError()
+                if (gpuUnconfirmed && (worked || cause is CancellationException)) {
+                    if (worked) gpuUnconfirmed = false
                     backendPrefs.edit().putBoolean(KEY_GPU_FAILED, false).apply()
                 }
             }
@@ -207,6 +231,33 @@ class LlmServiceImpl @Inject constructor(
             .flowOn(Dispatchers.IO)
 
     /**
+     * Starts the native reply and records when its prefill is over, for [closeSafely]. Both under
+     * [lifecycle], so no close can slip in between them. LiteRT's own Flow ignores cancellation.
+     */
+    private fun nativeReply(activeConversation: Conversation, message: String): Flow<Message> = callbackFlow {
+        lifecycle.withLock {
+            check(conversation === activeConversation) { "Conversation was replaced" }
+            val prefill = CompletableDeferred<Unit>()
+            prefilling = prefill
+            try {
+                activeConversation.sendMessageAsync(message, object : MessageCallback {
+                    override fun onMessage(message: Message) { prefill.complete(Unit); trySend(message) }
+                    override fun onDone() { prefill.complete(Unit); close() }
+                    override fun onError(throwable: Throwable) { prefill.complete(Unit); close(throwable) }
+                })
+            } catch (e: Throwable) {
+                prefill.complete(Unit)
+                throw e
+            }
+        }
+        awaitClose()
+    }
+
+    private suspend fun closeIfCurrent(target: Conversation) = lifecycle.withLock {
+        if (conversation === target) takeConversation()?.closeSafely()
+    }
+
+    /**
      * Replaces the GPU engine whose first reply failed with a CPU one and rebuilds the
      * conversation that failed on it. Null if that conversation was closed or replaced
      * meanwhile, or the CPU start failed (the next start then begins on CPU).
@@ -216,7 +267,7 @@ class LlmServiceImpl @Inject constructor(
             val path = modelPath
             val config = conversationConfig
             if (conversation !== failed || path == null || config == null) return@withLock null
-            takeConversation()?.closeQuietly()
+            takeConversation()?.closeSafely()
             closeEngine()
             try {
                 gpuUnconfirmed = false
@@ -234,7 +285,7 @@ class LlmServiceImpl @Inject constructor(
 
     override suspend fun closeConversation() {
         withContext(Dispatchers.IO) {
-            lifecycle.withLock { takeConversation()?.closeQuietly() }
+            lifecycle.withLock { takeConversation()?.closeSafely() }
             Log.d(TAG, "Conversation closed")
         }
     }
@@ -242,7 +293,7 @@ class LlmServiceImpl @Inject constructor(
     override suspend fun reset() {
         withContext(Dispatchers.IO) {
             lifecycle.withLock {
-                takeConversation()?.closeQuietly()
+                takeConversation()?.closeSafely()
                 closeEngine()
             }
             Log.d(TAG, "Engine and conversation reset")
@@ -264,13 +315,23 @@ class LlmServiceImpl @Inject constructor(
     private fun takeConversation(): Conversation? = conversation.also { conversation = null }
 
     private fun closeEngine() {
+        check(!undrained) { "A conversation never finished its prefill" }
         engine?.let { e -> runCatching { e.close() }.onFailure { Log.w(TAG, "Ignoring failed engine close", it) } }
         engine = null
     }
 
-    /** Closing is cleanup: a close LiteRT refuses (already closed, mid-generation) must not crash the app. */
-    private fun Conversation.closeQuietly() {
-        runCatching { close() }.onFailure { Log.w(TAG, "Ignoring failed conversation close", it) }
+    /**
+     * Closes once no prefill is in flight (#3771), stopping any decode first. Called under [lifecycle].
+     */
+    private suspend fun Conversation.closeSafely() = withContext(NonCancellable + Dispatchers.IO) {
+        val prefill = prefilling
+        if (prefill != null && withTimeoutOrNull(PREFILL_DRAIN_MS) { prefill.await() } == null) {
+            Log.e(TAG, "Prefill never finished; leaving that conversation open")
+            undrained = true
+            return@withContext
+        }
+        runCatching { cancelProcess() }
+        runCatching { close() }.onFailure { Log.w(TAG, "Ignoring failed conversation close (${it.javaClass.simpleName})") }
     }
 
     override fun isInitialized(): Boolean = engine != null
@@ -278,9 +339,15 @@ class LlmServiceImpl @Inject constructor(
     override fun isInitializedFor(modelPath: String): Boolean =
         engine != null && this.modelPath == modelPath
 
+    override suspend fun tokenCount(): Int? = withContext(Dispatchers.IO) {
+        lifecycle.withLock { conversation?.let { runCatching { it.getTokenCount() }.getOrNull() } }
+    }
+
     companion object {
         private const val TAG = "LlmServiceImpl"
         private const val KEY_GPU_FAILED = "gpu_failed"
+        // Worst-case prefill: the whole 4096-token window takes seconds even on CPU.
+        private const val PREFILL_DRAIN_MS = 60_000L
 
         /** The chat's conversation setup; the debug LLM probe builds the same one. */
         internal fun chatConversationConfig(
@@ -298,6 +365,7 @@ class LlmServiceImpl @Inject constructor(
             // mutation goes through the user first.
             tools = if (withTools) listOf(tool(PennyWiseTools())) else emptyList(),
             automaticToolCalling = false,
+            prefillPrefaceOnInit = true,
             samplerConfig = SamplerConfig(
                 topK = 10,
                 topP = 0.95,

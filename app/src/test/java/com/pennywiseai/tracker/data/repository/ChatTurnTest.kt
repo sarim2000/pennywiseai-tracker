@@ -43,7 +43,9 @@ class ChatTurnTest {
     private var failure: Throwable? = null
     private val llmService = mockk<LlmService>(relaxed = true) {
         every { isInitialized() } returns true
+        every { isInitializedFor(any()) } returns true
         every { hasActiveConversation() } returns true
+        coEvery { tokenCount() } returns 100
         every { sendMessageEvents(capture(sent)) } answers {
             flow {
                 events.forEach { emit(it) }
@@ -83,7 +85,12 @@ class ChatTurnTest {
         context = context,
         llmService = llmService,
         chatDao = chatDao,
-        modelRepository = mockk { every { modelState } returns flowOf(ModelState.READY) },
+        modelRepository = mockk(relaxed = true) {
+            every { modelState } returns flowOf(ModelState.READY)
+            every { getModelFile(any()) } returns java.io.File("model.litertlm")
+            coEvery { syncSelectedModel() } returns Unit
+            coEvery { verifyModelIntegrity(any()) } returns true
+        },
         aiContextRepository = aiContext,
         userPreferencesRepository = preferences,
         categoryRepository = categories,

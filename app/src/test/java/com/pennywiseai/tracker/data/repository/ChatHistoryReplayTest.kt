@@ -34,6 +34,7 @@ class ChatHistoryReplayTest {
             every { isInitializedFor(any()) } returns true
             every { hasActiveConversation() } returns false
             coEvery { createConversation(any(), capture(history), any()) } returns Result.success(Unit)
+            coEvery { tokenCount() } returns 100
             every { sendMessageEvents(any()) } returns flowOf(LlmEvent.Text("ok"))
         }
         val mockContext = mockk<android.content.Context>(relaxed = true) {
@@ -81,6 +82,7 @@ class ChatHistoryReplayTest {
             every { isInitialized() } returns true
             every { isInitializedFor(any()) } returns true
             every { hasActiveConversation() } returns true
+            coEvery { tokenCount() } returns 100
             every { sendMessageEvents(any()) } returns flowOf(LlmEvent.Text("demo response"))
         }
         val userPreferencesRepository = mockk<com.pennywiseai.tracker.data.preferences.UserPreferencesRepository>(relaxed = true) {
@@ -90,6 +92,7 @@ class ChatHistoryReplayTest {
             every { getVisibleCategories() } returns flowOf(emptyList())
         }
         val repository = LlmRepository(
+            context = mockk(relaxed = true),
             llmService = llmService,
             chatDao = chatDao,
             modelRepository = io.mockk.spyk(

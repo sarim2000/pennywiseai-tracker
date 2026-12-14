@@ -26,6 +26,17 @@ object TokenUtils {
      * or account list alone could exceed, blocking every new chat (#959).
      */
     const val CHAT_TOKEN_BUDGET = MODEL_CONTEXT_TOKENS - RESERVED_TOKENS
+
+    /** Kept free for the reply. */
+    private const val REPLY_RESERVE_TOKENS = 1024
+
+    /**
+     * Whether a conversation holding [usedTokens] (LiteRT-LM's count) has room for [incoming] and a
+     * reply. [incoming] counts a token per character: there is no tokenizer to ask, and chars/4
+     * undercounts non-Latin scripts more than 4 times. Too high only drops an old turn early.
+     */
+    fun fitsWindow(usedTokens: Int, incoming: String): Boolean =
+        usedTokens + incoming.length + REPLY_RESERVE_TOKENS <= MODEL_CONTEXT_TOKENS
     
     /**
      * Estimates the number of tokens in a given text.

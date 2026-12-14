@@ -18,14 +18,19 @@ import com.pennywiseai.tracker.data.model.TransactionFinder
 import com.pennywiseai.tracker.data.model.PendingChatAction
 import com.pennywiseai.tracker.data.service.PennyWiseTools
 import com.pennywiseai.tracker.domain.service.LlmEvent
+import com.pennywiseai.tracker.domain.service.TOOL_CALL_PARSE_FAILURE
+import com.pennywiseai.tracker.domain.service.isContextFull
 import com.pennywiseai.tracker.data.demo.DemoDataStore
 import com.pennywiseai.tracker.data.demo.DemoModeManager
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -90,6 +95,21 @@ class LlmRepository @Inject constructor(
     // writes, so the model hears this in front of the next message; never shown or saved.
     // No amount or merchant in it: told "Added ₹90 at Tea Stall", Qwen2.5 records that again.
     private var cardOutcome: String? = null
+
+    // One build of the live conversation at a time: the warm-up on open and a send can race.
+    private val conversationLock = Mutex()
+
+    // Saved messages a long chat dropped from the model's window, oldest first; the screen keeps
+    // showing them. Guarded by conversationLock.
+    private val droppedIds = mutableSetOf<String>()
+
+    // Saved messages replayed into the live conversation. A message saved before the warm-up
+    // read the chat would otherwise reach the model twice.
+    private var replayedIds = emptySet<String>()
+
+    private val _contextTokens = MutableStateFlow(0)
+    /** Tokens the model's window holds, measured by LiteRT-LM (developer stats). */
+    val contextTokens: StateFlow<Int> = _contextTokens.asStateFlow()
 
     /** Adds an assistant line to the history (e.g. "Added ₹120 at Starbucks"). */
     suspend fun appendAssistantMessage(text: String) {
@@ -184,12 +204,6 @@ class LlmRepository @Inject constructor(
             Log.d(TAG, "System prompt added to new chat")
         }
 
-        // Estimate tokens from all messages
-        val currentMessages = getAllMessagesForContext()
-        if (!TokenUtils.fitsChatBudget(currentMessages.map { it.message }, userMessage)) {
-            throw Exception("Chat memory is full. Please clear the chat to continue.")
-        }
-
         // Save user message
         val userChatMessage = ChatMessage(
             message = userMessage,
@@ -204,11 +218,13 @@ class LlmRepository @Inject constructor(
             throw Exception("Model is currently downloading. Please wait for download to complete.")
         }
 
-        // Ensure engine is initialized and conversation is active
-        ensureConversation(pending = userChatMessage)
+        val prompt = cardOutcome?.let { "($it)\n$userMessage" } ?: userMessage
+
+        // Ensure engine is initialized and conversation is active, with room for this turn
+        ensureConversation(pending = userChatMessage, incoming = prompt)
+        cardOutcome = null
 
         Log.d(TAG, "=== SENDING TO LLM ===")
-        Log.d(TAG, "Total messages in context: ${currentMessages.size}")
 
         // Stream response — LiteRT-LM conversation manages history internally.
         // Tool calls are handed to us (never auto-run, #170): a lookup is
@@ -216,25 +232,36 @@ class LlmRepository @Inject constructor(
         val responseBuilder = StringBuilder()
         val toolCalls = mutableListOf<LlmEvent.ToolCall>()
 
-        val prompt = cardOutcome?.let { "($it)\n$userMessage" } ?: userMessage
-        cardOutcome = null
         var unreadableToolCall = false
-        llmService.sendMessageEvents(prompt)
-            .catch { e ->
-                if (e.message?.contains(TOOL_CALL_PARSE_FAILURE, ignoreCase = true) != true) throw e
-                Log.w(TAG, "The model wrote a tool call that doesn't parse")
-                unreadableToolCall = true
-            }
-            .collect { event ->
-                when (event) {
-                    is LlmEvent.Text -> {
-                        // The model can open with bare newlines before a tool call: no empty lines on top.
-                        val text = if (responseBuilder.isEmpty()) event.delta.trimStart() else event.delta
-                        if (text.isNotEmpty()) { responseBuilder.append(text); emit(text) }
-                    }
-                    is LlmEvent.ToolCall -> toolCalls.add(event)
+        var retried = false
+        while (true) try {
+            llmService.sendMessageEvents(prompt)
+                .catch { e ->
+                    if (e.message?.contains(TOOL_CALL_PARSE_FAILURE, ignoreCase = true) != true) throw e
+                    Log.w(TAG, "The model wrote a tool call that doesn't parse")
+                    unreadableToolCall = true
                 }
-            }
+                .collect { event ->
+                    when (event) {
+                        is LlmEvent.Text -> {
+                            // The model can open with bare newlines before a tool call: no empty lines on top.
+                            val text = if (responseBuilder.isEmpty()) event.delta.trimStart() else event.delta
+                            if (text.isNotEmpty()) { responseBuilder.append(text); emit(text) }
+                        }
+                        is LlmEvent.ToolCall -> toolCalls.add(event)
+                    }
+                }
+            break
+        } catch (e: Exception) {
+            // The history plus this message overflowed the model's window before it said
+            // anything: drop the older half of what it sees, once, and ask again.
+            if (retried || e is CancellationException || !e.isContextFull() ||
+                responseBuilder.isNotEmpty() || toolCalls.isNotEmpty()
+            ) throw e
+            retried = true
+            Log.w(TAG, "Context window full; retrying with the older turns dropped")
+            ensureConversation(pending = userChatMessage, incoming = prompt, shrink = true)
+        }
         suspend fun addLine(line: String) {
             if (responseBuilder.isNotEmpty() && !responseBuilder.endsWith("\n")) { responseBuilder.append("\n"); emit("\n") }
             responseBuilder.append(line); emit(line)
@@ -249,13 +276,17 @@ class LlmRepository @Inject constructor(
         if (unreadableToolCall) {
             // Its state after a failed turn is unknown; the next message rebuilds it from the saved chat.
             llmService.closeConversation()
-            addLine(context.getString(R.string.chat_reply_unreadable))
         }
         // A small model sometimes narrates a change instead of calling the tool.
         // Nothing happened — say so, or the user walks away believing it did.
         if (toolCalls.isEmpty() && CLAIMS_A_CHANGE.containsMatchIn(responseBuilder)) {
             addLine(context.getString(R.string.chat_reply_nothing_changed))
         }
+        // Last, so the check above doesn't take this line's "Nothing was changed" for a claim.
+        // Also when the model said nothing at all, rather than leaving an empty bubble.
+        if (unreadableToolCall || responseBuilder.isBlank()) addLine(context.getString(R.string.chat_reply_unreadable))
+
+        llmService.tokenCount()?.let { _contextTokens.value = it }
 
         // Save the complete AI response
         val finalResponse = responseBuilder.toString()
@@ -268,8 +299,23 @@ class LlmRepository @Inject constructor(
         Log.d(TAG, "AI response saved")
     }
 
-    /** [pending] is the message about to be sent: saved already, so kept out of the replayed history. */
-    private suspend fun ensureConversation(pending: ChatMessage) {
+    /** Loads the model and prefills the chat when the screen opens, while the user is still typing. */
+    suspend fun warmUp() {
+        if (modelRepository.modelState.first() != ModelState.READY) return
+        ensureConversation(pending = null, incoming = "")
+    }
+
+    /**
+     * A live conversation with room for [incoming] and its reply, built from the saved chat if
+     * needed. [pending] is the message about to be sent: saved already, so kept out of the
+     * replayed history. When the chat outgrows the model's window, its oldest turns leave the
+     * window (not the screen) instead of the chat refusing to go on.
+     */
+    private suspend fun ensureConversation(
+        pending: ChatMessage?,
+        incoming: String,
+        shrink: Boolean = false
+    ) = conversationLock.withLock {
         modelRepository.syncSelectedModel()
         val selectedModel = modelRepository.getSelectedModel()
         val modelFile = modelRepository.getModelFile(selectedModel)
@@ -280,6 +326,13 @@ class LlmRepository @Inject constructor(
                 throw Exception("Model not downloaded. Please download from Settings.")
             }
 
+            val t0 = System.nanoTime()
+            if (!modelRepository.verifyModelIntegrity(selectedModel)) {
+                modelRepository.deleteModel(selectedModel)
+                throw Exception(INTEGRITY_FAILED)
+            }
+            val t1 = System.nanoTime()
+
             val initResult = llmService.initialize(
                 modelPath = modelFile.absolutePath,
                 useQwenTemplate = selectedModel.useQwenTemplate,
@@ -288,37 +341,73 @@ class LlmRepository @Inject constructor(
             if (initResult.isFailure) {
                 throw initResult.exceptionOrNull() ?: Exception("Failed to initialize LLM")
             }
+            Log.i(TIMING, "hash=${ms(t0, t1)}ms engine=${ms(t1)}ms")
         }
 
-        // Create conversation if needed, replaying history from Room DB
-        if (!llmService.hasActiveConversation()) {
-            val allMessages = getAllMessagesForContext()
-
-            // Always fresh: the row saved when the chat began carries that day's date and figures.
-            val systemPrompt = buildSystemPrompt(aiContextRepository.getChatContext())
-
-            // Build history (excluding system prompt, and the message being sent —
-            // replaying it too would put it in front of the model twice)
-            val history = allMessages
-                .filter { !it.isSystemPrompt && it.id != pending.id }
-                .map { it.message to it.isUser }
-
-            val result = llmService.createConversation(systemPrompt, history, withTools = true)
-            if (result.isFailure) {
-                throw result.exceptionOrNull() ?: Exception("Failed to create conversation")
+        var outgrown = shrink
+        if (llmService.hasActiveConversation()) {
+            val replayed = pending != null && pending.id in replayedIds
+            val used = llmService.tokenCount()
+            if (!replayed && used != null && TokenUtils.fitsWindow(used, incoming)) {
+                _contextTokens.value = used
+                return@withLock
             }
-            Log.d(TAG, "Conversation created with ${history.size} history messages")
+            outgrown = !replayed && used != null
+            llmService.closeConversation()
+        }
+
+        // Always fresh: the row saved when the chat began carries that day's date and figures.
+        val systemPrompt = buildSystemPrompt(aiContextRepository.getChatContext())
+        val saved = getAllMessagesForContext().filter { !it.isSystemPrompt }
+        // A trailing message that got no reply isn't replayed: it's usually the one being sent,
+        // saved while the warm-up loaded the model, and replaying it would mean building twice.
+        var history = saved.filter { it.id != pending?.id && it.id !in droppedIds }.dropLastWhile { it.isUser }
+        // Dropped only once a conversation takes the message: a message too long for any window
+        // must not cost the model the rest of the chat.
+        val dropping = mutableSetOf<String>()
+        fun halve() = dropOlderHalf(history).also { kept -> dropping += (history - kept.toSet()).map { it.id } }
+        // The live conversation was this history and no longer fits: rebuilt whole, it wouldn't either.
+        if (outgrown) history = halve()
+        while (true) {
+            val t0 = System.nanoTime()
+            val result = llmService.createConversation(systemPrompt, history.map { it.message to it.isUser }, withTools = true)
+            val failure = result.exceptionOrNull()
+            // The preface is prefilled on creation, so a history longer than the window fails here.
+            if (failure != null && !failure.isContextFull()) throw failure
+            val used = if (failure == null) llmService.tokenCount() ?: 0 else -1
+            Log.i(TIMING, "conversation=${ms(t0)}ms history=${history.size} tokens=$used")
+            if (failure == null && TokenUtils.fitsWindow(used, incoming)) {
+                droppedIds += dropping
+                replayedIds = history.mapTo(mutableSetOf()) { it.id }
+                _contextTokens.value = used
+                return@withLock
+            }
+            // The system prompt and tools alone leave no room for this message. The next one
+            // rebuilds the window as it was, without this one, which the model never saw.
+            if (history.isEmpty()) {
+                llmService.closeConversation()
+                pending?.let { droppedIds += it.id }
+                throw Exception(MESSAGE_TOO_LONG)
+            }
+            history = halve()
         }
     }
 
+    // Under conversationLock: a warm-up mid-build would otherwise replay the cleared chat.
     suspend fun deleteAllMessages() {
-        llmService.closeConversation()
-        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
-            demoDataStore.clearDemoChatMessages()
-        } else {
-            chatDao.deleteAllMessages()
+        val asked = System.currentTimeMillis()
+        conversationLock.withLock {
+            llmService.closeConversation()
+            if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+                demoDataStore.clearDemoChatMessages()
+            } else {
+                chatDao.deleteMessagesBefore(asked)
+            }
+            cardOutcome = null
+            droppedIds.clear()
+            replayedIds = emptySet()
+            _contextTokens.value = 0
         }
-        cardOutcome = null
     }
 
     suspend fun deleteOldMessages(beforeTimestamp: Long) {
@@ -558,6 +647,12 @@ class LlmRepository @Inject constructor(
             Leave account empty unless the user names a bank, card or cash in this message.
             """.trimIndent()
 
+        /** The newer half of [history], from a user turn so the model never starts mid-exchange. */
+        internal fun dropOlderHalf(history: List<ChatMessage>): List<ChatMessage> =
+            history.drop((history.size + 1) / 2).dropWhile { !it.isUser }
+
+        private fun ms(from: Long, to: Long = System.nanoTime()) = (to - from) / 1_000_000
+
         /** Names joined in order until [maxChars]; the rest are counted, not listed. */
         internal fun promptList(names: List<String>, maxChars: Int): String {
             var used = 0
@@ -580,8 +675,9 @@ class LlmRepository @Inject constructor(
         )
         private val DAY_MONTH = java.time.format.DateTimeFormatter.ofPattern("d MMM")
         private val CARD_TOOLS = setOf(PennyWiseTools.ADD_TRANSACTION, PennyWiseTools.DELETE_TRANSACTION, PennyWiseTools.UPDATE_TRANSACTION)
-        // LiteRT-LM has no error type for it, only this message (0.19.0).
-        private const val TOOL_CALL_PARSE_FAILURE = "Failed to parse tool calls"
+        internal const val MESSAGE_TOO_LONG = "Message too long for the model"
+        internal const val INTEGRITY_FAILED = "AI model failed its integrity check and was removed"
         private const val TAG = "LlmRepository"
+        internal const val TIMING = "ChatTiming"
     }
 }

@@ -214,6 +214,17 @@ class ChatViewModel @Inject constructor(
         checkAndResumeDownload()
 
         viewModelScope.launch {
+            modelRepository.modelState.first { it == ModelState.READY }
+            if (!isPrivacyLockedNow()) {
+                runCatching { llmRepository.warmUp() }
+                    .onFailure {
+                        if (it is kotlinx.coroutines.CancellationException) throw it
+                        else android.util.Log.w(LlmRepository.TIMING, "Warm-up failed (${it.javaClass.simpleName})")
+                    }
+            }
+        }
+
+        viewModelScope.launch {
             modelDownloader.progress.map { it.failure }.distinctUntilChanged().collect { failure ->
                 val message = when (failure) {
                     ModelDownloader.Failure.NO_SPACE -> R.string.chat_error_no_storage
@@ -323,13 +334,16 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    // The reply being written, so clearing the chat can stop it instead of leaving it behind.
+    private var sendJob: kotlinx.coroutines.Job? = null
+
     fun sendMessage(message: String) {
         // A write in flight must finish first: its outcome is what the model hears next.
         if (message.isBlank() || _uiState.value.isLoading || _isConfirming.value) return
         // A new message supersedes any card still waiting from the last one.
         llmRepository.clearPendingAction()
 
-        viewModelScope.launch {
+        sendJob = viewModelScope.launch {
             if (isPrivacyLockedNow()) return@launch
             _uiState.value = _uiState.value.copy(
                 isLoading = true,
@@ -366,6 +380,7 @@ class ChatViewModel @Inject constructor(
     
     fun clearChat() {
         if (_isConfirming.value) return
+        sendJob?.cancel()
         llmRepository.clearPendingAction()
         viewModelScope.launch {
             llmRepository.deleteAllMessages()
@@ -378,7 +393,10 @@ class ChatViewModel @Inject constructor(
     }
     
     // The checks match LlmRepository's own (untranslated) exception messages.
-    private fun sendErrorText(error: Throwable, @androidx.annotation.StringRes fallback: Int): UiText = when {
+    private fun sendErrorText(error: Throwable, @androidx.annotation.StringRes fallback: Int): UiText? = when {
+        error is kotlinx.coroutines.CancellationException -> null
+        LlmRepository.MESSAGE_TOO_LONG in error.message.orEmpty() -> UiText.Res(R.string.chat_error_message_too_long)
+        LlmRepository.INTEGRITY_FAILED in error.message.orEmpty() -> UiText.Res(R.string.chat_error_integrity_failed)
         error.message?.contains("memory is full") == true -> UiText.Res(R.string.chat_error_memory_full)
         error.message?.contains("downloading") == true -> UiText.Res(R.string.chat_error_model_downloading)
         error.message?.contains("not downloaded") == true -> UiText.Res(R.string.chat_error_model_not_downloaded)

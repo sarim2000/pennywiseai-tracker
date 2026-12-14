@@ -1,7 +1,6 @@
 package com.pennywiseai.tracker.domain.spending
 
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
-import com.pennywiseai.tracker.utils.BalanceCalculator
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.sumByCurrency
 import java.math.BigDecimal
@@ -25,7 +24,7 @@ object CardTotals {
         currencyOf: (AccountBalanceEntity) -> String = { it.currency },
     ): Map<String, Money> =
         cards.filter(::hasLimit).sumByCurrency(currencyOf) { card ->
-            BalanceCalculator.availableCredit(card.creditLimit!!, card.balance).max(BigDecimal.ZERO)
+            (card.creditLimit!! - card.balance).max(BigDecimal.ZERO)
         }
 
     /**

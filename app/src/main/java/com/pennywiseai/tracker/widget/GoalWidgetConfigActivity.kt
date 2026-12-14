@@ -164,12 +164,7 @@ class GoalWidgetConfigActivity : FragmentActivity() {
      */
     private fun createGoal(appWidgetId: Int) {
         lifecycleScope.launch {
-            val glanceId = GlanceAppWidgetManager(this@GoalWidgetConfigActivity).getGlanceIdBy(appWidgetId)
-            updateAppWidgetState(this@GoalWidgetConfigActivity, PreferencesGlanceStateDefinition, glanceId) { prefs ->
-                prefs.toMutablePreferences().apply { remove(GOAL_WIDGET_GOAL_ID) }
-            }
-            GoalWidget().update(this@GoalWidgetConfigActivity, glanceId)
-            GoalWidgetUpdateWorker.enqueueOneShot(this@GoalWidgetConfigActivity)
+            setGoalWidgetGoal(this@GoalWidgetConfigActivity, appWidgetId, null)
             setResult(RESULT_OK, resultIntent(appWidgetId))
             startActivity(
                 Intent(this@GoalWidgetConfigActivity, MainActivity::class.java)

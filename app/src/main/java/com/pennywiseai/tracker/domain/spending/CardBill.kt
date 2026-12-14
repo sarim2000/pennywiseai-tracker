@@ -138,13 +138,8 @@ object CardBills {
             .distinctBy { it.transferPairId ?: "id:${it.id}" }
             .fold(BigDecimal.ZERO) { sum, t -> sum + paidPart(t) }
 
-    /**
-     * What of payment [t] pays the bill: all of it, less any part linked as money back to
-     * a purchase (#1525), which paid that purchase back instead. A 10,000 payment with 200
-     * linked pays 9,800 of the bill.
-     */
-    private fun paidPart(t: TransactionEntity): BigDecimal =
-        (t.amount - (t.refundLinkedTotal ?: BigDecimal.ZERO)).max(BigDecimal.ZERO)
+    /** What of payment [t] pays the bill. */
+    private fun paidPart(t: TransactionEntity): BigDecimal = t.amount
 
     /**
      * Where [card]'s bill stands on [today]. The bill the user entered belongs to the

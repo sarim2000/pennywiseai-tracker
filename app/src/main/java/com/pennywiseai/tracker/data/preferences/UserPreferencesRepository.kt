@@ -784,13 +784,13 @@ open class UserPreferencesRepository @Inject constructor(
     }
 
     val lastScanRecord: Flow<SmsScanRecord?> = context.dataStore.data
-        .map { preferences -> preferences[PreferencesKeys.LAST_SCAN_RECORD]?.let(SmsScanRecord::decode) }
+        .map { preferences -> preferences[PreferencesKeys.LAST_SCAN_RECORD]?.let(SmsScanRecord::fromJson) }
 
     suspend fun setLastScanRecord(record: SmsScanRecord) {
         context.dataStore.edit { preferences ->
-            val current = preferences[PreferencesKeys.LAST_SCAN_RECORD]?.let(SmsScanRecord::decode)
+            val current = preferences[PreferencesKeys.LAST_SCAN_RECORD]?.let(SmsScanRecord::fromJson)
             if (record.mayReplace(current)) {
-                preferences[PreferencesKeys.LAST_SCAN_RECORD] = record.encode()
+                preferences[PreferencesKeys.LAST_SCAN_RECORD] = record.toJson()
             }
         }
     }

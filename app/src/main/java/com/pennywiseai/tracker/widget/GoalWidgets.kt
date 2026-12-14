@@ -134,6 +134,7 @@ private fun GoalRingImage(item: GoalWidgetItem, size: Dp, stroke: Dp) {
     }
 }
 
+@Composable
 private fun goalPercent(item: GoalWidgetItem): String =
     if (everyAmountHidden()) HIDDEN_AMOUNT else LocalContext.current.latinString(R.string.budgets_percent, item.percent)
 

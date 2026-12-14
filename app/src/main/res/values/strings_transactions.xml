@@ -294,6 +294,16 @@
     <string name="add_tab_transaction">Transaction</string>
     <string name="add_tab_subscription">Subscription</string>
     <string name="add_field_amount">Amount *</string>
+    <string name="amount_bar_done">Done</string>
+    <string name="calculator_must_be_positive">The amount must be more than zero</string>
+    <string name="calculator_divide_by_zero">Can\'t divide by zero</string>
+    <string name="calculator_too_large">That amount is too large</string>
+    <string name="calculator_unfinished">Finish the sum to use it</string>
+    <string name="calculator_divide">Divide</string>
+    <string name="calculator_multiply">Multiply</string>
+    <string name="calculator_minus">Minus</string>
+    <string name="calculator_plus">Plus</string>
+    <string name="calculator_equals">Equals</string>
     <string name="add_field_merchant">Merchant</string>
     <string name="add_field_notes">Notes (Optional)</string>
     <string name="add_field_reference">Reference number (Optional)</string>

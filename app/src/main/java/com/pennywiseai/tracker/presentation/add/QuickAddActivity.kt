@@ -47,6 +47,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import com.pennywiseai.tracker.domain.model.AmountInput
+import com.pennywiseai.tracker.ui.components.AmountKeyboardBar
+import com.pennywiseai.tracker.ui.components.amountSumHint
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -202,12 +206,15 @@ class QuickAddActivity : FragmentActivity() {
         var category by rememberSaveable { mutableStateOf<String?>(null) }
         var accountKey by rememberSaveable { mutableStateOf(setup.cashAccounts.firstOrNull()?.let(::keyOf)) }
         val account = setup.cashAccounts.firstOrNull { keyOf(it) == accountKey }
-        val amount = amountText.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+        val amount = AmountInput.value(amountText, CurrencyFormatter.fractionDigits(setup.currency))
+            ?.takeIf { it.signum() > 0 }
         val focus = remember { FocusRequester() }
         val focusManager = LocalFocusManager.current
+        var amountFocused by remember { mutableStateOf(false) }
         val decimalComma = remember {
             DecimalFormatSymbols.getInstance(resources.configuration.locales[0]).decimalSeparator == ','
         }
+        val amountHint = amountSumHint(amountText, setup.currency)
         LaunchedEffect(Unit) { focus.requestFocus() }
 
         Column(
@@ -236,13 +243,46 @@ class QuickAddActivity : FragmentActivity() {
             }
             OutlinedTextField(
                 value = amountText,
-                onValueChange = { typed -> normalizeAmount(typed, decimalComma)?.let { amountText = it } },
+                onValueChange = { typed ->
+                    com.pennywiseai.tracker.ui.components.normalizeAmount(
+                        typed,
+                        CurrencyFormatter.fractionDigits(setup.currency),
+                        decimalComma,
+                        before = amountText
+                    )?.let { amountText = it }
+                },
                 prefix = { Text(CurrencyFormatter.getCurrencySymbol(setup.currency) + " ") },
                 textStyle = MaterialTheme.typography.headlineSmall,
                 singleLine = true,
+                isError = amountHint?.isError == true,
+                supportingText = amountHint?.let { h ->
+                    {
+                        Text(
+                            text = h.text,
+                            color = if (h.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { amountFocused = it.isFocused }
+                    .focusRequester(focus)
             )
+            if (amountFocused) {
+                AmountKeyboardBar(
+                    onOperator = { op -> amountText = AmountInput.append(amountText, op) },
+                    onEquals = {
+                        AmountInput.fold(amountText, CurrencyFormatter.fractionDigits(setup.currency))
+                            ?.let { amountText = it }
+                    },
+                    onDone = {
+                        AmountInput.fold(amountText, CurrencyFormatter.fractionDigits(setup.currency))
+                            ?.let { amountText = it }
+                        focusManager.clearFocus()
+                    }
+                )
+            }
             OutlinedTextField(
                 value = where,
                 onValueChange = { where = it },
@@ -373,19 +413,8 @@ class QuickAddActivity : FragmentActivity() {
          * and dropped, as the full form does, so "1,250" is 1250, not 1.25.
          * Null rejects the keystroke.
          */
-        internal fun normalizeAmount(input: String, decimalComma: Boolean): String? {
-            val ascii = input.mapNotNull { c ->
-                when {
-                    c == '٫' || (c == ',' && decimalComma) -> '.'
-                    c == ',' || c == '٬' -> null
-                    Character.isDigit(c) -> '0' + Character.digit(c, 10)
-                    else -> c
-                }
-            }.joinToString("")
-            return ascii.takeIf { AMOUNT_INPUT.matches(it) }
-        }
-
-        private val AMOUNT_INPUT = Regex("""\d*\.?\d*""")
+        internal fun normalizeAmount(input: String, decimalComma: Boolean): String? =
+            AmountInput.normalize(input, decimalComma)
 
         /**
          * The cash accounts the sheet can charge, last used first: the

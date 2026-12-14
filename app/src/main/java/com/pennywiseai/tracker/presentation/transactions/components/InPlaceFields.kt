@@ -19,6 +19,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import com.pennywiseai.tracker.ui.components.normalizeAmount
+import com.pennywiseai.tracker.ui.components.rememberDecimalComma
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -165,6 +168,7 @@ fun InPlaceAmountField(
     amountColor: Color,
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
+    onFocusChanged: (Boolean) -> Unit = {},
 ) {
     val isDark = isDarkTheme()
     var showCurrencyDropdown by remember { mutableStateOf(false) }
@@ -284,6 +288,7 @@ fun InPlaceAmountField(
                     )
                 )
             }
+            val decimalComma = rememberDecimalComma()
             LaunchedEffect(amount) {
                 if (amount != amountFieldValue.text) {
                     amountFieldValue = TextFieldValue(
@@ -295,8 +300,13 @@ fun InPlaceAmountField(
             BasicTextField(
                 value = amountFieldValue,
                 onValueChange = { next ->
-                    val cleaned = next.text.filter { it.isDigit() || it == '.' }
-                    if (cleaned.count { it == '.' } <= 1) {
+                    val cleaned = normalizeAmount(
+                        next.text,
+                        CurrencyFormatter.fractionDigits(currency),
+                        decimalComma,
+                        before = amount
+                    )
+                    if (cleaned != null) {
                         amountFieldValue = if (cleaned == next.text) {
                             next
                         } else {
@@ -316,6 +326,7 @@ fun InPlaceAmountField(
                 cursorBrush = SolidColor(amountColor),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onFocusChanged { onFocusChanged(it.isFocused) }
                     .then(
                         if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
                     ),

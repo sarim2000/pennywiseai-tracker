@@ -17,7 +17,9 @@ import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.receipt.ReceiptManager
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
-import com.pennywiseai.tracker.data.database.entity.LoanDirection
+import com.pennywiseai.tracker.domain.model.AmountInput
+import com.pennywiseai.tracker.domain.loan.LoanDirection
+import com.pennywiseai.tracker.data.database.entity.LoanDirection as EntityLoanDirection
 import com.pennywiseai.tracker.data.repository.LoanRepository
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
@@ -420,10 +422,9 @@ class AddViewModel @Inject constructor(
 
     // Transaction Tab Functions
     fun updateTransactionAmount(amount: String) {
-        val filtered = amount.filter { it.isDigit() || it == '.' }
-        val decimalCount = filtered.count { it == '.' }
-        val validAmount = if (decimalCount <= 1) filtered else _transactionUiState.value.amount
-        
+        val current = _transactionUiState.value.amount
+        val validAmount = AmountInput.normalize(amount, decimalComma = false) ?: current
+
         _transactionUiState.update { currentState ->
             currentState.copy(
                 amount = validAmount,
@@ -824,7 +825,10 @@ class AddViewModel @Inject constructor(
             try {
                 _transactionUiState.update { it.copy(isLoading = true) }
 
-                val amount = BigDecimal(state.amount)
+                val amount = AmountInput.value(
+                    state.amount,
+                    com.pennywiseai.tracker.utils.CurrencyFormatter.fractionDigits(state.currency)
+                ) ?: BigDecimal(state.amount)
                 val selectedAccount = state.selectedAccount
 
                 val receiptPath = state.receiptUri?.let { uri ->
@@ -968,8 +972,12 @@ class AddViewModel @Inject constructor(
             try {
                 _transactionUiState.update { it.copy(isLoading = true, error = null) }
 
+                val amount = AmountInput.value(
+                    state.amount,
+                    com.pennywiseai.tracker.utils.CurrencyFormatter.fractionDigits(from.currency)
+                ) ?: BigDecimal(state.amount)
                 val txId = addTransactionUseCase.executeTransfer(
-                    amount = BigDecimal(state.amount),
+                    amount = amount,
                     date = state.date,
                     notes = state.notes.takeIf { it.isNotBlank() },
                     reference = normalizeReference(state.reference),
@@ -1188,10 +1196,12 @@ class AddViewModel @Inject constructor(
     
     // Validation helpers
     private fun validateAmount(amount: String): UiText? {
+        val digits = com.pennywiseai.tracker.utils.CurrencyFormatter.fractionDigits(_transactionUiState.value.currency)
+        val parsed = AmountInput.value(amount, digits)
         return when {
             amount.isBlank() -> UiText.Res(R.string.add_error_amount_required)
-            amount.toDoubleOrNull() == null -> UiText.Res(R.string.add_error_amount_invalid)
-            amount.toDouble() <= 0 -> UiText.Res(R.string.add_error_amount_positive)
+            parsed == null -> UiText.Res(R.string.add_error_amount_invalid)
+            parsed <= BigDecimal.ZERO -> UiText.Res(R.string.add_error_amount_positive)
             else -> null
         }
     }
@@ -1251,9 +1261,13 @@ data class TransactionUiState(
 ) {
     val isValid: Boolean
         get() {
+            val parsed = AmountInput.value(
+                amount,
+                com.pennywiseai.tracker.utils.CurrencyFormatter.fractionDigits(currency)
+            )
             val amountOk = amount.isNotBlank() &&
-                    amount.toDoubleOrNull() != null &&
-                    amount.toDouble() > 0 &&
+                    parsed != null &&
+                    parsed > BigDecimal.ZERO &&
                     amountError == null
             if (!amountOk) return false
 

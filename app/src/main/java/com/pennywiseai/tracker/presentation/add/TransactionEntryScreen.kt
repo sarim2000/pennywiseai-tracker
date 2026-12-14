@@ -53,8 +53,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.domain.model.AmountInput
 import com.pennywiseai.tracker.data.receipt.ReceiptManager
 import com.pennywiseai.tracker.presentation.common.ReceiptPreview
+import com.pennywiseai.tracker.ui.components.AmountKeyboardBar
+import com.pennywiseai.tracker.ui.components.amountSumHint
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.LoanDirection
@@ -118,6 +121,7 @@ fun TransactionEntryScreen(
     val isDark = isDarkTheme()
     val hazeState = remember { HazeState() }
     val amountFocusRequester = remember { FocusRequester() }
+    var amountFocused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
     var showDiscardDialog by remember { mutableStateOf(false) }
@@ -507,8 +511,17 @@ fun TransactionEntryScreen(
                             currency = uiState.currency,
                             onCurrencyChange = viewModel::updateTransactionCurrency,
                             amountColor = typeColor,
-                            focusRequester = amountFocusRequester
+                            focusRequester = amountFocusRequester,
+                            onFocusChanged = { amountFocused = it }
                         )
+                        amountSumHint(uiState.amount, uiState.currency)?.let { hint ->
+                            Text(
+                                text = hint.text,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (hint.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = Spacing.xxs)
+                            )
+                        }
 
                         // Category Pill (hidden on transfer)
                         if (!isTransfer) {
@@ -916,39 +929,62 @@ fun TransactionEntryScreen(
                 }
             }
 
-            // ── Sticky Save Button ──
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, MaterialTheme.colorScheme.surface),
-                            endY = with(LocalDensity.current) { Spacing.lg.toPx() }
-                        )
-                    ),
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                Button(
-                    onClick = { viewModel.saveTransaction(onSuccess = onNavigateBack) },
-                    enabled = uiState.isValid && !uiState.isLoading && !uiState.checkingReceipt,
+            // ── Sticky Save Button or Math Keyboard Bar ──
+            if (amountFocused && isImeVisible) {
+                AmountKeyboardBar(
+                    onOperator = { op -> viewModel.updateTransactionAmount(AmountInput.append(uiState.amount, op)) },
+                    onEquals = {
+                        AmountInput.fold(
+                            uiState.amount,
+                            com.pennywiseai.tracker.utils.CurrencyFormatter.fractionDigits(uiState.currency)
+                        )?.let(viewModel::updateTransactionAmount)
+                    },
+                    onDone = {
+                        AmountInput.fold(
+                            uiState.amount,
+                            com.pennywiseai.tracker.utils.CurrencyFormatter.fractionDigits(uiState.currency)
+                        )?.let(viewModel::updateTransactionAmount)
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    },
                     modifier = Modifier
-                        .padding(top = Spacing.lg)
-                        .navigationBarsPadding()
-                        .padding(horizontal = Dimensions.Padding.content)
+                        .align(Alignment.BottomCenter)
+                        .imePadding()
+                )
+            } else {
+                Box(
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
-                    shapes = ButtonDefaults.shapes()
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, MaterialTheme.colorScheme.surface),
+                                endY = with(LocalDensity.current) { Spacing.lg.toPx() }
+                            )
+                        ),
+                    contentAlignment = Alignment.BottomCenter
                 ) {
-                    if (uiState.isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(Dimensions.Icon.small),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(Icons.Default.Done, contentDescription = null)
-                        Spacer(Modifier.width(Spacing.sm))
-                        Text(stringResource(R.string.add_save), style = MaterialTheme.typography.titleMedium)
+                    Button(
+                        onClick = { viewModel.saveTransaction(onSuccess = onNavigateBack) },
+                        enabled = uiState.isValid && !uiState.isLoading && !uiState.checkingReceipt,
+                        modifier = Modifier
+                            .padding(top = Spacing.lg)
+                            .navigationBarsPadding()
+                            .padding(horizontal = Dimensions.Padding.content)
+                            .fillMaxWidth()
+                            .height(56.dp),
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        if (uiState.isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(Dimensions.Icon.small),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(Icons.Default.Done, contentDescription = null)
+                            Spacer(Modifier.width(Spacing.sm))
+                            Text(stringResource(R.string.add_save), style = MaterialTheme.typography.titleMedium)
+                        }
                     }
                 }
             }

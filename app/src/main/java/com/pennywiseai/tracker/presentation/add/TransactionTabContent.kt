@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,6 +38,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import com.pennywiseai.tracker.domain.model.AmountInput
+import com.pennywiseai.tracker.ui.components.AmountKeyboardBar
+import com.pennywiseai.tracker.ui.components.amountSumHint
+import com.pennywiseai.tracker.ui.components.normalizeAmount
+import com.pennywiseai.tracker.ui.components.rememberDecimalComma
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
@@ -230,6 +237,10 @@ fun TransactionTabContent(
     }
 
     val amountFocusRequester = remember { FocusRequester() }
+    var amountFocused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val decimalComma = rememberDecimalComma()
+    val amountHint = amountSumHint(amountFieldValue.text, uiState.currency)
     LaunchedEffect(Unit) {
         delay(100)
         amountFieldValue = amountFieldValue.copy(selection = TextRange(amountFieldValue.text.length))
@@ -287,18 +298,38 @@ fun TransactionTabContent(
                 TextField(
                     value = amountFieldValue,
                     onValueChange = { next ->
-                        amountFieldValue = next
-                        if (next.text != uiState.amount) {
-                            viewModel.updateTransactionAmount(next.text)
+                        val cleaned = normalizeAmount(
+                            next.text,
+                            CurrencyFormatter.fractionDigits(uiState.currency),
+                            decimalComma,
+                            before = amountFieldValue.text
+                        )
+                        if (cleaned != null) {
+                            amountFieldValue = if (cleaned == next.text) {
+                                next
+                            } else {
+                                next.copy(text = cleaned, selection = TextRange(cleaned.length))
+                            }
+                            if (cleaned != uiState.amount) {
+                                viewModel.updateTransactionAmount(cleaned)
+                            }
                         }
                     },
                     label = { Text(stringResource(R.string.add_field_amount), fontWeight = FontWeight.SemiBold) },
                     textStyle = MaterialTheme.typography.headlineSmall,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    isError = uiState.amountError != null,
-                    supportingText = uiState.amountError?.let { { Text(it.asString()) } },
+                    isError = uiState.amountError != null || amountHint?.isError == true,
+                    supportingText = amountHint?.let { h ->
+                        {
+                            Text(
+                                text = h.text,
+                                color = if (h.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } ?: uiState.amountError?.let { { Text(it.asString()) } },
                     modifier = Modifier
                         .weight(1f)
+                        .onFocusChanged { amountFocused = it.isFocused }
                         .focusRequester(amountFocusRequester),
                     singleLine = true,
                     shape = fullShape,
@@ -920,11 +951,36 @@ fun TransactionTabContent(
             Spacer(modifier = Modifier.height(72.dp + Spacing.lg))
         }
 
-        // ── Sticky Save Button ──
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
+        // ── Bottom Bar: Math keyboard bar while typing amount, else Sticky Save Button ──
+        if (amountFocused && WindowInsets.isImeVisible) {
+            AmountKeyboardBar(
+                onOperator = { op ->
+                    val next = AmountInput.append(amountFieldValue.text, op)
+                    amountFieldValue = TextFieldValue(next, TextRange(next.length))
+                    viewModel.updateTransactionAmount(next)
+                },
+                onEquals = {
+                    AmountInput.fold(amountFieldValue.text, CurrencyFormatter.fractionDigits(uiState.currency))?.let { folded ->
+                        amountFieldValue = TextFieldValue(folded, TextRange(folded.length))
+                        viewModel.updateTransactionAmount(folded)
+                    }
+                },
+                onDone = {
+                    AmountInput.fold(amountFieldValue.text, CurrencyFormatter.fractionDigits(uiState.currency))?.let { folded ->
+                        amountFieldValue = TextFieldValue(folded, TextRange(folded.length))
+                        viewModel.updateTransactionAmount(folded)
+                    }
+                    focusManager.clearFocus()
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .imePadding()
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
                 // Fade in above the button only; behind it stays solid, so a
                 // disabled (translucent) Save never shows the form through it.
                 .background(
@@ -957,6 +1013,7 @@ fun TransactionTabContent(
                     Text(stringResource(R.string.add_save), style = MaterialTheme.typography.titleMedium)
                 }
             }
+        }
         }
     }
 

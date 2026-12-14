@@ -45,6 +45,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import com.pennywiseai.tracker.domain.model.AmountInput
+import com.pennywiseai.tracker.ui.components.AmountKeyboardBar
+import com.pennywiseai.tracker.ui.components.amountSumHint
+import com.pennywiseai.tracker.ui.components.normalizeAmount
+import com.pennywiseai.tracker.ui.components.rememberDecimalComma
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.compositeOver
@@ -2458,6 +2464,10 @@ private fun AmountEditDialog(
     var hasError by remember { mutableStateOf(false) }
     val amountFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val decimalComma = rememberDecimalComma()
+    var amountFocused by remember { mutableStateOf(false) }
+    val amountHint = amountSumHint(amountValue.text, selectedCurrency)
 
     LaunchedEffect(Unit) {
         delay(100)
@@ -2478,21 +2488,57 @@ private fun AmountEditDialog(
                 OutlinedTextField(
                     value = amountValue,
                     onValueChange = { input ->
-                        val cleanedText = input.text.filter { it.isDigit() || it == '.' }
-                        if (cleanedText.count { it == '.' } <= 1) {
-                            amountValue = input.copy(text = cleanedText)
+                        val cleaned = normalizeAmount(
+                            input.text,
+                            CurrencyFormatter.fractionDigits(selectedCurrency),
+                            decimalComma,
+                            before = amountValue.text
+                        )
+                        if (cleaned != null) {
+                            amountValue = if (cleaned == input.text) input else input.copy(text = cleaned, selection = TextRange(cleaned.length))
                             hasError = false
                         }
                     },
                     label = { Text("Amount ($selectedCurrency)") },
                     singleLine = true,
-                    isError = hasError,
+                    isError = hasError || amountHint?.isError == true,
+                    supportingText = amountHint?.let { h ->
+                        {
+                            Text(
+                                text = h.text,
+                                color = if (h.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Decimal,
                         imeAction = androidx.compose.ui.text.input.ImeAction.Done
                     ),
-                    modifier = Modifier.fillMaxWidth().focusRequester(amountFocusRequester)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { amountFocused = it.isFocused }
+                        .focusRequester(amountFocusRequester)
                 )
+                if (amountFocused) {
+                    AmountKeyboardBar(
+                        onOperator = { op ->
+                            val next = AmountInput.append(amountValue.text, op)
+                            amountValue = TextFieldValue(next, TextRange(next.length))
+                            hasError = false
+                        },
+                        onEquals = {
+                            AmountInput.fold(amountValue.text, CurrencyFormatter.fractionDigits(selectedCurrency))?.let { folded ->
+                                amountValue = TextFieldValue(folded, TextRange(folded.length))
+                            }
+                        },
+                        onDone = {
+                            AmountInput.fold(amountValue.text, CurrencyFormatter.fractionDigits(selectedCurrency))?.let { folded ->
+                                amountValue = TextFieldValue(folded, TextRange(folded.length))
+                            }
+                            focusManager.clearFocus()
+                        }
+                    )
+                }
                 if (hasError) {
                     Text(
                         text = "Please enter a valid amount greater than 0",
@@ -2505,7 +2551,7 @@ private fun AmountEditDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val parsed = amountValue.text.toBigDecimalOrNull()
+                    val parsed = AmountInput.value(amountValue.text, CurrencyFormatter.fractionDigits(selectedCurrency))
                     if (parsed != null && parsed > BigDecimal.ZERO) {
                         onConfirm(parsed, selectedCurrency)
                     } else {
@@ -3159,17 +3205,71 @@ private fun EditableTransactionHeader(
                 modifier = Modifier.width(130.dp)
             )
 
-            TextField(
-                value = transaction.amount.stripTrailingZeros().toPlainString(),
-                onValueChange = { viewModel.updateAmount(it) },
-                label = { Text(stringResource(R.string.txn_detail_field_amount), fontWeight = FontWeight.SemiBold) },
-                textStyle = MaterialTheme.typography.headlineSmall,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-                shape = editFullShape,
-                colors = editFilledColors()
-            )
+            val editCurrency = transaction.currency.ifEmpty { primaryCurrency }
+            var editAmountText by remember(transaction.id) {
+                mutableStateOf(transaction.amount.stripTrailingZeros().toPlainString())
+            }
+            val editDecimalComma = rememberDecimalComma()
+            val editAmountHint = amountSumHint(editAmountText, editCurrency)
+            var editAmountFocused by remember { mutableStateOf(false) }
+            val editFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
+
+            Column(modifier = Modifier.weight(1f)) {
+                TextField(
+                    value = editAmountText,
+                    onValueChange = { raw ->
+                        val cleaned = normalizeAmount(
+                            raw,
+                            CurrencyFormatter.fractionDigits(editCurrency),
+                            editDecimalComma,
+                            before = editAmountText
+                        )
+                        if (cleaned != null) {
+                            editAmountText = cleaned
+                            AmountInput.value(cleaned, CurrencyFormatter.fractionDigits(editCurrency))
+                                ?.takeIf { it > BigDecimal.ZERO }
+                                ?.let { viewModel.updateAmount(it.toPlainString()) }
+                        }
+                    },
+                    label = { Text(stringResource(R.string.txn_detail_field_amount), fontWeight = FontWeight.SemiBold) },
+                    textStyle = MaterialTheme.typography.headlineSmall,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = editAmountHint?.isError == true,
+                    supportingText = editAmountHint?.let { h ->
+                        {
+                            Text(
+                                text = h.text,
+                                color = if (h.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { editAmountFocused = it.isFocused },
+                    shape = editFullShape,
+                    colors = editFilledColors()
+                )
+                if (editAmountFocused) {
+                    Spacer(Modifier.height(Spacing.xs))
+                    AmountKeyboardBar(
+                        onOperator = { op -> editAmountText = AmountInput.append(editAmountText, op) },
+                        onEquals = {
+                            AmountInput.fold(editAmountText, CurrencyFormatter.fractionDigits(editCurrency))?.let { folded ->
+                                editAmountText = folded
+                                viewModel.updateAmount(folded)
+                            }
+                        },
+                        onDone = {
+                            AmountInput.fold(editAmountText, CurrencyFormatter.fractionDigits(editCurrency))?.let { folded ->
+                                editAmountText = folded
+                                viewModel.updateAmount(folded)
+                            }
+                            editFocusManager.clearFocus()
+                        }
+                    )
+                }
+            }
         }
 
         // Merchant + Description (connected group)

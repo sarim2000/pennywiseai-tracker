@@ -28,6 +28,7 @@ import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.spending.Bill
+import com.pennywiseai.tracker.domain.spending.CardBillsLoader
 import com.pennywiseai.tracker.domain.spending.SafeToSpend
 import com.pennywiseai.tracker.domain.spending.SpendForecast
 import com.pennywiseai.tracker.domain.spending.SubscriptionCost
@@ -132,7 +133,8 @@ class HomeViewModel @Inject constructor(
     val demoModeManager: DemoModeManager,
     val appAuthManager: AppAuthManager,
     private val tagRepository: com.pennywiseai.tracker.data.repository.TagRepository,
-    private val emailPreferencesStore: com.pennywiseai.tracker.email.data.EmailPreferencesStore
+    private val emailPreferencesStore: com.pennywiseai.tracker.email.data.EmailPreferencesStore,
+    private val cardBillsLoader: CardBillsLoader
 ) : ViewModel() {
 
     val transactionTagsMap: StateFlow<Map<Long, List<String>>> =
@@ -327,8 +329,16 @@ class HomeViewModel @Inject constructor(
     // Visible spendable accounts in their own currency (not pre-converted), for Safe to spend.
     private val spendableRaw = MutableStateFlow<List<AccountBalanceEntity>>(emptyList())
 
+    /** The credit cards Home shows, in their own currencies: Safe to spend sets their bills aside. */
+    private val cardsRaw = MutableStateFlow<List<AccountBalanceEntity>>(emptyList())
+
     // Today's date as a flow, so day-based figures move on when Home is resumed on a new day.
     private val today = MutableStateFlow(LocalDate.now())
+
+    /** Where each card Home shows stands with its bill. */
+    private val cardBills = combine(cardsRaw, today, ::Pair)
+        .distinctUntilChanged()
+        .flatMapLatest { (cards, day) -> cardBillsLoader.observe(cards, day) }
 
     /**
      * Declared above init{} deliberately: Kotlin initialises properties in declaration
@@ -435,14 +445,15 @@ class HomeViewModel @Inject constructor(
 
     /**
      * Home's "Safe to spend": visible spendable accounts (minus the ones the user left
-     * out) less active subscriptions due before the cycle ends, capped at what's left
-     * in the overall budget ([safeToSpendCap]). Netted per currency;
+     * out) less active subscriptions due before the cycle ends and the unpaid part of
+     * each card bill due by then (overdue ones too), capped at what's left in the overall budget
+     * ([safeToSpendCap]). Netted per currency;
      * in unified mode each figure is converted to the display currency first, and one
      * with no rate stays in its own currency as a separate line. Null hides the card.
      */
     val safeToSpend: StateFlow<SafeToSpendUi?> = combine(
         spendableRaw,
-        subscriptionRepository.getActiveSubscriptions(),
+        combine(subscriptionRepository.getActiveSubscriptions(), cardBills, ::Pair),
         userPreferencesRepository.safeToSpendExcludedAccounts,
         combine(
             _currentCycleWindow,
@@ -455,13 +466,30 @@ class HomeViewModel @Inject constructor(
             _uiState.map { it.selectedCurrency }.distinctUntilChanged(),
             currencyConversionService.getAllRatesFlow(),
         ) { unified, display, selected, _ -> if (unified) display to true else selected to false },
-    ) { accounts, subscriptions, excluded, (periodEnd, today, budgetLeft), (primaryCurrency, unified) ->
+    ) { accounts, (subscriptions, cards), excluded, (periodEnd, today, budgetLeft), (primaryCurrency, unified) ->
         if (accounts.isEmpty()) return@combine null
         suspend fun Money.forTotal(): Money =
             if (!unified || currency == primaryCurrency) this
             else currencyConversionService.convertAmountOrNull(amount, currency, primaryCurrency)
                 ?.let { Money(it, primaryCurrency) } ?: this // no rate: keep it apart (#670)
-        val bills = SafeToSpend.billsInWindow(SafeToSpend.billsFrom(subscriptions), today, periodEnd)
+        // Guard against double-subtraction when a user also tracks a credit-card bill payment
+        // as an active SubscriptionEntity on the same card.
+        val cardsWithKnownBill = cards.filter { it.bill != null }
+            .associateBy { "${it.card.bankName.lowercase()}_${it.card.accountLast4}" }
+        val dedupedSubscriptions = subscriptions.filter { sub ->
+            if (cardsWithKnownBill.isEmpty()) return@filter true
+            val matchedByAccount = sub.bankName != null && sub.accountLast4 != null &&
+                cardsWithKnownBill.containsKey("${sub.bankName.lowercase()}_${sub.accountLast4}")
+            if (!matchedByAccount) return@filter true
+            val lowerName = sub.merchantName.lowercase()
+            !(lowerName.contains("card bill") || lowerName.contains("credit card") || lowerName.contains("statement"))
+        }
+        // The whole unpaid bill: card purchases never touched the bank balance, so all of
+        // it still leaves the bank, whatever this cycle's spending already counts.
+        val cardBillItems = cards.mapNotNull { status ->
+            status.bill?.let { Bill(it.label, Money(it.remaining, it.currency), it.dueDate, isCardBill = true) }
+        }
+        val bills = SafeToSpend.billsInWindow(SafeToSpend.billsFrom(dedupedSubscriptions) + cardBillItems, today, periodEnd)
         val results = SafeToSpend.calculate(
             balances = countedInSafeToSpend(accounts, excluded).map { Money(it.balance, it.currency).forTotal() },
             bills = bills.map { it.copy(amount = it.amount.forTotal()) },
@@ -471,7 +499,10 @@ class HomeViewModel @Inject constructor(
         )
         val primary = results.firstOrNull { it.currency == primaryCurrency }
             ?: SafeToSpend.calculate(listOf(Money.zero(primaryCurrency)), emptyList(), today, periodEnd).single()
-        SafeToSpendUi(primary, results - primary, periodEnd, accounts, excluded, bills)
+        SafeToSpendUi(
+            primary, results - primary, periodEnd, accounts, excluded, bills,
+            cardsNeedingBill = cards.filter { it.needsBill }.map { it.card },
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
@@ -868,6 +899,7 @@ class HomeViewModel @Inject constructor(
                 val rawRegularAccounts = spendableAccounts(balances)
                 spendableRaw.value = rawRegularAccounts
                 val rawCreditCards = balances.filter { it.isCreditCard }
+                cardsRaw.value = rawCreditCards
 
                 // Check if we have multiple currencies and refresh exchange rates if needed
                 val accountCurrencies = rawRegularAccounts.map { it.currency }.distinct()
@@ -1416,6 +1448,7 @@ class HomeViewModel @Inject constructor(
             val rawRegularAccounts = spendableAccounts(visibleBalances)
             spendableRaw.value = rawRegularAccounts
             val rawCreditCards = visibleBalances.filter { it.isCreditCard }
+            cardsRaw.value = rawCreditCards
 
             val selectedCurrency = _uiState.value.selectedCurrency
             val isUnified = _uiState.value.isUnifiedMode
@@ -1599,6 +1632,7 @@ class HomeViewModel @Inject constructor(
             val rawRegularAccounts = spendableAccounts(balances)
             spendableRaw.value = rawRegularAccounts
             val rawCreditCards = balances.filter { it.isCreditCard }
+            cardsRaw.value = rawCreditCards
 
             val accountCurrencies = rawRegularAccounts.map { it.currency }.distinct()
             val creditCardCurrencies = rawCreditCards.map { it.currency }.distinct()
@@ -2363,8 +2397,10 @@ data class SafeToSpendUi(
     /** Every visible spendable account, each in its own currency. */
     val accounts: List<AccountBalanceEntity>,
     val excludedKeys: Set<String>,
-    /** Bills due today..[periodEnd], each in its own currency. */
+    /** Bills due today..[periodEnd] and overdue card bills, each in its own currency. */
     val bills: List<Bill>,
+    /** Cards whose bill Safe to spend can't set aside yet: their due day or amount is missing. */
+    val cardsNeedingBill: List<AccountBalanceEntity> = emptyList(),
 )
 
 data class LoanSummary(

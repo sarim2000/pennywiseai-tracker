@@ -178,6 +178,17 @@
     <string name="manage_accounts_menu_set_alias">Set alias</string>
     <string name="manage_accounts_menu_rename">Rename</string>
     <string name="manage_accounts_menu_edit_low_balance_alert">Edit low-balance alert</string>
+    <!-- Totals across the credit cards, heading the Credit cards section -->
+    <string name="manage_accounts_cards_unused_limit">Unused limit</string>
+    <string name="manage_accounts_cards_unpaid_bills">Unpaid bills</string>
+    <plurals name="manage_accounts_cards_no_limit">
+        <item quantity="one">%1$d card has no limit set, so it isn\'t in Unused limit.</item>
+        <item quantity="other">%1$d cards have no limit set, so they aren\'t in Unused limit.</item>
+    </plurals>
+    <plurals name="manage_accounts_cards_no_bill">
+        <item quantity="one">%1$d card owes money with no current bill entered, so it isn\'t in Unpaid bills.</item>
+        <item quantity="other">%1$d cards owe money with no current bill entered, so they aren\'t in Unpaid bills.</item>
+    </plurals>
     <string name="manage_accounts_statement_dialog_title">Statement date</string>
     <string name="manage_accounts_statement_dialog_description">Day of month when your credit card statement closes</string>
     <string name="manage_accounts_decrease">Decrease</string>
@@ -325,4 +336,23 @@
         <item quantity="one">View All %1$d Account</item>
         <item quantity="other">View All %1$d Accounts</item>
     </plurals>
+
+    <!-- Card bill on a credit card's page (Safe to spend sets it aside) -->
+    <string name="card_bill_title">Card bill</string>
+    <string name="card_bill_edit">Edit card bill</string>
+    <string name="card_bill_due">%1$s due %2$s</string>
+    <string name="card_bill_overdue">%1$s overdue, was due %2$s</string>
+    <string name="card_bill_paid_part">%1$s paid of %2$s</string>
+    <string name="card_bill_paid">Paid. Add the next statement\'s amount when it arrives.</string>
+    <string name="card_bill_new_statement">A newer statement has closed. Add its amount.</string>
+    <string name="card_bill_add">Add the due day and statement amount, and Safe to spend will set this bill aside.</string>
+    <string name="card_bill_due_day_label">Due day</string>
+    <string name="card_bill_due_day_description">Day of the month the bill is due</string>
+    <string name="card_bill_due_day_not_set">Not set. Type the day of the month the bill is due.</string>
+    <string name="card_bill_due_day_error">Enter a day from 1 to 31</string>
+    <string name="card_bill_amount_label">Statement amount (%1$s)</string>
+    <string name="card_bill_amount_hint">The total on your latest statement</string>
+    <string name="card_bill_amount_new_hint">The total on your new statement. Left blank, the last bill stays as it is.</string>
+    <string name="card_bill_clear_title">Clear card bill?</string>
+    <string name="card_bill_clear_message">The due day and statement amount are removed, and Safe to spend stops setting this bill aside.</string>
 </resources>

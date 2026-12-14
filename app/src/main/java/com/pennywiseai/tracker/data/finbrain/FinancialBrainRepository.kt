@@ -359,6 +359,8 @@ class FinancialBrainRepository @Inject constructor(
         val items = mutableListOf<UpcomingBillItem>()
 
         // 1. Active bank mandate / expense subscriptions due from today through end of month.
+        // Note: credit-card bill entries live separately in HomeViewModel.safeToSpend via
+        // CardBillsLoader, so keeping subscriptions-only here guarantees no double-subtraction.
         val unskippedSubs = subscriptions.filter { sub ->
             if (sub.state != SubscriptionState.ACTIVE || sub.direction != SubscriptionDirection.EXPENSE) {
                 return@filter false

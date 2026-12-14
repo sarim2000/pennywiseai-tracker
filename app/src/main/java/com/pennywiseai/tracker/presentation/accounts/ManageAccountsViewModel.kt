@@ -17,13 +17,17 @@ import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.CardRepository
 import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.model.toDatabaseString
+import com.pennywiseai.tracker.domain.spending.CardBillStatus
+import com.pennywiseai.tracker.domain.spending.CardBillsLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.LocalDateTime
 import javax.inject.Inject
 
@@ -36,6 +40,8 @@ data class ManageAccountsUiState(
     // (bankName, last4) of accounts whose balance was never set from a real figure (#982).
     val unanchoredAccounts: Set<Pair<String, String>> = emptySet(),
     val orphanedCards: List<CardEntity> = emptyList(),
+    /** Where each credit card stands with its bill, for the cards' totals. */
+    val cardBills: List<CardBillStatus> = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: UiText? = null,
     val successMessage: UiText? = null,
@@ -104,6 +110,7 @@ data class PendingProfileReassign(
     val transactionCount: Int
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ManageAccountsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -116,6 +123,7 @@ class ManageAccountsViewModel @Inject constructor(
     private val ignoredAccountsStore: com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore,
     private val trackingOnlyAccountsStore: com.pennywiseai.tracker.data.preferences.TrackingOnlyAccountsStore,
     private val financialBrainRealtimeEvaluator: com.pennywiseai.tracker.worker.FinancialBrainRealtimeEvaluator,
+    private val cardBillsLoader: CardBillsLoader,
 ) : ViewModel() {
     private val bankAccountMerges = BankAccountMergeStore(context)
 
@@ -141,6 +149,8 @@ class ManageAccountsViewModel @Inject constructor(
     /** User's base currency — the default for a new manual account. */
     private var baseCurrency: String = "INR"
 
+    private val today = MutableStateFlow(LocalDate.now())
+
     init {
         // Once, not in loadAccounts(): that runs again after edits and would stack collectors.
         viewModelScope.launch {
@@ -150,6 +160,12 @@ class ManageAccountsViewModel @Inject constructor(
         viewModelScope.launch {
             trackingOnlyAccountsStore.keysFlow
                 .collect { keys -> _uiState.update { it.copy(trackingOnlyAccounts = keys) } }
+        }
+        viewModelScope.launch {
+            val cards = uiState.map { it.accounts.filter { a -> a.isCreditCard } }.distinctUntilChanged()
+            combine(cards, today, ::Pair)
+                .flatMapLatest { (creditCards, day) -> cardBillsLoader.observe(creditCards, day) }
+                .collect { statuses -> _uiState.update { it.copy(cardBills = statuses) } }
         }
         loadAccounts()
         loadHiddenAccounts()
@@ -163,6 +179,11 @@ class ManageAccountsViewModel @Inject constructor(
 
     fun updateCurrency(currency: String) {
         _formState.update { it.copy(currency = currency) }
+    }
+
+    /** Called when the screen resumes: a statement may have closed since. */
+    fun refreshDate() {
+        today.value = LocalDate.now()
     }
     
     private fun loadAccounts() {
@@ -345,7 +366,7 @@ class ManageAccountsViewModel @Inject constructor(
                     alias = latestBalance?.alias,
                     lowBalanceThreshold = latestBalance?.lowBalanceThreshold,
                     sourceType = "MANUAL"
-                )
+                ).withAccountFieldsOf(latestBalance)
             )
         }
     }
@@ -718,6 +739,7 @@ class ManageAccountsViewModel @Inject constructor(
                         // invent fictional history. Dropping is the only correct
                         // option; the merged transactions appear on the target
                         // without a historical balance trace.
+                        accountBalanceRepository.keepAccountFields(source, target.bankName, target.accountLast4)
                         accountBalanceRepository.deleteAccount(source.bankName, source.accountLast4)
                         rows
                     }
@@ -911,7 +933,7 @@ class ManageAccountsViewModel @Inject constructor(
                             alias = latestBalance?.alias,
                             lowBalanceThreshold = latestBalance?.lowBalanceThreshold,
                             sourceType = "MANUAL"
-                        )
+                        ).withAccountFieldsOf(latestBalance)
                     )
                 }
 

@@ -260,6 +260,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
      * Empty unless this run is a force resync.
      */
     private var accountsBeforeRebuild: Map<Pair<String, String>, AccountBalanceEntity> = emptyMap()
+    private var latestBeforeRebuild: List<AccountBalanceEntity> = emptyList()
 
     /**
      * When this run's force resync wiped the SMS balance rows, or null. Delta rows
@@ -467,7 +468,9 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                     // never regenerate them (hash collision short-circuits
                     // processBalanceUpdate), leaving gaps in the balance
                     // time-series.
-                    accountsBeforeRebuild = accountBalanceRepository.getAllLatestBalancesOnce()
+                    val snapshot = accountBalanceRepository.getAllLatestBalancesOnce()
+                    latestBeforeRebuild = snapshot
+                    accountsBeforeRebuild = snapshot
                         .filter { it.accountType != null }
                         .associateBy { it.bankName to it.accountLast4 }
                     transactionRepository.deleteRebuildableSmsTransactions(
@@ -517,6 +520,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
             // Rows rebuilt from balance-only SMS don't pass through processBalanceUpdate,
             // so put each typed account's type back on the rows that lost it (#792).
             for (row in accountsBeforeRebuild.values) accountBalanceRepository.restoreAccountType(row)
+            for (row in latestBeforeRebuild) accountBalanceRepository.keepAccountFields(row)
             cleanUpAndFinalize(stats)
             // Materialise any due income-autopay phantoms (#371). Runs after
             // SMS processing so a real INCOME SMS that landed for the same
@@ -1245,7 +1249,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 profileId     = existing?.profileId ?: ProfileEntity.PERSONAL_ID,
                 alias         = existing?.alias,
                 lowBalanceThreshold = existing?.lowBalanceThreshold
-            )
+            ).withAccountFieldsOf(existing)
         }
 
         val logMsg = if (parsed.creditLimit != null) {
@@ -1294,7 +1298,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
             profileId     = existing?.profileId ?: ProfileEntity.PERSONAL_ID,
             alias         = existing?.alias,
             lowBalanceThreshold = existing?.lowBalanceThreshold
-        )
+        ).withAccountFieldsOf(existing)
         accountBalanceRepository.insertBalance(balanceEntity)
         accountBalanceRepository.anchorManualBalanceToSms(
             parsed.bankName,

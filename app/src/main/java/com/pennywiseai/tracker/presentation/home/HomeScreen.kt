@@ -11,6 +11,8 @@ import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.preferences.HomeSection
 import com.pennywiseai.tracker.data.preferences.HomeSectionLayout
+import com.pennywiseai.tracker.domain.spending.CardTotals
+import com.pennywiseai.tracker.ui.components.AmountByCurrency
 import com.pennywiseai.tracker.ui.components.cards.SafeToSpendCard
 import com.pennywiseai.tracker.ui.components.cards.SafeToSpendSheet
 import android.view.HapticFeedbackConstants
@@ -1336,6 +1338,40 @@ fun HomeScreen(
                                                 }
                                             }
                                         )
+                                        val cardsWithLimit = uiState.creditCards.count(CardTotals::hasLimit)
+                                        if (cardsWithLimit > 0 && !AmountPrivacy.shouldMaskIncome(uiState.isIncomeHiddenByDefault)) {
+                                            PennyWiseCardV2(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = Dimensions.Padding.content),
+                                                onClick = onNavigateToManageAccounts
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = stringResource(R.string.home_accounts_unused_limit),
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Text(
+                                                            text = pluralStringResource(R.plurals.home_accounts_unused_limit_cards, cardsWithLimit, cardsWithLimit),
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    AmountByCurrency(
+                                                        totals = CardTotals.unusedLimit(uiState.creditCards),
+                                                        style = PennyWiseText.amountRow,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        horizontalAlignment = Alignment.End
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1869,7 +1905,11 @@ fun HomeScreen(
         SafeToSpendSheet(
             state = state,
             onSetIncluded = viewModel::setSafeToSpendAccountIncluded,
-            onDismiss = { showSafeToSpendSheet = false }
+            onDismiss = { showSafeToSpendSheet = false },
+            onOpenCard = { card ->
+                showSafeToSpendSheet = false
+                onAccountClick(card.bankName, card.accountLast4)
+            }
         )
     }
 

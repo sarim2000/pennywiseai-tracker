@@ -253,6 +253,16 @@ test('a merchant containing "ON" is not cut at it', () => {
   assert.equal(draft.merchant, 'M/S ON THE GO CAFE PVT LTD');
 });
 
+test('an SBI IMPS credit names the payer after the linked mobile number', () => {
+  const draft = parseBankSms(
+    'Dear Customer, Your a/c no. XXXXXXXX1234 is credited by Rs.2500.50 on 12-11-26 by a/c linked to mobile XXXXXXXXXX-SAMPLE USER (IMPS Ref no 510048508040).If not done by you, call 1800000000. -SBI',
+  );
+  assert.equal(draft.type, 'INCOME');
+  assert.equal(draft.amountMinor, 250050);
+  assert.equal(draft.merchant, 'SAMPLE USER');
+  assert.equal(draft.accountLast4, '1234');
+});
+
 test('the message timestamp is the date fallback', () => {
   const timestamp = new Date(2026, 10, 7, 18, 45).getTime();
   const draft = parseBankSms('Rs 100 debited at Chai Point', { timestamp });

@@ -139,6 +139,10 @@ const ACCOUNT_RES = [
 // follows, so a name like "M/S ON THE GO CAFE" is kept whole.
 const PAYEE_END = String.raw`(?=\s+(?:on\s+\d|dt\b|dated\b|via\b|using\b|ref\b|txn\b|upi\b|for\b|with\b)|[.,;\n]|$)`;
 const MERCHANT_RES = [
+  // The payer follows the linked mobile number: "by a/c linked to mobile
+  // XXXXXXXXXX-NAME (IMPS Ref no ...)". Before the "to ..." pattern, which
+  // would otherwise read "mobile ...-NAME (IMPS".
+  /\blinked\s+to\s+mobile\s+[x*\d]+[-–]\s*([^(\n.]+)/i,
   new RegExp(String.raw`\bat\s+([^,.;\n]+?)${PAYEE_END}`, 'i'),
   new RegExp(String.raw`\btowards\s+([^,.;\n]+?)${PAYEE_END}`, 'i'),
   new RegExp(String.raw`\bto\s+([^,.;\n]+?)${PAYEE_END}`, 'i'),

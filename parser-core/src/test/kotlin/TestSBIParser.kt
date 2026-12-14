@@ -33,6 +33,75 @@ class SBIBankParserTest {
                 )
             ),
             ParserTestCase(
+                name = "IMPS credit from a person - payer after the linked mobile number",
+                message = "Dear Customer, Your a/c no. XXXXXXXX1234 is credited by Rs.2500.50 on 12-11-26 by a/c linked to mobile XXXXXXXXXX-SAMPLE USER (IMPS Ref no 510048508040).If not done by you, call 1800000000. -SBI",
+                sender = "AD-SBINB-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2500.50"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "SAMPLE USER",
+                    reference = "510048508040",
+                    accountLast4 = "1234"
+                )
+            ),
+            ParserTestCase(
+                name = "IMPS credit from a person - dotted payer name stays whole",
+                message = "Dear Customer, Your a/c no. XXXXXXXX1234 is credited by Rs.2500.50 on 12-11-26 by a/c linked to mobile XXXXXXXXXX-SAMPLE Q. USER (IMPS Ref no 510048508040).If not done by you, call 1800000000. -SBI",
+                sender = "AD-SBINB-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2500.50"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "SAMPLE Q. USER",
+                    reference = "510048508040",
+                    accountLast4 = "1234"
+                )
+            ),
+            ParserTestCase(
+                // parse() normalizes dash variants to "-" before stripping
+                // non-ASCII characters.
+                name = "IMPS credit from a person - en dash separator",
+                message = "Dear Customer, Your a/c no. XXXXXXXX1234 is credited by Rs.2500.50 on 12-11-26 by a/c linked to mobile XXXXXXXXXX\u2013SAMPLE USER (IMPS Ref no 510048508040).If not done by you, call 1800000000. -SBI",
+                sender = "AD-SBINB-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2500.50"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "SAMPLE USER",
+                    reference = "510048508040",
+                    accountLast4 = "1234"
+                )
+            ),
+            ParserTestCase(
+                // The payer's own leading X must not be eaten by the mobile mask.
+                name = "IMPS credit from a person - X-initial payer after an en dash",
+                message = "Dear Customer, Your a/c no. XXXXXXXX1234 is credited by Rs.2500.50 on 12-11-26 by a/c linked to mobile XXXXXXXXXX\u2013XAMPLE USER (IMPS Ref no 510048508040).If not done by you, call 1800000000. -SBI",
+                sender = "AD-SBINB-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2500.50"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "XAMPLE USER",
+                    reference = "510048508040",
+                    accountLast4 = "1234"
+                )
+            ),
+            ParserTestCase(
+                // Spaces around the separator must not end up in the payer name.
+                name = "IMPS credit from a person - spaces around the separator",
+                message = "Dear Customer, Your a/c no. XXXXXXXX1234 is credited by Rs.2500.50 on 12-11-26 by a/c linked to mobile XXXXXXXXXX - SAMPLE USER (IMPS Ref no 510048508040).If not done by you, call 1800000000. -SBI",
+                sender = "AD-SBINB-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2500.50"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "SAMPLE USER",
+                    reference = "510048508040",
+                    accountLast4 = "1234"
+                )
+            ),
+            ParserTestCase(
                 name = "Staff retention alert - Should Not Parse",
                 message = "Rs 40,62,970.00 has been credited in CA no. XXXXX000000 of SAMPLE TRADERS. Please Contact customer to explore possibility of retention of funds in CA-SBI",
                 sender = "VM-CBSSBI-S",

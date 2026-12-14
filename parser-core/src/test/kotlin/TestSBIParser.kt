@@ -59,8 +59,8 @@ class SBIBankParserTest {
                 )
             ),
             ParserTestCase(
-                // parse() strips non-ASCII, so the en dash is gone before the
-                // merchant pattern runs: the separator must be optional.
+                // parse() normalizes dash variants to "-" before stripping
+                // non-ASCII characters.
                 name = "IMPS credit from a person - en dash separator",
                 message = "Dear Customer, Your a/c no. XXXXXXXX1234 is credited by Rs.2500.50 on 12-11-26 by a/c linked to mobile XXXXXXXXXX\u2013SAMPLE USER (IMPS Ref no 510048508040).If not done by you, call 1800000000. -SBI",
                 sender = "AD-SBINB-S",
@@ -69,6 +69,20 @@ class SBIBankParserTest {
                     currency = "INR",
                     type = TransactionType.INCOME,
                     merchant = "SAMPLE USER",
+                    reference = "510048508040",
+                    accountLast4 = "1234"
+                )
+            ),
+            ParserTestCase(
+                // The payer's own leading X must not be eaten by the mobile mask.
+                name = "IMPS credit from a person - X-initial payer after an en dash",
+                message = "Dear Customer, Your a/c no. XXXXXXXX1234 is credited by Rs.2500.50 on 12-11-26 by a/c linked to mobile XXXXXXXXXX\u2013XAMPLE USER (IMPS Ref no 510048508040).If not done by you, call 1800000000. -SBI",
+                sender = "AD-SBINB-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2500.50"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "XAMPLE USER",
                     reference = "510048508040",
                     accountLast4 = "1234"
                 )

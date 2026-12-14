@@ -46,7 +46,9 @@ class SBIBankParser : BaseIndianBankParser() {
     override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
         // Normalize Unicode text (SBI Card uses Mathematical Sans-Serif characters in RCS)
         val unicodeBody = normalizeUnicodeText(smsBody)
-        val normalizedBody = unicodeBody.replace(NON_ASCII, "")
+        // Dash variants become "-" first: stripping them outright glued the
+        // mobile mask to the payer's name, so a leading X was eaten as mask.
+        val normalizedBody = unicodeBody.replace(DASH_VARIANTS, "-").replace(NON_ASCII, "")
 
         val parsed = super.parse(normalizedBody, sender, timestamp) ?: return null
 
@@ -321,9 +323,9 @@ class SBIBankParser : BaseIndianBankParser() {
         // number - "by a/c linked to mobile XXXXXXXXXX-NAME (IMPS Ref no ...)".
         // Without this the base "to ..." pattern read "mobile ...-NAME (IMPS".
         // Captured up to the "(" of the IMPS metadata (not every period), so a
-        // dotted name like "SAMPLE Q. USER" stays whole. The separator is
-        // optional: parse() strips non-ASCII first, so an en dash between the
-        // number and the name is already gone when this runs.
+        // dotted name like "SAMPLE Q. USER" stays whole. parse() normalizes
+        // dash variants to "-" first; the separator stays optional for the
+        // separator-free form the bank sometimes sends.
         val linkedMobilePattern = Regex(
             """linked\s+to\s+mobile\s+[X*\d]+[-–]?\s*([^(\n]+)""",
             RegexOption.IGNORE_CASE
@@ -685,6 +687,8 @@ class SBIBankParser : BaseIndianBankParser() {
 
     private companion object {
         val NON_ASCII = Regex("[^\\p{ASCII}]")
+        // Hyphen, non-breaking hyphen, figure dash, en/em dash and friends.
+        val DASH_VARIANTS = Regex("[\\u2010\\u2011\\u2012\\u2013\\u2014\\u2015]")
         val VERIFIED_CARD_PURCHASE = Regex(
             """^\s*Rs\.?\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?\s+spent\s+on\s+your\s+SBI\s+Credit\s+Card\s+ending\s+(?:with\s+)?[0-9]{4}\b""",
             RegexOption.IGNORE_CASE

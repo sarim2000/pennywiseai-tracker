@@ -71,7 +71,9 @@ class DeleteRestoreOpeningTest {
     )
     private val transactions = mockk<TransactionRepository>(relaxed = true) {
         coEvery { getTransactionById(any()) } answers { txns[firstArg()] }
+        coEvery { getTransactionById(any(), any()) } answers { txns[firstArg()] }
         coEvery { deleteTransaction(any(), any()) } answers { txns[firstArg<TransactionEntity>().id] = firstArg<TransactionEntity>().copy(isDeleted = true) }
+        coEvery { deleteTransaction(any(), any(), any()) } answers { txns[firstArg<TransactionEntity>().id] = firstArg<TransactionEntity>().copy(isDeleted = true) }
         coEvery { undoDeleteTransaction(any()) } answers { txns[firstArg<TransactionEntity>().id] = firstArg<TransactionEntity>().copy(isDeleted = false) }
     }
     private val delete = object : DeleteTransactionUseCase(database, transactions, balances) {

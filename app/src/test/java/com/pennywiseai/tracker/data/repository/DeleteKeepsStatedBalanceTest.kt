@@ -8,7 +8,7 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
-import com.pennywiseai.tracker.data.ledger.BalanceCalculator
+import com.pennywiseai.tracker.utils.BalanceCalculator
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -87,7 +87,7 @@ class DeleteKeepsStatedBalanceTest {
     } as AccountBalanceDao
 
     private val database = mockk<PennyWiseDatabase>()
-    private val repo = AccountBalanceRepository(dao, mockk(), database, mockk(relaxed = true), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
+    private val repo = AccountBalanceRepository(dao, mockk(), database)
 
     @Before
     fun setUp() {
@@ -143,7 +143,7 @@ class DeleteKeepsStatedBalanceTest {
     private fun delete(id: Long) = runBlocking { repo.applyDeleteBalanceShift(txn(id)) }
     private fun restore(id: Long) = runBlocking { repo.applyRestoreBalanceShift(txn(id)) }
     private fun edit(id: Long, newAmount: String) {
-        runBlocking { repo.reflectTransactionEdit(txn(id), txn(id, amount = newAmount)) }
+        runBlocking { repo.applyTransactionBalanceShift(txn(id), txn(id, amount = newAmount)) }
         types[id] = types.getValue(id).first to newAmount
     }
 
@@ -379,7 +379,7 @@ class DeleteKeepsStatedBalanceTest {
 
         val inr = txn(2)
         val usd = txn(2, amount = "6.00").copy(currency = "USD")
-        runBlocking { repo.reflectTransactionEdit(inr, usd) }
+        runBlocking { repo.applyTransactionBalanceShift(inr, usd) }
         assertEquals(BigDecimal("1000.00"), latest().balance)
 
         runBlocking { repo.applyDeleteBalanceShift(usd) }
@@ -394,7 +394,7 @@ class DeleteKeepsStatedBalanceTest {
 
         val usd = txn(2)
         val inr = txn(2).copy(currency = "INR")
-        runBlocking { repo.reflectTransactionEdit(usd, inr) }
+        runBlocking { repo.applyTransactionBalanceShift(usd, inr) }
         assertEquals(BigDecimal("990.00"), latest().balance)
 
         runBlocking { repo.applyDeleteBalanceShift(inr) }

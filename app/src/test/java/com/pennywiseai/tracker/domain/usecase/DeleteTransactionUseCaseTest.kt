@@ -146,13 +146,21 @@ class DeleteTransactionUseCaseTest {
             transactionDao,
             TestDb()
         ) {
-            override suspend fun deleteWithBalanceShift(transaction: TransactionEntity, write: suspend () -> Unit) {
+            override suspend fun deleteWithBalanceShift(
+                transaction: TransactionEntity,
+                bypassDemo: Boolean,
+                write: suspend () -> Unit
+            ) {
                 write()
-                applyDeleteBalanceShift(transaction)
+                if (transaction.duplicateOfId == null) {
+                    applyDeleteBalanceShift(transaction)
+                }
             }
 
             override suspend fun applyDeleteBalanceShift(transaction: TransactionEntity) {
-                balanceShiftTransactions.add(transaction)
+                if (transaction.duplicateOfId == null) {
+                    balanceShiftTransactions.add(transaction)
+                }
             }
             override suspend fun applyTransactionBalanceShift(
                 original: TransactionEntity?,

@@ -189,11 +189,11 @@ Both the fork and upstream independently bumped `PennyWiseDatabase.SCHEMA_VERSIO
 
 ---
 
-## 10. High-Value Upstream Bug Fixes to Port — **DECIDED: PORT**
+## 10. High-Value Upstream Bug Fixes to Port — **COMPLETED IN PHASE 5**
 
-- **Balances, Cards & Transfers:** `#1783`, `#1785`, `#1778`, `#1765`, `#1769`, `#1719`, `#1720`, `#1721`, `#1713`, `#1714`, `#1705`, `#1708`, `#1627`, `#1649`, `#1546`, `#1543`, `#1534`, `#1533`.
-- **Deduplication & DB Stability:** `#1633`, `#1504`, `#1499`, `#1791`, `#1505`, `#1405`.
-- **Input, Rules & On-Device AI:** `#1526`, `#1715`, `#1755`, `#1759`, `#1108`, `#1157`.
+- **Balances, Cards & Transfers (Ported):** `#1783`, `#1785`, `#1778`, `#1765`, `#1769`, `#1719`, `#1720`, `#1721`, `#1713`, `#1714`, `#1705`, `#1708`, `#1627`, `#1649`, `#1546`, `#1543`, `#1534`, `#1533` (`SmsScanCleanup.kt` excluded as upstream-only; `#1783` `TRANSFER_TO_ACCOUNT` rule tests deferred until/unless that rule field is added).
+- **Deduplication & DB Stability:** `#1633`, `#1504`, `#1499`, `#1791`, `#1405` ported; `#1505` (`MoneyAlertWorker`) **N/A** (upstream-only alerts worker removed in fork).
+- **Input, Rules & On-Device AI:** `#1755`, `#1759`, `#1108` (adapted; `scripts/chat-eval/` excluded), `#1157` (adapted onto fork multi-model/`AiContextRepository`/Privacy/`DemoModeManager`) ported; `#1715` (`QuickAddSheet`) **skipped** (fork uses `QuickAddActivity`); `#1526` (`AmountInput.kt`) **deferred to Phase 7** alongside `AmountKeyboardBar.kt`.
 
 ---
 
@@ -220,7 +220,7 @@ Both the fork and upstream independently bumped `PennyWiseDatabase.SCHEMA_VERSIO
 2. **Phase 2 — Mechanical Reorg (`reorg`):** Fold `ui/screens/*` + 4 ViewModels into `presentation/*` and extract `PennyWiseMigrations.kt`; verify with `verify app`.
 3. **Phase 3 — `parser-core` (`sync-parser-core`):** Update from `55edab802..origin/main`, resolve `BankParser.kt`, sync `supported-banks.json` / `bank-samples.json`, verify `verify parser`.
 4. **Phase 4 — Backup Cross-Compatibility & Rotation:** Add `PWENC` + `refund_links` import adapter in `BackupModels.kt` / `BackupImporter.kt` and `#1788` keep-last-3 rotation in `FolderBackupWriter.kt`.
-5. **Phase 5 — High-Value Bug Fixes:** Port Section 10 fixes.
-6. **Phase 6 — `MIGRATION_76_77` + Optional Features:** Consolidated schema migration (verified on `Api26_Migration`) + Section 11 features.
+5. **Phase 5 — High-Value Bug Fixes (Done):** Ported Section 10 fixes (with `#1505` & `#1715` N/A, `#1526` deferred to Phase 7, and `#1108`/`#1157` adapted onto fork chat stack).
+6. **Phase 6 — `MIGRATION_76_77` + Optional Features (Next):** Consolidated schema migration (verified on `Api26_Migration`) + Section 11 features.
 7. **Phase 7 — MCP Read+Write Tools, `reviewed.ts` + Android Proposal UI, & UI Additions:** Port `AiTools` + `relay/` Node/SQLite `reviewed.ts` + Android proposal-approval UI (with Review vs Direct mode choice), `AmountKeyboardBar.kt`, and `AppearanceScreen` toggles (UI Density, Font, Motion polish).
 8. **Phase 8 — Docs, Localization & Full Gate:** Update `docs/FORK_FEATURES.md`, `docs/AI_DEVELOPER_GUIDE.md`, `DemoDataStore.kt`, all 13 `values-*` locales, advance `scripts/upstream_sync_state.json`, and run `verify all` + emulator verification.

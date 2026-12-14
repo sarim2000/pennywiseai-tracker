@@ -204,7 +204,11 @@ class NotificationActionReceiverTest {
             transactionDao,
             TestDb()
         ) {
-            override suspend fun deleteWithBalanceShift(transaction: TransactionEntity, write: suspend () -> Unit) {
+            override suspend fun deleteWithBalanceShift(
+                transaction: TransactionEntity,
+                bypassDemo: Boolean,
+                write: suspend () -> Unit
+            ) {
                 write()
                 applyDeleteBalanceShift(transaction)
             }

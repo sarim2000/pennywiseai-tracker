@@ -192,34 +192,4 @@ class DeferredBalanceRoutingTest {
         val row = ruled("Wallet||1234")
         assertEquals(BigDecimal.ONE.negate(), signedAccountSum("Wallet", "1234", emptyList(), listOf(row)) { true })
     }
-
-    // The other side can get a bank first (a transfer-to rule); the own side still follows.
-    private fun ruledBoth(vararg actions: RuleAction) = RuleEngine().evaluateRules(
-        transferSms.toEntity(), transferSms.smsBody, listOf(
-            TransactionRule(
-                name = "rule",
-                conditions = listOf(RuleCondition(TransactionField.SMS_TEXT, ConditionOperator.CONTAINS, "Synthetic")),
-                actions = actions.toList()
-            )
-        )
-    ).first
-
-    @Test fun ownSideFollowsTheAccountMoveWhateverOrderTheRulesRunIn() {
-        val toCash = RuleAction(TransactionField.TRANSFER_TO_ACCOUNT, ActionType.SET, "Cash||9999")
-        val toB = RuleAction(TransactionField.ACCOUNT, ActionType.SET, "B||1234")
-        for (row in listOf(ruledBoth(toCash, toB), ruledBoth(toB, toCash))) {
-            assertEquals("B" to "1234", row.fromBankName to row.fromAccount)
-            assertEquals("Cash" to "9999", row.toBankName to row.toAccount)
-            assertEquals(EntityType.EXPENSE, legType(row, "B"))
-        }
-    }
-
-    @Test fun ruleGivingBothSidesTheSameDigitsLeavesTheSidesAlone() {
-        // The far side picked as this very account: which side the SMS meant is unknown.
-        val toSelf = RuleAction(TransactionField.TRANSFER_TO_ACCOUNT, ActionType.SET, "Example Bank||1234")
-        val toB = RuleAction(TransactionField.ACCOUNT, ActionType.SET, "B||1234")
-        val row = ruledBoth(toSelf, toB)
-        assertEquals("Example Bank" to "1234", row.fromBankName to row.fromAccount)
-        assertEquals("Example Bank" to "1234", row.toBankName to row.toAccount)
-    }
 }

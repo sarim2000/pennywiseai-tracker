@@ -59,6 +59,21 @@ class SBIBankParserTest {
                 )
             ),
             ParserTestCase(
+                // parse() strips non-ASCII, so the en dash is gone before the
+                // merchant pattern runs: the separator must be optional.
+                name = "IMPS credit from a person - en dash separator",
+                message = "Dear Customer, Your a/c no. XXXXXXXX1234 is credited by Rs.2500.50 on 12-11-26 by a/c linked to mobile XXXXXXXXXX\u2013SAMPLE USER (IMPS Ref no 510048508040).If not done by you, call 1800000000. -SBI",
+                sender = "AD-SBINB-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2500.50"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "SAMPLE USER",
+                    reference = "510048508040",
+                    accountLast4 = "1234"
+                )
+            ),
+            ParserTestCase(
                 name = "Staff retention alert - Should Not Parse",
                 message = "Rs 40,62,970.00 has been credited in CA no. XXXXX000000 of SAMPLE TRADERS. Please Contact customer to explore possibility of retention of funds in CA-SBI",
                 sender = "VM-CBSSBI-S",

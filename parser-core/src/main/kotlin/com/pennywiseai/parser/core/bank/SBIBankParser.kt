@@ -321,9 +321,11 @@ class SBIBankParser : BaseIndianBankParser() {
         // number - "by a/c linked to mobile XXXXXXXXXX-NAME (IMPS Ref no ...)".
         // Without this the base "to ..." pattern read "mobile ...-NAME (IMPS".
         // Captured up to the "(" of the IMPS metadata (not every period), so a
-        // dotted name like "SAMPLE Q. USER" stays whole.
+        // dotted name like "SAMPLE Q. USER" stays whole. The separator is
+        // optional: parse() strips non-ASCII first, so an en dash between the
+        // number and the name is already gone when this runs.
         val linkedMobilePattern = Regex(
-            """linked\s+to\s+mobile\s+[X*\d]+[-–]\s*([^(\n]+)""",
+            """linked\s+to\s+mobile\s+[X*\d]+[-–]?\s*([^(\n]+)""",
             RegexOption.IGNORE_CASE
         )
         linkedMobilePattern.find(message)?.let { match ->

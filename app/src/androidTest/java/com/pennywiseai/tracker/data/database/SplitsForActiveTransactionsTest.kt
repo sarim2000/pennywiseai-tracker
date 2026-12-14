@@ -49,7 +49,7 @@ class SplitsForActiveTransactionsTest {
     @Test
     fun readsSplitsWithMoreTransactionsThanTheOldBindLimit() = runBlocking {
         transactions.insertTransactions((1..1500).map { tx(it) })
-        val all = transactions.getAllTransactions().first()
+        val all = transactions.getAllTransactions()
         assertEquals(1500, all.size)
         splits.insertSplits(listOf(split(all.first().id, "Groceries"), split(all.last().id, "Dining")))
 

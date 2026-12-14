@@ -154,7 +154,8 @@ class DemoDataStoreTest {
         demoDataStore.initDemoData("INR")
         val txns = demoDataStore.transactions.first()
         assertTrue(txns.isNotEmpty())
-        assertTrue(txns.all { it.currency == "INR" })
+        assertTrue(txns.filter { it.id != 9049L }.all { it.currency == "INR" })
+        assertEquals("EUR", txns.first { it.id == 9049L }.currency)
 
         val accounts = demoDataStore.accounts.first()
         assertTrue(accounts.all { it.currency == "INR" })

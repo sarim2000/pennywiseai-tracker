@@ -722,7 +722,7 @@
     <string name="freeze_periods_title">Períodos de congelamento</string>
     <string name="freeze_periods_subtitle_none">Bloquear datas contra alterações de SMS, e-mail e app</string>
     <plurals name="freeze_periods_subtitle_active">
-        <item quantity="one">1 período de congelamento ativo</item>
+        <item quantity="one">%d período de congelamento ativo</item>
         <item quantity="other">%d períodos de congelamento ativos</item>
     </plurals>
     <string name="freeze_periods_back">Voltar</string>

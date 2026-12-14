@@ -63,7 +63,7 @@ class StringPlaceholderParityTest {
             val el = nodes.item(i) as? Element ?: continue
             val name = el.getAttribute("name").takeIf { it.isNotBlank() } ?: continue
             when (el.tagName) {
-                "string" -> out[name] = el.textContent
+                "string" -> if (el.getAttribute("formatted") != "false") out[name] = el.textContent
                 "plurals" -> {
                     val items = el.childNodes
                     for (j in 0 until items.length) {
@@ -98,6 +98,8 @@ class StringPlaceholderParityTest {
                     .orEmpty().sortedBy { it.name }
                     .forEach { file ->
                         val source = english[file.name] ?: return@forEach
+                        val text = file.readText()
+                        if (!text.contains("<string") && !text.contains("<plurals")) return@forEach
                         localeFiles++
                         stringsIn(file).forEach { (key, translated) ->
                             val expected = source[key]?.let(::placeholders) ?: return@forEach

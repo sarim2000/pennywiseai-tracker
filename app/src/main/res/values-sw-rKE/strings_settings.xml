@@ -722,7 +722,7 @@
     <string name="freeze_periods_title">Vipindi vya Kugandisha</string>
     <string name="freeze_periods_subtitle_none">Funga vipindi dhidi ya mabadiliko ya SMS, barua pepe na programu</string>
     <plurals name="freeze_periods_subtitle_active">
-        <item quantity="one">Kipindi 1 cha kugandisha kinatumika</item>
+        <item quantity="one">Kipindi %d cha kugandisha kinatumika</item>
         <item quantity="other">Vipindi %d vya kugandisha vinatumika</item>
     </plurals>
     <string name="freeze_periods_back">Rudi</string>

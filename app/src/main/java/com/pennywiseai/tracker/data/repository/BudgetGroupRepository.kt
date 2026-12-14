@@ -60,7 +60,7 @@ class BudgetGroupRepository @Inject constructor(
             rate == null -> amount
             // Two decimals would zero a small limit moving to a far stronger currency.
             (amount * rate).abs() < BigDecimal.ONE -> (amount * rate).round(java.math.MathContext(2))
-            else -> (amount * rate).setScale(2, RoundingMode.HALF_UP)
+            else -> (amount * rate).setScale(com.pennywiseai.tracker.utils.CurrencyFormatter.fractionDigits(currency), RoundingMode.HALF_UP)
         }
         val now = LocalDateTime.now()
         budgetDao.updateBudgetsAndCategories(
@@ -826,14 +826,17 @@ class BudgetGroupRepository @Inject constructor(
      * [aggregateBudgetCategorySpending] handles per-category filtering and
      * Refund (DEDUCT_SPENT) deductions at a finer grain.
      */
-    private fun sumExpensesForWindow(
-        transactions: List<com.pennywiseai.tracker.data.database.entity.TransactionWithSplits>
+    private suspend fun sumExpensesForWindow(
+        transactions: List<com.pennywiseai.tracker.data.database.entity.TransactionWithSplits>,
+        convert: suspend (fromCurrency: String, amount: BigDecimal) -> BigDecimal? = asIs
     ): BigDecimal {
-        return transactions.fold(BigDecimal.ZERO) { acc, txWithSplits ->
-            val tx = txWithSplits.transaction.forTotals() ?: return@fold acc
-            if (tx.transactionType != TransactionType.EXPENSE && tx.transactionType != TransactionType.INVESTMENT) return@fold acc
-            acc + tx.amount
+        var sum = BigDecimal.ZERO
+        for (txWithSplits in transactions) {
+            val tx = txWithSplits.transaction.forTotals() ?: continue
+            if (tx.transactionType != TransactionType.EXPENSE && tx.transactionType != TransactionType.INVESTMENT) continue
+            sum += convert(tx.currency, tx.amount) ?: continue
         }
+        return sum
     }
 
     /**
@@ -855,16 +858,17 @@ class BudgetGroupRepository @Inject constructor(
     private suspend fun getBudgetWindowFilteredSpend(
         group: BudgetWithCategories,
         transactions: List<com.pennywiseai.tracker.data.database.entity.TransactionWithSplits>,
-        parentOf: Map<String, String> = emptyMap()
+        parentOf: Map<String, String> = emptyMap(),
+        convert: suspend (fromCurrency: String, amount: BigDecimal) -> BigDecimal? = asIs
     ): BigDecimal {
         val resolvedParentOf = parentOf.ifEmpty { parentOf() }
-        if (group.budget.rolloverEnabled) return budgetSpend(group, transactions, resolvedParentOf, asIs).amount
-        if (group.categories.isEmpty()) return sumExpensesForWindow(transactions)
+        if (group.budget.rolloverEnabled) return budgetSpend(group, transactions, resolvedParentOf, convert).amount
+        if (group.categories.isEmpty()) return sumExpensesForWindow(transactions, convert)
         val (categoryAmounts, _, typeAmounts) = aggregateBudgetCategorySpending(
             parentOf = resolvedParentOf,
             transactions = transactions,
-            convertSplit = { _, amount -> amount },
-            convertIncome = { tx -> tx.amount }
+            convertSplit = convert,
+            convertIncome = { tx -> convert(tx.currency, tx.amount) }
         )
         // Sum the configured rows (parent rows already include their children — #374).
         val catNames = group.categories.withoutCoveredChildren(resolvedParentOf)
@@ -1020,11 +1024,9 @@ class BudgetGroupRepository @Inject constructor(
             // matches the per-category breakdown shown in the
             // "View breakdown" bottom sheet. A rollover budget counts as its
             // card and its carry do (every currency in unified mode).
-            val spent = if (budget.rolloverEnabled) {
-                budgetSpend(group, historyTransactions(w, effectiveEnd, currency, convert), parentOf, convert.orAsIs()).amount
-            } else {
-                getBudgetWindowFilteredSpend(group, historyTransactions(w, effectiveEnd, currency, null), parentOf)
-            }
+            val spent = getBudgetWindowFilteredSpend(
+                group, historyTransactions(w, effectiveEnd, currency, convert), parentOf, convert.orAsIs()
+            )
             PastWindowSpending(
                 window = w,
                 spent = spent,
@@ -1052,8 +1054,8 @@ class BudgetGroupRepository @Inject constructor(
         val parentOf = parentOf()
         val groups = budgetDao.getActiveBudgetsWithCategories().first()
         val group = groups.firstOrNull { it.budget.id == budget.id } ?: BudgetWithCategories(budget = budget, categories = emptyList())
-        val txs = historyTransactions(window, window.end, currency, if (budget.rolloverEnabled) convert else null)
-        val converter = if (budget.rolloverEnabled) convert.orAsIs() else asIs
+        val txs = historyTransactions(window, window.end, currency, convert)
+        val converter = convert.orAsIs()
         val aggParentOf = if (budget.rolloverEnabled) group.lineParents(parentOf) else parentOf
         val (categoryAmounts, categoryLimitBoosts, typeAmounts) = aggregateBudgetCategorySpending(
             parentOf = aggParentOf,
@@ -1100,7 +1102,7 @@ class BudgetGroupRepository @Inject constructor(
         } else if (categorySpending.isNotEmpty()) {
             categorySpending.fold(BigDecimal.ZERO) { acc, c -> acc + c.actualAmount }
         } else {
-            getBudgetWindowFilteredSpend(group, txs, parentOf)
+            getBudgetWindowFilteredSpend(group, txs, parentOf, converter)
         }
         return WindowBreakdown(
             window = window,

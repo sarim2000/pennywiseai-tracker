@@ -120,7 +120,7 @@ class TaughtMessageBookerTest {
 
     @Test
     fun `booking goes through the shared save path with the SMS as its identity`() = runBlocking {
-        coEvery { processor.saveParsedTransaction(any(), any(), any()) } returns
+        coEvery { processor.saveParsedTransaction(any(), any(), any(), any(), any(), any()) } returns
             SmsTransactionProcessor.ProcessingResult(true, transactionId = 7)
         val parsed = booker.read(sender, later, 1L)!!
         assertEquals(TaughtMessageBooker.Outcome.SAVED, booker.book(parsed))
@@ -129,6 +129,9 @@ class TaughtMessageBookerTest {
                 // The prefix is what keeps the row through "Rebuild from scratch".
                 match { it.smsBody == later && it.sender == sender && it.transactionHash!!.startsWith("taught_") },
                 later,
+                any(),
+                any(),
+                any(),
                 any()
             )
         }
@@ -138,9 +141,9 @@ class TaughtMessageBookerTest {
     @Test
     fun `the same words on a later day are a new payment, the same SMS read again is not`() = runBlocking {
         val hashes = mutableListOf<String>()
-        coEvery { processor.saveParsedTransaction(any(), any(), any()) } answers {
+        coEvery { processor.saveParsedTransaction(any(), any(), any(), any(), any(), any()) } answers {
             hashes += firstArg<com.pennywiseai.parser.core.ParsedTransaction>().transactionHash!!
-            assertEquals("identity is the text and the time", UnrecognizedSmsRepository.REDELIVERY_WINDOW, thirdArg<java.time.Duration?>())
+            assertEquals("identity is the text and the time", UnrecognizedSmsRepository.REDELIVERY_WINDOW, arg<java.time.Duration?>(5))
             SmsTransactionProcessor.ProcessingResult(true, transactionId = 7)
         }
         booker.book(booker.read(sender, later, 1_000L)!!)
@@ -162,7 +165,7 @@ class TaughtMessageBookerTest {
         )!!
         every { store.forSender(any()) } returns listOf(taught)
         val booked = mutableListOf<Boolean>()
-        coEvery { processor.saveParsedTransaction(any(), any(), any()) } answers {
+        coEvery { processor.saveParsedTransaction(any(), any(), any(), any(), any(), any()) } answers {
             booked += firstArg<com.pennywiseai.parser.core.ParsedTransaction>().isFromCard
             SmsTransactionProcessor.ProcessingResult(true, transactionId = 7)
         }
@@ -174,7 +177,7 @@ class TaughtMessageBookerTest {
 
     @Test
     fun `a duplicate or a blocked message is settled, not retried`() = runBlocking {
-        coEvery { processor.saveParsedTransaction(any(), any(), any()) } returns
+        coEvery { processor.saveParsedTransaction(any(), any(), any(), any(), any(), any()) } returns
             SmsTransactionProcessor.ProcessingResult(false, reason = "Duplicate transaction")
         assertEquals(TaughtMessageBooker.Outcome.SETTLED, booker.book(booker.read(sender, later, 1L)!!))
         coVerify { waiting.settle(sender, later, any()) }
@@ -182,7 +185,7 @@ class TaughtMessageBookerTest {
 
     @Test
     fun `a failed save leaves the message waiting`() = runBlocking {
-        coEvery { processor.saveParsedTransaction(any(), any(), any()) } returns
+        coEvery { processor.saveParsedTransaction(any(), any(), any(), any(), any(), any()) } returns
             SmsTransactionProcessor.ProcessingResult(false, reason = "disk full", failed = true)
         assertEquals(TaughtMessageBooker.Outcome.FAILED, booker.book(booker.read(sender, later, 1L)!!))
         coVerify(exactly = 0) { waiting.settle(any(), any(), any()) }
@@ -190,7 +193,7 @@ class TaughtMessageBookerTest {
 
     @Test
     fun `a message picked from the inbox that fails to book waits for Add`() = runBlocking {
-        coEvery { processor.saveParsedTransaction(any(), any(), any()) } returns
+        coEvery { processor.saveParsedTransaction(any(), any(), any(), any(), any(), any()) } returns
             SmsTransactionProcessor.ProcessingResult(false, reason = "disk full", failed = true)
         assertEquals(TaughtMessageBooker.Outcome.FAILED, booker.bookMessage(sender, later, 1L))
         coVerify { waiting.insertOrRevive(match { it.sender == sender && it.smsBody == later }) }
@@ -216,7 +219,7 @@ class TaughtMessageBookerTest {
 
     @Test
     fun `a booked message leaves no waiting row`() = runBlocking {
-        coEvery { processor.saveParsedTransaction(any(), any(), any()) } returns
+        coEvery { processor.saveParsedTransaction(any(), any(), any(), any(), any(), any()) } returns
             SmsTransactionProcessor.ProcessingResult(true, transactionId = 7)
         assertEquals(TaughtMessageBooker.Outcome.SAVED, booker.bookMessage(sender, later, 1L))
         coVerify(exactly = 0) { waiting.insertOrRevive(any()) }
@@ -228,7 +231,7 @@ class TaughtMessageBookerTest {
             id = 5, sender = sender, smsBody = later, receivedAt = LocalDateTime.of(2026, 10, 12, 9, 0), isDeleted = true
         )
         assertEquals(TaughtMessageBooker.Outcome.SETTLED, booker.bookWaiting(5))
-        coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any()) }
+        coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -238,17 +241,17 @@ class TaughtMessageBookerTest {
         )
         every { store.forSender(any()) } returns emptyList()
         assertEquals(TaughtMessageBooker.Outcome.FAILED, booker.bookWaiting(5))
-        coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any()) }
+        coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any(), any(), any(), any()) }
     }
 
     private fun saves(result: SmsTransactionProcessor.ProcessingResult) =
-        coEvery { processor.saveParsedTransaction(any(), any(), any()) } returns result
+        coEvery { processor.saveParsedTransaction(any(), any(), any(), any(), any(), any()) } returns result
 
     @Test
     fun `automatic adding off books nothing`() = runBlocking {
         every { autoAddStore.onSince(any()) } returns null
         assertNull(booker.autoAdd(sender, later, 5_000L))
-        coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any()) }
+        coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -257,7 +260,7 @@ class TaughtMessageBookerTest {
         saves(SmsTransactionProcessor.ProcessingResult(true, transactionId = 9))
         val result = booker.autoAdd(sender, later, 5_000L)
         assertEquals(9L, result?.transactionId)
-        coVerify { processor.saveParsedTransaction(match { it.transactionHash!!.startsWith("taught_") && it.smsBody == later }, later, any()) }
+        coVerify { processor.saveParsedTransaction(match { it.transactionHash!!.startsWith("taught_") && it.smsBody == later }, later, any(), any(), any(), any()) }
         coVerify { waiting.settle(sender, later, any()) }
         verify(exactly = 0) { autoAddStore.recordConfirmation(any()) }
     }
@@ -266,14 +269,14 @@ class TaughtMessageBookerTest {
     fun `automatic adding leaves a message no template reads as a suggestion`() = runBlocking {
         every { autoAddStore.onSince("ZQTBNK") } returns 1_000L
         assertNull(booker.autoAdd(sender, "Your parcel has arrived", 5_000L))
-        coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any()) }
+        coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
     fun `a message older than the switch is not added on its own`() = runBlocking {
         every { autoAddStore.onSince("ZQTBNK") } returns 10_000L
         assertNull(booker.autoAdd(sender, later, 9_999L))
-        coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any()) }
+        coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -303,7 +306,7 @@ class TaughtMessageBookerTest {
             id = 3, sender = sender, smsBody = later, receivedAt = LocalDateTime.of(2026, 10, 12, 9, 0), isDeleted = true
         )
         assertNull(booker.autoAdd(sender, later, 5_000L))
-        coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any()) }
+        coVerify(exactly = 0) { processor.saveParsedTransaction(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test

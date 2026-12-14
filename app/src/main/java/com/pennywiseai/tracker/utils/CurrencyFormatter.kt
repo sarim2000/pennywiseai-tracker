@@ -58,6 +58,10 @@ object CurrencyFormatter {
      */
     private val THREE_DECIMAL_CURRENCIES = setOf("JOD", "KWD", "BHD", "OMR")
 
+    /** Decimal places a currency keeps in storage and formatted amounts (3 for dinars/rials, 2 otherwise). */
+    fun fractionDigits(currencyCode: String?): Int =
+        if (currencyCode != null && currencyCode.uppercase() in THREE_DECIMAL_CURRENCIES) 3 else 2
+
     /**
      * Currency symbol mapping for display
      */

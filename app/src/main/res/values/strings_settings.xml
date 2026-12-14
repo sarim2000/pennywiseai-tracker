@@ -624,7 +624,7 @@
     <!-- Privacy, Security & Backups -->
     <string name="faq_privacy_section">Privacy, Security &amp; Backups</string>
     <string name="faq_data_secure_question">Is my financial data secure?</string>
-    <string name="faq_data_secure_answer">Yes! PennyWise is 100% open source and auditable, with zero ads, analytics, or telemetry SDKs. Your transaction database is stored locally, and network connections only happen for features you explicitly configure (like Email Sync, Google Drive backups, exchange rates, or AI Access). You can also enable Biometric/Custom PIN App Lock, Lock Sensitive Data, Anti-Theft Shake Lock, and AES-256 encrypted backups.</string>
+    <string name="faq_data_secure_answer" formatted="false">Yes! PennyWise is 100% open source and auditable, with zero ads, analytics, or telemetry SDKs. Your transaction database is stored locally, and network connections only happen for features you explicitly configure (like Email Sync, Google Drive backups, exchange rates, or AI Access). You can also enable Biometric/Custom PIN App Lock, Lock Sensitive Data, Anti-Theft Shake Lock, and AES-256 encrypted backups.</string>
     <string name="faq_backup_question">Can I backup, sync to Google Drive, or export to Beancount?</string>
     <string name="faq_backup_answer">Yes! Export full AES-256 encrypted .pennywisebackup files or plain-text Beancount ledgers (.bean / .bean.gpg), sync via Google Drive (in OAuth mode, no Play Services needed), or schedule Automated Backup Profiles (daily to custom cron). Note: Beancount exports with receipts create a .zip that can\'t be re-imported directly.</string>
     <string name="faq_data_access_question">What data does the app access?</string>

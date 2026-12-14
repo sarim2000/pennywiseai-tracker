@@ -66,7 +66,7 @@
     <string name="email_sync_strategy_bridge_cons">Requires hosting your own Email Bridge; background updates wait for polling unless paired with ntfy.</string>
 
     <string name="email_sync_strategy_ntfy_title">Real-Time Wake-up via ntfy</string>
-    <string name="email_sync_strategy_ntfy_pros">Near real-time push (1-5s) with ~0% PennyWise battery drain and no 24x7 foreground service.</string>
+    <string name="email_sync_strategy_ntfy_pros" formatted="false">Near real-time push (1-5s) with ~0% PennyWise battery drain and no 24x7 foreground service.</string>
     <string name="email_sync_strategy_ntfy_cons">Depends on the ntfy Android app (with broadcast enabled) and a push source like your Email Bridge.</string>
 
     <string name="email_sync_strategy_idle_title">Direct IMAP IDLE (On-Device Push)</string>

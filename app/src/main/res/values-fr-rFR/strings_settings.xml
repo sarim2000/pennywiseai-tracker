@@ -722,7 +722,7 @@
     <string name="freeze_periods_title">Périodes de gel</string>
     <string name="freeze_periods_subtitle_none">Verrouiller des plages contre les modifications SMS, e-mail et appli</string>
     <plurals name="freeze_periods_subtitle_active">
-        <item quantity="one">1 période de gel active</item>
+        <item quantity="one">%d période de gel active</item>
         <item quantity="other">%d périodes de gel actives</item>
     </plurals>
     <string name="freeze_periods_back">Retour</string>

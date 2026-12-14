@@ -8,7 +8,7 @@
     <string name="ai_access_title">AI access</string>
     <string name="ai_access_back">Back</string>
     <string name="ai_access_caution_title">AI Caution</string>
-    <string name="ai_access_caution_body">Your transaction database is stored locally on your device, and PennyWise is 100% open source and auditable.\n\nIf you choose to set up and use this optional feature, summaries of your transactions, balances, and budgets will be sent to the online AI assistant you connect (such as ChatGPT or Claude) whenever you ask a question during an active session, under that provider\'s privacy policy.\n\nWe never break your trust by sending data silently — tap Accept below only if you understand and agree to share that data with your chosen AI assistant.</string>
+    <string name="ai_access_caution_body" formatted="false">Your transaction database is stored locally on your device, and PennyWise is 100% open source and auditable.\n\nIf you choose to set up and use this optional feature, summaries of your transactions, balances, and budgets will be sent to the online AI assistant you connect (such as ChatGPT or Claude) whenever you ask a question during an active session, under that provider\'s privacy policy.\n\nWe never break your trust by sending data silently — tap Accept below only if you understand and agree to share that data with your chosen AI assistant.</string>
     <string name="ai_access_caution_accept">Accept</string>
     <string name="ai_access_caution_decline">Decline</string>
     <string name="ai_access_intro">Ask Claude, ChatGPT or another AI app about your spending, or open the dashboard on a computer. They can read your transactions, balances and subscriptions only while an AI session is on. They can\'t change anything.</string>

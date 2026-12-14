@@ -722,7 +722,7 @@
     <string name="freeze_periods_title">फ़्रीज़ अवधि</string>
     <string name="freeze_periods_subtitle_none">SMS, ईमेल और ऐप बदलावों से तिथियां लॉक करें</string>
     <plurals name="freeze_periods_subtitle_active">
-        <item quantity="one">1 सक्रिय फ़्रीज़ अवधि</item>
+        <item quantity="one">%d सक्रिय फ़्रीज़ अवधि</item>
         <item quantity="other">%d सक्रिय फ़्रीज़ अवधियां</item>
     </plurals>
     <string name="freeze_periods_back">वापस</string>

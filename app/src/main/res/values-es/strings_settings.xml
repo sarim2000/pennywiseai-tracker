@@ -722,7 +722,7 @@
     <string name="freeze_periods_title">Periodos de bloqueo</string>
     <string name="freeze_periods_subtitle_none">Proteger rangos de fechas contra cambios por SMS, correo o app</string>
     <plurals name="freeze_periods_subtitle_active">
-        <item quantity="one">1 periodo de bloqueo activo</item>
+        <item quantity="one">%d periodo de bloqueo activo</item>
         <item quantity="other">%d periodos de bloqueo activos</item>
     </plurals>
     <string name="freeze_periods_back">Atrás</string>

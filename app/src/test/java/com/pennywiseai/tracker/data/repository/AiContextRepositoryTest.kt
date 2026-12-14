@@ -14,7 +14,10 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import kotlin.test.assertNotNull
 import org.junit.Before
@@ -38,12 +41,9 @@ class AiContextRepositoryTest {
 
     // Zero-dependency stub context using concrete ContextWrapper to satisfy compiler
     class FakeContext : ContextWrapper(null) {
+        private val testFilesDir: File = java.nio.file.Files.createTempDirectory("pennywise_test_files_").toFile()
         override fun getApplicationContext(): Context = this
-        override fun getFilesDir(): File {
-            val tempDir = File(System.getProperty("java.io.tmpdir"), "pennywise_test_files_" + System.currentTimeMillis())
-            tempDir.mkdirs()
-            return tempDir
-        }
+        override fun getFilesDir(): File = testFilesDir
     }
 
     @Before
@@ -110,8 +110,10 @@ class AiContextRepositoryTest {
             arrayOf(ExchangeRateProvider::class.java)
         ) { _, _, _ -> null } as ExchangeRateProvider
 
-        userPreferencesRepository = UserPreferencesRepository(FakeContext())
-        userPreferencesRepository.updateBaseCurrency("INR")
+        userPreferencesRepository = mockk<UserPreferencesRepository>(relaxed = true) {
+            every { baseCurrency } returns flowOf("INR")
+            every { countCreditCardAsExpense } returns flowOf(false)
+        }
 
         currencyConversionService = CurrencyConversionService(
             exchangeRateDao = fakeExchangeRateDao,
@@ -129,6 +131,7 @@ class AiContextRepositoryTest {
 
     @Test
     fun `getMonthSummary converts multiple currencies to base currency correctly`() = runBlocking {
+        every { userPreferencesRepository.countCreditCardAsExpense } returns flowOf(true)
         // Set up test transactions:
         // 1. Income: 100 USD (should be 8000 INR)
         // 2. Expense: 50 USD (should be 4000 INR)

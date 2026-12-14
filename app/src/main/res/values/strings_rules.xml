@@ -29,7 +29,7 @@
     <string name="permission_title">Enable SMS Permission</string>
     <string name="permission_description">PennyWise can automatically detect and categorize your bank transactions from SMS messages, saving you time and effort.</string>
     <string name="permission_privacy_title">Your Privacy Matters</string>
-    <string name="permission_privacy_points">• Only transaction messages are processed\n• 100% open source and auditable — zero ads or telemetry\n• No personal messages are read\n• You can revoke access anytime in Settings</string>
+    <string name="permission_privacy_points" formatted="false">• Only transaction messages are processed\n• 100% open source and auditable — zero ads or telemetry\n• No personal messages are read\n• You can revoke access anytime in Settings</string>
     <string name="permission_notification_title">Enable Bank Notification Access</string>
     <string name="permission_notification_description">Allow PennyWise to read transaction notifications from supported banking apps. This helps capture purchases when SMS is delayed or unavailable.</string>
     <string name="permission_notification_enabled">Notification access enabled</string>

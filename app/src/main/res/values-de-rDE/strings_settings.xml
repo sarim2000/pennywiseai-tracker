@@ -722,7 +722,7 @@
     <string name="freeze_periods_title">Einfrierzeiträume</string>
     <string name="freeze_periods_subtitle_none">Zeiträume vor SMS-, E-Mail- &amp; App-Änderungen schützen</string>
     <plurals name="freeze_periods_subtitle_active">
-        <item quantity="one">1 aktiver Einfrierzeitraum</item>
+        <item quantity="one">%d aktiver Einfrierzeitraum</item>
         <item quantity="other">%d aktive Einfrierzeiträume</item>
     </plurals>
     <string name="freeze_periods_back">Zurück</string>

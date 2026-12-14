@@ -230,6 +230,46 @@ export function createBill(input) {
   };
 }
 
+// -------------------------------------------------------------------- rules
+
+/**
+ * A Smart Rule (docs/rules.md on the mobile app): conditions are combined
+ * with AND/OR; actions set the category, tag or untag, and optionally block
+ * the transaction from being imported.
+ */
+export function createRule(input) {
+  return {
+    id: input.id || uid('rule'),
+    name: String(input.name || '').trim() || 'Rule',
+    enabled: input.enabled !== false,
+    match: input.match === 'OR' ? 'OR' : 'AND',
+    conditions: (Array.isArray(input.conditions) ? input.conditions : [])
+      .filter((condition) => condition && condition.field && condition.op)
+      .map((condition) => ({
+        field: String(condition.field),
+        op: String(condition.op),
+        value: String(condition.value ?? ''),
+      })),
+    actions: {
+      setCategory: String(input.actions?.setCategory || ''),
+      addTags: parseTags(input.actions?.addTags),
+      removeTags: parseTags(input.actions?.removeTags),
+      block: Boolean(input.actions?.block),
+    },
+    createdAt: input.createdAt || nowISO(),
+  };
+}
+
+/** What a rule does, in one line for the list. */
+export function describeRule(rule) {
+  const parts = [];
+  if (rule.actions.setCategory) parts.push(`set category ${rule.actions.setCategory}`);
+  if (rule.actions.addTags.length) parts.push(`+${rule.actions.addTags.join(' +')}`);
+  if (rule.actions.removeTags.length) parts.push(`-${rule.actions.removeTags.join(' -')}`);
+  if (rule.actions.block) parts.push('block');
+  return parts.join(' · ') || 'no action';
+}
+
 // ------------------------------------------------------------------ accounts
 
 export function createAccount(input) {
@@ -275,6 +315,7 @@ export function defaultState() {
     goals: [],
     bills: [],
     accounts: [],
+    rules: [],
     chat: [],
     settings: defaultSettings(),
     meta: {
@@ -393,6 +434,10 @@ export function normalizeState(raw) {
       createdAt: a.createdAt || nowISO(),
     }));
 
+  const rules = (Array.isArray(raw.rules) ? raw.rules : [])
+    .filter((rule) => rule && rule.name)
+    .map((rule) => createRule(rule));
+
   const chat = (Array.isArray(raw.chat) ? raw.chat : [])
     .filter((m) => m && m.text)
     .slice(-100)
@@ -411,6 +456,7 @@ export function normalizeState(raw) {
     goals,
     bills,
     accounts,
+    rules,
     chat,
     settings: { ...defaultSettings(), ...(raw.settings && typeof raw.settings === 'object' ? raw.settings : {}) },
     meta: { ...base.meta, ...(raw.meta && typeof raw.meta === 'object' ? raw.meta : {}) },

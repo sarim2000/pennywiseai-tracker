@@ -1,0 +1,162 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createStore } from '../js/store.js';
+import { memoryAdapter } from '../js/storage.js';
+import { createRule, normalizeState } from '../js/models.js';
+import { applyRuleResult, conditionMatches, describeConditions, runRules, ruleMatches } from '../js/rules.js';
+
+const state = { accounts: [{ id: 'a1', bankName: 'HDFC Bank', last4: '4821' }] };
+
+const tx = (overrides = {}) => ({
+  id: 't1',
+  amountMinor: 45000,
+  currency: 'INR',
+  type: 'EXPENSE',
+  merchant: 'Swiggy',
+  category: 'Others',
+  note: 'team lunch',
+  smsBody: 'Rs 450 debited at Swiggy',
+  accountId: 'a1',
+  tags: [],
+  dateTime: '2026-11-12T13:30',
+  ...overrides,
+});
+
+test('conditions read the transaction fields', () => {
+  assert.equal(conditionMatches({ field: 'MERCHANT', op: 'CONTAINS', value: 'swig' }, tx(), state), true);
+  assert.equal(conditionMatches({ field: 'MERCHANT', op: 'STARTS_WITH', value: 'Swig' }, tx(), state), true);
+  assert.equal(conditionMatches({ field: 'CATEGORY', op: 'EQUALS', value: 'Others' }, tx(), state), true);
+  assert.equal(conditionMatches({ field: 'NARRATION', op: 'CONTAINS', value: 'lunch' }, tx(), state), true);
+  assert.equal(conditionMatches({ field: 'SMS_TEXT', op: 'CONTAINS', value: 'debited' }, tx(), state), true);
+  assert.equal(conditionMatches({ field: 'BANK_NAME', op: 'EQUALS', value: 'hdfc bank' }, tx(), state), true);
+  assert.equal(conditionMatches({ field: 'ACCOUNT', op: 'EQUALS', value: 'HDFC Bank||4821' }, tx(), state), true);
+  assert.equal(conditionMatches({ field: 'ACCOUNT', op: 'NOT_EQUALS', value: 'HDFC Bank||4821' }, tx(), state), false);
+  assert.equal(conditionMatches({ field: 'TYPE', op: 'EQUALS', value: 'EXPENSE' }, tx(), state), true);
+  assert.equal(conditionMatches({ field: 'AMOUNT', op: 'GREATER_THAN', value: '400' }, tx(), state), true);
+  assert.equal(conditionMatches({ field: 'AMOUNT', op: 'LESS_THAN', value: '400' }, tx(), state), false);
+  assert.equal(conditionMatches({ field: 'AMOUNT', op: 'EQUALS', value: '450' }, tx(), state), true);
+});
+
+test('a rule needs conditions and honours AND / OR', () => {
+  const base = createRule({
+    name: 'r',
+    conditions: [
+      { field: 'MERCHANT', op: 'CONTAINS', value: 'Swiggy' },
+      { field: 'AMOUNT', op: 'GREATER_THAN', value: '1000' },
+    ],
+  });
+  assert.equal(ruleMatches(base, tx(), state), false, 'AND: one fails');
+  assert.equal(ruleMatches({ ...base, match: 'OR' }, tx(), state), true, 'OR: one holds');
+  assert.equal(ruleMatches(createRule({ name: 'empty' }), tx(), state), false, 'no conditions never fires');
+});
+
+test('runRules collects the actions of every matching rule', () => {
+  const rules = [
+    createRule({ name: 'a', conditions: [{ field: 'MERCHANT', op: 'CONTAINS', value: 'Swiggy' }], actions: { setCategory: 'Food & Dining' } }),
+    createRule({ name: 'b', conditions: [{ field: 'TYPE', op: 'EQUALS', value: 'EXPENSE' }], actions: { addTags: ['eating out'] } }),
+    createRule({ name: 'c', conditions: [{ field: 'MERCHANT', op: 'CONTAINS', value: 'Swiggy' }], actions: { block: true } }),
+  ];
+  const outcome = runRules(rules, tx(), state);
+  assert.equal(outcome.blocked, true);
+  assert.equal(outcome.patch.category, 'Food & Dining');
+  assert.deepEqual(outcome.patch.addTags, ['eating out']);
+  assert.equal(outcome.ruleIds.length, 3);
+
+  const applied = applyRuleResult(tx(), runRules([rules[0], rules[1]], tx(), state));
+  assert.equal(applied.category, 'Food & Dining');
+  assert.deepEqual(applied.tags, ['eating out']);
+  assert.equal(applyRuleResult(tx(), outcome), null, 'blocked rows are dropped');
+});
+
+test('a disabled rule does not run', () => {
+  const rule = createRule({ name: 'off', enabled: false, conditions: [{ field: 'TYPE', op: 'EQUALS', value: 'EXPENSE' }], actions: { block: true } });
+  assert.equal(runRules([rule], tx(), state).blocked, false);
+});
+
+test('a rule with no actions leaves the transaction as it is', () => {
+  const rule = createRule({ name: 'noop', conditions: [{ field: 'TYPE', op: 'EQUALS', value: 'EXPENSE' }] });
+  assert.deepEqual(applyRuleResult(tx(), runRules([rule], tx(), state)), tx());
+});
+
+test('describeConditions reads like the rule editor', () => {
+  const rule = createRule({
+    name: 'r',
+    conditions: [
+      { field: 'MERCHANT', op: 'CONTAINS', value: 'Swiggy' },
+      { field: 'AMOUNT', op: 'GREATER_THAN', value: '100' },
+    ],
+  });
+  assert.equal(describeConditions(rule), 'Merchant contains "Swiggy" and Amount greater than "100"');
+  assert.equal(describeConditions({ ...rule, match: 'OR' }), 'Merchant contains "Swiggy" or Amount greater than "100"');
+});
+
+test('importing runs the rules and blocked rows are left out', () => {
+  const store = createStore(memoryAdapter());
+  store.addRule({
+    name: 'Food',
+    conditions: [{ field: 'MERCHANT', op: 'CONTAINS', value: 'Swiggy' }],
+    actions: { setCategory: 'Food & Dining', addTags: ['eating out'] },
+  });
+  store.addRule({
+    name: 'No OTP spam',
+    conditions: [{ field: 'MERCHANT', op: 'CONTAINS', value: 'Junk' }],
+    actions: { block: true },
+  });
+  const result = store.importTransactions([
+    { amountMinor: 45000, currency: 'INR', type: 'EXPENSE', merchant: 'Swiggy', category: 'Others', dateTime: '2026-11-12T13:30' },
+    { amountMinor: 100, currency: 'INR', type: 'EXPENSE', merchant: 'Junk sender', category: 'Others', dateTime: '2026-11-12T14:00' },
+  ]);
+  assert.deepEqual(result, { added: 1, skipped: 0, blocked: 1 });
+  const [row] = store.getState().transactions;
+  assert.equal(row.merchant, 'Swiggy');
+  assert.equal(row.category, 'Food & Dining');
+  assert.deepEqual(row.tags, ['eating out']);
+});
+
+test('applyRules updates existing rows, and only uncategorized when asked', () => {
+  const store = createStore(memoryAdapter());
+  const food = store.addTransaction({ amount: 450, currency: 'INR', type: 'EXPENSE', merchant: 'Swiggy', category: 'Food & Dining', dateTime: '2026-11-12T13:30' });
+  const other = store.addTransaction({ amount: 200, currency: 'INR', type: 'EXPENSE', merchant: 'Swiggy', category: 'Others', dateTime: '2026-11-13T13:30' });
+  store.addRule({
+    name: 'Tag Swiggy',
+    conditions: [{ field: 'MERCHANT', op: 'CONTAINS', value: 'Swiggy' }],
+    actions: { addTags: ['food'] },
+  });
+  assert.equal(store.applyRules().changed, 2);
+  assert.deepEqual(store.getState().transactions.find((t) => t.id === food.id).tags, ['food']);
+  assert.deepEqual(store.getState().transactions.find((t) => t.id === other.id).tags, ['food']);
+  // Tags are already there: a second run changes nothing.
+  assert.equal(store.applyRules().changed, 0);
+  // Uncategorized scope skips rows with a real category.
+  store.addRule({
+    name: 'Fill category',
+    conditions: [{ field: 'MERCHANT', op: 'CONTAINS', value: 'Swiggy' }],
+    actions: { setCategory: 'Food & Dining' },
+  });
+  store.applyRules({ onlyUncategorized: true });
+  assert.equal(store.getState().transactions.find((t) => t.id === other.id).category, 'Food & Dining');
+});
+
+test('rules round-trip through a backup', () => {
+  const store = createStore(memoryAdapter());
+  store.addRule({ name: 'Keep me', conditions: [{ field: 'TYPE', op: 'EQUALS', value: 'INCOME' }], actions: { block: true } });
+  const copy = createStore(memoryAdapter());
+  copy.importBackup(store.exportBackup());
+  assert.equal(copy.getState().rules.length, 1);
+  assert.equal(copy.getState().rules[0].name, 'Keep me');
+  assert.equal(copy.getState().rules[0].actions.block, true);
+});
+
+test('normalizeState repairs malformed rules', () => {
+  const normalized = normalizeState({
+    rules: [
+      { name: 'ok', conditions: [{ field: 'TYPE', op: 'EQUALS', value: 'EXPENSE' }, null], actions: { addTags: 'a, b' } },
+      null,
+      { notAName: true },
+    ],
+  });
+  assert.equal(normalized.rules.length, 1);
+  assert.equal(normalized.rules[0].conditions.length, 1);
+  assert.deepEqual(normalized.rules[0].actions.addTags, ['a', 'b']);
+});

@@ -225,6 +225,11 @@ document.addEventListener('change', (event) => {
     }
     return;
   }
+  // A sheet can re-render itself on a change (e.g. a rule's field picker).
+  if (el.closest?.('#overlay-root') && el.hasAttribute?.('data-overlay-change')) {
+    overlayHandle(el.getAttribute('data-overlay-change'), el);
+    return;
+  }
   const changeAction = el.closest?.('[data-change-action]')?.getAttribute('data-change-action');
   if (changeAction) currentScreen.changes?.[changeAction]?.(el, event, currentCtx);
 });

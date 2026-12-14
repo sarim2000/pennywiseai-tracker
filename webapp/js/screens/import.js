@@ -368,13 +368,14 @@ export default {
         }
       }
       const backfilled = chosen.filter((draft) => draft.canBackfill).length;
-      const { added, skipped } = ctx.store.importTransactions(list);
+      const { added, skipped, blocked } = ctx.store.importTransactions(list);
       pendingSms = null;
       const unchanged = Math.max(0, skipped - backfilled);
       const parts = [];
       if (added) parts.push(`Imported ${added} transaction${added === 1 ? '' : 's'}`);
       if (backfilled) parts.push(`${backfilled} existing updated with their SMS`);
       if (unchanged) parts.push(`${unchanged} duplicate${unchanged === 1 ? '' : 's'} skipped`);
+      if (blocked) parts.push(`${blocked} blocked by a rule`);
       ctx.toast(parts.join(' · ') || 'Nothing to change');
       // An opening balance is what makes the account's figure follow what was imported.
       promptOpeningBalances(ctx, {

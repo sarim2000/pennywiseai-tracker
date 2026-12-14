@@ -10,6 +10,7 @@ import {
   createBill,
   createBudget,
   createGoal,
+  createRule,
   createTransaction,
   defaultSettings,
   defaultState,
@@ -18,6 +19,7 @@ import {
   parseTags,
   uid,
 } from './models.js';
+import { applyRuleResult, runRules } from './rules.js';
 import { androidBackupToState, isAndroidBackup, isEncryptedBackup } from './android-backup.js';
 import { createTransactionMatcher } from './duplicates.js';
 import { iosBackupToState, isIosBackup } from './ios-backup.js';
@@ -123,6 +125,56 @@ export function createStore(adapter = memoryAdapter(), options = {}) {
 
   function setTransactionReimbursed(id, reimbursed) {
     return updateTransaction(id, { reimbursed: Boolean(reimbursed), reimbursable: true });
+  }
+
+  // --------------------------------------------------------------------- rules
+
+  function addRule(input) {
+    const rule = createRule(input);
+    mutate((draft) => {
+      draft.rules.push(rule);
+    });
+    return rule;
+  }
+
+  function updateRule(id, patch) {
+    mutate((draft) => {
+      const index = draft.rules.findIndex((rule) => rule.id === id);
+      if (index >= 0) draft.rules[index] = createRule({ ...draft.rules[index], ...patch, id });
+    });
+  }
+
+  function deleteRule(id) {
+    mutate((draft) => {
+      draft.rules = draft.rules.filter((rule) => rule.id !== id);
+    });
+  }
+
+  /**
+   * Applies the rules to rows already in the ledger.
+   * @param {{ onlyUncategorized?: boolean }} options
+   * @returns {{ changed: number }}
+   */
+  function applyRules({ onlyUncategorized = false } = {}) {
+    let changed = 0;
+    mutate((draft) => {
+      const snapshot = { ...draft };
+      for (const tx of draft.transactions) {
+        if (onlyUncategorized && tx.category && tx.category !== 'Others') continue;
+        const outcome = runRules(draft.rules, tx, snapshot);
+        if (!outcome.ruleIds.length) continue;
+        const next = applyRuleResult(tx, outcome);
+        // Existing rows are never deleted by a rule; a block just changes nothing here.
+        if (!next) continue;
+        if (next.category !== tx.category || next.tags.join('|') !== (tx.tags ?? []).join('|')) {
+          tx.category = next.category;
+          tx.tags = next.tags;
+          tx.updatedAt = nowISO();
+          changed++;
+        }
+      }
+    });
+    return { changed };
   }
 
   // ---------------------------------------------------------------- categories
@@ -332,9 +384,18 @@ export function createStore(adapter = memoryAdapter(), options = {}) {
     const normalized = normalizeState({ transactions: list }).transactions;
     let added = 0;
     let skipped = 0;
+    let blocked = 0;
     mutate((draft) => {
       const matcher = createTransactionMatcher(draft.transactions);
-      for (const tx of normalized) {
+      for (const incoming of normalized) {
+        // Smart Rules run before anything is written: a block drops the row,
+        // the rest patch it (category, tags).
+        const outcome = runRules(draft.rules, incoming, draft);
+        const tx = applyRuleResult(incoming, outcome);
+        if (!tx) {
+          blocked++;
+          continue;
+        }
         const existing = dedupe ? matcher.match(tx) : null;
         if (existing) {
           skipped++;
@@ -355,7 +416,7 @@ export function createStore(adapter = memoryAdapter(), options = {}) {
       }
       draft.transactions.sort((a, b) => b.dateTime.localeCompare(a.dateTime));
     });
-    return { added, skipped };
+    return blocked ? { added, skipped, blocked } : { added, skipped };
   }
 
   function exportBackup() {
@@ -487,6 +548,11 @@ export function createStore(adapter = memoryAdapter(), options = {}) {
     addAccount,
     updateAccount,
     deleteAccount,
+    // rules
+    addRule,
+    updateRule,
+    deleteRule,
+    applyRules,
     // settings & chat
     updateSettings,
     addChatMessage,

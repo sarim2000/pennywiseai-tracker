@@ -1,9 +1,11 @@
 /** Settings hub and its subpages: categories, accounts, data & privacy. */
 
 import { currencyCodes, formatMinor, minorToInput, parseAmount, toMinor } from '../money.js';
+import { TX_TYPE_KEYS, describeRule, parseTags } from '../models.js';
+import { OP_LABELS, RULE_FIELDS, RULE_FIELD_KEYS, accountKey, describeConditions } from '../rules.js';
 import { accountBalance, unknownCurrencies } from '../selectors.js';
 import { promptOpeningBalances } from '../opening-balance.js';
-import { confirmDialog, html, raw, sectionHeader } from '../ui.js';
+import { confirmDialog, emptyState, html, raw, sectionHeader } from '../ui.js';
 import { icon } from '../icons.js';
 
 export const APP_VERSION = '0.1.0';
@@ -138,6 +140,239 @@ function accountsPage(ctx) {
   `;
 }
 
+function rulesPage(ctx) {
+  const state = ctx.store.getState();
+  return html`
+    ${sectionHeader(
+      `${state.rules.length} rule${state.rules.length === 1 ? '' : 's'}`,
+      raw(`<button class="section-action" data-action="add-rule">${icon('plus', { size: 14 })} New rule</button>`),
+    )}
+    ${state.rules.length
+      ? html`<div class="settings-group">
+          ${state.rules.map(
+            (rule) => html`<div class="settings-row" style="cursor:default">
+              <button
+                class="switch ${rule.enabled ? 'on' : ''}"
+                data-action="toggle-rule"
+                data-id="${rule.id}"
+                aria-pressed="${rule.enabled}"
+                aria-label="${rule.enabled ? 'Disable' : 'Enable'} ${rule.name}"
+              ></button>
+              <span class="settings-label" style="cursor:pointer" data-action="edit-rule" data-id="${rule.id}">
+                <span class="primary">${rule.name}</span>
+                <span class="secondary">${describeConditions(rule)}</span>
+                <span class="secondary">${describeRule(rule)}</span>
+              </span>
+              <button class="icon-btn" data-action="edit-rule" data-id="${rule.id}" aria-label="Edit rule">${raw(icon('edit', { size: 20 }))}</button>
+              <button class="icon-btn" data-action="delete-rule" data-id="${rule.id}" aria-label="Delete rule">${raw(icon('trash', { size: 20 }))}</button>
+            </div>`,
+          )}
+        </div>`
+      : emptyState({
+          glyph: 'filter',
+          title: 'No rules yet',
+          body: 'A rule changes transactions as they come in: set their category, tag them, or block them.',
+          actions: html`<button class="btn btn-filled btn-sm" data-action="add-rule">Create a rule</button>`,
+        })}
+
+    <div class="row wrap" style="gap:8px;margin-top:16px">
+      <button class="btn btn-tonal btn-sm" data-action="apply-rules-all">Apply to all transactions</button>
+      <button class="btn btn-outlined btn-sm" data-action="apply-rules-uncategorized">Apply to uncategorized</button>
+    </div>
+    <p class="t-body-sm" style="margin-top:12px;padding:0 4px">
+      Rules also run automatically when you import CSV or SMS.
+    </p>
+  `;
+}
+
+// The rule being edited, kept across sheet re-renders (condition add/remove).
+let ruleDraft = null;
+
+function valueControl(condition, index, state) {
+  if (condition.field === 'ACCOUNT') {
+    return html`<select class="select" name="c_value_${index}">
+      <option value="">Pick an account</option>
+      ${state.accounts.map(
+        (account) =>
+          html`<option value="${accountKey(account)}" ${accountKey(account) === condition.value ? raw('selected') : ''}>
+            ${account.bankName} ••${account.last4}
+          </option>`,
+      )}
+    </select>`;
+  }
+  if (condition.field === 'TYPE') {
+    return html`<select class="select" name="c_value_${index}">
+      ${TX_TYPE_KEYS.map((type) => html`<option value="${type}" ${type === condition.value ? raw('selected') : ''}>${type}</option>`)}
+    </select>`;
+  }
+  return html`<input class="input" name="c_value_${index}" value="${condition.value}" placeholder="Value"
+    ${condition.field === 'AMOUNT' ? raw('inputmode="decimal"') : ''} />`;
+}
+
+function renderRuleSheet(ctx, editing) {
+  const state = ctx.store.getState();
+  const draft = ruleDraft;
+  const opsFor = (field) => RULE_FIELDS[field]?.ops ?? ['CONTAINS'];
+
+  ctx.openSheet({
+    title: editing ? 'Edit rule' : 'New rule',
+    formId: 'rule',
+    body: html`
+      <div class="field">
+        <label>Name</label>
+        <input class="input" name="rule_name" value="${draft.name}" placeholder="e.g. Rent goes to Rent" />
+      </div>
+
+      <div class="field">
+        <label>When</label>
+        <div class="segmented" style="margin-bottom:8px">
+          ${['AND', 'OR'].map(
+            (mode) => html`<label class="seg-option">
+              <input type="radio" name="rule_match" value="${mode}" ${draft.match === mode ? raw('checked') : ''} hidden />
+              <span>${mode === 'AND' ? 'All match' : 'Any match'}</span>
+            </label>`,
+          )}
+        </div>
+
+        ${draft.conditions.map(
+          (condition, index) => html`<div class="card tight" style="margin-bottom:8px;padding:10px" data-cond-index="${index}">
+            <div class="row" style="gap:8px">
+              <select class="select" name="c_field_${index}" data-overlay-change="change" style="min-height:44px">
+                ${RULE_FIELD_KEYS.map(
+                  (field) => html`<option value="${field}" ${field === condition.field ? raw('selected') : ''}>${RULE_FIELDS[field].label}</option>`,
+                )}
+              </select>
+              <select class="select" name="c_op_${index}" style="min-height:44px;max-width:150px">
+                ${opsFor(condition.field).map(
+                  (op) => html`<option value="${op}" ${op === condition.op ? raw('selected') : ''}>${OP_LABELS[op]}</option>`,
+                )}
+              </select>
+              <button type="button" class="icon-btn" data-overlay-action="remove-condition" data-index="${index}" aria-label="Remove condition">
+                ${raw(icon('close', { size: 18 }))}
+              </button>
+            </div>
+            <div style="margin-top:8px">${valueControl(condition, index, state)}</div>
+          </div>`,
+        )}
+
+        <div class="card tight" style="padding:10px;background:var(--surface-container)">
+          <div class="t-label-md" style="margin-bottom:6px">Add a condition</div>
+          <div class="row" style="gap:8px">
+            <select class="select" name="new_field" style="min-height:44px">
+              ${RULE_FIELD_KEYS.map((field) => html`<option value="${field}">${RULE_FIELDS[field].label}</option>`)}
+            </select>
+            <select class="select" name="new_op" style="min-height:44px;max-width:150px">
+              ${Object.entries(OP_LABELS).map(([op, label]) => html`<option value="${op}">${label}</option>`)}
+            </select>
+          </div>
+          <div class="row" style="gap:8px;margin-top:8px">
+            <input class="input" name="new_value" placeholder="Value" />
+            <button type="button" class="btn btn-tonal btn-sm" data-overlay-action="add-condition">Add</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Then</label>
+        <div class="field" style="margin-top:0">
+          <label for="act_category">Set category</label>
+          <select class="select" id="act_category" name="act_category">
+            <option value="">Don't change</option>
+            ${state.categories.map(
+              (category) =>
+                html`<option value="${category.name}" ${category.name === draft.actions.setCategory ? raw('selected') : ''}>${category.emoji} ${category.name}</option>`,
+            )}
+          </select>
+        </div>
+        <div class="input-row" style="margin-top:8px">
+          <input class="input" name="act_add_tags" value="${draft.actions.addTags.join(', ')}" placeholder="Add tags" />
+          <input class="input" name="act_remove_tags" value="${draft.actions.removeTags.join(', ')}" placeholder="Remove tags" />
+        </div>
+        <label class="row" style="margin-top:12px;gap:12px;cursor:pointer">
+          <input type="checkbox" name="act_block" ${draft.actions.block ? raw('checked') : ''} />
+          <span class="t-body-md">Block (skip this transaction when importing)</span>
+        </label>
+      </div>
+    `,
+    actions: [
+      { label: 'Cancel', action: 'cancel', variant: 'text' },
+      { label: editing ? 'Save' : 'Create rule', action: 'save', variant: 'filled', submit: true },
+    ],
+    onAction: (action, el) => {
+      if (action === 'cancel') {
+        ruleDraft = null;
+        ctx.closeOverlay();
+        return;
+      }
+      if (action === 'change') {
+        captureRuleForm();
+        renderRuleSheet(ctx, editing);
+        return;
+      }
+      if (action === 'remove-condition') {
+        captureRuleForm();
+        ruleDraft.conditions.splice(Number(el?.dataset?.index), 1);
+        renderRuleSheet(ctx, editing);
+        return;
+      }
+      if (action === 'add-condition') {
+        captureRuleForm();
+        const form = document.querySelector('#overlay-form');
+        const field = form?.querySelector('[name="new_field"]')?.value;
+        const op = form?.querySelector('[name="new_op"]')?.value;
+        const value = form?.querySelector('[name="new_value"]')?.value?.trim();
+        if (!field || !op || !value) {
+          ctx.toast('Pick a field, an operator and a value');
+          return;
+        }
+        ruleDraft.conditions.push({ field, op, value });
+        renderRuleSheet(ctx, editing);
+      }
+    },
+    onSubmit: (form) => {
+      captureRuleForm();
+      const draft = ruleDraft;
+      if (!draft.name.trim()) {
+        ctx.toast('Give the rule a name');
+        return;
+      }
+      if (!draft.conditions.length) {
+        ctx.toast('Add at least one condition');
+        return;
+      }
+      const hasAction =
+        draft.actions.setCategory || draft.actions.addTags.length || draft.actions.removeTags.length || draft.actions.block;
+      if (!hasAction) {
+        ctx.toast('Pick at least one action');
+        return;
+      }
+      if (editing) ctx.store.updateRule(editing.id, draft);
+      else ctx.store.addRule(draft);
+      ruleDraft = null;
+      ctx.closeOverlay();
+      ctx.toast(editing ? 'Rule saved' : 'Rule created');
+    },
+  });
+}
+
+function captureRuleForm() {
+  const root = document.querySelector('#overlay-form');
+  if (!root || !ruleDraft) return;
+  ruleDraft.name = root.querySelector('[name="rule_name"]')?.value ?? ruleDraft.name;
+  ruleDraft.match = root.querySelector('[name="rule_match"]:checked')?.value ?? ruleDraft.match;
+  ruleDraft.conditions = [...root.querySelectorAll('[data-cond-index]')].map((row) => ({
+    field: row.querySelector('[name^="c_field_"]')?.value ?? '',
+    op: row.querySelector('[name^="c_op_"]')?.value ?? '',
+    value: row.querySelector('[name^="c_value_"]')?.value ?? '',
+  }));
+  ruleDraft.actions = {
+    setCategory: root.querySelector('[name="act_category"]')?.value ?? '',
+    addTags: parseTags(root.querySelector('[name="act_add_tags"]')?.value ?? ''),
+    removeTags: parseTags(root.querySelector('[name="act_remove_tags"]')?.value ?? ''),
+    block: root.querySelector('[name="act_block"]')?.checked ?? false,
+  };
+}
+
 function dataPage(ctx) {
   const state = ctx.store.getState();
   const odd = unknownCurrencies(state);
@@ -199,6 +434,7 @@ export default {
     if (page === 'categories') return categoriesPage(ctx);
     if (page === 'accounts') return accountsPage(ctx);
     if (page === 'data') return dataPage(ctx);
+    if (page === 'rules') return rulesPage(ctx);
 
     const initials = (settings.userName || 'P').trim().charAt(0).toUpperCase();
     return html`
@@ -267,6 +503,7 @@ export default {
       <div class="settings-group">
         ${row({ iconName: 'tag', label: 'Categories', sub: `${state.categories.length} categories`, action: 'go-categories' })}
         ${row({ iconName: 'bank', label: 'Accounts', sub: `${state.accounts.length} accounts`, action: 'go-accounts' })}
+        ${row({ iconName: 'filter', label: 'Rules', sub: `${state.rules.length} rule${state.rules.length === 1 ? '' : 's'} · auto-categorise on import`, action: 'go-rules' })}
       </div>
 
       ${sectionHeader('Data & privacy')}
@@ -333,6 +570,48 @@ export default {
     'go-categories': (el, event, ctx) => ctx.navigate('settings/categories'),
     'go-accounts': (el, event, ctx) => ctx.navigate('settings/accounts'),
     'go-data': (el, event, ctx) => ctx.navigate('settings/data'),
+    'go-rules': (el, event, ctx) => ctx.navigate('settings/rules'),
+    'add-rule': (el, event, ctx) => {
+      ruleDraft = {
+        name: '',
+        match: 'AND',
+        conditions: [],
+        actions: { setCategory: '', addTags: [], removeTags: [], block: false },
+      };
+      renderRuleSheet(ctx, null);
+    },
+    'edit-rule': (el, event, ctx) => {
+      const rule = ctx.store.getState().rules.find((row) => row.id === el.dataset.id);
+      if (!rule) return;
+      ruleDraft = structuredClone(rule);
+      renderRuleSheet(ctx, rule);
+    },
+    'toggle-rule': (el, event, ctx) => {
+      const rule = ctx.store.getState().rules.find((row) => row.id === el.dataset.id);
+      if (!rule) return;
+      ctx.store.updateRule(rule.id, { enabled: !rule.enabled });
+      ctx.toast(rule.enabled ? 'Rule disabled' : 'Rule enabled');
+    },
+    'delete-rule': (el, event, ctx) => {
+      const rule = ctx.store.getState().rules.find((row) => row.id === el.dataset.id);
+      if (!rule) return;
+      confirmDialog({
+        title: `Delete "${rule.name}"?`,
+        message: 'Transactions it already changed stay as they are.',
+        onConfirm: () => {
+          ctx.store.deleteRule(rule.id);
+          ctx.toast('Rule deleted');
+        },
+      });
+    },
+    'apply-rules-all': (el, event, ctx) => {
+      const { changed } = ctx.store.applyRules();
+      ctx.toast(changed ? `${changed} transaction${changed === 1 ? '' : 's'} updated` : 'No transactions matched');
+    },
+    'apply-rules-uncategorized': (el, event, ctx) => {
+      const { changed } = ctx.store.applyRules({ onlyUncategorized: true });
+      ctx.toast(changed ? `${changed} transaction${changed === 1 ? '' : 's'} updated` : 'No transactions matched');
+    },
     'go-import': (el, event, ctx) => ctx.navigate('import'),
     'set-theme': (el, event, ctx) => ctx.store.updateSettings({ theme: el.dataset.value }),
     'toggle-amoled': (el, event, ctx) => {

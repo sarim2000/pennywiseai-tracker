@@ -20,6 +20,8 @@ import com.pennywiseai.tracker.utils.findFragmentActivity
 import com.pennywiseai.tracker.utils.hasForegroundLocationPermission
 import com.pennywiseai.tracker.utils.shouldShowForegroundLocationRationale
 import com.pennywiseai.tracker.ui.components.CategoryChip
+import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
+import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -1627,50 +1629,37 @@ private fun ActionEditor(
             // Dynamic value input based on selected action field (hidden for CLEAR)
             if (action.actionType != ActionType.CLEAR) when (action.field) {
                 TransactionField.CATEGORY -> {
-                    var categoryDropdownExpanded by remember { mutableStateOf(false) }
-                    val context = LocalContext.current
-                    val filteredCategories = remember(action.value, allCategories, context) {
-                        val query = action.value.trim()
-                        if (query.isEmpty()) allCategories
-                        else allCategories.filter {
-                            it.name.contains(query, ignoreCase = true) ||
-                            CategoryMapping.label(context, it.name).contains(query, ignoreCase = true)
-                        }
-                    }
-
-
+                    // Picked from the real categories, not typed, so the rule can't name
+                    // one that doesn't exist (#1643). A rule saved with a category since
+                    // deleted still shows that name, unchanged until another is picked.
+                    var showCategoryPicker by remember { mutableStateOf(false) }
+                    val selected = allCategories.find { it.name == action.value }
                     ExposedDropdownMenuBox(
-                        expanded = categoryDropdownExpanded,
-                        onExpandedChange = { categoryDropdownExpanded = it }
+                        expanded = showCategoryPicker,
+                        onExpandedChange = { showCategoryPicker = it }
                     ) {
                         TextField(
-                            value = action.value,
-                            onValueChange = {
-                                onActionChange(action.copy(value = it))
-                                categoryDropdownExpanded = true
-                            },
+                            value = if (action.value.isBlank()) "" else categoryLabel(action.value),
+                            onValueChange = {},
+                            readOnly = true,
                             label = { Text(stringResource(R.string.rules_category_name_label)) },
                             placeholder = { Text(stringResource(R.string.rules_category_name_placeholder)) },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryDropdownExpanded) },
-                            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                            leadingIcon = { SelectedCategoryIcon(selected) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = showCategoryPicker) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                             singleLine = true
                         )
-                        if (filteredCategories.isNotEmpty()) {
-                            ExposedDropdownMenu(
-                                expanded = categoryDropdownExpanded,
-                                onDismissRequest = { categoryDropdownExpanded = false }
-                            ) {
-                                filteredCategories.forEach { cat ->
-                                    DropdownMenuItem(
-                                        text = { CategoryChip(category = cat) },
-                                        onClick = {
-                                            onActionChange(action.copy(value = cat.name))
-                                            categoryDropdownExpanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
+                    }
+                    if (showCategoryPicker) {
+                        QuickCategoryPickerSheet(
+                            currentCategory = action.value,
+                            categories = allCategories,
+                            onCategorySelected = {
+                                onActionChange(action.copy(value = it))
+                                showCategoryPicker = false
+                            },
+                            onDismiss = { showCategoryPicker = false }
+                        )
                     }
                 }
 

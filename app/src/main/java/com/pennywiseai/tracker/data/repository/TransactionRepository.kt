@@ -151,6 +151,17 @@ open class TransactionRepository @Inject constructor(
         }
         return transactionDao.getTransactionById(id)
     }
+
+    /** The other, live leg of a marked transfer pair; null for any other row. */
+    open suspend fun getPairPartner(txn: TransactionEntity): TransactionEntity? {
+        val pairId = txn.transferPairId ?: return null
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.transactions.value.firstOrNull {
+                it.transferPairId == pairId && it.id != txn.id && !it.isDeleted && it.duplicateOfId == null
+            }
+        }
+        return transactionDao.getLivePairPartner(pairId, txn.id)
+    }
     
     fun getTransactionsBetweenDates(
         startDate: LocalDateTime,

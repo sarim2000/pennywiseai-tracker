@@ -57,6 +57,7 @@ import com.pennywiseai.tracker.domain.security.BiometricAuthManager
 import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.core.Constants
 import com.pennywiseai.tracker.utils.SmsReportUrlBuilder
+import com.pennywiseai.tracker.utils.isPairedTransferLeg
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -1299,6 +1300,22 @@ class TransactionDetailViewModel @Inject constructor(
         return !_showSplitEditor.value || _splits.value.isEmpty()
     }
 
+    /**
+     * The live partner leg of [before], when [after] changed only its amount to one the partner
+     * should follow: both rows are still transfers of the same pair, and both legs held the same
+     * amount in the same currency before the edit. A partner whose amount other rows must add up
+     * to (category splits, split-bill shares, a loan link) stays as it is.
+     */
+    private suspend fun pairPartnerBefore(before: TransactionEntity, after: TransactionEntity): TransactionEntity? {
+        if (!before.isPairedTransferLeg || !after.isPairedTransferLeg || after.transferPairId != before.transferPairId) return null
+        if (before.amount.compareTo(after.amount) == 0 || before.currency != after.currency) return null
+        val partner = transactionRepository.getPairPartner(before) ?: return null
+        val same = partner.isPairedTransferLeg && partner.currency == before.currency &&
+            partner.amount.compareTo(before.amount) == 0
+        val bound = partner.lentSharesTotal != null || partner.loanId != null || transactionRepository.hasSplits(partner.id)
+        return partner.takeIf { same && !bound }
+    }
+
     fun saveChanges() {
         val toSave = _editableTransaction.value ?: return
 
@@ -1389,6 +1406,7 @@ class TransactionDetailViewModel @Inject constructor(
             try {
                 // Handle receipt changes
                 var newReceiptPath = toSave.receiptPath
+                var savedReceiptPath: String? = null
                 val pendingUri = _pendingReceiptUri.value
 
                 if (_receiptRemoved.value || pendingUri != null) {
@@ -1399,6 +1417,7 @@ class TransactionDetailViewModel @Inject constructor(
 
                 if (pendingUri != null) {
                     newReceiptPath = receiptManager.saveReceipt(pendingUri)
+                    savedReceiptPath = newReceiptPath
                 }
 
                 // Reconcile the bank with the selected account so the balance
@@ -1416,114 +1435,128 @@ class TransactionDetailViewModel @Inject constructor(
                     ?.bankName
                     ?: toSave.bankName
 
-                // Loan linkage (loanId / loanContribution) is owned by mark-as-loan
-                // and unmark, never the edit form. The editable copy was snapshotted
-                // when edit mode opened, so if the transaction was linked to a loan
-                // in between, saving `toSave` would clobber that link — the loan would
-                // still count the txn but the txn would show "Mark as loan" again
-                // (#688). Carry the current persisted values through the save.
-                val currentPersisted = _transaction.value
                 val tagsWereEdited = _editableTags.value.sorted() != (_initialTags.value ?: emptyList()).sorted()
-                val normalizedTransaction = toSave.copy(
-                    // Keep the user's casing: "IRCTC" stays "IRCTC" (#876).
-                    merchantName = toSave.merchantName.trim(),
-                    reference = normalizeReference(toSave.reference),
-                    bankName = resolvedBankName,
-                    receiptPath = newReceiptPath,
-                    loanId = if (currentPersisted != null) currentPersisted.loanId else toSave.loanId,
-                    loanContribution = if (currentPersisted != null) currentPersisted.loanContribution else toSave.loanContribution,
-                    // Owned by the split sheet (#346), same reasoning.
-                    lentSharesTotal = if (persisted != null) persisted.lentSharesTotal else toSave.lentSharesTotal,
-                    isTagReviewed = toSave.isTagReviewed || tagsWereEdited
-                )
-
-                // Pin opening anchors from the PRE-update snapshot for the affected
-                // manual accounts, so the recompute after the edit reflects the change
-                // (amount/date/account). No-op for SMS accounts. Transfer legs too:
-                // pinned after the update, a leg's opening would absorb the edit and
-                // its balance would never move (#913).
-                listOfNotNull(_transaction.value, normalizedTransaction).forEach { t ->
-                    for ((bank, acct) in listOf(t.bankName to t.accountNumber,
-                        t.fromBankName to t.fromAccount, t.toBankName to t.toAccount)) {
-                        if (bank != null && acct != null) accountBalanceRepository.ensureManualOpening(bank, acct)
-                    }
-                }
-
-                transactionRepository.updateTransaction(normalizedTransaction)
-
-                // Persist the edited tag set (create-or-select handled in repo).
-                tagRepository.setTagsForTransaction(normalizedTransaction.id, _editableTags.value)
-                if (!tagsWereEdited &&
-                    currentPersisted != null &&
-                    !currentPersisted.category.equals(normalizedTransaction.category, ignoreCase = true)
-                ) {
-                    if (normalizedTransaction.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
-                        transactionRepository.syncMandatoryCategoryTag(listOf(normalizedTransaction.id), normalizedTransaction.category)
-                    } else if (currentPersisted.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
-                        transactionRepository.stripMandatoryBudgetTags(listOf(normalizedTransaction.id))
-                    }
-                }
-
-                // Reflect the edit on account balances (#636). One repository
-                // call owns every shape of change — type or amount edits on the
-                // same account, account moves (revert the old account, apply to
-                // the new), and TRANSFER conversions in either direction. It
-                // skips manual/cash accounts, whose derived balances the
-                // recompute below re-derives.
-                val originalTxn = _transaction.value
-                val oldBank = originalTxn?.bankName
-                val oldAccount = originalTxn?.accountNumber
-                val newBank = normalizedTransaction.bankName
-                val newAccount = normalizedTransaction.accountNumber
-                val accountChanged = oldBank != newBank || oldAccount != newAccount
-
-                val balanceRelevantChange = originalTxn != null && (
-                    accountChanged ||
-                    originalTxn.transactionType != normalizedTransaction.transactionType ||
-                    originalTxn.amount.compareTo(normalizedTransaction.amount) != 0 ||
-                    originalTxn.fromBankName != normalizedTransaction.fromBankName ||
-                    originalTxn.toBankName != normalizedTransaction.toBankName ||
-                    originalTxn.fromAccount != normalizedTransaction.fromAccount ||
-                    originalTxn.toAccount != normalizedTransaction.toAccount
-                )
-                if (balanceRelevantChange) {
-                    accountBalanceRepository.applyTransactionBalanceShift(
-                        original = originalTxn,
-                        updated = normalizedTransaction
-                    )
-                }
-
-                // Manual/cash accounts derive their balance from their transactions, so
-                // recompute the affected account(s) — this also covers amount/date edits
-                // that don't change the account (the incremental paths above only fire on
-                // an account change). No-op for SMS accounts.
-                if (newBank != null && newAccount != null) {
-                    accountBalanceRepository.recomputeManualBalance(newBank, newAccount)
-                }
-                if (accountChanged && oldBank != null && oldAccount != null) {
-                    accountBalanceRepository.recomputeManualBalance(oldBank, oldAccount)
-                }
-
-                // Save or remove splits
+                var rowGone = false
+                lateinit var normalizedTransaction: TransactionEntity
                 val currentSplits = _splits.value
-                if (_showSplitEditor.value && currentSplits.isNotEmpty()) {
-                    // Convert SplitItems to entities and save
-                    val splitEntities = currentSplits.map { item ->
-                        TransactionSplitEntity(
-                            id = item.id,
-                            transactionId = normalizedTransaction.id,
-                            category = item.category,
-                            amount = item.amount
+                val splitsToApply = if (_showSplitEditor.value && currentSplits.isNotEmpty()) currentSplits else emptyList()
+
+                accountBalanceRepository.inTransaction {
+                    val fresh = original?.let { transactionRepository.getTransactionById(it.id) }
+                    if (original != null && (fresh == null || fresh.isDeleted)) {
+                        rowGone = true
+                        return@inTransaction
+                    }
+                    // Loan linkage (loanId / loanContribution) and split-bill lentSharesTotal are
+                    // owned by their respective sheets; carry the current persisted values (#688, #346, #1499).
+                    val currentPersisted = fresh ?: _transaction.value
+                    normalizedTransaction = toSave.copy(
+                        // Keep the user's casing: "IRCTC" stays "IRCTC" (#876).
+                        merchantName = toSave.merchantName.trim(),
+                        reference = normalizeReference(toSave.reference),
+                        bankName = resolvedBankName,
+                        receiptPath = newReceiptPath,
+                        loanId = currentPersisted?.loanId ?: toSave.loanId,
+                        loanContribution = currentPersisted?.loanContribution ?: toSave.loanContribution,
+                        lentSharesTotal = currentPersisted?.lentSharesTotal ?: toSave.lentSharesTotal,
+                        isTagReviewed = toSave.isTagReviewed || tagsWereEdited
+                    )
+
+                    val originalTxn = fresh ?: _transaction.value
+                    val partner = originalTxn?.let { pairPartnerBefore(it, normalizedTransaction) }
+
+                    // Pin opening anchors from the PRE-update snapshot for affected manual accounts (#913).
+                    accountBalanceRepository.pinManualOpenings(originalTxn, normalizedTransaction, partner)
+
+                    transactionRepository.updateTransaction(normalizedTransaction)
+                    val updatedPartner = partner?.copy(amount = normalizedTransaction.amount)
+                    if (updatedPartner != null) {
+                        transactionRepository.updateTransaction(updatedPartner)
+                    }
+
+                    // Persist the edited tag set (create-or-select handled in repo).
+                    tagRepository.setTagsForTransaction(normalizedTransaction.id, _editableTags.value)
+                    if (!tagsWereEdited &&
+                        currentPersisted != null &&
+                        !currentPersisted.category.equals(normalizedTransaction.category, ignoreCase = true)
+                    ) {
+                        if (normalizedTransaction.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                            transactionRepository.syncMandatoryCategoryTag(listOf(normalizedTransaction.id), normalizedTransaction.category)
+                        } else if (currentPersisted.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                            transactionRepository.stripMandatoryBudgetTags(listOf(normalizedTransaction.id))
+                        }
+                    }
+
+                    // Reflect the edit on account balances (#636, #1649, #1534).
+                    val oldBank = originalTxn?.bankName
+                    val oldAccount = originalTxn?.accountNumber
+                    val newBank = normalizedTransaction.bankName
+                    val newAccount = normalizedTransaction.accountNumber
+                    val accountChanged = oldBank != newBank || oldAccount != newAccount
+
+                    val balanceRelevantChange = originalTxn != null && (
+                        accountChanged ||
+                        originalTxn.transactionType != normalizedTransaction.transactionType ||
+                        originalTxn.amount.compareTo(normalizedTransaction.amount) != 0 ||
+                        originalTxn.currency != normalizedTransaction.currency ||
+                        originalTxn.fromBankName != normalizedTransaction.fromBankName ||
+                        originalTxn.toBankName != normalizedTransaction.toBankName ||
+                        originalTxn.fromAccount != normalizedTransaction.fromAccount ||
+                        originalTxn.toAccount != normalizedTransaction.toAccount
+                    )
+                    if (balanceRelevantChange) {
+                        accountBalanceRepository.applyTransactionBalanceShift(
+                            original = originalTxn,
+                            updated = normalizedTransaction
                         )
                     }
-                    transactionRepository.saveSplits(normalizedTransaction.id, splitEntities)
-                    _hasSplits.value = true
-                    _originalSplits.value = currentSplits
-                } else if (_originalSplits.value.isNotEmpty()) {
-                    // Splits were removed, delete them from database
-                    transactionRepository.removeSplits(normalizedTransaction.id)
-                    _hasSplits.value = false
-                    _originalSplits.value = emptyList()
+
+                    if (newBank != null && newAccount != null) {
+                        accountBalanceRepository.recomputeManualBalance(newBank, newAccount)
+                    }
+                    if (accountChanged && oldBank != null && oldAccount != null) {
+                        accountBalanceRepository.recomputeManualBalance(oldBank, oldAccount)
+                    }
+                    if (partner != null && updatedPartner != null) {
+                        accountBalanceRepository.applyTransactionBalanceShift(
+                            original = partner,
+                            updated = updatedPartner
+                        )
+                        val pBank = partner.bankName
+                        val pAcct = partner.accountNumber
+                        if (pBank != null && pAcct != null) {
+                            accountBalanceRepository.recomputeManualBalance(pBank, pAcct)
+                        }
+                    }
+
+                    // Save or remove splits
+                    if (splitsToApply.isNotEmpty()) {
+                        val splitEntities = splitsToApply.map { item ->
+                            TransactionSplitEntity(
+                                id = item.id,
+                                transactionId = normalizedTransaction.id,
+                                category = item.category,
+                                amount = item.amount
+                            )
+                        }
+                        transactionRepository.saveSplits(normalizedTransaction.id, splitEntities)
+                        _hasSplits.value = true
+                        _originalSplits.value = splitsToApply
+                    } else if (_originalSplits.value.isNotEmpty()) {
+                        transactionRepository.removeSplits(normalizedTransaction.id)
+                        _hasSplits.value = false
+                        _originalSplits.value = emptyList()
+                    }
+                }
+
+                if (rowGone) {
+                    // Nothing was written: drop the receipt just saved, close the edit,
+                    // and close the screen as a delete does: the row it shows is gone (#1629).
+                    savedReceiptPath?.let(receiptManager::deleteReceipt)
+                    exitEditMode()
+                    _errorMessage.value = UiText.Res(R.string.txn_detail_error_gone)
+                    _deleteSuccess.value = true
+                    return@launch
                 }
 
                 // The merchant-wide writes below key on the merchant as it was

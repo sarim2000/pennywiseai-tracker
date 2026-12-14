@@ -301,6 +301,9 @@ interface TransactionDao {
     @Query("UPDATE transactions SET balance_after = NULL WHERE id = :id")
     suspend fun clearBalanceAfter(id: Long)
 
+    @Query("SELECT * FROM transactions WHERE transfer_pair_id = :pairId AND id != :id AND is_deleted = 0 AND duplicate_of_id IS NULL LIMIT 1")
+    suspend fun getLivePairPartner(pairId: String, id: Long): TransactionEntity?
+
     @Delete
     suspend fun deleteTransaction(transaction: TransactionEntity)
     

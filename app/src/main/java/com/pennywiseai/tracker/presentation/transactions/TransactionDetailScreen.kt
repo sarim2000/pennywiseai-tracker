@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.presentation.transactions
 
+import android.widget.Toast
 import com.pennywiseai.tracker.utils.AppDates
 import androidx.activity.compose.BackHandler
 
@@ -284,9 +285,15 @@ fun TransactionDetailScreen(
         viewModel.loadTransaction(transactionId)
     }
     
+    val context = LocalContext.current
+
     // Handle delete success
     LaunchedEffect(deleteSuccess) {
         if (deleteSuccess) {
+            // Closed by a save on a row deleted meanwhile: the reason outlives the screen (#1629).
+            if (errorMessage == UiText.Res(R.string.txn_detail_error_gone)) {
+                Toast.makeText(context, R.string.txn_detail_error_gone, Toast.LENGTH_LONG).show()
+            }
             onNavigateBack()
         }
     }
@@ -300,8 +307,7 @@ fun TransactionDetailScreen(
             viewModel.commitPendingAutoApplyInBackground()
         }
     }
-    
-    val context = LocalContext.current
+
     var showActionsMenu by remember { mutableStateOf(false) }
 
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()

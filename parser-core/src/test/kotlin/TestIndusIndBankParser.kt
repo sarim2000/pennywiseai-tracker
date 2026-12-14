@@ -200,6 +200,17 @@ class IndusIndBankParserTest {
                 )
             ),
             ParserTestCase(
+                name = "ACH amount deposited - Income",
+                message = "INR 1,200.00 deposited in your IndusInd A/C XX1234 through ACH CR on 07-11-25. Call 18602677777 to report issue-IndusInd Bank",
+                sender = "AD-INDUSIND-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("1200.00"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    accountLast4 = "1234"
+                )
+            ),
+            ParserTestCase(
                 name = "Credit-card spend types as CREDIT and extracts INR Avl Lmt",
                 message = "INR 1,250.00 spent on IndusInd Card XX1234 on 14-06-2026 04:21:45 pm at INSTAMART. Avl Lmt: INR 48,750.00. To dispute, call 18602677777/SMS BLOCK 1234 to 5676757",
                 sender = "AD-INDUSIND-S",

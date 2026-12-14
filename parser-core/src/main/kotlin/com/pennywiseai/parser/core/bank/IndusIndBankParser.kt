@@ -48,7 +48,8 @@ class IndusIndBankParser : BaseIndianBankParser() {
             lower.contains("debited") -> TransactionType.EXPENSE
             lower.contains("purchase") -> TransactionType.EXPENSE
             // Whole words, and never a credit: "received from SACHIN" is income (#1802).
-            !lower.contains("credited") && INVESTMENT_WORD.containsMatchIn(lower) ->
+            !lower.contains("credited") && !lower.contains("deposited") &&
+                INVESTMENT_WORD.containsMatchIn(lower) ->
                 TransactionType.INVESTMENT
             else -> super.extractTransactionType(message)
         }

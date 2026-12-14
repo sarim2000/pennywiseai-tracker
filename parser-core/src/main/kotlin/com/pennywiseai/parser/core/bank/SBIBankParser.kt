@@ -317,6 +317,20 @@ class SBIBankParser : BaseIndianBankParser() {
             }
         }
 
+        // IMPS credit from a person: the payer follows the linked mobile
+        // number - "by a/c linked to mobile XXXXXXXXXX-NAME (IMPS Ref no ...)".
+        // Without this the base "to ..." pattern read "mobile ...-NAME (IMPS".
+        val linkedMobilePattern = Regex(
+            """linked\s+to\s+mobile\s+[X*\d]+[-–]\s*([^(\n.]+)""",
+            RegexOption.IGNORE_CASE
+        )
+        linkedMobilePattern.find(message)?.let { match ->
+            val merchant = cleanMerchantName(match.groupValues[1].trim())
+            if (isValidMerchantName(merchant)) {
+                return merchant
+            }
+        }
+
         // Pattern 0: trf to Merchant (UPI format)
         val trfPattern =
             Regex("""trf\s+to\s+([^.\n]+?)(?:\s+Ref|\s+ref|$)""", RegexOption.IGNORE_CASE)

@@ -21,6 +21,10 @@ import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
 import com.pennywiseai.tracker.data.repository.PastWindowSpending
 import com.pennywiseai.tracker.data.repository.WindowSpending
 import com.pennywiseai.tracker.data.repository.aggregateBudgetCategorySpending
+import com.pennywiseai.tracker.data.repository.budgetCarry
+import com.pennywiseai.tracker.data.repository.budgetPercentUsed
+import com.pennywiseai.tracker.data.repository.budgetSpend
+import com.pennywiseai.tracker.data.repository.lineParents
 import com.pennywiseai.tracker.data.repository.overlaps
 import com.pennywiseai.tracker.data.repository.resolveBudgetWindow
 import com.pennywiseai.tracker.data.repository.windowsForMonth
@@ -164,7 +168,10 @@ class BudgetGroupsViewModel @Inject constructor(
                 )
             }.flatMapLatest { params ->
                 if (params.unifiedMode) {
-                    budgetGroupRepository.getGroupSpendingAllCurrencies(params.yearMonth.year, params.yearMonth.monthValue)
+                    combine(
+                        budgetGroupRepository.getGroupSpendingAllCurrencies(params.yearMonth.year, params.yearMonth.monthValue),
+                        currencyConversionService.getAllRatesFlow()
+                    ) { raw, _ -> raw }
                         .map { raw -> convertRawToSummary(raw, params.displayCurrency, params.baseCurrency) }
                 } else {
                     budgetGroupRepository.getGroupSpending(params.yearMonth.year, params.yearMonth.monthValue, params.displayCurrency)
@@ -221,7 +228,11 @@ class BudgetGroupsViewModel @Inject constructor(
                 windowedSpend = windowSpendByBudget[group.budget.id].orEmpty(),
                 currentWindow = perBudgetWindow,
                 displayCurrency = displayCurrency,
-                baseCurrency = baseCurrency
+                baseCurrency = baseCurrency,
+                parentOf = raw.parentOf,
+                carry = raw.carryFor(group, displayCurrency, baseCurrency) { fromCurrency, amount ->
+                    currencyConversionService.convertAmountOrNull(amount, fromCurrency, displayCurrency)
+                }
             )
         }
 
@@ -314,25 +325,27 @@ class BudgetGroupsViewModel @Inject constructor(
         group: com.pennywiseai.tracker.data.database.entity.BudgetWithCategories,
         transactions: List<com.pennywiseai.tracker.data.database.entity.TransactionWithSplits>,
         displayCurrency: String,
-        baseCurrency: String
+        baseCurrency: String,
+        parentOf: Map<String, String> = emptyMap()
     ): BigDecimal {
+        val convert: suspend (String, BigDecimal) -> BigDecimal? = { fromCurrency, amount ->
+            currencyConversionService.convertAmountOrNull(amount, fromCurrency, displayCurrency)
+        }
+        if (group.budget.rolloverEnabled) return budgetSpend(group, transactions, parentOf, convert).amount
         if (group.categories.isEmpty()) {
             return transactions.fold(BigDecimal.ZERO) { acc, txWithSplits ->
                 val tx = txWithSplits.transaction.forTotals() ?: return@fold acc
                 if (tx.transactionType != com.pennywiseai.tracker.data.database.entity.TransactionType.EXPENSE && tx.transactionType != com.pennywiseai.tracker.data.database.entity.TransactionType.INVESTMENT) return@fold acc
                 // Skip unconvertible amounts rather than counting them at face value (#670).
-                currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)
+                convert(tx.currency, tx.amount)
                     ?.let { acc + it } ?: acc
             }
         }
         val (categoryAmounts, _, typeAmounts) = com.pennywiseai.tracker.data.repository.aggregateBudgetCategorySpending(
             transactions = transactions,
-            convertSplit = { fromCurrency, amount ->
-                currencyConversionService.convertAmountOrNull(amount, fromCurrency, displayCurrency)
-            },
-            convertIncome = { tx ->
-                currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)
-            }
+            convertSplit = convert,
+            convertIncome = { tx -> convert(tx.currency, tx.amount) },
+            parentOf = parentOf
         )
         val catNames = group.categories.filter { it.matchType == null }.map { it.categoryName }.toSet()
         val matchTypes = group.categories.mapNotNull { it.matchType }.toSet()
@@ -363,15 +376,17 @@ class BudgetGroupsViewModel @Inject constructor(
         group: BudgetWithCategories,
         today: LocalDate,
         isCurrentMonth: Boolean,
-        windowedSpend: List<WindowSpending>,
         // The per-budget current window resolved by the repo from
         // resolveBudgetWindow (for current month) or windowsForMonth.last
         // (for historical). Replaces the old hard-coded `resolveBudgetWindow(budget, today, 1)`
         // which always used the global start-day pref as a fallback
         // instead of the budget's own monthStartDay anchor.
+        windowedSpend: List<WindowSpending>,
         currentWindow: com.pennywiseai.tracker.data.repository.BudgetWindow,
         displayCurrency: String,
-        baseCurrency: String
+        baseCurrency: String,
+        parentOf: Map<String, String> = emptyMap(),
+        carry: com.pennywiseai.tracker.data.repository.BudgetCarry = com.pennywiseai.tracker.data.repository.BudgetCarry.none(displayCurrency)
     ): BudgetGroupSpending {
         val budget = group.budget
         val displayedWindow = currentWindow
@@ -395,7 +410,7 @@ class BudgetGroupsViewModel @Inject constructor(
         val txsInDisplay = matchedWindow?.transactions
             ?: getTransactionsForOverlappingWindows(group.budget.id, windowedSpend, displayedWindow)
             ?: emptyList()
-        val convertedTotalActual = getBudgetWindowFilteredSpend(group, txsInDisplay, displayCurrency, baseCurrency)
+        val convertedTotalActual = getBudgetWindowFilteredSpend(group, txsInDisplay, displayCurrency, baseCurrency, parentOf)
 
         // previousWindows: Weekly historical only. The displayed window
         // is the budget's own current window; older per-week windows
@@ -406,7 +421,7 @@ class BudgetGroupsViewModel @Inject constructor(
                 .map { 
                     PastWindowSpending(
                         window = it.window, 
-                        spent = getBudgetWindowFilteredSpend(group, it.transactions, displayCurrency, baseCurrency),
+                        spent = getBudgetWindowFilteredSpend(group, it.transactions, displayCurrency, baseCurrency, parentOf),
                         capDate = it.window.end,
                         isLive = false
                     )
@@ -433,7 +448,8 @@ class BudgetGroupsViewModel @Inject constructor(
                 },
                 convertIncome = { tx ->
                     currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)
-                }
+                },
+                parentOf = if (budget.rolloverEnabled) group.lineParents(parentOf) else parentOf
             )
             val days = displayedWindow.days.coerceAtLeast(1)
             group.categories.map { cat ->
@@ -465,18 +481,18 @@ class BudgetGroupsViewModel @Inject constructor(
             }.filter { it.actualAmount > BigDecimal.ZERO }.sortedByDescending { it.actualAmount }
         }
 
-        val convertedTotalBudget = if (group.budget.limitAmount > BigDecimal.ZERO) {
-            currencyConversionService.convertAmountOrNull(
-                group.budget.limitAmount, baseCurrency, displayCurrency
-            ) ?: BigDecimal.ZERO
-        } else {
-            categorySpending.fold(BigDecimal.ZERO) { acc, c -> acc + c.budgetAmount }
-        }
+        val convertedTotalBudget = carry.appliedTo(
+            if (group.budget.limitAmount > BigDecimal.ZERO) {
+                currencyConversionService.convertAmountOrNull(
+                    group.budget.limitAmount, baseCurrency, displayCurrency
+                ) ?: BigDecimal.ZERO
+            } else {
+                categorySpending.fold(BigDecimal.ZERO) { acc, c -> acc + c.budgetAmount }
+            }
+        )
 
         val remaining = convertedTotalBudget - convertedTotalActual
-        val pctUsed = if (convertedTotalBudget > BigDecimal.ZERO) {
-            (convertedTotalActual.toFloat() / convertedTotalBudget.toFloat() * 100f).coerceAtLeast(0f)
-        } else 0f
+        val pctUsed = budgetPercentUsed(convertedTotalActual, convertedTotalBudget, carry.amount.amount)
         val dailyAllowance = if (daysRemaining > 0 && remaining > BigDecimal.ZERO) {
             remaining.divide(BigDecimal(daysRemaining), 0, RoundingMode.HALF_UP)
         } else BigDecimal.ZERO
@@ -586,7 +602,9 @@ class BudgetGroupsViewModel @Inject constructor(
             displayedCapDate = today,
             displayedIsLive = isCurrentMonth,
             periodType = budget.periodType,
-            previousWindows = previous
+            previousWindows = previous,
+            carry = carry.amount.amount,
+            carryGap = carry.gap
         )
     }
 

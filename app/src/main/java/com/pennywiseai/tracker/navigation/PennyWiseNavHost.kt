@@ -406,6 +406,9 @@ fun PennyWiseNavHost(
                 },
                 onNavigateToFinBrain = {
                     backStack.navigate(FinancialBrainEligibility)
+                },
+                onNavigateToExchangeRates = {
+                    backStack.navigate(ExchangeRates)
                 }
             )
         }
@@ -440,7 +443,8 @@ fun PennyWiseNavHost(
 
         entry<BudgetHistory> { key ->
             com.pennywiseai.tracker.presentation.budgetgroups.BudgetHistoryScreen(
-                onNavigateBack = { backStack.pop(key) }
+                onNavigateBack = { backStack.pop(key) },
+                onNavigateToExchangeRates = { backStack.navigate(ExchangeRates) }
             )
         }
 

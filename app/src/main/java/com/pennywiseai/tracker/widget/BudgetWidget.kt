@@ -79,7 +79,7 @@ class BudgetWidget : GlanceAppWidget() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = startAlignment()
         ) {
-            if (data.totalLimit <= BigDecimal.ZERO) {
+            if (!data.hasLimit) {
                 // The whole widget opens Budgets too; the button only once there's room for it.
                 val roomy = size.height >= REGULAR.height
                 WidgetEmptyState(

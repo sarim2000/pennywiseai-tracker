@@ -20,6 +20,8 @@ import com.pennywiseai.tracker.data.repository.BudgetCategorySpending
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.aggregateBudgetCategorySpending
 import com.pennywiseai.tracker.data.repository.BudgetGroupSpending
+import com.pennywiseai.tracker.data.repository.budgetPercentUsed
+import com.pennywiseai.tracker.data.repository.budgetSpend
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -138,17 +140,35 @@ class BudgetWidgetUpdateWorker @AssistedInject constructor(
 
                 val groupSpendingList = raw.budgetsWithCategories.map { group ->
                     val isTrackingAll = group.categories.isEmpty()
+                    val rollover = group.budget.rolloverEnabled
+                    val groupTxs = (if (rollover) raw.currentWindowTransactions(group.budget.id) else null)
+                        ?: raw.allTransactions
+                    val groupAgg = if (rollover) {
+                        aggregateBudgetCategorySpending(
+                            transactions = groupTxs,
+                            convertSplit = convertSplit,
+                            convertIncome = { tx ->
+                                currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)
+                            },
+                            parentOf = raw.parentOf
+                        )
+                    } else null
+                    val grpCategoryAmounts = groupAgg?.categoryAmounts ?: categoryAmounts
+                    val grpLimitBoosts = groupAgg?.categoryLimitBoosts ?: categoryLimitBoosts
+                    val grpTypeAmounts = groupAgg?.typeAmounts ?: typeAmounts
+
                     val catSpending = group.categories.map { cat ->
                         val actual = if (cat.matchType != null) {
-                            typeAmounts[cat.matchType] ?: BigDecimal.ZERO
+                            grpTypeAmounts[cat.matchType] ?: BigDecimal.ZERO
                         } else {
-                            categoryAmounts[cat.categoryName] ?: BigDecimal.ZERO
+                            grpCategoryAmounts[cat.categoryName] ?: BigDecimal.ZERO
                         }
                         val convertedBudget = currencyConversionService.convertAmount(cat.budgetAmount, baseCurrency, displayCurrency)
                         val boost = if (cat.matchType != null) BigDecimal.ZERO
-                            else categoryLimitBoosts[cat.categoryName] ?: BigDecimal.ZERO
+                            else grpLimitBoosts[cat.categoryName] ?: BigDecimal.ZERO
                         BudgetCategorySpending(cat.categoryName, convertedBudget + boost, actual, 0f, BigDecimal.ZERO)
                     }
+                    val carry = raw.carryFor(group, displayCurrency, baseCurrency, convertSplit)
                     val convertedGroupLimit = currencyConversionService.convertAmount(
                         group.budget.limitAmount, baseCurrency, displayCurrency
                     )
@@ -156,15 +176,17 @@ class BudgetWidgetUpdateWorker @AssistedInject constructor(
                     // is the source of truth when set (including when
                     // isTrackingAll), with the per-cat sum as a fallback for
                     // budgets that only define per-cat amounts.
-                    val totalBudget = if (convertedGroupLimit > BigDecimal.ZERO) {
-                        convertedGroupLimit
-                    } else {
-                        catSpending.fold(BigDecimal.ZERO) { acc, c -> acc + c.budgetAmount }
-                    }
-                    val totalActual = if (isTrackingAll) {
-                        categoryAmounts.values.fold(BigDecimal.ZERO) { acc, v -> acc + v }
-                    } else {
-                        catSpending.fold(BigDecimal.ZERO) { acc, c -> acc + c.actualAmount }
+                    val totalBudget = carry.appliedTo(
+                        if (convertedGroupLimit > BigDecimal.ZERO) {
+                            convertedGroupLimit
+                        } else {
+                            catSpending.fold(BigDecimal.ZERO) { acc, c -> acc + c.budgetAmount }
+                        }
+                    )
+                    val totalActual = when {
+                        rollover -> budgetSpend(group, groupTxs, raw.parentOf, convertSplit).amount
+                        isTrackingAll -> grpCategoryAmounts.values.fold(BigDecimal.ZERO) { acc, v -> acc + v }
+                        else -> catSpending.fold(BigDecimal.ZERO) { acc, c -> acc + c.actualAmount }
                     }
                     BudgetGroupSpending(
                         group,
@@ -176,7 +198,9 @@ class BudgetWidgetUpdateWorker @AssistedInject constructor(
                         BigDecimal.ZERO,
                         raw.daysRemaining,
                         raw.daysElapsed,
-                        isTrackingAllExpenses = isTrackingAll
+                        isTrackingAllExpenses = isTrackingAll,
+                        carry = carry.amount.amount,
+                        carryGap = carry.gap
                     )
                 }
 
@@ -184,9 +208,7 @@ class BudgetWidgetUpdateWorker @AssistedInject constructor(
                 val totalLimitBudget = limitGroups.fold(BigDecimal.ZERO) { acc, g -> acc + g.totalBudget }
                 val totalLimitSpent = limitGroups.fold(BigDecimal.ZERO) { acc, g -> acc + g.totalActual }
                 val limitRemaining = totalLimitBudget - totalLimitSpent
-                val pctUsed = if (totalLimitBudget > BigDecimal.ZERO) {
-                    (totalLimitSpent.toFloat() / totalLimitBudget.toFloat() * 100f).coerceAtLeast(0f)
-                } else 0f
+                val usage = widgetLimitUsage(totalLimitBudget, totalLimitSpent, groupSpendingList)
                 val dailyAllowance = if (raw.daysRemaining > 0 && limitRemaining > BigDecimal.ZERO) {
                     limitRemaining.divide(BigDecimal(raw.daysRemaining), 0, RoundingMode.HALF_UP)
                 } else BigDecimal.ZERO
@@ -239,8 +261,9 @@ class BudgetWidgetUpdateWorker @AssistedInject constructor(
                 BudgetWidgetData(
                     totalSpent = totalLimitSpent,
                     totalLimit = totalLimitBudget,
+                    hasLimit = usage.hasLimit,
                     remaining = limitRemaining,
-                    percentageUsed = pctUsed,
+                    percentageUsed = usage.percentageUsed,
                     dailyAllowance = dailyAllowance,
                     totalIncome = totalIncome,
                     netSavings = netSavings,
@@ -261,15 +284,14 @@ class BudgetWidgetUpdateWorker @AssistedInject constructor(
                 val savingsDelta = spending.netSavings - prevSpending.netSavings
 
                 val limitRemaining = spending.totalLimitBudget - spending.totalLimitSpent
-                val pctUsed = if (spending.totalLimitBudget > java.math.BigDecimal.ZERO) {
-                    (spending.totalLimitSpent.toFloat() / spending.totalLimitBudget.toFloat() * 100f).coerceAtLeast(0f)
-                } else 0f
+                val usage = widgetLimitUsage(spending.totalLimitBudget, spending.totalLimitSpent, spending.groups)
 
                 BudgetWidgetData(
                     totalSpent = spending.totalLimitSpent,
                     totalLimit = spending.totalLimitBudget,
+                    hasLimit = usage.hasLimit,
                     remaining = limitRemaining,
-                    percentageUsed = pctUsed,
+                    percentageUsed = usage.percentageUsed,
                     dailyAllowance = spending.dailyAllowance,
                     totalIncome = spending.totalIncome,
                     netSavings = spending.netSavings,
@@ -289,4 +311,18 @@ class BudgetWidgetUpdateWorker @AssistedInject constructor(
             Result.retry()
         }
     }
+}
+
+internal data class WidgetLimitUsage(val percentageUsed: Float, val hasLimit: Boolean)
+
+/**
+ * How much of the page's spending limits ([budget] with every carry in it, [spent]:
+ * the totals the widget shows) is used. Rollover can carry every limit down to 0:
+ * that's used up, not "no budget". [groups] give the carries; a budget left out of
+ * the totals (a one-time budget that already ended) has no window and carries nothing.
+ */
+internal fun widgetLimitUsage(budget: BigDecimal, spent: BigDecimal, groups: List<BudgetGroupSpending>): WidgetLimitUsage {
+    val carry = groups.filter { it.group.budget.groupType == BudgetGroupType.LIMIT }
+        .fold(BigDecimal.ZERO) { acc, g -> acc + g.carry }
+    return WidgetLimitUsage(budgetPercentUsed(spent, budget, carry), (budget - carry).signum() > 0)
 }

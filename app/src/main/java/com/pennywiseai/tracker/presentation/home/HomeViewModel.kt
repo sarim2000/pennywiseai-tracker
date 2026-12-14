@@ -46,6 +46,9 @@ import com.pennywiseai.tracker.data.repository.aggregateBudgetCategorySpending
 import com.pennywiseai.tracker.data.repository.BudgetGroupSpending
 import com.pennywiseai.tracker.data.repository.BudgetGroupSpendingRaw
 import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
+import com.pennywiseai.tracker.data.repository.BudgetWindow
+import com.pennywiseai.tracker.data.repository.budgetPercentUsed
+import com.pennywiseai.tracker.data.repository.budgetSpend
 import com.pennywiseai.tracker.data.repository.LoanRepository
 import com.pennywiseai.tracker.data.repository.SubscriptionRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
@@ -1367,7 +1370,10 @@ class HomeViewModel @Inject constructor(
                 val today = LocalDate.now()
                 val todayYm = YearMonth.of(today.year, today.monthValue)
                 if (unifiedMode) {
-                    budgetGroupRepository.getGroupSpendingAllCurrencies(todayYm.year, todayYm.monthValue)
+                    combine(
+                        budgetGroupRepository.getGroupSpendingAllCurrencies(todayYm.year, todayYm.monthValue),
+                        currencyConversionService.getAllRatesFlow()
+                    ) { raw, _ -> raw }
                         .map { raw ->
                             mapRawToConvertedSummary(raw, displayCurrency, baseCurrency)
                         }
@@ -1733,8 +1739,8 @@ class HomeViewModel @Inject constructor(
     /** "Start on day N" on the payday card: the budget cycle moves to payday, and the card never comes back. */
     fun acceptPaydaySuggestion(day: Int) {
         viewModelScope.launch {
+            budgetGroupRepository.updateBudgetCycleStartDay(day)
             userPreferencesRepository.markPaydaySuggestionHandled()
-            userPreferencesRepository.updateBudgetCycleStartDay(day)
         }
     }
 
@@ -2082,26 +2088,36 @@ class HomeViewModel @Inject constructor(
         // Route through the shared aggregator so Refund (DEDUCT_SPENT) and
         // Extra budget (ADD_TO_LIMIT) take effect on the home carousel the same
         // way they do on the Budgets screen and the widget.
-        val (categoryAmounts, categoryLimitBoosts) = aggregateBudgetCategorySpending(
-            transactions = analyticsTransactions,
-            convertSplit = { fromCurrency, amount ->
-                currencyConversionService.convertAmountOrNull(amount, fromCurrency, displayCurrency)
-            },
-            convertIncome = { tx ->
-                currencyConversionService.convertAmountOrNull(tx.amount, tx.currency, displayCurrency)
-            }
-        )
+        val toDisplay: suspend (String, BigDecimal) -> BigDecimal? = { fromCurrency, amount ->
+            currencyConversionService.convertAmountOrNull(amount, fromCurrency, displayCurrency)
+        }
+        fun inWindow(window: BudgetWindow?) = if (window == null) analyticsTransactions else analyticsTransactions.filter {
+            val d = it.transaction.dateTime.toLocalDate()
+            !d.isBefore(window.start) && !d.isAfter(window.end)
+        }
 
         val groupSpendingList = raw.budgetsWithCategories.map { group ->
             val isTrackingAll = group.categories.isEmpty()
             val window = raw.currentWindows[group.budget.id]
+            val rollover = group.budget.rolloverEnabled
+            val transactions = (if (rollover) raw.currentWindowTransactions(group.budget.id) else null) ?: inWindow(window)
+            val (categoryAmounts, categoryLimitBoosts, typeAmounts) = aggregateBudgetCategorySpending(
+                transactions = transactions,
+                convertSplit = toDisplay,
+                convertIncome = { tx -> toDisplay(tx.currency, tx.amount) },
+                parentOf = if (rollover) raw.parentOf else emptyMap()
+            )
             val daysRemaining = daysRemainingFor(group.budget)
             val daysElapsed = daysElapsedFor(group.budget)
             val catSpending = group.categories.map { cat ->
-                val actual = categoryAmounts[cat.categoryName] ?: BigDecimal.ZERO
+                val actual = if (rollover && cat.matchType != null) {
+                    typeAmounts[cat.matchType] ?: BigDecimal.ZERO
+                } else {
+                    categoryAmounts[cat.categoryName] ?: BigDecimal.ZERO
+                }
                 val convertedBudget = currencyConversionService.convertAmountOrNull(cat.budgetAmount, baseCurrency, displayCurrency) ?: BigDecimal.ZERO
                 val effectiveBudget = convertedBudget +
-                    (categoryLimitBoosts[cat.categoryName] ?: BigDecimal.ZERO)
+                    (if (rollover && cat.matchType != null) BigDecimal.ZERO else categoryLimitBoosts[cat.categoryName] ?: BigDecimal.ZERO)
                 val pctUsed = if (effectiveBudget > BigDecimal.ZERO) {
                     (actual.toFloat() / effectiveBudget.toFloat() * 100f).coerceAtLeast(0f)
                 } else 0f
@@ -2116,6 +2132,7 @@ class HomeViewModel @Inject constructor(
                     dailySpend = dailySpend
                 )
             }
+            val carry = raw.carryFor(group, displayCurrency, baseCurrency, toDisplay)
             val convertedGroupLimit = currencyConversionService.convertAmountOrNull(
                 group.budget.limitAmount, baseCurrency, displayCurrency
             ) ?: BigDecimal.ZERO
@@ -2123,20 +2140,20 @@ class HomeViewModel @Inject constructor(
             // source of truth when set (including when isTrackingAll), with
             // the per-cat sum as a fallback for budgets that only define
             // per-cat amounts.
-            val totalBudget = if (convertedGroupLimit > BigDecimal.ZERO) {
-                convertedGroupLimit
-            } else {
-                catSpending.fold(BigDecimal.ZERO) { acc, c -> acc + c.budgetAmount }
-            }
-            val totalActual = if (isTrackingAll) {
-                categoryAmounts.values.fold(BigDecimal.ZERO) { acc, v -> acc + v }
-            } else {
-                catSpending.fold(BigDecimal.ZERO) { acc, c -> acc + c.actualAmount }
+            val totalBudget = carry.appliedTo(
+                if (convertedGroupLimit > BigDecimal.ZERO) {
+                    convertedGroupLimit
+                } else {
+                    catSpending.fold(BigDecimal.ZERO) { acc, c -> acc + c.budgetAmount }
+                }
+            )
+            val totalActual = when {
+                rollover -> budgetSpend(group, transactions, raw.parentOf, toDisplay).amount
+                isTrackingAll -> categoryAmounts.values.fold(BigDecimal.ZERO) { acc, v -> acc + v }
+                else -> catSpending.fold(BigDecimal.ZERO) { acc, c -> acc + c.actualAmount }
             }
             val remaining = totalBudget - totalActual
-            val pctUsed = if (totalBudget > BigDecimal.ZERO) {
-                (totalActual.toFloat() / totalBudget.toFloat() * 100f).coerceAtLeast(0f)
-            } else 0f
+            val pctUsed = budgetPercentUsed(totalActual, totalBudget, carry.amount.amount)
             val dailyAllowance = if (daysRemaining > 0 && remaining > BigDecimal.ZERO) {
                 remaining.divide(BigDecimal(daysRemaining), 0, RoundingMode.HALF_UP)
             } else BigDecimal.ZERO
@@ -2155,7 +2172,9 @@ class HomeViewModel @Inject constructor(
                 // without it the window defaults to today..today with 0 days.
                 windowStart = window?.start ?: LocalDate.now(),
                 windowEnd = window?.end ?: LocalDate.now(),
-                windowDays = window?.days ?: 0
+                windowDays = window?.days ?: 0,
+                carry = carry.amount.amount,
+                carryGap = carry.gap
             )
         }
 

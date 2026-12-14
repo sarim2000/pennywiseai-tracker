@@ -327,7 +327,7 @@ class SBIBankParser : BaseIndianBankParser() {
         // dash variants to "-" first; the separator stays optional for the
         // separator-free form the bank sometimes sends.
         val linkedMobilePattern = Regex(
-            """linked\s+to\s+mobile\s+[X*\d]+[-–]?\s*([^(\n]+)""",
+            """linked\s+to\s+mobile\s+[X*\d]+\s*[-–]?\s*([^(\n]+)""",
             RegexOption.IGNORE_CASE
         )
         linkedMobilePattern.find(message)?.let { match ->

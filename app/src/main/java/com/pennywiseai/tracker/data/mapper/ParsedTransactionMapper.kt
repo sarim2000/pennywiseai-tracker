@@ -56,14 +56,10 @@ fun ParsedTransaction.toEntity(): TransactionEntity {
         currency = currency,
         fromAccount = fromAccount,
         toAccount = toAccount,
-<<<<<<< HEAD
-        reference = reference,
-        isTagReviewed = entityType !in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)
-=======
         fromBankName = ownBank?.takeIf { fromAccount != null && fromAccount == accountLast4 },
         toBankName = ownBank?.takeIf { toAccount != null && toAccount == accountLast4 },
-        reference = reference
->>>>>>> d68111963 (fix(balance): a transfer SMS no longer changes the balance of another bank's account with the same last digits (#1783))
+        reference = reference,
+        isTagReviewed = entityType !in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)
     )
 }
 

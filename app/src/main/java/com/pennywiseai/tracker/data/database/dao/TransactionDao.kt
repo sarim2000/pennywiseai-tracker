@@ -667,6 +667,22 @@ interface TransactionDao {
     suspend fun getAnyBySms(smsBody: String, smsSender: String?): TransactionEntity?
 
     /**
+     * Same as [getAnyBySms], bounded to [from]..[to] (used when checking whether a
+     * restored deleted SMS record already exists locally).
+     */
+    @Query(
+        """
+        SELECT * FROM transactions
+        WHERE sms_body = :smsBody
+          AND (sms_sender = :smsSender OR (:smsSender IS NULL AND sms_sender IS NULL))
+          AND date_time BETWEEN :from AND :to
+        ORDER BY is_deleted ASC, id ASC
+        LIMIT 1
+        """
+    )
+    suspend fun getAnyBySmsBetween(smsBody: String, smsSender: String?, from: LocalDateTime, to: LocalDateTime): TransactionEntity?
+
+    /**
      * Active rows that share their exact SMS with another active row — duplicates
      * left by earlier rescans (#886). Grouped and resolved by the caller.
      */

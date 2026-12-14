@@ -162,7 +162,7 @@ class LlmRepository @Inject constructor(
         )
         insertChatMessage(userChatMessage)
 
-        ensureConversation(pending = userChatMessage)
+        ensureConversation(pending = userChatMessage, incoming = userMessage)
 
         // Use synchronous collection for non-streaming path
         val responseBuilder = StringBuilder()

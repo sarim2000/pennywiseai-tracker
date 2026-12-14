@@ -55,9 +55,27 @@ export const ACTION_FIELDS = {
   MERCHANT: { label: 'Merchant', types: ['SET', 'APPEND', 'PREPEND', 'CLEAR'], value: 'text' },
   NARRATION: { label: 'Note', types: ['SET', 'APPEND', 'PREPEND', 'CLEAR'], value: 'text' },
   TYPE: { label: 'Type', types: ['SET'], value: 'type' },
+  // The phone can name a bank account (or a transfer's from/to leg); the web
+  // row has one account, so all of them resolve to it.
+  ACCOUNT: { label: 'Account', types: ['SET', 'CLEAR'], value: 'account' },
   TAGS: { label: 'Tags', types: ['ADD_TAG', 'REMOVE_TAG'], value: 'tag' },
   BLOCK: { label: 'Block', types: ['BLOCK'], value: 'none' },
 };
+
+/**
+ * The account a stored value names: "BankName||1234" (the phone's key), or a
+ * bare bank name when it picks exactly one of the user's accounts.
+ */
+export function resolveAccount(state, value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  const [bank, last4] = raw.includes('||') ? raw.split('||') : [raw, ''];
+  const accounts = (state.accounts ?? []).filter(
+    (account) =>
+      account.bankName.toLowerCase() === bank.trim().toLowerCase() && (!last4 || account.last4 === last4),
+  );
+  return accounts.length === 1 ? accounts[0] : null;
+}
 
 export const ACTION_FIELD_KEYS = Object.keys(ACTION_FIELDS);
 
@@ -283,8 +301,21 @@ export function runRules(rules, tx, state) {
     result.ruleIds.push(rule.id);
     for (const action of rule.actions ?? []) {
       const normalized = normalizeRuleAction(action);
-      if (normalized.type === 'BLOCK') result.blocked = true;
-      else result.actions.push(normalized);
+      if (normalized.type === 'BLOCK') {
+        result.blocked = true;
+      } else if (normalized.field === 'ACCOUNT') {
+        // Resolve the phone's "Bank||1234" to the account it names, if it is
+        // one of the user's. A rule naming an account this device doesn't
+        // have leaves the row where it is.
+        if (normalized.type === 'CLEAR') {
+          result.actions.push({ type: 'CLEAR', field: 'ACCOUNT_ID', value: '' });
+        } else {
+          const account = resolveAccount(state, normalized.value);
+          if (account) result.actions.push({ type: 'SET', field: 'ACCOUNT_ID', value: account.id });
+        }
+      } else {
+        result.actions.push(normalized);
+      }
     }
   }
   return result;
@@ -327,6 +358,12 @@ function applyOneAction(next, action) {
       break;
     case 'CLEAR:NARRATION':
       next.note = '';
+      break;
+    case 'SET:ACCOUNT_ID':
+      next.accountId = value;
+      break;
+    case 'CLEAR:ACCOUNT_ID':
+      next.accountId = null;
       break;
     case 'ADD_TAG:TAGS':
       if (!next.tags.includes(value)) next.tags.push(value);
@@ -438,8 +475,14 @@ export function inspectPhoneRule(input) {
       actions.push({ type, field, value });
       continue;
     }
-    // Bank/account moves, transfer legs and unknown shapes can't be represented
-    // without changing what the rule does.
+    // Naming a bank account - directly, or a transfer's leg - files the row
+    // under that account, which the web row (one account) can do.
+    if ((field === 'BANK_NAME' || field === 'TRANSFER_FROM_ACCOUNT' || field === 'TRANSFER_TO_ACCOUNT') &&
+      (type === 'SET' || type === 'CLEAR')) {
+      actions.push({ type, field: 'ACCOUNT', value });
+      continue;
+    }
+    // Anything else can't be represented without changing what the rule does.
     return refuse(`unsupported action "${type} ${field}"`);
   }
   if (!actions.length) return refuse('no actions');

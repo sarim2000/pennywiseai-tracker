@@ -434,9 +434,22 @@ function captureRuleForm() {
   }));
 }
 
-/** The value input for one action: category/type pickers, a tag or free text. */
+/** The value input for one action: category/type/account pickers, a tag or free text. */
 function actionValueControl(action, index, state) {
   if (action.type === 'CLEAR' || action.type === 'BLOCK') return '';
+  if (action.field === 'ACCOUNT') {
+    return html`<div style="margin-top:8px">
+      <select class="select" name="a_value_${index}" aria-label="Account">
+        <option value="">Pick an account</option>
+        ${state.accounts.map(
+          (account) =>
+            html`<option value="${accountKey(account)}" ${accountKey(account) === action.value ? raw('selected') : ''}>
+              ${account.bankName} ••${account.last4}
+            </option>`,
+        )}
+      </select>
+    </div>`;
+  }
   if (action.field === 'CATEGORY') {
     return html`<div style="margin-top:8px">
       <select class="select" name="a_value_${index}" aria-label="Category">

@@ -248,10 +248,32 @@ test('a phone rule the web engine cannot represent is skipped, not narrowed', ()
   assert.equal(supported({ conditions: [{ field: 'FOO', operator: 'EQUALS', value: 'x' }] }), null);
   // An operator it lacks for that field.
   assert.equal(supported({ conditions: [{ field: 'MERCHANT', operator: 'GREATER_THAN', value: '5' }] }), null);
-  // An action it lacks (moving the row to another bank account).
-  assert.equal(supported({ actions: [{ field: 'BANK_NAME', actionType: 'SET', value: 'HDFC Bank||1234' }] }), null);
+  // An action it lacks (an unknown field).
+  assert.equal(supported({ actions: [{ field: 'FOO', actionType: 'SET', value: 'x' }] }), null);
   // Broken JSON.
   assert.equal(ruleFromPhone({ conditions: 'not json', actions: '[]' }), null);
+});
+
+test('a transfer-leg account action files the row under that account', () => {
+  const rule = ruleFromPhone({
+    name: 'File transfers',
+    conditions: [{ field: 'TYPE', operator: 'EQUALS', value: 'TRANSFER' }],
+    actions: [{ field: 'TRANSFER_FROM_ACCOUNT', actionType: 'SET', value: 'HDFC Bank||4821' }],
+  });
+  assert.ok(rule, 'no longer skipped');
+  assert.deepEqual(rule.actions, [{ type: 'SET', field: 'ACCOUNT', value: 'HDFC Bank||4821' }]);
+
+  const transfer = tx({ type: 'TRANSFER', accountId: null });
+  const outcome = runRules([rule], transfer, state);
+  assert.deepEqual(outcome.actions, [{ type: 'SET', field: 'ACCOUNT_ID', value: 'a1' }]);
+  assert.equal(applyRuleResult(transfer, outcome).accountId, 'a1');
+
+  // An account this device doesn't have leaves the row where it is.
+  const unknown = ruleFromPhone({
+    conditions: [{ field: 'TYPE', operator: 'EQUALS', value: 'TRANSFER' }],
+    actions: [{ field: 'TRANSFER_TO_ACCOUNT', actionType: 'SET', value: 'Nope Bank||0000' }],
+  });
+  assert.deepEqual(runRules([unknown], transfer, state).actions, []);
 });
 
 test('phone rules come in with an Android backup', () => {
@@ -268,7 +290,7 @@ test('phone rules come in with an Android backup', () => {
         {
           name: 'Too fancy',
           conditions: JSON.stringify([{ field: 'TRANSACTION_HOUR', operator: 'EQUALS', value: '9' }]),
-          actions: JSON.stringify([{ field: 'BANK_NAME', actionType: 'SET', value: 'HDFC Bank||1234' }]),
+          actions: JSON.stringify([{ field: 'FOO', actionType: 'SET', value: 'x' }]),
           isActive: true,
         },
       ],
@@ -283,7 +305,7 @@ test('phone rules come in with an Android backup', () => {
   // The skipped rule is reported by name and reason, so it can be reviewed.
   assert.equal(result.skippedRules.length, 1);
   assert.equal(result.skippedRules[0].name, 'Too fancy');
-  assert.match(result.skippedRules[0].reason, /BANK_NAME/);
+  assert.match(result.skippedRules[0].reason, /FOO/);
 });
 
 test('phone rules come in with an iPhone backup', () => {

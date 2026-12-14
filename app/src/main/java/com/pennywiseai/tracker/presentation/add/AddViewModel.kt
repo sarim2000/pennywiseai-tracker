@@ -1067,6 +1067,14 @@ class AddViewModel @Inject constructor(
         }
     }
 
+    fun updateSubscriptionTotalPayments(count: String) {
+        _subscriptionUiState.update { it.copy(totalPayments = count.filter { c -> c.isDigit() }.take(3)) }
+    }
+
+    fun updateSubscriptionPaymentsMade(count: String) {
+        _subscriptionUiState.update { it.copy(paymentsMade = count.filter { c -> c.isDigit() }.take(3)) }
+    }
+
     fun updateSubscriptionAccount(account: AccountBalanceEntity?) {
         _subscriptionUiState.update { currentState ->
             // Keep the subscription currency aligned with the chosen account so
@@ -1089,7 +1097,7 @@ class AddViewModel @Inject constructor(
         
         Log.d("AddViewModel", "Validation - serviceError: $serviceError, amountError: $amountError, categoryError: $categoryError")
         
-        if (serviceError != null || amountError != null || categoryError != null) {
+        if (serviceError != null || amountError != null || categoryError != null || state.paymentsMadeError) {
             _subscriptionUiState.update { currentState ->
                 currentState.copy(
                     serviceError = serviceError,
@@ -1123,7 +1131,9 @@ class AddViewModel @Inject constructor(
                     currency = state.currency,
                     direction = state.direction,
                     bankName = state.selectedAccount?.bankName,
-                    accountLast4 = state.selectedAccount?.accountLast4
+                    accountLast4 = state.selectedAccount?.accountLast4,
+                    totalPayments = state.endsAfter,
+                    paymentsMade = state.paymentsMade.toIntOrNull() ?: 0
                 )
                 
                 Log.d("AddViewModel", "Subscription saved successfully with ID: $subscriptionId")
@@ -1254,8 +1264,22 @@ data class SubscriptionUiState(
      * income moves this account's balance; null keeps the subscription
      * unlinked ("Manual Entry", no balance tracking).
      */
-    val selectedAccount: AccountBalanceEntity? = null
+    val selectedAccount: AccountBalanceEntity? = null,
+    /** Optional "Ends after N payments" (#1061), digits only; blank recurs until stopped. */
+    val totalPayments: String = "",
+    /** Payments already made on a plan added part way through, digits only; blank = none. */
+    val paymentsMade: String = ""
 ) {
+    /** The plan's end, or null: blank, 0, or an income (scheduled income is booked without counting). */
+    val endsAfter: Int?
+        get() = totalPayments.toIntOrNull()?.takeIf {
+            it > 0 && direction == com.pennywiseai.tracker.data.database.entity.SubscriptionDirection.EXPENSE
+        }
+
+    /** "Already paid" has to leave at least one payment to make. */
+    val paymentsMadeError: Boolean
+        get() = endsAfter?.let { (paymentsMade.toIntOrNull() ?: 0) >= it } ?: false
+
     val isValid: Boolean
         get() = serviceName.isNotBlank() &&
                 amount.isNotBlank() &&
@@ -1265,5 +1289,6 @@ data class SubscriptionUiState(
                 category.isNotBlank() &&
                 serviceError == null &&
                 amountError == null &&
-                categoryError == null
+                categoryError == null &&
+                !paymentsMadeError
 }

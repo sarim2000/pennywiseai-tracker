@@ -85,10 +85,12 @@ interface SubscriptionDao {
         UPDATE subscriptions
         SET last_paid_at = :paidAt,
             next_payment_date = :nextPaymentDate,
+            payments_made = :paymentsMade,
+            state = :state,
             updated_at = datetime('now')
         WHERE id = :id
     """)
-    suspend fun markPaid(id: Long, paidAt: LocalDate, nextPaymentDate: LocalDate)
+    suspend fun markPaid(id: Long, paidAt: LocalDate, nextPaymentDate: LocalDate?, paymentsMade: Int, state: SubscriptionState)
 
     @Delete
     suspend fun deleteSubscription(subscription: SubscriptionEntity)

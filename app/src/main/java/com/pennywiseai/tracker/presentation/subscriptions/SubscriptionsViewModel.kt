@@ -241,6 +241,8 @@ class SubscriptionsViewModel @Inject constructor(
         category: String?,
         account: AccountBalanceEntity?,
         accountChanged: Boolean,
+        totalPayments: Int?,
+        paymentsMade: Int,
     ) {
         viewModelScope.launch {
             val existing = subscriptionRepository.getSubscriptionById(id) ?: return@launch
@@ -258,6 +260,8 @@ class SubscriptionsViewModel @Inject constructor(
                     // "No account" still work because that flips accountChanged. (#570)
                     bankName = if (accountChanged) account?.bankName ?: "Manual Entry" else existing.bankName,
                     accountLast4 = if (accountChanged) account?.accountLast4 else existing.accountLast4,
+                    totalPayments = totalPayments,
+                    paymentsMade = if (totalPayments == null) 0 else paymentsMade,
                     updatedAt = java.time.LocalDateTime.now()
                 )
             )
@@ -292,9 +296,17 @@ class SubscriptionsViewModel @Inject constructor(
                 MarkSubscriptionPaidUseCase.Result.SubscriptionNotFound ->
                     UiText.Res(R.string.subscriptions_msg_not_found)
             }
-            _uiState.value = _uiState.value.copy(markPaidMessage = message)
+            val paid = result is MarkSubscriptionPaidUseCase.Result.Created || result is MarkSubscriptionPaidUseCase.Result.Linked
+            _uiState.value = _uiState.value.copy(
+                markPaidMessage = (if (paid) finishedPlan(subscriptionId) else null) ?: message
+            )
         }
     }
+
+    private suspend fun finishedPlan(subscriptionId: Long): UiText? =
+        subscriptionRepository.getSubscriptionById(subscriptionId)
+            ?.takeIf { it.state == SubscriptionState.ENDED && it.totalPayments != null }
+            ?.let { UiText.Res(R.string.subscriptions_msg_plan_done, listOf(it.merchantName, it.paymentsMade)) }
 
     /** UI calls this after consuming the snackbar message. */
     fun clearMarkPaidMessage() {
@@ -342,7 +354,10 @@ class SubscriptionsViewModel @Inject constructor(
                     UiText.Res(R.string.subscriptions_msg_not_found)
                 else -> UiText.Res(R.string.subscriptions_msg_linked_generic)
             }
-            _uiState.value = _uiState.value.copy(markPaidMessage = message)
+            val linked = result is MarkSubscriptionPaidUseCase.Result.Linked
+            _uiState.value = _uiState.value.copy(
+                markPaidMessage = (if (linked) finishedPlan(subscriptionId) else null) ?: message
+            )
         }
     }
 }

@@ -159,7 +159,7 @@ class SubscriptionRepository @Inject constructor(
         val advanced = advance(chargeDate, current.billingCycle)
         val next = current.nextPaymentDate?.takeIf { it.isAfter(advanced) } ?: advanced
         val paidAt = current.lastPaidAt?.takeIf { it.isAfter(chargeDate) } ?: chargeDate
-        subscriptionDao.markPaid(current.id, paidAt, next)
+        writePayment(current, paidAt, next)
     }
 
     /**
@@ -197,9 +197,18 @@ class SubscriptionRepository @Inject constructor(
             subscription.id, dueDate, advance(dueDate, subscription.billingCycle), SubscriptionState.ACTIVE
         ) > 0
 
-    /** See [SubscriptionDao.markPaid]. */
-    suspend fun markPaid(subscriptionId: Long, paidAt: LocalDate, nextPaymentDate: LocalDate) =
-        subscriptionDao.markPaid(subscriptionId, paidAt, nextPaymentDate)
+    /**
+     * A payment of the cycle that moves the schedule to [nextPaymentDate]; a plan's
+     * last payment ends it instead ([RecurringCharge.afterPayment]).
+     */
+    suspend fun markPaid(subscriptionId: Long, paidAt: LocalDate, nextPaymentDate: LocalDate) {
+        subscriptionDao.getSubscriptionById(subscriptionId)?.let { writePayment(it, paidAt, nextPaymentDate) }
+    }
+
+    private suspend fun writePayment(current: SubscriptionEntity, paidAt: LocalDate, next: LocalDate) {
+        val paid = RecurringCharge.afterPayment(current, paidAt, next)
+        subscriptionDao.markPaid(current.id, paidAt, paid.nextPaymentDate, paid.paymentsMade, paid.state)
+    }
     
     
     /**

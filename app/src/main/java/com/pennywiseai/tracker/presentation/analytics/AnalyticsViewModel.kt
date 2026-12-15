@@ -452,8 +452,10 @@ class AnalyticsViewModel @Inject constructor(
                             isSubscription = group.rows.any { it.tx.isRecurring }
                         )
                     }
+                    // Every merchant, so the rows add up to the total above them (#1803).
+                    // ponytail: "View all" composes them in a plain Column; make it lazy
+                    // if histories with thousands of merchants show jank.
                     .sortedByDescending { it.amount }
-                    .take(10)
 
                 // Group by account. Labels prefer the alias, as the account filter does.
                 val accountLabels = accountOptions(balances).associate { it.key to it.label }

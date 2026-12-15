@@ -645,8 +645,12 @@ interface TransactionDao {
      * without issuing a per-row lookup.
      */
     @Transaction
-    @Query("SELECT transaction_hash FROM transactions WHERE transaction_hash IN (:hashes)")
-    suspend fun getExistingHashes(hashes: List<String>): List<String>
+    @Query("SELECT transaction_hash, bank_name FROM transactions WHERE transaction_hash IN (:hashes)")
+    suspend fun getExistingHashes(hashes: List<String>): List<StoredHash>
+
+    /** The fields a CSV import matches entries on (#1804), for every row dated from [from] to [to]. */
+    @Query("SELECT date_time, merchant_name, amount, transaction_type, currency, bank_name, account_number FROM transactions WHERE date_time >= :from AND date_time <= :to")
+    suspend fun getImportMatchRows(from: LocalDateTime, to: LocalDateTime): List<ImportMatchRow>
 
     /**
      * Find recent EXPENSE transactions whose merchant AND amount match —
@@ -1088,3 +1092,20 @@ private const val RECATEGORIZABLE_FOR_MERCHANT = """
     AND lent_shares_total IS NULL
     AND id NOT IN (SELECT transaction_id FROM transaction_splits)
 """
+
+/** A stored row's hash and bank. See [TransactionDao.getExistingHashes]. */
+data class StoredHash(
+    @androidx.room3.ColumnInfo(name = "transaction_hash") val hash: String,
+    @androidx.room3.ColumnInfo(name = "bank_name") val bankName: String?,
+)
+
+/** See [TransactionDao.getImportMatchRows]. */
+data class ImportMatchRow(
+    @androidx.room3.ColumnInfo(name = "date_time") val dateTime: LocalDateTime,
+    @androidx.room3.ColumnInfo(name = "merchant_name") val merchantName: String,
+    val amount: java.math.BigDecimal,
+    @androidx.room3.ColumnInfo(name = "transaction_type") val transactionType: com.pennywiseai.tracker.data.database.entity.TransactionType,
+    val currency: String,
+    @androidx.room3.ColumnInfo(name = "bank_name") val bankName: String?,
+    @androidx.room3.ColumnInfo(name = "account_number") val accountNumber: String?,
+)

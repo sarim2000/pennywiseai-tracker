@@ -41,7 +41,7 @@ class ImportCsvUseCaseTest {
         every { contentResolver.openInputStream(uri) } answers { ByteArrayInputStream(file.toByteArray()) }
     }
     private val transactions = mockk<TransactionRepository>(relaxed = true) {
-        coEvery { getExistingHashes(any()) } returns emptyList()
+        coEvery { getBanksByHash(any()) } returns emptyMap()
         coEvery { getImportMatchKeys(any(), any()) } returns emptyList()
     }
     private val importRules = mockk<ImportRulesSource>(relaxed = true) {
@@ -89,7 +89,7 @@ class ImportCsvUseCaseTest {
 
         coVerifyOrder {
             database.withTransaction(any<suspend () -> Any?>())
-            transactions.getExistingHashes(any())
+            transactions.getBanksByHash(any())
             importRules.load()
             transactions.insertTransactions(any())
         }
@@ -149,11 +149,27 @@ class ImportCsvUseCaseTest {
     }
 
     @Test
-    fun `a row stored by an older import uses up its own match, so its twin still imports`() = runBlocking {
+    fun `a row an older import stored is a duplicate once, under its own bank`() = runBlocking {
+        val tea = "2026-01-15,09:30:00,Tea Stall,,Expense,20.00,INR,DemoBank,1234,,"
+        file = listOf(header, tea, tea, tea.replace("DemoBank", "OtherBank")).joinToString("\n")
+        val first = CsvTransactionImporter().parse(java.io.StringReader(file), "INR").transactions.first()
+        // Stored before #1804 and renamed since: only the old hash, which has no bank in it, knows it.
+        coEvery { transactions.getBanksByHash(any()) } returns mapOf(CsvTransactionImporter.legacyHash(first) to "DemoBank")
+        coEvery { transactions.insertTransactions(any()) } returns listOf(7L, 8L)
+
+        val result = useCase.execute(uri) as ImportCsvUseCase.Result.Success
+
+        // The twin that older import dropped comes in, and so does the other bank's row.
+        assertEquals(1, result.skippedDuplicate)
+        assertEquals(listOf("Tea Stall@DemoBank", "Tea Stall@OtherBank"), inserted())
+    }
+
+    @Test
+    fun `a stored row found by its hash uses up its content match, so its twin still imports`() = runBlocking {
         val tea = "2026-01-15,09:30:00,Tea Stall,,Expense,20.00,INR,DemoBank,1234,,"
         file = listOf(header, tea, tea).joinToString("\n")
         val first = CsvTransactionImporter().parse(java.io.StringReader(file), "INR").transactions.first()
-        coEvery { transactions.getExistingHashes(any()) } returns listOf(first.transactionHash)
+        coEvery { transactions.getBanksByHash(any()) } returns mapOf(first.transactionHash to "DemoBank")
         coEvery { transactions.getImportMatchKeys(any(), any()) } returns listOf(key(15, "Tea Stall", "20"))
         coEvery { transactions.insertTransactions(any()) } returns listOf(7L)
 

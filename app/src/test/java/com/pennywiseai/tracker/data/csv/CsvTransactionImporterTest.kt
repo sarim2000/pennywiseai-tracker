@@ -154,20 +154,33 @@ class CsvTransactionImporterTest {
     }
 
     @Test
-    fun `a repeated row keeps the first hash and gets its own, the same on every parse`() {
+    fun `rows a file repeats and rows from another bank each get their own hash, the same on every parse`() {
         val csv = buildString {
             appendLine(header)
             appendLine("2026-01-15,12:00:00,Tea Stall,Food,Expense,20.00,INR,Bank A,,,,")
             appendLine("2026-01-15,12:00:00,Tea Stall,Food,Expense,20.00,INR,Bank B,,,,")
             appendLine("2026-01-15,12:00:00,Tea Stall,Food,Expense,20.00,INR,Bank A,,,,")
         }
-        val alone = importer.parse(StringReader(csv.lines().take(2).joinToString("\n")), "INR").transactions.single()
 
-        val hashes = importer.parse(StringReader(csv), "INR").transactions.map { it.transactionHash }
+        val rows = importer.parse(StringReader(csv), "INR").transactions
 
-        assertEquals(3, hashes.toSet().size)
-        assertEquals(alone.transactionHash, hashes[0])
-        assertEquals(hashes, importer.parse(StringReader(csv), "INR").transactions.map { it.transactionHash })
+        assertEquals(3, rows.map { it.transactionHash }.toSet().size)
+        assertEquals(rows.map { it.transactionHash }, importer.parse(StringReader(csv), "INR").transactions.map { it.transactionHash })
+        // The hash from before #1804 has no bank in it: all three share it.
+        assertEquals(1, rows.map(CsvTransactionImporter::legacyHash).toSet().size)
+    }
+
+    @Test
+    fun `the old hash is the one imports stored before`() {
+        val csv = buildString {
+            appendLine(header)
+            appendLine("2026-01-15,09:30:00,Coffee Shop,Food,Expense,250.00,INR,DemoBank,1234,,,")
+        }
+        val expected = java.security.MessageDigest.getInstance("MD5")
+            .digest("CSV_v1_2026-01-15T09:30_Coffee Shop_250.00_EXPENSE_INR_1234".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+
+        assertEquals(expected, CsvTransactionImporter.legacyHash(importer.parse(StringReader(csv), "INR").transactions.single()))
     }
 
     @Test

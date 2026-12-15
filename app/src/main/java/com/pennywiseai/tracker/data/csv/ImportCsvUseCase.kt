@@ -78,22 +78,29 @@ class ImportCsvUseCase @Inject constructor(
             // recorded against the new rows (its history row would break the batch).
             val parsed = parseResult.transactions
             val (imported, skippedDuplicate, blocked) = if (parsed.isEmpty()) Triple(0, 0, 0) else database.withTransaction {
-                val existingHashes = transactionRepository
-                    .getExistingHashes(parsed.map { it.transactionHash })
-                    .toHashSet()
+                // Stored hash -> that row's bank. The hash from before #1804 has no bank in
+                // it: it marks a duplicate only when the stored row's bank is this row's.
+                val stored = transactionRepository
+                    .getBanksByHash(parsed.flatMap { listOf(it.transactionHash, CsvTransactionImporter.legacyHash(it)) })
                 // How many entries the app holds under each content key, in the file's days.
                 val inApp = transactionRepository
                     .getImportMatchKeys(parsed.minOf { it.dateTime }, parsed.maxOf { it.dateTime })
                     .groupingBy { it }.eachCount().toMutableMap()
                 val toInsert = mutableListOf<TransactionEntity>()
+                val oldHashesUsed = HashSet<String>()
                 var duplicates = 0
 
                 for (transaction in parsed) {
                     val key = CsvTransactionImporter.contentKey(transaction)
                     val matches = inApp[key] ?: 0
-                    // A hash match uses up its content match too, so a twin after it still imports.
+                    // Whichever way a row is found, it uses up its content match too, so a twin after it still imports.
                     if (matches > 0) inApp[key] = matches - 1
-                    if (matches > 0 || transaction.transactionHash in existingHashes) {
+                    // An old hash stands for the one row stored under it: the older import kept one of a file's twins.
+                    val old = CsvTransactionImporter.legacyHash(transaction)
+                    val storedBefore1804 = old in stored &&
+                        CsvTransactionImporter.bankKey(stored[old]) == CsvTransactionImporter.bankKey(transaction.bankName) &&
+                        oldHashesUsed.add(old)
+                    if (matches > 0 || storedBefore1804 || transaction.transactionHash in stored) {
                         duplicates++
                         continue
                     }

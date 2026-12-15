@@ -49,6 +49,35 @@ class CsvTransactionImporter @Inject constructor() {
         private const val DEFAULT_BANK = "Imported"
         /** A row's category when the file gives none. */
         const val DEFAULT_CATEGORY = "Others"
+
+        /**
+         * What makes two entries the same one for an import (#1804): the second, merchant,
+         * amount, type, currency, bank and account, as an export writes them and this parser
+         * reads them back (no bank reads as [DEFAULT_BANK], no account as none). An import
+         * skips a row for each entry already in the app with its key, whatever made that
+         * entry: an SMS and a hand-added one have hashes no CSV row can match.
+         */
+        fun contentKey(
+            dateTime: LocalDateTime,
+            merchant: String,
+            amount: BigDecimal,
+            type: TransactionType,
+            currency: String,
+            bank: String?,
+            account: String?
+        ): String = listOf(
+            dateTime.truncatedTo(java.time.temporal.ChronoUnit.SECONDS),
+            merchant.trim(),
+            amount.stripTrailingZeros().toPlainString(),
+            type,
+            currency.trim().uppercase(),
+            bank?.trim().orEmpty().ifEmpty { DEFAULT_BANK },
+            account?.trim().orEmpty()
+        ).joinToString("\u0001")
+
+        fun contentKey(row: TransactionEntity): String = with(row) {
+            contentKey(dateTime, merchantName, amount, transactionType, currency, bankName, accountNumber)
+        }
     }
 
     /**
@@ -71,6 +100,10 @@ class CsvTransactionImporter @Inject constructor() {
         val transactions = mutableListOf<TransactionEntity>()
         val failureReasons = mutableListOf<String>()
         var failedCount = 0
+        // Rows the file lists more than once are separate entries (two teas on one day, the
+        // same payment from two banks): the first keeps the hash older imports stored, each
+        // later one gets its own, the same on every import of the file.
+        val timesSeen = HashMap<String, Int>()
 
         CSVReader(reader).use { csvReader ->
             val header = csvReader.readNext()
@@ -124,7 +157,7 @@ class CsvTransactionImporter @Inject constructor() {
                 }
 
                 try {
-                    transactions.add(parseRow(
+                    val parsed = parseRow(
                         row = row,
                         dateIdx = dateIdx,
                         timeIdx = timeIdx,
@@ -138,7 +171,9 @@ class CsvTransactionImporter @Inject constructor() {
                         balanceIdx = balanceIdx,
                         descriptionIdx = descriptionIdx,
                         defaultCurrency = defaultCurrency
-                    ))
+                    )
+                    val nth = timesSeen.merge(parsed.transactionHash, 1, Int::plus) ?: 1
+                    transactions.add(if (nth == 1) parsed else parsed.copy(transactionHash = md5("${parsed.transactionHash}#$nth")))
                 } catch (e: Exception) {
                     failedCount++
                     failureReasons.add("Row $rowNumber: ${e.message}")
@@ -279,11 +314,12 @@ class CsvTransactionImporter @Inject constructor() {
     ): String {
         val date = dateTime.toLocalDate()
         val time = dateTime.toLocalTime()
-        val data = "CSV_v1_${date}T${time}_${merchant}_${amount}_${type}_${currency}_${account ?: ""}"
-        return MessageDigest.getInstance("MD5")
-            .digest(data.toByteArray())
-            .joinToString("") { "%02x".format(it) }
+        return md5("CSV_v1_${date}T${time}_${merchant}_${amount}_${type}_${currency}_${account ?: ""}")
     }
+
+    private fun md5(data: String): String = MessageDigest.getInstance("MD5")
+        .digest(data.toByteArray())
+        .joinToString("") { "%02x".format(it) }
 
     private fun Array<String>.cell(index: Int?): String? {
         if (index == null || index >= size) return null

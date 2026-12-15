@@ -2,7 +2,6 @@ package com.pennywiseai.tracker.data.csv
 
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -155,20 +154,37 @@ class CsvTransactionImporterTest {
     }
 
     @Test
-    fun `identical rows produce identical dedup hashes`() {
+    fun `a repeated row keeps the first hash and gets its own, the same on every parse`() {
         val csv = buildString {
             appendLine(header)
-            appendLine("2026-01-15,09:30:00,Coffee Shop,Food,Expense,250.00,INR,DemoBank,1234,,,")
-            appendLine("2026-01-15,09:30:00,Coffee Shop,Food,Expense,250.00,INR,DemoBank,1234,,,")
+            appendLine("2026-01-15,12:00:00,Tea Stall,Food,Expense,20.00,INR,Bank A,,,,")
+            appendLine("2026-01-15,12:00:00,Tea Stall,Food,Expense,20.00,INR,Bank B,,,,")
+            appendLine("2026-01-15,12:00:00,Tea Stall,Food,Expense,20.00,INR,Bank A,,,,")
+        }
+        val alone = importer.parse(StringReader(csv.lines().take(2).joinToString("\n")), "INR").transactions.single()
+
+        val hashes = importer.parse(StringReader(csv), "INR").transactions.map { it.transactionHash }
+
+        assertEquals(3, hashes.toSet().size)
+        assertEquals(alone.transactionHash, hashes[0])
+        assertEquals(hashes, importer.parse(StringReader(csv), "INR").transactions.map { it.transactionHash })
+    }
+
+    @Test
+    fun `the content key reads an entry the way its exported row parses back`() {
+        val stored = CsvTransactionImporter.contentKey(
+            LocalDateTime.of(2026, 1, 15, 9, 30, 0, 123_000_000), "Coffee Shop", BigDecimal("250"),
+            TransactionType.EXPENSE, "inr", null, null
+        )
+        val csv = buildString {
+            appendLine(header)
+            appendLine("2026-01-15,09:30:00,Coffee Shop,Food,Expense,250.00,INR,,,,,")
+            appendLine("2026-01-15,09:30:00,Coffee Shop,Food,Expense,250.00,INR,DemoBank,,,,")
         }
 
-        val result = importer.parse(StringReader(csv), "INR")
+        val keys = importer.parse(StringReader(csv), "INR").transactions.map(CsvTransactionImporter::contentKey)
 
-        assertEquals(2, result.transactions.size)
-        assertNotNull(result.transactions[0].transactionHash)
-        assertEquals(
-            result.transactions[0].transactionHash,
-            result.transactions[1].transactionHash
-        )
+        assertEquals(stored, keys[0])
+        assertTrue(stored != keys[1])
     }
 }

@@ -77,7 +77,9 @@ interface RefundLinkDao {
      * What a payment in [currency] could have paid back, before [until]: live purchases that
      * can take money back ([MoneyBack.canBePurchase], not put toward a goal) and aren't
      * linked to [refundId] already, from [since] on, plus those waiting to be paid back from
-     * any day, with something left to come back. Card purchases only with [includeCredit] (the
+     * any day, with something left to come back. Not one already marked paid back: [link]
+     * would drop that mark, and with it an old reimbursement link (#1389) to another payment.
+     * Card purchases only with [includeCredit] (the
      * user counts card spend), so they can't fill [limit] and then be dropped. Waiting ones
      * first, then newest first, at most [limit]. `date_time` compares as text, so both bounds are loose: the caller filters
      * on the parsed date. Amounts compare as REAL here, so the caller keeps the exact check
@@ -90,6 +92,7 @@ interface RefundLinkDao {
           AND is_deleted = 0 AND UPPER(currency) = UPPER(:currency)
           AND date_time < :until AND (date_time >= :since OR reimbursement_status = 'PENDING')
           AND loan_id IS NULL AND lent_shares_total IS NULL
+          AND (reimbursement_status IS NULL OR reimbursement_status = 'PENDING')
           AND (refunded_total IS NULL OR CAST(refunded_total AS REAL) < CAST(amount AS REAL))
           AND id NOT IN (SELECT purchase_id FROM refund_links WHERE refund_id = :refundId)
           AND id NOT IN (SELECT transaction_id FROM goal_contributions WHERE transaction_id IS NOT NULL)

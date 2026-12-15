@@ -123,9 +123,13 @@ class TransactionReimbursementViewModel @Inject constructor(
     val canPay: StateFlow<Boolean> = combine(payable, oldPaidBack) { purchases, old -> purchases != null && old.isEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    /** How many purchases the open payment could link to. */
+    /**
+     * How many purchases waiting to be paid back the open payment could link to. Only these
+     * put the link row on the screen by themselves: any purchase at all would put it on every
+     * salary. The menu's "Link to a purchase" reaches the rest.
+     */
     val purchasesToLink: StateFlow<Int> = payable
-        .map { it.orEmpty().size }
+        .map { purchases -> purchases.orEmpty().count { it.reimbursementStatus == ReimbursementStatus.PENDING } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     private suspend fun purchasesFor(txn: TransactionEntity?, creditAsExpense: Boolean, ignored: Set<String>): List<TransactionEntity>? {

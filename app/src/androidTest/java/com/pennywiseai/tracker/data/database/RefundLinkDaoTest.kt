@@ -349,10 +349,10 @@ class RefundLinkDaoTest {
 
         val ids = dao.getPurchaseCandidates(8, "egp", day.minusDays(60), day.plusDays(1), includeCredit = true, limit = 50).map { it.id }
 
-        // Waiting first from any day; then newest first inside the window, whatever else their
-        // status. Not: another currency, after the payment, money received, outside the window,
-        // one linked to it already, or one with nothing left to come back.
-        assertEquals(listOf(2L, 1L, 9L), ids)
+        // Waiting first from any day; then newest first inside the window. Not: another
+        // currency, after the payment, money received, outside the window, one linked to it
+        // already, one with nothing left to come back, or one already marked paid back.
+        assertEquals(listOf(2L, 1L), ids)
     }
 
     @Test fun purchaseCandidatesLeaveCardSpendOutOfTheLimitWhenItIsNotCounted() = runBlocking {

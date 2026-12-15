@@ -271,7 +271,7 @@ private fun PaysBackRows(
     val notLinked = if (transaction.excludedFromAnalytics) R.string.money_back_not_linked_excluded else R.string.money_back_not_linked
     val hasLinks = paysBack.isNotEmpty() || oldPaidBack.isNotEmpty()
     // Linked: "Link another purchase" says what's free. Nothing linked: the section shows while
-    // there is a purchase to link (ReimbursementSection's title).
+    // a purchase is waiting to be paid back (ReimbursementSection's title).
     val linkRow = offerPurchase && (!hasLinks || free.signum() > 0)
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         GroupedList {

@@ -2,7 +2,6 @@ package com.pennywiseai.tracker.data.csv
 
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -155,20 +154,50 @@ class CsvTransactionImporterTest {
     }
 
     @Test
-    fun `identical rows produce identical dedup hashes`() {
+    fun `rows a file repeats and rows from another bank each get their own hash, the same on every parse`() {
+        val csv = buildString {
+            appendLine(header)
+            appendLine("2026-01-15,12:00:00,Tea Stall,Food,Expense,20.00,INR,Bank A,,,,")
+            appendLine("2026-01-15,12:00:00,Tea Stall,Food,Expense,20.00,INR,Bank B,,,,")
+            appendLine("2026-01-15,12:00:00,Tea Stall,Food,Expense,20.00,INR,Bank A,,,,")
+        }
+
+        val rows = importer.parse(StringReader(csv), "INR").transactions
+
+        assertEquals(3, rows.map { it.transactionHash }.toSet().size)
+        assertEquals(rows.map { it.transactionHash }, importer.parse(StringReader(csv), "INR").transactions.map { it.transactionHash })
+        // The hash from before #1804 has no bank in it: all three share it.
+        assertEquals(1, rows.map(CsvTransactionImporter::legacyHash).toSet().size)
+    }
+
+    @Test
+    fun `the old hash is the one imports stored before`() {
         val csv = buildString {
             appendLine(header)
             appendLine("2026-01-15,09:30:00,Coffee Shop,Food,Expense,250.00,INR,DemoBank,1234,,,")
-            appendLine("2026-01-15,09:30:00,Coffee Shop,Food,Expense,250.00,INR,DemoBank,1234,,,")
+        }
+        val expected = java.security.MessageDigest.getInstance("MD5")
+            .digest("CSV_v1_2026-01-15T09:30_Coffee Shop_250.00_EXPENSE_INR_1234".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+
+        assertEquals(expected, CsvTransactionImporter.legacyHash(importer.parse(StringReader(csv), "INR").transactions.single()))
+    }
+
+    @Test
+    fun `the content key reads an entry the way its exported row parses back`() {
+        val stored = CsvTransactionImporter.contentKey(
+            LocalDateTime.of(2026, 1, 15, 9, 30, 0, 123_000_000), "Coffee Shop", BigDecimal("250"),
+            TransactionType.EXPENSE, "inr", null, null
+        )
+        val csv = buildString {
+            appendLine(header)
+            appendLine("2026-01-15,09:30:00,Coffee Shop,Food,Expense,250.00,INR,,,,,")
+            appendLine("2026-01-15,09:30:00,Coffee Shop,Food,Expense,250.00,INR,DemoBank,,,,")
         }
 
-        val result = importer.parse(StringReader(csv), "INR")
+        val keys = importer.parse(StringReader(csv), "INR").transactions.map(CsvTransactionImporter::contentKey)
 
-        assertEquals(2, result.transactions.size)
-        assertNotNull(result.transactions[0].transactionHash)
-        assertEquals(
-            result.transactions[0].transactionHash,
-            result.transactions[1].transactionHash
-        )
+        assertEquals(stored, keys[0])
+        assertTrue(stored != keys[1])
     }
 }

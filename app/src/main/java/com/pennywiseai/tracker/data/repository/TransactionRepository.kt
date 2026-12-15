@@ -338,8 +338,21 @@ open class TransactionRepository @Inject constructor(
      * bind-variable limit (Room does not auto-chunk `IN (:list)`), so a large
      * CSV import can't crash with "too many SQL variables".
      */
-    suspend fun getExistingHashes(hashes: List<String>): List<String> =
-        hashes.chunked(900).flatMap { transactionDao.getExistingHashes(it) }
+    suspend fun getBanksByHash(hashes: List<String>): Map<String, String?> =
+        hashes.chunked(900).flatMap { transactionDao.getExistingHashes(it) }.associate { it.hash to it.bankName }
+
+    /**
+     * The import content key ([com.pennywiseai.tracker.data.csv.CsvTransactionImporter.contentKey])
+     * of every entry dated from [from] to [to], once per entry, deleted ones too (as
+     * [getBanksByHash] counts them: an import doesn't bring back what the user deleted).
+     */
+    suspend fun getImportMatchKeys(from: LocalDateTime, to: LocalDateTime): List<String> =
+        // date_time compares as text: ask a day wider on each side; the key holds the exact second.
+        transactionDao.getImportMatchRows(from.minusDays(1), to.plusDays(1)).map {
+            com.pennywiseai.tracker.data.csv.CsvTransactionImporter.contentKey(
+                it.dateTime, it.merchantName, it.amount, it.transactionType, it.currency, it.bankName, it.accountNumber
+            )
+        }
 
     /** See [TransactionDao.findRecentExpensesByMerchantAndAmount]. */
     suspend fun findRecentExpensesByMerchantAndAmount(

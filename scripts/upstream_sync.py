@@ -36,6 +36,18 @@ FORK_ONLY_PARSER_PREFIXES = (
 )
 FORK_BUILD_PRESERVED_FILES = {
     "parser-core/build.gradle.kts",
+    "shared/build.gradle.kts",
+}
+IOS_ONLY_PREFIXES = (
+    "iosApp/",
+    "parser-core/src/iosMain/",
+    "parser-core/src/iosTest/",
+    "shared/src/iosMain/",
+)
+IOS_ONLY_FILES = {
+    "parser-core/src/test/kotlin/com/pennywiseai/parser/core/IosCompatibilityTest.kt",
+    "parser-core/src/test/kotlin/com/pennywiseai/parser/core/IosParityFixture.kt",
+    "parser-core/src/test/resources/ios-parity.tsv",
 }
 FORK_EXTRA_INVESTMENT_KEYWORDS = [
     '            "indian clearing corp",',
@@ -195,7 +207,13 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
     return 0
 
 
+def is_ios_path(path: str) -> bool:
+    return path.startswith(IOS_ONLY_PREFIXES) or path in IOS_ONLY_FILES
+
+
 def classify_commit(subject: str, files: list[str]) -> str:
+    if files and all(is_ios_path(f) for f in files):
+        return "iosApp (ignored)"
     if any(f.startswith("parser-core/") for f in files):
         return "parser-core"
     if any("PennyWiseDatabase" in f or "PennyWiseMigrations" in f or "/database/" in f for f in files):
@@ -252,6 +270,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         "backup": [],
         "ui/presentation": [],
         "bugfix": [],
+        "iosApp (ignored)": [],
         "other": [],
     }
     commits: list[tuple[str, str, list[str]]] = []
@@ -284,6 +303,8 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 
 def map_upstream_path_locally(path: str) -> str:
+    if is_ios_path(path):
+        return f"{path} [ignored: Android-only fork, iOS removed]"
     if f"/{APP_PKG_PATH}/presentation/" in path:
         if (ROOT / path).exists():
             return f"{path} [exact match]"
@@ -536,7 +557,7 @@ def cmd_sync_parser_core(args: argparse.Namespace) -> int:
         parts = line.split("\t")
         status, rel_path = parts[0], parts[-1]
 
-        if rel_path in FORK_ONLY_PARSER_FILES or rel_path.startswith(FORK_ONLY_PARSER_PREFIXES):
+        if rel_path in FORK_ONLY_PARSER_FILES or rel_path.startswith(FORK_ONLY_PARSER_PREFIXES) or is_ios_path(rel_path):
             continue
         if rel_path in FORK_BUILD_PRESERVED_FILES:
             skipped_build.append(rel_path)
@@ -646,6 +667,45 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return run_verify(args.target)
 
 
+def cmd_prune_ios(args: argparse.Namespace) -> int:
+    removed: list[str] = []
+    tracked = git("ls-files", *IOS_ONLY_PREFIXES, *IOS_ONLY_FILES).stdout.splitlines()
+    for p in tracked:
+        if args.dry_run:
+            print(f"  [dry-run] remove tracked: {p}")
+        else:
+            removed.append(p)
+    if tracked and not args.dry_run:
+        git("rm", "-rf", "--ignore-unmatch", *tracked)
+
+    for rel in [*IOS_ONLY_PREFIXES, *IOS_ONLY_FILES]:
+        target = ROOT / rel.rstrip("/")
+        if target.exists():
+            if args.dry_run:
+                print(f"  [dry-run] clean untracked: {rel}")
+            else:
+                import shutil
+                if target.is_dir():
+                    shutil.rmtree(target)
+                else:
+                    target.unlink()
+                removed.append(rel)
+
+    settings_file = ROOT / "settings.gradle.kts"
+    if settings_file.exists():
+        content = settings_file.read_text(encoding="utf-8")
+        cleaned = re.sub(r'\r?\n?include\(":iosApp"\)\r?\n?', "\n", content)
+        if cleaned != content:
+            if args.dry_run:
+                print('  [dry-run] strip include(":iosApp") from settings.gradle.kts')
+            else:
+                settings_file.write_text(cleaned, encoding="utf-8")
+                removed.append('settings.gradle.kts:include(":iosApp")')
+
+    print(f"Pruned {len(removed)} iOS item(s)." if not args.dry_run else "Dry run complete.")
+    return 0
+
+
 def cmd_advance_base(args: argparse.Namespace) -> int:
     state = load_state()
     full_sha = git("rev-parse", args.commit).stdout.strip()
@@ -695,6 +755,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_adv = sub.add_parser("advance-base", help="Advance recorded upstream base commit after a completed sync.")
     p_adv.add_argument("commit", help="Upstream commit hash to record.")
     p_adv.set_defaults(func=cmd_advance_base)
+
+    p_prune = sub.add_parser("prune-ios", help="Remove any iosApp/ or KMP iOS files/includes (e.g. after git merge --no-commit).")
+    p_prune.add_argument("--dry-run", action="store_true")
+    p_prune.set_defaults(func=cmd_prune_ios)
 
     return parser
 

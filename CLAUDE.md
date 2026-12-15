@@ -1,9 +1,10 @@
 # PennyWise — Agent Guide
 
 PennyWise is a privacy-first, AI-powered expense tracker that extracts
-transactions from bank SMS **entirely on-device**. The primary app is Android
-(Jetpack Compose + Material 3); the repo also contains a Kotlin Multiplatform
-`shared` module, an `iosApp`, and a `pennywise-web` frontend.
+transactions from bank SMS **entirely on-device**. This repository is an
+Android-only fork (Jetpack Compose + Material 3); it contains the `app` module,
+a Kotlin Multiplatform `shared` module, a `parser-core` module, and a
+`pennywise-web` frontend.
 
 **This file is a router, not a manual.** Read the linked topic doc when a task
 touches its area. Everything under **Hard Constraints** is non-negotiable.
@@ -102,7 +103,7 @@ part of the gate — don't use them to verify.
   SMS scanning) · Google AI Edge LiteRT-LM (`Qwen2.5-1.5B-Instruct`,
   `Qwen3-0.6B`, `Gemma 3 1B-IT`) for on-device AI.
 - **Modules:** `app` (Android) · `parser-core` (pure-Kotlin bank SMS parsers, no
-  Android deps) · `shared` (KMP) · `iosApp` · `pennywise-web`.
+  Android deps) · `shared` (KMP) · `pennywise-web`.
 - **UI:** Material You dynamic color (Android 12+), full light/dark with semantic
   color roles, 8dp grid, Material 3 type scale. All screens use
   `PennyWiseScaffold` for consistent system-bar / TopAppBar handling. Always

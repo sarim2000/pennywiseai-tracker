@@ -74,8 +74,8 @@ jobs:
     - name: Compile standard debug app
       run: ./gradlew :app:compileStandardDebugKotlin --build-cache
 
-    - name: Build debug APK
-      run: ./gradlew :app:assembleDebug --build-cache
+    - name: Build fdroid debug APK
+      run: ./gradlew :app:assembleFdroidDebug --build-cache
 
     - name: Upload standard debug APK
       uses: actions/upload-artifact@v7

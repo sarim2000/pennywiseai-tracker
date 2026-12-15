@@ -90,6 +90,13 @@ Committed in repo using only Python 3 stdlib + `git` + `gradlew.bat` (Windows-na
   - `DemoDataStore` & `DemoModeManager` read/write isolation.
   - No double-subtraction between `FinancialBrainRepository` / `SafeToSpend` (`SubscriptionEntity` bills) and card statement bills.
 
+### E. Android-Only Fork — iOS Exclusion Rules (DO NOT PULL iOS CODE)
+- **This is an Android-only fork:** `iosApp/`, `include(":iosApp")`, and Kotlin Multiplatform iOS targets (`iosX64` / `iosArm64` / `iosSimulatorArm64` + `iosMain` / `iosTest` / `IosCompatibilityTest` in `parser-core` and `shared`) have been completely removed.
+- **Never pull iOS code from upstream:** Any upstream changes under `iosApp/`, `parser-core/src/iosMain/`, `parser-core/src/iosTest/`, `shared/src/iosMain/`, or iOS parity tests must be ignored/excluded.
+  - `scripts/upstream_sync.py status` / `inspect` flag them as `iosApp (ignored)` and `sync-parser-core` automatically skips them.
+  - After running `git merge --no-commit upstream/main`, run `python scripts/upstream_sync.py prune-ios` to strip any newly merged iOS files or `include(":iosApp")` lines before committing.
+
+
 ---
 
 ## 4. Standard Recurring Sync Workflow

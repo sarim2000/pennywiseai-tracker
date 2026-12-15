@@ -96,12 +96,6 @@ scripts/release-notes/node_modules/
 # Codegraph index
 .codegraph/
 
-# iOS fastlane env (ASC key/issuer IDs)
-iosApp/fastlane/.env
-
-# fastlane run artifact (regenerated every run)
-iosApp/fastlane/report.xml
-
 # git worktrees (superpowers SDD)
 .worktrees/
 /relay/.wrangler/

@@ -424,7 +424,6 @@ This project is licensed under AGPL v3, which means:
 
 <p align="center">
 <a href="https://github.com/sarim2000/pennywiseai-tracker/releases">Download</a> •
-<a href="https://apps.apple.com/app/id6793073167">iOS App</a> •
 <a href="https://github.com/sarim2000/pennywiseai-tracker/issues">Report Bug</a> •
 <a href="https://github.com/sarim2000/pennywiseai-tracker/issues">Request Feature</a>
 </p>

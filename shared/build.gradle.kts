@@ -17,19 +17,6 @@ kotlin {
         withHostTest {}
     }
 
-    if (org.jetbrains.kotlin.konan.target.HostManager.hostIsMac) {
-        // No iosX64: androidx.sqlite 2.7+ dropped Intel-simulator artifacts.
-        iosArm64()
-        iosSimulatorArm64()
-    }
-
-    targets.withType<org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget>().configureEach {
-        binaries.framework {
-            baseName = "Shared"
-            isStatic = true
-        }
-    }
-
     sourceSets {
         commonMain.configure {
             dependencies {
@@ -55,16 +42,9 @@ kotlin {
                 implementation(libs.pdfbox.android)
             }
         }
-        if (org.jetbrains.kotlin.konan.target.HostManager.hostIsMac) {
-            iosMain { kotlin.srcDir("src/bankParserMain/kotlin") }
-        }
     }
 }
 
 dependencies {
     add("kspAndroid", libs.androidx.room.compiler)
-    if (org.jetbrains.kotlin.konan.target.HostManager.hostIsMac) {
-        add("kspIosArm64", libs.androidx.room.compiler)
-        add("kspIosSimulatorArm64", libs.androidx.room.compiler)
-    }
 }

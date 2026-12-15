@@ -73,6 +73,41 @@ interface RefundLinkDao {
     """)
     suspend fun getRefundCandidates(purchaseId: Long, currency: String, since: LocalDateTime): List<TransactionEntity>
 
+    /**
+     * What a payment in [currency] could have paid back, before [until]: live purchases that
+     * can take money back ([MoneyBack.canBePurchase], not put toward a goal) and aren't
+     * linked to [refundId] already, from [since] on, plus those waiting to be paid back from
+     * any day, with something left to come back. Not one already marked paid back: [link]
+     * would drop that mark, and with it an old reimbursement link (#1389) to another payment.
+     * Card purchases only with [includeCredit] (the
+     * user counts card spend), so they can't fill [limit] and then be dropped. Waiting ones
+     * first, then newest first, at most [limit]. `date_time` compares as text, so both bounds are loose: the caller filters
+     * on the parsed date. Amounts compare as REAL here, so the caller keeps the exact check
+     * on what is left ([TransactionEntity.refundedTotal] is the linked part).
+     */
+    @Transaction
+    @Query("""
+        SELECT * FROM transactions
+        WHERE (transaction_type = 'EXPENSE' OR (:includeCredit AND transaction_type = 'CREDIT'))
+          AND is_deleted = 0 AND UPPER(currency) = UPPER(:currency)
+          AND date_time < :until AND (date_time >= :since OR reimbursement_status = 'PENDING')
+          AND loan_id IS NULL AND lent_shares_total IS NULL
+          AND (reimbursement_status IS NULL OR reimbursement_status = 'PENDING')
+          AND (refunded_total IS NULL OR CAST(refunded_total AS REAL) < CAST(amount AS REAL))
+          AND id NOT IN (SELECT purchase_id FROM refund_links WHERE refund_id = :refundId)
+          AND id NOT IN (SELECT transaction_id FROM goal_contributions WHERE transaction_id IS NOT NULL)
+        ORDER BY CASE WHEN reimbursement_status = 'PENDING' THEN 1 ELSE 0 END DESC, date_time DESC, id DESC
+        LIMIT :limit
+    """)
+    suspend fun getPurchaseCandidates(
+        refundId: Long,
+        currency: String,
+        since: LocalDateTime,
+        until: LocalDateTime,
+        includeCredit: Boolean,
+        limit: Int,
+    ): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getTransaction(id: Long): TransactionEntity?
 
@@ -241,6 +276,23 @@ interface RefundLinkDao {
             syncRefundTotals(purchaseId)
             val waiting = purchase.reimbursementStatus == com.pennywiseai.tracker.data.database.entity.ReimbursementStatus.PENDING
             if (!waiting || left.signum() <= 0) clearReimbursement(purchaseId)
+        }
+        return made
+    }
+
+    /**
+     * [link] the other way round, from the payment's screen: links [refundId] to each of
+     * [purchaseIds] in order, each taking the smaller of what is left on it and what is still
+     * free on the payment, until nothing is free. Same rules as [link], one purchase at a
+     * time. Returns the links made, as (purchase id, amount).
+     */
+    @Transaction
+    suspend fun linkPurchases(refundId: Long, purchaseIds: List<Long>, now: LocalDateTime = LocalDateTime.now()): List<Pair<Long, BigDecimal>> {
+        val made = mutableListOf<Pair<Long, BigDecimal>>()
+        for (purchaseId in purchaseIds) {
+            val refund = getTransaction(refundId) ?: break
+            if (MoneyBack.freeOn(refund).signum() <= 0) break
+            link(purchaseId, listOf(refundId to null), now).forEach { (_, amount) -> made += purchaseId to amount }
         }
         return made
     }

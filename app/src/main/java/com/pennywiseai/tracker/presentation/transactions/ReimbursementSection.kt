@@ -85,8 +85,9 @@ import java.time.YearMonth
  * "Paid back" on the transaction screen (#1389, #1525). On a purchase: the money linked
  * back to it ("Paid back · 450 of 1,000"), each row unlinkable, and "Link money back"
  * while something is left; or, with nothing linked, waiting to be paid back or labelled
- * paid back outside the app. On money received: the purchases it pays back. Draws
- * nothing otherwise.
+ * paid back outside the app. On money received: the purchases it pays back, and "Link
+ * another purchase" while some of it is free; with nothing linked, "Link to a purchase"
+ * while a purchase in its currency is waiting to be paid back. Draws nothing otherwise.
  */
 @Composable
 fun ReimbursementSection(
@@ -95,18 +96,24 @@ fun ReimbursementSection(
     onOpenTransaction: (Long) -> Unit,
     onOpenAll: () -> Unit,
     onPickPayment: () -> Unit,
+    onPickPurchase: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val moneyBack by viewModel.moneyBack.collectAsStateWithLifecycle()
     val paysBack by viewModel.paysBack.collectAsStateWithLifecycle()
     val canLink by viewModel.canLink.collectAsStateWithLifecycle()
+    val canPay by viewModel.canPay.collectAsStateWithLifecycle()
+    val purchasesToLink by viewModel.purchasesToLink.collectAsStateWithLifecycle()
     val oldPayment by viewModel.oldPayment.collectAsStateWithLifecycle()
     val oldPaidBack by viewModel.oldPaidBack.collectAsStateWithLifecycle()
     val status = transaction.reimbursementStatus
     val isIncome = transaction.transactionType == TransactionType.INCOME
+    // False next to an old reimbursement link (#1389), which stays as it was.
+    val offerPurchase = canPay
 
     val title = when {
-        isIncome && (paysBack.isNotEmpty() || oldPaidBack.isNotEmpty()) -> stringResource(R.string.reimburse_paid_back_title)
+        isIncome && (paysBack.isNotEmpty() || oldPaidBack.isNotEmpty() || (offerPurchase && purchasesToLink > 0)) ->
+            stringResource(R.string.reimburse_paid_back_title)
         !isIncome && moneyBack.isNotEmpty() -> stringResource(
             R.string.money_back_section_title,
             CurrencyFormatter.formatCurrency(transaction.refundedTotal ?: BigDecimal.ZERO, transaction.currency),
@@ -130,7 +137,7 @@ fun ReimbursementSection(
             TextButton(onClick = onOpenAll, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.reimburse_see_all)) }
         }
         if (isIncome) {
-            PaysBackRows(viewModel, transaction, paysBack, oldPaidBack, onOpenTransaction)
+            PaysBackRows(viewModel, transaction, paysBack, oldPaidBack, offerPurchase, onOpenTransaction, onPickPurchase)
         } else {
             PurchaseRows(viewModel, transaction, moneyBack, canLink, oldPayment, onOpenTransaction, onPickPayment)
         }
@@ -255,12 +262,20 @@ private fun PaysBackRows(
     transaction: TransactionEntity,
     paysBack: List<com.pennywiseai.tracker.data.database.entity.LinkedTransaction>,
     oldPaidBack: List<TransactionEntity>,
+    offerPurchase: Boolean,
     onOpenTransaction: (Long) -> Unit,
+    onPickPurchase: () -> Unit,
 ) {
     val free = MoneyBack.freeOn(transaction)
+    // Money excluded from analytics counts as nothing, so its unlinked part isn't income either.
+    val notLinked = if (transaction.excludedFromAnalytics) R.string.money_back_not_linked_excluded else R.string.money_back_not_linked
+    val hasLinks = paysBack.isNotEmpty() || oldPaidBack.isNotEmpty()
+    // Linked: "Link another purchase" says what's free. Nothing linked: the section shows while
+    // a purchase is waiting to be paid back (ReimbursementSection's title).
+    val linkRow = offerPurchase && (!hasLinks || free.signum() > 0)
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         GroupedList {
-            val count = paysBack.size + oldPaidBack.size
+            val count = paysBack.size + oldPaidBack.size + if (linkRow) 1 else 0
             paysBack.forEachIndexed { i, linked ->
                 val purchase = linked.transaction
                 GroupedRow(position = ListItemPosition.from(i, count), onClick = { onOpenTransaction(purchase.id) }) {
@@ -290,10 +305,29 @@ private fun PaysBackRows(
                     )
                 }
             }
+            if (linkRow) {
+                GroupedRow(position = ListItemPosition.from(count - 1, count), onClick = onPickPurchase) {
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(Dimensions.Icon.medium),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    RowLabels(
+                        title = stringResource(if (hasLinks) R.string.money_back_link_another else R.string.money_back_link_purchase),
+                        subtitle = if (hasLinks) {
+                            stringResource(notLinked, CurrencyFormatter.formatCurrency(free, transaction.currency))
+                        } else {
+                            stringResource(R.string.money_back_link_purchase_hint)
+                        },
+                        titleColor = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
         }
-        if (paysBack.isNotEmpty() && free.signum() > 0) {
+        if (!linkRow && paysBack.isNotEmpty() && free.signum() > 0) {
             Text(
-                stringResource(R.string.money_back_not_linked, CurrencyFormatter.formatCurrency(free, transaction.currency)),
+                stringResource(notLinked, CurrencyFormatter.formatCurrency(free, transaction.currency)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = Spacing.sm),
@@ -468,7 +502,7 @@ fun PaidBackBySheet(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PinnedToScreenBottom(content: @Composable () -> Unit) {
+internal fun PinnedToScreenBottom(content: @Composable () -> Unit) {
     val density = LocalDensity.current
     // Where the footer ends when the sheet is fully open: above the navigation bar and the sheet's bottom padding.
     val bottomGap = WindowInsets.navigationBars.getBottom(density) + with(density) { Spacing.md.toPx() }
@@ -556,4 +590,4 @@ private fun SheetFooter(
     }
 }
 
-private const val DISABLED_ALPHA = 0.38f
+internal const val DISABLED_ALPHA = 0.38f

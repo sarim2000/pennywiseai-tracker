@@ -153,6 +153,9 @@ fun TransactionDetailScreen(
     LaunchedEffect(transaction) { reimbursementViewModel.setTransaction(transaction) }
     LaunchedEffect(Unit) { reimbursementViewModel.changed.collect { viewModel.loadTransaction(transactionId) } }
     var showPaidBackBy by rememberSaveable { mutableStateOf(false) }
+    // Money received: "What did it pay back?".
+    var showPaysBack by rememberSaveable { mutableStateOf(false) }
+    val canPay by reimbursementViewModel.canPay.collectAsStateWithLifecycle()
     fun closeAddToGoal() { showAddToGoal = false; goalsViewModel.closeSheet() }
     // Bumped by each confirmed user action that settles the receipt: Save, Add to goal.
     var settleRequests by remember { mutableIntStateOf(0) }
@@ -353,6 +356,16 @@ fun TransactionDetailScreen(
                                 }
                             )
                         }
+                        if (canPay) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.money_back_link_purchase)) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ReceiptLong, contentDescription = null) },
+                                onClick = {
+                                    dismiss()
+                                    showPaysBack = true
+                                }
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.txn_detail_menu_duplicate)) },
                             leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
@@ -427,7 +440,8 @@ fun TransactionDetailScreen(
                             transaction = it,
                             onOpenTransaction = onNavigateToTransaction,
                             onOpenAll = onNavigateToReimbursements,
-                            onPickPayment = { showPaidBackBy = true }
+                            onPickPayment = { showPaidBackBy = true },
+                            onPickPurchase = { showPaysBack = true }
                         )
                     }
                 },
@@ -451,6 +465,12 @@ fun TransactionDetailScreen(
     if (showPaidBackBy) {
         transaction?.let { txn ->
             PaidBackBySheet(reimbursementViewModel, txn, onDismiss = { showPaidBackBy = false })
+        }
+    }
+
+    if (showPaysBack) {
+        transaction?.let { txn ->
+            PaysBackSheet(reimbursementViewModel, txn, onDismiss = { showPaysBack = false })
         }
     }
 

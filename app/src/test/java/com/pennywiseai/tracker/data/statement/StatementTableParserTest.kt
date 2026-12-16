@@ -335,6 +335,28 @@ class StatementTableParserTest {
     }
 
     @Test
+    fun `a Dr-Cr column keeps its role beside a footer, and a lone letter elsewhere is no direction`() {
+        val rows = StatementTableParser.readCsv(
+            """
+            Date,Description,Status,Amount,Dr/Cr
+            01/04/2025,SHOP,C,100,DR
+            02/04/2025,REFUND,C,50,CR
+            ,Total,,150,Total
+            """.trimIndent()
+        )
+        val mapping = StatementTableParser.guessMapping(rows)
+        assertEquals(4, mapping.typeColumn)
+        assertEquals(
+            listOf(TransactionType.EXPENSE, TransactionType.INCOME),
+            StatementTableParser.parse(rows, mapping, account).transactions.map { it.type }
+        )
+        // With no Dr/Cr cell in the row, "D" under Status doesn't decide: an unsigned amount stays money in.
+        val bare = StatementTableParser.readCsv("Date,Description,Status,Amount\n01/04/2025,SHOP,D,100")
+        val untyped = StatementTableParser.parse(bare, StatementTableParser.guessMapping(bare), account).transactions
+        assertEquals(listOf(TransactionType.INCOME), untyped.map { it.type })
+    }
+
+    @Test
     fun `a channel in a Transaction Type column doesn't override the sign`() {
         val rows = StatementTableParser.readCsv(
             """

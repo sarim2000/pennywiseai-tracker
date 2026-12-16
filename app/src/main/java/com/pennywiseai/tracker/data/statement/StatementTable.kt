@@ -227,14 +227,20 @@ object StatementTableParser {
 
     /**
      * A Dr/Cr column: named so ("Dr/Cr"), or a "Type" column whose cells really
-     * are Dr/Cr words. A "Transaction Type" of Card/UPI/NEFT is a channel, not a direction.
+     * are Dr/Cr words. A "Transaction Type" of Card/UPI/NEFT is a channel, not a
+     * direction, and a "Credit/Debit Instrument" column says how the money moved
+     * (wallet, bank account, card) — so the name alone isn't enough: the cells
+     * must read as directions.
      */
-    private fun guessTypeColumn(rows: List<List<String>>, headerRow: Int, header: List<String>): Int {
-        header.indexOfFirst { h -> DIRECTION_HEADERS.any { it in h } }.takeIf { it >= 0 }?.let { return it }
-        val typed = header.indexOfFirst { "type" in it }.takeIf { it >= 0 } ?: return StatementColumnMapping.NONE
-        val cells = rows.drop(headerRow + 1).map { it.cell(typed) }.filter { it.isNotBlank() }.take(200)
-        return if (cells.isNotEmpty() && cells.count { directionWord(it) != null } * 10 >= cells.size * 9) typed
-        else StatementColumnMapping.NONE
+    private fun guessTypeColumn(rows: List<List<String>>, headerRow: Int, header: List<String>): Int =
+        header.indices.firstOrNull { i ->
+            (DIRECTION_HEADERS.any { it in header[i] } || "type" in header[i]) &&
+                holdsDirections(rows, headerRow, i)
+        } ?: StatementColumnMapping.NONE
+
+    private fun holdsDirections(rows: List<List<String>>, headerRow: Int, column: Int): Boolean {
+        val cells = rows.drop(headerRow + 1).map { it.cell(column) }.filter { it.isNotBlank() }.take(200)
+        return cells.isNotEmpty() && cells.count { directionWord(it) != null } * 10 >= cells.size * 9
     }
 
     /** Debit (true) / credit (false) for an exact Dr/Cr word, else null. */
@@ -472,7 +478,11 @@ object StatementTableParser {
         val cell = parseAmount(row.cell(mapping.amountColumn)) ?: return null
         if (cell.value.signum() == 0) return null
         // Only an exact Dr/Cr word overrides the sign; "Card" or "UPI" says nothing about direction.
-        val debit = directionWord(row.cell(mapping.typeColumn)) ?: (cell.negative == true)
+        // An unsigned amount with a silent type column (a saved mapping pointing at a
+        // non-direction column) still reads a direction from any other exact Dr/Cr cell.
+        val typed = directionWord(row.cell(mapping.typeColumn))
+            ?: if (cell.negative == null) row.firstNotNullOfOrNull { directionWord(it) } else null
+        val debit = typed ?: (cell.negative == true)
         val type = if (debit) TransactionType.EXPENSE else TransactionType.INCOME
         return cell.value.abs() to type
     }

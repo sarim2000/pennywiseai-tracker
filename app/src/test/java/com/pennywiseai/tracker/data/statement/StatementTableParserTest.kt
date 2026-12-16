@@ -305,6 +305,36 @@ class StatementTableParserTest {
     }
 
     @Test
+    fun `PhonePe CSV takes the direction from Transaction Type, not Credit-Debit Instrument`() {
+        // PhonePe exports an unsigned Amount; the direction is in Transaction Type,
+        // several rows below a preamble (header row isn't fixed).
+        val csv = """
+            PhonePe Transaction Statement,,,,,,,
+            Account: XXXX1234,,,,,,,
+            Period: 01/04/2025 - 30/04/2025,,,,,,,
+            Generated on 05/05/2025,,,,,,,
+            Date,Time,Transaction Details,Transaction Id,UTR,Transaction Type,Credit/Debit Instrument,Amount
+            01/04/2025,10:15:00,Paid to GROCERY MART,TXN0001,UTR0000000001,DEBIT,PhonePe Wallet,250.50
+            02/04/2025,11:30:00,Received from EXAMPLE CORP,TXN0002,UTR0000000002,CREDIT,Bank Account,"1,000.00"
+        """.trimIndent()
+        val rows = StatementTableParser.readCsv(csv)
+        assertEquals(4, StatementTableParser.guessHeaderRow(rows))
+        val mapping = StatementTableParser.guessMapping(rows)
+        assertEquals(0, mapping.dateColumn)
+        assertEquals(2, mapping.descriptionColumn)
+        assertEquals(7, mapping.amountColumn)
+        assertEquals(5, mapping.typeColumn)
+
+        val txns = StatementTableParser.parse(rows, mapping, account).transactions
+        assertEquals(listOf(TransactionType.EXPENSE, TransactionType.INCOME), txns.map { it.type })
+        assertEquals(listOf(BigDecimal("250.50"), BigDecimal("1000.00")), txns.map { it.amount })
+
+        // A mapping saved while the instrument column was picked still reads the row's direction.
+        val stale = StatementTableParser.parse(rows, mapping.copy(typeColumn = 6), account).transactions
+        assertEquals(listOf(TransactionType.EXPENSE, TransactionType.INCOME), stale.map { it.type })
+    }
+
+    @Test
     fun `a channel in a Transaction Type column doesn't override the sign`() {
         val rows = StatementTableParser.readCsv(
             """

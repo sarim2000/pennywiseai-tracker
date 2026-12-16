@@ -1,9 +1,12 @@
 package com.pennywiseai.tracker.ui.components
 
+import android.os.Build
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -126,6 +129,9 @@ fun QuickCategoryPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState
     ) {
+        // Before Android 9 a new window focuses its first focusable view: without this the
+        // tags field takes it and the keyboard covers the categories (#1629).
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) Spacer(Modifier.size(1.dp).focusable())
         if (onTagsChanged != null) {
             var tags by remember(initialTags) { mutableStateOf(initialTags) }
             TagInputField(

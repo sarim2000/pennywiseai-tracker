@@ -350,10 +350,14 @@ class StatementTableParserTest {
             listOf(TransactionType.EXPENSE, TransactionType.INCOME),
             StatementTableParser.parse(rows, mapping, account).transactions.map { it.type }
         )
-        // With no Dr/Cr cell in the row, "D" under Status doesn't decide: an unsigned amount stays money in.
-        val bare = StatementTableParser.readCsv("Date,Description,Status,Amount\n01/04/2025,SHOP,D,100")
-        val untyped = StatementTableParser.parse(bare, StatementTableParser.guessMapping(bare), account).transactions
-        assertEquals(listOf(TransactionType.INCOME), untyped.map { it.type })
+        // A mapped column that says nothing: "D" under Status doesn't decide, an unsigned amount stays money in.
+        val bare = StatementTableParser.readCsv("Date,Description,Status,Amount,Note\n01/04/2025,SHOP,D,100,x")
+        val silent = StatementTableParser.guessMapping(bare).copy(typeColumn = 4)
+        assertEquals(listOf(TransactionType.INCOME), StatementTableParser.parse(bare, silent, account).transactions.map { it.type })
+        // No type column is the user's choice: even a full "Debit" elsewhere doesn't decide.
+        val word = StatementTableParser.readCsv("Date,Description,Status,Amount\n01/04/2025,SHOP,Debit,100")
+        val none = StatementTableParser.guessMapping(word).copy(typeColumn = StatementColumnMapping.NONE)
+        assertEquals(listOf(TransactionType.INCOME), StatementTableParser.parse(word, none, account).transactions.map { it.type })
     }
 
     @Test

@@ -485,8 +485,9 @@ object StatementTableParser {
         // An unsigned amount with a silent type column (a saved mapping pointing at a
         // non-direction column) still reads a direction from any other exact Dr/Cr cell. Not a
         // lone "C" or "D" there: outside a Dr/Cr column that can be a status or a code.
+        // Not with no type column either: that is the user's choice, and the sign alone decides.
         val typed = directionWord(row.cell(mapping.typeColumn))
-            ?: if (cell.negative == null) row.firstNotNullOfOrNull { c -> directionWord(c).takeIf { c.trim().length > 1 } } else null
+            ?: if (cell.negative == null && mapping.typeColumn != StatementColumnMapping.NONE) row.firstNotNullOfOrNull { c -> directionWord(c).takeIf { c.trim().length > 1 } } else null
         val debit = typed ?: (cell.negative == true)
         val type = if (debit) TransactionType.EXPENSE else TransactionType.INCOME
         return cell.value.abs() to type

@@ -80,6 +80,15 @@ class SubscriptionsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * The transactions behind [suggestion]'s payments, by id, for its review sheet:
+     * read only when the sheet opens, so the suggestion lists (here and on Home)
+     * don't carry every payment's SMS.
+     */
+    suspend fun suggestionPayments(suggestion: RecurringSuggestion): Map<Long, TransactionEntity> =
+        transactionRepository.getTransactionsByIds(suggestion.payments.map { it.transactionId })
+            .associateBy { it.id }
+
     /** "Not recurring": never suggested again (undoable from the snackbar). */
     fun dismissSuggestion(suggestion: RecurringSuggestion) {
         viewModelScope.launch {

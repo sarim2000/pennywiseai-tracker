@@ -103,6 +103,8 @@ fun SubscriptionsScreen(
     planTab: PlanTabHost? = null,
     /** The bill a Home row was tapped on: scrolled to and briefly tinted. */
     focusBillId: Long? = null,
+    /** Opens a transaction, from a payment in a suggested bill's review. */
+    onOpenTransaction: ((Long) -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
@@ -491,11 +493,17 @@ fun SubscriptionsScreen(
     }
 
     reviewTarget?.let { target ->
+        // Null until read: the payments' SMS loads only once Review is tapped.
+        val paymentDetails by produceState<Map<Long, TransactionEntity>?>(null, target.key) {
+            value = viewModel.suggestionPayments(target)
+        }
         RecurringSuggestionSheet(
             suggestion = target,
+            paymentDetails = paymentDetails,
             onDismiss = { reviewTarget = null },
             onTrack = { amount -> viewModel.acceptSuggestion(target, amount) },
-            onNotRecurring = { viewModel.dismissSuggestion(target) }
+            onNotRecurring = { viewModel.dismissSuggestion(target) },
+            onOpenTransaction = onOpenTransaction,
         )
     }
 

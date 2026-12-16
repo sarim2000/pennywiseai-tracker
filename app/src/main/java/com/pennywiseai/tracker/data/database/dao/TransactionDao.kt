@@ -212,6 +212,10 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :transactionId")
     suspend fun getTransactionById(transactionId: Long): TransactionEntity?
 
+    /** For a handful of ids (a suggested bill's payments), not a whole ledger. */
+    @Query("SELECT * FROM transactions WHERE id IN (:ids)")
+    suspend fun getTransactionsByIds(ids: List<Long>): List<TransactionEntity>
+
     @Transaction
     @Query("""
         SELECT * FROM transactions

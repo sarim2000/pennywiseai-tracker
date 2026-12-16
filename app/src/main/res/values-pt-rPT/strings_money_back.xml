@@ -5,11 +5,25 @@
     <!-- %1$s is an amount -->
     <!-- Content description of the × on a linked row. %1$s is the other transaction's merchant -->
     <!-- On money received, under the purchases it pays back. %1$s is an amount -->
+    <!-- The same, on money received that is excluded from analytics, so it counts as nothing -->
     <!-- "What paid it back?" sheet. %1$s is what a ticked payment gives, %2$s what was free on it -->
     <!-- %1$s is what is still free on a payment that is partly linked already -->
     <!-- %1$s is what has come back, %2$s the purchase's amount, %3$s what is left -->
     <!-- %1$s is an amount, %2$s the purchase's budget month, e.g. "November 2026", or "25 Oct – 24 Nov 2026" when the budget month starts on another day -->
     <!-- "What paid it back?" sheet, under the title, for a purchase that counts in no total: why no payment is listed -->
+    <!-- Money received: start linking it to the purchases it paid back (section row and menu item) -->
+    <!-- Money received, under the purchases it pays back, while some of it isn't linked -->
+    <!-- "What did it pay back?" sheet, opened from money received -->
+    <!-- %1$s is a currency code, %2$s and %3$s dates: the payment's day and 60 days before it -->
+    <!-- Group of the purchases not marked as waiting to be paid back -->
+    <!-- On a purchase the payment has nothing left for -->
+    <!-- %1$s is what the ticked purchases take, %2$s the payment's amount, %3$s what still counts as income -->
+    <!-- The same, on a payment excluded from analytics: what isn't linked counts as nothing -->
+    <!-- Warning on a payment set as a refund in a category. %1$s is the category -->
+    <!-- Warning on a payment set as extra budget for a category. %1$s is the category -->
+    <!-- Warning on a payment with a budget impact but no category -->
+    <!-- Follows one of the warnings above. %1$s is what isn't linked -->
+    <!-- The same, on a payment excluded from analytics -->
     <!-- Transaction list: chip under a purchase's struck-through amount. %1$s is what it comes to -->
     <!-- Transaction list: chip under the struck-through amount of money received that is linked. %1$s is what still counts as income, e.g. "+EGP 150" -->
 </resources>

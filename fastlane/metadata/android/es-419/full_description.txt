@@ -10,11 +10,9 @@ La app funciona leyendo los SMS del banco; eso es todo lo que ofrece el producto
 • Una línea de tiempo de gastos clara y con función de búsqueda que se mantiene actualizada automáticamente
 
 ★ Presupuestos y análisis
-
 • Establece presupuestos mensuales por categoría y sigue tu progreso a medida que vas gastando
 • Tendencias de gasto, desgloses por categoría y comparaciones mes a mes
 • Detección automática de suscripciones: identifica los pagos recurrentes que habías olvidado
-
 • Reglas inteligentes para clasificar automáticamente las transacciones a tu manera
 
 ★ Asistente de IA integrado en el dispositivo

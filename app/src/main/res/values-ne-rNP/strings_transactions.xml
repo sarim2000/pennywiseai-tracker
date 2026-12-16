@@ -379,6 +379,7 @@
     <string name="quick_category_not_income">आम्दानी होइन</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
     <string name="quick_category_progress">%2$d मध्ये %1$d</string>
+    <!-- Walking unsorted rows: move on without a category; it stays unsorted for next time -->
     <string name="quick_category_save_failed">सेभ गर्न सकिएन। फेरि प्रयास गर्नुहोस्।</string>
     <!-- Quick cash add sheet (the widgets' + and the evening recap) -->
     <string name="quick_add_more_details">थप विवरण</string>

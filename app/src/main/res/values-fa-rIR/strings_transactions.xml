@@ -29,6 +29,7 @@
     <!-- Shared transaction components -->
     <!-- Category picker row for money no category fits; opens "What was this?" -->
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
+    <!-- Walking unsorted rows: move on without a category; it stays unsorted for next time -->
     <!-- Quick cash add sheet (the widgets' + and the evening recap) -->
     <!-- %1$s amount with currency, %2$s category -->
     <!-- Amount sums: the operator row above the keyboard while an amount field has focus -->

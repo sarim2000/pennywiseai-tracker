@@ -369,6 +369,7 @@
     <string name="quick_category_not_income">ไม่ใช่รายรับ</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
     <string name="quick_category_progress">%1$d จาก %2$d</string>
+    <!-- Walking unsorted rows: move on without a category; it stays unsorted for next time -->
     <string name="quick_category_save_failed">บันทึกไม่สำเร็จ ลองอีกครั้ง</string>
     <!-- Quick cash add sheet (the widgets' + and the evening recap) -->
     <string name="quick_add_more_details">รายละเอียดเพิ่มเติม</string>

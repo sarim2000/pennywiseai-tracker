@@ -305,6 +305,64 @@ class StatementTableParserTest {
     }
 
     @Test
+    fun `PhonePe CSV takes the direction from Transaction Type, not Credit-Debit Instrument`() {
+        // PhonePe exports an unsigned Amount; the direction is in Transaction Type,
+        // several rows below a preamble (header row isn't fixed).
+        val csv = """
+            PhonePe Transaction Statement,,,,,,,
+            Account: XXXX1234,,,,,,,
+            Period: 01/04/2025 - 30/04/2025,,,,,,,
+            Generated on 05/05/2025,,,,,,,
+            Date,Time,Transaction Details,Transaction Id,UTR,Transaction Type,Credit/Debit Instrument,Amount
+            01/04/2025,10:15:00,Paid to GROCERY MART,TXN0001,UTR0000000001,DEBIT,PhonePe Wallet,250.50
+            02/04/2025,11:30:00,Received from EXAMPLE CORP,TXN0002,UTR0000000002,CREDIT,Bank Account,"1,000.00"
+        """.trimIndent()
+        val rows = StatementTableParser.readCsv(csv)
+        assertEquals(4, StatementTableParser.guessHeaderRow(rows))
+        val mapping = StatementTableParser.guessMapping(rows)
+        assertEquals(0, mapping.dateColumn)
+        assertEquals(2, mapping.descriptionColumn)
+        assertEquals(7, mapping.amountColumn)
+        assertEquals(5, mapping.typeColumn)
+
+        val txns = StatementTableParser.parse(rows, mapping, account).transactions
+        assertEquals(listOf(TransactionType.EXPENSE, TransactionType.INCOME), txns.map { it.type })
+        assertEquals(listOf(BigDecimal("250.50"), BigDecimal("1000.00")), txns.map { it.amount })
+
+        // A mapping saved while the instrument column was picked still reads the row's direction.
+        val stale = StatementTableParser.parse(rows, mapping.copy(typeColumn = 6), account).transactions
+        assertEquals(listOf(TransactionType.EXPENSE, TransactionType.INCOME), stale.map { it.type })
+    }
+
+    @Test
+    fun `a Dr-Cr column keeps its role beside a footer, and a lone letter elsewhere is no direction`() {
+        val rows = StatementTableParser.readCsv(
+            """
+            Date,Description,Status,Amount,Dr/Cr
+            ,Opening balance,,,Opening
+            01/04/2025,SHOP,C,100,DR
+            02/04/2025,REFUND,C,50,CR
+            ,Total,,150,Total
+            ,Closing balance,,,Closing
+            """.trimIndent()
+        )
+        val mapping = StatementTableParser.guessMapping(rows)
+        assertEquals(4, mapping.typeColumn)
+        assertEquals(
+            listOf(TransactionType.EXPENSE, TransactionType.INCOME),
+            StatementTableParser.parse(rows, mapping, account).transactions.map { it.type }
+        )
+        // A mapped column that says nothing: "D" under Status doesn't decide, an unsigned amount stays money in.
+        val bare = StatementTableParser.readCsv("Date,Description,Status,Amount,Note\n01/04/2025,SHOP,D,100,x")
+        val silent = StatementTableParser.guessMapping(bare).copy(typeColumn = 4)
+        assertEquals(listOf(TransactionType.INCOME), StatementTableParser.parse(bare, silent, account).transactions.map { it.type })
+        // No type column is the user's choice: even a full "Debit" elsewhere doesn't decide.
+        val word = StatementTableParser.readCsv("Date,Description,Status,Amount\n01/04/2025,SHOP,Debit,100")
+        val none = StatementTableParser.guessMapping(word).copy(typeColumn = StatementColumnMapping.NONE)
+        assertEquals(listOf(TransactionType.INCOME), StatementTableParser.parse(word, none, account).transactions.map { it.type })
+    }
+
+    @Test
     fun `a channel in a Transaction Type column doesn't override the sign`() {
         val rows = StatementTableParser.readCsv(
             """

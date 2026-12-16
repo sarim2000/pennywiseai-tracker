@@ -220,6 +220,17 @@
       "reference": "1234567890",
       "balance": "10000.00"
     },
+    "Bank of Ceylon": {
+      "sender": "BOC",
+      "message": "ATM Cash Deposit Rs 12,500.00 To A/C No XXXXXXXXXX731. Balance available Rs 21,543.21 - Thank you for banking with BOC",
+      "currency": "LKR",
+      "amount": "12500.00",
+      "type": "INCOME",
+      "merchant": "ATM Cash Deposit",
+      "accountLast4": "731",
+      "reference": null,
+      "balance": "21543.21"
+    },
     "Bank of India": {
       "sender": "BOIIND",
       "message": "BOI -  Cash Rs. 500 deposited in your account XX5468 from Cash Acceptor Machine R0807030 at  MAIN ROAD ON 14-10-2025. Available balance Rs. 15000.50",

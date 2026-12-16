@@ -385,6 +385,20 @@ class DeleteKeepsStatedBalanceTest {
     }
 
     @Test
+    fun `a hand-made card at a non-INR bank keeps taking its chosen currency`() {
+        rows += AccountBalanceEntity(
+            id = nextId++, bankName = MISR, accountLast4 = "4444", balance = BigDecimal("100.00"),
+            timestamp = at(9), sourceType = "MANUAL", isCreditCard = true
+        )
+
+        for (id in 2L..3L) {
+            runBlocking { repo.applyTransactionToBalance(MISR, "4444", BigDecimal("40.00"), TransactionType.EXPENSE, id, "INR") }
+        }
+
+        assertEquals("180.00", history(MISR, "4444").last().second)
+    }
+
+    @Test
     fun `changing a hand-added row's currency takes it off the account, and back on`() {
         sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
         handAdd(2, "40.00", "INR")

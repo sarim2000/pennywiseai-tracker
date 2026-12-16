@@ -907,8 +907,7 @@ open class AccountBalanceRepository @Inject constructor(
             return
         }
         val currentAccount = getLatestBalance(bankName, accountLast4) ?: return
-        // A fresh write goes by the resolved currency only: a stale stored default must not let one in.
-        if (currency != accountCurrency(currentAccount)) return
+        if (!takesNewAmount(currentAccount, currency)) return
         // Credit-card aware (#636): a purchase on a card must *raise* its
         // outstanding, which the old debit-only formula got backwards.
         val effect = BalanceCalculator.signedBalanceEffect(currentAccount.isLiability, type, amount)
@@ -1186,7 +1185,7 @@ open class AccountBalanceRepository @Inject constructor(
         }
         if (!nowRowIfNoOwnRow) return
         val latest = getLatestBalance(bank, acct) ?: return
-        if (txn.currency != accountCurrency(latest)) return
+        if (!takesNewAmount(latest, txn.currency)) return
         var effect = BalanceCalculator.signedBalanceEffect(latest.isLiability, type, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return
@@ -1217,6 +1216,16 @@ open class AccountBalanceRepository @Inject constructor(
         own.smsSource == null && !holds(own, txn.currency) -> BigDecimal.ZERO
         else -> effect()
     }
+
+    /**
+     * Whether a new amount in [currency] goes on [row]'s account. An account the bank's SMS
+     * ever wrote to goes by the resolved currency only, as its stored one may be a stale
+     * default. One with no SMS rows was made by hand (a card or loan), so the stored
+     * currency is the one the user chose, whatever the latest row's source type says.
+     */
+    private suspend fun takesNewAmount(row: AccountBalanceEntity, currency: String): Boolean =
+        currency == accountCurrency(row) ||
+            (currency == row.currency && accountBalanceDao.countSmsSourcedBalances(row.bankName, row.accountLast4) == 0)
 
     /** The currency [row]'s account holds: resolved, as an SMS account at a non-INR bank may still store the INR default. */
     private fun accountCurrency(row: AccountBalanceEntity): String =
@@ -1304,7 +1313,7 @@ open class AccountBalanceRepository @Inject constructor(
         // An amount in another currency than the account's never moves it (never sum
         // across currencies). With no row of its own there, a later undo moves nothing too.
         // Resolved, as an SMS account at a non-INR bank may still store the INR default.
-        if (txn.currency != accountCurrency(latest)) return
+        if (!takesNewAmount(latest, txn.currency)) return
         var effect = BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return

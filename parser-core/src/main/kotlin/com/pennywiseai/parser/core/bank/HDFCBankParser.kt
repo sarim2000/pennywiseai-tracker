@@ -354,6 +354,7 @@ class HDFCBankParser : BaseIndianBankParser() {
     override fun extractReference(message: String): String? {
         // HDFC specific reference patterns
         val hdfcPatterns = listOf(
+            REFERENCE_NUMBER_IS,
             CompiledPatterns.HDFC.REF_SIMPLE,
             CompiledPatterns.HDFC.UPI_REF_NO,
             CompiledPatterns.HDFC.REF_NO,
@@ -372,6 +373,7 @@ class HDFCBankParser : BaseIndianBankParser() {
 
     override fun extractAccountLast4(message: String): String? {
         super.extractAccountLast4(message)?.let { return it }
+        ACCOUNT_ENDING_LAST4.find(message)?.let { return it.groupValues[1] }
         // Pattern for "Card x####" format in withdrawals — already exactly 4 digits
         CARD_X_LAST4.find(message)?.let { match ->
             return match.groupValues[1]
@@ -729,6 +731,9 @@ class HDFCBankParser : BaseIndianBankParser() {
         val FOR_MERCHANT = Regex("""for\s+([^\n]+?)(?:\s+mandate|\s+will\s+be|\s+ID:|\s+Act:|$)""", RegexOption.IGNORE_CASE)
         val BLOCK_CC_INSTRUCTION = Regex("""\bblock\s?p?cc\b""")
         val CARD_X_LAST4 = Regex("""Card\s+x(\d{4})""", RegexOption.IGNORE_CASE)
+        // Alert emails: "account ending in 1234", "reference number is 100000000002"
+        val ACCOUNT_ENDING_LAST4 = Regex("""account\s+ending\s+(?:in\s+)?(?:XX)?(\d{4})\b""", RegexOption.IGNORE_CASE)
+        val REFERENCE_NUMBER_IS = Regex("""reference\s+number\s+is\s+(\d{9,16})""", RegexOption.IGNORE_CASE)
         val PLAIN_CARD_LAST4 = Regex("""HDFC\s+Bank\s+(?:Credit|Debit)\s+Card\s+(\d{4})\b""", RegexOption.IGNORE_CASE)
         val BLOCK_CARD_LAST4 = Regex("""BLOCK\s*(?:DC|P?CC)\s+(\d{4})\b""", RegexOption.IGNORE_CASE)
         val HDFC_BANK_ACCOUNT_MASK = Regex("""HDFC\s+Bank\s+([X\*]+\d{3,6})""", RegexOption.IGNORE_CASE)

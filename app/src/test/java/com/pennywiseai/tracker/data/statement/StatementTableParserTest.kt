@@ -339,9 +339,11 @@ class StatementTableParserTest {
         val rows = StatementTableParser.readCsv(
             """
             Date,Description,Status,Amount,Dr/Cr
+            ,Opening balance,,,Opening
             01/04/2025,SHOP,C,100,DR
             02/04/2025,REFUND,C,50,CR
             ,Total,,150,Total
+            ,Closing balance,,,Closing
             """.trimIndent()
         )
         val mapping = StatementTableParser.guessMapping(rows)

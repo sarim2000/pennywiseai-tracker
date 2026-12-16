@@ -230,13 +230,14 @@ object StatementTableParser {
      * are Dr/Cr words. A "Transaction Type" of Card/UPI/NEFT is a channel, not a
      * direction, and a "Credit/Debit Instrument" column says how the money moved
      * (wallet, bank account, card) — so the name alone isn't enough: the cells
-     * must read as directions. Most of them under a Dr/Cr name (a footer row may put
-     * "Total" there); nearly all under a bare "Type".
+     * must read as directions. At least one under a Dr/Cr name (opening and footer
+     * rows may put other words there, an instrument column never holds one); nearly all
+     * under a bare "Type".
      */
     private fun guessTypeColumn(rows: List<List<String>>, headerRow: Int, header: List<String>): Int =
         header.indices.firstOrNull { i ->
             when {
-                DIRECTION_HEADERS.any { it in header[i] } -> holdsDirections(rows, headerRow, i, outOfTen = 5)
+                DIRECTION_HEADERS.any { it in header[i] } -> holdsDirections(rows, headerRow, i, outOfTen = 0)
                 "type" in header[i] -> holdsDirections(rows, headerRow, i, outOfTen = 9)
                 else -> false
             }
@@ -244,7 +245,8 @@ object StatementTableParser {
 
     private fun holdsDirections(rows: List<List<String>>, headerRow: Int, column: Int, outOfTen: Int): Boolean {
         val cells = rows.drop(headerRow + 1).map { it.cell(column) }.filter { it.isNotBlank() }.take(200)
-        return cells.isNotEmpty() && cells.count { directionWord(it) != null } * 10 >= cells.size * outOfTen
+        val directions = cells.count { directionWord(it) != null }
+        return directions > 0 && directions * 10 >= cells.size * outOfTen
     }
 
     /** Debit (true) / credit (false) for an exact Dr/Cr word, else null. */

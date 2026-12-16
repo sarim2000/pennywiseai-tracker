@@ -605,6 +605,10 @@
     <string name="rules_op_at_or_before">at or before</string>
     <string name="rules_op_exactly_at">exactly at</string>
     <string name="rules_op_is_any_of">is any of</string>
+    <string name="rules_op_is_none_of">is none of</string>
+    <string name="rules_op_does_not_contain">does not contain</string>
+    <string name="rules_op_on_or_after">on or after</string>
+    <string name="rules_op_on_or_before">on or before</string>
     <string name="rules_op_is">is</string>
     <string name="rules_op_is_not">is not</string>
     <string name="rules_op_equals">equals</string>
@@ -650,6 +654,7 @@
     <string name="rules_value_placeholder_category">e.g., Food &amp; Dining</string>
     <string name="rules_value_placeholder_bank">e.g., HDFC Bank</string>
     <string name="rules_value_placeholder_generic">Enter value</string>
+    <string name="rules_value_list_helper">Separate values with commas</string>
 
     <!-- Action editor -->
     <string name="rules_action_type_label">Action Type</string>
@@ -702,6 +707,10 @@
     <string name="rules_preview_op_contains">contains</string>
     <string name="rules_preview_op_starts_with">starts with</string>
     <string name="rules_preview_op_is_any_of">is any of</string>
+    <string name="rules_preview_op_is_none_of">is none of</string>
+    <string name="rules_preview_op_does_not_contain">does not contain</string>
+    <string name="rules_preview_op_on_or_before">is on or before</string>
+    <string name="rules_preview_op_on_or_after">is on or after</string>
     <string name="rules_preview_op_is_not">is not</string>
     <string name="rules_preview_op_matches">matches</string>
     <string name="rules_preview_action_block">block transaction</string>

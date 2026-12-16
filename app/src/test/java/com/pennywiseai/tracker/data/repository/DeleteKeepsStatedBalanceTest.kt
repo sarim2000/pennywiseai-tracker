@@ -349,6 +349,59 @@ class DeleteKeepsStatedBalanceTest {
         assertEquals(listOf(9 to "1000.00", 10 to "1000.00"), history())
     }
 
+    /** A hand-added row on the SMS account, as AddTransactionUseCase books it. */
+    private fun handAdd(id: Long, amount: String, currency: String) = runBlocking {
+        types[id] = TransactionType.EXPENSE to amount
+        currencies[id] = currency
+        repo.applyTransactionToBalance(BANK, ACCT, BigDecimal(amount), TransactionType.EXPENSE, id, currency)
+    }
+
+    private fun balance() = rows.filter { it.bankName == BANK && it.accountLast4 == ACCT }.maxByOrNull { it.timestamp }!!.balance.toPlainString()
+
+    @Test
+    fun `a hand-added amount in another currency never moves an SMS account`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+
+        handAdd(2, "5.00", "USD")
+        assertEquals("1000.00", balance())
+        delete(2)
+        restore(2)
+        edit(2, "7.00")
+        assertEquals("1000.00", balance())
+
+        handAdd(3, "40.00", "INR")
+        assertEquals("960.00", balance())
+    }
+
+    @Test
+    fun `changing a hand-added row's currency takes it off the account, and back on`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        handAdd(2, "40.00", "INR")
+        assertEquals("960.00", balance())
+
+        runBlocking { repo.reflectTransactionEdit(txn(2), txn(2).copy(currency = "USD")) }
+        currencies[2] = "USD"
+        assertEquals("1000.00", balance())
+        delete(2)
+        assertEquals("1000.00", balance())
+        restore(2)
+
+        runBlocking { repo.reflectTransactionEdit(txn(2), txn(2).copy(currency = "INR")) }
+        currencies[2] = "INR"
+        assertEquals("960.00", balance())
+    }
+
+    @Test
+    fun `a row first added in another currency reaches the account once it is put in its currency`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        handAdd(2, "40.00", "USD")
+
+        runBlocking { repo.reflectTransactionEdit(txn(2), txn(2).copy(currency = "INR")) }
+        currencies[2] = "INR"
+
+        assertEquals("960.00", balance())
+    }
+
     @Test
     fun `a transaction whose SMS stated the balance is never rewritten by a delete, edit or restore`() {
         sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")

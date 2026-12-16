@@ -836,6 +836,11 @@ open class AccountBalanceRepository @Inject constructor(
                             BalanceCalculator.signedBalanceEffect(own.isLiability, original.ledgerType(), original.amount)
                         }
                         shiftRowAndDerivedAfter(own, net)
+                    } else if (original!!.smsBody == null && original.currency != updated.currency) {
+                        // Hand-added in another currency, so it never reached the balance: put
+                        // into the account's currency now, it does (the row is stamped now).
+                        shiftSingleAccount(origKey, updated.ledgerType(), updated.amount,
+                            revert = false, updated.id, updated, nowRowIfNoOwnRow = true)
                     }
                 }
                 return@withTransaction
@@ -890,20 +895,24 @@ open class AccountBalanceRepository @Inject constructor(
      * inserting the transaction, so the opening anchor is derived from the
      * pre-insert balance. Shared by manual add (AddTransactionUseCase),
      * subscription mark-as-paid and income-autopay (#570) so all three obey one
-     * balance rule.
+     * balance rule. An amount in another [currency] than the account's never moves it
+     * (never sum across currencies, #1651): a manual account's sum leaves it out, and an
+     * SMS-tracked one gets no row.
      */
     suspend fun applyTransactionToBalance(
         bankName: String,
         accountLast4: String,
         amount: BigDecimal,
         type: TransactionType,
-        transactionId: Long
+        transactionId: Long,
+        currency: String
     ) {
         if (isManualAccount(bankName, accountLast4)) {
             recomputeManualBalance(bankName, accountLast4)
             return
         }
         val currentAccount = getLatestBalance(bankName, accountLast4) ?: return
+        if (!holds(currentAccount, currency)) return
         // Credit-card aware (#636): a purchase on a card must *raise* its
         // outstanding, which the old debit-only formula got backwards.
         val effect = BalanceCalculator.signedBalanceEffect(currentAccount.isLiability, type, amount)
@@ -951,7 +960,8 @@ open class AccountBalanceRepository @Inject constructor(
                 accountLast4 = accountLast4,
                 amount = transaction.amount,
                 type = transaction.transactionType,
-                transactionId = rowId
+                transactionId = rowId,
+                currency = transaction.currency
             )
         }
         rowId
@@ -1180,6 +1190,7 @@ open class AccountBalanceRepository @Inject constructor(
         }
         if (!nowRowIfNoOwnRow) return
         val latest = getLatestBalance(bank, acct) ?: return
+        if (!holds(latest, txn.currency)) return
         var effect = BalanceCalculator.signedBalanceEffect(latest.isLiability, type, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return
@@ -1200,12 +1211,27 @@ open class AccountBalanceRepository @Inject constructor(
     /**
      * What [txn] did to [own]'s account, taken from [effect]: nothing for a row the
      * bank stated the balance of (the bank's figure wins, so it is never rewritten),
-     * and nothing for an SMS in another currency than the account's (see
-     * [BalanceCalculator.balanceAfter]: it kept the balance, never summing across
-     * currencies).
+     * and nothing for an amount in another currency than the account's (see
+     * [BalanceCalculator.balanceAfter] and [applyTransactionToBalance]: both keep the
+     * balance, never summing across currencies). A hand-added row an earlier build put on
+     * the balance in another currency stays there until the bank next states the balance.
      */
-    private fun effectOn(own: AccountBalanceEntity, txn: TransactionEntity, effect: () -> BigDecimal): BigDecimal =
-        if (own.smsSource != null && (txn.balanceAfter != null || txn.currency != own.currency)) BigDecimal.ZERO else effect()
+    private fun effectOn(own: AccountBalanceEntity, txn: TransactionEntity, effect: () -> BigDecimal): BigDecimal = when {
+        own.smsSource != null && (txn.balanceAfter != null || txn.currency != own.currency) -> BigDecimal.ZERO
+        own.smsSource == null && !holds(own, txn.currency) -> BigDecimal.ZERO
+        else -> effect()
+    }
+
+    /** The currency [row]'s account holds: resolved, as an SMS account at a non-INR bank may still store the INR default. */
+    private fun accountCurrency(row: AccountBalanceEntity): String =
+        CurrencyFormatter.resolveAccountCurrency(row.sourceType, row.currency, row.bankName)
+
+    /**
+     * Whether a hand-entered amount in [currency] is in [row]'s account's currency: the
+     * resolved one, or the stored one, which is what the form offered for the account.
+     */
+    private fun holds(row: AccountBalanceEntity, currency: String): Boolean =
+        currency == row.currency || currency == accountCurrency(row)
 
     /**
      * Moves [row] and the derived rows after it by [delta], up to the next bank-stated
@@ -1282,9 +1308,7 @@ open class AccountBalanceRepository @Inject constructor(
         // An amount in another currency than the account's never moves it (never sum
         // across currencies). With no row of its own there, a later undo moves nothing too.
         // Resolved, as an SMS account at a non-INR bank may still store the INR default.
-        val accountCurrency =
-            CurrencyFormatter.resolveAccountCurrency(latest.sourceType, latest.currency, latest.bankName)
-        if (txn.currency != accountCurrency) return
+        if (txn.currency != accountCurrency(latest)) return
         var effect = BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return

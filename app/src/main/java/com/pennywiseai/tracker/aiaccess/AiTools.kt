@@ -241,14 +241,14 @@ class AiTools @Inject constructor(
                     args.string("id") ?: return error("Give the id of the rule, from list_rules."),
                     bypassWriteMode
                 )
-                else -> return error("PennyWise doesn't know the tool $name.")
+                else -> return error("${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} doesn't know the tool $name.")
             }
             text(body.toString(), isError = false)
         } catch (e: Refused) {
             error(e.message!!)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            error(if (name in WRITE_TOOLS) "PennyWise couldn't save that just now. Try again." else "PennyWise couldn't read that just now. Try again.")
+            error(if (name in WRITE_TOOLS) "${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} couldn't save that just now. Try again." else "${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} couldn't read that just now. Try again.")
         }
     }
 
@@ -435,7 +435,7 @@ class AiTools @Inject constructor(
             if (category.isIncome != (txn.transactionType == TransactionType.INCOME)) {
                 throw Refused("\"${category.name}\" is an ${if (category.isIncome) "income" else "expense"} category and doesn't fit this ${txn.transactionType.name} transaction")
             }
-            if (transactions.hasSplits(txn.id)) throw Refused("this transaction is split across categories; change it in PennyWise")
+            if (transactions.hasSplits(txn.id)) throw Refused("this transaction is split across categories; change it in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME}")
         }
 
         val wantedKeys = wantedTags?.distinctBy { it.lowercase() }?.map { tagKey(it) }?.toSet()
@@ -533,12 +533,12 @@ class AiTools @Inject constructor(
 
     private suspend fun updatedRule(id: String, args: JsonObject): TransactionRule {
         val existing = rules.getRuleById(id) ?: throw Refused("No rule with id \"$id\". Use list_rules for the current ids.")
-        if (existing.isSystemTemplate) throw Refused("\"${existing.name}\" is a built-in rule, which can't be changed from here. It can be switched off or edited in PennyWise → Rules.")
-        if (existing.actions.any { it.actionType == ActionType.BLOCK }) throw Refused("\"${existing.name}\" blocks transactions, so it can only be changed in PennyWise → Rules.")
+        if (existing.isSystemTemplate) throw Refused("\"${existing.name}\" is a built-in rule, which can't be changed from here. It can be switched off or edited in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} → Rules.")
+        if (existing.actions.any { it.actionType == ActionType.BLOCK }) throw Refused("\"${existing.name}\" blocks transactions, so it can only be changed in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} → Rules.")
         val updated = try {
             AiToolLogic.ruleUpdated(existing, args)
         } catch (e: IllegalArgumentException) {
-            if ("conditions" !in args && "actions" !in args) throw Refused("This rule uses a condition that can't be written from here. Edit it in PennyWise → Rules.")
+            if ("conditions" !in args && "actions" !in args) throw Refused("This rule uses a condition that can't be written from here. Edit it in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} → Rules.")
             throw Refused(e.message ?: "That rule isn't valid.")
         }
         if (rules.getAllRules().first().any { it.id != id && it.name.equals(updated.name, ignoreCase = true) }) throw Refused("A rule named \"${updated.name}\" already exists.")
@@ -582,8 +582,8 @@ class AiTools @Inject constructor(
 
     private suspend fun deleteRule(id: String, bypassWriteMode: Boolean): JsonObject = lockedWrite(bypassWriteMode) {
         val rule = rules.getRuleById(id) ?: throw Refused("No rule with id \"$id\". It may already be deleted; use list_rules for the current ids.")
-        if (rule.isSystemTemplate) throw Refused("\"${rule.name}\" is a built-in rule, which can't be deleted. It can be switched off in PennyWise → Rules.")
-        if (rule.actions.any { it.actionType == ActionType.BLOCK }) throw Refused("\"${rule.name}\" blocks transactions, so it can only be deleted in PennyWise → Rules.")
+        if (rule.isSystemTemplate) throw Refused("\"${rule.name}\" is a built-in rule, which can't be deleted. It can be switched off in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} → Rules.")
+        if (rule.actions.any { it.actionType == ActionType.BLOCK }) throw Refused("\"${rule.name}\" blocks transactions, so it can only be deleted in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} → Rules.")
         rules.deleteRule(id)
         buildJsonObject { put("deleted", rule.name) }
     }
@@ -670,9 +670,9 @@ class AiTools @Inject constructor(
         const val MAX_TAGS = 10
         const val MAX_TAG_LENGTH = 40
         const val WRITES_OFF =
-            "Direct write tools are off. Either send a reviewed change proposal, or switch AI Write Mode to Direct Auto-Apply in PennyWise → Settings → Connect Claude / ChatGPT."
+            "Direct write tools are off. Either send a reviewed change proposal, or switch AI Write Mode to Direct Auto-Apply in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} → Settings → Connect Claude / ChatGPT."
         const val DEMO_MODE_WRITE_REFUSED =
-            "Demo mode is active on this phone. Turn off Demo Mode in PennyWise before letting AI apps modify your data."
+            "Demo mode is active on this phone. Turn off Demo Mode in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} before letting AI apps modify your data."
         const val DEFAULT_CATEGORY_COLOR = "#4CAF50"
     }
 

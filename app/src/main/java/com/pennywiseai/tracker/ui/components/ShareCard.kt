@@ -61,7 +61,7 @@ object ShareCardColors {
 val ShareCardWidth = 360.dp
 val ShareCardHeight = 450.dp
 
-const val SHARE_CARD_URL = "pennywise.zynth.dev"
+const val SHARE_CARD_URL = com.pennywiseai.tracker.core.Constants.Links.SHARE_DISPLAY_DOMAIN
 
 @Composable
 fun ShareCard(
@@ -114,7 +114,7 @@ fun ShareCard(
                 )
                 Spacer(Modifier.width(9.dp))
                 Text(
-                    text = "PENNYWISE",
+                    text = com.pennywiseai.tracker.core.Constants.Brand.APP_NAME.uppercase(),
                     style = TextStyle(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,

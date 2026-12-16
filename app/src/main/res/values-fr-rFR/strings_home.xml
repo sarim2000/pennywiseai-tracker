@@ -3,7 +3,7 @@
     <!-- ══ Home screen ══ -->
     <string name="home_transaction_deleted">Transaction supprimée</string>
     <string name="home_undo">Annuler</string>
-    <string name="home_upgrade_pro">Mettre à niveau vers PennyWise Pro</string>
+    <string name="home_upgrade_pro">Mettre à niveau vers Autocent Pro</string>
     <string name="home_profile_filter">Filtre de profil</string>
     <string name="home_more_options">Plus d\'options</string>
     <string name="home_view_all">Voir tout</string>
@@ -327,7 +327,7 @@
     <!-- Balance chart legend -->
     <string name="balance_chart_label">Tendance du solde</string>
     <!-- One-time Home card for engaged free users (#945). No price, link or website. -->
-    <string name="pro_home_card_title">Vous aimez PennyWise ?</string>
+    <string name="pro_home_card_title">Vous aimez Autocent ?</string>
     <string name="pro_home_card_body">Pro ajoute les règles, objectifs, exports et imports de relevés illimités.</string>
     <string name="pro_home_card_action">Voir Pro</string>
     <string name="pro_home_card_dismiss">Ignorer</string>

@@ -4,8 +4,8 @@
     <string name="settings_back">กลับ</string>
     <string name="settings_action_cancel">ยกเลิก</string>
     <string name="settings_action_ok">ตกลง</string>
-    <string name="settings_pro_title_active">PennyWise Pro</string>
-    <string name="settings_pro_title_upgrade">อัปเกรดเป็น PennyWise Pro</string>
+    <string name="settings_pro_title_active">Autocent Pro</string>
+    <string name="settings_pro_title_upgrade">อัปเกรดเป็น Autocent Pro</string>
     <string name="settings_pro_subtitle_active">ใช้งานอยู่ · ปลดล็อกฟีเจอร์ขั้นสูงทั้งหมดแล้ว</string>
     <string name="settings_pro_subtitle_upgrade">กฎ Statement การส่งออก และอื่นๆ ได้ไม่จำกัด</string>
     <string name="settings_personalization_section">ปรับแต่ง</string>
@@ -102,7 +102,7 @@
     <string name="settings_import_data_title">นำเข้าข้อมูล</string>
     <string name="settings_import_data_subtitle">กู้คืนข้อมูลจากการสำรอง</string>
     <string name="settings_import_csv_title">นำเข้าธุรกรรม (CSV)</string>
-    <string name="settings_import_csv_subtitle">นำเข้าจากไฟล์ CSV ที่ส่งออกจาก PennyWise</string>
+    <string name="settings_import_csv_subtitle">นำเข้าจากไฟล์ CSV ที่ส่งออกจาก Autocent</string>
     <string name="settings_import_statement_title">นำเข้า Statement</string>
     <string name="settings_import_statement_subtitle">Statement ธนาคาร (Excel, CSV) หรือ PDF จากแอป UPI</string>
     <string name="settings_unrecognized_sms_title">SMS หรืออีเมลที่ไม่รู้จัก</string>
@@ -176,7 +176,7 @@
     <string name="settings_save_backup_choose">เลือกวิธีบันทึก:</string>
     <string name="settings_save_backup_to_files">บันทึกลงไฟล์</string>
     <string name="settings_save_backup_share">แชร์</string>
-    <string name="settings_share_backup_subject">ข้อมูลสำรอง PennyWise</string>
+    <string name="settings_share_backup_subject">ข้อมูลสำรอง Autocent</string>
     <string name="settings_share_backup_chooser">แชร์ข้อมูลสำรอง</string>
     <string name="settings_notifications_section">การแจ้งเตือน</string>
     <string name="settings_notification_access_title">การเข้าถึงการแจ้งเตือนจากธนาคาร</string>
@@ -195,7 +195,7 @@
     <string name="settings_tracked_apps_done">เสร็จสิ้น</string>
     <string name="settings_daily_summary_title">สรุปรายวัน</string>
     <string name="settings_daily_summary_subtitle">สรุปการใช้จ่ายของวันนี้ตอน 21:00 น.</string>
-    <string name="settings_daily_summary_needs_permission">อนุญาตการแจ้งเตือนสำหรับ PennyWise เพื่อรับสรุปรายวัน</string>
+    <string name="settings_daily_summary_needs_permission">อนุญาตการแจ้งเตือนสำหรับ Autocent เพื่อรับสรุปรายวัน</string>
     <string name="settings_goal_progress_title">ความคืบหน้าเป้าหมายรายเดือน</string>
     <string name="settings_goal_progress_subtitle">แจ้งเตือนในวันที่ 1 เวลา 00:00 น. ว่าเป้าหมายการออมของคุณเป็นไปตามแผนหรือไม่</string>
     <string name="settings_budget_threshold_title">การแจ้งเตือนเกณฑ์งบประมาณ</string>
@@ -205,7 +205,7 @@
     <string name="settings_safe_budget_level_sheet_title">เลือกระดับงบประมาณที่ปลอดภัย</string>
     <string name="settings_safe_budget_level_sheet_body">เลือกเปอร์เซ็นต์ของงบประมาณที่ปลอดภัย หากการใช้จ่ายของคุณเกินระดับนี้ คุณจะได้รับการแจ้งเตือนทันที</string>
     <string name="settings_safe_budget_level_default">ค่าเริ่มต้น</string>
-    <string name="settings_notifications_need_permission">อนุญาตการแจ้งเตือนสำหรับ PennyWise เพื่อรับการแจ้งเตือนงบประมาณและเป้าหมาย</string>
+    <string name="settings_notifications_need_permission">อนุญาตการแจ้งเตือนสำหรับ Autocent เพื่อรับการแจ้งเตือนงบประมาณและเป้าหมาย</string>
     <string name="notif_budget_channel_name">การแจ้งเตือนเกณฑ์งบประมาณ</string>
     <string name="notif_budget_channel_desc">คำเตือนทันทีเมื่อการใช้จ่ายถึงขีดจำกัดงบประมาณที่ปลอดภัยหรือเกินงบประมาณ</string>
     <string name="notif_goal_channel_name">อัปเดตความคืบหน้าของเป้าหมาย</string>
@@ -235,7 +235,7 @@
     <string name="settings_ai_cancel_download">ยกเลิกการดาวน์โหลด</string>
     <string name="settings_ai_info">แชทกับ AI เรื่องค่าใช้จ่ายและรับข้อมูลเชิงลึกด้านการเงิน บทสนทนาทั้งหมดอยู่ในเครื่องของคุณเท่านั้น</string>
     <string name="settings_ai_download_notification_title">โมเดลแชท AI</string>
-    <string name="settings_ai_download_notification_description">กำลังดาวน์โหลดผู้ช่วยแชท AI สำหรับ PennyWise</string>
+    <string name="settings_ai_download_notification_description">กำลังดาวน์โหลดผู้ช่วยแชท AI สำหรับ Autocent</string>
     <string name="settings_developer_section">เครื่องมือนักพัฒนา</string>
     <string name="settings_developer_mode_title">โหมดนักพัฒนา</string>
     <string name="settings_developer_mode_subtitle">แสดงข้อมูลทางเทคนิคในแชท</string>
@@ -249,7 +249,7 @@
     <string name="settings_user_guide_subtitle">คู่มือทีละขั้นตอนพร้อมภาพหน้าจอ</string>
     <string name="settings_report_issue_title">รายงานปัญหา</string>
     <string name="settings_report_issue_subtitle">ส่งรายงานบั๊กบน GitHub</string>
-    <string name="settings_app_version">PennyWise v%1$s</string>
+    <string name="settings_app_version">Autocent v%1$s</string>
     <string name="settings_hub_money">การเงินของคุณ</string>
     <string name="settings_hub_privacy_data">ความเป็นส่วนตัวและข้อมูล</string>
     <string name="settings_hub_advanced">ขั้นสูง</string>
@@ -267,12 +267,12 @@
     <string name="settings_data_summary">สำรองข้อมูล, กู้คืน, นำเข้า, ลบข้อมูล</string>
     <string name="settings_ai_summary">แชทในเครื่อง, การเชื่อมต่อแอป AI</string>
     <string name="settings_developer_summary">Webhooks, รายละเอียดทางเทคนิค</string>
-    <string name="settings_tracking_intro">PennyWise อ่านข้อความและแจ้งเตือนจากธนาคารบนโทรศัพท์เครื่องนี้โดยตรงเพื่อเพิ่มรายการให้คุณ</string>
+    <string name="settings_tracking_intro">Autocent อ่านข้อความและแจ้งเตือนจากธนาคารบนโทรศัพท์เครื่องนี้โดยตรงเพื่อเพิ่มรายการให้คุณ</string>
     <string name="settings_accounts_categories_intro">เลือกบัญชีที่ต้องการติดตามและวิธีจัดหมวดหมู่รายการ</string>
     <string name="settings_planning_intro">กำหนดวงเงินและดูรายการที่กำลังจะมาถึง รอบงบประมาณยังกำหนดช่วงเวลาที่แสดงในหน้าแรกและการวิเคราะห์ด้วย</string>
     <string name="settings_currency_intro">แต่ละรายการจะคงสกุลเงินเดิมไว้ สกุลเงินหลักจะใช้สำหรับยอดรวมและการแปลงค่า และโหมดรวมศูนย์จะแสดงทุกอย่างในสกุลเงินเดียว</string>
     <string name="settings_formats_intro">เลือกรูปแบบการแสดงข้อความ ยอดเงิน และวันที่ในแอป</string>
-    <string name="settings_notifications_intro">เลือกสิ่งที่ต้องการให้ PennyWise แจ้งเตือน การแจ้งเตือนแต่ละประเภทยังสามารถปิดเสียงแยกกันได้ในการตั้งค่าระบบ</string>
+    <string name="settings_notifications_intro">เลือกสิ่งที่ต้องการให้ Autocent แจ้งเตือน การแจ้งเตือนแต่ละประเภทยังสามารถปิดเสียงแยกกันได้ในการตั้งค่าระบบ</string>
     <string name="settings_security_intro">รักษาข้อมูลการเงินของคุณให้เป็นส่วนตัวเมื่อมีคนอื่นถือโทรศัพท์ของคุณ</string>
     <string name="settings_data_intro">ข้อมูลของคุณจะอยู่เฉพาะในโทรศัพท์เครื่องนี้เท่านั้น โปรดสำรองข้อมูลก่อนเปลี่ยนหรือรีเซ็ตอุปกรณ์</string>
     <string name="settings_ai_intro">AI แชททำงานบนโทรศัพท์ของคุณทั้งหมด แอป AI ที่เชื่อมต่อจะอ่านข้อมูลของคุณได้เฉพาะเมื่อคุณอนุญาตเท่านั้น</string>
@@ -373,7 +373,7 @@
     <string name="webhooks_editor_name">ชื่อ</string>
     <string name="webhooks_editor_url">URL ปลายทาง HTTPS</string>
     <plurals name="webhooks_editor_auto_on_warning">
-        <item quantity="other">PennyWise จะส่งข้อมูลการเงินที่เลือกออกนอกโทรศัพท์เครื่องนี้ไปยัง URL นี้ทุก %1$d ชั่วโมง Android อาจส่งข้อมูลเบื้องหลังล่าช้าได้ ใช้เฉพาะ URL ที่คุณเชื่อถือ</item>
+        <item quantity="other">Autocent จะส่งข้อมูลการเงินที่เลือกออกนอกโทรศัพท์เครื่องนี้ไปยัง URL นี้ทุก %1$d ชั่วโมง Android อาจส่งข้อมูลเบื้องหลังล่าช้าได้ ใช้เฉพาะ URL ที่คุณเชื่อถือ</item>
     </plurals>
     <string name="webhooks_editor_auto_off_warning">การส่งอัตโนมัติปิดอยู่ การซิงค์ด้วยตนเองจะส่งข้อมูลการเงินที่เลือกออกนอกโทรศัพท์เครื่องนี้ไปยัง URL นี้ ใช้เฉพาะ URL ที่คุณเชื่อถือ</string>
     <string name="webhooks_editor_http_warning">HTTP จะส่งข้อมูลและข้อมูลยืนยันตัวตนใน Header โดยไม่เข้ารหัส</string>
@@ -452,14 +452,14 @@
     <string name="faq_duplicates_question">ทำไมบางธุรกรรมถึงซ้ำกัน?</string>
     <string name="faq_duplicates_answer">บางธนาคารส่ง SMS หลายข้อความสำหรับธุรกรรมเดียวกัน แอปพยายามตรวจหารายการซ้ำ แต่ถ้ายังมีหลุดมา คุณลบเองได้</string>
     <string name="faq_transaction_location_question">ทำไมจึงไม่เห็นหรือแก้ไขตำแหน่งสำหรับรายการจาก SMS ไม่ได้?</string>
-    <string name="faq_transaction_location_answer">ในรุ่นนี้ PennyWise ใช้ตำแหน่งเฉพาะขณะเปิดแอปเท่านั้นและไม่เคยขอสิทธิ์ตำแหน่งเบื้องหลัง จึงไม่มีการบันทึกตำแหน่งอัตโนมัติเมื่อได้รับ SMS ข้อมูลตำแหน่งของคุณจะอยู่บนอุปกรณ์เท่านั้นและไม่ถูกส่งออกนอกแอป คุณยังสามารถแนบหรือแก้ไขตำแหน่งในรายการที่เพิ่มด้วยตนเองได้</string>
+    <string name="faq_transaction_location_answer">ในรุ่นนี้ Autocent ใช้ตำแหน่งเฉพาะขณะเปิดแอปเท่านั้นและไม่เคยขอสิทธิ์ตำแหน่งเบื้องหลัง จึงไม่มีการบันทึกตำแหน่งอัตโนมัติเมื่อได้รับ SMS ข้อมูลตำแหน่งของคุณจะอยู่บนอุปกรณ์เท่านั้นและไม่ถูกส่งออกนอกแอป คุณยังสามารถแนบหรือแก้ไขตำแหน่งในรายการที่เพิ่มด้วยตนเองได้</string>
     <string name="faq_smart_rules_question">กฎอัจฉริยะทำงานอัตโนมัติอะไรได้อีกนอกจากหมวดหมู่?</string>
     <string name="faq_smart_rules_answer">กฎสามารถจับคู่และอัปเดตบัญชี แท็ก เลขอ้างอิง/UTR สกุลเงิน สถานะเกิดซ้ำ การยกเว้นจากการวิเคราะห์ ผู้ส่ง SMS รวมถึงรัศมี GPS พร้อมแสดงตัวอย่างการเปลี่ยนก่อนใช้กับรายการเก่า</string>
     <string name="faq_privacy_section">ความเป็นส่วนตัว ความปลอดภัย และสำรองข้อมูล</string>
     <string name="faq_data_secure_question">ข้อมูลการเงินของฉันปลอดภัยไหม?</string>
     <string name="faq_data_secure_answer">ปลอดภัย! ข้อมูลทั้งหมดอยู่ในเครื่องของคุณโดยไม่มีเซิร์ฟเวอร์หรือ SDK ติดตามใดๆ ทั้งยังเปิดล็อคแอปด้วยไบโอเมตริกหรือ PIN เฉพาะ ล็อคข้อมูลลับ กันขโมยแบบเขย่า และเข้ารหัส AES-256 ได้</string>
     <string name="faq_backup_question">สำรองข้อมูล เชื่อม Google Drive หรือส่งออกเป็น Beancount ได้ไหม?</string>
-    <string name="faq_backup_answer">ได้! ส่งออกไฟล์ .pennywisebackup ที่เข้ารหัส AES-256 หรือสมุดบัญชี Beancount (.bean / .bean.gpg) ซิงค์ขึ้น Google Drive (ใช้ได้แม้ไม่มี Play Services) หรือตั้งโปรไฟล์สำรองอัตโนมัติ หมายเหตุ: Beancount ที่มีใบเสร็จจะเป็น .zip ซึ่งนำเข้ากลับโดยตรงไม่ได้</string>
+    <string name="faq_backup_answer">ได้! ส่งออกไฟล์ .autocent ที่เข้ารหัส AES-256 หรือสมุดบัญชี Beancount (.bean / .bean.gpg) ซิงค์ขึ้น Google Drive (ใช้ได้แม้ไม่มี Play Services) หรือตั้งโปรไฟล์สำรองอัตโนมัติ หมายเหตุ: Beancount ที่มีใบเสร็จจะเป็น .zip ซึ่งนำเข้ากลับโดยตรงไม่ได้</string>
     <string name="faq_data_access_question">แอปเข้าถึงข้อมูลอะไรบ้าง?</string>
     <string name="faq_data_access_answer">เฉพาะ SMS จากธนาคารที่รู้จักเท่านั้น ไม่อ่านแชทส่วนตัว ฟีเจอร์เสริมจะเข้าถึงเฉพาะสิ่งที่คุณอนุญาต: การแจ้งเตือนแอปธนาคาร ตำแหน่ง (เมื่อเปิดใช้) และไฟล์สำรองของแอปใน Google Drive เท่านั้น</string>
     <string name="faq_privacy_lock_question">\"ล็อคข้อมูลที่ละเอียดอ่อน\" ซ่อนอะไร และล็อคซ้ำเมื่อไหร่?</string>
@@ -496,7 +496,7 @@
     <string name="settings_demo_mode_title">โหมดสาธิต</string>
     <string name="settings_demo_mode_subtitle">แสดงตัวเลขสาธิตและธุรกรรมจำลอง</string>
     <string name="settings_show_ai_section_title">แสดงส่วน AI</string>
-    <string name="settings_show_ai_section_subtitle">แสดงแท็บ PennyWise AI ในแถบนำทาง</string>
+    <string name="settings_show_ai_section_subtitle">แสดงแท็บ Autocent AI ในแถบนำทาง</string>
     <string name="settings_hide_income_by_default_title">ล็อคข้อมูลที่ละเอียดอ่อน</string>
     <string name="settings_hide_income_by_default_subtitle">ต้องปลดล็อคอุปกรณ์เพื่อแสดงรายได้ การลงทุน บัญชี และยอดคงเหลือ</string>
     <string name="income_privacy_prompt_title">ปลดล็อครายได้และการลงทุน</string>
@@ -540,9 +540,9 @@
     <string name="settings_quick_dynamic_color">สีไดนามิก</string>
     <string name="settings_bento_all_sections">การตั้งค่าทั้งหมด</string>
     <string name="settings_bento_hint">แตะส่วนใดก็ได้เพื่อสำรวจ</string>
-    <string name="settings_about_title">เกี่ยวกับ PennyWise</string>
+    <string name="settings_about_title">เกี่ยวกับ Autocent</string>
     <string name="settings_about_subtitle">ข้อมูลโครงการ โล่ความเป็นส่วนตัว 3D และลิงก์</string>
-    <string name="about_hero_title">PennyWise</string>
+    <string name="about_hero_title">Autocent</string>
     <string name="about_hero_subtitle">การเงินส่วนบุคคลที่ขับเคลื่อนด้วย AI โดยเน้นความเป็นส่วนตัวเป็นอันดับแรก</string>
     <string name="about_pledge_badge">100%% บนอุปกรณ์และเป็นส่วนตัว</string>
     <string name="about_flip_hint">แตะเหรียญเพื่อพลิก</string>
@@ -558,7 +558,7 @@
     <string name="about_issues_desc">รายงานข้อผิดพลาดและข้อเสนอแนะเกี่ยวกับฟีเจอร์</string>
     <string name="about_releases">มีอะไรใหม่</string>
     <string name="about_releases_desc">บันทึกประจำรุ่นและบันทึกการเปลี่ยนแปลง</string>
-    <string name="about_support_section">สนับสนุน PennyWise</string>
+    <string name="about_support_section">สนับสนุน Autocent</string>
     <string name="about_support_tip_title">เลี้ยงกาแฟฉันสักแก้ว</string>
     <string name="about_support_tip_desc">สนับสนุนซอฟต์แวร์อิสระที่เน้นความเป็นส่วนตัว</string>
     <string name="about_diagnostics_section">ระบบและการวินิจฉัย</string>
@@ -568,11 +568,11 @@
     <string name="about_diagnostics_sdk">เวอร์ชัน Android</string>
     <string name="about_footer_made_with">สร้างด้วย 💜 เพื่อความเป็นส่วนตัวและโอเพ่นซอร์ส</string>
     <string name="guide_hero_kicker">คู่มือการใช้งาน</string>
-    <string name="guide_hero_title">ทำความรู้จักกับ PennyWise</string>
+    <string name="guide_hero_title">ทำความรู้จักกับ Autocent</string>
     <string name="guide_hero_desc">ทุกฟีเจอร์ หลักความเป็นส่วนตัว และคำถามในคู่มือเดียว แตะที่ฟีเจอร์ใดก็ได้เพื่อไปยังฟีเจอร์นั้นโดยตรง</string>
     <string name="guide_search_hint">ค้นหาความช่วยเหลือและคู่มือ…</string>
     <string name="guide_back_to_top">กลับสู่ด้านบน</string>
-    <string name="guide_end_title">นั่นคือทั้งหมดของ PennyWise</string>
+    <string name="guide_end_title">นั่นคือทั้งหมดของ Autocent</string>
     <string name="guide_end_desc">การเงินส่วนบุคคลที่เป็นส่วนตัวบนอุปกรณ์ของคุณ สร้างขึ้นเพื่อคุณโดยเฉพาะ</string>
     <string name="settings_theme_dark">ธีมมืด</string>
     <string name="settings_theme_light">ธีมสว่าง</string>
@@ -595,7 +595,7 @@
     <string name="settings_unlock_method_body">เลือกวิธีปลดล็อกแอป ข้อมูลส่วนตัว และออกจากโหมดสาธิต</string>
     <string name="settings_unlock_method_verify">ยืนยันตัวตนของคุณเพื่อเปลี่ยนวิธีการปลดล็อก</string>
     <string name="settings_export_format_choice_title">เลือกรูปแบบการส่งออก</string>
-    <string name="settings_export_format_pennywise_title">ข้อมูลสำรอง PennyWise (.pennywisebackup)</string>
+    <string name="settings_export_format_pennywise_title">ข้อมูลสำรอง Autocent (.autocent)</string>
     <string name="settings_export_format_pennywise_desc">สำรองฐานข้อมูลทั้งหมด (บัญชี, งบประมาณ, หมวดหมู่, แท็ก, กฎ และการตั้งค่า) เหมาะอย่างยิ่งหากต้องการกู้คืนข้อมูลในภายหลัง</string>
     <string name="settings_export_format_beancount_title">สมุดบัญชี Beancount (.bean / .bean.gpg)</string>
     <string name="settings_export_format_beancount_desc">สมุดบัญชีคู่แบบข้อความธรรมดาที่ใช้สำหรับติดตามการเงินใน Python / Fava เหมาะสำหรับการวิเคราะห์บัญชีภายนอกและสคริปต์</string>
@@ -616,15 +616,15 @@
     <string name="settings_group_email">อีเมล</string>
     <string name="settings_email_tracking_title">การติดตามอีเมล</string>
     <string name="settings_email_tracking_subtitle">ดักจับธุรกรรมที่ส่งผ่านอีเมลของธนาคาร</string>
-    <string name="settings_tracking_dedup_note">หากเปิดใช้งานทั้งการติดตาม SMS และอีเมล PennyWise จะพยายามอย่างเต็มที่ในการตรวจจับธุรกรรมที่ซ้ำกันข้ามช่องทาง เพื่อไม่ให้การซื้อเดียวกันถูกบันทึกซ้ำสองครั้ง</string>
+    <string name="settings_tracking_dedup_note">หากเปิดใช้งานทั้งการติดตาม SMS และอีเมล Autocent จะพยายามอย่างเต็มที่ในการตรวจจับธุรกรรมที่ซ้ำกันข้ามช่องทาง เพื่อไม่ให้การซื้อเดียวกันถูกบันทึกซ้ำสองครั้ง</string>
     <string name="faq_credit_meaning_question">ประเภทธุรกรรม “Credit” (เครดิต) หมายความว่าอย่างไร?</string>
     <string name="faq_credit_meaning_answer">Credit (เครดิต) หมายถึงการใช้จ่ายผ่านวงเงินสินเชื่อหรือกระเป๋าเงินดิจิทัล (เช่น บัตรเครดิต, Amazon Pay หรือ Paytm Wallet) แทนการหักเงินจากบัญชีธนาคารโดยตรง เช่นเดียวกับรายจ่าย รายการ Credit จะใช้หมวดหมู่การใช้จ่ายปกติและนับรวมในงบประมาณ NEEDS (จำเป็น) หรือ WANTS (ความอยาก) ของคุณ</string>
     <string name="faq_email_sync_how_question">การติดตามอีเมลทำงานอย่างไร และรองรับบัญชีใดบ้าง?</string>
     <string name="faq_email_sync_how_answer">ในการตั้งค่า → การติดตาม SMS และอีเมล → การซิงค์อีเมล คุณสามารถเชื่อมต่อผ่าน Google OAuth 2.0 (สำหรับการสำรองข้อมูล Google Drive และสิทธิ์เข้าถึง Gmail) และ/หรือ IMAP + รหัสผ่านสำหรับแอป (ค่าเริ่มต้นคือ imap.gmail.com:993 โดยแก้ไขโฮสต์/พอร์ตได้ในขั้นสูงสำหรับผู้ให้บริการ IMAP ทุกราย) ทั้งสองแบบสามารถเปิดใช้งานพร้อมกันได้ (เช่น ใช้บัญชี Google หนึ่งบัญชีสำหรับสำรองข้อมูล Google Drive และใช้กล่องจดหมายอีกแห่งผ่าน IMAP สำหรับอีเมล)</string>
     <string name="faq_email_sync_modes_question">ฉันควรเลือกตัวเลือกการจัดส่งการซิงค์อีเมลแบบใด?</string>
-    <string name="faq_email_sync_modes_answer">การตรวจสอบโดยตรงจะเช็กตามกำหนดเวลา (15 นาที–6 ชั่วโมง) และเมื่อเปิดแอปโดยใช้แบตเตอรี่น้อยที่สุด Email Bridge ที่โฮสต์เองจะดึงข้อมูลจากเซิร์ฟเวอร์ Email Bridge ของคุณเอง การปลุกแบบเรียลไทม์ผ่าน ntfy จะสั่งดึงข้อมูลทันทีเมื่อ ntfy ปลุก PennyWise โดยไม่ต้องมีบริการ 24x7 ส่วน IMAP IDLE โดยตรงจะเปิดซ็อกเก็ตแบบเรียลไทม์ค้างไว้บนอุปกรณ์โดยใช้การแจ้งเตือนแบบต่อเนื่อง (เฉพาะโหมด IMAP)</string>
+    <string name="faq_email_sync_modes_answer">การตรวจสอบโดยตรงจะเช็กตามกำหนดเวลา (15 นาที–6 ชั่วโมง) และเมื่อเปิดแอปโดยใช้แบตเตอรี่น้อยที่สุด Email Bridge ที่โฮสต์เองจะดึงข้อมูลจากเซิร์ฟเวอร์ Email Bridge ของคุณเอง การปลุกแบบเรียลไทม์ผ่าน ntfy จะสั่งดึงข้อมูลทันทีเมื่อ ntfy ปลุก Autocent โดยไม่ต้องมีบริการ 24x7 ส่วน IMAP IDLE โดยตรงจะเปิดซ็อกเก็ตแบบเรียลไทม์ค้างไว้บนอุปกรณ์โดยใช้การแจ้งเตือนแบบต่อเนื่อง (เฉพาะโหมด IMAP)</string>
     <string name="faq_email_dedup_question">การเปิดใช้ทั้งการติดตาม SMS และอีเมลจะสร้างธุรกรรมซ้ำซ้อนหรือไม่?</string>
-    <string name="faq_email_dedup_answer">PennyWise จะตรวจสอบแฮชของธุรกรรม เลขอ้างอิงการชำระเงิน จำนวนเงิน บัญชี และเวลาใกล้เคียงกันข้ามช่องทาง เพื่อให้สามารถตรวจจับและหลีกเลี่ยงการบันทึกซ้ำเมื่อทั้ง SMS และอีเมลส่งมาสำหรับยอดใช้จ่ายเดียวกัน</string>
+    <string name="faq_email_dedup_answer">Autocent จะตรวจสอบแฮชของธุรกรรม เลขอ้างอิงการชำระเงิน จำนวนเงิน บัญชี และเวลาใกล้เคียงกันข้ามช่องทาง เพื่อให้สามารถตรวจจับและหลีกเลี่ยงการบันทึกซ้ำเมื่อทั้ง SMS และอีเมลส่งมาสำหรับยอดใช้จ่ายเดียวกัน</string>
     <string name="faq_email_security_question">รหัสผ่านสำหรับแอป IMAP และข้อมูลลับของ Email Bridge ได้รับการปกป้องอย่างไร?</string>
     <string name="faq_email_security_answer">รหัสผ่านอีเมลทั้งหมด Bearer Token ของ Email Bridge และรหัสลับของ ntfy จะถูกเข้ารหัสด้วย Android Keystore AES-256-GCM ถูกแยกออกจากการสำรองข้อมูล และไม่สามารถดึงกลับหรือเปิดดูได้อีกในหน้าจอแอป</string>
     <string name="location_play_unavailable_title">ฟีเจอร์ไม่พร้อมใช้งาน</string>

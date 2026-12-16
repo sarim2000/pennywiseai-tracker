@@ -1,11 +1,13 @@
 package com.example
 
+import com.example.ui.BrandConfig
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.server.testing.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -55,7 +57,7 @@ class BankRoutesTest {
         val body = client.get("/banks/hdfc-bank").bodyAsText()
         assertTrue(body.contains("HDFC Bank"), "page should name the bank")
         assertTrue(
-            body.contains("""<link rel="canonical" href="https://pennywise.zynth.dev/banks/hdfc-bank">"""),
+            body.contains("""<link rel="canonical" href="${BrandConfig.SITE_ORIGIN}/banks/hdfc-bank">"""),
             "page needs a canonical URL"
         )
         assertTrue(body.contains("""<meta name="description""""), "page needs a meta description")
@@ -68,12 +70,13 @@ class BankRoutesTest {
     @Test
     fun `sitemap advertises every page and nothing that 404s`() = routingOnly {
         val sitemap = client.get("/sitemap.xml").bodyAsText()
-        // "/" + "/pro" + "/terms" + "/banks", one page per country and per bank, then the guide pages.
-        // "/tools/parse" is an alias of "/" and is deliberately absent so the two don't compete.
-        val expected = 4 + SupportedBanks.countries.size + SupportedBanks.banks.size + com.example.ui.GuideViews.paths.size
+        val guideSubpages = com.example.ui.GuideViews.paths.filter { it != "/" && it != "/guide" }
+        // "/" + "/tools/parse" + "/terms" + "/banks", one page per country and per bank, then the guide subpages.
+        val expected = 4 + SupportedBanks.countries.size + SupportedBanks.banks.size + guideSubpages.size
         assertEquals(expected, Regex("<loc>").findAll(sitemap).count(), "sitemap URL count")
 
-        val paths = Regex("<loc>https://pennywise\\.zynth\\.dev(.*?)</loc>")
+        val originPattern = Regex.escape(BrandConfig.SITE_ORIGIN)
+        val paths = Regex("<loc>$originPattern(.*?)</loc>")
             .findAll(sitemap).map { it.groupValues[1] }.toList()
         paths.forEach { path ->
             assertEquals(HttpStatusCode.OK, client.get(path).status, "sitemap advertises a dead URL: $path")
@@ -83,7 +86,25 @@ class BankRoutesTest {
     @Test
     fun `robots points at the sitemap`() = routingOnly {
         val robots = client.get("/robots.txt").bodyAsText()
-        assertTrue(robots.contains("Sitemap: https://pennywise.zynth.dev/sitemap.xml"), robots)
+        assertTrue(robots.contains("Sitemap: ${BrandConfig.SITE_ORIGIN}/sitemap.xml"), robots)
+    }
+
+    @Test
+    fun `home is guide, pro and discord are removed, and every page credits PennyWise`() = routingOnly {
+        val home = client.get("/").bodyAsText()
+        assertTrue(home.contains("How can we help?"), "home page should render the Guide hub")
+        assertTrue(home.contains("https://pennywise.zynth.dev"), "home page should link to PennyWise")
+        assertFalse(home.contains("discord.gg"), "home page must not link to Discord")
+        assertFalse(home.contains("pro-banner"), "home page must not show Pro banner")
+
+        assertEquals(HttpStatusCode.NotFound, client.get("/pro").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/guide/pro").status)
+
+        listOf("/", "/tools/parse", "/banks", "/terms").forEach { path ->
+            val body = client.get(path).bodyAsText()
+            assertTrue(body.contains("https://pennywise.zynth.dev"), "$path missing PennyWise attribution link")
+            assertFalse(body.contains("discord.gg"), "$path should not contain Discord link")
+        }
     }
 
     @Test

@@ -69,7 +69,7 @@ class MainActivity : FragmentActivity() {
          * QS tile, the launcher shortcut, and anything the user wires up
          * themselves (automation apps, an OEM gesture, a Pixel Quick Tap macro).
          */
-        const val DEEP_LINK_SCHEME = "pennywise"
+        const val DEEP_LINK_SCHEME = com.pennywiseai.tracker.core.Constants.Brand.DEEP_LINK_SCHEME
         const val DEEP_LINK_HOST_ADD = "add"
 
         fun addDeepLink(): Uri = "$DEEP_LINK_SCHEME://$DEEP_LINK_HOST_ADD".toUri()
@@ -245,7 +245,8 @@ class MainActivity : FragmentActivity() {
     private fun handleOAuthIntent(intent: Intent?) {
         val data = intent?.data ?: return
         val matchesPackageScheme = data.scheme == BuildConfig.APPLICATION_ID && data.path == "/oauth2redirect"
-        val matchesCustomScheme = data.scheme == "pennywise" && (data.host == "oauth2redirect" || data.path == "/oauth2redirect")
+        val matchesCustomScheme = (data.scheme == DEEP_LINK_SCHEME || data.scheme == com.pennywiseai.tracker.core.Constants.Brand.LEGACY_DEEP_LINK_SCHEME) &&
+            (data.host == "oauth2redirect" || data.path == "/oauth2redirect")
         if (matchesPackageScheme || matchesCustomScheme) {
             val code = data.getQueryParameter("code")
             val state = data.getQueryParameter("state")

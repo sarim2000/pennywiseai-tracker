@@ -376,7 +376,7 @@ private fun HomeBarTitle(
     ) {
         Image(
             painter = painterResource(id = R.drawable.share_card_logo),
-            contentDescription = "Pennywise-AI",
+            contentDescription = com.pennywiseai.tracker.core.Constants.Brand.APP_TAG,
             modifier = Modifier
                 .size(Dimensions.Icon.large)
                 .clip(CircleShape),
@@ -384,7 +384,7 @@ private fun HomeBarTitle(
         )
         Spacer(modifier = Modifier.width(Spacing.smd))
         Text(
-            text = "Pennywise-AI",
+            text = com.pennywiseai.tracker.core.Constants.Brand.APP_TAG,
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Start,
         )

@@ -146,7 +146,7 @@ class AiBudgetsGoals @Inject constructor(
             val group = budgets.getActiveGroup(id) ?: throw Refused(noBudget(id))
             val existing = group.budget
             if (existing.groupType != BudgetGroupType.LIMIT) {
-                throw Refused("\"${existing.name}\" is a savings target or expected-spend budget, which can only be changed in PennyWise -> Budgets.")
+                throw Refused("\"${existing.name}\" is a savings target or expected-spend budget, which can only be changed in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} -> Budgets.")
             }
             val schedule = schedule(args, existing)
             if (rollover == true && !BudgetRollover.isAvailable(BudgetGroupType.LIMIT, schedule.period)) {
@@ -421,7 +421,7 @@ class AiBudgetsGoals @Inject constructor(
 
     private fun JsonObject.currency(): String? = string("currency")?.uppercase()?.also {
         if (it !in CurrencyFormatter.getSupportedCurrencies()) {
-            throw Refused("PennyWise doesn't support the currency \"$it\". Use a three-letter code such as INR, USD or EUR.")
+            throw Refused("${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} doesn't support the currency \"$it\". Use a three-letter code such as INR, USD or EUR.")
         }
     }
 

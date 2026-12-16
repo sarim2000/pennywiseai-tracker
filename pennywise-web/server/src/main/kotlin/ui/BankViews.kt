@@ -7,6 +7,7 @@ import com.example.ui.SharedComponents.PLAY_STORE_URL
 import com.example.ui.SharedComponents.SITE_ORIGIN
 import com.example.ui.SharedComponents.commonHead
 import com.example.ui.SharedComponents.commonStyles
+import com.example.ui.SharedComponents.siteFooter
 import com.example.ui.SharedComponents.siteHeader
 import io.ktor.http.*
 import io.ktor.server.application.*
@@ -177,7 +178,7 @@ object BankViews {
         div(classes = "parse") {
             // Plural, no article — "a HDFC Bank" / "an ICICI Bank" can't both be right
             // from one template, and the a/an choice varies across all 141 names.
-            div(classes = "eyebrow") { +"What PennyWise reads from your ${bank.name} messages" }
+            div(classes = "eyebrow") { +"What ${BrandConfig.APP_NAME} reads from your ${bank.name} messages" }
             div(classes = "sms") {
                 div(classes = "sms-from") {
                     span(classes = "sms-dot") {}
@@ -251,10 +252,10 @@ object BankViews {
         div(classes = "cta-row") {
             a(href = PLAY_STORE_URL, classes = "btn btn-primary") {
                 attributes["rel"] = "noopener"
-                +"Get PennyWise on Google Play"
+                +"Get ${BrandConfig.APP_NAME} on Google Play"
             }
             a(
-                href = "https://github.com/sarim2000/pennywiseai-tracker",
+                href = BrandConfig.REPO_URL,
                 classes = "btn btn-secondary"
             ) {
                 attributes["rel"] = "noopener"
@@ -265,11 +266,12 @@ object BankViews {
 
     private fun FlowContent.pageFooter() {
         div(classes = "footnote") {
-            +"PennyWise is a free, open-source (AGPL-3.0) expense tracker. Bank SMS are parsed "
+            +"${BrandConfig.APP_NAME} is a free, open-source (AGPL-3.0) expense tracker. Bank SMS are parsed "
             +"entirely on your device — nothing is uploaded, and there is no account to create. "
             a(href = "/banks") { +"Browse all supported banks" }
             +"."
         }
+        siteFooter()
     }
 
     // ------------------------------------------------------------- bank pages
@@ -277,17 +279,18 @@ object BankViews {
     private fun bankFaqs(bank: BankPage): List<Pair<String, String>> {
         val name = bank.name
         val currency = bank.country.currency
+        val appName = BrandConfig.APP_NAME
         return listOf(
-            "Does PennyWise work with $name?" to
+            "Does $appName work with $name?" to
                 "Yes. $name is one of ${SupportedBanks.catalogue.totalBanks} banks and payment " +
-                "services PennyWise recognises. Transaction alerts from $name are detected " +
+                "services $appName recognises. Transaction alerts from $name are detected " +
                 "automatically and turned into categorised transactions in $currency.",
             "Do I have to type my $name transactions in by hand?" to
-                "No. PennyWise reads the transaction SMS $name already sends you and creates the " +
+                "No. $appName reads the transaction SMS $name already sends you and creates the " +
                 "entry itself — amount, merchant, date, account and running balance where the " +
                 "message includes it.",
-            "Does PennyWise need my $name net-banking login or password?" to
-                "Never. PennyWise has no login to your bank and no connection to $name at all. It " +
+            "Does $appName need my $name net-banking login or password?" to
+                "Never. $appName has no login to your bank and no connection to $name at all. It " +
                 "only reads the SMS already sitting on your phone, which is why it needs SMS " +
                 "permission and nothing else.",
             "Is my $name transaction data sent anywhere?" to
@@ -296,7 +299,7 @@ object BankViews {
                 "verified.",
             "What if a message from $name is read incorrectly?" to
                 "You can paste the message into the parser tool on this site to see exactly what " +
-                "PennyWise extracts, and report it in one click if it is wrong. Parser fixes ship " +
+                "$appName extracts, and report it in one click if it is wrong. Parser fixes ship " +
                 "in the next release.",
         )
     }
@@ -330,7 +333,7 @@ object BankViews {
 
                         h1 { +"How to track $name transactions automatically" }
                         p(classes = "lede") {
-                            +"$name already texts you every time money moves. PennyWise reads those "
+                            +"$name already texts you every time money moves. ${BrandConfig.APP_NAME} reads those "
                             +"messages on your phone and builds your spending record from them — no "
                             +"manual entry, no bank login, nothing leaves the device."
                         }
@@ -344,11 +347,11 @@ object BankViews {
                         h2 { +"How it works" }
                         ol {
                             li {
-                                +"Install PennyWise and grant SMS permission. That permission is the "
+                                +"Install ${BrandConfig.APP_NAME} and grant SMS permission. That permission is the "
                                 +"whole product — it is how the app sees your $name alerts."
                             }
                             li {
-                                +"PennyWise scans the $name messages already on your phone and "
+                                +"${BrandConfig.APP_NAME} scans the $name messages already on your phone and "
                                 +"back-fills your transaction history in seconds."
                             }
                             li {
@@ -361,7 +364,7 @@ object BankViews {
                         // it. After the parse strip this is the same information again in
                         // weaker form, and repeating it is what makes a page feel padded.
                         if (sample == null) {
-                            h2 { +"What PennyWise reads from your $name messages" }
+                            h2 { +"What ${BrandConfig.APP_NAME} reads from your $name messages" }
                             ul {
                                 li { +"Amount and whether it was money in or money out" }
                                 li { +"Merchant or counterparty name, cleaned up for readability" }
@@ -390,7 +393,7 @@ object BankViews {
                         h2 { +"Why not just use a bank-login app?" }
                         p {
                             +"Apps that aggregate accounts ask for your net-banking or account "
-                            +"credentials and hold your transaction history on their servers. PennyWise "
+                            +"credentials and hold your transaction history on their servers. ${BrandConfig.APP_NAME} "
                             +"asks for neither. It has no account system, makes no network calls to read "
                             +"your money, and its full source is published under AGPL-3.0 so the claim is "
                             +"checkable rather than promised."
@@ -398,7 +401,7 @@ object BankViews {
 
                         faqSection(bankFaqs(bank))
 
-                        h2 { +"Other banks PennyWise supports in ${country.country}" }
+                        h2 { +"Other banks ${BrandConfig.APP_NAME} supports in ${country.country}" }
                         p(classes = "muted") {
                             +"${country.bankCount} supported in ${country.country} — "
                             a(href = "/banks/country/${SupportedBanks.countrySlug(country.country)}") {
@@ -438,7 +441,7 @@ object BankViews {
         val path = "/banks/country/$slug"
         val pageTitle = "Expense tracker for ${country.country} banks"
         val description = clampDescription(
-            "PennyWise reads SMS alerts from ${country.bankCount} banks in ${country.country} " +
+            "${BrandConfig.APP_NAME} reads SMS alerts from ${country.bankCount} banks in ${country.country} " +
                 "and tracks your spending in ${country.currency} automatically. Free, open " +
                 "source, fully offline."
         )
@@ -461,7 +464,7 @@ object BankViews {
 
                         h1 { +"${country.flag} Automatic expense tracking for ${country.country}" }
                         p(classes = "lede") {
-                            +"PennyWise recognises transaction messages from ${country.bankCount} "
+                            +"${BrandConfig.APP_NAME} recognises transaction messages from ${country.bankCount} "
                             +"banks and payment services in ${country.country}, and tracks everything "
                             +"in ${country.currency} (${country.symbol}) without you entering a single "
                             +"amount by hand."
@@ -479,7 +482,7 @@ object BankViews {
 
                         h2 { +"How it works" }
                         p {
-                            +"Your bank already sends an SMS for every transaction. PennyWise reads "
+                            +"Your bank already sends an SMS for every transaction. ${BrandConfig.APP_NAME} reads "
                             +"those messages on your device, extracts the amount, merchant, account and "
                             +"balance, and files each one into a searchable timeline with budgets and "
                             +"spending trends on top."
@@ -491,20 +494,19 @@ object BankViews {
 
                         faqSection(
                             listOf(
-                                "Which ${country.country} banks does PennyWise support?" to
+                                "Which ${country.country} banks does ${BrandConfig.APP_NAME} support?" to
                                     "${country.bankCount} banks and payment services, listed in full on " +
                                     "this page. If yours is missing you can report it and a parser can " +
                                     "usually be added from a couple of sample messages.",
                                 "Does it work in ${country.currency}?" to
                                     "Yes. ${country.country} transactions are tracked in " +
-                                    "${country.currency} (${country.symbol}), and PennyWise handles " +
+                                    "${country.currency} (${country.symbol}), and ${BrandConfig.APP_NAME} handles " +
                                     "multiple currencies at once without ever adding them together.",
-                                "Does PennyWise need an internet connection?" to
+                                "Does ${BrandConfig.APP_NAME} need an internet connection?" to
                                     "No. Reading messages, categorising transactions and the built-in AI " +
                                     "assistant all run on the phone itself, so it works offline.",
-                                "What does it cost?" to
-                                    "The app is free. An optional Pro upgrade adds PDF statement imports, " +
-                                    "CSV export, unlimited custom rules and duplicate-account merge.",
+                                "Is it free and open source?" to
+                                    "Yes. ${BrandConfig.APP_NAME} is free and open-source software under the AGPL-3.0 license.",
                             )
                         )
 
@@ -544,7 +546,7 @@ object BankViews {
         val pageTitle =
             "Supported banks — ${cat.totalBanks} banks, ${cat.totalCountries} countries"
         val description = clampDescription(
-            "Every bank and payment service PennyWise reads SMS from: ${cat.totalBanks} across " +
+            "Every bank and payment service ${BrandConfig.APP_NAME} reads SMS from: ${cat.totalBanks} across " +
                 "${cat.totalCountries} countries, with automatic, offline expense tracking."
         )
 
@@ -562,7 +564,7 @@ object BankViews {
 
                         h1 { +"Supported banks and payment services" }
                         p(classes = "lede") {
-                            +"PennyWise turns transaction SMS into tracked spending for "
+                            +"${BrandConfig.APP_NAME} turns transaction SMS into tracked spending for "
                             +"${cat.totalBanks} banks and payment services across "
                             +"${cat.totalCountries} countries — all parsed on your own device."
                         }
@@ -594,7 +596,7 @@ object BankViews {
                             +"just needs a couple of sample messages. Paste one into the "
                             a(href = "/tools/parse") { +"parser tool" }
                             +" and report it, or open an issue on "
-                            a(href = "https://github.com/sarim2000/pennywiseai-tracker/issues") {
+                            a(href = BrandConfig.ISSUES_URL) {
                                 +"GitHub"
                             }
                             +"."
@@ -611,12 +613,11 @@ object BankViews {
 
     fun buildSitemap(): String {
         val urls = buildList {
-            // "/" and "/tools/parse" render the same page; only the canonical one is
-            // listed, otherwise the two compete with each other for the same query.
+            // "/" serves the Guide hub (also accessible at "/guide"); list "/" canonically.
             add("/" to "1.0")
-            add("/pro" to "1.0")
+            add("/tools/parse" to "0.9")
             add("/terms" to "0.3")
-            GuideViews.paths.forEach { add(it to if (it == "/guide") "0.9" else "0.7") }
+            GuideViews.paths.filter { it != "/" && it != "/guide" }.forEach { add(it to "0.7") }
             add("/banks" to "0.9")
             SupportedBanks.countries.forEach {
                 add("/banks/country/${SupportedBanks.countrySlug(it.country)}" to "0.7")

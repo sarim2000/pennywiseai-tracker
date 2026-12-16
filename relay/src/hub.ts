@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
+import { BRAND } from "./brand.js";
 import { NOT_CONNECTED, TOOLS, textResult, type ToolResult } from "./tools.js";
 import {
 	isReviewedVersion,
@@ -126,7 +127,7 @@ export class PhoneHub {
 			p.resolve(
 				isToolResult(msg.result)
 					? msg.result
-					: textResult("PennyWise sent an answer the relay couldn't read.", true),
+					: textResult(`${BRAND.appName} sent an answer the relay couldn't read.`, true),
 			);
 		});
 
@@ -203,7 +204,7 @@ export class PhoneHub {
 				this.pending.delete(id);
 				resolve(
 					textResult(
-						"PennyWise didn't answer in time. Check the phone is online and the AI session is still on. A change may still be finishing on the phone, so look at the current state before asking again.",
+						`${BRAND.appName} didn't answer in time. Check the phone is online and the AI session is still on. A change may still be finishing on the phone, so look at the current state before asking again.`,
 						true,
 					),
 				);
@@ -283,7 +284,7 @@ export class PhoneHub {
 		return new Promise((resolve) => {
 			const timer = setTimeout(() => {
 				state.pending.delete(id);
-				resolve(textResult("PennyWise did not respond in time. Retry using the same proposal key or operation ID.", true));
+				resolve(textResult(`${BRAND.appName} did not respond in time. Retry using the same proposal key or operation ID.`, true));
 			}, CALL_TIMEOUT_MS);
 			state.pending.set(id, {
 				socket: session.socket,
@@ -330,7 +331,7 @@ export class PhoneHub {
 		}
 		const operationId = uuid(msg.operationId);
 		if (!operationId || !reviewStatus(msg.status)) {
-			pending.resolve(textResult("PennyWise sent an invalid reviewed result.", true));
+			pending.resolve(textResult(`${BRAND.appName} sent an invalid reviewed result.`, true));
 			return;
 		}
 		const status = msg.status;
@@ -356,11 +357,11 @@ export class PhoneHub {
 		}
 		if (earlier) {
 			if (this.acceptStatus(earlier, status)) pending.resolve(reviewedResult(operationId, status));
-			else pending.resolve(textResult("PennyWise sent an invalid reviewed result.", true));
+			else pending.resolve(textResult(`${BRAND.appName} sent an invalid reviewed result.`, true));
 			return;
 		}
 		if ((status !== "pending_confirmation" && status !== "refused") || state.operations.size >= MAX_REVIEWED_OPERATIONS) {
-			pending.resolve(textResult("PennyWise sent an invalid reviewed result or reached the proposal limit.", true));
+			pending.resolve(textResult(`${BRAND.appName} sent an invalid reviewed result or reached the proposal limit.`, true));
 			return;
 		}
 		if (status === "pending_confirmation") {

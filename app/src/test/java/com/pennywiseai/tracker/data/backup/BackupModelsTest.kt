@@ -1223,6 +1223,7 @@ class BackupModelsTest {
         assertTrue(PennyWiseBackup.isCompatibleFormat("PennyWise Backup v1.2"))
         assertTrue(PennyWiseBackup.isCompatibleFormat("PennyWise Backup v1.3"))
         assertTrue(PennyWiseBackup.isCompatibleFormat("PennyWise AI Backup v2.0"))
+        assertTrue(PennyWiseBackup.isCompatibleFormat("Autocent Backup v2.0"))
         assertFalse(PennyWiseBackup.isCompatibleFormat("SomeOtherApp Backup v1.0"))
     }
 

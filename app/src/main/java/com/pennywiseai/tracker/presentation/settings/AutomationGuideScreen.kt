@@ -79,13 +79,13 @@ fun AutomationGuideScreen(
                     tint = MaterialTheme.colorScheme.primary
                 ) {
                     Text(
-                        text = "You can automatically log, update, or remove transactions in PennyWise from other Android apps like MacroDroid, Automate, or directly from a terminal/ADB script without opening the app.",
+                        text = "You can automatically log, update, or remove transactions in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} from other Android apps like MacroDroid, Automate, or directly from a terminal/ADB script without opening the app.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(Spacing.sm))
                     Text(
-                        text = "PennyWise listens for background Broadcast Intents. Even if the app is force-stopped or not running in the background, Android will deliver the intent and record your data instantly.",
+                        text = "${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} listens for background Broadcast Intents. Even if the app is force-stopped or not running in the background, Android will deliver the intent and record your data instantly.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -148,7 +148,7 @@ fun AutomationGuideScreen(
                     requiredParams = listOf(
                         "amount" to "Decimal value (e.g. 150.0)",
                         "merchant" to "Merchant / Payee name (defaults to 'Transfer' for transfers)",
-                        "category" to "Must pre-exist in PennyWise (defaults to 'Others' for transfers)"
+                        "category" to "Must pre-exist in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} (defaults to 'Others' for transfers)"
                     ),
                     optionalParams = listOf(
                         "type" to "EXPENSE (default), INCOME, TRANSFER, INVESTMENT, CREDIT",

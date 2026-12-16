@@ -13,6 +13,7 @@ import {
 	randomHex,
 	sha256Hex,
 } from "./oauth.js";
+import { BRAND } from "./brand.js";
 import { authorizePage, messagePage } from "./pages.js";
 import { RateLimiter, resolveClientIp } from "./ratelimit.js";
 import type { SafeFetcher } from "./ssrf.js";
@@ -26,6 +27,7 @@ import {
 	requireFilterEcho,
 } from "./tools.js";
 import {
+	AUTOCENT_REVIEWED_HEADER,
 	CHANGE_STATUS,
 	PROPOSE_ALIASES,
 	PROPOSE_CATEGORY,
@@ -45,12 +47,12 @@ import {
 } from "./reviewed.js";
 
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26"];
-const DASHBOARD_CLIENT = "PennyWise dashboard";
+const DASHBOARD_CLIENT = BRAND.dashboardClient;
 
 const INSTRUCTIONS =
-	"Read-only access to the user's PennyWise expense data, answered live by their phone. " +
+	`Read-only access to the user's ${BRAND.appName} expense data, answered live by their phone. ` +
 	"Amounts always come with a currency code: never add or compare amounts in different currencies as one number. " +
-	"Dates are YYYY-MM-DD in the user's local time. If a tool says PennyWise isn't connected, tell the user how to connect and stop.";
+	`Dates are YYYY-MM-DD in the user's local time. If a tool says ${BRAND.appName} isn't connected, tell the user how to connect and stop.`;
 
 export type RelayAppOptions = {
 	baseUrl: string;
@@ -77,7 +79,7 @@ export function createRelayApp(options: RelayAppOptions) {
 
 	// ── Health & Landing ──────────────────────────────────────────────────────────────────────
 	app.get("/healthz", (c) => c.text("ok"));
-	app.get("/", (c) => c.text("PennyWise AI relay. Passes questions to your phone; stores none of them.\n"));
+	app.get("/", (c) => c.text(`${BRAND.relayTitle}. Passes questions to your phone; stores none of them.\n`));
 
 	// ── OAuth 2.1 & MCP Discovery ─────────────────────────────────────────────────────────────
 	app.get("/.well-known/oauth-protected-resource/mcp", (c) => c.json(oauth.protectedResourceMetadata()));
@@ -131,7 +133,7 @@ export function createRelayApp(options: RelayAppOptions) {
 		if (db.isDeviceStale(deviceId)) {
 			db.revokeAllGrantsForDevice(deviceId);
 			return oauth.unauthorizedResponse(
-				"This connection's phone is no longer linked. Sign in again with a pairing code from PennyWise.",
+				`This connection's phone is no longer linked. Sign in again with a pairing code from ${BRAND.appName}.`,
 			);
 		}
 
@@ -153,7 +155,7 @@ export function createRelayApp(options: RelayAppOptions) {
 				return rpcResult(id, {
 					protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
 					capabilities: { tools: { listChanged: false } },
-					serverInfo: { name: "pennywise", title: "PennyWise", version: "1.0.0" },
+					serverInfo: { name: BRAND.appSlug, title: BRAND.appName, version: "1.0.0" },
 					instructions: INSTRUCTIONS,
 				});
 			}
@@ -291,7 +293,9 @@ export function createRelayApp(options: RelayAppOptions) {
 			socket.destroy();
 			return;
 		}
-		const rawReviewed = req.headers[REVIEWED_HEADER.toLowerCase()];
+		const rawReviewed =
+			req.headers[AUTOCENT_REVIEWED_HEADER.toLowerCase()] ??
+			req.headers[REVIEWED_HEADER.toLowerCase()];
 		const reviewedHeader = Array.isArray(rawReviewed) ? rawReviewed[0] : rawReviewed ?? null;
 		const reviewedVersion = reviewedHeader !== null ? requestedReviewedVersion(reviewedHeader) : null;
 		if (reviewedHeader !== null && (reviewedVersion === null || !reviewedWrites)) {
@@ -337,7 +341,9 @@ async function handleAuthorizePost(
 	trustProxy: boolean,
 ): Promise<Response> {
 	try {
-		const inPage = c.req.header("x-pennywise-submit") === "1";
+		const inPage =
+			c.req.header(BRAND.submitHeader.toLowerCase()) === "1" ||
+			c.req.header(BRAND.legacySubmitHeader.toLowerCase()) === "1";
 		const go = (url: string) => {
 			if (inPage) return c.json({ redirectTo: url });
 			return c.redirect(url, 302);
@@ -348,8 +354,8 @@ async function handleAuthorizePost(
 			fail(
 				"That code didn't work",
 				inPage
-					? "That code didn't work. Codes last 5 minutes and work once; get a new one in PennyWise."
-					: "Codes last 5 minutes and work once. Go back, get a new code in PennyWise and try again.",
+					? `That code didn't work. Codes last 5 minutes and work once; get a new one in ${BRAND.appName}.`
+					: `Codes last 5 minutes and work once. Go back, get a new code in ${BRAND.appName} and try again.`,
 			);
 
 		const body = await c.req.parseBody();

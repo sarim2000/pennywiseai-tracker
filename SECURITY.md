@@ -1,12 +1,11 @@
 # Security Policy
 
-We take the security of PennyWise seriously and appreciate responsible disclosure.
+We take the security of Autocent seriously and appreciate responsible disclosure.
 
 ## Reporting a Vulnerability
 
 - Prefer private reports via GitHub Security Advisories: use the “Report a vulnerability” button on this repository’s Security tab.
-- If that option isn't available, please contact the maintainers privately via Discord and request a private channel: [Join Discord](https://discord.gg/H3xWeMWjKQ). Do not include exploit details in public channels or issues.
-- As a last resort, you may open a GitHub issue titled “Security: Request private contact” without technical details; maintainers will move the discussion to a private channel.
+- As a fallback, you may open a GitHub issue titled “Security: Request private contact” without technical details; maintainers will move the discussion to a private channel.
 
 When reporting, include where possible:
 - A clear description of the issue and potential impact

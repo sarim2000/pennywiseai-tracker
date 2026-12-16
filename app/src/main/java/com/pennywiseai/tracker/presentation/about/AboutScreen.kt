@@ -64,7 +64,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-private const val GITHUB_RELEASES_URL = "https://github.com/paresh996/pennywiseai-tracker/releases"
+private val GITHUB_RELEASES_URL = "${com.pennywiseai.tracker.core.Constants.Links.GITHUB_URL}/releases"
 
 private data class BadgeInfo(
     val label: String,
@@ -424,7 +424,7 @@ private fun PrivacyCoin() {
             ) {
                 Icon(
                     imageVector = Icons.Default.Shield,
-                    contentDescription = "PennyWise Privacy Shield",
+                    contentDescription = "${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} Privacy Shield",
                     tint = cs.onPrimaryContainer,
                     modifier = Modifier.size(54.dp)
                 )

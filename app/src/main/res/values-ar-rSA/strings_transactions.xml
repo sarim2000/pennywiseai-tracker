@@ -30,7 +30,7 @@
     <string name="txn_export_action_export">تصدير</string>
     <string name="txn_export_action_export_first">تصدير أول %1$d</string>
     <string name="txn_export_action_done">تم</string>
-    <string name="txn_export_share_subject">تصدير معاملات PennyWise</string>
+    <string name="txn_export_share_subject">تصدير معاملات Autocent</string>
     <string name="txn_export_share_chooser_title">مشاركة CSV</string>
     <string name="txn_export_action_share">مشاركة</string>
     <string name="txn_export_action_close">إغلاق</string>
@@ -431,13 +431,13 @@
     <string name="share_sheet_show">عرض</string>
     <string name="share_sheet_transactions">الخط الزمني</string>
     <string name="share_sheet_subscriptions">الاشتراكات</string>
-    <string name="share_sheet_no_subscriptions">لم يتم الكشف عن اشتراكات حتى الآن — PennyWise تجد هذه اشتراكات من مدفوعات متكررة في الرسائل القصيرة الخاصة بك.</string>
+    <string name="share_sheet_no_subscriptions">لم يتم الكشف عن اشتراكات حتى الآن — Autocent تجد هذه اشتراكات من مدفوعات متكررة في الرسائل القصيرة الخاصة بك.</string>
     <string name="share_sheet_period">الفترة</string>
     <string name="share_sheet_this_month">هذا الشهر</string>
     <string name="share_sheet_last_month">الشهر الماضي</string>
     <string name="share_sheet_all_time">كل الوقت</string>
     <string name="share_banner_title">%1$s، ملخص</string>
-    <string name="share_banner_subtitle">شاهد ما تعقبه PennyWise لك</string>
+    <string name="share_banner_subtitle">شاهد ما تعقبه Autocent لك</string>
     <string name="share_banner_dismiss">تجاهل</string>
     <string name="quick_category_title">تغيير الفئة</string>
     <string name="quick_category_auto_apply_all">تطبيق تلقائي على جميع المعاملات من "%1$s"</string>

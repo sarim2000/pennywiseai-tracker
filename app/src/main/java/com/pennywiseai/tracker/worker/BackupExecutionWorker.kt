@@ -66,10 +66,10 @@ class BackupExecutionWorker @AssistedInject constructor(
 
         backupProfileRepository.updateRunStatus(profileId, RunStatus.RUNNING)
 
-        val cleanName = profile.name.trim().replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "pennywise_backup" }
+        val cleanName = profile.name.trim().replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "autocent_backup" }
         val timestamp = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss").format(LocalDateTime.now())
         val extension = when (profile.format) {
-            BackupFormat.PENNYWISE_JSON -> "pennywisebackup"
+            BackupFormat.PENNYWISE_JSON -> com.pennywiseai.tracker.core.Constants.Brand.BACKUP_EXTENSION
             BackupFormat.BEANCOUNT -> {
                 if (profile.encryption is BackupEncryptionConfig.GpgPassphrase) "bean.gpg" else "bean"
             }
@@ -121,7 +121,7 @@ class BackupExecutionWorker @AssistedInject constructor(
                     folderBackupWriter.pruneOldBackups(dest.treeUri, filePrefix, profile.retentionCount)
                 }
                 is BackupDestination.GoogleDrive -> {
-                    val folderRes = googleDriveApiClient.getOrCreateFolder(dest.folderName.ifBlank { "PennyWise Backups" })
+                    val folderRes = googleDriveApiClient.getOrCreateFolder(dest.folderName.ifBlank { com.pennywiseai.tracker.core.Constants.Brand.DRIVE_BACKUP_FOLDER })
                     val folderId = when (folderRes) {
                         is GoogleDriveApiClient.Result.Success -> folderRes.data
                         is GoogleDriveApiClient.Result.Failure -> throw IllegalStateException(folderRes.message)

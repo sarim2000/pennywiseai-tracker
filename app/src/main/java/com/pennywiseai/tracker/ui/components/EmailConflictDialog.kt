@@ -105,7 +105,7 @@ fun EmailConflictDialog(
                 }
 
                 Text(
-                    text = "An SMS and an Email look similar, so PennyWise paused to avoid merging wrong data. Choose whether they represent the same transaction or two separate ones.",
+                    text = "An SMS and an Email look similar, so ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} paused to avoid merging wrong data. Choose whether they represent the same transaction or two separate ones.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

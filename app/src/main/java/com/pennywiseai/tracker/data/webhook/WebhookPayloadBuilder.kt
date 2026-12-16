@@ -79,7 +79,7 @@ class WebhookPayloadBuilder @Inject constructor(
             WebhookBatchPayload(
                 envelope = WebhookEnvelope(
                     generatedAt = now.toString(),
-                    app = WebhookAppInfo("PennyWise", BuildConfig.VERSION_NAME),
+                    app = WebhookAppInfo(com.pennywiseai.tracker.core.Constants.Brand.APP_NAME, BuildConfig.VERSION_NAME),
                     profile = WebhookProfileInfo(profile.id, profile.name),
                     request = WebhookRequestInfo(range.preset.name.lowercase(), range.start.toString(), range.end.toString(),
                         profile.currency, types.map { it.name.lowercase() }),
@@ -165,7 +165,7 @@ class WebhookPayloadBuilder @Inject constructor(
 
     private fun testPayload(profile: WebhookProfileEntity, types: Set<WebhookDataType>, now: LocalDateTime): WebhookBatchPayload {
         val envelope = WebhookEnvelope(
-            generatedAt = now.toString(), app = WebhookAppInfo("PennyWise", BuildConfig.VERSION_NAME),
+            generatedAt = now.toString(), app = WebhookAppInfo(com.pennywiseai.tracker.core.Constants.Brand.APP_NAME, BuildConfig.VERSION_NAME),
             profile = WebhookProfileInfo(profile.id, profile.name),
             request = WebhookRequestInfo("test", now.minusMinutes(1).toString(), now.toString(), profile.currency,
                 types.map { it.name.lowercase() }), batch = WebhookBatchInfo(UUID.randomUUID().toString(), 1, 1),

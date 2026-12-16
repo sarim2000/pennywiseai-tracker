@@ -57,7 +57,7 @@ object ShareCardExporter {
         // createTempFile rather than a timestamped name: two exports racing (a double-tap
         // on Share) can land in the same millisecond, and a name collision would put the
         // second card under the first share's URI — the exact overwrite documented above.
-        val file = File.createTempFile("pennywise-recap-", ".png", dir)
+        val file = File.createTempFile("autocent-recap-", ".png", dir)
         FileOutputStream(file).use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
@@ -79,9 +79,9 @@ object ShareCardExporter {
             config.hero == ShareHero.SUBSCRIPTIONS && subscriptions > 0
         val lead = if (heroIsSubscriptions) {
             val subs = if (subscriptions == 1) "1 subscription" else "$subscriptions subscriptions"
-            "PennyWise found $subs I'd forgotten I was paying for."
+            "${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} found $subs I'd forgotten I was paying for."
         } else {
-            "PennyWise tracked $transactions transactions for me without me typing in a single one."
+            "${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} tracked $transactions transactions for me without me typing in a single one."
         }
         return "$lead It reads bank SMS on your phone — nothing gets uploaded. " +
             "https://$SHARE_CARD_URL"

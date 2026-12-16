@@ -174,7 +174,7 @@ fun launchUpiPayment(
         .appendQueryParameter("pa", vpa)
         .appendQueryParameter("pn", payeeName)
         .appendQueryParameter("cu", "INR")
-        .appendQueryParameter("tn", "PennyWise support")
+        .appendQueryParameter("tn", "${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} support")
         .build()
     val intent = Intent(Intent.ACTION_VIEW, uri)
     return try {

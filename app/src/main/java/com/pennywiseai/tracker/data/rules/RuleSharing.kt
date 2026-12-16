@@ -146,10 +146,10 @@ object RuleSharingCodec {
         val parsed = try {
             json.decodeFromString<SharedRuleSet>(text)
         } catch (e: Exception) {
-            throw IllegalArgumentException("This doesn't look like a PennyWise rules file.", e)
+            throw IllegalArgumentException("This doesn't look like an ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} rules file.", e)
         }
         require(parsed.version <= SharedRuleSet.CURRENT_VERSION) {
-            "This rules file was made by a newer version of PennyWise."
+            "This rules file was made by a newer version of ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME}."
         }
 
         val mapped = parsed.rules.map { shared ->

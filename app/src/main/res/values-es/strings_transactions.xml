@@ -22,7 +22,7 @@
     <string name="txn_export_action_export">Exportar</string>
     <string name="txn_export_action_export_first">Exportar las primeras %1$d</string>
     <string name="txn_export_action_done">Listo</string>
-    <string name="txn_export_share_subject">Exportación de transacciones de PennyWise</string>
+    <string name="txn_export_share_subject">Exportación de transacciones de Autocent</string>
     <string name="txn_export_share_chooser_title">Compartir CSV</string>
     <string name="txn_export_action_share">Compartir</string>
     <string name="txn_export_action_close">Cerrar</string>
@@ -387,13 +387,13 @@
     <string name="share_sheet_show">Mostrar</string>
     <string name="share_sheet_transactions">Transacciones</string>
     <string name="share_sheet_subscriptions">Suscripciones</string>
-    <string name="share_sheet_no_subscriptions">Aún no se detectaron suscripciones. PennyWise las encuentra a partir de los pagos recurrentes de tus SMS.</string>
+    <string name="share_sheet_no_subscriptions">Aún no se detectaron suscripciones. Autocent las encuentra a partir de los pagos recurrentes de tus SMS.</string>
     <string name="share_sheet_period">Período</string>
     <string name="share_sheet_this_month">Este mes</string>
     <string name="share_sheet_last_month">Mes pasado</string>
     <string name="share_sheet_all_time">Desde el inicio</string>
     <string name="share_banner_title">Resumen de %1$s</string>
-    <string name="share_banner_subtitle">Mira lo que PennyWise registró por ti</string>
+    <string name="share_banner_subtitle">Mira lo que Autocent registró por ti</string>
     <string name="share_banner_dismiss">Descartar</string>
     <string name="quick_category_title">Cambiar categoría</string>
     <string name="quick_category_auto_apply_all">Aplicar automáticamente a todas las transacciones de "%1$s"</string>

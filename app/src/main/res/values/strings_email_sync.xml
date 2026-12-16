@@ -22,7 +22,7 @@
 
     <string name="email_sync_screen_title">Email Sync</string>
     <string name="email_sync_back">Back</string>
-    <string name="email_sync_intro">Connect your email so PennyWise can capture transactions sent via email and automatically deduplicate them with SMS.</string>
+    <string name="email_sync_intro">Connect your email so Autocent can capture transactions sent via email and automatically deduplicate them with SMS.</string>
     <string name="email_sync_supported_banks_title">Supported Email Banks</string>
 
     <string name="email_sync_section_account">Account &amp; Authentication</string>
@@ -66,7 +66,7 @@
     <string name="email_sync_strategy_bridge_cons">Requires hosting your own Email Bridge; background updates wait for polling unless paired with ntfy.</string>
 
     <string name="email_sync_strategy_ntfy_title">Real-Time Wake-up via ntfy</string>
-    <string name="email_sync_strategy_ntfy_pros" formatted="false">Near real-time push (1-5s) with ~0% PennyWise battery drain and no 24x7 foreground service.</string>
+    <string name="email_sync_strategy_ntfy_pros" formatted="false">Near real-time push (1-5s) with ~0% Autocent battery drain and no 24x7 foreground service.</string>
     <string name="email_sync_strategy_ntfy_cons">Depends on the ntfy Android app (with broadcast enabled) and a push source like your Email Bridge.</string>
 
     <string name="email_sync_strategy_idle_title">Direct IMAP IDLE (On-Device Push)</string>
@@ -85,7 +85,7 @@
     </plurals>
 
     <string name="email_sync_polling_interval_label">Background polling interval</string>
-    <string name="email_sync_on_app_open">Instant sync when opening PennyWise</string>
+    <string name="email_sync_on_app_open">Instant sync when opening Autocent</string>
     <string name="email_sync_bridge_url_label">Email Bridge Base URL (HTTPS)</string>
     <string name="email_sync_bridge_token_label">Email Bridge Bearer Token (optional, write-only)</string>
     <string name="email_sync_bridge_token_saved">Email Bridge token stored securely (never retrievable)</string>
@@ -95,7 +95,7 @@
     <string name="email_sync_ntfy_topic_label">ntfy Topic filter (optional)</string>
     <string name="email_sync_ntfy_secret_label">Shared verification secret (optional, write-only)</string>
     <string name="email_sync_ntfy_secret_saved">Verification secret stored securely (never retrievable)</string>
-    <string name="email_sync_ntfy_hint">Enable \"Broadcast received messages\" in the ntfy app settings (or use UnifiedPush) so PennyWise wakes immediately on arrival.</string>
+    <string name="email_sync_ntfy_hint">Enable \"Broadcast received messages\" in the ntfy app settings (or use UnifiedPush) so Autocent wakes immediately on arrival.</string>
     <string name="email_sync_ntfy_save">Save ntfy Settings</string>
 
     <string name="email_sync_idle_status_running">Foreground listener running</string>

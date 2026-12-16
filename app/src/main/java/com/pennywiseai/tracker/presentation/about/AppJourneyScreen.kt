@@ -82,7 +82,7 @@ fun AppJourneyScreen(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 Text(
-                    text = "The Story Behind PennyWise",
+                    text = "The Story Behind ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME}",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -97,10 +97,10 @@ fun AppJourneyScreen(
             // Chapter 1: The Origin
             JourneyChapterCard(
                 chapterNumber = "01",
-                title = "Why PennyWise Exists",
+                title = "Why ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} Exists",
                 icon = Icons.Default.Lock,
                 accentColor = Color(0xFFEF4444),
-                content = "Most modern expense tracking apps require full access to your bank accounts, upload your transaction history to third-party servers, and often monetize your sensitive financial data with targeted advertisements. PennyWise was born out of a desire for something different: a 100% open-source, auditable tracker with zero ads, zero telemetry, and full user control over every network connection.",
+                content = "Most modern expense tracking apps require full access to your bank accounts, upload your transaction history to third-party servers, and often monetize your sensitive financial data with targeted advertisements. ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} was born out of a desire for something different: a 100% open-source, auditable tracker with zero ads, zero telemetry, and full user control over every network connection.",
                 modifier = Modifier.reveal(1)
             )
 
@@ -110,7 +110,7 @@ fun AppJourneyScreen(
                 title = "Private by Architecture",
                 icon = Icons.Default.AutoAwesome,
                 accentColor = Color(0xFF3B82F6),
-                content = "PennyWise runs SMS parsing and optional local LiteRT-LM AI models directly on your device, while storing your ledger locally in SQLite. Optional network features — such as Email Sync, Google Drive backups, exchange rates, or AI Access — only run when you explicitly configure them, and every line of code is open source for anyone to verify.",
+                content = "${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} runs SMS parsing and optional local LiteRT-LM AI models directly on your device, while storing your ledger locally in SQLite. Optional network features — such as Email Sync, Google Drive backups, exchange rates, or AI Access — only run when you explicitly configure them, and every line of code is open source for anyone to verify.",
                 modifier = Modifier.reveal(2)
             )
 

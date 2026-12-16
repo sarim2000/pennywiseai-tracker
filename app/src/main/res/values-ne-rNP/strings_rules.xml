@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ══ App lock ══ -->
-    <string name="applock_prompt_title">PennyWise अनलक गर्नुहोस्</string>
+    <string name="applock_prompt_title">Autocent अनलक गर्नुहोस्</string>
     <string name="applock_prompt_subtitle">तपाईंको खर्च डेटा पहुँच गर्न प्रमाणित गर्नुहोस्</string>
     <string name="applock_prompt_description">आफ्नो बायोमेट्रिक वा डिभाइस PIN प्रयोग गर्नुहोस्</string>
     <string name="applock_icon_cd">App लक गरिएको छ</string>
@@ -26,11 +26,11 @@
     <string name="sms_scan_auth_subtitle">SMS स्क्यान गर्नु अघि फिंगरप्रिन्ट वा फोन PIN प्रयोग गरेर प्रमाणीकरण गर्नुहोस्</string>
     <!-- ══ SMS permission screen ══ -->
     <string name="permission_title">SMS अनुमति सक्षम गर्नुहोस्</string>
-    <string name="permission_description">PennyWise ले SMS सन्देशबाट तपाईंका बैंक लेनदेन आफैं पत्ता लगाएर वर्गीकरण गर्न सक्छ, जसले तपाईंको समय र मेहनत बचाउँछ।</string>
+    <string name="permission_description">Autocent ले SMS सन्देशबाट तपाईंका बैंक लेनदेन आफैं पत्ता लगाएर वर्गीकरण गर्न सक्छ, जसले तपाईंको समय र मेहनत बचाउँछ।</string>
     <string name="permission_privacy_title">तपाईंको गोपनीयता महत्त्वपूर्ण छ</string>
     <string name="permission_privacy_points">• लेनदेनका सन्देश मात्र प्रक्रिया गरिन्छ\n• सबै डेटा तपाईंकै डिभाइसमा रहन्छ\n• कुनै व्यक्तिगत सन्देश पढिँदैन\n• सेटिङ्समा जुनसुकै बेला पहुँच फिर्ता लिन सक्नुहुन्छ</string>
     <string name="permission_notification_title">बैंक सूचना पहुँच सक्षम गर्नुहोस्</string>
-    <string name="permission_notification_description">समर्थित बैंकिङ app का लेनदेन सूचनाहरू पढ्न PennyWise लाई अनुमति दिनुहोस्। SMS ढिलो आउँदा वा नआउँदा पनि खरिदहरू समेट्न यसले मद्दत गर्छ।</string>
+    <string name="permission_notification_description">समर्थित बैंकिङ app का लेनदेन सूचनाहरू पढ्न Autocent लाई अनुमति दिनुहोस्। SMS ढिलो आउँदा वा नआउँदा पनि खरिदहरू समेट्न यसले मद्दत गर्छ।</string>
     <string name="permission_notification_enabled">सूचना पहुँच सक्षम छ</string>
     <string name="permission_notification_open_settings">सूचना पहुँच सेटिङ्स खोल्नुहोस्</string>
     <string name="permission_rationale">तपाईंले पहिले नै SMS पहुँच अस्वीकार गर्नुभएको हुनुपर्छ, त्यसैले यो स्क्रिन देख्नुभएको हो। यदि तपाईं आफ्ना सन्देशहरू स्क्यान गर्न चाहनुहुन्छ भने, कृपया तल \'सेटिङहरू\' मा ट्याप गर्नुहोस् र SMS अनुमति दिनुहोस्।</string>
@@ -39,7 +39,7 @@
     <string name="unrecognized_title">नचिनिएका SMS वा इमेल</string>
     <string name="unrecognized_back">पछाडि</string>
     <string name="unrecognized_header_title">अचिन्तित बैंक सन्देशहरू</string>
-    <string name="unrecognized_header_body">सम्भावित बैंकहरूका यी SMS र इमेल सन्देशहरू स्वतः पार्स गर्न सकिएन। PennyWise लाई चिन्न सिकाउनुहोस् वा म्यानुअल रूपमा थप्नुहोस्।</string>
+    <string name="unrecognized_header_body">सम्भावित बैंकहरूका यी SMS र इमेल सन्देशहरू स्वतः पार्स गर्न सकिएन। Autocent लाई चिन्न सिकाउनुहोस् वा म्यानुअल रूपमा थप्नुहोस्।</string>
     <plurals name="unrecognized_new_count">
         <item quantity="one">%1$d नयाँ</item>
         <item quantity="other">%1$d नयाँ</item>
@@ -100,7 +100,7 @@
     <string name="import_statement_select_spreadsheet">Excel वा CSV स्टेटमेन्ट छान्नुहोस्</string>
     <string name="import_statement_xls_hint">पुरानो .xls फाइल हो? पहिले यसलाई .xlsx वा .csv मा सेभ गर्नुहोस्।</string>
     <string name="import_statement_map_title">कोलम मिलाउनुहोस्</string>
-    <string name="import_statement_map_body">कुन कोलम के हो PennyWise लाई बताउनुहोस्। उही कोलम भएको अर्को स्टेटमेन्टका लागि यसले यो सम्झन्छ।</string>
+    <string name="import_statement_map_body">कुन कोलम के हो Autocent लाई बताउनुहोस्। उही कोलम भएको अर्को स्टेटमेन्टका लागि यसले यो सम्झन्छ।</string>
     <string name="import_statement_header_row">हेडर पङ्क्ति: %1$d</string>
     <string name="import_statement_header_row_up">अघिल्लो पङ्क्ति</string>
     <string name="import_statement_header_row_down">अर्को पङ्क्ति</string>
@@ -129,11 +129,11 @@
     <string name="import_statement_cancel">रद्द गर्नुहोस्</string>
     <string name="import_statement_preview_title">आयात गर्नुअघि जाँच्नुहोस्</string>
     <string name="import_statement_preview_new">नयाँ</string>
-    <string name="import_statement_preview_matched">PennyWise मा पहिले नै छ</string>
+    <string name="import_statement_preview_matched">Autocent मा पहिले नै छ</string>
     <string name="import_statement_preview_account">खाता: %1$s</string>
     <string name="import_statement_preview_new_rows">नयाँ लेनदेन</string>
     <string name="import_statement_preview_new_rows_hint">थप्न नचाहेकामा टिक हटाउनुहोस्।</string>
-    <string name="import_statement_preview_all_matched">यो स्टेटमेन्टका सबै पङ्क्ति PennyWise मा पहिले नै छन्।</string>
+    <string name="import_statement_preview_all_matched">यो स्टेटमेन्टका सबै पङ्क्ति Autocent मा पहिले नै छन्।</string>
     <plurals name="import_statement_confirm">
         <item quantity="one">%1$d लेनदेन आयात गर्नुहोस्</item>
         <item quantity="other">%1$d लेनदेन आयात गर्नुहोस्</item>
@@ -143,22 +143,22 @@
     <string name="import_statement_balance_title">अन्तिम बालान्स जाँच</string>
     <string name="import_statement_balance_subtitle">%2$s मा %1$s</string>
     <string name="import_statement_balance_statement">स्टेटमेन्ट अनुसार</string>
-    <string name="import_statement_balance_app">PennyWise अनुसार</string>
+    <string name="import_statement_balance_app">Autocent अनुसार</string>
     <string name="import_statement_balance_difference">फरक</string>
     <string name="import_statement_balance_unknown">—</string>
-    <string name="import_statement_balance_unknown_note">PennyWise सँग यो खाताको %1$s वा त्योभन्दा अघिको बालान्स छैन, त्यसैले अहिले तुलना गर्ने केही छैन।</string>
+    <string name="import_statement_balance_unknown_note">Autocent सँग यो खाताको %1$s वा त्योभन्दा अघिको बालान्स छैन, त्यसैले अहिले तुलना गर्ने केही छैन।</string>
     <string name="import_statement_balance_match">बालान्स मिल्छ।</string>
     <string name="import_statement_balance_set">बालान्स %1$s मा सेट गर्नुहोस्</string>
-    <string name="import_statement_balance_set_note">स्टेटमेन्टको बालान्स र स्टेटमेन्ट सकिएपछि PennyWise ले रेकर्ड गरेको रकम।</string>
+    <string name="import_statement_balance_set_note">स्टेटमेन्टको बालान्स र स्टेटमेन्ट सकिएपछि Autocent ले रेकर्ड गरेको रकम।</string>
     <string name="import_statement_balance_applied">बालान्स %1$s मा अपडेट भयो।</string>
-    <string name="import_statement_balance_newer">यो स्टेटमेन्टपछि तपाईंको बैंकले नयाँ बालान्स पठाएको छ, त्यसैले PennyWise ले त्यही राख्छ।</string>
-    <string name="upgrade_title">PennyWise Pro</string>
+    <string name="import_statement_balance_newer">यो स्टेटमेन्टपछि तपाईंको बैंकले नयाँ बालान्स पठाएको छ, त्यसैले Autocent ले त्यही राख्छ।</string>
+    <string name="upgrade_title">Autocent Pro</string>
     <!-- ══ Upgrade sheet (Pro) — wording is Play-policy reviewed (#802); keep as-is ══ -->
     <string name="upgrade_subtitle_member">सबै Pro सुविधा सक्रिय छन्</string>
     <string name="upgrade_subtitle_upgrade">लाइसेन्स कीले सबै कुरा अनलक</string>
     <string name="upgrade_enter_license_key">लाइसेन्स की हाल्नुहोस्</string>
     <string name="upgrade_support_note">एक्लो developer ले बनाएको — Pro ले आउँदा कामलाई सहयोग गर्छ। धन्यवाद।</string>
-    <string name="upgrade_available_at">PennyWise Pro %1$s मा उपलब्ध छ</string>
+    <string name="upgrade_available_at">Autocent Pro %1$s मा उपलब्ध छ</string>
     <string name="upgrade_copied">कपी भयो</string>
     <string name="upgrade_copy_address">ठेगाना कपी गर्नुहोस्</string>
     <string name="upgrade_includes">समावेश</string>
@@ -171,7 +171,7 @@
     <string name="upgrade_get_help">मद्दत लिनुहोस्</string>
     <string name="upgrade_welcome_eyebrow">स्वागत छ</string>
     <string name="upgrade_celebration_title">तपाईं Pro सदस्य हुनुहुन्छ</string>
-    <string name="upgrade_celebration_body">PennyWise लाई साथ दिनुभएकोमा धन्यवाद — सूचीका सबै सुविधा अब तपाईंका हुन्।</string>
+    <string name="upgrade_celebration_body">Autocent लाई साथ दिनुभएकोमा धन्यवाद — सूचीका सबै सुविधा अब तपाईंका हुन्।</string>
     <string name="upgrade_continue">जारी राख्नुहोस्</string>
     <string name="upgrade_active_eyebrow">सक्रिय</string>
     <string name="upgrade_active_title">सबै Pro सुविधा अनलक भए</string>
@@ -190,9 +190,9 @@
     <string name="upgrade_license_error_invalid">त्यो की मान्य छैन। टाइपिङ गल्ती जाँचेर फेरि प्रयास गर्नुहोस्।</string>
     <string name="upgrade_license_error_active_elsewhere">यो की अर्को डिभाइसमा पहिले नै सक्रिय छ।</string>
     <string name="upgrade_license_error_offline">लाइसेन्स सर्भरसम्म पुग्न सकिएन। जडान जाँचेर फेरि प्रयास गर्नुहोस्।</string>
-    <string name="onboarding_logo_cd">PennyWise</string>
+    <string name="onboarding_logo_cd">Autocent</string>
     <!-- ══ Onboarding ══ -->
-    <string name="onboarding_welcome_title">PennyWise मा स्वागत छ</string>
+    <string name="onboarding_welcome_title">Autocent मा स्वागत छ</string>
     <string name="onboarding_welcome_body">SMS सन्देशबाट लेनदेन आफैं पत्ता लगाउने तपाईंको AI-संचालित खर्च ट्र्याकर।</string>
     <string name="onboarding_setup_heading">तपाईंले के सेट गर्नुहुनेछ:</string>
     <string name="onboarding_setup_steps">1. तपाईंको प्रोफाइल\n2. आफैं पत्ता लगाउन SMS अनुमति\n3. सुरुको लेनदेन स्क्यान\n4. तपाईंको मुख्य बैंक खाता</string>
@@ -207,7 +207,7 @@
     <string name="onboarding_background_color_title">पृष्ठभूमिको रङ छान्नुहोस्</string>
     <string name="onboarding_selected_cd">छानिएको</string>
     <string name="onboarding_permission_title">आफैं पत्ता लगाउने सक्षम गर्नुहोस्</string>
-    <string name="onboarding_permission_body">PennyWise ले SMS सन्देशबाट तपाईंका बैंक लेनदेन आफैं पत्ता लगाएर वर्गीकरण गर्न सक्छ।</string>
+    <string name="onboarding_permission_body">Autocent ले SMS सन्देशबाट तपाईंका बैंक लेनदेन आफैं पत्ता लगाएर वर्गीकरण गर्न सक्छ।</string>
     <string name="onboarding_permission_granted">अनुमति दिइयो! अघि बढ्न जारी राख्नुहोस् थिच्नुहोस्।</string>
     <string name="onboarding_enable_permissions">अनुमति दिनुहोस्</string>
     <string name="onboarding_scan_in_progress">तपाईंका सन्देश स्क्यान गर्दै...</string>
@@ -241,7 +241,7 @@
     <string name="onboarding_start_scanning">स्क्यान सुरु गर्नुहोस्</string>
     <string name="onboarding_finish">सकियो</string>
     <string name="onboarding_bank_missing_title">तपाईंको बैंक भेटिएन?</string>
-    <string name="onboarding_bank_missing_body">आफ्नो बैंकको समर्थन अनुरोध गर्नुहोस्, हामी यसलाई PennyWise मा थप्नेछौं।</string>
+    <string name="onboarding_bank_missing_body">आफ्नो बैंकको समर्थन अनुरोध गर्नुहोस्, हामी यसलाई Autocent मा थप्नेछौं।</string>
     <string name="onboarding_bank_missing_action">बैंक अनुरोध गर्नुहोस्</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
     <string name="chat_downloading_model">मोडेल डाउनलोड हुँदै...</string>
@@ -312,7 +312,7 @@
     <string name="chat_error_download_failed">डाउनलोड असफल भयो। कृपया फेरि प्रयास गर्नुहोस्।</string>
     <string name="chat_error_download_roaming">रोमिङमा हुँदा डाउनलोड गरिँदैन। Wi-Fi मा जोड्नुहोस् वा रोमिङ बन्द गर्नुहोस्, अनि फेरि प्रयास गर्नुहोस्।</string>
     <string name="chat_download_notification_title">AI च्याट मोडेल</string>
-    <string name="chat_download_notification_description">PennyWise का लागि AI च्याट सहायक डाउनलोड हुँदै</string>
+    <string name="chat_download_notification_description">Autocent का लागि AI च्याट सहायक डाउनलोड हुँदै</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">स्मार्ट नियमहरू</string>
     <string name="rules_navigate_back">पछाडि जानुहोस्</string>

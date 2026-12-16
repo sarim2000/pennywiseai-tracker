@@ -1,6 +1,6 @@
-# PennyWise AI relay
+# Autocent AI relay
 
-Standalone Node.js + Hono + `ws` + SQLite (`node:sqlite`) relay that lets Claude, ChatGPT, and other MCP apps — and the big-screen dashboard at `/dashboard/` — ask a user's phone about their PennyWise data (ADR 0002). It passes tool calls to the phone over the phone's WebSocket and stores or logs no money data. What it does store in SQLite: a random ID per phone, a hash of the phone's secret, short-lived pairing codes, and OAuth grants (hashed tokens, the AI app's name).
+Standalone Node.js + Hono + `ws` + SQLite (`node:sqlite`) relay that lets Claude, ChatGPT, and other MCP apps — and the big-screen dashboard at `/dashboard/` — ask a user's phone about their Autocent data (ADR 0002). It passes tool calls to the phone over the phone's WebSocket and stores or logs no money data. What it does store in SQLite: a random ID per phone, a hash of the phone's secret, short-lived pairing codes, and OAuth grants (hashed tokens, the AI app's name).
 
 - `npm test` — builds the dashboard, then runs end-to-end tests with a fake phone (OAuth, pairing, WebSocket tool calls, refresh rotation, CIMD/SSRF checks, revoke, dashboard headers).
 - `npm run build` — builds the dashboard into `public/dashboard/` and compiles TypeScript into `dist/`.
@@ -51,7 +51,7 @@ docker run -d \
   pennywise-relay
 ```
 
-Then in PennyWise: Settings → AI Features → Connect Claude / ChatGPT → **Custom relay server (Advanced)** (`Experts Only`), enter `https://relay.example.com`, and connect your AI apps again. They use `https://relay.example.com/mcp`; the dashboard is at `https://relay.example.com/dashboard/`.
+Then in Autocent: Settings → AI Features → Connect Claude / ChatGPT → **Custom relay server (Advanced)** (`Experts Only`), enter `https://relay.example.com`, and connect your AI apps again. They use `https://relay.example.com/mcp`; the dashboard is at `https://relay.example.com/dashboard/`.
 
 ## Environment variables
 

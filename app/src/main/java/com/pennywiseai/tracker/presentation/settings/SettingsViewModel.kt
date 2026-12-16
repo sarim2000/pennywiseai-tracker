@@ -779,7 +779,7 @@ class SettingsViewModel @Inject constructor(
                 return@launch
             }
             _isBackupOperationInProgress.value = true
-            _backupOperationStatusText.value = "Generating PennyWise backup..."
+            _backupOperationStatusText.value = "Generating ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} backup..."
             try {
                 val result = backupExporter.exportBackup(
                     includeReceipts = userPreferencesRepository.exportIncludeReceipts.first(),
@@ -926,7 +926,7 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun uploadBackupToGoogleDrive(file: File, fileName: String, folderName: String = "PennyWise Backups") {
+    fun uploadBackupToGoogleDrive(file: File, fileName: String, folderName: String = com.pennywiseai.tracker.core.Constants.Brand.DRIVE_BACKUP_FOLDER) {
         viewModelScope.launch {
             if (com.pennywiseai.tracker.utils.AmountPrivacy.isDataProtectedAndLocked(userPreferencesRepository.isIncomeHiddenByDefault.first())) {
                 _importExportMessage.value = UiText.Plain("Authentication required. Unlock sensitive data before uploading backups.")
@@ -986,9 +986,15 @@ class SettingsViewModel @Inject constructor(
             // 2. Decode header as UTF-8
             val text = String(bytes, Charsets.UTF_8).trim()
 
-            // 3. Native PennyWise JSON check
+            // 3. Native Autocent / PennyWise JSON check
             if (text.startsWith("{")) {
-                if (text.contains("\"_encrypted\"") || text.contains("\"format\"") || text.contains("PennyWise")) {
+                if (
+                    text.contains("\"_encrypted\"") ||
+                    text.contains("\"_format\"") ||
+                    text.contains("\"format\"") ||
+                    text.contains("Autocent") ||
+                    text.contains("PennyWise")
+                ) {
                     return@withContext DetectedBackupType.PENNYWISE_BACKUP
                 }
             }

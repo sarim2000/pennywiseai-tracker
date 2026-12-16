@@ -161,7 +161,7 @@ class AiProposalStore @Inject constructor(
             ?.jsonPrimitive
             ?.contentOrNull
             .orEmpty()
-        if (isError) return STATUS_REFUSED to text.ifBlank { "Refused by PennyWise" }
+        if (isError) return STATUS_REFUSED to text.ifBlank { "Refused by ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME}" }
 
         if (toolName == "update_transactions") {
             val parsed = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()

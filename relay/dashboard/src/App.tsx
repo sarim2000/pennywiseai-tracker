@@ -4,6 +4,7 @@ import { finishSignInIfReturning, isSignedIn, signIn, signOut, SignedOut, type R
 import { FiltersContext, type Tab } from "@/lib/filters";
 import { currenciesOf, PRESETS, presetRange, previousRange, rangeLabel, type Preset } from "@/lib/money";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
+import { BRAND } from "@/lib/brand";
 import { clearCache, useTool } from "@/lib/useTool";
 import { ErrorNote } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,23 @@ function Logo() {
 	return (
 		<div className="flex items-center gap-2 font-semibold tracking-tight">
 			<span className="grid size-7 place-items-center rounded-lg bg-primary text-sm text-primary-foreground" aria-hidden>₹</span>
-			PennyWise
+			{BRAND.appName}
+		</div>
+	);
+}
+
+function AttributionNote() {
+	return (
+		<div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
+			<span>{BRAND.attributionNote}</span>
+			<a
+				href={BRAND.upstreamUrl}
+				target="_blank"
+				rel="noopener noreferrer"
+				className="inline-flex items-center rounded-md border border-border px-2 py-0.5 font-medium text-foreground hover:bg-accent"
+			>
+				{BRAND.attributionCta} ({BRAND.upstreamName})
+			</a>
 		</div>
 	);
 }
@@ -54,12 +71,12 @@ function SignIn({ error }: { error?: Error }) {
 			<Logo />
 			<div className="flex flex-col gap-2">
 				<h1 className="text-3xl font-semibold tracking-tight text-balance">Your spending, on a bigger screen</h1>
-				<p className="text-muted-foreground">Detailed analytics and your full transaction history, read live from your phone. Nothing is stored on PennyWise's servers.</p>
+				<p className="text-muted-foreground">Detailed analytics and your full transaction history, read live from your phone. Nothing is stored on {BRAND.appName}'s servers.</p>
 			</div>
 			<Card>
 				<CardContent className="flex flex-col gap-4">
 					<ol className="flex flex-col gap-3 text-sm">
-						{["On your phone, open PennyWise → Settings → Connect Claude / ChatGPT.", "Start an AI session and tap Get pairing code.", "Click Connect below and enter the code."].map((s, i) => (
+						{[`On your phone, open ${BRAND.appName} → Settings → Connect Claude / ChatGPT.`, "Start an AI session and tap Get pairing code.", "Click Connect below and enter the code."].map((s, i) => (
 							<li key={s} className="flex gap-3"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">{i + 1}</span>{s}</li>
 						))}
 					</ol>
@@ -69,7 +86,8 @@ function SignIn({ error }: { error?: Error }) {
 					{err && <ErrorNote error={err} />}
 				</CardContent>
 			</Card>
-			<p className="text-xs text-muted-foreground">This browser appears as “PennyWise dashboard” in your phone's connected apps, where you can disconnect it at any time. Read-only.</p>
+			<p className="text-xs text-muted-foreground">This browser appears as “{BRAND.dashboardClient}” in your phone's connected apps, where you can disconnect it at any time. Read-only.</p>
+			<AttributionNote />
 		</main>
 	);
 }
@@ -79,6 +97,10 @@ export default function App() {
 	const [ready, setReady] = useState(false);
 	const [signedIn, setSignedIn] = useState(isSignedIn());
 	const [signInError, setSignInError] = useState<Error>();
+
+	useEffect(() => {
+		document.title = BRAND.dashboardTitle;
+	}, []);
 
 	useEffect(() => {
 		finishSignInIfReturning().then(() => setSignedIn(isSignedIn()), (e: Error) => setSignInError(e)).finally(() => setReady(true));
@@ -169,8 +191,9 @@ function Dashboard({ theme, setTheme, onSignOut }: { theme: ThemeChoice; setThem
 					)}
 				</Tabs>
 			</main>
-			<footer className="mx-auto max-w-7xl px-4 pb-10 text-center text-xs text-muted-foreground">
-				Read live from your phone through PennyWise's relay, which never stores or logs your data. Amounts in different currencies are never added together.
+			<footer className="mx-auto flex max-w-7xl flex-col items-center gap-2 px-4 pb-10 text-center text-xs text-muted-foreground">
+				<p>Read live from your phone through {BRAND.appName}'s relay, which never stores or logs your data. Amounts in different currencies are never added together.</p>
+				<AttributionNote />
 			</footer>
 		</FiltersContext.Provider>
 	);

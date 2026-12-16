@@ -9,8 +9,8 @@
     <string name="settings_action_ok">OK</string>
 
     <!-- PennyWise Pro -->
-    <string name="settings_pro_title_active">PennyWise Pro</string>
-    <string name="settings_pro_title_upgrade">Upgrade to PennyWise Pro</string>
+    <string name="settings_pro_title_active">Autocent Pro</string>
+    <string name="settings_pro_title_upgrade">Upgrade to Autocent Pro</string>
     <string name="settings_pro_subtitle_active">Active · all power features unlocked</string>
     <string name="settings_pro_subtitle_upgrade">Unlimited rules, statements, exports, and more</string>
 
@@ -106,7 +106,7 @@
     <string name="settings_transaction_groups_title">Transaction Groups</string>
     <string name="settings_transaction_groups_subtitle">Organise transactions under a topic</string>
     <string name="settings_export_data_title">Export Data</string>
-    <string name="settings_export_data_subtitle">Export complete PennyWise backup or Beancount ledger</string>
+    <string name="settings_export_data_subtitle">Export complete Autocent backup or Beancount ledger</string>
     <string name="settings_folder_backup_title">Automatic Folder Backup</string>
     <string name="settings_folder_backup_subtitle_enabled">Daily backup at 2:00 AM to your chosen folder</string>
     <string name="settings_folder_backup_subtitle_pro">Pro · Save a backup to a folder every day at 2:00 AM</string>
@@ -127,9 +127,9 @@
     <string name="settings_change_backup_folder_title">Change Backup Folder</string>
     <string name="settings_change_backup_folder_subtitle">Pick a different folder for automatic backups</string>
     <string name="settings_import_data_title">Import Data</string>
-    <string name="settings_import_data_subtitle">Restore from PennyWise backup or import any Beancount ledger (.bean, .gpg)</string>
+    <string name="settings_import_data_subtitle">Restore from Autocent (.autocent) or PennyWise (.pennywisebackup) backup, or import any Beancount ledger (.bean, .gpg)</string>
     <string name="settings_import_csv_title">Import Transactions (CSV)</string>
-    <string name="settings_import_csv_subtitle">Import from a PennyWise CSV export</string>
+    <string name="settings_import_csv_subtitle">Import from a Autocent CSV export</string>
     <string name="settings_import_statement_title">Import Statement</string>
     <string name="settings_import_statement_subtitle">Bank statements (Excel, CSV) or UPI app PDFs</string>
     <string name="settings_unrecognized_sms_title">Unrecognized SMS or Email</string>
@@ -245,7 +245,7 @@
     <string name="settings_save_backup_choose">Choose how you want to save it:</string>
     <string name="settings_save_backup_to_files">Save to Files</string>
     <string name="settings_save_backup_share">Share</string>
-    <string name="settings_share_backup_subject">PennyWise Backup</string>
+    <string name="settings_share_backup_subject">Autocent Backup</string>
     <string name="settings_share_backup_chooser">Share Backup</string>
 
     <!-- Notifications -->
@@ -268,7 +268,7 @@
     <string name="settings_tracked_apps_done">Done</string>
     <string name="settings_daily_summary_title">Daily summary</string>
     <string name="settings_daily_summary_subtitle">A recap of today\'s spending at 9\u00A0PM</string>
-    <string name="settings_daily_summary_needs_permission">Allow notifications for PennyWise to get the daily summary.</string>
+    <string name="settings_daily_summary_needs_permission">Allow notifications for Autocent to get the daily summary.</string>
 
     <!-- Goal & Budget Notifications -->
     <string name="settings_goal_progress_title">Monthly goal progress</string>
@@ -280,7 +280,7 @@
     <string name="settings_safe_budget_level_sheet_title">Select safe budget level</string>
     <string name="settings_safe_budget_level_sheet_body">Choose the percentage of your budget that is safe. If your spending crosses this level, you will be notified immediately that you are nearing going out of budget.</string>
     <string name="settings_safe_budget_level_default">Default</string>
-    <string name="settings_notifications_need_permission">Allow notifications for PennyWise to receive budget and goal alerts.</string>
+    <string name="settings_notifications_need_permission">Allow notifications for Autocent to receive budget and goal alerts.</string>
 
     <!-- Notification Channels & Messages -->
     <string name="notif_budget_channel_name">Budget Threshold Alerts</string>
@@ -323,7 +323,7 @@
     <string name="settings_ai_status_ready_named">%1$s ready for chat</string>
     <string name="settings_ai_status_select_named">Selected: %1$s (%2$d MB)</string>
     <string name="settings_ai_download_notification_title">AI Chat Model</string>
-    <string name="settings_ai_download_notification_description">Downloading AI chat assistant for PennyWise</string>
+    <string name="settings_ai_download_notification_description">Downloading AI chat assistant for Autocent</string>
 
     <!-- Developer Tools -->
     <string name="settings_developer_section">Developer Tools</string>
@@ -342,7 +342,7 @@
     <string name="settings_report_issue_title">Report an Issue</string>
     <string name="settings_report_issue_subtitle">Submit bug reports on GitHub</string>
     <!-- %1$s = app version, e.g. 2.18.0 -->
-    <string name="settings_app_version">PennyWise v%1$s</string>
+    <string name="settings_app_version">Autocent v%1$s</string>
 
     <!-- Settings hub: section headers -->
     <string name="settings_hub_money">Your money</string>
@@ -366,12 +366,12 @@
     <string name="settings_developer_summary">Webhooks, technical details</string>
 
     <!-- Settings pages: the short explanation at the top of each page -->
-    <string name="settings_tracking_intro">PennyWise reads bank SMS, app notifications, and optional connected emails to automatically track your transactions.</string>
+    <string name="settings_tracking_intro">Autocent reads bank SMS, app notifications, and optional connected emails to automatically track your transactions.</string>
     <string name="settings_accounts_categories_intro">Choose which accounts are tracked and how transactions get sorted.</string>
     <string name="settings_planning_intro">Set limits and see what\'s coming up. The budget cycle also sets the period Home and Analytics show.</string>
     <string name="settings_currency_intro">Every transaction keeps its original currency. Your default currency is used for totals and conversions, and Unified mode shows everything in one currency.</string>
     <string name="settings_formats_intro">Choose how text, amounts and dates appear across the app.</string>
-    <string name="settings_notifications_intro">Choose what PennyWise tells you about. Each alert type can also be silenced on its own in system settings.</string>
+    <string name="settings_notifications_intro">Choose what Autocent tells you about. Each alert type can also be silenced on its own in system settings.</string>
     <string name="settings_security_intro">Keep your finances private when someone else has your phone.</string>
     <string name="settings_data_intro">Your transaction database is stored locally on this phone, so back it up before you switch or reset your device.</string>
     <string name="settings_ai_intro">AI chat can work offline or online, optionally. Download a model to run locally on your device, or connect an online AI assistant.</string>
@@ -386,7 +386,7 @@
     <string name="settings_group_email">Email</string>
     <string name="settings_email_tracking_title">Email Tracking</string>
     <string name="settings_email_tracking_subtitle">Capture transactions delivered via bank emails</string>
-    <string name="settings_tracking_dedup_note">If both SMS and Email tracking are turned on, PennyWise will do its best to detect duplicate transactions across channels so the same purchase isn\'t recorded twice.</string>
+    <string name="settings_tracking_dedup_note">If both SMS and Email tracking are turned on, Autocent will do its best to detect duplicate transactions across channels so the same purchase isn\'t recorded twice.</string>
     <string name="settings_group_app_notifications">App Notifications</string>
     <string name="settings_group_backup">Backup</string>
     <string name="settings_group_auto_backup">Automatic backup</string>
@@ -527,8 +527,8 @@
     <string name="webhooks_editor_name">Name</string>
     <string name="webhooks_editor_url">HTTPS endpoint URL</string>
     <plurals name="webhooks_editor_auto_on_warning">
-        <item quantity="one">PennyWise will send the selected financial data outside this phone to this URL every %1$d hour. Android may delay background delivery. Only use a URL you trust.</item>
-        <item quantity="other">PennyWise will send the selected financial data outside this phone to this URL every %1$d hours. Android may delay background delivery. Only use a URL you trust.</item>
+        <item quantity="one">Autocent will send the selected financial data outside this phone to this URL every %1$d hour. Android may delay background delivery. Only use a URL you trust.</item>
+        <item quantity="other">Autocent will send the selected financial data outside this phone to this URL every %1$d hours. Android may delay background delivery. Only use a URL you trust.</item>
     </plurals>
     <string name="webhooks_editor_auto_off_warning">Automatic delivery is off. Manual sync sends the selected financial data outside this phone to this URL. Only use a URL you trust.</string>
     <string name="webhooks_editor_http_warning">HTTP sends data and header credentials without encryption.</string>
@@ -623,24 +623,24 @@
     <string name="faq_email_sync_how_question">How does Email Tracking work, and which accounts are supported?</string>
     <string name="faq_email_sync_how_answer">In Settings → SMS &amp; Email Tracking → Email Sync, you can connect via Google OAuth 2.0 (for Google Drive backups and Gmail access) and/or IMAP + an App Password (defaulting to imap.gmail.com:993, with editable host/port under Advanced for any IMAP provider). Both can stay enabled at the same time (for example, one Google account for Drive backups and another mailbox via IMAP for emails).</string>
     <string name="faq_email_sync_modes_question">Which Email Sync delivery option should I choose?</string>
-    <string name="faq_email_sync_modes_answer">Direct Polling checks on a schedule (15m–6h) and when opening the app with minimal battery use. Self-Hosted Email Bridge pulls from your own Email Bridge server. Real-Time Wake-up via ntfy triggers an instant pull when ntfy wakes PennyWise without a 24x7 service. Direct IMAP IDLE keeps a real-time socket open on-device using a persistent notification (IMAP mode only).</string>
+    <string name="faq_email_sync_modes_answer">Direct Polling checks on a schedule (15m–6h) and when opening the app with minimal battery use. Self-Hosted Email Bridge pulls from your own Email Bridge server. Real-Time Wake-up via ntfy triggers an instant pull when ntfy wakes Autocent without a 24x7 service. Direct IMAP IDLE keeps a real-time socket open on-device using a persistent notification (IMAP mode only).</string>
     <string name="faq_email_dedup_question">Will turning on both SMS and Email tracking create duplicate transactions?</string>
-    <string name="faq_email_dedup_answer">PennyWise checks transaction hashes, payment references, amounts, accounts, and nearby timestamps across channels so it can detect and avoid duplicate bookings when both an SMS and an email arrive for the same charge.</string>
+    <string name="faq_email_dedup_answer">Autocent checks transaction hashes, payment references, amounts, accounts, and nearby timestamps across channels so it can detect and avoid duplicate bookings when both an SMS and an email arrive for the same charge.</string>
     <string name="faq_email_security_question">How are my IMAP App Password and Email Bridge secrets protected?</string>
     <string name="faq_email_security_answer">All email passwords, Email Bridge bearer tokens, and ntfy secrets are encrypted using Android Keystore AES-256-GCM, excluded from backups, and never retrievable or viewable again in the UI.</string>
     <string name="faq_duplicates_question">Why are some transactions duplicated?</string>
     <string name="faq_duplicates_answer">Some banks send multiple SMS, app notifications, or emails for the same transaction. The app tries to detect duplicates, but you can manually delete any that slip through.</string>
     <string name="faq_transaction_location_question">Why can\'t I see or edit location for SMS transactions?</string>
-    <string name="faq_transaction_location_answer">In this build, PennyWise only uses foreground location and never requests background location, so location is not recorded automatically when an SMS arrives. Location coordinates stay local in your database and are not uploaded by the app. You can still attach or edit a location on manual transactions.</string>
+    <string name="faq_transaction_location_answer">In this build, Autocent only uses foreground location and never requests background location, so location is not recorded automatically when an SMS arrives. Location coordinates stay local in your database and are not uploaded by the app. You can still attach or edit a location on manual transactions.</string>
     <string name="faq_smart_rules_question">What can Automatic Rules automate besides categories?</string>
     <string name="faq_smart_rules_answer">Rules can match and update accounts, tags, references/UTRs, currencies, recurring flags, analytics exclusion, SMS senders, and even GPS radius zones. You can also preview exact changes before applying a rule to past transactions.</string>
 
     <!-- Privacy, Security & Backups -->
     <string name="faq_privacy_section">Privacy, Security &amp; Backups</string>
     <string name="faq_data_secure_question">Is my financial data secure?</string>
-    <string name="faq_data_secure_answer" formatted="false">Yes! PennyWise is 100% open source and auditable, with zero ads, analytics, or telemetry SDKs. Your transaction database is stored locally, and network connections only happen for features you explicitly configure (like Email Sync, Google Drive backups, exchange rates, or AI Access). You can also enable Biometric/Custom PIN App Lock, Lock Sensitive Data, Anti-Theft Shake Lock, and AES-256 encrypted backups.</string>
+    <string name="faq_data_secure_answer" formatted="false">Yes! Autocent is 100% open source and auditable, with zero ads, analytics, or telemetry SDKs. Your transaction database is stored locally, and network connections only happen for features you explicitly configure (like Email Sync, Google Drive backups, exchange rates, or AI Access). You can also enable Biometric/Custom PIN App Lock, Lock Sensitive Data, Anti-Theft Shake Lock, and AES-256 encrypted backups.</string>
     <string name="faq_backup_question">Can I backup, sync to Google Drive, or export to Beancount?</string>
-    <string name="faq_backup_answer">Yes! Export full AES-256 encrypted .pennywisebackup files or plain-text Beancount ledgers (.bean / .bean.gpg), sync via Google Drive (in OAuth mode, no Play Services needed), or schedule Automated Backup Profiles (daily to custom cron). Note: Beancount exports with receipts create a .zip that can\'t be re-imported directly.</string>
+    <string name="faq_backup_answer">Yes! Export full AES-256 encrypted .autocent files (and restore .autocent or legacy .pennywisebackup backups) or plain-text Beancount ledgers (.bean / .bean.gpg), sync via Google Drive (in OAuth mode, no Play Services needed), or schedule Automated Backup Profiles (daily to custom cron). Note: Beancount exports with receipts create a .zip that can\'t be re-imported directly.</string>
     <string name="faq_data_access_question">What data does the app access?</string>
     <string name="faq_data_access_answer">Only bank transaction SMS from known senders — never personal chats. Optional features access only what you explicitly enable: bank app notifications, Email Sync (Gmail API, IMAP, or your Email Bridge), location (if location/city detection is enabled), and app-created Google Drive backup files only.</string>
     <string name="faq_privacy_lock_question">What does Lock Sensitive Data hide, and when does it relock?</string>
@@ -674,7 +674,7 @@
     <string name="faq_analytics_trends_auto_question">Why do Analytics dates or chart bars change automatically — and can I save defaults?</string>
     <string name="faq_analytics_trends_auto_answer">To avoid useless single-bar charts, picking Monthly/Quarterly/Yearly Trends automatically widens short ranges (and picking This Month steps down to Weekly). Tap any bar to drill into its transactions, and tap Set as Default in the filter bar to save your preferred startup view.</string>
     <string name="faq_external_automation_question">Can I log transactions from Tasker or MacroDroid?</string>
-    <string name="faq_external_automation_answer">Yes! Enable External Automation in Settings → Data &amp; Backup (and optionally set a Secret Key) to send Create, Edit, or Delete broadcasts — see the built-in Automation Guide for examples. Tip: make sure the category and tags in your broadcast already exist in PennyWise.</string>
+    <string name="faq_external_automation_answer">Yes! Enable External Automation in Settings → Data &amp; Backup (and optionally set a Secret Key) to send Create, Edit, or Delete broadcasts — see the built-in Automation Guide for examples. Tip: make sure the category and tags in your broadcast already exist in Autocent.</string>
 
     <!-- Still need help -->
     <string name="faq_still_need_help_section">Still Need Help?</string>
@@ -686,7 +686,7 @@
 
     <!-- App Improvements -->
     <string name="settings_show_ai_section_title">Show AI section</string>
-    <string name="settings_show_ai_section_subtitle">Display the PennyWise AI tab in the navigation bar</string>
+    <string name="settings_show_ai_section_subtitle">Display the Autocent AI tab in the navigation bar</string>
     <string name="settings_hide_income_by_default_title">Lock Sensitive Data</string>
     <string name="settings_hide_income_by_default_subtitle">Require device unlock to reveal income, investment, accounts and balances</string>
     <string name="income_privacy_prompt_title">Unlock Income &amp; Investments</string>
@@ -741,9 +741,9 @@
     <string name="settings_bento_hint">Tap any section to explore</string>
 
     <!-- About Screen -->
-    <string name="settings_about_title">About PennyWise</string>
+    <string name="settings_about_title">About Autocent</string>
     <string name="settings_about_subtitle">Project info and links</string>
-    <string name="about_hero_title">PennyWise</string>
+    <string name="about_hero_title">Autocent</string>
     <string name="about_hero_subtitle">Privacy-first, AI-powered personal finance</string>
     <string name="about_pledge_badge">100%% Open Source &amp; Private</string>
     <string name="about_flip_hint">Tap the coin to flip it</string>
@@ -759,7 +759,7 @@
     <string name="about_issues_desc">Bug reports and feature suggestions</string>
     <string name="about_releases">What\'s New</string>
     <string name="about_releases_desc">Release notes &amp; changelog</string>
-    <string name="about_support_section">Support PennyWise</string>
+    <string name="about_support_section">Support Autocent</string>
     <string name="about_support_tip_title">Tap here if the app genuinely helped you!</string>
     <string name="about_support_tip_desc">Support independent, privacy-first software</string>
     <string name="about_diagnostics_section">System &amp; Diagnostics</string>
@@ -771,11 +771,11 @@
 
     <!-- Field Guide -->
     <string name="guide_hero_kicker">FIELD GUIDE</string>
-    <string name="guide_hero_title">Know PennyWise</string>
+    <string name="guide_hero_title">Know Autocent</string>
     <string name="guide_hero_desc">Every feature, privacy principle, and question in one field guide. Tap any feature to jump straight to it.</string>
     <string name="guide_search_hint">Search Help &amp; Guide…</string>
     <string name="guide_back_to_top">Back to top</string>
-    <string name="guide_end_title">That\'s all of PennyWise</string>
+    <string name="guide_end_title">That\'s all of Autocent</string>
     <string name="guide_end_desc">Private, open-source personal finance built for you.</string>
 
     <!-- Additional Settings Strings -->
@@ -800,7 +800,7 @@
     <string name="settings_unlock_method_body">Choose how to unlock the app, sensitive data, and exit Demo Mode</string>
     <string name="settings_unlock_method_verify">Verify your identity to change the unlock method</string>
     <string name="settings_export_format_choice_title">Choose Export Format</string>
-    <string name="settings_export_format_pennywise_title">PennyWise Backup (.pennywisebackup)</string>
+    <string name="settings_export_format_pennywise_title">Autocent Backup (.autocent)</string>
     <string name="settings_export_format_pennywise_desc">Complete database backup (accounts, budgets, categories, tags, rules, and settings). Best if you plan to restore app data later.</string>
     <string name="settings_export_format_beancount_title">Beancount Ledger (.bean / .bean.gpg)</string>
     <string name="settings_export_format_beancount_desc">Plain text double-entry ledger used for financial tracking in Python / Fava. Best for external accounting analysis and scripts.</string>
@@ -872,8 +872,8 @@
     <string name="txn_detail_freeze_off_subtitle">Protect this transaction from rescans, edits, and deletion.</string>
     <string name="txn_detail_unfreeze_action">Unfreeze</string>
     <string name="learned_categories_title">Learned categories</string>
-    <string name="learned_categories_subtitle">Categories PennyWise remembers from your edits</string>
-    <string name="learned_categories_intro">When you change a transaction\'s category, PennyWise remembers it for that merchant and uses it for new transactions. Remove one to stop that. Past transactions keep their category.</string>
+    <string name="learned_categories_subtitle">Categories Autocent remembers from your edits</string>
+    <string name="learned_categories_intro">When you change a transaction\'s category, Autocent remembers it for that merchant and uses it for new transactions. Remove one to stop that. Past transactions keep their category.</string>
     <string name="learned_categories_empty">Nothing learned yet. Categories you pick for a merchant show up here.</string>
     <string name="learned_categories_remove">Remove learned category for %1$s</string>
 </resources>

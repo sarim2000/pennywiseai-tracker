@@ -108,7 +108,7 @@ class CsvTransactionImporter @Inject constructor() {
                     transactions = emptyList(),
                     failedCount = 0,
                     failureReasons = listOf(
-                        "This doesn't look like a PennyWise CSV export — missing column(s): $missing"
+                        "This doesn't look like an ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} CSV export — missing column(s): $missing"
                     )
                 )
             }

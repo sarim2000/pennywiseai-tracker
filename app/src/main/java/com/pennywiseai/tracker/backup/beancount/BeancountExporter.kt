@@ -123,7 +123,7 @@ class BeancountExporter internal constructor(
 
             if (includeReceipts && validReceiptFiles.isNotEmpty()) {
                 // Export as ZIP archive (bundle with receipts)
-                val zipOutputFile = File.createTempFile("pennywise_beancount_", ".zip", exportDir)
+                val zipOutputFile = File.createTempFile("autocent_beancount_", ".zip", exportDir)
                 if (zipOutputFile.exists()) zipOutputFile.delete()
 
                 val zipFile = if (!passphrase.isNullOrBlank()) {
@@ -182,11 +182,11 @@ class BeancountExporter internal constructor(
                         passphrase = passphrase.toCharArray(),
                         fileName = "backup.bean"
                     )
-                    val file = File.createTempFile("pennywise_beancount_", ".bean.gpg", exportDir)
+                    val file = File.createTempFile("autocent_beancount_", ".bean.gpg", exportDir)
                     file.writeBytes(encryptedBytes)
                     Result.Success(file)
                 } else {
-                    val file = File.createTempFile("pennywise_beancount_", ".bean", exportDir)
+                    val file = File.createTempFile("autocent_beancount_", ".bean", exportDir)
                     file.writeBytes(rawBytes)
                     Result.Success(file)
                 }
@@ -205,7 +205,7 @@ class BeancountExporter internal constructor(
     ): Result {
         return try {
             val exportDir = if (cacheDir.name == "exports") cacheDir else File(cacheDir, "exports").apply { mkdirs() }
-            val content = "; PennyWise AI Tracker - Beancount Export Placeholder\n; Generated: ${java.time.Instant.now()}\n"
+            val content = "; ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} - Beancount Export Placeholder\n; Generated: ${java.time.Instant.now()}\n"
             val rawBytes = content.toByteArray(Charsets.UTF_8)
 
             if (!passphrase.isNullOrBlank()) {
@@ -214,11 +214,11 @@ class BeancountExporter internal constructor(
                     passphrase = passphrase.toCharArray(),
                     fileName = "backup.bean"
                 )
-                val file = File.createTempFile("pennywise_beancount_", ".bean.gpg", exportDir)
+                val file = File.createTempFile("autocent_beancount_", ".bean.gpg", exportDir)
                 file.writeBytes(encryptedBytes)
                 Result.Success(file)
             } else {
-                val file = File.createTempFile("pennywise_beancount_", ".bean", exportDir)
+                val file = File.createTempFile("autocent_beancount_", ".bean", exportDir)
                 file.writeBytes(rawBytes)
                 Result.Success(file)
             }

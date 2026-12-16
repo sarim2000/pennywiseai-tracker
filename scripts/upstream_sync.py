@@ -720,6 +720,94 @@ def cmd_advance_base(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_check_rebrand(_args: argparse.Namespace) -> int:
+    """Audit user-facing files for accidental PennyWise, Discord, or /pro regressions."""
+    violations: list[str] = []
+
+    # 1. Android string XMLs: forbid "PennyWise" except backup-import strings and resource name attributes.
+    xml_allow_keys = ('name="settings_import_data_subtitle"', 'name="faq_backup_answer"')
+    for p in sorted((ROOT / "app/src/main/res").glob("values*/strings*.xml")):
+        for lineno, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+            s = line.strip()
+            if s.startswith("<!--") or any(k in line for k in xml_allow_keys):
+                continue
+            body = re.sub(r'^[^>]*>', "", line)
+            if re.search(r"pennywise", body, re.I):
+                violations.append(f"{p.relative_to(ROOT)}:{lineno}: {s}")
+
+    # 2. Android user-facing Kotlin UI / AI string literals.
+    kt_dirs = [
+        ROOT / "app/src/main/java/com/pennywiseai/tracker/presentation",
+        ROOT / "app/src/main/java/com/pennywiseai/tracker/aiaccess",
+        ROOT / "app/src/main/java/com/pennywiseai/tracker/ui",
+    ]
+    kt_allow = (
+        "com.pennywiseai.tracker",
+        "X-PennyWise-Reviewed-Writes",
+        "PennyWiseCardV2",
+        "PennyWisePassphrase",
+        "pennywise_ai_access_device",
+        "pennywise_permission_flags",
+        "pennywise.zynth.dev",
+        "github.com/paresh996/pennywiseai-tracker",
+    )
+    for d in kt_dirs:
+        if not d.exists():
+            continue
+        for p in sorted(d.rglob("*.kt")):
+            for lineno, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+                s = line.strip()
+                if s.startswith(("package ", "import ", "//", "*", "/*")):
+                    continue
+                for lit in re.findall(r'"([^"]*pennywise[^"]*)"', line, re.I):
+                    if not any(allow in lit for allow in kt_allow):
+                        violations.append(f"{p.relative_to(ROOT)}:{lineno}: \"{lit}\"")
+
+    # 3. pennywise-web views & routing (excluding unrouted ProViews.kt and BrandConfig.kt).
+    web_ui = ROOT / "pennywise-web/server/src/main/kotlin"
+    for p in sorted(web_ui.rglob("*.kt")):
+        if p.name in ("ProViews.kt", "BrandConfig.kt"):
+            continue
+        for lineno, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+            s = line.strip()
+            if s.startswith(("package ", "import ", "//", "*", "/*")):
+                continue
+            if "discord.gg" in s.lower() or 'get("/pro")' in s:
+                violations.append(f"{p.relative_to(ROOT)}:{lineno}: {s}")
+            for lit in re.findall(r'"([^"]*pennywise[^"]*)"', line, re.I):
+                if "pennywise.zynth.dev" not in lit:
+                    violations.append(f"{p.relative_to(ROOT)}:{lineno}: \"{lit}\"")
+
+    # 4. relay user-facing source (excluding brand.ts and protocol-compat headers).
+    relay_allow = (
+        "X-PennyWise-Reviewed-Writes",
+        "x-pennywise-submit",
+        "X-PennyWise-Submit",
+        "pennywise.zynth.dev",
+    )
+    for rel_dir in (ROOT / "relay/src", ROOT / "relay/dashboard/src"):
+        if not rel_dir.exists():
+            continue
+        for p in sorted(rel_dir.rglob("*.ts*")):
+            if p.name == "brand.ts":
+                continue
+            for lineno, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+                s = line.strip()
+                if s.startswith(("//", "*", "/*")):
+                    continue
+                for lit in re.findall(r'["\'`]([^"\'`]*pennywise[^"\'`]*)["\'`]', line, re.I):
+                    if not any(allow in lit for allow in relay_allow):
+                        violations.append(f"{p.relative_to(ROOT)}:{lineno}: {lit}")
+
+    if violations:
+        print(f"Found {len(violations)} rebrand violation(s):")
+        for v in violations:
+            print(f"  ! {v}")
+        return 1
+    print("Rebrand check passed (0 unexpected PennyWise, Discord, or /pro references).")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="PennyWise fork deterministic upstream sync helper (Windows).")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -759,6 +847,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_prune = sub.add_parser("prune-ios", help="Remove any iosApp/ or KMP iOS files/includes (e.g. after git merge --no-commit).")
     p_prune.add_argument("--dry-run", action="store_true")
     p_prune.set_defaults(func=cmd_prune_ios)
+
+    p_reb = sub.add_parser("check-rebrand", help="Verify Autocent rebrand invariants across app, web, and relay.")
+    p_reb.set_defaults(func=cmd_check_rebrand)
 
     return parser
 

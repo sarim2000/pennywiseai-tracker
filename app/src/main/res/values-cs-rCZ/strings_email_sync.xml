@@ -19,7 +19,7 @@
     <string name="settings_email_sync_subtitle_both">OAuth (%1$s) + IMAP (%2$s) · %3$s</string>
     <string name="email_sync_screen_title">Synchronizace e-mailů</string>
     <string name="email_sync_back">Zpět</string>
-    <string name="email_sync_intro">Připojte svůj e-mail, aby PennyWise mohla zachytávat transakce posílané e-mailem a automaticky odstraňovat duplicity se SMS.</string>
+    <string name="email_sync_intro">Připojte svůj e-mail, aby Autocent mohla zachytávat transakce posílané e-mailem a automaticky odstraňovat duplicity se SMS.</string>
     <string name="email_sync_supported_banks_title">Podporované banky pro e-mail</string>
     <string name="email_sync_section_account">Účet a ověření</string>
     <string name="email_sync_mode_oauth_title">Google OAuth 2.0 (Google Drive a Gmail)</string>
@@ -56,7 +56,7 @@
     <string name="email_sync_strategy_bridge_pros">Váš Email Bridge sleduje vaši schránku 24x7, aniž by vybíjel baterii telefonu nebo držel sockety IMAP v telefonu.</string>
     <string name="email_sync_strategy_bridge_cons">Vyžaduje provoz vlastního Email Bridge; aktualizace na pozadí čekají na dotazování, pokud nejsou spárovány s ntfy.</string>
     <string name="email_sync_strategy_ntfy_title">Probuzení v reálném čase přes ntfy</string>
-    <string name="email_sync_strategy_ntfy_pros">Téměř okamžitý push (1–5 s) s ~0% spotřebou baterie PennyWise a bez nepřetržité služby na popředí.</string>
+    <string name="email_sync_strategy_ntfy_pros">Téměř okamžitý push (1–5 s) s ~0% spotřebou baterie Autocent a bez nepřetržité služby na popředí.</string>
     <string name="email_sync_strategy_ntfy_cons">Závisí na aplikaci ntfy pro Android (se zapnutým vysíláním zpráv) a zdroji push oznámení, jako je váš Email Bridge.</string>
     <string name="email_sync_strategy_idle_title">Přímý IMAP IDLE (Push v zařízení)</string>
     <string name="email_sync_strategy_idle_pros">Skutečný push v reálném čase (1–5 s) bez externích serverů nebo aplikací třetích stran.</string>
@@ -74,7 +74,7 @@
         <item quantity="other">Prohledat za posledních %1$d měsíců</item>
     </plurals>
     <string name="email_sync_polling_interval_label">Interval dotazování na pozadí</string>
-    <string name="email_sync_on_app_open">Okamžitá synchronizace při otevření PennyWise</string>
+    <string name="email_sync_on_app_open">Okamžitá synchronizace při otevření Autocent</string>
     <string name="email_sync_bridge_url_label">Základní URL pro Email Bridge (HTTPS)</string>
     <string name="email_sync_bridge_token_label">Bearer token pro Email Bridge (volitelné, pouze pro zápis)</string>
     <string name="email_sync_bridge_token_saved">Token Email Bridge bezpečně uložen (nelze jej získat zpět)</string>
@@ -83,7 +83,7 @@
     <string name="email_sync_ntfy_topic_label">Filtr tématu ntfy (volitelné)</string>
     <string name="email_sync_ntfy_secret_label">Sdílené ověřovací tajemství (volitelné, pouze pro zápis)</string>
     <string name="email_sync_ntfy_secret_saved">Ověřovací tajemství bezpečně uloženo (nelze jej získat zpět)</string>
-    <string name="email_sync_ntfy_hint">Zapněte \"Broadcast received messages\" v nastavení aplikace ntfy (nebo použijte UnifiedPush), aby se PennyWise probudila ihned po doručení.</string>
+    <string name="email_sync_ntfy_hint">Zapněte \"Broadcast received messages\" v nastavení aplikace ntfy (nebo použijte UnifiedPush), aby se Autocent probudila ihned po doručení.</string>
     <string name="email_sync_ntfy_save">Uložit nastavení ntfy</string>
     <string name="email_sync_idle_status_running">Posluchač na popředí běží</string>
     <string name="email_sync_idle_status_stopped">Posluchač na popředí je zastaven</string>

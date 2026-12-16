@@ -767,7 +767,7 @@ class AutomationBroadcastReceiver : BroadcastReceiver() {
         ): Pair<Boolean, String?> {
             val allCategories = categoryRepository.getAllCategories().first()
             val match = allCategories.find { it.name.equals(categoryName.trim(), ignoreCase = true) }
-                ?: return false to "Category '$categoryName' does not exist in PennyWise"
+                ?: return false to "Category '$categoryName' does not exist in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME}"
 
             val compatible = allCategories.forTransactionType(targetType)
             if (compatible.none { it.id == match.id }) {
@@ -784,7 +784,7 @@ class AutomationBroadcastReceiver : BroadcastReceiver() {
             val existingTagNames = tagRepository.observeAllTagNames().first().map { it.trim().lowercase() }.toSet()
             for (tag in tags) {
                 if (tag.lowercase() !in existingTagNames) {
-                    return false to "Tag '$tag' does not exist in PennyWise. Please create it in the app first."
+                    return false to "Tag '$tag' does not exist in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME}. Please create it in the app first."
                 }
             }
             return true to null

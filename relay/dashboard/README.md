@@ -1,6 +1,6 @@
-# PennyWise dashboard
+# Autocent dashboard
 
-Big-screen analytics for PennyWise, served by the relay at `/dashboard/`. It signs in like any AI app (pairing code + OAuth) and reads the phone live through the same read-only tools; nothing is stored server-side.
+Big-screen analytics for Autocent, served by the relay at `/dashboard/`. It signs in like any AI app (pairing code + OAuth) and reads the phone live through the same read-only tools; nothing is stored server-side.
 
 React + TypeScript + Tailwind + shadcn/ui + Recharts. `npm run build` writes to `../public/dashboard` (the relay's `npm run deploy` and `npm test` build it first).
 

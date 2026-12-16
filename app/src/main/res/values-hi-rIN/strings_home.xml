@@ -3,7 +3,7 @@
     <!-- ══ Home screen ══ -->
     <string name="home_transaction_deleted">लेन-देन हटाया गया</string>
     <string name="home_undo">पूर्ववत करें</string>
-    <string name="home_upgrade_pro">PennyWise Pro में अपग्रेड करें</string>
+    <string name="home_upgrade_pro">Autocent Pro में अपग्रेड करें</string>
     <string name="home_profile_filter">प्रोफ़ाइल फ़िल्टर</string>
     <string name="home_more_options">अधिक विकल्प</string>
     <string name="home_view_all">सभी देखें</string>
@@ -327,7 +327,7 @@
     <!-- Balance chart legend -->
     <string name="balance_chart_label">बैलेंस प्रवृत्ति</string>
     <!-- One-time Home card for engaged free users (#945). No price, link or website. -->
-    <string name="pro_home_card_title">PennyWise पसंद आ रहा है?</string>
+    <string name="pro_home_card_title">Autocent पसंद आ रहा है?</string>
     <string name="pro_home_card_body">Pro में मिलते हैं अनलिमिटेड नियम, लक्ष्य, निर्यात और स्टेटमेंट आयात।</string>
     <string name="pro_home_card_action">Pro देखें</string>
     <string name="pro_home_card_dismiss">हटाएं</string>

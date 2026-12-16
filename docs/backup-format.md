@@ -59,8 +59,8 @@ directions:
 | entity field keys | the Kotlin **property name** (camelCase, e.g. `merchantName`) |
 | wrapper-model keys | explicit `@SerialName` (snake_case, e.g. `merchant_mappings`) |
 
-Format string lives in `PennyWiseBackup.CURRENT_FORMAT` (`"PennyWise Backup v1.3"`).
-Imports accept any `PennyWiseBackup.COMPATIBLE_PREFIX` (`"PennyWise Backup v1"`).
+Format string lives in `PennyWiseBackup.CURRENT_FORMAT` (`"Autocent Backup v2.0"`, exported with the `.autocent` extension).
+Imports accept `PennyWiseBackup.COMPATIBLE_PREFIXES` (`"Autocent Backup v2"`, `"PennyWise Backup v1"`, `"PennyWise AI Backup v2"`), supporting both `.autocent` and `.pennywisebackup` files.
 
 ## Deleted SMS transactions (#1690)
 

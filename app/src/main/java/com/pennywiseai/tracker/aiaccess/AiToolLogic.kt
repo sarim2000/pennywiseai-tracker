@@ -82,10 +82,10 @@ object AiToolLogic {
     const val HIDDEN_SMS_TEXT = "(SMS text hidden)"
     const val HIDDEN_NOTE = "(note hidden)"
     const val NO_NOTE_ACTIONS =
-        "Rules that write a transaction's note can't be created or changed from here: notes are hidden from AI apps. Create it in PennyWise → Rules."
+        "Rules that write a transaction's note can't be created or changed from here: notes are hidden from AI apps. Create it in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} → Rules."
     private val HIDDEN_FIELDS = setOf(TransactionField.SMS_TEXT, TransactionField.NARRATION)
     const val NO_HIDDEN_CONDITIONS =
-        "Rules that match on SMS text or a transaction's note can't be created or changed from here: both are hidden from AI apps. Create it in PennyWise → Rules."
+        "Rules that match on SMS text or a transaction's note can't be created or changed from here: both are hidden from AI apps. Create it in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} → Rules."
 
     const val MAX_ROWS = 200
 
@@ -632,7 +632,7 @@ object AiToolLogic {
         val supplied = rule.conditions.map { it.field }
         if (TransactionField.SMS_TEXT in supplied) return "A rule that matches on SMS text can't be previewed or applied to past transactions from here: SMS text is hidden from AI apps."
         if (TransactionField.NARRATION in supplied) return "A rule that matches on a transaction's note can't be previewed or applied to past transactions from here: notes are hidden from AI apps."
-        if (!rule.isActive) return "\"${rule.name}\" is switched off, so it changes nothing. Turn it on in PennyWise → Rules first."
+        if (!rule.isActive) return "\"${rule.name}\" is switched off, so it changes nothing. Turn it on in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} → Rules first."
         val unsafe = rule.actions.filterNot { a ->
             when (a.actionType) {
                 ActionType.SET -> a.field == TransactionField.CATEGORY
@@ -642,7 +642,7 @@ object AiToolLogic {
         }
         if (unsafe.isEmpty()) return null
         val why = if (unsafe.any { it.actionType == ActionType.APPEND || it.actionType == ActionType.PREPEND }) "appends text" else "changes more than categories or tags"
-        return "This rule can be saved, but can't be applied to past transactions from here because it $why. Apply it from PennyWise → Rules."
+        return "This rule can be saved, but can't be applied to past transactions from here because it $why. Apply it from ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} → Rules."
     }
 
     fun ruleUpdated(existing: TransactionRule, args: JsonObject): TransactionRule {

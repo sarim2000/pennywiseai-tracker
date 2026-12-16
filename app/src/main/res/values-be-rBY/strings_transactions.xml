@@ -26,7 +26,7 @@
     <string name="txn_export_action_export">Экспартаваць</string>
     <string name="txn_export_action_export_first">Экспартаваць першыя %1$d</string>
     <string name="txn_export_action_done">Гатова</string>
-    <string name="txn_export_share_subject">Экспарт транзакцый PennyWise</string>
+    <string name="txn_export_share_subject">Экспарт транзакцый Autocent</string>
     <string name="txn_export_share_chooser_title">Абагуліць CSV</string>
     <string name="txn_export_action_share">Абагуліць</string>
     <string name="txn_export_action_close">Закрыць</string>
@@ -409,13 +409,13 @@
     <string name="share_sheet_show">Паказаць</string>
     <string name="share_sheet_transactions">Транзакцыі</string>
     <string name="share_sheet_subscriptions">Падпіскі</string>
-    <string name="share_sheet_no_subscriptions">Падпісак пакуль не знойдзена — PennyWise знаходзіць іх па паўтаральных плацяжах у вашых SMS.</string>
+    <string name="share_sheet_no_subscriptions">Падпісак пакуль не знойдзена — Autocent знаходзіць іх па паўтаральных плацяжах у вашых SMS.</string>
     <string name="share_sheet_period">Перыяд</string>
     <string name="share_sheet_this_month">Гэты месяц</string>
     <string name="share_sheet_last_month">Мінулы месяц</string>
     <string name="share_sheet_all_time">Увесь час</string>
     <string name="share_banner_title">%1$s: вынікі</string>
-    <string name="share_banner_subtitle">Паглядзіце, што PennyWise улічыў для вас</string>
+    <string name="share_banner_subtitle">Паглядзіце, што Autocent улічыў для вас</string>
     <string name="share_banner_dismiss">Схаваць</string>
     <string name="quick_category_title">Змяніць катэгорыю</string>
     <string name="quick_category_auto_apply_all">Аўтаматычна прымяняць да ўсіх транзакцый ад "%1$s"</string>

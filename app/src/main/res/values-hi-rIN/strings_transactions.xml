@@ -22,7 +22,7 @@
     <string name="txn_export_action_export">निर्यात</string>
     <string name="txn_export_action_export_first">पहले %1$d एक्सपोर्ट करें</string>
     <string name="txn_export_action_done">समाप्त</string>
-    <string name="txn_export_share_subject">PennyWise लेन-देन एक्सपोर्ट</string>
+    <string name="txn_export_share_subject">Autocent लेन-देन एक्सपोर्ट</string>
     <string name="txn_export_share_chooser_title">CSV साझा करें</string>
     <string name="txn_export_action_share">साझा करें</string>
     <string name="txn_export_action_close">बंद करें</string>
@@ -387,13 +387,13 @@
     <string name="share_sheet_show">दिखाएँ</string>
     <string name="share_sheet_transactions">टाइमलाइन</string>
     <string name="share_sheet_subscriptions">सदस्यताएँ</string>
-    <string name="share_sheet_no_subscriptions">अभी तक कोई सदस्यता नहीं मिली — PennyWise इन्हें आपके SMS में बार-बार होने वाले भुगतानों से ढूँढता है।</string>
+    <string name="share_sheet_no_subscriptions">अभी तक कोई सदस्यता नहीं मिली — Autocent इन्हें आपके SMS में बार-बार होने वाले भुगतानों से ढूँढता है।</string>
     <string name="share_sheet_period">अवधि</string>
     <string name="share_sheet_this_month">इस महीने</string>
     <string name="share_sheet_last_month">पिछला महीना</string>
     <string name="share_sheet_all_time">अब तक</string>
     <string name="share_banner_title">%1$s का पूरा हिसाब</string>
-    <string name="share_banner_subtitle">देखें PennyWise ने आपके लिए क्या ट्रैक किया</string>
+    <string name="share_banner_subtitle">देखें Autocent ने आपके लिए क्या ट्रैक किया</string>
     <string name="share_banner_dismiss">नामंजूर करें</string>
     <string name="quick_category_title">श्रेणी बदलें</string>
     <string name="quick_category_auto_apply_all">"%1$s" से आने वाले सभी लेन-देन पर स्वतः लागू करें</string>

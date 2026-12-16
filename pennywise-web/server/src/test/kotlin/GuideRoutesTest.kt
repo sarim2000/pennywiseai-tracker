@@ -38,7 +38,8 @@ class GuideRoutesTest {
                 assertTrue(m.groupValues[1].contains("?app=1"), "$path has a guide link without app mode: ${m.groupValues[1]}")
             }
         }
-        // The normal site still sells Pro from the guide.
-        assertTrue(client.get("/guide/pro").bodyAsText().contains("href=\"/pro\""))
+        // The /pro route is removed in this fork.
+        assertEquals(HttpStatusCode.NotFound, client.get("/pro").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/guide/pro").status)
     }
 }

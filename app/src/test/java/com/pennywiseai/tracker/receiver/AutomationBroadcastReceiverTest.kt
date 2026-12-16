@@ -159,7 +159,7 @@ class AutomationBroadcastReceiverTest {
 
         val result = AutomationBroadcastReceiver.processIntent(null, intent, entryPoint)
         assertFalse(result.success)
-        assertTrue(result.errorMessage?.contains("does not exist in PennyWise") == true)
+        assertTrue(result.errorMessage?.contains("does not exist in ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME}") == true)
         coVerify(exactly = 0) { addTransactionUseCase.execute(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 

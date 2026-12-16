@@ -56,10 +56,10 @@ data class PennyWiseBackup(
 ) {
     companion object {
         /** Current format string written by this app version. */
-        const val CURRENT_FORMAT = "PennyWise AI Backup v2.0"
+        const val CURRENT_FORMAT = "Autocent Backup v2.0"
 
-        /** Compatible format prefixes accepted on import. */
-        val COMPATIBLE_PREFIXES = listOf("PennyWise Backup v1", "PennyWise AI Backup v2")
+        /** Compatible format prefixes accepted on import (Autocent and legacy PennyWise backups). */
+        val COMPATIBLE_PREFIXES = listOf("Autocent Backup v2", "PennyWise Backup v1", "PennyWise AI Backup v2")
 
         fun isCompatibleFormat(format: String): Boolean =
             COMPATIBLE_PREFIXES.any { format.startsWith(it) }
@@ -100,8 +100,12 @@ data class EncryptedBackupEnvelope(
     val ciphertextBase64: String = ""
 ) {
     companion object {
-        const val CURRENT_ENCRYPTED_FORMAT = "PennyWise AI Encrypted Backup v2.0"
-        val COMPATIBLE_ENCRYPTED_PREFIXES = listOf("PennyWise AI Encrypted Backup v2", "PennyWise Encrypted Backup")
+        const val CURRENT_ENCRYPTED_FORMAT = "Autocent Encrypted Backup v2.0"
+        val COMPATIBLE_ENCRYPTED_PREFIXES = listOf(
+            "Autocent Encrypted Backup v2",
+            "PennyWise AI Encrypted Backup v2",
+            "PennyWise Encrypted Backup"
+        )
 
         fun isCompatibleEncryptedFormat(format: String): Boolean =
             COMPATIBLE_ENCRYPTED_PREFIXES.any { format.startsWith(it) }

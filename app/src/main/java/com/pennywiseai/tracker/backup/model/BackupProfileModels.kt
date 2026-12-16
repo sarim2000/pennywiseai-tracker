@@ -46,7 +46,7 @@ sealed class BackupDestination {
     data class LocalFolder(val treeUri: String = "") : BackupDestination()
 
     @Serializable
-    data class GoogleDrive(val accountEmail: String? = null, val folderName: String = "PennyWise Backups") : BackupDestination()
+    data class GoogleDrive(val accountEmail: String? = null, val folderName: String = "Autocent Backups") : BackupDestination()
 }
 
 @Serializable

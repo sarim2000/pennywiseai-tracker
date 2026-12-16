@@ -1,6 +1,7 @@
 import { lookup } from "node:dns/promises";
 import https from "node:https";
 import { isIP } from "node:net";
+import { BRAND } from "./brand.js";
 
 export class SsrfFetchError extends Error {
 	constructor(
@@ -63,7 +64,7 @@ export async function ssrfSafeFetch(
 			parsed,
 			{
 				method: "GET",
-				headers: { Accept: "application/json", "User-Agent": "pennywise-relay/1.0" },
+				headers: { Accept: "application/json", "User-Agent": BRAND.userAgent },
 				servername: isIP(hostname) ? undefined : hostname,
 				lookup: (_host, _options, cb) => cb(null, pinned.address, pinned.family),
 			},

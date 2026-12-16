@@ -97,7 +97,7 @@ class BackupScheduleAndEncryptionTest {
         val plainFile = (plainRes as BeancountExporter.Result.Success).file
         assertTrue(plainFile.exists())
         assertTrue(plainFile.name.endsWith(".bean"))
-        assertTrue(plainFile.readText().contains("PennyWise AI Tracker - Beancount Export Placeholder"))
+        assertTrue(plainFile.readText().contains("${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} - Beancount Export Placeholder"))
         plainFile.delete()
 
         // Encrypted

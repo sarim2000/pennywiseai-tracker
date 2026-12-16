@@ -138,7 +138,7 @@ fun GreetingCard(
         ) {
             Image(
                 painter = painterResource(id = R.drawable.share_card_logo),
-                contentDescription = "Pennywise-AI",
+                contentDescription = com.pennywiseai.tracker.core.Constants.Brand.APP_TAG,
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape),
@@ -154,7 +154,7 @@ fun GreetingCard(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = "Pennywise-AI",
+                text = com.pennywiseai.tracker.core.Constants.Brand.APP_TAG,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.SemiBold
                 ),

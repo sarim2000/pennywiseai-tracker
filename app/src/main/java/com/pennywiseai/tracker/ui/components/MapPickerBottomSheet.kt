@@ -286,7 +286,7 @@ private fun OsmMapView(
                     @Suppress("DEPRECATION")
                     settings.apply {
                         javaScriptEnabled = true
-                        userAgentString = "Pennywise/1.0 (+https://github.com/paresh996; contact: paresh996@gmail.com)"
+                        userAgentString = "${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME}/1.0 (+https://github.com/paresh996; contact: paresh996@gmail.com)"
                         cacheMode = WebSettings.LOAD_DEFAULT
                         domStorageEnabled = true
                         databaseEnabled = true

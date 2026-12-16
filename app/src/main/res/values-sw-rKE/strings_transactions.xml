@@ -22,7 +22,7 @@
     <string name="txn_export_action_export">Hamisha</string>
     <string name="txn_export_action_export_first">Hamisha %1$d za kwanza</string>
     <string name="txn_export_action_done">Imekamilika</string>
-    <string name="txn_export_share_subject">Miamala ya PennyWise Iliyohamishwa</string>
+    <string name="txn_export_share_subject">Miamala ya Autocent Iliyohamishwa</string>
     <string name="txn_export_share_chooser_title">Shiriki CSV</string>
     <string name="txn_export_action_share">Shiriki</string>
     <string name="txn_export_action_close">Funga</string>
@@ -387,13 +387,13 @@
     <string name="share_sheet_show">Onyesha</string>
     <string name="share_sheet_transactions">Miamala</string>
     <string name="share_sheet_subscriptions">Usajili</string>
-    <string name="share_sheet_no_subscriptions">Bado hakuna usajili uliogunduliwa — PennyWise huupata kutoka kwa malipo yanayojirudia kwenye SMS zako.</string>
+    <string name="share_sheet_no_subscriptions">Bado hakuna usajili uliogunduliwa — Autocent huupata kutoka kwa malipo yanayojirudia kwenye SMS zako.</string>
     <string name="share_sheet_period">Kipindi</string>
     <string name="share_sheet_this_month">Mwezi huu</string>
     <string name="share_sheet_last_month">Mwezi uliopita</string>
     <string name="share_sheet_all_time">Muda wote</string>
     <string name="share_banner_title">Muhtasari wa %1$s</string>
-    <string name="share_banner_subtitle">Ona kile PennyWise imekufuatilia</string>
+    <string name="share_banner_subtitle">Ona kile Autocent imekufuatilia</string>
     <string name="share_banner_dismiss">Ondoa</string>
     <string name="quick_category_title">Badilisha kategoria</string>
     <string name="quick_category_auto_apply_all">Tumia kiotomatiki kwa miamala yote kutoka "%1$s"</string>

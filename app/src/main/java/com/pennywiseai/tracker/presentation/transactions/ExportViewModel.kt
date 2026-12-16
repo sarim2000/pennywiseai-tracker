@@ -51,7 +51,7 @@ class ExportViewModel @Inject constructor(
         }
     }
 
-    suspend fun uploadToGoogleDrive(file: File, fileName: String, folderName: String = "PennyWise Backups"): Result<Unit> {
+    suspend fun uploadToGoogleDrive(file: File, fileName: String, folderName: String = com.pennywiseai.tracker.core.Constants.Brand.DRIVE_BACKUP_FOLDER): Result<Unit> {
         return try {
             val folderRes = googleDriveApiClient.getOrCreateFolder(folderName)
             val folderId = when (folderRes) {

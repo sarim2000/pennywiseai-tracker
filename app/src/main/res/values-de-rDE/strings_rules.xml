@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ══ App lock ══ -->
-    <string name="applock_prompt_title">PennyWise freischalten</string>
+    <string name="applock_prompt_title">Autocent freischalten</string>
     <string name="applock_prompt_subtitle">Authentifizieren, um auf Ihre Ausgabendaten zuzugreifen</string>
     <string name="applock_prompt_description">Nutze deine biometrische Zugangsdaten oder Geräte-PIN</string>
     <string name="applock_icon_cd">App gesperrt</string>
-    <string name="applock_title">PennyWise ist gesperrt</string>
+    <string name="applock_title">Autocent ist gesperrt</string>
     <string name="applock_subtitle">Authentifizieren, um auf Ihre Ausgabendaten zuzugreifen</string>
     <string name="applock_unlock">Entsperren</string>
     <string name="applock_no_screen_lock_notice">Die App-Sperre benötigt eine Bildschirmsperre. Richten Sie eine in den Geräteeinstellungen ein.</string>
@@ -26,11 +26,11 @@
     <string name="sms_scan_auth_subtitle">Vor dem Scannen von SMS mit Fingerabdruck oder Telefon-PIN authentifizieren</string>
     <!-- ══ SMS permission screen ══ -->
     <string name="permission_title">SMS-Berechtigung aktivieren</string>
-    <string name="permission_description">PennyWise erkennt und kategorisiert Ihre Banktransaktionen automatisch aus SMS und spart Ihnen Zeit und Aufwand.</string>
+    <string name="permission_description">Autocent erkennt und kategorisiert Ihre Banktransaktionen automatisch aus SMS und spart Ihnen Zeit und Aufwand.</string>
     <string name="permission_privacy_title">Ihre Privatsphäre ist wichtig</string>
     <string name="permission_privacy_points">• Nur Transaktionsnachrichten werden verarbeitet\n• Alle Daten bleiben auf Ihrem Gerät\n• Keine persönlichen Nachrichten werden\ngelesen • Sie können den Zugriff jederzeit in den Einstellungen widerrufen</string>
     <string name="permission_notification_title">Zugriff auf Bankbenachrichtigung aktivieren</string>
-    <string name="permission_notification_description">Erlaube PennyWise Transaktionsbenachrichtigungen von unterstützten Banking-Apps zu lesen. Dies hilft, Einkäufe zu erfassen, wenn SMS verzögert oder nicht verfügbar ist.</string>
+    <string name="permission_notification_description">Erlaube Autocent Transaktionsbenachrichtigungen von unterstützten Banking-Apps zu lesen. Dies hilft, Einkäufe zu erfassen, wenn SMS verzögert oder nicht verfügbar ist.</string>
     <string name="permission_notification_enabled">Benachrichtigungszugriff aktiviert</string>
     <string name="permission_notification_open_settings">Benachrichtigungszugriffseinstellungen öffnen</string>
     <string name="permission_rationale">Sie haben den SMS-Zugriff zuvor möglicherweise verweigert, daher wird dieser Bildschirm angezeigt. Wenn Sie Ihre Nachrichten scannen möchten, tippen Sie unten auf \'Einstellungen\' und erlauben Sie die SMS-Berechtigung.</string>
@@ -39,7 +39,7 @@
     <string name="unrecognized_title">Unbekannte SMS oder E-Mails</string>
     <string name="unrecognized_back">Zurück</string>
     <string name="unrecognized_header_title">Unbekannte Banknachrichten</string>
-    <string name="unrecognized_header_body">Diese SMS und E-Mails von möglichen Banken konnten nicht automatisch erkannt werden. Bringe PennyWise bei, sie zu lesen, oder füge sie manuell hinzu.</string>
+    <string name="unrecognized_header_body">Diese SMS und E-Mails von möglichen Banken konnten nicht automatisch erkannt werden. Bringe Autocent bei, sie zu lesen, oder füge sie manuell hinzu.</string>
     <plurals name="unrecognized_new_count">
         <item quantity="one">%1$d neu</item>
         <item quantity="other">%1$d neu</item>
@@ -100,7 +100,7 @@
     <string name="import_statement_select_spreadsheet">Excel- oder CSV-Kontoauszug auswählen</string>
     <string name="import_statement_xls_hint">Alte .xls-Datei? Speichern Sie sie zuerst als .xlsx oder .csv.</string>
     <string name="import_statement_map_title">Spalten zuordnen</string>
-    <string name="import_statement_map_body">Sagen Sie PennyWise, welche Spalte was enthält. Die Zuordnung wird für den nächsten Kontoauszug mit denselben Spalten gespeichert.</string>
+    <string name="import_statement_map_body">Sagen Sie Autocent, welche Spalte was enthält. Die Zuordnung wird für den nächsten Kontoauszug mit denselben Spalten gespeichert.</string>
     <string name="import_statement_header_row">Kopfzeile: %1$d</string>
     <string name="import_statement_header_row_up">Vorherige Zeile</string>
     <string name="import_statement_header_row_down">Nächste Zeile</string>
@@ -129,11 +129,11 @@
     <string name="import_statement_cancel">Abbrechen</string>
     <string name="import_statement_preview_title">Vor dem Import prüfen</string>
     <string name="import_statement_preview_new">Neu</string>
-    <string name="import_statement_preview_matched">Bereits in PennyWise</string>
+    <string name="import_statement_preview_matched">Bereits in Autocent</string>
     <string name="import_statement_preview_account">Konto: %1$s</string>
     <string name="import_statement_preview_new_rows">Neue Transaktionen</string>
     <string name="import_statement_preview_new_rows_hint">Entfernen Sie das Häkchen bei allen, die nicht hinzugefügt werden sollen.</string>
-    <string name="import_statement_preview_all_matched">Jede Zeile dieses Kontoauszugs ist bereits in PennyWise.</string>
+    <string name="import_statement_preview_all_matched">Jede Zeile dieses Kontoauszugs ist bereits in Autocent.</string>
     <plurals name="import_statement_confirm">
         <item quantity="one">%1$d Transaktion importieren</item>
         <item quantity="other">%1$d Transaktionen importieren</item>
@@ -143,22 +143,22 @@
     <string name="import_statement_balance_title">Abgleich des Schlusssaldos</string>
     <string name="import_statement_balance_subtitle">%1$s am %2$s</string>
     <string name="import_statement_balance_statement">Laut Kontoauszug</string>
-    <string name="import_statement_balance_app">Laut PennyWise</string>
+    <string name="import_statement_balance_app">Laut Autocent</string>
     <string name="import_statement_balance_difference">Differenz</string>
     <string name="import_statement_balance_unknown">—</string>
-    <string name="import_statement_balance_unknown_note">PennyWise hat für dieses Konto am oder vor dem %1$s keinen Kontostand, daher gibt es noch nichts zum Vergleichen.</string>
+    <string name="import_statement_balance_unknown_note">Autocent hat für dieses Konto am oder vor dem %1$s keinen Kontostand, daher gibt es noch nichts zum Vergleichen.</string>
     <string name="import_statement_balance_match">Die Salden stimmen überein.</string>
     <string name="import_statement_balance_set">Kontostand auf %1$s setzen</string>
-    <string name="import_statement_balance_set_note">Saldo laut Kontoauszug plus das, was PennyWise nach dem Ende des Kontoauszugs erfasst hat.</string>
+    <string name="import_statement_balance_set_note">Saldo laut Kontoauszug plus das, was Autocent nach dem Ende des Kontoauszugs erfasst hat.</string>
     <string name="import_statement_balance_applied">Kontostand auf %1$s aktualisiert.</string>
-    <string name="import_statement_balance_newer">Ihre Bank hat seit diesem Kontoauszug einen neueren Kontostand gemeldet, daher behält PennyWise diesen.</string>
+    <string name="import_statement_balance_newer">Ihre Bank hat seit diesem Kontoauszug einen neueren Kontostand gemeldet, daher behält Autocent diesen.</string>
     <!-- ══ Upgrade sheet (Pro) — wording is Play-policy reviewed (#802); keep as-is ══ -->
-    <string name="upgrade_title">PennyWise Pro</string>
+    <string name="upgrade_title">Autocent Pro</string>
     <string name="upgrade_subtitle_member">Alle Pro-Fähigkeiten aktiv</string>
     <string name="upgrade_subtitle_upgrade">Alles entsperrt mit einem Lizenzschlüssel</string>
     <string name="upgrade_enter_license_key">Lizenzschlüssel eingeben</string>
     <string name="upgrade_support_note">Erstellt von einem Solo-Entwickler — Pro finanziert was als nächstes geschieht. Vielen Dank.</string>
-    <string name="upgrade_available_at">PennyWise Pro ist verfügbar unter %1$s</string>
+    <string name="upgrade_available_at">Autocent Pro ist verfügbar unter %1$s</string>
     <string name="upgrade_copied">Kopiert</string>
     <string name="upgrade_copy_address">Adresse kopieren</string>
     <string name="upgrade_includes">Beinhaltet</string>
@@ -171,7 +171,7 @@
     <string name="upgrade_get_help">Hilfe erhalten</string>
     <string name="upgrade_welcome_eyebrow">WILLKOMMEN</string>
     <string name="upgrade_celebration_title">Du bist ein Pro-Mitglied</string>
-    <string name="upgrade_celebration_body">Vielen Dank für die Unterstützung von PennyWise – alle Funktionen auf der Liste gehören jetzt Ihnen.</string>
+    <string name="upgrade_celebration_body">Vielen Dank für die Unterstützung von Autocent – alle Funktionen auf der Liste gehören jetzt Ihnen.</string>
     <string name="upgrade_continue">Weiter</string>
     <string name="upgrade_active_eyebrow">AKTIV</string>
     <string name="upgrade_active_title">Alle Pro-Funktionen freigeschaltet</string>
@@ -191,8 +191,8 @@
     <string name="upgrade_license_error_active_elsewhere">Dieser Schlüssel ist bereits auf einem anderen Gerät aktiv.</string>
     <string name="upgrade_license_error_offline">Konnte den Lizenzserver nicht erreichen. Überprüfe deine Verbindung und versuche es erneut.</string>
     <!-- ══ Onboarding ══ -->
-    <string name="onboarding_logo_cd">PennyWise</string>
-    <string name="onboarding_welcome_title">Willkommen bei PennyWise</string>
+    <string name="onboarding_logo_cd">Autocent</string>
+    <string name="onboarding_welcome_title">Willkommen bei Autocent</string>
     <string name="onboarding_welcome_body">Ihr KI-basierter Ausgaben-Tracker, der automatisch Transaktionen aus SMS-Nachrichten erkennt.</string>
     <string name="onboarding_setup_heading">Was Sie einrichten:</string>
     <string name="onboarding_setup_steps">1. Ihr Profil\n2. SMS-Berechtigungen für die Auto-Erkennung\n3. Anfangsbuchung\n4. Ihr Hauptkonto</string>
@@ -207,7 +207,7 @@
     <string name="onboarding_background_color_title">Wählen Sie eine Hintergrundfarbe</string>
     <string name="onboarding_selected_cd">Ausgewählt</string>
     <string name="onboarding_permission_title">Automatische Erkennung aktivieren</string>
-    <string name="onboarding_permission_body">PennyWise erkennt und kategorisiert Ihre Banktransaktionen automatisch aus SMS-Nachrichten.</string>
+    <string name="onboarding_permission_body">Autocent erkennt und kategorisiert Ihre Banktransaktionen automatisch aus SMS-Nachrichten.</string>
     <string name="onboarding_permission_granted">Berechtigungen gewährt! Tippen Sie auf Weiter, um fortzufahren.</string>
     <string name="onboarding_enable_permissions">Berechtigungen aktivieren</string>
     <string name="onboarding_scan_in_progress">Scanne deine Nachrichten...</string>
@@ -241,7 +241,7 @@
     <string name="onboarding_start_scanning">Scan starten</string>
     <string name="onboarding_finish">Beenden</string>
     <string name="onboarding_bank_missing_title">Deine Bank nicht gefunden?</string>
-    <string name="onboarding_bank_missing_body">Beantrage Unterstützung für deine Bank und wir fügen sie PennyWise hinzu.</string>
+    <string name="onboarding_bank_missing_body">Beantrage Unterstützung für deine Bank und wir fügen sie Autocent hinzu.</string>
     <string name="onboarding_bank_missing_action">Bank anfragen</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
     <string name="chat_downloading_model">Modell wird heruntergeladen...</string>
@@ -312,7 +312,7 @@
     <string name="chat_error_download_failed">Download fehlgeschlagen. Bitte erneut versuchen.</string>
     <string name="chat_error_download_roaming">Beim Roaming wird nicht heruntergeladen. Verbinden Sie sich mit WLAN oder deaktivieren Sie Roaming und versuchen Sie es dann erneut.</string>
     <string name="chat_download_notification_title">KI-Chat-Modell</string>
-    <string name="chat_download_notification_description">KI-Chat-Assistent für PennyWise herunterladen</string>
+    <string name="chat_download_notification_description">KI-Chat-Assistent für Autocent herunterladen</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">Intelligente Regeln</string>
     <string name="rules_navigate_back">Zurück navigieren</string>

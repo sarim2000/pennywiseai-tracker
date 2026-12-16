@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { tool, type Search, type Txn } from "@/lib/api";
+import { BRAND } from "@/lib/brand";
 import { useFilters } from "@/lib/filters";
 import { fmt } from "@/lib/money";
 import { useTool } from "@/lib/useTool";
@@ -60,7 +61,7 @@ export function Transactions() {
 				if (r.shown === 0 || offset + 200 >= r.total_matches) break;
 			}
 			const url = URL.createObjectURL(new Blob([toCsv(all)], { type: "text/csv" }));
-			const a = Object.assign(document.createElement("a"), { href: url, download: `pennywise-${range.from}-to-${range.to}.csv` });
+			const a = Object.assign(document.createElement("a"), { href: url, download: `${BRAND.appSlug}-${range.from}-to-${range.to}.csv` });
 			a.click();
 			URL.revokeObjectURL(url);
 		} catch (e) {

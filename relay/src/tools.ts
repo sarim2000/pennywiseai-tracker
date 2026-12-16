@@ -1,4 +1,6 @@
 // The tools the phone answers. The relay advertises them; only the phone runs them.
+import { BRAND } from "./brand.js";
+
 const date = { type: "string", description: "Date as YYYY-MM-DD" };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -337,7 +339,7 @@ export const TOOLS = [
 		name: "set_merchant_aliases",
 		title: "Set merchant display names",
 		description:
-			'Give merchants a friendlier display name (alias) in PennyWise, for example "AMAZON PAY INDIA" → "Amazon". An empty alias removes it. Affects every transaction from that merchant.' +
+			`Give merchants a friendlier display name (alias) in ${BRAND.appName}, for example "AMAZON PAY INDIA" → "Amazon". An empty alias removes it. Affects every transaction from that merchant.` +
 			WRITE_NOTE,
 		inputSchema: {
 			type: "object",
@@ -532,7 +534,7 @@ export type ToolResult = { content: { type: "text"; text: string }[]; isError?: 
 export const textResult = (text: string, isError = false): ToolResult => ({ content: [{ type: "text", text }], isError });
 
 export const NOT_CONNECTED =
-	"PennyWise isn't connected right now. On your phone, open PennyWise → Settings → Connect Claude / ChatGPT and start an AI session (or tap the PennyWise AI tile in Quick Settings), then ask again. If the session is on and the phone is online but this keeps happening, the connection may belong to an earlier install of PennyWise (for example after reinstalling): remove the PennyWise connector here and add it again.";
+	`${BRAND.appName} isn't connected right now. On your phone, open ${BRAND.appName} → Settings → Connect Claude / ChatGPT and start an AI session (or tap the ${BRAND.aiTileName} tile in Quick Settings), then ask again. If the session is on and the phone is online but this keeps happening, the connection may belong to an earlier install of ${BRAND.appName} (for example after reinstalling): remove the ${BRAND.appName} connector here and add it again.`;
 
 const FILTER_KEYS = ["tag", "exclude_categories", "exclude_tags"];
 const isName = (v: unknown): boolean => typeof v === "string" && /[^\s\u0000-\u001f\u007f-\u009f\u180e\ufeff]/.test(v);
@@ -546,7 +548,7 @@ export function requireFilterEcho(name: string, args: unknown, result: ToolResul
 		if ("filters" in JSON.parse(result.content[0].text)) return result;
 	} catch {}
 	return textResult(
-		"This filter needs a newer version of the PennyWise app. Update the app, or retry without tag, exclude_categories and exclude_tags.",
+		`This filter needs a newer version of the ${BRAND.appName} app. Update the app, or retry without tag, exclude_categories and exclude_tags.`,
 		true,
 	);
 }
@@ -560,12 +562,12 @@ export function refuseHiddenConditions(name: string, args: unknown): ToolResult 
 	const given = args as Record<string, unknown> | null;
 	if (list(given?.conditions).some((c) => hidden(String(fieldOf(c)))))
 		return textResult(
-			"Rules that match on SMS text or a transaction's note can't be created or changed from here: both are hidden from AI apps. Create it in PennyWise → Rules.",
+			`Rules that match on SMS text or a transaction's note can't be created or changed from here: both are hidden from AI apps. Create it in ${BRAND.appName} → Rules.`,
 			true,
 		);
 	if (list(given?.actions).some((a) => fieldOf(a) === "NARRATION"))
 		return textResult(
-			"Rules that write a transaction's note can't be created or changed from here: notes are hidden from AI apps. Create it in PennyWise → Rules.",
+			`Rules that write a transaction's note can't be created or changed from here: notes are hidden from AI apps. Create it in ${BRAND.appName} → Rules.`,
 			true,
 		);
 	return null;
@@ -602,5 +604,5 @@ export function requireAppliedToPast(name: string, args: unknown, result: ToolRe
 		const answer = JSON.parse(text);
 		if ("past_transactions_updated" in answer || "past_error" in answer) return result;
 	} catch {}
-	return textResult(`${text}\n\nThe rule was created but not applied to past transactions: that needs a newer version of the PennyWise app.`);
+	return textResult(`${text}\n\nThe rule was created but not applied to past transactions: that needs a newer version of the ${BRAND.appName} app.`);
 }

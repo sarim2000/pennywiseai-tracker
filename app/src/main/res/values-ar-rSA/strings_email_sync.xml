@@ -19,7 +19,7 @@
     <string name="settings_email_sync_subtitle_both">OAuth (%1$s) + IMAP (%2$s) · %3$s</string>
     <string name="email_sync_screen_title">مزامنة البريد الإلكتروني</string>
     <string name="email_sync_back">رجوع</string>
-    <string name="email_sync_intro">اربط بريدك الإلكتروني ليتمكن PennyWise من التقاط المعاملات المرسلة عبر البريد الإلكتروني وإزالة تكرارها تلقائيًا مع رسائل SMS.</string>
+    <string name="email_sync_intro">اربط بريدك الإلكتروني ليتمكن Autocent من التقاط المعاملات المرسلة عبر البريد الإلكتروني وإزالة تكرارها تلقائيًا مع رسائل SMS.</string>
     <string name="email_sync_supported_banks_title">البنوك المدعومة عبر البريد الإلكتروني</string>
     <string name="email_sync_section_account">الحساب والمصادقة</string>
     <string name="email_sync_mode_oauth_title">Google OAuth 2.0 (Google Drive وGmail)</string>
@@ -56,7 +56,7 @@
     <string name="email_sync_strategy_bridge_pros">يراقب جسر البريد الإلكتروني صندوق الوارد لديك على مدار الساعة دون استنزاف بطارية الهاتف أو إبقاء اتصالات IMAP مفتوحة على الهاتف.</string>
     <string name="email_sync_strategy_bridge_cons">يتطلب استضافة جسر البريد الإلكتروني الخاص بك؛ تنتظر التحديثات في الخلفية الاستعلام ما لم يقترن بـ ntfy.</string>
     <string name="email_sync_strategy_ntfy_title">تنبيه فوري عبر ntfy</string>
-    <string name="email_sync_strategy_ntfy_pros">دفع شبه فوري (1-5 ثوانٍ) مع استهلاك ~0% لبطارية PennyWise وبدون خدمة أمامية على مدار الساعة.</string>
+    <string name="email_sync_strategy_ntfy_pros">دفع شبه فوري (1-5 ثوانٍ) مع استهلاك ~0% لبطارية Autocent وبدون خدمة أمامية على مدار الساعة.</string>
     <string name="email_sync_strategy_ntfy_cons">يعتمد على تطبيق ntfy لنظام Android (مع تفعيل البث) ومصدر دفع مثل جسر البريد الإلكتروني الخاص بك.</string>
     <string name="email_sync_strategy_idle_title">IMAP IDLE مباشر (دفع على الجهاز)</string>
     <string name="email_sync_strategy_idle_pros">دفع فوري حقيقي (1-5 ثوانٍ) دون أي خوادم خارجية أو تطبيقات دفع تابعة لجهات خارجية.</string>
@@ -76,7 +76,7 @@
         <item quantity="other">فحص آخر %1$d شهر</item>
     </plurals>
     <string name="email_sync_polling_interval_label">فترة الاستعلام في الخلفية</string>
-    <string name="email_sync_on_app_open">مزامنة فورية عند فتح PennyWise</string>
+    <string name="email_sync_on_app_open">مزامنة فورية عند فتح Autocent</string>
     <string name="email_sync_bridge_url_label">عنوان URL الأساسي لجسر البريد الإلكتروني (HTTPS)</string>
     <string name="email_sync_bridge_token_label">رمز Bearer لجسر البريد الإلكتروني (اختياري، للكتابة فقط)</string>
     <string name="email_sync_bridge_token_saved">تم حفظ رمز جسر البريد الإلكتروني بأمان (لا يمكن استرجاعه أبدًا)</string>
@@ -85,7 +85,7 @@
     <string name="email_sync_ntfy_topic_label">مرشّح موضوع ntfy (اختياري)</string>
     <string name="email_sync_ntfy_secret_label">سر التحقق المشترك (اختياري، للكتابة فقط)</string>
     <string name="email_sync_ntfy_secret_saved">تم حفظ سر التحقق بأمان (لا يمكن استرجاعه أبدًا)</string>
-    <string name="email_sync_ntfy_hint">فعّل \"Broadcast received messages\" في إعدادات تطبيق ntfy (أو استخدم UnifiedPush) حتى يستيقظ PennyWise فور الوصول.</string>
+    <string name="email_sync_ntfy_hint">فعّل \"Broadcast received messages\" في إعدادات تطبيق ntfy (أو استخدم UnifiedPush) حتى يستيقظ Autocent فور الوصول.</string>
     <string name="email_sync_ntfy_save">حفظ إعدادات ntfy</string>
     <string name="email_sync_idle_status_running">المستمع الأمامي قيد التشغيل</string>
     <string name="email_sync_idle_status_stopped">المستمع الأمامي متوقف</string>

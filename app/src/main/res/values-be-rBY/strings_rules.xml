@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ══ App lock ══ -->
-    <string name="applock_prompt_title">Разблакіраваць PennyWise</string>
+    <string name="applock_prompt_title">Разблакіраваць Autocent</string>
     <string name="applock_prompt_subtitle">Пацвердзіце асобу, каб убачыць даныя пра выдаткі</string>
     <string name="applock_prompt_description">Выкарыстайце біяметрыю або PIN прылады</string>
     <string name="applock_icon_cd">Праграма заблакіравана</string>
-    <string name="applock_title">PennyWise заблакіраваны</string>
+    <string name="applock_title">Autocent заблакіраваны</string>
     <string name="applock_subtitle">Пацвердзіце асобу, каб убачыць даныя пра выдаткі</string>
     <string name="applock_unlock">Разблакіраваць</string>
     <string name="applock_no_screen_lock_notice">Для блакіроўкі праграмы патрэбна блакіроўка экрана. Уключыце яе ў наладах прылады.</string>
@@ -28,11 +28,11 @@
     <string name="sms_scan_auth_subtitle">Пацвердзіце асобу з дапамогай адбітка пальца або PIN-кода перад сканаваннем SMS</string>
     <!-- ══ SMS permission screen ══ -->
     <string name="permission_title">Уключыць дазвол на SMS</string>
-    <string name="permission_description">PennyWise можа сам знаходзіць банкаўскія транзакцыі ў SMS і раскладваць іх па катэгорыях, эканомячы ваш час.</string>
+    <string name="permission_description">Autocent можа сам знаходзіць банкаўскія транзакцыі ў SMS і раскладваць іх па катэгорыях, эканомячы ваш час.</string>
     <string name="permission_privacy_title">Ваша прыватнасць важная</string>
     <string name="permission_privacy_points">• Апрацоўваюцца толькі паведамленні пра транзакцыі\n• Усе даныя застаюцца на прыладзе\n• Асабістыя паведамленні не чытаюцца\n• Доступ можна адклікаць у любы час у наладах</string>
     <string name="permission_notification_title">Доступ да апавяшчэнняў банкаў</string>
-    <string name="permission_notification_description">Дазвольце PennyWise чытаць апавяшчэнні пра транзакцыі з падтрымліваемых банкаўскіх праграм. Гэта дапамагае ўлічваць пакупкі, калі SMS затрымліваецца або не прыходзіць.</string>
+    <string name="permission_notification_description">Дазвольце Autocent чытаць апавяшчэнні пра транзакцыі з падтрымліваемых банкаўскіх праграм. Гэта дапамагае ўлічваць пакупкі, калі SMS затрымліваецца або не прыходзіць.</string>
     <string name="permission_notification_enabled">Доступ да апавяшчэнняў уключаны</string>
     <string name="permission_notification_open_settings">Адкрыць налады доступу да апавяшчэнняў</string>
     <string name="permission_rationale">Відаць, раней вы адхілілі доступ да SMS, таму бачыце гэты экран. Калі вы хочаце сканаваць свае паведамленні, націсніце \'Налады\' ніжэй і дазвольце доступ да SMS.</string>
@@ -41,7 +41,7 @@
     <string name="unrecognized_title">Нераспазнаныя SMS або лісты</string>
     <string name="unrecognized_back">Назад</string>
     <string name="unrecognized_header_title">Нераспазнаныя банкаўскія паведамленні</string>
-    <string name="unrecognized_header_body">Гэтыя SMS і электронныя лісты ад магчымых банкаў не атрымалася разабраць аўтаматычна. Навучыце PennyWise распазнаваць іх або дадайце ўручную.</string>
+    <string name="unrecognized_header_body">Гэтыя SMS і электронныя лісты ад магчымых банкаў не атрымалася разабраць аўтаматычна. Навучыце Autocent распазнаваць іх або дадайце ўручную.</string>
     <plurals name="unrecognized_new_count">
         <item quantity="one">Новых: %1$d</item>
         <item quantity="few">Новых: %1$d</item>
@@ -104,7 +104,7 @@
     <string name="import_statement_select_spreadsheet">Выбраць выпіску Excel або CSV</string>
     <string name="import_statement_xls_hint">Стары файл .xls? Спачатку захавайце яго як .xlsx або .csv.</string>
     <string name="import_statement_map_title">Супаставіць слупкі</string>
-    <string name="import_statement_map_body">Пакажыце PennyWise, які слупок што азначае. Ён запомніць гэта для наступнай выпіскі з такімі ж слупкамі.</string>
+    <string name="import_statement_map_body">Пакажыце Autocent, які слупок што азначае. Ён запомніць гэта для наступнай выпіскі з такімі ж слупкамі.</string>
     <string name="import_statement_header_row">Радок загалоўка: %1$d</string>
     <string name="import_statement_header_row_up">Папярэдні радок</string>
     <string name="import_statement_header_row_down">Наступны радок</string>
@@ -133,11 +133,11 @@
     <string name="import_statement_cancel">Скасаваць</string>
     <string name="import_statement_preview_title">Праверце перад імпартам</string>
     <string name="import_statement_preview_new">Новыя</string>
-    <string name="import_statement_preview_matched">Ужо ёсць у PennyWise</string>
+    <string name="import_statement_preview_matched">Ужо ёсць у Autocent</string>
     <string name="import_statement_preview_account">Рахунак: %1$s</string>
     <string name="import_statement_preview_new_rows">Новыя транзакцыі</string>
     <string name="import_statement_preview_new_rows_hint">Зніміце адзнаку з тых, якія не трэба дадаваць.</string>
-    <string name="import_statement_preview_all_matched">Усе радкі гэтай выпіскі ўжо ёсць у PennyWise.</string>
+    <string name="import_statement_preview_all_matched">Усе радкі гэтай выпіскі ўжо ёсць у Autocent.</string>
     <plurals name="import_statement_confirm">
         <item quantity="one">Імпартаваць %1$d транзакцыю</item>
         <item quantity="few">Імпартаваць %1$d транзакцыі</item>
@@ -149,22 +149,22 @@
     <string name="import_statement_balance_title">Праверка выніковага балансу</string>
     <string name="import_statement_balance_subtitle">%1$s на %2$s</string>
     <string name="import_statement_balance_statement">У выпісцы</string>
-    <string name="import_statement_balance_app">У PennyWise</string>
+    <string name="import_statement_balance_app">У Autocent</string>
     <string name="import_statement_balance_difference">Розніца</string>
     <string name="import_statement_balance_unknown">—</string>
-    <string name="import_statement_balance_unknown_note">У PennyWise няма балансу гэтага рахунку на %1$s ці раней, таму пакуль няма з чым параўнаць.</string>
+    <string name="import_statement_balance_unknown_note">У Autocent няма балансу гэтага рахунку на %1$s ці раней, таму пакуль няма з чым параўнаць.</string>
     <string name="import_statement_balance_match">Балансы супадаюць.</string>
     <string name="import_statement_balance_set">Задаць баланс %1$s</string>
-    <string name="import_statement_balance_set_note">Баланс з выпіскі плюс тое, што PennyWise запісаў пасля заканчэння выпіскі.</string>
+    <string name="import_statement_balance_set_note">Баланс з выпіскі плюс тое, што Autocent запісаў пасля заканчэння выпіскі.</string>
     <string name="import_statement_balance_applied">Баланс абноўлены: %1$s.</string>
-    <string name="import_statement_balance_newer">Пасля гэтай выпіскі банк паведаміў пра навейшы баланс, таму PennyWise пакідае яго.</string>
-    <string name="upgrade_title">PennyWise Pro</string>
+    <string name="import_statement_balance_newer">Пасля гэтай выпіскі банк паведаміў пра навейшы баланс, таму Autocent пакідае яго.</string>
+    <string name="upgrade_title">Autocent Pro</string>
     <!-- ══ Upgrade sheet (Pro) — wording is Play-policy reviewed (#802); keep as-is ══ -->
     <string name="upgrade_subtitle_member">Усе магчымасці Pro актыўныя</string>
     <string name="upgrade_subtitle_upgrade">Усё адкрываецца ліцэнзійным ключом</string>
     <string name="upgrade_enter_license_key">Увесці ліцэнзійны ключ</string>
     <string name="upgrade_support_note">Робіць адзін распрацоўшчык — Pro фінансуе тое, што будзе далей. Дзякуй.</string>
-    <string name="upgrade_available_at">PennyWise Pro даступны на %1$s</string>
+    <string name="upgrade_available_at">Autocent Pro даступны на %1$s</string>
     <string name="upgrade_copied">Скапіявана</string>
     <string name="upgrade_copy_address">Скапіяваць адрас</string>
     <string name="upgrade_includes">Уключае</string>
@@ -177,7 +177,7 @@
     <string name="upgrade_get_help">Атрымаць дапамогу</string>
     <string name="upgrade_welcome_eyebrow">ВІТАЕМ</string>
     <string name="upgrade_celebration_title">Вы ўдзельнік Pro</string>
-    <string name="upgrade_celebration_body">Дзякуй, што падтрымліваеце PennyWise — усе функцыі са спіса цяпер вашы.</string>
+    <string name="upgrade_celebration_body">Дзякуй, што падтрымліваеце Autocent — усе функцыі са спіса цяпер вашы.</string>
     <string name="upgrade_continue">Працягнуць</string>
     <string name="upgrade_active_eyebrow">АКТЫЎНА</string>
     <string name="upgrade_active_title">Усе функцыі Pro адкрыты</string>
@@ -196,9 +196,9 @@
     <string name="upgrade_license_error_invalid">Ключ несапраўдны. Праверце, ці няма памылак, і паспрабуйце яшчэ раз.</string>
     <string name="upgrade_license_error_active_elsewhere">Гэты ключ ужо актываваны на іншай прыладзе.</string>
     <string name="upgrade_license_error_offline">Не ўдалося звязацца з серверам ліцэнзій. Праверце падключэнне і паспрабуйце яшчэ раз.</string>
-    <string name="onboarding_logo_cd">PennyWise</string>
+    <string name="onboarding_logo_cd">Autocent</string>
     <!-- ══ Onboarding ══ -->
-    <string name="onboarding_welcome_title">Вітаем у PennyWise</string>
+    <string name="onboarding_welcome_title">Вітаем у Autocent</string>
     <string name="onboarding_welcome_body">Ваш памочнік з AI для ўліку выдаткаў, які сам знаходзіць транзакцыі ў SMS.</string>
     <string name="onboarding_setup_heading">Што вы наладзіце:</string>
     <string name="onboarding_setup_steps">1. Свой профіль\n2. Дазвол на SMS для аўтараспазнавання\n3. Першае сканаванне транзакцый\n4. Асноўны банкаўскі рахунак</string>
@@ -213,7 +213,7 @@
     <string name="onboarding_background_color_title">Выберыце колер фону</string>
     <string name="onboarding_selected_cd">Выбрана</string>
     <string name="onboarding_permission_title">Уключыце аўтараспазнаванне</string>
-    <string name="onboarding_permission_body">PennyWise можа сам знаходзіць банкаўскія транзакцыі ў SMS і раскладваць іх па катэгорыях.</string>
+    <string name="onboarding_permission_body">Autocent можа сам знаходзіць банкаўскія транзакцыі ў SMS і раскладваць іх па катэгорыях.</string>
     <string name="onboarding_permission_granted">Дазволы атрыманы! Націсніце «Працягнуць».</string>
     <string name="onboarding_enable_permissions">Даць дазволы</string>
     <string name="onboarding_scan_in_progress">Сканаванне паведамленняў...</string>
@@ -253,7 +253,7 @@
     <string name="onboarding_start_scanning">Пачаць сканаванне</string>
     <string name="onboarding_finish">Завяршыць</string>
     <string name="onboarding_bank_missing_title">Не знайшлі ваш банк?</string>
-    <string name="onboarding_bank_missing_body">Запытайце падтрымку вашага банка, і мы дадамо яго ў PennyWise.</string>
+    <string name="onboarding_bank_missing_body">Запытайце падтрымку вашага банка, і мы дадамо яго ў Autocent.</string>
     <string name="onboarding_bank_missing_action">Запытаць банк</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
     <string name="chat_downloading_model">Спампоўка мадэлі...</string>
@@ -326,7 +326,7 @@
     <string name="chat_error_download_failed">Памылка спампоўкі. Паспрабуйце яшчэ раз.</string>
     <string name="chat_error_download_roaming">У роўмінгу спампоўка не ідзе. Падключыцеся да Wi-Fi або выключыце роўмінг і паспрабуйце зноў.</string>
     <string name="chat_download_notification_title">AI-мадэль чата</string>
-    <string name="chat_download_notification_description">Спампоўка AI-памочніка для PennyWise</string>
+    <string name="chat_download_notification_description">Спампоўка AI-памочніка для Autocent</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">Разумныя правілы</string>
     <string name="rules_navigate_back">Назад</string>

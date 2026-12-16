@@ -140,16 +140,38 @@ object Constants {
     }
 
     /**
+     * Centralized brand and format constants for easy future rebranding.
+     */
+    object Brand {
+        const val APP_NAME = "Autocent"
+        const val APP_TAG = "Autocent-AI"
+        const val BACKUP_EXTENSION = "autocent"
+        const val LEGACY_BACKUP_EXTENSION = "pennywisebackup"
+        const val BACKUP_FILE_PREFIX = "Autocent_Backup"
+        const val DRIVE_BACKUP_FOLDER = "Autocent Backups"
+        const val BEANCOUNT_FILE_PREFIX = "Autocent_Beancount"
+        const val BEANCOUNT_DUPLICATE_DIRECTIVE = "autocent-duplicate-transaction"
+        const val LEGACY_BEANCOUNT_DUPLICATE_DIRECTIVE = "pennywise-duplicate-transaction"
+        const val BEANCOUNT_EXCLUDED_DIRECTIVE = "autocent-excluded-transaction"
+        const val LEGACY_BEANCOUNT_EXCLUDED_DIRECTIVE = "pennywise-excluded-transaction"
+        const val DEEP_LINK_SCHEME = "autocent"
+        const val LEGACY_DEEP_LINK_SCHEME = "pennywise"
+    }
+
+    /**
      * External Links
      */
     object Links {
-        const val DISCORD_URL = "https://discord.gg/H3xWeMWjKQ"
-        const val GITHUB_URL = "https://github.com/sarim2000/pennywiseai-tracker"
-        const val WEB_PARSER_URL = "https://pennywise.zynth.dev"
-        /** Where Pro is sold. The Play upgrade sheet shows it as plain text only — never a link. */
-        const val PRO_PAGE_URL = "$WEB_PARSER_URL/pro"
-        /** `?app=1` serves the guide without Get Pro or links to purchase pages (Play anti-steering). */
-        const val USER_GUIDE_URL = "$WEB_PARSER_URL/guide?app=1"
+        const val DISCORD_URL = "https://github.com/paresh996/pennywiseai-tracker/issues"
+        const val GITHUB_URL = "https://github.com/paresh996/pennywiseai-tracker"
+        const val WEB_SITE_URL = "https://autocent.example"
+        const val WEB_PARSER_URL = "$WEB_SITE_URL/tools/parse"
+        /** Where Pro is sold (unused in Autocent; kept for upstream compatibility). */
+        const val PRO_PAGE_URL = WEB_SITE_URL
+        /** `?app=1` serves the guide without external links. */
+        const val USER_GUIDE_URL = "$WEB_SITE_URL/?app=1"
+        const val SHARE_DISPLAY_DOMAIN = "autocent.example"
+        const val DEFAULT_RELAY_URL = "https://ai.autocent.example"
         const val FDROID_URL = "https://f-droid.org/packages/com.pennywiseai.tracker/"
     }
 }

@@ -55,7 +55,7 @@ class EmailConflictNotifier @Inject constructor(
         } else {
             "$pendingCount possible SMS & Email duplicates"
         }
-        val body = "Open PennyWise to confirm whether SMS and Email are the same transaction."
+        val body = "Open ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} to confirm whether SMS and Email are the same transaction."
 
         val notification = NotificationCompat.Builder(context, AppNotificationChannels.CHANNEL_EMAIL_CONFLICTS)
             .setSmallIcon(R.mipmap.ic_launcher)

@@ -19,7 +19,7 @@
     <string name="settings_email_sync_subtitle_both">OAuth (%1$s) + IMAP (%2$s) · %3$s</string>
     <string name="email_sync_screen_title">Synchronisation e-mail</string>
     <string name="email_sync_back">Retour</string>
-    <string name="email_sync_intro">Connectez votre messagerie afin que PennyWise puisse capturer les transactions reçues par e-mail et les dédupliquer automatiquement avec vos SMS.</string>
+    <string name="email_sync_intro">Connectez votre messagerie afin que Autocent puisse capturer les transactions reçues par e-mail et les dédupliquer automatiquement avec vos SMS.</string>
     <string name="email_sync_supported_banks_title">Banques par e-mail prises en charge</string>
     <string name="email_sync_section_account">Compte &amp; authentification</string>
     <string name="email_sync_mode_oauth_title">Google OAuth 2.0 (Drive &amp; Gmail)</string>
@@ -56,7 +56,7 @@
     <string name="email_sync_strategy_bridge_pros">Votre Email Bridge surveille votre boîte 24h/24 et 7j/7 sans vider la batterie du téléphone ni maintenir de sockets IMAP ouverts sur l\'appareil.</string>
     <string name="email_sync_strategy_bridge_cons">Nécessite d\'héberger votre propre Email Bridge ; les mises à jour en arrière-plan attendent l\'interrogation sauf si associées à ntfy.</string>
     <string name="email_sync_strategy_ntfy_title">Réveil en temps réel via ntfy</string>
-    <string name="email_sync_strategy_ntfy_pros">Push quasi instantané (1-5 s) avec ~0 % d\'impact batterie pour PennyWise et sans service au premier plan 24h/24.</string>
+    <string name="email_sync_strategy_ntfy_pros">Push quasi instantané (1-5 s) avec ~0 % d\'impact batterie pour Autocent et sans service au premier plan 24h/24.</string>
     <string name="email_sync_strategy_ntfy_cons">Dépend de l\'application Android ntfy (avec diffusion activée) et d\'une source push comme votre Email Bridge.</string>
     <string name="email_sync_strategy_idle_title">IMAP IDLE direct (push sur l\'appareil)</string>
     <string name="email_sync_strategy_idle_pros">Véritable push en temps réel (1-5 s) sans serveur externe ni application tierce.</string>
@@ -72,7 +72,7 @@
         <item quantity="other">Analyser les %1$d derniers mois</item>
     </plurals>
     <string name="email_sync_polling_interval_label">Intervalle d\'interrogation en arrière-plan</string>
-    <string name="email_sync_on_app_open">Synchronisation instantanée à l\'ouverture de PennyWise</string>
+    <string name="email_sync_on_app_open">Synchronisation instantanée à l\'ouverture de Autocent</string>
     <string name="email_sync_bridge_url_label">URL de base d\'Email Bridge (HTTPS)</string>
     <string name="email_sync_bridge_token_label">Jeton Bearer d\'Email Bridge (facultatif, écriture seule)</string>
     <string name="email_sync_bridge_token_saved">Jeton Email Bridge stocké en toute sécurité (jamais récupérable)</string>
@@ -81,7 +81,7 @@
     <string name="email_sync_ntfy_topic_label">Filtre de sujet ntfy (facultatif)</string>
     <string name="email_sync_ntfy_secret_label">Secret de vérification partagé (facultatif, écriture seule)</string>
     <string name="email_sync_ntfy_secret_saved">Secret de vérification stocké en toute sécurité (jamais récupérable)</string>
-    <string name="email_sync_ntfy_hint">Activez \"Broadcast received messages\" dans les paramètres de l\'application ntfy (ou utilisez UnifiedPush) pour que PennyWise se réveille immédiatement dès réception.</string>
+    <string name="email_sync_ntfy_hint">Activez \"Broadcast received messages\" dans les paramètres de l\'application ntfy (ou utilisez UnifiedPush) pour que Autocent se réveille immédiatement dès réception.</string>
     <string name="email_sync_ntfy_save">Enregistrer les paramètres ntfy</string>
     <string name="email_sync_idle_status_running">Écoute au premier plan en cours</string>
     <string name="email_sync_idle_status_stopped">Écoute au premier plan arrêtée</string>

@@ -5,10 +5,11 @@ import com.pennywiseai.parser.core.email.EmailParseResult
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.example.ui.BrandConfig
 import com.example.ui.SharedComponents.commonHead
 import com.example.ui.SharedComponents.commonStyles
+import com.example.ui.SharedComponents.siteFooter
 import com.example.ui.SharedComponents.siteHeader
-import com.example.ui.SharedComponents.proBanner
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.html.*
@@ -26,10 +27,10 @@ object ParseViews {
                 // carry its own copy of the header markup and ~50 lines of the same CSS,
                 // which is why nav additions never reached the site's most-visited page.
                 commonHead(
-                    "Bank SMS parser — see what PennyWise reads",
+                    "Bank SMS parser — see what ${BrandConfig.APP_NAME} reads",
                     "Paste any bank SMS and see precisely which transaction details " +
-                        "PennyWise extracts from it. Runs the same parser that ships in the app.",
-                    "/",
+                        "${BrandConfig.APP_NAME} extracts from it. Runs the same parser that ships in the app.",
+                    "/tools/parse",
                     htmx = true,
                 )
                 style {
@@ -81,7 +82,6 @@ object ParseViews {
                 siteHeader(currentPage = "parse")
 
                 div(classes = "container") {
-                    proBanner()
                     h1 { +"SMS & Email Parser Tool" }
                     p(classes = "muted") { +"Test bank SMS and email parsing with instant feedback. Report issues to help improve accuracy." }
 
@@ -239,6 +239,8 @@ object ParseViews {
                             div { id = "reportStatus" }
                         }
                     }
+
+                    siteFooter()
 
                     script {
                         unsafe { +"""

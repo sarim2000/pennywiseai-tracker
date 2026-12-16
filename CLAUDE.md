@@ -1,10 +1,17 @@
-# PennyWise — Agent Guide
+# Autocent (PennyWise Fork) — Agent Guide
 
-PennyWise is a privacy-first, AI-powered expense tracker that extracts
-transactions from bank SMS **entirely on-device**. This repository is an
-Android-only fork (Jetpack Compose + Material 3); it contains the `app` module,
-a Kotlin Multiplatform `shared` module, a `parser-core` module, and a
-`pennywise-web` frontend.
+Autocent is a privacy-first, AI-powered expense tracker (derived from
+[PennyWise](https://pennywise.zynth.dev)) that extracts transactions from bank
+SMS **entirely on-device**. This repository is an Android-only fork (Jetpack
+Compose + Material 3); it contains the `app` module, a Kotlin Multiplatform
+`shared` module, a `parser-core` module, a `pennywise-web` frontend, and `relay`.
+
+**Rebranding & upstream compatibility:** User-facing strings across `app`,
+`pennywise-web`, and `relay` are branded **Autocent** via centralized constants
+(`Constants.Brand` / `Constants.Links`, `BrandConfig.kt`, `relay/src/brand.ts`,
+`relay/dashboard/src/lib/brand.ts`). Packages (`com.pennywiseai.tracker`),
+file/class names, and `.pennywisebackup` import support remain unchanged so
+upstream merges stay clean; new exports use `.autocent`.
 
 **This file is a router, not a manual.** Read the linked topic doc when a task
 touches its area. Everything under **Hard Constraints** is non-negotiable.

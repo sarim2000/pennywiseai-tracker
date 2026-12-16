@@ -1,5 +1,6 @@
 import path from "node:path";
 import { serve } from "@hono/node-server";
+import { BRAND } from "./brand.js";
 import { RelayDb } from "./db.js";
 import { PhoneHub } from "./hub.js";
 import { createRelayApp } from "./index.js";
@@ -9,7 +10,9 @@ const baseUrl = (process.env.BASE_URL ?? `http://localhost:${port}`).replace(/\/
 const dbPath = process.env.DB_PATH ?? path.resolve(import.meta.dirname, "../data/relay.db");
 const publicDir = path.resolve(import.meta.dirname, "../public");
 const trustProxy = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY ?? "");
-const reviewedWrites = !/^(0|false|no)$/i.test(process.env.PENNYWISE_REVIEWED_WRITES ?? "");
+const reviewedWrites = !/^(0|false|no)$/i.test(
+	process.env.AUTOCENT_REVIEWED_WRITES ?? process.env.PENNYWISE_REVIEWED_WRITES ?? "",
+);
 
 const db = new RelayDb(dbPath);
 const hub = new PhoneHub();
@@ -30,7 +33,7 @@ const server = serve({
 
 server.on("upgrade", handleUpgrade);
 
-console.log(`PennyWise AI relay listening on :${port} (BASE_URL=${baseUrl}, DB_PATH=${dbPath})`);
+console.log(`${BRAND.relayTitle} listening on :${port} (BASE_URL=${baseUrl}, DB_PATH=${dbPath})`);
 
 const shutdown = () => {
 	close();

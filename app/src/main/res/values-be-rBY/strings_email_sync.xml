@@ -19,7 +19,7 @@
     <string name="settings_email_sync_subtitle_both">OAuth (%1$s) + IMAP (%2$s) · %3$s</string>
     <string name="email_sync_screen_title">Сінхранізацыя пошты</string>
     <string name="email_sync_back">Назад</string>
-    <string name="email_sync_intro">Падключыце сваю электронную пошту, каб PennyWise мог фіксаваць транзакцыі з лістоў і аўтаматычна выдаляць дублікаты з SMS.</string>
+    <string name="email_sync_intro">Падключыце сваю электронную пошту, каб Autocent мог фіксаваць транзакцыі з лістоў і аўтаматычна выдаляць дублікаты з SMS.</string>
     <string name="email_sync_supported_banks_title">Падтрыманыя банкі для пошты</string>
     <string name="email_sync_section_account">Акаўнт і аўтэнтыфікацыя</string>
     <string name="email_sync_mode_oauth_title">Google OAuth 2.0 (Google Drive і Gmail)</string>
@@ -56,7 +56,7 @@
     <string name="email_sync_strategy_bridge_pros">Ваш Email Bridge сочыць за паштовай скрыняй 24x7, не разраджаючы батарэю тэлефона і не трымаючы сокеты IMAP на прыладзе.</string>
     <string name="email_sync_strategy_bridge_cons">Патрабуе запуску ўласнага Email Bridge; фонавыя абнаўленні чакаюць апытання, калі не спалучаны з ntfy.</string>
     <string name="email_sync_strategy_ntfy_title">Абуджэнне ў рэальным часе праз ntfy</string>
-    <string name="email_sync_strategy_ntfy_pros">Амаль імгненны push (1–5 с) з ~0% расходам батарэі PennyWise і без кругласутачнага фонавага сэрвісу.</string>
+    <string name="email_sync_strategy_ntfy_pros">Амаль імгненны push (1–5 с) з ~0% расходам батарэі Autocent і без кругласутачнага фонавага сэрвісу.</string>
     <string name="email_sync_strategy_ntfy_cons">Залежыць ад праграмы ntfy для Android (з уключанай трансляцыяй) і крыніцы push, напрыклад вашага Email Bridge.</string>
     <string name="email_sync_strategy_idle_title">Прамы IMAP IDLE (Push на прыладзе)</string>
     <string name="email_sync_strategy_idle_pros">Сапраўдны push у рэальным часе (1–5 с) без знешніх сервераў і старонніх push-праграм.</string>
@@ -74,7 +74,7 @@
         <item quantity="other">Сканаваць за апошнія %1$d месяцаў</item>
     </plurals>
     <string name="email_sync_polling_interval_label">Інтэрвал фонавага апытання</string>
-    <string name="email_sync_on_app_open">Імгненная сінхранізацыя пры адкрыцці PennyWise</string>
+    <string name="email_sync_on_app_open">Імгненная сінхранізацыя пры адкрыцці Autocent</string>
     <string name="email_sync_bridge_url_label">Базавы URL Email Bridge (HTTPS)</string>
     <string name="email_sync_bridge_token_label">Bearer-токен Email Bridge (неабавязкова, толькі запіс)</string>
     <string name="email_sync_bridge_token_saved">Токен Email Bridge надзейна захаваны (не можа быць атрыманы)</string>
@@ -83,7 +83,7 @@
     <string name="email_sync_ntfy_topic_label">Фільтр тэмы ntfy (неабавязкова)</string>
     <string name="email_sync_ntfy_secret_label">Агульны сакрэт праверкі (неабавязкова, толькі запіс)</string>
     <string name="email_sync_ntfy_secret_saved">Сакрэт праверкі надзейна захаваны (не можа быць атрыманы)</string>
-    <string name="email_sync_ntfy_hint">Уключыце \"Трансляваць атрыманыя паведамленні\" у наладах праграмы ntfy (або выкарыстоўвайце UnifiedPush), каб PennyWise прачынаўся адразу пры атрыманні.</string>
+    <string name="email_sync_ntfy_hint">Уключыце \"Трансляваць атрыманыя паведамленні\" у наладах праграмы ntfy (або выкарыстоўвайце UnifiedPush), каб Autocent прачынаўся адразу пры атрыманні.</string>
     <string name="email_sync_ntfy_save">Захаваць налады ntfy</string>
     <string name="email_sync_idle_status_running">Пярэдні слухач запушчаны</string>
     <string name="email_sync_idle_status_stopped">Пярэдні слухач спынены</string>

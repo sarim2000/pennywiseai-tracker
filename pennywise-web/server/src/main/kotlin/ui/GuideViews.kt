@@ -1,7 +1,9 @@
 package com.example.ui
 
+import com.example.ui.BrandConfig
 import com.example.ui.SharedComponents.commonHead
 import com.example.ui.SharedComponents.commonStyles
+import com.example.ui.SharedComponents.siteFooter
 import com.example.ui.SharedComponents.siteHeader
 import io.ktor.http.*
 import io.ktor.server.application.*
@@ -50,12 +52,12 @@ object GuideViews {
     private val guides: List<Guide> = listOf(
         // ── Get started ────────────────────────────────────────────────────────
         Guide(
-            "set-up", "Get started", "Set up PennyWise",
+            "set-up", "Get started", "Set up ${BrandConfig.APP_NAME}",
             "Give it SMS access and it builds your history from the bank messages already on your phone.",
             listOf(
                 Step("onboarding-welcome", "Open the app", "Tap Get Started. Setup takes about a minute and has four steps."),
                 Step("onboarding-permissions", "Allow SMS access", "Tap Enable Permissions, then Allow. Only bank messages are read; your chats are never touched.", 50, 67),
-                Step("onboarding-scan", "Let it scan", "PennyWise reads the bank SMS already on your phone and turns them into transactions."),
+                Step("onboarding-scan", "Let it scan", "${BrandConfig.APP_NAME} reads the bank SMS already on your phone and turns them into transactions."),
                 Step("onboarding-account", "Pick your main account", "This balance shows on Home. Tap Finish.", 83, 92),
                 Step("home-sync", "You're done", "New bank SMS are added automatically. Tap the sync button any time to check now.", 89, 86),
             ),
@@ -63,7 +65,7 @@ object GuideViews {
             cover = "onboarding-account",
         ) {
             p {
-                +"PennyWise reads messages from 140+ banks and wallets across 20+ countries. Check yours on the "
+                +"${BrandConfig.APP_NAME} reads messages from 140+ banks and wallets across 20+ countries. Check yours on the "
                 a(href = "/banks") { +"supported banks" }
                 +" list."
             }
@@ -82,44 +84,16 @@ object GuideViews {
             "home tabs navigation menu overview recap share",
         ) {
             dl(classes = "defs") {
-                def("Transactions tab", "Everything PennyWise has found, with search and filters.")
+                def("Transactions tab", "Everything ${BrandConfig.APP_NAME} has found, with search and filters.")
                 def("Analytics tab", "Where your money goes, by category, merchant and account.")
                 def("Chat tab", "An AI assistant that runs on your phone.")
-            }
-        },
-        Guide(
-            "pro", "Get started", "Free vs Pro",
-            "Almost everything is free. Pro lifts a few limits and pays for new banks and features.",
-            listOf(
-                Step("pro-sheet", "Open PennyWise Pro", "Settings → Upgrade to PennyWise Pro, then tap Enter license key.", 50, 75),
-                Step("license-key", "Paste your key", "Paste the key from your purchase email and tap Activate. Pro turns on right away.", 50, 51),
-            ),
-            "license key upgrade premium buy activate price",
-        ) {
-            div(classes = "compare") {
-                div(classes = "compare-head") { span { +"" }; span { +"Free" }; span { +"Pro" } }
-                compare("Smart Rules", "3", "Unlimited")
-                compare("PDF statement imports", "1 a month", "Unlimited")
-                compare("CSV export", "100 rows a month", "Unlimited")
-                compare("Recurring transactions", "1", "Unlimited")
-                compare("Folder backup, merge accounts, tag analytics, webhooks", "No", "Yes")
-                compare("Claude, ChatGPT and the dashboard", "No", "Yes")
-            }
-            if (it) {
-                p { +"Already have a key from your purchase email? Enter it as shown above. F-Droid builds include every Pro feature for free." }
-            } else {
-                p {
-                    +"Buy a key on the "
-                    a(href = "/pro") { +"Pro page" }
-                    +". F-Droid builds include every Pro feature for free."
-                }
             }
         },
 
         // ── Everyday ───────────────────────────────────────────────────────────
         Guide(
             "add-transaction", "Everyday", "Add a transaction yourself",
-            "For cash, or a bank PennyWise can't read yet.",
+            "For cash, or a bank ${BrandConfig.APP_NAME} can't read yet.",
             listOf(
                 Step("home", "Tap +", "From Home or Transactions, the + button opens the add screen.", 90, 78),
                 Step("add-transaction", "Enter the amount", "Type the amount, then a merchant like “Chai stall”. Expense is already selected.", 67, 19),
@@ -129,7 +103,7 @@ object GuideViews {
             ),
             "manual cash expense add record",
         ) {
-            p { +"The Add Transaction widget and Quick Settings tile open the same form. You can also share a message from another app to PennyWise and it fills the form for you." }
+            p { +"The Add Transaction widget and Quick Settings tile open the same form. You can also share a message from another app to ${BrandConfig.APP_NAME} and it fills the form for you." }
             h3 { +"The five types" }
             div(classes = "types") {
                 type("Expense", "Money out of a bank account.")
@@ -307,12 +281,12 @@ object GuideViews {
         ) {
             dl(classes = "defs") {
                 def("App Lock", "Fingerprint or face unlock, with a lock timeout. Set up biometrics in Android first.")
-                def("Widgets", "Long-press your home screen → Widgets → PennyWise: Add Transaction, Budget Overview, Spending Pie, Recent Transactions.")
+                def("Widgets", "Long-press your home screen → Widgets → ${BrandConfig.APP_NAME}: Add Transaction, Budget Overview, Spending Pie, Recent Transactions.")
                 def("Notifications", "Each new transaction can notify you, with buttons to change its category right there.")
                 def("Bank Notification Access", "Also read bank app notifications, for banks that notify instead of texting.")
                 def("Contacts", "Show a contact's name instead of their UPI ID.")
                 def("Language", "The app is translated by the community.")
-                def("Webhooks", "Send selected transaction data to your own server (Pro).")
+                def("Webhooks", "Send selected transaction data to your own server.")
             }
         },
 
@@ -322,12 +296,12 @@ object GuideViews {
             "There's no cloud, so a backup file is your only copy outside the phone.",
             listOf(
                 Step("settings-data", "Back up", "Settings → Export Data saves one file with everything. Keep it on Drive, email or a computer.", 40, 23),
-                Step("settings-data", "Restore on the new phone", "Install PennyWise, finish setup, then Settings → Import Data and pick the file. Pro comes with it.", 40, 51),
+                Step("settings-data", "Restore on the new phone", "Install ${BrandConfig.APP_NAME}, finish setup, then Settings → Import Data and pick the file.", 40, 51),
             ),
             "backup restore export import transfer switch device new phone",
         ) {
             dl(classes = "defs") {
-                def("Automatic Folder Backup", "Saves a backup to a folder you choose every night at 2 AM (Pro).")
+                def("Automatic Folder Backup", "Saves a backup to a folder you choose every night at 2 AM.")
                 def("Include receipt photos", "Adds attached receipts to the backup. Bigger file.")
                 def("SMS Scan Period", "Scan everything, or only messages after a date.")
                 def("Delete All Transactions", "Start over. Accounts and budgets stay.")
@@ -343,7 +317,7 @@ object GuideViews {
             "pdf gpay phonepe paytm upi history import",
             cover = "import-statement",
         ) {
-            p { +"Free accounts can import one statement a month; Pro is unlimited." }
+            p { +"Import historical transactions directly from supported PDF statements." }
         },
         Guide(
             "export", "Your data", "Export to Excel",
@@ -356,7 +330,7 @@ object GuideViews {
         ) {
             p {
                 path("Settings → Import Transactions (CSV)")
-                +" reads a PennyWise CSV back in, or any sheet with Date, Amount and Type columns. Free exports are capped at 100 rows a month."
+                +" reads an ${BrandConfig.APP_NAME} CSV back in, or any sheet with Date, Amount and Type columns."
             }
         },
         Guide(
@@ -364,7 +338,7 @@ object GuideViews {
             "Ask Claude or ChatGPT about your spending, or see it on a computer. Your data is stored only on your phone; each answer is sent to the app that asked.",
             listOf(
                 Step("settings-ai", "Open AI access", "Settings → Connect Claude / ChatGPT.", 50, 90),
-                Step("ai-access", "Start an AI session", "Pick 15, 30 or 60 minutes, or tap the PennyWise AI tile in Quick Settings. AI apps can only read your data while a session is on.", 43, 34),
+                Step("ai-access", "Start an AI session", "Pick 15, 30 or 60 minutes, or tap the ${BrandConfig.APP_NAME} AI tile in Quick Settings. AI apps can only read your data while a session is on.", 43, 34),
                 Step("ai-pairing-code", "Connect Claude or ChatGPT", "In Claude or ChatGPT, add a custom connector with the URL shown. When it asks you to sign in, tap Get pairing code and enter the 6 digits.", 22, 63),
                 Step("ai-pairing-code", "Or open the dashboard", "On a computer, open the dashboard address shown, click Connect to my phone and enter a pairing code.", 35, 95),
             ),
@@ -375,10 +349,9 @@ object GuideViews {
                 def("What they can read", "Transactions, account balances and subscriptions. Never SMS text, full account numbers or notes.")
                 def("Read-only", "AI apps and the dashboard can't add, change or delete anything.")
                 def("Connected apps", "Further down the same screen. Disconnect any app there.")
-                def("Where answers go", "Questions and answers pass through PennyWise's relay, which never stores or logs them; it keeps only a random ID for your phone and the list of connected apps. The AI app's provider, for example Anthropic or OpenAI, sees the answers it receives.")
+                def("Where answers go", "Questions and answers pass through ${BrandConfig.APP_NAME}'s relay, which never stores or logs them; it keeps only a random ID for your phone and the list of connected apps. The AI app's provider, for example Anthropic or OpenAI, sees the answers it receives.")
                 def("Your own relay", "For full control, run the open-source relay yourself and enter its address under Use your own relay.")
             }
-            p { +"AI access is a Pro feature. F-Droid builds include it for free." }
         },
     )
 
@@ -389,17 +362,17 @@ object GuideViews {
             +"Check your bank is on the "
             a(href = "/banks") { +"supported banks" }
             +" list and SMS permission is on. Paste one message into the "
-            a(href = "/") { +"SMS parser" }
+            a(href = "/tools/parse") { +"SMS parser" }
             +" to see if it's read. If not, report it from "
             path("Settings → Unrecognized SMS")
             +" or open a "
-            a(href = "https://github.com/sarim2000/pennywiseai-tracker/issues") { +"GitHub issue" }
+            a(href = BrandConfig.ISSUES_URL) { +"GitHub issue" }
             +" with the message (hide your account number)."
         },
         Faq("Older transactions are missing.", "old history scan rescan past") {
             +"Set "
             path("Settings → SMS Scan Period")
-            +" to All Time, then long-press the sync button for a full rescan. PennyWise can only see SMS still on your phone."
+            +" to All Time, then long-press the sync button for a full rescan. ${BrandConfig.APP_NAME} can only see SMS still on your phone."
         },
         Faq("A transaction shows up twice.", "duplicate double twice repeated") {
             +"Some banks send two messages for one payment. Most duplicates are skipped; delete any that slip through."
@@ -410,22 +383,24 @@ object GuideViews {
             +"."
         },
         Faq("New transactions stop appearing in the background.", "background battery stopped not updating notification") {
-            +"Some phones (Xiaomi, Oppo, Vivo, Samsung) stop background apps. Set PennyWise's battery usage to Unrestricted, or tap sync when you open the app."
+            +"Some phones (Xiaomi, Oppo, Vivo, Samsung) stop background apps. Set ${BrandConfig.APP_NAME}'s battery usage to Unrestricted, or tap sync when you open the app."
         },
         Faq("The AI model won't download, or chat is slow.", "ai model download slow chat stuck") {
             +"The download is about 1.5 GB, but it needs about 3 GB of free space while downloading, and a steady connection, so try Wi-Fi. Replies take a few seconds, longer on older phones."
         },
-        Faq("Claude, ChatGPT or the dashboard says PennyWise isn't connected.", "claude chatgpt dashboard not connected session mcp") {
+        Faq("Claude, ChatGPT or the dashboard says ${BrandConfig.APP_NAME} isn't connected.", "claude chatgpt dashboard not connected session mcp") {
             +"Pairing connects the app once; it can only read your data while an AI session is on. Start one in "
             path("Settings → Connect Claude / ChatGPT")
-            +" or with the PennyWise AI tile in Quick Settings, wait for the notification to say Connected, then ask again."
+            +" or with the ${BrandConfig.APP_NAME} AI tile in Quick Settings, wait for the notification to say Connected, then ask again."
         },
         Faq("A backup won't restore.", "restore import backup failed error") {
-            +"Update PennyWise first; new versions always read older backups. If it still fails, ask on Discord with the error."
+            +"Update ${BrandConfig.APP_NAME} first; new versions always read older backups. If it still fails, open an issue on "
+            a(href = BrandConfig.ISSUES_URL) { +"GitHub" }
+            +" with the error."
         },
         Faq("Is my data private?", "privacy secure safe data server") {
             +"Yes. SMS and transactions are processed and stored only on your phone, and the AI runs there too. No account, no servers holding your data, and the "
-            a(href = "https://github.com/sarim2000/pennywiseai-tracker") { +"code is open source" }
+            a(href = BrandConfig.REPO_URL) { +"code is open source" }
             +"."
         },
     )
@@ -433,7 +408,7 @@ object GuideViews {
     private val popular = listOf("set-up", "add-transaction", "budgets", "backup", "categories")
 
     /** Paths for the sitemap. */
-    val paths: List<String> = listOf("/guide") + guides.map { "/guide/${it.slug}" } + "/guide/troubleshooting"
+    val paths: List<String> = listOf("/") + guides.map { "/guide/${it.slug}" } + "/guide/troubleshooting"
 
     private fun url(g: Guide) = "/guide/${g.slug}"
     private fun groupId(group: String) = group.lowercase().replace(' ', '-')
@@ -443,11 +418,11 @@ object GuideViews {
 
     suspend fun ApplicationCall.respondGuideHub() {
         respondGuideHtml { app ->
-            page(app, "PennyWise help: step-by-step guides with screenshots",
-                "Step-by-step help for every part of PennyWise: setup, budgets, rules, AI chat, backups and more.", "/guide") {
+            page(app, "${BrandConfig.APP_NAME} help: step-by-step guides with screenshots",
+                "Step-by-step help for every part of ${BrandConfig.APP_NAME}: setup, budgets, rules, AI chat, backups and more.", "/") {
                 header(classes = "hub-hero") {
                     h1 { +"How can we help?" }
-                    p(classes = "hub-sub") { +"Step-by-step guides for every part of PennyWise, with screenshots." }
+                    p(classes = "hub-sub") { +"Step-by-step guides for every part of ${BrandConfig.APP_NAME}, with screenshots." }
                     search(large = true)
                     p(classes = "popular") {
                         span { +"Popular:" }
@@ -473,9 +448,8 @@ object GuideViews {
                         a(href = "/guide/troubleshooting", classes = "more") { +"All troubleshooting" }
                     }
                     div(classes = "stuck-ask") {
-                        p { b { +"Ask a person." }; +" Other PennyWise users and the developer answer on Discord." }
-                        a(href = "https://discord.gg/H3xWeMWjKQ", classes = "btn-solid") { +"Ask on Discord" }
-                        a(href = "https://github.com/sarim2000/pennywiseai-tracker/issues", classes = "btn-line") { +"Report a bug" }
+                        p { b { +"Need help?" }; +" Check the troubleshooting guide or report an issue on GitHub." }
+                        a(href = BrandConfig.ISSUES_URL, classes = "btn-solid") { +"Report a bug" }
                     }
                 }
             }
@@ -489,7 +463,7 @@ object GuideViews {
         if (i < 0) return false
         val g = guides[i]
         respondGuideHtml { app ->
-            page(app, "${g.title}: PennyWise guide", g.intro, url(g)) {
+            page(app, "${g.title}: ${BrandConfig.APP_NAME} guide", g.intro, url(g)) {
                 articleHead(g.group, g.title, g.intro)
                 player(g)
                 section(classes = "know") {
@@ -504,7 +478,7 @@ object GuideViews {
 
     private suspend fun ApplicationCall.respondTroubleshooting() {
         respondGuideHtml { app ->
-            page(app, "Troubleshooting: PennyWise guide", "Fixes for the PennyWise questions people ask most.", "/guide/troubleshooting") {
+            page(app, "Troubleshooting: ${BrandConfig.APP_NAME} guide", "Fixes for the ${BrandConfig.APP_NAME} questions people ask most.", "/guide/troubleshooting") {
                 articleHead(null, "Troubleshooting", "Fixes for the questions people ask most.")
                 div(classes = "faq faq-page") {
                     faqs.forEachIndexed { i, f ->
@@ -517,9 +491,8 @@ object GuideViews {
                 }
                 div(classes = "stuck stuck-inline") {
                     div(classes = "stuck-ask") {
-                        p { b { +"Not here?" }; +" Ask on Discord, or report a bug on GitHub." }
-                        a(href = "https://discord.gg/H3xWeMWjKQ", classes = "btn-solid") { +"Ask on Discord" }
-                        a(href = "https://github.com/sarim2000/pennywiseai-tracker/issues", classes = "btn-line") { +"Report a bug" }
+                        p { b { +"Not here?" }; +" Report a bug or ask a question on GitHub." }
+                        a(href = BrandConfig.ISSUES_URL, classes = "btn-solid") { +"Report a bug" }
                     }
                 }
             }
@@ -551,8 +524,9 @@ object GuideViews {
         body {
             if (app) appHeader() else siteHeader(currentPage = "guide")
             div(classes = "guide") { content() }
+            if (!app) siteFooter()
             script(type = "application/json") { id = "guide-index"; unsafe { +(if (app) appSearchIndex else searchIndex) } }
-            script { unsafe { +guideScript } }
+            script { unsafe { +guideScript.replace("__ISSUES_URL__", BrandConfig.ISSUES_URL) } }
         }
     }
 
@@ -561,7 +535,7 @@ object GuideViews {
             div(classes = "header-content") {
                 div(classes = "logo-section") {
                     img(src = "/static/logo.png", alt = "", classes = "logo")
-                    span(classes = "logo-text") { +"PennyWise guide" }
+                    span(classes = "logo-text") { +"${BrandConfig.APP_NAME} guide" }
                 }
                 nav(classes = "nav-links") { a(href = "/guide") { +"All guides" } }
             }
@@ -819,7 +793,7 @@ object GuideViews {
                   '<span class="hit-body"><span class="hit-title">' + mark(e.title, words) + '</span>' +
                   '<span class="hit-where">' + esc(e.where) + '</span>' +
                   (e.text ? '<span class="hit-text">' + mark(snippet(e.text, words), words) + '</span>' : '') + '</span></a></li>';
-              }).join('') : '<li class="g-nohit">Nothing matches “' + esc(v.trim()) + '”. Try another word, or <a href="https://discord.gg/H3xWeMWjKQ">ask on Discord</a>.</li>';
+              }).join('') : '<li class="g-nohit">Nothing matches “' + esc(v.trim()) + '”. Try another word, or <a href="__ISSUES_URL__">open an issue on GitHub</a>.</li>';
               box.hidden = false; q.setAttribute('aria-expanded', 'true');
               if (hits.length) q.setAttribute('aria-activedescendant', box.id + '-0');
             }

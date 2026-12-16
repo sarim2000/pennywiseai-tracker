@@ -106,7 +106,12 @@ data class BeancountLedger(
             val txns = directives.filterIsInstance<BeancountTransaction>().toMutableList()
             for (c in directives.filterIsInstance<BeancountCustom>()) {
                 val customType = c.values.firstOrNull()
-                if (customType == "pennywise-excluded-transaction" || customType == "pennywise-duplicate-transaction") {
+                if (
+                    customType == com.pennywiseai.tracker.core.Constants.Brand.BEANCOUNT_EXCLUDED_DIRECTIVE ||
+                    customType == com.pennywiseai.tracker.core.Constants.Brand.BEANCOUNT_DUPLICATE_DIRECTIVE ||
+                    customType == com.pennywiseai.tracker.core.Constants.Brand.LEGACY_BEANCOUNT_EXCLUDED_DIRECTIVE ||
+                    customType == com.pennywiseai.tracker.core.Constants.Brand.LEGACY_BEANCOUNT_DUPLICATE_DIRECTIVE
+                ) {
                     val payee = c.values.getOrNull(1) ?: ""
                     val narration = c.values.getOrNull(2) ?: ""
                     val amountStr = c.metadata["amount"]
@@ -127,7 +132,10 @@ data class BeancountLedger(
                     }
 
                     val meta = c.metadata.toMutableMap()
-                    if (customType == "pennywise-excluded-transaction") {
+                    if (
+                        customType == com.pennywiseai.tracker.core.Constants.Brand.BEANCOUNT_EXCLUDED_DIRECTIVE ||
+                        customType == com.pennywiseai.tracker.core.Constants.Brand.LEGACY_BEANCOUNT_EXCLUDED_DIRECTIVE
+                    ) {
                         meta["excluded_from_analytics"] = "true"
                     } else {
                         meta["is_duplicate"] = "true"

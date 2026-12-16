@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ══ App lock ══ -->
-    <string name="applock_prompt_title">فتح PennyWise</string>
+    <string name="applock_prompt_title">فتح Autocent</string>
     <string name="applock_prompt_subtitle">قم بالمصادقة للوصول إلى بيانات نفقاتك</string>
     <string name="applock_prompt_description">استخدم بيانات الاعتماد الحيوية أو رقم التعريف الشخصي للجهاز</string>
     <string name="applock_icon_cd">التطبيق مقفل</string>
-    <string name="applock_title">PennyWise مغلق</string>
+    <string name="applock_title">Autocent مغلق</string>
     <string name="applock_subtitle">قم بالمصادقة للوصول إلى بيانات نفقاتك</string>
     <string name="applock_unlock">افتح القفل</string>
     <string name="applock_no_screen_lock_notice">قفل التطبيق يحتاج إلى قفل للشاشة. أضف واحدًا من إعدادات الجهاز.</string>
@@ -30,11 +30,11 @@
     <string name="sms_scan_auth_subtitle">المصادقة باستخدام بصمة الإصبع أو رمز PIN للهاتف قبل فحص الرسائل القصيرة</string>
     <!-- ══ SMS permission screen ══ -->
     <string name="permission_title">تمكين إذن الرسائل القصيرة (SMS)</string>
-    <string name="permission_description">يمكن لـ PennyWise الكشف عن المعاملات المصرفية الخاصة بك وتصنيفها تلقائيا من رسائل الرسائل القصيرة، وتوفير الوقت والجهد.</string>
+    <string name="permission_description">يمكن لـ Autocent الكشف عن المعاملات المصرفية الخاصة بك وتصنيفها تلقائيا من رسائل الرسائل القصيرة، وتوفير الوقت والجهد.</string>
     <string name="permission_privacy_title">مسائل الخصوصية الخاصة بك</string>
     <string name="permission_privacy_points">• تتم معالجة رسائل المعاملات فقط\n• تبقى جميع البيانات على جهازك\n• لا توجد رسائل شخصية مقروءة\n• يمكنك إلغاء الوصول في أي وقت من الإعدادات</string>
     <string name="permission_notification_title">تمكين الوصول إلى إشعار البنك</string>
-    <string name="permission_notification_description">السماح لـ PennyWise بقراءة إشعارات المعاملات من التطبيقات المصرفية المعتمدة. هذا يساعد على التقاط المشتريات عندما يتم تأخير الرسائل القصيرة أو غير متوفرة.</string>
+    <string name="permission_notification_description">السماح لـ Autocent بقراءة إشعارات المعاملات من التطبيقات المصرفية المعتمدة. هذا يساعد على التقاط المشتريات عندما يتم تأخير الرسائل القصيرة أو غير متوفرة.</string>
     <string name="permission_notification_enabled">تمكين الوصول إلى الإشعارات</string>
     <string name="permission_notification_open_settings">فتح إعدادات الوصول إلى الإشعارات</string>
     <string name="permission_rationale">يجب أنك رفضت سابقًا الوصول إلى الرسائل القصيرة، ولذلك ترى هذه الشاشة. إذا كنت ترغب في فحص رسائلك، يرجى النقر على \'الإعدادات\' أدناه والسماح بإذن الرسائل القصيرة.</string>
@@ -43,7 +43,7 @@
     <string name="unrecognized_title">رسائل SMS أو البريد الإلكتروني غير المعترف بها</string>
     <string name="unrecognized_back">الرجوع</string>
     <string name="unrecognized_header_title">رسائل البنوك غير المعروفة</string>
-    <string name="unrecognized_header_body">تعذر تحليل رسائل SMS والبريد الإلكتروني هذه من بنوك محتملة تلقائياً. علّم PennyWise كيفية التعرف عليها أو أضفها يدوياً.</string>
+    <string name="unrecognized_header_body">تعذر تحليل رسائل SMS والبريد الإلكتروني هذه من بنوك محتملة تلقائياً. علّم Autocent كيفية التعرف عليها أو أضفها يدوياً.</string>
     <plurals name="unrecognized_new_count">
         <item quantity="zero">%1$d جديد</item>
         <item quantity="one">%1$d جديد</item>
@@ -108,7 +108,7 @@
     <string name="import_statement_select_spreadsheet">اختر كشف حساب Excel أو CSV</string>
     <string name="import_statement_xls_hint">ملف .xls قديم؟ احفظه بصيغة .xlsx أو .csv أولًا.</string>
     <string name="import_statement_map_title">مطابقة الأعمدة</string>
-    <string name="import_statement_map_body">حدّد لـ PennyWise وظيفة كل عمود. سيتذكّر ذلك في الكشف التالي الذي يحمل الأعمدة نفسها.</string>
+    <string name="import_statement_map_body">حدّد لـ Autocent وظيفة كل عمود. سيتذكّر ذلك في الكشف التالي الذي يحمل الأعمدة نفسها.</string>
     <string name="import_statement_header_row">صف العناوين: %1$d</string>
     <string name="import_statement_header_row_up">الصف السابق</string>
     <string name="import_statement_header_row_down">الصف التالي</string>
@@ -137,11 +137,11 @@
     <string name="import_statement_cancel">إلغاء</string>
     <string name="import_statement_preview_title">راجع قبل الاستيراد</string>
     <string name="import_statement_preview_new">جديدة</string>
-    <string name="import_statement_preview_matched">موجودة في PennyWise</string>
+    <string name="import_statement_preview_matched">موجودة في Autocent</string>
     <string name="import_statement_preview_account">الحساب: %1$s</string>
     <string name="import_statement_preview_new_rows">معاملات جديدة</string>
     <string name="import_statement_preview_new_rows_hint">ألغِ تحديد ما لا تريد إضافته.</string>
-    <string name="import_statement_preview_all_matched">كل صفوف هذا الكشف موجودة في PennyWise.</string>
+    <string name="import_statement_preview_all_matched">كل صفوف هذا الكشف موجودة في Autocent.</string>
     <plurals name="import_statement_confirm">
         <item quantity="zero">استيراد %1$d معاملة</item>
         <item quantity="one">استيراد %1$d معاملة</item>
@@ -155,22 +155,22 @@
     <string name="import_statement_balance_title">التحقق من رصيد الإغلاق</string>
     <string name="import_statement_balance_subtitle">%1$s في %2$s</string>
     <string name="import_statement_balance_statement">حسب الكشف</string>
-    <string name="import_statement_balance_app">حسب PennyWise</string>
+    <string name="import_statement_balance_app">حسب Autocent</string>
     <string name="import_statement_balance_difference">الفرق</string>
     <string name="import_statement_balance_unknown">—</string>
-    <string name="import_statement_balance_unknown_note">لا يملك PennyWise رصيدًا لهذا الحساب في %1$s أو قبله، لذا لا يوجد ما يُقارن به بعد.</string>
+    <string name="import_statement_balance_unknown_note">لا يملك Autocent رصيدًا لهذا الحساب في %1$s أو قبله، لذا لا يوجد ما يُقارن به بعد.</string>
     <string name="import_statement_balance_match">الأرصدة متطابقة.</string>
     <string name="import_statement_balance_set">تعيين الرصيد إلى %1$s</string>
-    <string name="import_statement_balance_set_note">رصيد الكشف مضافًا إليه ما سجّله PennyWise بعد نهاية الكشف.</string>
+    <string name="import_statement_balance_set_note">رصيد الكشف مضافًا إليه ما سجّله Autocent بعد نهاية الكشف.</string>
     <string name="import_statement_balance_applied">تم تحديث الرصيد إلى %1$s.</string>
-    <string name="import_statement_balance_newer">أبلغ بنكك عن رصيد أحدث بعد هذا الكشف، لذا يحتفظ PennyWise به.</string>
+    <string name="import_statement_balance_newer">أبلغ بنكك عن رصيد أحدث بعد هذا الكشف، لذا يحتفظ Autocent به.</string>
     <!-- ══ Upgrade sheet (Pro) — wording is Play-policy reviewed (#802); keep as-is ══ -->
-    <string name="upgrade_title">PennyWise Pro</string>
+    <string name="upgrade_title">Autocent Pro</string>
     <string name="upgrade_subtitle_member">جميع القدرات المحترفة نشطة</string>
     <string name="upgrade_subtitle_upgrade">تم فتح كل شيء باستخدام مفتاح الترخيص</string>
     <string name="upgrade_enter_license_key">أدخل مفتاح الترخيص</string>
     <string name="upgrade_support_note">بنيت بواسطة ديف فردي - برو أموال ما يلي. شكرا لكم.</string>
-    <string name="upgrade_available_at">PennyWise Pro متاح على %1$s</string>
+    <string name="upgrade_available_at">Autocent Pro متاح على %1$s</string>
     <string name="upgrade_copied">منسوخ</string>
     <string name="upgrade_copy_address">نسخ العنوان</string>
     <string name="upgrade_includes">يشمل</string>
@@ -203,8 +203,8 @@
     <string name="upgrade_license_error_active_elsewhere">هذا المفتاح نشط بالفعل على جهاز آخر.</string>
     <string name="upgrade_license_error_offline">تعذر الوصول إلى خادم الترخيص. تحقق من اتصالك وحاول مرة أخرى.</string>
     <!-- ══ Onboarding ══ -->
-    <string name="onboarding_logo_cd">PennyWise</string>
-    <string name="onboarding_welcome_title">مرحبا بكم في PennyWise</string>
+    <string name="onboarding_logo_cd">Autocent</string>
+    <string name="onboarding_welcome_title">مرحبا بكم في Autocent</string>
     <string name="onboarding_welcome_body">تعقب المصروفات بواسطة AI، الذي يكشف تلقائيا المعاملات من رسائل الرسائل القصيرة.</string>
     <string name="onboarding_setup_heading">ما ستقوم بإعداده:</string>
     <string name="onboarding_setup_steps">1. ملفك الشخصي\n2. أذونات الرسائل القصيرة للكشف التلقائي\n3. فحص المعاملات الأولية\n4. حسابك المصرفي الرئيسي</string>
@@ -219,7 +219,7 @@
     <string name="onboarding_background_color_title">اختيار لون الخلفية</string>
     <string name="onboarding_selected_cd">المحدد</string>
     <string name="onboarding_permission_title">تمكين الكشف التلقائي</string>
-    <string name="onboarding_permission_body">يمكن لـ PennyWise الكشف تلقائياً عن المعاملات المصرفية الخاصة بك من رسائل الرسائل القصيرة SMS وتصنيفها.</string>
+    <string name="onboarding_permission_body">يمكن لـ Autocent الكشف تلقائياً عن المعاملات المصرفية الخاصة بك من رسائل الرسائل القصيرة SMS وتصنيفها.</string>
     <string name="onboarding_permission_granted">تم منح الأذونات! انقر على الاستمرار للمتابعة.</string>
     <string name="onboarding_enable_permissions">تمكين الأذونات</string>
     <string name="onboarding_scan_in_progress">جارٍ فحص رسائلك...</string>
@@ -265,7 +265,7 @@
     <string name="onboarding_start_scanning">بدء الفحص</string>
     <string name="onboarding_finish">إنهاء</string>
     <string name="onboarding_bank_missing_title">لم نتعرّف على بنكك؟</string>
-    <string name="onboarding_bank_missing_body">اطلب دعم بنكك وسنضيفه إلى PennyWise.</string>
+    <string name="onboarding_bank_missing_body">اطلب دعم بنكك وسنضيفه إلى Autocent.</string>
     <string name="onboarding_bank_missing_action">اطلب دعم بنكك</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
     <string name="chat_downloading_model">جاري تحميل الموديل...</string>
@@ -340,7 +340,7 @@
     <string name="chat_error_download_failed">فشل التنزيل. الرجاء المحاولة مرة أخرى.</string>
     <string name="chat_error_download_roaming">لن يتم التنزيل أثناء التجوال. اتصل بشبكة Wi-Fi أو أوقف التجوال، ثم حاول مرة أخرى.</string>
     <string name="chat_download_notification_title">نموذج الدردشة AI</string>
-    <string name="chat_download_notification_description">تحميل مساعد دردشة AI لـ PennyWise</string>
+    <string name="chat_download_notification_description">تحميل مساعد دردشة AI لـ Autocent</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">قواعد ذكية</string>
     <string name="rules_navigate_back">التنقل إلى الوراء</string>

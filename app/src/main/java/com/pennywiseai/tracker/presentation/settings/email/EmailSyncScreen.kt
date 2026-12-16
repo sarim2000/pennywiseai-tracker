@@ -571,7 +571,7 @@ fun EmailSyncScreen(
                                         if (!openedApp) {
                                             Toast.makeText(
                                                 context,
-                                                "Battery optimization is already disabled for PennyWise",
+                                                "Battery optimization is already disabled for ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME}",
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         }
@@ -604,7 +604,7 @@ fun EmailSyncScreen(
                                             }.onFailure {
                                                 Toast.makeText(
                                                     context,
-                                                    "Open Android Settings -> Apps -> PennyWise -> Battery to set Unrestricted",
+                                                    "Open Android Settings -> Apps -> ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} -> Battery to set Unrestricted",
                                                     Toast.LENGTH_LONG
                                                 ).show()
                                             }
@@ -1174,7 +1174,7 @@ private fun NtfyControls(
             value = topic,
             onValueChange = onTopicChange,
             label = { Text(stringResource(R.string.email_sync_ntfy_topic_label)) },
-            placeholder = { Text("pennywise-mail") },
+            placeholder = { Text("autocent-mail") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )

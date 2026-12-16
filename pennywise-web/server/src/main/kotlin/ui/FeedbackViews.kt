@@ -10,7 +10,7 @@ object FeedbackViews {
     suspend fun ApplicationCall.respondFeedbackPage() {
         respondHtml(HttpStatusCode.OK) {
             head {
-                SharedComponents.apply { commonHead("PennyWise AI - Feedback", htmx = true) }
+                SharedComponents.apply { commonHead("${BrandConfig.APP_DISPLAY_NAME} - Feedback", htmx = true) }
                 style {
                     unsafe {
                         +SharedComponents.commonStyles
@@ -23,7 +23,7 @@ object FeedbackViews {
 
                 div(classes = "container") {
                     h1 { +"Submit Feedback" }
-                    p(classes = "muted") { +"Report bugs or suggest new features to help improve PennyWise." }
+                    p(classes = "muted") { +"Report bugs or suggest new features to help improve ${BrandConfig.APP_NAME}." }
 
                     div(classes = "feedback-layout") {
                         div(classes = "form-section") {
@@ -118,6 +118,7 @@ object FeedbackViews {
                     }
                 }
 
+                SharedComponents.apply { siteFooter() }
                 script {
                     unsafe {
                         +"""
@@ -186,6 +187,7 @@ object FeedbackViews {
         div(classes = if (success) "alert alert-success" else "alert alert-error") {
             +message
             if (success) {
+                SharedComponents.apply { siteFooter() }
                 script {
                     unsafe {
                         +"""

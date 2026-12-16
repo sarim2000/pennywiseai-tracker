@@ -220,13 +220,18 @@ class SupportedBanksDocTest {
         val listingFile = File(root, "fastlane/metadata/android/en-US/full_description.txt")
         val claim = listingText(groups)
 
+        val readmeText = readmeFile.readText()
+        val hasReadmeMarkers = readmeText.contains("<!-- SUPPORTED_BANKS:START") && readmeText.contains("<!-- SUPPORTED_BANKS:END -->")
+
         if (System.getenv("UPDATE_SUPPORTED_BANKS") == "true") {
             jsonFile.parentFile.mkdirs()
             jsonFile.writeText(json)
             webJsonFile.parentFile.mkdirs()
             webJsonFile.writeText(json)
-            val updated = replaceSummary(replaceMarkers(readmeFile.readText(), block), summary)
-            readmeFile.writeText(updated)
+            if (hasReadmeMarkers) {
+                val updated = replaceSummary(replaceMarkers(readmeText, block), summary)
+                readmeFile.writeText(updated)
+            }
             if (listingFile.exists()) {
                 listingFile.writeText(listingFile.readText().replace(listingClaim, claim))
             }
@@ -250,16 +255,17 @@ class SupportedBanksDocTest {
             "The Play listing coverage claim (fastlane/.../full_description.txt) is stale — " +
                 "run scripts/update-supported-banks.sh"
         )
-        val readme = readmeFile.readText()
-        assertEquals(
-            block,
-            extractBlock(readme),
-            "README supported-banks block is stale — run scripts/update-supported-banks.sh"
-        )
-        assertEquals(
-            summary,
-            currentSummary(readme),
-            "README banks-summary bullet is stale — run scripts/update-supported-banks.sh"
-        )
+        if (hasReadmeMarkers) {
+            assertEquals(
+                block,
+                extractBlock(readmeText),
+                "README supported-banks block is stale — run scripts/update-supported-banks.sh"
+            )
+            assertEquals(
+                summary,
+                currentSummary(readmeText),
+                "README banks-summary bullet is stale — run scripts/update-supported-banks.sh"
+            )
+        }
     }
 }

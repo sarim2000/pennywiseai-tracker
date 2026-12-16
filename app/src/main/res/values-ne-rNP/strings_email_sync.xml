@@ -19,7 +19,7 @@
     <string name="settings_email_sync_subtitle_both">OAuth (%1$s) + IMAP (%2$s) · %3$s</string>
     <string name="email_sync_screen_title">इमेल सिंक</string>
     <string name="email_sync_back">पछाडि</string>
-    <string name="email_sync_intro">आफ्नो इमेल जडान गर्नुहोस् ताकि PennyWise ले इमेलबाट पठाइएका कारोबारहरू समात्न र तिनलाई SMS सँग स्वचालित रूपमा नदोहोरिने (deduplicate) बनाउन सकोस्।</string>
+    <string name="email_sync_intro">आफ्नो इमेल जडान गर्नुहोस् ताकि Autocent ले इमेलबाट पठाइएका कारोबारहरू समात्न र तिनलाई SMS सँग स्वचालित रूपमा नदोहोरिने (deduplicate) बनाउन सकोस्।</string>
     <string name="email_sync_supported_banks_title">समर्थित इमेल बैंकहरू</string>
     <string name="email_sync_section_account">खाता र प्रमाणीकरण</string>
     <string name="email_sync_mode_oauth_title">Google OAuth 2.0 (Google Drive र Gmail)</string>
@@ -56,7 +56,7 @@
     <string name="email_sync_strategy_bridge_pros">तपाईंको इमेल ब्रिजले फोनको ब्याट्री नखर्ची वा फोनमा IMAP सकेट नराखी २४x७ तपाईंको इनबक्स निगरानी गर्छ।</string>
     <string name="email_sync_strategy_bridge_cons">आफ्नै इमेल ब्रिज होस्ट गर्नुपर्छ; ntfy सँग नजोडिएसम्म पृष्ठभूमि अद्यावधिकहरू पोलिङको प्रतीक्षा गर्छन्।</string>
     <string name="email_sync_strategy_ntfy_title">ntfy मार्फत वास्तविक-समय वेक-अप</string>
-    <string name="email_sync_strategy_ntfy_pros">~0% PennyWise ब्याट्री खपत र २४x७ फोरग्राउन्ड सेवा बिना नै लगभग वास्तविक-समय पुश (१-५ सेकेन्ड)।</string>
+    <string name="email_sync_strategy_ntfy_pros">~0% Autocent ब्याट्री खपत र २४x७ फोरग्राउन्ड सेवा बिना नै लगभग वास्तविक-समय पुश (१-५ सेकेन्ड)।</string>
     <string name="email_sync_strategy_ntfy_cons">ntfy Android एप (ब्रडकास्ट सक्षम गरिएको) र तपाईंको इमेल ब्रिज जस्तो पुश स्रोतमा निर्भर गर्छ।</string>
     <string name="email_sync_strategy_idle_title">प्रत्यक्ष IMAP IDLE (अन-डिभाइस पुश)</string>
     <string name="email_sync_strategy_idle_pros">बाह्य सर्भर वा तेस्रो-पक्ष पुश एप बिना वास्तविक-समय पुश (१-५ सेकेन्ड)।</string>
@@ -72,7 +72,7 @@
         <item quantity="other">पछिल्लो %1$d महिना स्क्यान गर्नुहोस्</item>
     </plurals>
     <string name="email_sync_polling_interval_label">पृष्ठभूमि पोलिङ अन्तराल</string>
-    <string name="email_sync_on_app_open">PennyWise खोल्दा तत्काल सिंक</string>
+    <string name="email_sync_on_app_open">Autocent खोल्दा तत्काल सिंक</string>
     <string name="email_sync_bridge_url_label">इमेल ब्रिज आधार URL (HTTPS)</string>
     <string name="email_sync_bridge_token_label">इमेल ब्रिज बियरर टोकन (वैकल्पिक, लेख्ने-मात्र)</string>
     <string name="email_sync_bridge_token_saved">इमेल ब्रिज टोकन सुरक्षित रूपमा भण्डारण गरियो (कहिल्यै पुन: प्राप्त नहुने)</string>
@@ -81,7 +81,7 @@
     <string name="email_sync_ntfy_topic_label">ntfy विषय फिल्टर (वैकल्पिक)</string>
     <string name="email_sync_ntfy_secret_label">साझा प्रमाणीकरण गोप्य कुञ्जी (वैकल्पिक, लेख्ने-मात्र)</string>
     <string name="email_sync_ntfy_secret_saved">प्रमाणीकरण गोप्य कुञ्जी सुरक्षित रूपमा भण्डारण गरियो (कहिल्यै पुन: प्राप्त नहुने)</string>
-    <string name="email_sync_ntfy_hint">ntfy एप सेटिङहरूमा \"Broadcast received messages\" सक्षम गर्नुहोस् (वा UnifiedPush प्रयोग गर्नुहोस्) ताकि सन्देश आउनेबित्तिकै PennyWise तुरुन्तै सक्रिय होस्।</string>
+    <string name="email_sync_ntfy_hint">ntfy एप सेटिङहरूमा \"Broadcast received messages\" सक्षम गर्नुहोस् (वा UnifiedPush प्रयोग गर्नुहोस्) ताकि सन्देश आउनेबित्तिकै Autocent तुरुन्तै सक्रिय होस्।</string>
     <string name="email_sync_ntfy_save">ntfy सेटिङहरू सुरक्षित गर्नुहोस्</string>
     <string name="email_sync_idle_status_running">फोरग्राउन्ड लिसनर चलिरहेको छ</string>
     <string name="email_sync_idle_status_stopped">फोरग्राउन्ड लिसनर रोकिएको छ</string>

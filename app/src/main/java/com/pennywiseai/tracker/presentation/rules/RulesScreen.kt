@@ -116,7 +116,7 @@ fun RulesScreen(
                                         viewModel.reportNothingToExport()
                                     } else {
                                         exportRulesLauncher.launch(
-                                            "pennywise-rules.${RuleSharingCodec.FILE_EXTENSION}"
+                                            "autocent-rules.${RuleSharingCodec.FILE_EXTENSION}"
                                         )
                                     }
                                 }

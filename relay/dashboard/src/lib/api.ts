@@ -1,5 +1,6 @@
 // OAuth public client (PKCE) of this relay plus a typed caller for the read-only MCP tools.
 // Tokens stay in sessionStorage: this tab only, gone when it closes.
+import { BRAND } from "@/lib/brand";
 
 export type Money = { amount: string; currency: string };
 export type Group = { group: string; sub?: string; count: number; totals: Money[] };
@@ -46,11 +47,11 @@ async function clientId(): Promise<string> {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({
-			client_name: "PennyWise dashboard", redirect_uris: [REDIRECT], token_endpoint_auth_method: "none",
+			client_name: BRAND.dashboardClient, redirect_uris: [REDIRECT], token_endpoint_auth_method: "none",
 			grant_types: ["authorization_code", "refresh_token"], response_types: ["code"],
 		}),
 	});
-	if (!res.ok) throw new Error("Couldn't register this browser with PennyWise's relay.");
+	if (!res.ok) throw new Error(`Couldn't register this browser with ${BRAND.appName}'s relay.`);
 	const id = ((await res.json()) as { client_id: string }).client_id;
 	localStorage.setItem("pw_client_id", id);
 	return id;
@@ -124,7 +125,7 @@ export async function tool<K extends keyof Tools>(name: K, args: Tools[K][0], re
 	}
 	if (res.status === 429) throw new PhoneError("Too many requests. Wait a minute, then refresh.");
 	const body = (await res.json()) as { result?: { content: { text: string }[]; isError?: boolean }; error?: { message: string } };
-	if (!body.result) throw new PhoneError(body.error?.message ?? "PennyWise's relay couldn't answer.");
+	if (!body.result) throw new PhoneError(body.error?.message ?? `${BRAND.appName}'s relay couldn't answer.`);
 	const text = body.result.content[0]?.text ?? "";
 	if (body.result.isError) throw new PhoneError(text);
 	return JSON.parse(text) as Tools[K][1];

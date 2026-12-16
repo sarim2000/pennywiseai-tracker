@@ -55,7 +55,7 @@ class CityCostIndexProvider @Inject constructor(
         try {
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", "PennyWise-Offline-Advisor/1.0")
+                .header("User-Agent", "${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME}-Offline-Advisor/1.0")
                 .header("Accept", "text/html")
                 .get()
                 .build()

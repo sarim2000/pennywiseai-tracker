@@ -238,7 +238,7 @@ class BeancountSerializerTest {
         org.junit.Assert.assertFalse(output.contains("#Wants"))
 
         // Verify custom excluded directive and its complete metadata
-        assertTrue(output.contains("custom \"pennywise-excluded-transaction\" \"Coffee Shop\" \"Food & Dining\""))
+        assertTrue(output.contains("custom \"autocent-excluded-transaction\" \"Coffee Shop\" \"Food & Dining\""))
         assertTrue(output.contains("excluded_from_analytics: \"true\""))
         assertTrue(output.contains("bank_account: \"Assets:Bank:HDFC:1234\""))
         assertTrue(output.contains("category_account: \"Expenses:Wants:FoodAndDining\""))
@@ -572,7 +572,7 @@ class BeancountSerializerTest {
             )
         )
 
-        assertTrue(output.contains("""custom "pennywise-duplicate-transaction""""))
+        assertTrue(output.contains("""custom "autocent-duplicate-transaction""""))
         assertTrue(output.contains("""duplicate_of_hash: "sms_winner_hash""""))
         assertTrue(output.contains("""is_duplicate: "true""""))
         assertTrue(output.contains("""sender: "EMAIL:alerts@hdfcbank.bank.in""""))

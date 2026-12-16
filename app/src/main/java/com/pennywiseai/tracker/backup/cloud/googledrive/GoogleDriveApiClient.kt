@@ -25,7 +25,7 @@ class GoogleDriveApiClient @Inject constructor(
         data class Failure(val message: String, val throwable: Throwable? = null) : Result<Nothing>()
     }
 
-    suspend fun getOrCreateFolder(folderName: String = "PennyWise Backups"): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun getOrCreateFolder(folderName: String = com.pennywiseai.tracker.core.Constants.Brand.DRIVE_BACKUP_FOLDER): Result<String> = withContext(Dispatchers.IO) {
         val token = oAuthManager.getValidAccessToken()
             ?: return@withContext Result.Failure("Google Drive is not authenticated or token expired")
 

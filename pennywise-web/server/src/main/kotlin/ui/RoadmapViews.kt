@@ -14,7 +14,7 @@ object RoadmapViews {
 
         respondHtml(HttpStatusCode.OK) {
             head {
-                SharedComponents.apply { commonHead("PennyWise AI - Roadmap") }
+                SharedComponents.apply { commonHead("${BrandConfig.APP_DISPLAY_NAME} - Roadmap") }
                 style {
                     unsafe {
                         +SharedComponents.commonStyles
@@ -78,6 +78,7 @@ object RoadmapViews {
                         a(href = "/feedback") { +"Submit feedback" }
                     }
                 }
+                SharedComponents.apply { siteFooter() }
             }
         }
     }

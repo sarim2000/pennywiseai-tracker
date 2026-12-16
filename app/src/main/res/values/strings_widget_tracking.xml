@@ -2,7 +2,7 @@
 <!-- Tracking check-up widget: whether PennyWise is still reading bank SMS. -->
 <resources>
     <string name="widget_name_tracking">Tracking check-up</string>
-    <string name="widget_tracking_description">Whether PennyWise is still reading your bank SMS, and what to fix if not.</string>
+    <string name="widget_tracking_description">Whether Autocent is still reading your bank SMS, and what to fix if not.</string>
 
     <string name="widget_tracking_on">Tracking on</string>
     <string name="widget_tracking_scanning">Scanning SMS…</string>

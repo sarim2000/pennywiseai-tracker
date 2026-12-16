@@ -1,7 +1,9 @@
+import { BRAND } from "./brand.js";
 import { TOOLS, textResult, type ToolResult } from "./tools.js";
 
 export type ReviewedVersion = 2 | 3 | 4 | 5 | 6 | 7;
 export const REVIEWED_HEADER = "X-PennyWise-Reviewed-Writes";
+export const AUTOCENT_REVIEWED_HEADER = "X-Autocent-Reviewed-Writes";
 export const PROPOSE_CATEGORY = "propose_create_category";
 export const PROPOSE_ALIASES = "propose_set_merchant_aliases";
 export const PROPOSE_TRANSACTIONS = "propose_update_transactions";
@@ -29,7 +31,7 @@ const REVIEWED_TOOLS = [
 	{
 		name: PROPOSE_CATEGORY,
 		title: "Propose a category for iPhone review",
-		description: "Ask the user to review a new category in PennyWise on their iPhone. The reply is a proposal status, and only the user's approval on the phone can create the category. Keep the idempotency key for retries.",
+		description: `Ask the user to review a new category in ${BRAND.appName} on their phone. The reply is a proposal status, and only the user's approval on the phone can create the category. Keep the idempotency key for retries.`,
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -45,7 +47,7 @@ const REVIEWED_TOOLS = [
 	{
 		name: PROPOSE_ALIASES,
 		title: "Propose merchant aliases for iPhone review",
-		description: "Ask the user to review up to 20 merchant display names in PennyWise. A literal empty alias clears it. Only the user's approval on the phone can apply the changes. Keep the idempotency key for retries.",
+		description: `Ask the user to review up to 20 merchant display names in ${BRAND.appName}. A literal empty alias clears it. Only the user's approval on the phone can apply the changes. Keep the idempotency key for retries.`,
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -222,7 +224,7 @@ const classificationReviewTools = TOOLS.flatMap((tool) => {
 	return [{
 		name: `propose_${tool.name}`,
 		title: `Propose: ${tool.title}`,
-		description: classificationDescriptions[tool.name] + " Only local confirmation in PennyWise on the iPhone can apply a proposal. Keep the same idempotency key for retries.",
+		description: classificationDescriptions[tool.name] + ` Only local confirmation in ${BRAND.appName} on the phone can apply a proposal. Keep the same idempotency key for retries.`,
 		inputSchema: classificationSchemas[tool.name],
 		annotations: { ...tool.annotations, idempotentHint: true },
 	}];
@@ -268,7 +270,7 @@ function planningReviewTools(version: ReviewedVersion) {
 		return [{
 			name: `propose_${tool.name}`,
 			title: `Propose: ${tool.title}`,
-			description: planningDescriptions[tool.name] + " Only local confirmation in PennyWise on the iPhone can apply a proposal. Keep the same idempotency key for retries.",
+			description: planningDescriptions[tool.name] + ` Only local confirmation in ${BRAND.appName} on the phone can apply a proposal. Keep the same idempotency key for retries.`,
 			inputSchema: {
 				...schema,
 				properties: {
@@ -289,8 +291,8 @@ function planningReviewTools(version: ReviewedVersion) {
 	});
 }
 
-export function reviewedEnabled(env: { PENNYWISE_REVIEWED_WRITES?: string }): boolean {
-	return env.PENNYWISE_REVIEWED_WRITES === "YES";
+export function reviewedEnabled(env: { AUTOCENT_REVIEWED_WRITES?: string; PENNYWISE_REVIEWED_WRITES?: string }): boolean {
+	return (env.AUTOCENT_REVIEWED_WRITES ?? env.PENNYWISE_REVIEWED_WRITES) === "YES";
 }
 
 export function record(value: unknown): Record<string, unknown> | null {
@@ -512,8 +514,8 @@ export function statusOperation(raw: unknown): string | null {
 }
 
 export function reviewedResult(operationId: string, status: ReviewStatus): ToolResult {
-	const message = status === "pending_confirmation" ? "Waiting for approval in PennyWise on the iPhone." : "PennyWise recorded the proposal status.";
+	const message = status === "pending_confirmation" ? `Waiting for approval in ${BRAND.appName} on the phone.` : `${BRAND.appName} recorded the proposal status.`;
 	return { ...textResult(message), structuredContent: { operation_id: operationId, status } };
 }
 
-export const reviewedUnavailable = () => textResult("Start a reviewed changes session in PennyWise and pair this connector with a compatible relay.", true);
+export const reviewedUnavailable = () => textResult(`Start a reviewed changes session in ${BRAND.appName} and pair this connector with a compatible relay.`, true);

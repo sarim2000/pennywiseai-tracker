@@ -12,6 +12,7 @@ import io.ktor.server.plugins.cors.routing.*
 import com.pennywiseai.parser.core.bank.BankParserRegistry
 import com.pennywiseai.parser.core.bank.*
 import com.pennywiseai.parser.core.email.EmailParserFactory
+import com.example.ui.BrandConfig
 import com.example.ui.ParseViews.respondParsePage
 import com.example.ui.ParseViews.renderParseResult
 import com.example.ui.ParseViews.renderEmailParseResult
@@ -19,7 +20,6 @@ import com.example.ui.BankViews
 import com.example.ui.BankViews.respondBankPage
 import com.example.ui.BankViews.respondBanksIndex
 import com.example.ui.BankViews.respondCountryPage
-import com.example.ui.ProViews.respondProPage
 import com.example.ui.TermsViews.respondTermsPage
 import com.example.ui.GuideViews.respondGuideHub
 import com.example.ui.GuideViews.respondGuidePage
@@ -71,9 +71,8 @@ fun Application.configureRouting() {
         // Serve static resources
         staticResources("/static", "static")
 
-        // Serve HTMX page at root
-        get("/") { call.respondParsePage() }
-        get("/pro") { call.respondProPage() }
+        // Serve Guide hub at root; Parser lives at /tools/parse
+        get("/") { call.respondGuideHub() }
         get("/terms") { call.respondTermsPage() }
         get("/guide") { call.respondGuideHub() }
         get("/guide/{slug}") {

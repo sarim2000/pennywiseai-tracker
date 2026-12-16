@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ══ App lock ══ -->
-    <string name="applock_prompt_title">Débloquer PennyWise</string>
+    <string name="applock_prompt_title">Débloquer Autocent</string>
     <string name="applock_prompt_subtitle">Authentifiez-vous pour accéder à vos données de dépenses</string>
     <string name="applock_prompt_description">Utilisez votre code PIN biométrique ou votre code PIN de l\'appareil</string>
     <string name="applock_icon_cd">Application verrouillée</string>
-    <string name="applock_title">PennyWise est verrouillé</string>
+    <string name="applock_title">Autocent est verrouillé</string>
     <string name="applock_subtitle">Authentifiez-vous pour accéder à vos données de dépenses</string>
     <string name="applock_unlock">Déverrouiller</string>
     <string name="applock_no_screen_lock_notice">Le verrouillage de l\'app nécessite un verrouillage d\'écran. Ajoutez-en un dans les paramètres de l\'appareil.</string>
@@ -26,11 +26,11 @@
     <string name="sms_scan_auth_subtitle">Authentifiez-vous avec l\'empreinte digitale ou le code PIN avant d\'analyser les SMS</string>
     <!-- ══ SMS permission screen ══ -->
     <string name="permission_title">Activer l\'autorisation SMS</string>
-    <string name="permission_description">PennyWise peut automatiquement détecter et catégoriser vos transactions bancaires à partir de SMS et vous faire gagner du temps et de l\'effort.</string>
+    <string name="permission_description">Autocent peut automatiquement détecter et catégoriser vos transactions bancaires à partir de SMS et vous faire gagner du temps et de l\'effort.</string>
     <string name="permission_privacy_title">Votre vie privée est importante</string>
     <string name="permission_privacy_points">• Seuls les messages de transaction sont traités\n• Toutes les données restent sur votre appareil\n• Aucun message personnel n\'est lu\n• Vous pouvez révoquer l\'accès à tout moment dans les paramètres</string>
     <string name="permission_notification_title">Activer l\'accès aux notifications bancaires</string>
-    <string name="permission_notification_description">Permettre à PennyWise de lire les notifications de transactions des applications bancaires prises en charge. Cela permet de capturer les achats lorsque les SMS sont retardés ou indisponibles.</string>
+    <string name="permission_notification_description">Permettre à Autocent de lire les notifications de transactions des applications bancaires prises en charge. Cela permet de capturer les achats lorsque les SMS sont retardés ou indisponibles.</string>
     <string name="permission_notification_enabled">Accès aux notifications activé</string>
     <string name="permission_notification_open_settings">Ouvrir les paramètres d\'accès aux notifications</string>
     <string name="permission_rationale">Vous avez probablement refusé l\'accès aux SMS précédemment, c\'est pourquoi cet écran apparaît. Si vous souhaitez analyser vos messages, appuyez sur \'Paramètres\' ci-dessous et accordez l\'autorisation SMS.</string>
@@ -39,7 +39,7 @@
     <string name="unrecognized_title">SMS ou e-mails non reconnus</string>
     <string name="unrecognized_back">Précédent</string>
     <string name="unrecognized_header_title">Messages bancaires non reconnus</string>
-    <string name="unrecognized_header_body">Ces SMS et e-mails de banques potentielles n\'ont pas pu être analysés automatiquement. Apprenez à PennyWise à les lire ou ajoutez-les manuellement.</string>
+    <string name="unrecognized_header_body">Ces SMS et e-mails de banques potentielles n\'ont pas pu être analysés automatiquement. Apprenez à Autocent à les lire ou ajoutez-les manuellement.</string>
     <plurals name="unrecognized_new_count">
         <item quantity="one">%1$d nouveau</item>
         <item quantity="other">%1$d nouveau</item>
@@ -100,7 +100,7 @@
     <string name="import_statement_select_spreadsheet">Sélectionner un relevé Excel ou CSV</string>
     <string name="import_statement_xls_hint">Ancien fichier .xls ? Enregistrez-le d\'abord en .xlsx ou .csv.</string>
     <string name="import_statement_map_title">Associer les colonnes</string>
-    <string name="import_statement_map_body">Indiquez à PennyWise à quoi correspond chaque colonne. Il s\'en souviendra pour le prochain relevé avec les mêmes colonnes.</string>
+    <string name="import_statement_map_body">Indiquez à Autocent à quoi correspond chaque colonne. Il s\'en souviendra pour le prochain relevé avec les mêmes colonnes.</string>
     <string name="import_statement_header_row">Ligne d\'en-tête : %1$d</string>
     <string name="import_statement_header_row_up">Ligne précédente</string>
     <string name="import_statement_header_row_down">Ligne suivante</string>
@@ -129,11 +129,11 @@
     <string name="import_statement_cancel">Abandonner</string>
     <string name="import_statement_preview_title">Vérifier avant d\'importer</string>
     <string name="import_statement_preview_new">Nouveau</string>
-    <string name="import_statement_preview_matched">Déjà dans PennyWise</string>
+    <string name="import_statement_preview_matched">Déjà dans Autocent</string>
     <string name="import_statement_preview_account">Compte : %1$s</string>
     <string name="import_statement_preview_new_rows">Nouvelles transactions</string>
     <string name="import_statement_preview_new_rows_hint">Décochez celles que vous ne voulez pas ajouter.</string>
-    <string name="import_statement_preview_all_matched">Toutes les lignes de ce relevé sont déjà dans PennyWise.</string>
+    <string name="import_statement_preview_all_matched">Toutes les lignes de ce relevé sont déjà dans Autocent.</string>
     <plurals name="import_statement_confirm">
         <item quantity="one">Importer %1$d transaction</item>
         <item quantity="other">Importer %1$d transactions</item>
@@ -143,22 +143,22 @@
     <string name="import_statement_balance_title">Vérification du solde de clôture</string>
     <string name="import_statement_balance_subtitle">%1$s au %2$s</string>
     <string name="import_statement_balance_statement">Selon le relevé</string>
-    <string name="import_statement_balance_app">Selon PennyWise</string>
+    <string name="import_statement_balance_app">Selon Autocent</string>
     <string name="import_statement_balance_difference">Écart</string>
     <string name="import_statement_balance_unknown">—</string>
-    <string name="import_statement_balance_unknown_note">PennyWise n\'a aucun solde pour ce compte au %1$s ou avant, il n\'y a donc encore rien à comparer.</string>
+    <string name="import_statement_balance_unknown_note">Autocent n\'a aucun solde pour ce compte au %1$s ou avant, il n\'y a donc encore rien à comparer.</string>
     <string name="import_statement_balance_match">Les soldes correspondent.</string>
     <string name="import_statement_balance_set">Définir le solde à %1$s</string>
-    <string name="import_statement_balance_set_note">Solde du relevé plus ce que PennyWise a enregistré après la fin du relevé.</string>
+    <string name="import_statement_balance_set_note">Solde du relevé plus ce que Autocent a enregistré après la fin du relevé.</string>
     <string name="import_statement_balance_applied">Solde mis à jour : %1$s.</string>
-    <string name="import_statement_balance_newer">Votre banque a indiqué un solde plus récent depuis ce relevé, PennyWise conserve donc celui-ci.</string>
+    <string name="import_statement_balance_newer">Votre banque a indiqué un solde plus récent depuis ce relevé, Autocent conserve donc celui-ci.</string>
     <!-- ══ Upgrade sheet (Pro) — wording is Play-policy reviewed (#802); keep as-is ══ -->
-    <string name="upgrade_title">PennyWise Pro</string>
+    <string name="upgrade_title">Autocent Pro</string>
     <string name="upgrade_subtitle_member">Toutes les fonctionnalités Pro sont activées</string>
     <string name="upgrade_subtitle_upgrade">Tout déverrouillé avec une clé de licence</string>
     <string name="upgrade_enter_license_key">Entrez la clé de licence</string>
     <string name="upgrade_support_note">Construit par un développeur solo — Pro finance ce qui se passe. Merci.</string>
-    <string name="upgrade_available_at">PennyWise Pro est disponible sur %1$s</string>
+    <string name="upgrade_available_at">Autocent Pro est disponible sur %1$s</string>
     <string name="upgrade_copied">Copié</string>
     <string name="upgrade_copy_address">Copier l\'adresse</string>
     <string name="upgrade_includes">Inclus</string>
@@ -171,7 +171,7 @@
     <string name="upgrade_get_help">Obtenir de l\'aide</string>
     <string name="upgrade_welcome_eyebrow">BIENVENUE</string>
     <string name="upgrade_celebration_title">Vous êtes un membre Pro</string>
-    <string name="upgrade_celebration_body">Merci de votre soutien à PennyWise — toutes les fonctionnalités de la liste sont maintenant à vous.</string>
+    <string name="upgrade_celebration_body">Merci de votre soutien à Autocent — toutes les fonctionnalités de la liste sont maintenant à vous.</string>
     <string name="upgrade_continue">Continuer</string>
     <string name="upgrade_active_eyebrow">ACTIF</string>
     <string name="upgrade_active_title">Toutes les fonctionnalités Pro sont déverrouillées</string>
@@ -191,8 +191,8 @@
     <string name="upgrade_license_error_active_elsewhere">Cette clé est déjà active sur un autre appareil.</string>
     <string name="upgrade_license_error_offline">Impossible d\'accéder au serveur de licences. Vérifiez votre connexion et réessayez.</string>
     <!-- ══ Onboarding ══ -->
-    <string name="onboarding_logo_cd">PennyWise</string>
-    <string name="onboarding_welcome_title">Bienvenue sur PennyWise</string>
+    <string name="onboarding_logo_cd">Autocent</string>
+    <string name="onboarding_welcome_title">Bienvenue sur Autocent</string>
     <string name="onboarding_welcome_body">Votre outil de suivi des dépenses alimenté par votre IA, qui détecte automatiquement les transactions à partir de messages SMS.</string>
     <string name="onboarding_setup_heading">Ce que vous allez configurer:</string>
     <string name="onboarding_setup_steps">1. Votre profil\n2. Autorisations SMS pour l\'auto-détection\n3. Analyse initiale des transactions\n4. Votre compte bancaire principal</string>
@@ -207,7 +207,7 @@
     <string name="onboarding_background_color_title">Choisir une couleur de fond</string>
     <string name="onboarding_selected_cd">Sélectionné</string>
     <string name="onboarding_permission_title">Activer la détection automatique</string>
-    <string name="onboarding_permission_body">PennyWise peut automatiquement détecter et catégoriser vos transactions bancaires à partir de messages SMS.</string>
+    <string name="onboarding_permission_body">Autocent peut automatiquement détecter et catégoriser vos transactions bancaires à partir de messages SMS.</string>
     <string name="onboarding_permission_granted">Autorisations accordées ! Appuyez sur Continuer pour continuer.</string>
     <string name="onboarding_enable_permissions">Activer les autorisations</string>
     <string name="onboarding_scan_in_progress">Analyse de vos messages...</string>
@@ -241,7 +241,7 @@
     <string name="onboarding_start_scanning">Commencer à scanner</string>
     <string name="onboarding_finish">Terminer</string>
     <string name="onboarding_bank_missing_title">Votre banque est introuvable ?</string>
-    <string name="onboarding_bank_missing_body">Demandez la prise en charge de votre banque et nous l\'ajouterons à PennyWise.</string>
+    <string name="onboarding_bank_missing_body">Demandez la prise en charge de votre banque et nous l\'ajouterons à Autocent.</string>
     <string name="onboarding_bank_missing_action">Demander ma banque</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
     <string name="chat_downloading_model">Téléchargement du modèle...</string>
@@ -312,7 +312,7 @@
     <string name="chat_error_download_failed">Échec du téléchargement. Veuillez réessayer.</string>
     <string name="chat_error_download_roaming">Pas de téléchargement en itinérance. Connectez-vous au Wi-Fi ou désactivez l\'itinérance, puis réessayez.</string>
     <string name="chat_download_notification_title">Modèle de chat AI</string>
-    <string name="chat_download_notification_description">Téléchargement de l\'assistant de chat AI pour PennyWise</string>
+    <string name="chat_download_notification_description">Téléchargement de l\'assistant de chat AI pour Autocent</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">Règles intelligentes</string>
     <string name="rules_navigate_back">Revenir en arrière</string>

@@ -8,7 +8,7 @@
     <string name="ai_access_title">AI access</string>
     <string name="ai_access_back">Back</string>
     <string name="ai_access_caution_title">AI Caution</string>
-    <string name="ai_access_caution_body" formatted="false">Your transaction database is stored locally on your device, and PennyWise is 100% open source and auditable.\n\nIf you choose to set up and use this optional feature, summaries of your transactions, balances, and budgets will be sent to the online AI assistant you connect (such as ChatGPT or Claude) whenever you ask a question during an active session, under that provider\'s privacy policy.\n\nWe never break your trust by sending data silently — tap Accept below only if you understand and agree to share that data with your chosen AI assistant.</string>
+    <string name="ai_access_caution_body" formatted="false">Your transaction database is stored locally on your device, and Autocent is 100% open source and auditable.\n\nIf you choose to set up and use this optional feature, summaries of your transactions, balances, and budgets will be sent to the online AI assistant you connect (such as ChatGPT or Claude) whenever you ask a question during an active session, under that provider\'s privacy policy.\n\nWe never break your trust by sending data silently — tap Accept below only if you understand and agree to share that data with your chosen AI assistant.</string>
     <string name="ai_access_caution_accept">Accept</string>
     <string name="ai_access_caution_decline">Decline</string>
     <string name="ai_access_intro">Ask Claude, ChatGPT or another AI app about your spending, or open the dashboard on a computer. They can read your transactions, balances and subscriptions only while an AI session is on. They can\'t change anything.</string>
@@ -16,7 +16,7 @@
     <string name="ai_access_unlock">Unlock with Pro</string>
 
     <string name="ai_access_session_title">AI session</string>
-    <string name="ai_access_session_off">Off. Pick how long to keep PennyWise connected, or use the PennyWise AI tile in Quick Settings.</string>
+    <string name="ai_access_session_off">Off. Pick how long to keep Autocent connected, or use the Autocent AI tile in Quick Settings.</string>
     <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">On · %1$d:%2$02d left</string>
     <string name="ai_access_session_connecting">Connecting… · %1$d:%2$02d left</string>
@@ -52,7 +52,7 @@
     <string name="ai_access_relay_body">Experts only: for full control, deploy the open-source relay (relay/ in the repository) to your own Cloudflare account and enter its address here. Normal users can leave the default relay as-is. Switching relays disconnects every AI app.</string>
     <string name="ai_access_relay_label">Relay address</string>
     <string name="ai_access_relay_save">Use this relay</string>
-    <string name="ai_access_relay_reset">Use PennyWise\'s relay</string>
+    <string name="ai_access_relay_reset">Use Autocent\'s relay</string>
     <string name="ai_access_relay_busy">Stop the AI session before changing the relay.</string>
     <string name="ai_access_relay_invalid">Enter an https:// address, for example https://relay.example.com</string>
     <string name="ai_access_relay_saved">Relay changed. Connect your AI apps again.</string>
@@ -65,8 +65,8 @@
     <string name="ai_access_offline">Couldn\'t reach the relay. Check your internet connection and try again.</string>
 
     <string name="ai_session_channel">AI session</string>
-    <string name="ai_session_channel_description">Shows while connected AI apps can read your PennyWise data</string>
-    <string name="ai_session_notification_title">AI apps can read your PennyWise data</string>
+    <string name="ai_session_channel_description">Shows while connected AI apps can read your Autocent data</string>
+    <string name="ai_session_notification_title">AI apps can read your Autocent data</string>
     <string name="ai_session_notification_connected">Connected · read-only</string>
     <string name="ai_session_notification_connected_review">Connected · review proposals</string>
     <string name="ai_session_notification_connected_direct">Connected · auto-apply writes</string>

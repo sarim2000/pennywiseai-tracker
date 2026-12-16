@@ -248,7 +248,7 @@ fun BackupProfilesScreen(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Text(
-                                    "Automated scheduled backups to Google Drive and local storage are part of PennyWise Pro.",
+                                    "Automated scheduled backups to Google Drive and local storage are part of Autocent Pro.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
@@ -645,7 +645,7 @@ fun BackupProfileEditor(
     }
     var driveFolderName by remember {
         mutableStateOf(
-            (profile.destination as? BackupDestination.GoogleDrive)?.folderName ?: "PennyWise Backups"
+            (profile.destination as? BackupDestination.GoogleDrive)?.folderName ?: com.pennywiseai.tracker.core.Constants.Brand.DRIVE_BACKUP_FOLDER
         )
     }
 
@@ -958,7 +958,7 @@ fun BackupProfileEditor(
                                 format = BackupFormat.PENNYWISE_JSON
                                 if (encryptionType == "GpgPassphrase") encryptionType = "None"
                             },
-                            label = { Text("PennyWise (.pennywisebackup)", maxLines = 1, softWrap = false) }
+                            label = { Text("Autocent (.autocent)", maxLines = 1, softWrap = false) }
                         )
                         FilterChip(
                             selected = format == BackupFormat.BEANCOUNT,
@@ -1103,7 +1103,7 @@ fun BackupProfileEditor(
                         val destination = when (destinationType) {
                             "GoogleDrive" -> BackupDestination.GoogleDrive(
                                 accountEmail = googleDriveEmail,
-                                folderName = driveFolderName.ifBlank { "PennyWise Backups" }
+                                folderName = driveFolderName.ifBlank { com.pennywiseai.tracker.core.Constants.Brand.DRIVE_BACKUP_FOLDER }
                             )
                             else -> BackupDestination.LocalFolder(treeUri = localTreeUri)
                         }
@@ -1188,8 +1188,8 @@ private fun describeFormat(profile: BackupProfile): String {
     return when (profile.format) {
         BackupFormat.PENNYWISE_JSON -> {
             when (profile.encryption) {
-                is BackupEncryptionConfig.PennyWisePassphrase -> "PennyWise (.pennywisebackup) • Encrypted"
-                else -> "PennyWise (.pennywisebackup) • Plain"
+                is BackupEncryptionConfig.PennyWisePassphrase -> "Autocent (.autocent) • Encrypted"
+                else -> "Autocent (.autocent) • Plain"
             }
         }
         BackupFormat.BEANCOUNT -> {

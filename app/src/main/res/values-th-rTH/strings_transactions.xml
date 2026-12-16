@@ -20,7 +20,7 @@
     <string name="txn_export_action_export">ส่งออก</string>
     <string name="txn_export_action_export_first">ส่งออก %1$d แถวแรก</string>
     <string name="txn_export_action_done">เสร็จสิ้น</string>
-    <string name="txn_export_share_subject">ส่งออกธุรกรรม PennyWise</string>
+    <string name="txn_export_share_subject">ส่งออกธุรกรรม Autocent</string>
     <string name="txn_export_share_chooser_title">แชร์ CSV</string>
     <string name="txn_export_action_share">แชร์</string>
     <string name="txn_export_action_close">ปิด</string>
@@ -376,13 +376,13 @@
     <string name="share_sheet_show">แสดง</string>
     <string name="share_sheet_transactions">ไทม์ไลน์</string>
     <string name="share_sheet_subscriptions">การสมัครสมาชิก</string>
-    <string name="share_sheet_no_subscriptions">ยังไม่พบการสมัครสมาชิก PennyWise จะหาจากการชำระเงินที่เกิดซ้ำใน SMS ของคุณ</string>
+    <string name="share_sheet_no_subscriptions">ยังไม่พบการสมัครสมาชิก Autocent จะหาจากการชำระเงินที่เกิดซ้ำใน SMS ของคุณ</string>
     <string name="share_sheet_period">ช่วงเวลา</string>
     <string name="share_sheet_this_month">เดือนนี้</string>
     <string name="share_sheet_last_month">เดือนที่แล้ว</string>
     <string name="share_sheet_all_time">ตลอดเวลา</string>
     <string name="share_banner_title">สรุป %1$s</string>
-    <string name="share_banner_subtitle">ดูว่า PennyWise บันทึกอะไรให้คุณบ้าง</string>
+    <string name="share_banner_subtitle">ดูว่า Autocent บันทึกอะไรให้คุณบ้าง</string>
     <string name="share_banner_dismiss">ปิด</string>
     <string name="quick_category_title">เปลี่ยนหมวดหมู่</string>
     <string name="quick_category_auto_apply_all">นำไปใช้กับทุกธุรกรรมจาก "%1$s" โดยอัตโนมัติ</string>

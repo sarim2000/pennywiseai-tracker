@@ -3,7 +3,7 @@
     <!-- ══ Home screen ══ -->
     <string name="home_transaction_deleted">Транзакцыя выдалена</string>
     <string name="home_undo">Адрабіць</string>
-    <string name="home_upgrade_pro">Перайсці на PennyWise Pro</string>
+    <string name="home_upgrade_pro">Перайсці на Autocent Pro</string>
     <string name="home_profile_filter">Фільтр профілю</string>
     <string name="home_more_options">Іншыя параметры</string>
     <string name="home_view_all">Усе</string>
@@ -361,7 +361,7 @@
     <!-- Balance chart legend -->
     <string name="balance_chart_label">Дынаміка балансу</string>
     <!-- One-time Home card for engaged free users (#945). No price, link or website. -->
-    <string name="pro_home_card_title">Падабаецца PennyWise?</string>
+    <string name="pro_home_card_title">Падабаецца Autocent?</string>
     <string name="pro_home_card_body">Pro дае неабмежаваныя правілы, мэты, экспарт і імпарт выпісак.</string>
     <string name="pro_home_card_action">Пра Pro</string>
     <string name="pro_home_card_dismiss">Закрыць</string>

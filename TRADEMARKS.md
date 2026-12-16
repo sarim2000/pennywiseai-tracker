@@ -41,3 +41,11 @@ sponsorship by the PennyWise project or its author.
 
 Suspected trademark or license violations may be reported to
 <sarimahmed3520@gmail.com>.
+
+---
+
+## Derivative Work Notice (AGPL-3.0 § 5)
+
+**Autocent** is a modified derivative fork of PennyWise AI, adapted and
+rebranded on 2026-12-16 while preserving all upstream AGPL-3.0 licensing and
+copyright notices.

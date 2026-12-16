@@ -1,1 +1,1 @@
-PennyWise: SMS Expense Tracker
+Autocent: SMS Expense Tracker

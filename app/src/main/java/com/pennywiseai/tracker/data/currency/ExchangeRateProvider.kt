@@ -82,7 +82,7 @@ class FreeExchangeRateProvider @Inject constructor() : ExchangeRateProvider {
         return try {
             withContext(Dispatchers.IO) {
                 val response = client.get("https://open.er-api.com/v6/latest/${baseCurrency.uppercase()}") {
-                    header("User-Agent", "PennyWise/1.0")
+                    header("User-Agent", "${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME}/1.0")
                 }
 
                 val exchangeRateResponse: ExchangeRateApiResponse = response.body()

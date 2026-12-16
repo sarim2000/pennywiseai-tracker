@@ -26,7 +26,7 @@
     <string name="txn_export_action_export">Экспорт</string>
     <string name="txn_export_action_export_first">Экспорт первого %1$d</string>
     <string name="txn_export_action_done">Готово</string>
-    <string name="txn_export_share_subject">Экспорт транзакций PennyWise</string>
+    <string name="txn_export_share_subject">Экспорт транзакций Autocent</string>
     <string name="txn_export_share_chooser_title">Поделиться CSV</string>
     <string name="txn_export_action_share">Поделиться</string>
     <string name="txn_export_action_close">Закрыть</string>
@@ -409,13 +409,13 @@
     <string name="share_sheet_show">Показать</string>
     <string name="share_sheet_transactions">Хронология</string>
     <string name="share_sheet_subscriptions">Подписки</string>
-    <string name="share_sheet_no_subscriptions">Подписки пока не обнаружены — PennyWise находит их из повторяющихся платежей в вашем SMS.</string>
+    <string name="share_sheet_no_subscriptions">Подписки пока не обнаружены — Autocent находит их из повторяющихся платежей в вашем SMS.</string>
     <string name="share_sheet_period">Период</string>
     <string name="share_sheet_this_month">Этот месяц</string>
     <string name="share_sheet_last_month">Прошлый месяц</string>
     <string name="share_sheet_all_time">За все время</string>
     <string name="share_banner_title">%1$s, подытожил</string>
-    <string name="share_banner_subtitle">Посмотрите, что отслеживает PennyWise</string>
+    <string name="share_banner_subtitle">Посмотрите, что отслеживает Autocent</string>
     <string name="share_banner_dismiss">Закрыть</string>
     <string name="quick_category_title">Изменить категорию</string>
     <string name="quick_category_auto_apply_all">Автоматически применять ко всем транзакциям от "%1$s"</string>

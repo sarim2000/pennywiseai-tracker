@@ -91,13 +91,12 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
 
-            <!-- pennywise://add — the single quick-add entry point. Used by the
-                 QS tile and the launcher shortcut, and open for the user to
-                 wire up themselves (automation apps, an OEM gesture, Quick Tap). -->
+            <!-- autocent://add and legacy pennywise://add — quick-add entry points. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="autocent" android:host="add" />
                 <data android:scheme="pennywise" android:host="add" />
             </intent-filter>
 
@@ -109,11 +108,12 @@
                 <data android:scheme="${applicationId}" android:path="/oauth2redirect" />
             </intent-filter>
 
-            <!-- Legacy fallback: pennywise://oauth2redirect -->
+            <!-- Custom scheme OAuth2 fallback: autocent://oauth2redirect and legacy pennywise://oauth2redirect -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="autocent" android:host="oauth2redirect" />
                 <data android:scheme="pennywise" android:host="oauth2redirect" />
             </intent-filter>
         </activity>

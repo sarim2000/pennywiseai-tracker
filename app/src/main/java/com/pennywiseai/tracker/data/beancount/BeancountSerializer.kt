@@ -154,7 +154,7 @@ class BeancountSerializer {
 
             if (isDuplicate) {
                 // Linked duplicates export as custom directives so Fava/Beancount dashboards leave all counts and balances untouched.
-                sb.appendLine("$dateStr custom \"pennywise-duplicate-transaction\" \"$safePayee\" \"$safeNarration\"$tagsSuffix$linkTag")
+                sb.appendLine("$dateStr custom \"${com.pennywiseai.tracker.core.Constants.Brand.BEANCOUNT_DUPLICATE_DIRECTIVE}\" \"$safePayee\" \"$safeNarration\"$tagsSuffix$linkTag")
                 sb.appendLine("    bank_account: \"$bankAccount\"")
                 val categoryAccount = formatCategoryAccount(tx.category, tx.transactionType, hasNeedsTag, hasWantsTag)
                 sb.appendLine("    category_account: \"$categoryAccount\"")
@@ -174,7 +174,7 @@ class BeancountSerializer {
                 }
             } else if (tx.excludedFromAnalytics) {
                 // Kept as a custom directive so Fava calculations/reports are 100% unaffected.
-                sb.appendLine("$dateStr custom \"pennywise-excluded-transaction\" \"$safePayee\" \"$safeNarration\"$tagsSuffix$linkTag")
+                sb.appendLine("$dateStr custom \"${com.pennywiseai.tracker.core.Constants.Brand.BEANCOUNT_EXCLUDED_DIRECTIVE}\" \"$safePayee\" \"$safeNarration\"$tagsSuffix$linkTag")
                 sb.appendLine("    bank_account: \"$bankAccount\"")
                 val categoryAccount = formatCategoryAccount(tx.category, tx.transactionType, hasNeedsTag, hasWantsTag)
                 sb.appendLine("    category_account: \"$categoryAccount\"")

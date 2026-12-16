@@ -458,18 +458,42 @@ describe("dashboard", () => {
 	it("is served with a strict content security policy", async () => {
 		const res = await call("/dashboard/");
 		expect(res.status).toBe(200);
-		expect(await res.text()).toContain("PennyWise Dashboard");
+		expect(await res.text()).toContain("Autocent Dashboard");
 		expect(res.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
 	});
 
 	it("replaces an earlier dashboard sign-in instead of adding another connection", async () => {
 		const { auth } = await registerDevice();
-		const dashboard = await registerClient("PennyWise dashboard");
-		await signIn(await pair(auth), "PennyWise dashboard", dashboard);
-		await signIn(await pair(auth), "PennyWise dashboard", dashboard);
+		const dashboard = await registerClient("Autocent dashboard");
+		await signIn(await pair(auth), "Autocent dashboard", dashboard);
+		await signIn(await pair(auth), "Autocent dashboard", dashboard);
 		await signIn(await pair(auth), "Claude");
 		const { connections } = (await (await call("/device/connections", { headers: auth })).json()) as any;
-		expect(connections.map((c: any) => c.clientName).sort()).toEqual(["Claude", "PennyWise dashboard"]);
+		expect(connections.map((c: any) => c.clientName).sort()).toEqual(["Autocent dashboard", "Claude"]);
+	});
+
+	it("includes PennyWise attribution link on OAuth consent and error pages", async () => {
+		const clientId = await registerClient("Attribution Test");
+		const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+		const challenge = createHash("sha256").update(verifier).digest("base64url");
+		const q = new URLSearchParams({
+			response_type: "code",
+			client_id: clientId,
+			redirect_uri: REDIRECT,
+			state: "s-attr",
+			scope: "read",
+			code_challenge: challenge,
+			code_challenge_method: "S256",
+		});
+		const page = await call(`/authorize?${q}`);
+		const html = await page.text();
+		expect(html).toContain("Autocent");
+		expect(html).toContain("https://pennywise.zynth.dev");
+		expect(html).toContain("PennyWise");
+
+		const errPage = await call("/authorize");
+		const errHtml = await errPage.text();
+		expect(errHtml).toContain("https://pennywise.zynth.dev");
 	});
 });
 

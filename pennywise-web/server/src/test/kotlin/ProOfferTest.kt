@@ -20,10 +20,10 @@ class ProOfferTest {
 
 class TermsRouteTest {
     @Test
-    fun `terms page loads and is linked from pro and the sitemap`() = testApplication {
+    fun `terms page loads and is in the sitemap, while pro route is removed`() = testApplication {
         application { configureRouting() }
         assertEquals(HttpStatusCode.OK, client.get("/terms").status)
-        assertTrue(client.get("/pro").bodyAsText().contains("href=\"/terms\""))
+        assertEquals(HttpStatusCode.NotFound, client.get("/pro").status)
         assertTrue(client.get("/sitemap.xml").bodyAsText().contains("/terms</loc>"))
     }
 }

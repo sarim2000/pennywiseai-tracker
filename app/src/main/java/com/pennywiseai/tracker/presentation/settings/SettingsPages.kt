@@ -1873,10 +1873,10 @@ private fun DataPage(
                 val isBeancountPlain = file.name.endsWith(".bean")
                 val isBeancountZip = file.name.endsWith(".zip")
                 val fileName = when {
-                    isBeancountGpg -> "PennyWise_Beancount_$timestamp.bean.gpg"
-                    isBeancountPlain -> "PennyWise_Beancount_$timestamp.bean"
-                    isBeancountZip -> "PennyWise_Beancount_$timestamp.zip"
-                    else -> "PennyWise_Backup_$timestamp.pennywisebackup"
+                    isBeancountGpg -> "${com.pennywiseai.tracker.core.Constants.Brand.BEANCOUNT_FILE_PREFIX}_$timestamp.bean.gpg"
+                    isBeancountPlain -> "${com.pennywiseai.tracker.core.Constants.Brand.BEANCOUNT_FILE_PREFIX}_$timestamp.bean"
+                    isBeancountZip -> "${com.pennywiseai.tracker.core.Constants.Brand.BEANCOUNT_FILE_PREFIX}_$timestamp.zip"
+                    else -> "${com.pennywiseai.tracker.core.Constants.Brand.BACKUP_FILE_PREFIX}_$timestamp.${com.pennywiseai.tracker.core.Constants.Brand.BACKUP_EXTENSION}"
                 }
                 settingsViewModel.uploadBackupToGoogleDrive(file, fileName)
             }
@@ -2446,10 +2446,10 @@ private fun DataPage(
         val isBeancountPlain = exportedBackupFile?.name?.endsWith(".bean") == true
         val isBeancountZip = exportedBackupFile?.name?.endsWith(".zip") == true
         val fileName = when {
-            isBeancountGpg -> "PennyWise_Beancount_$timestamp.bean.gpg"
-            isBeancountPlain -> "PennyWise_Beancount_$timestamp.bean"
-            isBeancountZip -> "PennyWise_Beancount_$timestamp.zip"
-            else -> "PennyWise_Backup_$timestamp.pennywisebackup"
+            isBeancountGpg -> "${com.pennywiseai.tracker.core.Constants.Brand.BEANCOUNT_FILE_PREFIX}_$timestamp.bean.gpg"
+            isBeancountPlain -> "${com.pennywiseai.tracker.core.Constants.Brand.BEANCOUNT_FILE_PREFIX}_$timestamp.bean"
+            isBeancountZip -> "${com.pennywiseai.tracker.core.Constants.Brand.BEANCOUNT_FILE_PREFIX}_$timestamp.zip"
+            else -> "${com.pennywiseai.tracker.core.Constants.Brand.BACKUP_FILE_PREFIX}_$timestamp.${com.pennywiseai.tracker.core.Constants.Brand.BACKUP_EXTENSION}"
         }
 
         SaveBackupDialog(

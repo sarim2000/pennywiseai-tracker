@@ -374,6 +374,17 @@ class DeleteKeepsStatedBalanceTest {
     }
 
     @Test
+    fun `an INR amount never lands on a non-INR bank's account still stored as INR`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00", bank = MISR)
+
+        runBlocking { repo.applyTransactionToBalance(MISR, ACCT, BigDecimal("40.00"), TransactionType.EXPENSE, 2, "INR") }
+        assertEquals(listOf(9 to "1000.00"), history(MISR))
+
+        runBlocking { repo.applyTransactionToBalance(MISR, ACCT, BigDecimal("40.00"), TransactionType.EXPENSE, 3, "EGP") }
+        assertEquals("960.00", history(MISR).last().second)
+    }
+
+    @Test
     fun `changing a hand-added row's currency takes it off the account, and back on`() {
         sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
         handAdd(2, "40.00", "INR")

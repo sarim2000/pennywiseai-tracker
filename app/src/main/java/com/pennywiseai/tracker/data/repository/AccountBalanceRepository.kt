@@ -907,7 +907,8 @@ open class AccountBalanceRepository @Inject constructor(
             return
         }
         val currentAccount = getLatestBalance(bankName, accountLast4) ?: return
-        if (!holds(currentAccount, currency)) return
+        // A fresh write goes by the resolved currency only: a stale stored default must not let one in.
+        if (currency != accountCurrency(currentAccount)) return
         // Credit-card aware (#636): a purchase on a card must *raise* its
         // outstanding, which the old debit-only formula got backwards.
         val effect = BalanceCalculator.signedBalanceEffect(currentAccount.isLiability, type, amount)
@@ -1185,7 +1186,7 @@ open class AccountBalanceRepository @Inject constructor(
         }
         if (!nowRowIfNoOwnRow) return
         val latest = getLatestBalance(bank, acct) ?: return
-        if (!holds(latest, txn.currency)) return
+        if (txn.currency != accountCurrency(latest)) return
         var effect = BalanceCalculator.signedBalanceEffect(latest.isLiability, type, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return

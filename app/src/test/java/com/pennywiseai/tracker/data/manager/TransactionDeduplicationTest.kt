@@ -231,6 +231,16 @@ class TransactionDeduplicationTest {
     }
 
     @Test
+    fun `alert email after the sms is the same charge, two emails are two charges`() {
+        val aliases = com.pennywiseai.tracker.data.email.BankEmailSenders.aliases
+        val fromSms = transaction(id = 1, smsSender = "AD-HDFCBK-S")
+        val email = transaction(id = 2, smsSender = "HDFC EMAIL")
+
+        assertTrue(TransactionDeduplication.isBookedByOtherChannel(email, listOf(fromSms), aliases))
+        assertFalse(TransactionDeduplication.isBookedByOtherChannel(email, listOf(email.copy(id = 3)), aliases))
+    }
+
+    @Test
     fun `two identical sms charges are both kept`() {
         // Two real purchases a minute apart — only a row from the other channel counts.
         val aliases = setOf("Huntington")

@@ -118,7 +118,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var chatDrafts: com.pennywiseai.tracker.data.manager.ChatDraftInbox
     @Inject lateinit var inAppUpdateManager: com.pennywiseai.tracker.data.manager.InAppUpdateManager
     @Inject lateinit var smsScanManager: com.pennywiseai.tracker.worker.SmsScanManager
-    @Inject lateinit var gmailSync: com.pennywiseai.tracker.data.email.GmailSync
+    @Inject lateinit var gmailSyncScheduler: com.pennywiseai.tracker.worker.GmailSyncScheduler
     @Inject lateinit var userPreferencesRepository: com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 
     // Play's update sheet reports "No thanks" here, so only a real decline is remembered.
@@ -224,7 +224,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             if (userPreferencesRepository.getLastScanTimestamp().first() != null) smsScanManager.catchUpOnForeground()
         }
-        lifecycleScope.launch { gmailSync.syncSoon() }
+        lifecycleScope.launch { gmailSyncScheduler.syncSoon() }
     }
 
     override fun onResume() {

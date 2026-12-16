@@ -229,6 +229,8 @@ class SettingsSearchTest {
 
         /** Settings rows search leaves out on purpose, and why. */
         val NOT_SEARCHABLE = setOf(
+            // Debug builds only until Google verifies the Gmail scope; index it when it ships.
+            "settings_group_email", "settings_gmail_alerts_title",
             // Group headers inside a page, not rows.
             "settings_group_sms", "settings_group_app_notifications", "settings_contacts_section",
             "settings_group_backup", "settings_group_auto_backup", "settings_group_import", "settings_group_danger",

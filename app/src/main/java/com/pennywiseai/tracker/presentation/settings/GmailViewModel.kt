@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.data.email.GmailAuthResult
 import com.pennywiseai.tracker.data.email.GmailSync
+import com.pennywiseai.tracker.worker.GmailSyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
@@ -15,8 +16,12 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class GmailViewModel @Inject constructor(private val gmailSync: GmailSync) : ViewModel() {
-    val isAvailable = gmailSync.isAvailable
+class GmailViewModel @Inject constructor(
+    private val gmailSync: GmailSync,
+    private val scheduler: GmailSyncScheduler,
+) : ViewModel() {
+    // ponytail: debug builds only until Google verifies the Gmail scope; drop the DEBUG check then.
+    val isAvailable = gmailSync.isAvailable && com.pennywiseai.tracker.BuildConfig.DEBUG
     val enabled = gmailSync.enabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private val consent = Channel<PendingIntent>(Channel.CONFLATED)
@@ -26,13 +31,13 @@ class GmailViewModel @Inject constructor(private val gmailSync: GmailSync) : Vie
     /** Also called again after the consent screen returns OK. */
     fun connect() = viewModelScope.launch {
         when (val result = runCatching { gmailSync.authorize() }.getOrElse { Log.w(TAG, "Authorize failed", it); null }) {
-            is GmailAuthResult.Token -> gmailSync.connect()
+            is GmailAuthResult.Token -> scheduler.connect()
             is GmailAuthResult.NeedsConsent -> consent.send(result.intent)
             GmailAuthResult.Unavailable, null -> Unit
         }
     }
 
-    fun disconnect() = viewModelScope.launch { gmailSync.disconnect() }
+    fun disconnect() = viewModelScope.launch { scheduler.disconnect() }
 
     private companion object {
         const val TAG = "GmailViewModel"

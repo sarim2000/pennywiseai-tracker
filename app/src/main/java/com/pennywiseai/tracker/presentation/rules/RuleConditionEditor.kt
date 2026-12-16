@@ -64,6 +64,8 @@ private fun ConditionOperator.labelFor(field: TransactionField): Int = when (fie
     TransactionField.TRANSACTION_DATE -> when (this) {
         ConditionOperator.LESS_THAN -> R.string.rules_op_before
         ConditionOperator.GREATER_THAN -> R.string.rules_op_after
+        ConditionOperator.GREATER_THAN_OR_EQUAL -> R.string.rules_op_on_or_after
+        ConditionOperator.LESS_THAN_OR_EQUAL -> R.string.rules_op_on_or_before
         ConditionOperator.IN -> R.string.rules_op_is_any_of
         else -> R.string.rules_op_is
     }
@@ -72,11 +74,16 @@ private fun ConditionOperator.labelFor(field: TransactionField): Int = when (fie
     TransactionField.ACCOUNT -> when (this) {
         ConditionOperator.NOT_EQUALS -> R.string.rules_op_is_not
         ConditionOperator.IN -> R.string.rules_op_is_any_of
+        ConditionOperator.NOT_IN -> R.string.rules_op_is_none_of
         else -> R.string.rules_op_is
     }
     else -> when (this) {
         ConditionOperator.EQUALS -> R.string.rules_op_equals
         ConditionOperator.STARTS_WITH -> R.string.rules_op_starts_with
+        ConditionOperator.NOT_CONTAINS -> R.string.rules_op_does_not_contain
+        ConditionOperator.NOT_EQUALS -> R.string.rules_op_is_not
+        ConditionOperator.IN -> R.string.rules_op_is_any_of
+        ConditionOperator.NOT_IN -> R.string.rules_op_is_none_of
         else -> R.string.rules_op_contains
     }
 }
@@ -340,6 +347,11 @@ internal fun ConditionFieldSelector(
                 } else {
                     KeyboardOptions.Default
                 },
+                supportingText = if (condition.operator == ConditionOperator.IN ||
+                    condition.operator == ConditionOperator.NOT_IN
+                ) {
+                    { Text(stringResource(R.string.rules_value_list_helper)) }
+                } else null,
                 modifier = Modifier.fillMaxWidth(),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 shape = RoundedField.shape,

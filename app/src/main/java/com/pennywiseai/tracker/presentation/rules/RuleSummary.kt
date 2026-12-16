@@ -65,6 +65,8 @@ private fun ruleConditionText(condition: RuleCondition): String {
             // before/after reads as time; amounts compare as numbers.
             condition.field == TransactionField.AMOUNT && condition.operator == ConditionOperator.LESS_THAN -> R.string.rules_preview_op_less_than
             condition.field == TransactionField.AMOUNT && condition.operator == ConditionOperator.GREATER_THAN -> R.string.rules_preview_op_greater_than
+            condition.field == TransactionField.TRANSACTION_DATE && condition.operator == ConditionOperator.LESS_THAN_OR_EQUAL -> R.string.rules_preview_op_on_or_before
+            condition.field == TransactionField.TRANSACTION_DATE && condition.operator == ConditionOperator.GREATER_THAN_OR_EQUAL -> R.string.rules_preview_op_on_or_after
             else -> when (condition.operator) {
                 ConditionOperator.LESS_THAN -> R.string.rules_preview_op_before
                 ConditionOperator.GREATER_THAN -> R.string.rules_preview_op_after
@@ -75,6 +77,8 @@ private fun ruleConditionText(condition: RuleCondition): String {
                 ConditionOperator.STARTS_WITH -> R.string.rules_preview_op_starts_with
                 ConditionOperator.IN -> R.string.rules_preview_op_is_any_of
                 ConditionOperator.NOT_EQUALS -> R.string.rules_preview_op_is_not
+                ConditionOperator.NOT_CONTAINS -> R.string.rules_preview_op_does_not_contain
+                ConditionOperator.NOT_IN -> R.string.rules_preview_op_is_none_of
                 else -> R.string.rules_preview_op_matches
             }
         }

@@ -642,6 +642,50 @@ class RuleEngineTest {
         }
     }
 
+    @Test
+    fun `negative and list operators the editor offers on text fields (#1481)`() {
+        val txn = transaction(bankName = "HDFC Bank", merchantName = "Coffee Shop", category = "Food")
+            .copy(description = "team lunch")
+        fun matches(field: TransactionField, op: ConditionOperator, value: String) =
+            engine.evaluateRules(txn, null, listOf(rule(RuleCondition(field, op, value)))).second.isNotEmpty()
+
+        for ((field, own) in listOf(
+            TransactionField.MERCHANT to "Coffee Shop",
+            TransactionField.CATEGORY to "Food",
+            TransactionField.NARRATION to "team lunch",
+            TransactionField.BANK_NAME to "HDFC Bank"
+        )) {
+            assertFalse("$field NOT_EQUALS own", matches(field, ConditionOperator.NOT_EQUALS, own.uppercase()))
+            assertTrue("$field NOT_EQUALS other", matches(field, ConditionOperator.NOT_EQUALS, "zzz"))
+            assertFalse("$field NOT_CONTAINS own", matches(field, ConditionOperator.NOT_CONTAINS, own.take(3)))
+            assertTrue("$field NOT_CONTAINS other", matches(field, ConditionOperator.NOT_CONTAINS, "zzz"))
+            assertTrue("$field IN", matches(field, ConditionOperator.IN, "zzz, $own"))
+            assertFalse("$field IN other", matches(field, ConditionOperator.IN, "zzz,yyy"))
+            assertFalse("$field NOT_IN", matches(field, ConditionOperator.NOT_IN, "zzz, $own"))
+            assertTrue("$field NOT_IN other", matches(field, ConditionOperator.NOT_IN, "zzz,yyy"))
+        }
+    }
+
+    @Test
+    fun `day of week NOT_IN and inclusive date bounds (#1481)`() {
+        // 2026-01-05 is a Monday (1).
+        val txn = transaction(dateTime = LocalDateTime.of(2026, 1, 5, 9, 15))
+        fun matches(field: TransactionField, op: ConditionOperator, value: String) =
+            engine.evaluateRules(txn, null, listOf(rule(RuleCondition(field, op, value)))).second.isNotEmpty()
+
+        assertFalse(matches(TransactionField.TRANSACTION_DAY_OF_WEEK, ConditionOperator.NOT_IN, "1,6,7"))
+        assertTrue(matches(TransactionField.TRANSACTION_DAY_OF_WEEK, ConditionOperator.NOT_IN, "6,7"))
+
+        assertTrue(matches(TransactionField.TRANSACTION_DATE, ConditionOperator.GREATER_THAN_OR_EQUAL, "2026-01-05"))
+        assertTrue(matches(TransactionField.TRANSACTION_DATE, ConditionOperator.GREATER_THAN_OR_EQUAL, "2026-01-04"))
+        assertFalse(matches(TransactionField.TRANSACTION_DATE, ConditionOperator.GREATER_THAN_OR_EQUAL, "2026-01-06"))
+        assertTrue(matches(TransactionField.TRANSACTION_DATE, ConditionOperator.LESS_THAN_OR_EQUAL, "2026-01-05"))
+        assertTrue(matches(TransactionField.TRANSACTION_DATE, ConditionOperator.LESS_THAN_OR_EQUAL, "2026-01-06"))
+        assertFalse(matches(TransactionField.TRANSACTION_DATE, ConditionOperator.LESS_THAN_OR_EQUAL, "2026-01-04"))
+        // Across a month boundary the ISO string order is the date order.
+        assertFalse(matches(TransactionField.TRANSACTION_DATE, ConditionOperator.LESS_THAN_OR_EQUAL, "2025-12-31"))
+    }
+
     private fun transaction(
         bankName: String? = "HDFC Bank",
         accountNumber: String? = "12345678",

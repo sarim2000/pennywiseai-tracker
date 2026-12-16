@@ -91,7 +91,8 @@ fun supportedOperators(field: TransactionField): List<ConditionOperator> = when 
     TransactionField.TRANSACTION_DAY_OF_WEEK -> listOf(
         ConditionOperator.EQUALS,
         ConditionOperator.IN,
-        ConditionOperator.NOT_EQUALS
+        ConditionOperator.NOT_EQUALS,
+        ConditionOperator.NOT_IN
     )
     TransactionField.TRANSACTION_DAY_OF_MONTH -> listOf(
         ConditionOperator.EQUALS,
@@ -102,7 +103,9 @@ fun supportedOperators(field: TransactionField): List<ConditionOperator> = when 
     TransactionField.TRANSACTION_DATE -> listOf(
         ConditionOperator.EQUALS,
         ConditionOperator.LESS_THAN,
-        ConditionOperator.GREATER_THAN
+        ConditionOperator.GREATER_THAN,
+        ConditionOperator.GREATER_THAN_OR_EQUAL,
+        ConditionOperator.LESS_THAN_OR_EQUAL
     )
     TransactionField.ACCOUNT -> listOf(
         ConditionOperator.EQUALS,
@@ -113,10 +116,20 @@ fun supportedOperators(field: TransactionField): List<ConditionOperator> = when 
     TransactionField.TAGS,
     TransactionField.TRANSFER_FROM_ACCOUNT,
     TransactionField.TRANSFER_TO_ACCOUNT -> emptyList()
-    else -> listOf(
+    TransactionField.SMS_TEXT -> listOf(
         ConditionOperator.CONTAINS,
         ConditionOperator.EQUALS,
         ConditionOperator.STARTS_WITH
+    )
+    // MERCHANT, CATEGORY, NARRATION, BANK_NAME. IN / NOT_IN take a comma-separated list.
+    else -> listOf(
+        ConditionOperator.CONTAINS,
+        ConditionOperator.EQUALS,
+        ConditionOperator.STARTS_WITH,
+        ConditionOperator.NOT_CONTAINS,
+        ConditionOperator.NOT_EQUALS,
+        ConditionOperator.IN,
+        ConditionOperator.NOT_IN
     )
 }
 

@@ -206,9 +206,9 @@ class RuleSharingCodecTest {
 
     @Test
     fun `an operator that field never offers fails the file`() {
-        // MERCHANT is a text field; the editor only ever offers CONTAINS /
-        // EQUALS / STARTS_WITH for it, so GREATER_THAN could only come from a
-        // hand-written file and would never fire.
+        // MERCHANT is a text field; the editor never offers a comparison for
+        // it, so GREATER_THAN could only come from a hand-written file and
+        // would never fire.
         val text = """
             {"version":1,"rules":[
               {"name":"Nonsense","conditions":[
@@ -218,6 +218,32 @@ class RuleSharingCodecTest {
         """.trimIndent()
 
         assertThrows(IllegalArgumentException::class.java) { RuleSharingCodec.decode(text) }
+    }
+
+    @Test
+    fun `rules using the negative, list and inclusive operators round-trip (#1481)`() {
+        fun one(field: TransactionField, op: ConditionOperator, value: String) = TransactionRule(
+            name = "$field $op",
+            conditions = listOf(RuleCondition(field, op, value)),
+            actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.SET, "Food & Dining"))
+        )
+        val originals = listOf(TransactionField.MERCHANT, TransactionField.CATEGORY, TransactionField.NARRATION, TransactionField.BANK_NAME)
+            .flatMap { field ->
+                listOf(
+                    one(field, ConditionOperator.NOT_EQUALS, "Zomato"),
+                    one(field, ConditionOperator.NOT_CONTAINS, "Zomato"),
+                    one(field, ConditionOperator.IN, "Zomato, Swiggy"),
+                    one(field, ConditionOperator.NOT_IN, "Zomato,Swiggy")
+                )
+            } + listOf(
+            one(TransactionField.TRANSACTION_DAY_OF_WEEK, ConditionOperator.NOT_IN, "6,7"),
+            one(TransactionField.TRANSACTION_DATE, ConditionOperator.GREATER_THAN_OR_EQUAL, "2026-04-01"),
+            one(TransactionField.TRANSACTION_DATE, ConditionOperator.LESS_THAN_OR_EQUAL, "2026-04-30")
+        )
+
+        val back = RuleSharingCodec.decode(RuleSharingCodec.encode(originals)).rules
+
+        assertEquals(originals.associate { it.name to it.conditions }, back.associate { it.name to it.conditions })
     }
 
     @Test

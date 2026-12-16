@@ -836,11 +836,6 @@ open class AccountBalanceRepository @Inject constructor(
                             BalanceCalculator.signedBalanceEffect(own.isLiability, original.ledgerType(), original.amount)
                         }
                         shiftRowAndDerivedAfter(own, net)
-                    } else if (original!!.smsBody == null && original.currency != updated.currency) {
-                        // Hand-added in another currency, so it never reached the balance: put
-                        // into the account's currency now, it does (the row is stamped now).
-                        shiftSingleAccount(origKey, updated.ledgerType(), updated.amount,
-                            revert = false, updated.id, updated, nowRowIfNoOwnRow = true)
                     }
                 }
                 return@withTransaction

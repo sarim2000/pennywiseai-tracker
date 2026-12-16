@@ -392,17 +392,6 @@ class DeleteKeepsStatedBalanceTest {
     }
 
     @Test
-    fun `a row first added in another currency reaches the account once it is put in its currency`() {
-        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
-        handAdd(2, "40.00", "USD")
-
-        runBlocking { repo.reflectTransactionEdit(txn(2), txn(2).copy(currency = "INR")) }
-        currencies[2] = "INR"
-
-        assertEquals("960.00", balance())
-    }
-
-    @Test
     fun `a transaction whose SMS stated the balance is never rewritten by a delete, edit or restore`() {
         sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
         sms(2, 10, TransactionType.EXPENSE, "100.00", statedBalance = "900.00")

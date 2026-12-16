@@ -349,6 +349,73 @@ class DeleteKeepsStatedBalanceTest {
         assertEquals(listOf(9 to "1000.00", 10 to "1000.00"), history())
     }
 
+    /** A hand-added row on the SMS account, as AddTransactionUseCase books it. */
+    private fun handAdd(id: Long, amount: String, currency: String) = runBlocking {
+        types[id] = TransactionType.EXPENSE to amount
+        currencies[id] = currency
+        repo.applyTransactionToBalance(BANK, ACCT, BigDecimal(amount), TransactionType.EXPENSE, id, currency)
+    }
+
+    private fun balance() = rows.filter { it.bankName == BANK && it.accountLast4 == ACCT }.maxByOrNull { it.timestamp }!!.balance.toPlainString()
+
+    @Test
+    fun `a hand-added amount in another currency never moves an SMS account`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+
+        handAdd(2, "5.00", "USD")
+        assertEquals("1000.00", balance())
+        delete(2)
+        restore(2)
+        edit(2, "7.00")
+        assertEquals("1000.00", balance())
+
+        handAdd(3, "40.00", "INR")
+        assertEquals("960.00", balance())
+    }
+
+    @Test
+    fun `an INR amount never lands on a non-INR bank's account still stored as INR`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00", bank = MISR)
+
+        runBlocking { repo.applyTransactionToBalance(MISR, ACCT, BigDecimal("40.00"), TransactionType.EXPENSE, 2, "INR") }
+        assertEquals(listOf(9 to "1000.00"), history(MISR))
+
+        runBlocking { repo.applyTransactionToBalance(MISR, ACCT, BigDecimal("40.00"), TransactionType.EXPENSE, 3, "EGP") }
+        assertEquals("960.00", history(MISR).last().second)
+    }
+
+    @Test
+    fun `a hand-made card at a non-INR bank keeps taking its chosen currency`() {
+        rows += AccountBalanceEntity(
+            id = nextId++, bankName = MISR, accountLast4 = "4444", balance = BigDecimal("100.00"),
+            timestamp = at(9), sourceType = "MANUAL", isCreditCard = true
+        )
+
+        for (id in 2L..3L) {
+            runBlocking { repo.applyTransactionToBalance(MISR, "4444", BigDecimal("40.00"), TransactionType.EXPENSE, id, "INR") }
+        }
+
+        assertEquals("180.00", history(MISR, "4444").last().second)
+    }
+
+    @Test
+    fun `changing a hand-added row's currency takes it off the account, and back on`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        handAdd(2, "40.00", "INR")
+        assertEquals("960.00", balance())
+
+        runBlocking { repo.reflectTransactionEdit(txn(2), txn(2).copy(currency = "USD")) }
+        currencies[2] = "USD"
+        assertEquals("1000.00", balance())
+        delete(2)
+        assertEquals("1000.00", balance())
+        restore(2)
+
+        runBlocking { repo.reflectTransactionEdit(txn(2), txn(2).copy(currency = "INR")) }
+        currencies[2] = "INR"
+        assertEquals("960.00", balance())
+    }
+
     @Test
     fun `a transaction whose SMS stated the balance is never rewritten by a delete, edit or restore`() {
         sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")

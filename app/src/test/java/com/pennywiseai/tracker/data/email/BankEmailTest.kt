@@ -1,0 +1,74 @@
+package com.pennywiseai.tracker.data.email
+
+import com.pennywiseai.parser.core.bank.BankParserFactory
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Base64
+
+class BankEmailTest {
+
+    @Test
+    fun `every email alias reaches its bank's parser`() {
+        val expected = mapOf(
+            "HDFC EMAIL" to "HDFC Bank",
+            "ICICI EMAIL" to "ICICI Bank",
+            "SBI EMAIL" to "State Bank of India",
+            "AXISBANK EMAIL" to "Axis Bank",
+            "KOTAK EMAIL" to "Kotak Bank",
+        )
+        assertEquals(expected.keys, BankEmailSenders.aliases)
+        expected.forEach { (alias, bank) ->
+            assertEquals(alias, bank, BankParserFactory.getParser(alias)?.getBankName())
+        }
+    }
+
+    @Test
+    fun `sender domain and its subdomains map, lookalikes do not`() {
+        assertEquals("HDFC EMAIL", BankEmailSenders.aliasFor("HDFC Bank InstaAlerts <alerts@hdfcbank.net>"))
+        assertEquals("SBI EMAIL", BankEmailSenders.aliasFor("donotreply@alerts.sbi.co.in"))
+        assertEquals("ICICI EMAIL", BankEmailSenders.aliasFor("<x@ICICI.BANK.IN>"))
+        assertNull(BankEmailSenders.aliasFor("alerts@nothdfcbank.net"))
+        assertNull(BankEmailSenders.aliasFor("alerts@hdfcbank.net.evil.com"))
+        assertNull(BankEmailSenders.aliasFor("no address"))
+    }
+
+    @Test
+    fun `query names every domain and the start time`() {
+        val q = BankEmailSenders.query(1_700_000_000)
+        assertTrue(q, q.startsWith("from:(hdfcbank.net OR "))
+        assertTrue(q, q.endsWith(") after:1700000000"))
+    }
+
+    @Test
+    fun `plain part wins, nested and unpadded base64 decodes, whitespace collapses`() {
+        val mail = GmailMessage(
+            id = "1",
+            payload = part(
+                "multipart/mixed",
+                parts = listOf(
+                    part("multipart/alternative", parts = listOf(
+                        part("text/html", "<p>html</p>"),
+                        part("text/plain", "Rs.50.00 debited\r\n\r\n  from a/c **1234"),
+                    ))
+                )
+            )
+        )
+        assertEquals("Rs.50.00 debited from a/c **1234", mail.text { error("html not used") })
+    }
+
+    @Test
+    fun `html only mail goes through the converter`() {
+        val mail = GmailMessage(id = "1", payload = part("text/html", "<b>Rs.10</b>"))
+        assertEquals("Rs.10", mail.text { it.replace(Regex("<[^>]+>"), "") })
+        assertNull(GmailMessage(id = "2").text { it })
+    }
+
+    private fun part(type: String, text: String? = null, parts: List<GmailMessage.Part> = emptyList()) =
+        GmailMessage.Part(
+            mimeType = type,
+            body = GmailMessage.Body(text?.let { Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray()) }),
+            parts = parts,
+        )
+}

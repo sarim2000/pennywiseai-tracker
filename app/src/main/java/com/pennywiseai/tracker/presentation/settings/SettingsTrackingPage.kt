@@ -33,6 +33,7 @@ internal fun TrackingPage(
     permissionViewModel: PermissionViewModel = hiltViewModel(),
     trackedAppsViewModel: TrackedAppsViewModel = hiltViewModel(),
     backgroundAccessViewModel: BackgroundAccessViewModel = hiltViewModel(),
+    gmailViewModel: GmailViewModel = hiltViewModel(),
 ) {
     val smsScanMonths by settingsViewModel.smsScanMonths.collectAsStateWithLifecycle(initialValue = 3)
     val smsScanAllTime by settingsViewModel.smsScanAllTime.collectAsStateWithLifecycle(initialValue = false)
@@ -137,6 +138,8 @@ internal fun TrackingPage(
             position = ListItemPosition.Bottom
         )
     }
+
+    if (gmailViewModel.isAvailable) GmailSection(gmailViewModel)
 
     if (backgroundStepsLeft == null) {
         BackgroundAccessRow(stepsLeft = null) { onNavigate(BackgroundAccess) }
@@ -278,4 +281,47 @@ private fun formatSmsScanCustomDateShort(dateMillis: Long): String {
         .atZone(java.time.ZoneId.systemDefault())
         .toLocalDate()
         .format(AppDates.dayMonthFormatter())
+}
+
+@Composable
+private fun GmailSection(viewModel: GmailViewModel) {
+    val enabled by viewModel.enabled.collectAsStateWithLifecycle()
+    var explain by remember { mutableStateOf(false) }
+    val consentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { if (it.resultCode == android.app.Activity.RESULT_OK) viewModel.connect() }
+    LaunchedEffect(viewModel) {
+        viewModel.consentRequests.collect {
+            consentLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(it).build())
+        }
+    }
+
+    SectionHeaderV2(title = stringResource(R.string.settings_group_email))
+    SettingsGroup {
+        SettingsSwitchRow(
+            icon = Icons.Default.Email,
+            title = stringResource(R.string.settings_gmail_alerts_title),
+            subtitle = stringResource(R.string.settings_gmail_alerts_subtitle),
+            checked = enabled,
+            onCheckedChange = { on -> if (on) explain = true else viewModel.disconnect() },
+            position = ListItemPosition.Single
+        )
+    }
+
+    if (explain) {
+        AlertDialog(
+            onDismissRequest = { explain = false },
+            icon = { Icon(Icons.Default.Email, contentDescription = null) },
+            title = { Text(stringResource(R.string.gmail_connect_title)) },
+            text = { Text(stringResource(R.string.gmail_connect_body)) },
+            confirmButton = {
+                TextButton(onClick = { explain = false; viewModel.connect() }) {
+                    Text(stringResource(R.string.gmail_connect_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { explain = false }) { Text(stringResource(android.R.string.cancel)) }
+            }
+        )
+    }
 }

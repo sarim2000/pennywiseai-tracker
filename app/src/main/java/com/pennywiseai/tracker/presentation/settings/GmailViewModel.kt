@@ -1,0 +1,40 @@
+package com.pennywiseai.tracker.presentation.settings
+
+import android.app.PendingIntent
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.pennywiseai.tracker.data.email.GmailAuthResult
+import com.pennywiseai.tracker.data.email.GmailSync
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class GmailViewModel @Inject constructor(private val gmailSync: GmailSync) : ViewModel() {
+    val isAvailable = gmailSync.isAvailable
+    val enabled = gmailSync.enabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    private val consent = Channel<PendingIntent>(Channel.CONFLATED)
+    /** Google's consent screen, for the page to launch. */
+    val consentRequests = consent.receiveAsFlow()
+
+    /** Also called again after the consent screen returns OK. */
+    fun connect() = viewModelScope.launch {
+        when (val result = runCatching { gmailSync.authorize() }.getOrElse { Log.w(TAG, "Authorize failed", it); null }) {
+            is GmailAuthResult.Token -> gmailSync.connect()
+            is GmailAuthResult.NeedsConsent -> consent.send(result.intent)
+            GmailAuthResult.Unavailable, null -> Unit
+        }
+    }
+
+    fun disconnect() = viewModelScope.launch { gmailSync.disconnect() }
+
+    private companion object {
+        const val TAG = "GmailViewModel"
+    }
+}

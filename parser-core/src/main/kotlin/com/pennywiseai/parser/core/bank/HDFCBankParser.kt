@@ -26,7 +26,8 @@ class HDFCBankParser : BaseIndianBankParser() {
             "HDFCBK",
             "HDFCBANK",
             "HDFC",
-            "HDFCB"
+            "HDFCB",
+            "HDFC EMAIL" // alert emails read from Gmail (app BankEmailSenders)
         )
 
         // Direct match

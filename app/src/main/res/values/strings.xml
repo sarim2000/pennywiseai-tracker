@@ -205,4 +205,11 @@
     <string name="settings_hide_widget_amounts_subtitle">Home screen widgets show •••• while App Lock is on</string>
     <!-- Goal widgets: what TalkBack reads for a goal's ring while amounts are hidden -->
     <string name="widget_goal_progress_hidden">Progress hidden</string>
+    <!-- Gmail bank alerts -->
+    <string name="settings_group_email">Email</string>
+    <string name="settings_gmail_alerts_title">Read bank alert emails</string>
+    <string name="settings_gmail_alerts_subtitle">Gmail, read-only. Only bank alerts, read on this phone</string>
+    <string name="gmail_connect_title">Read bank alerts from Gmail?</string>
+    <string name="gmail_connect_body">Banks are cutting SMS alerts for small payments but still email every one. PennyWise can read those alert emails to track them.\n\n• Only mail from your banks\' alert addresses is fetched.\n• It is read on this phone. Nothing is sent to us or anyone else.\n• Only the transaction is kept, not the email.\n\nGoogle will ask to let PennyWise read your email. You can disconnect here any time.</string>
+    <string name="gmail_connect_confirm">Continue</string>
 </resources>

@@ -33,8 +33,8 @@ const conditions = {
 		type: "object",
 		properties: {
 			field,
-			operator: { type: "string", enum: ["EQUALS", "NOT_EQUALS", "CONTAINS", "NOT_CONTAINS", "STARTS_WITH", "LESS_THAN", "GREATER_THAN", "LESS_THAN_OR_EQUAL", "GREATER_THAN_OR_EQUAL", "IN", "NOT_IN"] },
-			value: { type: "string", description: "Comma-separated for IN and NOT_IN" },
+			operator: { type: "string", enum: ["EQUALS", "NOT_EQUALS", "CONTAINS", "STARTS_WITH", "LESS_THAN", "GREATER_THAN", "LESS_THAN_OR_EQUAL", "GREATER_THAN_OR_EQUAL", "IN"] },
+			value: { type: "string", description: "Comma-separated for IN" },
 			logicalOperator: { type: "string", enum: ["AND", "OR"], default: "AND", description: "How this condition joins the ones before it" },
 		},
 		required: ["field", "operator", "value"],
@@ -54,7 +54,7 @@ const actions = {
 	},
 };
 const RULE_OPERATORS =
-	" Operators allowed by field (others are refused): AMOUNT LESS_THAN/GREATER_THAN/EQUALS (number); TYPE EQUALS/NOT_EQUALS (EXPENSE, INCOME, CREDIT, TRANSFER, INVESTMENT), e.g. TYPE NOT_EQUALS TRANSFER; MERCHANT, CATEGORY, BANK_NAME CONTAINS/EQUALS/STARTS_WITH/NOT_CONTAINS/NOT_EQUALS/IN/NOT_IN, e.g. MERCHANT IN \"Swiggy,Zomato\"; TRANSACTION_HOUR EQUALS/LESS_THAN/GREATER_THAN (0-23); TRANSACTION_TIME EQUALS/LESS_THAN/GREATER_THAN/LESS_THAN_OR_EQUAL/GREATER_THAN_OR_EQUAL (HH:mm); TRANSACTION_DAY_OF_MONTH EQUALS/IN/LESS_THAN/GREATER_THAN (1-31); TRANSACTION_DAY_OF_WEEK EQUALS/IN/NOT_EQUALS/NOT_IN (1=Monday..7=Sunday), e.g. TRANSACTION_DAY_OF_WEEK IN \"6,7\"; TRANSACTION_DATE EQUALS/LESS_THAN/GREATER_THAN/LESS_THAN_OR_EQUAL/GREATER_THAN_OR_EQUAL (YYYY-MM-DD; LESS_THAN/GREATER_THAN exclude the date, the _OR_EQUAL ones include it); ACCOUNT EQUALS/NOT_EQUALS (\"Bank||last4\"), e.g. ACCOUNT NOT_EQUALS \"HDFC||1234\". There is no BETWEEN: between two dates is two TRANSACTION_DATE conditions, the second with logicalOperator AND, e.g. GREATER_THAN_OR_EQUAL 2026-04-01 then LESS_THAN_OR_EQUAL 2026-04-30 for all of April. Actions: CATEGORY SET (a category name) or CLEAR; TYPE SET (a type name); MERCHANT SET/APPEND/PREPEND/CLEAR; TAGS ADD_TAG/REMOVE_TAG. Rules that match on SMS text or a transaction's note are made in the app: both are hidden from you.";
+	" Operators allowed by field (others are refused): AMOUNT LESS_THAN/GREATER_THAN/EQUALS (number); TYPE EQUALS/NOT_EQUALS (EXPENSE, INCOME, CREDIT, TRANSFER, INVESTMENT), e.g. TYPE NOT_EQUALS TRANSFER; MERCHANT, CATEGORY, BANK_NAME CONTAINS/EQUALS/STARTS_WITH; TRANSACTION_HOUR EQUALS/LESS_THAN/GREATER_THAN (0-23); TRANSACTION_TIME EQUALS/LESS_THAN/GREATER_THAN/LESS_THAN_OR_EQUAL/GREATER_THAN_OR_EQUAL (HH:mm); TRANSACTION_DAY_OF_MONTH EQUALS/IN/LESS_THAN/GREATER_THAN (1-31); TRANSACTION_DAY_OF_WEEK EQUALS/IN/NOT_EQUALS (1=Monday..7=Sunday), e.g. TRANSACTION_DAY_OF_WEEK IN \"6,7\"; TRANSACTION_DATE EQUALS/LESS_THAN/GREATER_THAN (YYYY-MM-DD, both bounds exclusive); ACCOUNT EQUALS/NOT_EQUALS (\"Bank||last4\"), e.g. ACCOUNT NOT_EQUALS \"HDFC||1234\". There is no BETWEEN: between two dates is two TRANSACTION_DATE conditions, the second with logicalOperator AND, e.g. GREATER_THAN 2026-03-31 then LESS_THAN 2026-05-01 for all of April. Actions: CATEGORY SET (a category name) or CLEAR; TYPE SET (a type name); MERCHANT SET/APPEND/PREPEND/CLEAR; TAGS ADD_TAG/REMOVE_TAG. Rules that match on SMS text or a transaction's note are made in the app: both are hidden from you.";
 const budgetId = { type: "string", description: "The budget's id, from list_budgets" };
 const goalId = { type: "string", description: "The goal's id, from list_goals" };
 const amountText = (what: string) => ({ type: "string", pattern: "^[0-9]+(\\.[0-9]+)?$", description: `${what}: a positive plain decimal such as "1500.50", no currency symbol or commas, with no more decimal places than the currency has` });

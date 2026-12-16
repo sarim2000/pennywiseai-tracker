@@ -684,6 +684,9 @@ class RuleEngineTest {
         assertFalse(matches(TransactionField.TRANSACTION_DATE, ConditionOperator.LESS_THAN_OR_EQUAL, "2026-01-04"))
         // Across a month boundary the ISO string order is the date order.
         assertFalse(matches(TransactionField.TRANSACTION_DATE, ConditionOperator.LESS_THAN_OR_EQUAL, "2025-12-31"))
+        // A padded value, which the import check accepts, compares as the date it holds.
+        assertFalse(matches(TransactionField.TRANSACTION_DATE, ConditionOperator.GREATER_THAN_OR_EQUAL, " 2026-01-06"))
+        assertTrue(matches(TransactionField.TRANSACTION_DATE, ConditionOperator.LESS_THAN_OR_EQUAL, " 2026-01-05"))
     }
 
     private fun transaction(

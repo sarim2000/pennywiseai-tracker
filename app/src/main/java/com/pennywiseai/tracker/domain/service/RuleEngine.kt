@@ -228,10 +228,12 @@ class RuleEngine @Inject constructor() {
     }
 
     private fun compareNumeric(value1: String, value2: String): Int {
+        // Trimmed, as the import check trims before it accepts a date or number.
+        val expected = value2.trim()
         return try {
-            BigDecimal(value1).compareTo(BigDecimal(value2))
+            BigDecimal(value1).compareTo(BigDecimal(expected))
         } catch (e: NumberFormatException) {
-            value1.compareTo(value2)
+            value1.compareTo(expected)
         }
     }
 

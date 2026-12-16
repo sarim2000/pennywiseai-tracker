@@ -115,6 +115,11 @@
         <item quantity="one">Tag</item>
         <item quantity="other">Tags</item>
     </plurals>
+    <!-- Label of a transaction detail row that names the user&apos;s rule(s) that ran on this transaction -->
+    <plurals name="txn_detail_label_rules">
+        <item quantity="one">Rule applied</item>
+        <item quantity="other">Rules applied</item>
+    </plurals>
     <string name="txn_detail_label_status">Status</string>
     <string name="txn_detail_status_recurring">Recurring</string>
     <string name="txn_detail_label_classification">Classification</string>

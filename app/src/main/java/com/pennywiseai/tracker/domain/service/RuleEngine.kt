@@ -129,10 +129,14 @@ class RuleEngine @Inject constructor() {
         // Time fields read in Latin digits (see getFieldValue). A value typed on an
         // Arabic keyboard, or saved while the engine still printed ٠٩, reads ٠-٩;
         // fold it to 0-9 so both match. Text fields are left alone.
-        val condition = if (savedCondition.field in TIME_FIELDS) {
+        val latin = if (savedCondition.field in TIME_FIELDS) {
             savedCondition.copy(value = savedCondition.value.toLatinDigits())
         } else savedCondition
-        val fieldValue = getFieldValue(transaction, smsText, condition.field)
+        // Hour and day numbers compare as numbers: "5" is the 5th although the engine
+        // prints "05", and an imported "01" is Monday although it prints "1" (#1818).
+        val wholeNumbers = latin.field in WHOLE_NUMBER_FIELDS
+        val condition = if (wholeNumbers) latin.copy(value = latin.value.plainInts()) else latin
+        val fieldValue = getFieldValue(transaction, smsText, condition.field).let { if (wholeNumbers) it.plainInts() else it }
         val matchesRaw = matches(fieldValue, condition)
 
         // A merchant is also known by the name the user gave it. The condition may hold for
@@ -452,5 +456,13 @@ class RuleEngine @Inject constructor() {
             TransactionField.TRANSACTION_DAY_OF_MONTH,
             TransactionField.TRANSACTION_DATE
         )
+        val WHOLE_NUMBER_FIELDS = setOf(
+            TransactionField.TRANSACTION_HOUR,
+            TransactionField.TRANSACTION_DAY_OF_WEEK,
+            TransactionField.TRANSACTION_DAY_OF_MONTH
+        )
+
+        /** "05, 7" as "5,7": each comma-separated whole number without padding; other text is kept. */
+        private fun String.plainInts() = split(",").joinToString(",") { it.trim().toIntOrNull()?.toString() ?: it.trim() }
     }
 }

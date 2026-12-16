@@ -675,6 +675,13 @@ class RuleEngineTest {
 
         assertFalse(matches(TransactionField.TRANSACTION_DAY_OF_WEEK, ConditionOperator.NOT_IN, "1,6,7"))
         assertTrue(matches(TransactionField.TRANSACTION_DAY_OF_WEEK, ConditionOperator.NOT_IN, "6,7"))
+        // Padded or unpadded, a day or hour number is the same number (#1818).
+        assertFalse(matches(TransactionField.TRANSACTION_DAY_OF_WEEK, ConditionOperator.NOT_IN, "01,6,7"))
+        assertTrue(matches(TransactionField.TRANSACTION_DAY_OF_MONTH, ConditionOperator.EQUALS, "5"))
+        assertTrue(matches(TransactionField.TRANSACTION_DAY_OF_MONTH, ConditionOperator.IN, "1, 5"))
+        assertTrue(matches(TransactionField.TRANSACTION_DAY_OF_MONTH, ConditionOperator.EQUALS, "05"))
+        assertTrue(matches(TransactionField.TRANSACTION_HOUR, ConditionOperator.EQUALS, "9"))
+        assertFalse(matches(TransactionField.TRANSACTION_HOUR, ConditionOperator.EQUALS, "10"))
 
         assertTrue(matches(TransactionField.TRANSACTION_DATE, ConditionOperator.GREATER_THAN_OR_EQUAL, "2026-01-05"))
         assertTrue(matches(TransactionField.TRANSACTION_DATE, ConditionOperator.GREATER_THAN_OR_EQUAL, "2026-01-04"))

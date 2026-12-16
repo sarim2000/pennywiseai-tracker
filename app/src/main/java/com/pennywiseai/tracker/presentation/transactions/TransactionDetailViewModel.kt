@@ -137,7 +137,7 @@ class TransactionDetailViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** Names of the rules that changed this transaction (#1643). */
+    /** Names of the rules that ran on this transaction (#1643). */
     val appliedRules: StateFlow<List<String>> = _transaction
         .flatMapLatest { tx ->
             if (tx == null) flowOf(emptyList())

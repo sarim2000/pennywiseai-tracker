@@ -28,6 +28,7 @@ object BudgetWidgetDataStore {
     private val CURRENCY = stringPreferencesKey("currency")
     /** Absent when no limit is running: the owl stays Calm. */
     private val OVER_PACE = booleanPreferencesKey("over_pace")
+    private val FAST_BUDGET = stringPreferencesKey("fast_budget")
 
     fun getData(context: Context): Flow<BudgetWidgetData> {
         return context.widgetDataStore.data.map { prefs ->
@@ -44,7 +45,8 @@ object BudgetWidgetDataStore {
                 savingsRate = prefs[SAVINGS_RATE] ?: 0f,
                 savingsDelta = prefs[SAVINGS_DELTA]?.takeIf { it.isNotBlank() }?.toBigDecimalOrNull(),
                 currency = prefs[CURRENCY] ?: "INR",
-                overPace = prefs[OVER_PACE]
+                overPace = prefs[OVER_PACE],
+                fastBudget = prefs[FAST_BUDGET]
             )
         }
             // A failed read (corrupt file, unknown enum) shows the empty widget
@@ -66,6 +68,7 @@ object BudgetWidgetDataStore {
             prefs[SAVINGS_DELTA] = data.savingsDelta?.toPlainString() ?: ""
             prefs[CURRENCY] = data.currency
             data.overPace?.let { prefs[OVER_PACE] = it } ?: prefs.remove(OVER_PACE)
+            data.fastBudget?.let { prefs[FAST_BUDGET] = it } ?: prefs.remove(FAST_BUDGET)
         }
     }
 }

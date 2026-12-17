@@ -13,6 +13,8 @@
     <!-- Read by TalkBack for the owl on the budget widget. -->
     <string name="widget_budget_mood_on_track">On track</string>
     <string name="widget_budget_mood_fast">Spending fast</string>
+    <!-- Budget widget's bottom line when one budget is being spent faster than an even pace. %1$s is the budget's name, e.g. "Food" -->
+    <string name="widget_budget_fast_budget">%1$s is ahead of pace</string>
     <string name="widget_budget_preview_meta">of 3,600 · 120/day</string>
 
     <string name="widget_cash_label">Cash</string>

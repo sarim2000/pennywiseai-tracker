@@ -52,7 +52,11 @@ open class AccountBalanceRepository @Inject constructor(
     suspend fun <T> inTransaction(block: suspend () -> T): T = database.withTransaction { block() }
 
     suspend fun insertBalance(balance: AccountBalanceEntity): Long {
-        return accountBalanceDao.insertBalance(balance)
+        if (!balance.isLoan || balance.sourceType != "MANUAL") return accountBalanceDao.insertBalance(balance)
+        // A Loan account added by hand may already be named by earlier transfers (#1830).
+        return database.withTransaction {
+            accountBalanceDao.insertBalance(balance).also { transactionDao.refreshAllCountsAsSpending() }
+        }
     }
 
     suspend fun getLatestBalance(bankName: String, accountLast4: String): AccountBalanceEntity? {

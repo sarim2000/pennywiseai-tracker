@@ -25,7 +25,7 @@ class GmailViewModel @Inject constructor(
     val enabled = gmailSync.enabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val customSenders = gmailSync.customSenders.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val builtInSenders = com.pennywiseai.tracker.data.email.BankEmailSenders.builtInDomains
+    val builtInSenders = com.pennywiseai.tracker.data.email.BankEmailSenders.builtIn.toList()
 
     /** False if [input] isn't an address or domain. */
     suspend fun addSender(input: String): Boolean = gmailSync.addSender(input).also { if (it) scheduler.syncSoon() }

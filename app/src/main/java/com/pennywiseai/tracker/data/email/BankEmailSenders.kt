@@ -31,8 +31,13 @@ object BankEmailSenders {
         aliases.mapNotNull { BankParserFactory.getParser(it)?.getBankName() }.toSet()
     }
 
-    /** The domains read out of the box, for the sender list in Settings. */
-    val builtInDomains: List<String> get() = domains.keys.toList()
+    /** The domains read out of the box, by bank name, for the sender list in Settings. */
+    val builtIn: Map<String, List<String>> by lazy {
+        domains.entries.groupBy(
+            { BankParserFactory.getParser(it.value)?.getBankName() ?: it.value },
+            { it.key }
+        )
+    }
 
     /**
      * The sender key for a `From:` header such as `Bank Alerts <alerts@x.hdfcbank.net>`, or null.

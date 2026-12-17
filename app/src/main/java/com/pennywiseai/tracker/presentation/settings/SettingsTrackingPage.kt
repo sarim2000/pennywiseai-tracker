@@ -143,11 +143,11 @@ internal fun TrackingPage(
         )
     }
 
-    if (gmailViewModel.isAvailable) GmailSection(gmailViewModel)
-
     if (backgroundStepsLeft == null) {
         BackgroundAccessRow(stepsLeft = null) { onNavigate(BackgroundAccess) }
     }
+
+    if (gmailViewModel.isAvailable) GmailSection(gmailViewModel)
 
     if (showTrackedAppsDialog) {
         TrackedAppsDialog(
@@ -392,8 +392,10 @@ private fun GmailSendersDialog(viewModel: GmailViewModel, custom: List<String>, 
                 }
                 item { SendersHeader(stringResource(R.string.gmail_senders_builtin)) }
                 items(viewModel.builtInSenders.size) { i ->
+                    val (bank, bankDomains) = viewModel.builtInSenders[i]
                     ListItem(
-                        headlineContent = { Text(viewModel.builtInSenders[i]) },
+                        headlineContent = { Text(bank) },
+                        supportingContent = { Text(bankDomains.joinToString(", ")) },
                         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
                     )
                 }

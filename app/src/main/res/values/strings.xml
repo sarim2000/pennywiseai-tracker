@@ -214,7 +214,7 @@
     <string name="gmail_senders_title">Senders</string>
     <string name="gmail_senders_subtitle">Whose mail is read. Add your own</string>
     <string name="gmail_senders_body">Only mail from these addresses is read. Add a bank or app that emails you payments; anything PennyWise can\'t read waits in Unrecognized, where you can teach it.</string>
-    <string name="gmail_senders_add_hint">alerts@bank.com or bank.com</string>
+    <string name="gmail_senders_add_hint">e.g. alerts@bank.com</string>
     <string name="gmail_senders_add">Add sender</string>
     <string name="gmail_senders_invalid">Enter an email address or a domain</string>
     <string name="gmail_senders_yours">Added by you</string>

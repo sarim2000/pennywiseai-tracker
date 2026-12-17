@@ -105,6 +105,7 @@
         <item quantity="many">Тэгі</item>
         <item quantity="other">Тэгі</item>
     </plurals>
+    <!-- Label of a transaction detail row that names the user&apos;s rule(s) that ran on this transaction -->
     <string name="txn_detail_label_status">Статус</string>
     <string name="txn_detail_status_recurring">Паўтаральная</string>
     <string name="txn_detail_label_classification">Класіфікацыя</string>

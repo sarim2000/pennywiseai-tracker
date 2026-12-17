@@ -67,6 +67,8 @@ private fun ConditionOperator.labelFor(field: TransactionField): Int = when (fie
         ConditionOperator.GREATER_THAN_OR_EQUAL -> R.string.rules_op_on_or_after
         ConditionOperator.LESS_THAN_OR_EQUAL -> R.string.rules_op_on_or_before
         ConditionOperator.IN -> R.string.rules_op_is_any_of
+        ConditionOperator.NOT_EQUALS -> R.string.rules_op_is_not
+        ConditionOperator.NOT_IN -> R.string.rules_op_is_none_of
         else -> R.string.rules_op_is
     }
     TransactionField.TYPE,
@@ -241,7 +243,14 @@ internal fun ConditionFieldSelector(
                 state = rememberSyncedTextFieldState(condition.value) { onConditionChange(condition.copy(value = it)) },
                 label = { Text(stringResource(R.string.rules_day_of_month_label)) },
                 placeholder = { Text(stringResource(R.string.rules_day_of_month_placeholder)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                // A list needs its commas, which some number pads don't have.
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (condition.operator == ConditionOperator.IN || condition.operator == ConditionOperator.NOT_IN) {
+                        KeyboardType.Text
+                    } else {
+                        KeyboardType.Number
+                    }
+                ),
                 modifier = Modifier.fillMaxWidth(),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 shape = RoundedField.shape,

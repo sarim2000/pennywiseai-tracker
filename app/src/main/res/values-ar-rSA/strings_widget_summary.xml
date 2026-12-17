@@ -12,6 +12,7 @@
     <!-- Read by TalkBack for the owl on the budget widget. -->
     <string name="widget_budget_mood_on_track">على المسار</string>
     <string name="widget_budget_mood_fast">إنفاق سريع</string>
+    <!-- Budget widget's bottom line when one budget is being spent faster than an even pace. %1$s is the budget's name, e.g. "Food" -->
     <string name="widget_budget_preview_meta">من 3,600 · 120 لليوم</string>
     <string name="widget_cash_label">نقداً</string>
     <string name="widget_cash_spend">مصروف نقدي</string>

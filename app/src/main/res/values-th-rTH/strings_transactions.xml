@@ -94,6 +94,7 @@
     <plurals name="txn_detail_label_tags">
         <item quantity="other">แท็ก</item>
     </plurals>
+    <!-- Label of a transaction detail row that names the user&apos;s rule(s) that ran on this transaction -->
     <string name="txn_detail_label_status">สถานะ</string>
     <string name="txn_detail_status_recurring">เกิดซ้ำ</string>
     <string name="txn_detail_label_classification">ประเภท</string>

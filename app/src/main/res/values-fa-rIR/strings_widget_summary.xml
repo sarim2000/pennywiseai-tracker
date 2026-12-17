@@ -12,6 +12,7 @@
     <!-- Read by TalkBack for the owl on the budget widget. -->
     <string name="widget_budget_mood_on_track">مطابق برنامه</string>
     <string name="widget_budget_mood_fast">سرعت بالای خرج کردن</string>
+    <!-- Budget widget's bottom line when one budget is being spent faster than an even pace. %1$s is the budget's name, e.g. "Food" -->
     <string name="widget_budget_preview_meta">از ۳,۶۰۰ · ۱۲۰ در روز</string>
     <string name="widget_cash_label">نقدی</string>
     <string name="widget_cash_spend">هزینه نقدی</string>

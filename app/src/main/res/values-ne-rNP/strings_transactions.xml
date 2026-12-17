@@ -98,6 +98,7 @@
         <item quantity="one">ट्याग</item>
         <item quantity="other">ट्यागहरू</item>
     </plurals>
+    <!-- Label of a transaction detail row that names the user&apos;s rule(s) that ran on this transaction -->
     <string name="txn_detail_label_status">स्थिति</string>
     <string name="txn_detail_status_recurring">पुनरावृत्ती हुने</string>
     <string name="txn_detail_label_classification">वर्गीकरण</string>

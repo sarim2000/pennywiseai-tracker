@@ -99,6 +99,7 @@
         <item quantity="one">Etiqueta</item>
         <item quantity="other">Etiquetas</item>
     </plurals>
+    <!-- Label of a transaction detail row that names the user&apos;s rule(s) that ran on this transaction -->
     <string name="txn_detail_label_status">SItuação</string>
     <string name="txn_detail_status_recurring">Recorrentes</string>
     <string name="txn_detail_label_classification">Classificação</string>

@@ -736,6 +736,46 @@ class BackupModelsTest {
         assertEquals(3, plan.paymentsMade)
     }
 
+    /** A backup from before schema 77 has no shared bills: every bill is all yours. */
+    @Test
+    fun oldBackupMissingBillShare_isNotShared() {
+        val json = """
+        {
+          "database": {
+            "subscriptions": [
+              { "id": 9, "merchantName": "Netflix", "amount": "499.00", "nextPaymentDate": "2023-06-01" },
+              { "id": 10, "merchantName": "Streamer", "amount": "300.00", "nextPaymentDate": "2023-06-05",
+                "myShareAmount": "120.50" },
+              { "id": 11, "merchantName": "Music", "amount": "90.00", "nextPaymentDate": "2023-06-07",
+                "shareSplitCount": 3 }
+            ]
+          }
+        }
+        """.trimIndent()
+
+        val subs = backupJson.decodeFromString<PennyWiseBackup>(json).database.subscriptions
+
+        val legacy = subs.single { it.id == 9L }
+        assertNull(legacy.myShareAmount)
+        assertNull(legacy.shareSplitCount)
+        assertEquals(0, BigDecimal("120.50").compareTo(subs.single { it.id == 10L }.myShareAmount))
+        assertEquals(3, subs.single { it.id == 11L }.shareSplitCount)
+    }
+
+    @Test
+    fun billShare_roundTrips() {
+        val sub = SubscriptionEntity(
+            id = 4, merchantName = "Streamer", amount = BigDecimal("300"), nextPaymentDate = null,
+            myShareAmount = BigDecimal("75.25"), shareSplitCount = null
+        )
+        val split = sub.copy(id = 5, myShareAmount = null, shareSplitCount = 4)
+        val decoded = backupJson.decodeFromString<List<SubscriptionEntity>>(backupJson.encodeToString(listOf(sub, split)))
+        assertEquals(0, BigDecimal("75.25").compareTo(decoded[0].myShareAmount))
+        assertNull(decoded[0].shareSplitCount)
+        assertNull(decoded[1].myShareAmount)
+        assertEquals(4, decoded[1].shareSplitCount)
+    }
+
     /**
      * #509 regression. An older backup's account_balances row predates the
      * per-account `lowBalanceThreshold` column, so the key is simply absent.

@@ -110,7 +110,40 @@ data class SubscriptionEntity(
      */
     @ColumnInfo(name = "payments_made", defaultValue = "0")
     val paymentsMade: Int = 0,
+
+    /**
+     * A bill shared with other people, where you pay a set part of it: your
+     * share in [currency], at most [amount]. Null when it isn't a fixed share.
+     * [amount] stays the full charge, which is what the bank SMS matches.
+     * At most one of this and [shareSplitCount] is set; see [myShare].
+     */
+    @ColumnInfo(name = "my_share_amount", defaultValue = "NULL")
+    @Contextual
+    val myShareAmount: BigDecimal? = null,
+
+    /**
+     * A bill split equally between this many people, you included (2 or more).
+     * Null when it isn't split equally. See [myShare].
+     */
+    @ColumnInfo(name = "share_split_count", defaultValue = "NULL")
+    val shareSplitCount: Int? = null,
 )
+
+/**
+ * The part of this bill that is yours: the fixed share (never above the bill,
+ * which a later price change can bring below it), the bill divided equally, or
+ * the whole bill when it isn't shared. Not rounded, like
+ * [com.pennywiseai.tracker.domain.spending.SubscriptionCost]: the display rounds.
+ */
+fun SubscriptionEntity.myShare(): BigDecimal {
+    myShareAmount?.let { return it.min(amount).max(BigDecimal.ZERO) }
+    shareSplitCount?.takeIf { it > 1 }?.let { return amount.divide(BigDecimal(it), java.math.MathContext.DECIMAL64) }
+    return amount
+}
+
+/** Whether only part of this bill is yours ([myShare] is less than the bill). */
+val SubscriptionEntity.isShared: Boolean
+    get() = myShareAmount != null || (shareSplitCount ?: 0) > 1
 
 @Serializable
 enum class SubscriptionState {

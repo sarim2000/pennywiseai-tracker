@@ -420,5 +420,9 @@ class ReceiptExtractorTest {
         assertNull(amount("TOTAL KD 12.500", currency = "INR"))
         assertNull(amount("TOTAL BD 12.500", currency = "INR"))
         assertNull(amount("TOTAL SR 45.00", currency = "INR"))
+        // The form's own currency: a Kuwaiti receipt on a KWD form is read.
+        assertEquals(BigDecimal("12.500"), amount("TOTAL KD 12.500", currency = "KWD"))
+        assertEquals(BigDecimal("45.00"), amount("TOTAL SR 45.00", currency = "SAR"))
+        assertNull(amount("TOTAL KD 12.500", currency = "SAR"))
     }
 }

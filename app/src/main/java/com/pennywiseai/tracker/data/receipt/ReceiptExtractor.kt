@@ -99,8 +99,12 @@ object ReceiptExtractor {
     private val CASH_PAID = Regex("""\b(?:amount|total)\s+paid\b""", RegexOption.IGNORE_CASE)
 
     // Short letter marks of Gulf currencies ("KD 12.500", "SR 45.00"). Too common as words to
-    // name a currency, but right before a figure they mean it isn't the form's: left blank.
-    private val UNPLACED_MARK = Regex("""(?<![A-Za-z])(?:KD|BD|SR|QR|RO|JD|LE)\.?\s*$""")
+    // name a currency anywhere, but right before a figure they say whose it is: read when
+    // that is the form's currency, left blank when it isn't.
+    private val UNPLACED_MARK = Regex("""(?<![A-Za-z])(KD|BD|SR|QR|RO|JD|LE)\.?\s*$""")
+    private val UNPLACED_CODES = mapOf(
+        "KD" to "KWD", "BD" to "BHD", "SR" to "SAR", "QR" to "QAR", "RO" to "OMR", "JD" to "JOD", "LE" to "EGP"
+    )
 
     // "before tax", "excl. VAT", "pre-tax": the bill without its tax, never what was paid.
     private val PRE_TAX = Regex(
@@ -196,7 +200,7 @@ object ReceiptExtractor {
         // No currency anywhere, not even the form's: the figure can't be told.
         if (named.isEmpty() && formCurrency == null) return null
         val digits = digitsOf(named, formCurrency)
-        val values = amountsOrNull(figureLine, digits) ?: return null
+        val values = amountsOrNull(figureLine, digits, formCurrency) ?: return null
         // Two different figures on the total's line ("TOTAL 9.45 Invoice #1250"): which is the bill isn't clear.
         if (values.any { it.compareTo(values.first()) != 0 }) return null
         return values.firstOrNull()?.let { it to named }
@@ -236,7 +240,7 @@ object ReceiptExtractor {
     }
 
     /** The amounts on [line] read with [digits] decimals; null when one of them can't be read for sure. */
-    private fun amountsOrNull(line: String, digits: Int?): List<BigDecimal>? {
+    private fun amountsOrNull(line: String, digits: Int?, formCurrency: String?): List<BigDecimal>? {
         val text = DATE_OR_TIME.replace(line, " ").let { stripped ->
             // "AED 1 250.00" is one figure; "Total 3 120.00" may be a count and a price.
             val spaced = SPACED.findAll(stripped).toList()
@@ -247,7 +251,10 @@ object ReceiptExtractor {
         val tokens = NUMBER.findAll(text).toList()
         // A refund or a credit ("TOTAL -12.50"): not a purchase to fill in.
         if (tokens.any { negative(text, it.range) || misread(text, it.range) }) return null
-        if (tokens.any { UNPLACED_MARK.containsMatchIn(text.substring(0, it.range.first)) }) return null
+        val otherCurrency = tokens.any { token ->
+            UNPLACED_MARK.find(text.substring(0, token.range.first))?.let { UNPLACED_CODES[it.groupValues[1]] != formCurrency } == true
+        }
+        if (otherCurrency) return null
         val values = tokens.map { amount(it.value, digits, centsOnly = false) ?: return null }
         return values.filter { it < BigDecimal(MAX_AMOUNT) }
     }

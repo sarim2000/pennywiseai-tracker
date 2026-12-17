@@ -38,6 +38,16 @@ class NetWorthTest {
     }
 
     @Test
+    fun `an investment account counts, apart from the money to spend`() {
+        val accounts = listOf(account("1111", "1000"), account("WALLET", "60000", type = "INVESTMENT"))
+        val total = NetWorth.totals(accounts).single()
+        assertEquals(d("1000"), total.assets)
+        assertEquals(d("60000"), total.investments)
+        assertEquals(d("61000"), total.net)
+        assertEquals(listOf("1111"), com.pennywiseai.tracker.presentation.home.spendableAccounts(accounts).map { it.accountLast4 })
+    }
+
+    @Test
     fun `owing more than is held is a negative net worth`() {
         val total = NetWorth.totals(listOf(account("1111", "1000"), account("4444", "5000", type = "LOAN"))).single()
         assertEquals(d("-4000"), total.net)

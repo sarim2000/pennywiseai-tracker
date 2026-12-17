@@ -45,6 +45,8 @@ import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.presentation.accounts.displayName
 import com.pennywiseai.tracker.presentation.accounts.icon
 import com.pennywiseai.tracker.presentation.common.ReceiptPreview
+import com.pennywiseai.tracker.presentation.transactions.CountsAsInvested
+import com.pennywiseai.tracker.presentation.transactions.InvestIntoChips
 import com.pennywiseai.tracker.presentation.transactions.transactionTypeLabel
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.AmountKeyboardBar
@@ -380,6 +382,16 @@ fun TransactionTabContent(
                     onClick = { focusManager.clearFocus(); showDatePicker = true },
                     leading = { Icon(Icons.Default.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 )
+            }
+
+            if (uiState.transactionType == TransactionType.INVESTMENT) {
+                InvestIntoChips(
+                    accounts.filter { it.isInvestment && it.currency == uiState.currency },
+                    label = { it.displayLabel },
+                    onPick = viewModel::investInto
+                )
+            } else if (isTransfer && uiState.toAccount?.isInvestment == true && uiState.selectedAccount?.isInvestment != true) {
+                CountsAsInvested()
             }
 
             // ── More details: time, notes, reference, tags, budget impact, receipt ──

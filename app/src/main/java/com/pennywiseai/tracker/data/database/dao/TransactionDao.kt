@@ -9,35 +9,45 @@ import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
-// `counts_as_spending` as it should be stored (#1830): a TRANSFER whose destination is a
-// Loan account. A credit card isn't one, so a card bill payment stays out of spending.
-// Nor is a transfer from one loan to another: refinancing spends nothing. A source with no bank
-// that is the row's own account is at the row's bank, as shiftTransferLeg reads it.
-// An account's type is its newest typed row's: a backup merge can leave older rows of another type.
-// A flagged row whose destination account no longer exists keeps its flag: deleting a
-// paid-off loan must not take its EMIs out of past months' spending.
-internal const val COUNTS_AS_SPENDING_SQL = """
-    UPDATE transactions SET counts_as_spending = (transaction_type = 'TRANSFER'
-      AND IFNULL((
+/** The newest stored type of a transfer's source account, '' when it has none. A source with no
+ * bank that is the row's own account is at the row's bank, as shiftTransferLeg reads it. */
+private const val FROM_TYPE_SQL = """IFNULL((
         SELECT UPPER(ab.account_type) FROM account_balances ab
         WHERE ab.bank_name = IFNULL(transactions.from_bank_name,
             CASE WHEN transactions.account_number = transactions.from_account THEN transactions.bank_name END)
           AND ab.account_last4 = transactions.from_account
           AND ab.account_type IS NOT NULL
-        ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') != 'LOAN'
-      AND (
-        IFNULL((
-            SELECT UPPER(ab.account_type) FROM account_balances ab
-            WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account
-              AND ab.account_type IS NOT NULL
-            ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') = 'LOAN'
-        OR (counts_as_spending = 1 AND to_bank_name IS NOT NULL AND to_account IS NOT NULL AND NOT EXISTS (
-            SELECT 1 FROM account_balances ab
-            WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account))))
+        ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '')"""
+
+/** The newest stored type of a transfer's destination account, '' when it has none. */
+private const val TO_TYPE_SQL = """IFNULL((
+        SELECT UPPER(ab.account_type) FROM account_balances ab
+        WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account
+          AND ab.account_type IS NOT NULL
+        ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '')"""
+
+private const val TO_ACCOUNT_DELETED_SQL = """(to_bank_name IS NOT NULL AND to_account IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM account_balances ab
+        WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account))"""
+
+// `counts_as_spending` and `counts_as_investment` as they should be stored: a TRANSFER whose
+// destination is a Loan account (#1830), or an Investment one (#1799). A credit card is neither,
+// so a card bill payment stays out of spending. Nor is a transfer between two loans (refinancing
+// spends nothing) or between two investments (a switch invests nothing new).
+// An account's type is its newest typed row's: a backup merge can leave older rows of another type.
+// A flagged row whose destination account no longer exists keeps its flag: deleting a
+// paid-off loan or a sold fund must not change past months' totals.
+internal const val COUNTS_AS_SPENDING_SQL = """
+    UPDATE transactions SET
+      counts_as_spending = (transaction_type = 'TRANSFER' AND $FROM_TYPE_SQL != 'LOAN'
+        AND ($TO_TYPE_SQL = 'LOAN' OR (counts_as_spending = 1 AND $TO_ACCOUNT_DELETED_SQL))),
+      counts_as_investment = (transaction_type = 'TRANSFER' AND $FROM_TYPE_SQL != 'INVESTMENT'
+        AND ($TO_TYPE_SQL = 'INVESTMENT' OR (counts_as_investment = 1 AND $TO_ACCOUNT_DELETED_SQL)))
 """
 
-/** Whether counts_as_spending may need setting or clearing after writing this row. */
-private fun TransactionEntity.mayCountAsSpending() = transactionType == TransactionType.TRANSFER || countsAsSpending
+/** Whether counts_as_spending or counts_as_investment may need setting or clearing after writing this row. */
+private fun TransactionEntity.mayCountAsSpending() =
+    transactionType == TransactionType.TRANSFER || countsAsSpending || countsAsInvestment
 
 /** Whether row `t` belongs to the `:profileId` profile (null for all); see [MERCHANT_SUGGESTIONS_SQL]. */
 internal const val IN_PROFILE_SQL = """
@@ -861,12 +871,12 @@ interface TransactionDao {
     @Query("UPDATE transactions SET transfer_pair_id = :pairId WHERE id IN (:ids)")
     suspend fun linkTransferPair(pairId: String, ids: List<Long>)
 
-    /** Sets [ids]' counts_as_spending from their type and destination; call after writing either. */
+    /** Sets [ids]' counts_as_spending and counts_as_investment from their type and destination; call after writing either. */
     @Query(COUNTS_AS_SPENDING_SQL + " WHERE id IN (:ids)")
     suspend fun refreshCountsAsSpending(ids: List<Long>)
 
     /** [refreshCountsAsSpending] for every row that is or was flagged: after an account's type changes, or a restore. */
-    @Query(COUNTS_AS_SPENDING_SQL + " WHERE transaction_type = 'TRANSFER' OR counts_as_spending = 1")
+    @Query(COUNTS_AS_SPENDING_SQL + " WHERE transaction_type = 'TRANSFER' OR counts_as_spending = 1 OR counts_as_investment = 1")
     suspend fun refreshAllCountsAsSpending()
 
     /**

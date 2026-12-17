@@ -389,6 +389,12 @@ class AddViewModel @Inject constructor(
         }
     }
 
+    /** An Investment entry that went into [account] (#1799) is a transfer into it, counted as invested. */
+    fun investInto(account: AccountBalanceEntity) {
+        updateTransactionType(TransactionType.TRANSFER)
+        updateToAccount(account)
+    }
+
     // Transaction Tab Functions
     fun updateTransactionAmount(amount: String) {
         val filtered = amount.filter { it.isDigit() || it == '.' }

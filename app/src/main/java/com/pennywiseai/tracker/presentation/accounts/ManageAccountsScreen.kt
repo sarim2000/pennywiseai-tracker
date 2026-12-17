@@ -222,7 +222,10 @@ fun ManageAccountsScreen(
                 viewModel.isAccountHidden(it.bankName, it.accountLast4)
             }
             val visibleRegularAccounts = nonLoanAccounts.filter {
-                !it.isCreditCard && !viewModel.isAccountHidden(it.bankName, it.accountLast4)
+                !it.isCreditCard && !it.isInvestment && !viewModel.isAccountHidden(it.bankName, it.accountLast4)
+            }
+            val visibleInvestments = nonLoanAccounts.filter {
+                it.isInvestment && !viewModel.isAccountHidden(it.bankName, it.accountLast4)
             }
             val visibleCreditCards = nonLoanAccounts.filter {
                 it.isCreditCard && !viewModel.isAccountHidden(it.bankName, it.accountLast4)
@@ -233,14 +236,14 @@ fun ManageAccountsScreen(
             val hiddenCreditCards = nonLoanAccounts.filter {
                 it.isCreditCard && viewModel.isAccountHidden(it.bankName, it.accountLast4)
             }
-            val allRegularAccounts = nonLoanAccounts.filter { !it.isCreditCard }
+            val allRegularAccounts = nonLoanAccounts.filter { !it.isCreditCard && !it.isInvestment }
             val hiddenCount = hiddenRegularAccounts.size + hiddenCreditCards.size + hiddenLoanAccounts.size
 
             val bankAccountItem: @Composable (AccountBalanceEntity, Boolean, ListItemPosition) -> Unit = { account, isHidden, position ->
                 AccountItem(
                     account = account,
                     // Cards link to bank accounts; a loan with the same last digits must not pick them up.
-                    linkedCards = if (account.isLoan) emptyList() else uiState.linkedCards[account.accountLast4] ?: emptyList(),
+                    linkedCards = if (account.isLoan || account.isInvestment) emptyList() else uiState.linkedCards[account.accountLast4] ?: emptyList(),
                     isHidden = isHidden,
                     isUnanchored = (account.bankName to account.accountLast4) in uiState.unanchoredAccounts,
                     position = position,
@@ -447,6 +450,15 @@ fun ManageAccountsScreen(
                     }
                 }
 
+                if (visibleInvestments.isNotEmpty()) {
+                    item { AccountsSectionHeader(stringResource(R.string.manage_accounts_section_investments)) }
+                    itemsIndexed(visibleInvestments, key = { _, a -> accountKey(a) }) { index, account ->
+                        Box(Modifier.animateItem()) {
+                            bankAccountItem(account, false, ListItemPosition.from(index, visibleInvestments.size))
+                        }
+                    }
+                }
+
                 // Ignored accounts, collapsed under one row.
                 if (hiddenCount > 0) {
                     item {
@@ -631,11 +643,12 @@ fun ManageAccountsScreen(
     if (showReorderSheet) {
         val (loans, nonLoans) = visibleAccounts.partition { it.isLoan }
         ReorderAccountsSheet(
-            // The groups in the screen's order: banks, cards, loans.
+            // The groups in the screen's order: banks, cards, loans, investments.
             groups = listOf(
-                stringResource(R.string.manage_accounts_section_bank) to nonLoans.filterNot { it.isCreditCard },
+                stringResource(R.string.manage_accounts_section_bank) to nonLoans.filterNot { it.isCreditCard || it.isInvestment },
                 stringResource(R.string.manage_accounts_section_credit_cards) to nonLoans.filter { it.isCreditCard },
-                stringResource(R.string.manage_accounts_section_loan_accounts) to loans
+                stringResource(R.string.manage_accounts_section_loan_accounts) to loans,
+                stringResource(R.string.manage_accounts_section_investments) to nonLoans.filter { it.isInvestment }
             ).filter { it.second.isNotEmpty() },
             onReorder = viewModel::reorderAccounts,
             onDismiss = { showReorderSheet = false }

@@ -38,16 +38,22 @@ fun TransactionEntity.countedAmount(): BigDecimal {
 }
 
 /**
- * A loan EMI (#1830): a transfer into a Loan account, which lowers what's owed but
- * is money spent all the same. A paired leg isn't one: the pair counts as a transfer.
+ * The type totals count this transaction as. A transfer into a Loan account is an EMI (#1830):
+ * it lowers what's owed but is money spent. One into an Investment account, a SIP say (#1799),
+ * is invested. Anything else is its stored type; so is a paired leg: the pair counts as a transfer.
  */
-val TransactionEntity.isSpendingTransfer: Boolean
-    get() = transactionType == TransactionType.TRANSFER && countsAsSpending && !isPairedTransferLeg
+val TransactionEntity.totalsType: TransactionType
+    get() = when {
+        transactionType != TransactionType.TRANSFER || isPairedTransferLeg -> transactionType
+        countsAsSpending -> TransactionType.EXPENSE
+        countsAsInvestment -> TransactionType.INVESTMENT
+        else -> transactionType
+    }
 
 /**
  * This transaction as a total should see it: [TransactionEntity.amount] cut to
- * [countedAmount], or null when nothing of it counts. A [isSpendingTransfer] comes
- * out as an EXPENSE. Only for computing totals — never display the result or move
+ * [countedAmount], or null when nothing of it counts, with its
+ * [totalsType]. Only for computing totals — never display the result or move
  * a balance with it: its amount isn't what the user paid, nor its type what was stored.
  *
  * The cut copy drops its loan link, split shares and money back (the counted
@@ -58,7 +64,7 @@ val TransactionEntity.isSpendingTransfer: Boolean
 fun TransactionEntity.forTotals(): TransactionEntity? {
     val counted = countedAmount()
     if (counted.signum() == 0) return null
-    val row = if (isSpendingTransfer) copy(transactionType = TransactionType.EXPENSE) else this
+    val row = if (totalsType != transactionType) copy(transactionType = totalsType) else this
     return if (counted.compareTo(amount) == 0) row else row.copy(
         amount = counted, loanId = null, loanContribution = null, lentSharesTotal = null,
         refundedTotal = null, refundLinkedTotal = null

@@ -221,4 +221,13 @@ class TransactionFiltersTest {
         assertEquals(BigDecimal("100"), totals["INR"]!!.expenses)
         assertEquals(BigDecimal("5000"), totals["USD"]!!.expenses)
     }
+
+    @Test
+    fun `a transfer into an investment account counts as invested, never as spent`() {
+        val sip = emi().copy(countsAsSpending = false, countsAsInvestment = true)
+        assertEquals(TransactionType.INVESTMENT, sip.forTotals()!!.transactionType)
+        val totals = breakdownByCurrency(listOf(tx(amount = "100"), sip))["INR"]!!
+        assertEquals(BigDecimal("100"), totals.expenses)
+        assertSame(sip.copy(transferPairId = "pair").let { it.forTotals() }?.transactionType, TransactionType.TRANSFER)
+    }
 }

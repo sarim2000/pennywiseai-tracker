@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.presentation.accounts
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -92,6 +93,81 @@ internal fun UpdateBalanceDialog(
             colors = RoundedField.colors(MaterialTheme.colorScheme.surfaceContainerHighest)
         )
     }
+}
+
+/**
+ * An investment account's value now and what was put in (#1799). [invested] is null when that
+ * isn't known for the account, and then isn't asked. [onConfirm] gets it only when it was changed.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun UpdateInvestmentDialog(
+    account: AccountBalanceEntity,
+    invested: BigDecimal?,
+    onDismiss: () -> Unit,
+    onConfirm: (value: BigDecimal, invested: BigDecimal?) -> Unit
+) {
+    var valueText by remember { mutableStateOf(account.balance.stripTrailingZeros().toPlainString()) }
+    var investedText by remember { mutableStateOf(invested?.stripTrailingZeros()?.toPlainString().orEmpty()) }
+
+    PennyWiseFormSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.investment_update_value),
+        subtitle = account.displayLabel,
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.accounts_action_cancel),
+                confirmText = stringResource(R.string.manage_accounts_action_update),
+                onConfirm = withCommittedText {
+                    valueText.toBigDecimalOrNull()?.let { value ->
+                        onConfirm(value, investedText.toBigDecimalOrNull()?.takeIf { invested == null || it.compareTo(invested) != 0 })
+                    }
+                },
+                confirmEnabled = valueText.toBigDecimalOrNull() != null &&
+                    (invested == null || investedText.toBigDecimalOrNull() != null)
+            )
+        }
+    ) {
+        InvestmentAmountField(valueText, { valueText = it }, R.string.investment_current_value, null, account.currency)
+        if (invested != null) {
+            Spacer(Modifier.height(Spacing.sm))
+            InvestmentAmountField(
+                investedText, { investedText = it }, R.string.investment_invested, R.string.investment_invested_hint, account.currency
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InvestmentAmountField(
+    text: String,
+    onTextChange: (String) -> Unit,
+    @StringRes label: Int,
+    @StringRes hint: Int?,
+    currency: String
+) {
+    val entry = rememberAmountEntry(text, { if (it.isEmpty() || it.matches(Regex("^\\d*\\.?\\d*$"))) onTextChange(it) }, currency)
+    val sum = entry.sumHint
+    TextField(
+        state = entry.state,
+        inputTransformation = entry.inputTransformation,
+        isError = sum?.isError == true,
+        supportingText = sum.orSupporting(hint?.let { { Text(stringResource(it)) } }),
+        label = { Text(stringResource(label)) },
+        leadingIcon = {
+            Text(
+                text = CurrencyFormatter.getCurrencySymbol(currency),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        lineLimits = TextFieldLineLimits.SingleLine,
+        modifier = Modifier.fillMaxWidth().then(entry.modifier),
+        shape = RoundedField.shape,
+        colors = RoundedField.colors(MaterialTheme.colorScheme.surfaceContainerHighest)
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

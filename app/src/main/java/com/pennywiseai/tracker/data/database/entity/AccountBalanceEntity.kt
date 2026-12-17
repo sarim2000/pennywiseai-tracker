@@ -54,7 +54,7 @@ data class AccountBalanceEntity(
     val sourceType: String? = null, // TRANSACTION, SMS_BALANCE, MANUAL, CARD_LINK
 
     @ColumnInfo(name = "account_type")
-    val accountType: String? = null, // SAVINGS, CURRENT, CREDIT, CASH, WALLET, LOAN
+    val accountType: String? = null, // SAVINGS, CURRENT, CREDIT, CASH, WALLET, LOAN, INVESTMENT
 
     @ColumnInfo(name = "created_at")
     @Contextual
@@ -94,7 +94,16 @@ data class AccountBalanceEntity(
     /** When [cardBillAmount] was entered: it belongs to the statement closed by then. */
     @ColumnInfo(name = "card_bill_as_of", defaultValue = "NULL")
     @Contextual
-    val cardBillAsOf: LocalDateTime? = null
+    val cardBillAsOf: LocalDateTime? = null,
+
+    /**
+     * An investment account's money put in before its recorded transfers (#1799): what's
+     * invested is this plus them, so a value update moves the gain, never this. Account-level
+     * like alias; null when it isn't known.
+     */
+    @ColumnInfo(name = "invested_base", defaultValue = "NULL")
+    @Contextual
+    val investedBase: BigDecimal? = null
 ) {
     /**
      * Label to show wherever the user picks or reads this account: the user-set
@@ -108,6 +117,10 @@ data class AccountBalanceEntity(
     /** A bank loan account (home, car, personal loan) — not the person-to-person Loans feature. (#792) */
     val isLoan: Boolean
         get() = accountType.equals(LOAN_TYPE, ignoreCase = true)
+
+    /** Money held in a fund, stocks or a deposit: counts in net worth, never as money to spend. (#1799) */
+    val isInvestment: Boolean
+        get() = accountType.equals(INVESTMENT_TYPE, ignoreCase = true)
 
     /**
      * The balance is an amount owed, not money held: credit cards and loan
@@ -136,6 +149,7 @@ data class AccountBalanceEntity(
                 cardDueDay = from.cardDueDay,
                 cardBillAmount = from.cardBillAmount.takeIf { sameCurrency },
                 cardBillAsOf = from.cardBillAsOf.takeIf { sameCurrency },
+                investedBase = from.investedBase.takeIf { sameCurrency },
             )
         }
 
@@ -148,6 +162,9 @@ data class AccountBalanceEntity(
 
         /** Stored `account_type` of a bank loan account; see [isLoan]. */
         const val LOAN_TYPE = "LOAN"
+
+        /** Stored `account_type` of an investment account; see [isInvestment]. */
+        const val INVESTMENT_TYPE = "INVESTMENT"
 
         /**
          * Human-readable label for an account. Mobile-money wallets have no

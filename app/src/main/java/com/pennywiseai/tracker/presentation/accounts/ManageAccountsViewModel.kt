@@ -50,19 +50,20 @@ data class ManageAccountsUiState(
     val showSupportNudge: Boolean = false
 )
 
-/** Cash and wallets have no card or account number, so their identifier is optional. */
+/** Cash, wallets and investments have no card or account number, so their identifier is optional. */
 internal val AccountType.identifierIsOptional: Boolean
-    get() = this == AccountType.CASH || this == AccountType.WALLET
+    get() = this == AccountType.CASH || this == AccountType.WALLET || this == AccountType.INVESTMENT
 
 /**
  * The identifier an account is saved under: what was typed, else "CASH" for cash and the
  * marker SMS-parsed wallets already use ([AccountBalanceEntity.WALLET_ACCOUNT_MARKER]) so
- * a manual wallet named like the parser's ("PhonePe Wallet") is the same account.
+ * a manual wallet named like the parser's ("PhonePe Wallet") is the same account. An
+ * investment (#1799) takes the marker too: it's known by its name alone.
  */
 internal fun accountIdentifier(type: AccountType, typed: String): String = when {
     typed.isNotEmpty() -> typed
     type == AccountType.CASH -> "CASH"
-    type == AccountType.WALLET -> AccountBalanceEntity.WALLET_ACCOUNT_MARKER
+    type == AccountType.WALLET || type == AccountType.INVESTMENT -> AccountBalanceEntity.WALLET_ACCOUNT_MARKER
     else -> typed
 }
 
@@ -89,6 +90,7 @@ data class AccountFormState(
     val accountLast4: String = "",
     val balance: String = "",
     val creditLimit: String = "",
+    val invested: String = "",
     val accountType: AccountType = AccountType.SAVINGS,
     val currency: String = "INR",
     val isValid: Boolean = false,
@@ -254,6 +256,12 @@ class ManageAccountsViewModel @Inject constructor(
         }
     }
 
+    fun updateInvested(invested: String) {
+        if (invested.isEmpty() || invested.matches(Regex("^\\d*\\.?\\d*$"))) {
+            _formState.update { it.copy(invested = invested) }
+        }
+    }
+
     fun updateAccountType(type: AccountType) {
         _formState.update {
             val id = identifierAfterTypeChange(it.accountType, type, it.accountLast4)
@@ -311,7 +319,11 @@ class ManageAccountsViewModel @Inject constructor(
             } else {
                 // Cash/regular manual account: seed an OPENING anchor + current row so
                 // its balance derives from opening + Σ(transactions) going forward.
-                accountBalanceRepository.seedManualAccount(template, BigDecimal(state.balance))
+                accountBalanceRepository.seedManualAccount(
+                    template,
+                    BigDecimal(state.balance),
+                    invested = (state.invested.toBigDecimalOrNull() ?: BigDecimal(state.balance)).takeIf { template.isInvestment }
+                )
             }
 
             // Clear form (keep the base currency as the next default)
@@ -645,7 +657,9 @@ class ManageAccountsViewModel @Inject constructor(
                     }
                     return@launch
                 }
-                if (source.isCreditCard != target.isCreditCard || source.isLoan != target.isLoan) {
+                if (source.isCreditCard != target.isCreditCard || source.isLoan != target.isLoan ||
+                    source.isInvestment || target.isInvestment
+                ) {
                     _uiState.update {
                         it.copy(errorMessage = UiText.Res(R.string.manage_accounts_msg_merge_card_mismatch))
                     }

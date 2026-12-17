@@ -40,3 +40,18 @@ fun signedAccountSum(
     }
     return sum
 }
+
+/**
+ * Money moved into the account less money moved out, over the [transfers] that name it. For an
+ * investment account (#1799) this and [com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity.investedBase]
+ * are what was put in; any other row on it (a dividend, a charge) is part of its gain.
+ */
+fun netTransfersInto(
+    bankName: String,
+    accountLast4: String,
+    currency: String,
+    transfers: List<TransactionEntity>
+): BigDecimal = signedAccountSum(
+    bankName, accountLast4, direct = emptyList(),
+    transfers = transfers.filter { it.transactionType == TransactionType.TRANSFER }
+) { it.currency == currency }

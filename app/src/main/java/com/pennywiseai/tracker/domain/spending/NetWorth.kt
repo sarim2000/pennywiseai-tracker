@@ -3,13 +3,14 @@ package com.pennywiseai.tracker.domain.spending
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import java.math.BigDecimal
 
-enum class NetWorthGroup { ASSETS, CARDS, LOANS }
+enum class NetWorthGroup { ASSETS, INVESTMENTS, CARDS, LOANS }
 
 /** Which part of net worth [account] counts in: a liability is taken off, the rest is held. */
 val AccountBalanceEntity.netWorthGroup: NetWorthGroup
     get() = when {
         isLoan -> NetWorthGroup.LOANS
         isCreditCard -> NetWorthGroup.CARDS
+        isInvestment -> NetWorthGroup.INVESTMENTS
         else -> NetWorthGroup.ASSETS
     }
 
@@ -20,8 +21,10 @@ data class NetWorthTotal(
     /** The full outstanding on cards, billed and not yet billed. */
     val cards: BigDecimal,
     val loans: BigDecimal,
+    /** What investment accounts are worth now (#1799). */
+    val investments: BigDecimal = BigDecimal.ZERO,
 ) {
-    val net: BigDecimal get() = assets - cards - loans
+    val net: BigDecimal get() = assets + investments - cards - loans
 }
 
 object NetWorth {
@@ -39,6 +42,7 @@ object NetWorth {
                 assets = sum(NetWorthGroup.ASSETS),
                 cards = sum(NetWorthGroup.CARDS),
                 loans = sum(NetWorthGroup.LOANS),
+                investments = sum(NetWorthGroup.INVESTMENTS),
             )
         }.sortedByDescending { total -> accounts.count { it.currency == total.currency } }
 }

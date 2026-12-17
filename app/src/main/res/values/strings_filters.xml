@@ -25,4 +25,5 @@
     <string name="account_type_cash">Cash</string>
     <string name="account_type_wallet">Wallet</string>
     <string name="account_type_loan">Loan</string>
+    <string name="account_type_investment">Investment</string>
 </resources>

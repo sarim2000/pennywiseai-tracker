@@ -21,6 +21,13 @@
     <string name="account_detail_income">Income</string>
     <string name="account_detail_expenses">Expenses</string>
     <string name="account_detail_net">Net</string>
+    <string name="investment_current_value">Current value</string>
+    <string name="investment_invested">Invested</string>
+    <string name="investment_gain">Gain</string>
+    <string name="investment_loss">Loss</string>
+    <string name="investment_update_value">Update value</string>
+    <string name="investment_invested_hint">Money you put in, less what you took out</string>
+    <string name="investment_transfers_hint">Money you move into this account counts as invested</string>
     <!-- %1$s = formatted amount; marks an estimate across currencies -->
     <string name="account_detail_estimated_amount">est. %1$s</string>
     <!-- %1$s = formatted balance after the transaction -->
@@ -74,6 +81,9 @@
     <string name="add_account_identifier_label">Identifier (Optional)</string>
     <string name="add_account_last4_label">Last 4 Digits *</string>
     <string name="add_account_balance_label">Current Balance *</string>
+    <string name="add_account_current_value_label">Current Value *</string>
+    <string name="add_account_invested_label">Invested so far</string>
+    <string name="add_account_invested_hint">Optional: what you put in, to show your gain. Blank means the same as the current value.</string>
     <string name="add_account_credit_limit_label">Credit Limit</string>
     <string name="add_account_credit_limit_hint">Optional: Set credit limit for utilization tracking</string>
 
@@ -140,6 +150,7 @@
     <string name="manage_accounts_section_credit_cards">Credit Cards</string>
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
     <string name="manage_accounts_section_loan_accounts">Loan Accounts</string>
+    <string name="manage_accounts_section_investments">Investments</string>
     <string name="manage_accounts_hidden_header">Ignored Accounts (%1$d)</string>
     <string name="manage_accounts_reorder_title">Reorder accounts</string>
     <string name="manage_accounts_reorder_description">Drag accounts into the order you want. Home and Accounts list them this way.</string>
@@ -340,5 +351,6 @@
     <string name="net_worth_summary_hint">What you own minus what you owe</string>
     <string name="net_worth_assets">Accounts</string>
     <string name="net_worth_cards">Credit cards</string>
+    <string name="net_worth_investments">Investments</string>
     <string name="net_worth_loans">Loans</string>
 </resources>

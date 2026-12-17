@@ -130,10 +130,37 @@ class CountsAsSpendingMigrationTest {
         assertEquals(listOf(0L, 0L, 0L, 1L, 1L), all.map { flag(it) })
     }
 
-    private fun migrate() = runBlocking { PennyWiseMigrations.MIGRATION_77_78.migrate(connection) }
+    @Test
+    fun `money into an investment account counts as invested, a switch or a redemption doesn't`() {
+        account("Fund A", "WALLET", "INVESTMENT")
+        account("Fund B", "WALLET", "INVESTMENT")
+        val sip = tx("TRANSFER", toBank = "Fund A", toAccount = "WALLET")
+        val switch = tx("TRANSFER", fromBank = "Fund A", fromAccount = "WALLET", toBank = "Fund B", toAccount = "WALLET")
+        val redemption = tx("TRANSFER", fromBank = "Fund A", fromAccount = "WALLET", toBank = "Bank", toAccount = "0001")
+        val emi = tx("TRANSFER", toBank = "Bank", toAccount = "0002")
+        val all = listOf(sip, switch, redemption, emi)
+        migrate()
 
-    private fun flag(id: Long): Long =
-        connection.prepare("SELECT counts_as_spending FROM transactions WHERE id = ?").use {
+        connection.execSQL(com.pennywiseai.tracker.data.database.dao.COUNTS_AS_SPENDING_SQL)
+        assertEquals(listOf(1L, 0L, 0L, 0L), all.map { flag(it, "counts_as_investment") })
+        assertEquals(listOf(0L, 0L, 0L, 1L), all.map { flag(it) })
+
+        // A fund sold and its account deleted: past months keep what was invested.
+        connection.execSQL("DELETE FROM account_balances WHERE bank_name = 'Fund A'")
+        connection.execSQL(com.pennywiseai.tracker.data.database.dao.COUNTS_AS_SPENDING_SQL)
+        assertEquals(1L, flag(sip, "counts_as_investment"))
+    }
+
+    /** 77→78, then the column 78→79 adds, which the DAO's SQL also writes. */
+    private fun migrate() {
+        runBlocking { PennyWiseMigrations.MIGRATION_77_78.migrate(connection) }
+        val has = connection.prepare("SELECT COUNT(*) FROM pragma_table_info('transactions') WHERE name = 'counts_as_investment'")
+            .use { it.step(); it.getLong(0) > 0 }
+        if (!has) connection.execSQL("ALTER TABLE transactions ADD COLUMN counts_as_investment INTEGER NOT NULL DEFAULT 0")
+    }
+
+    private fun flag(id: Long, column: String = "counts_as_spending"): Long =
+        connection.prepare("SELECT $column FROM transactions WHERE id = ?").use {
             it.bindLong(1, id)
             it.step()
             it.getLong(0)

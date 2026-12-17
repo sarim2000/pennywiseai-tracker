@@ -167,7 +167,12 @@ data class TransactionEntity(
     // balances and the list, but totals count it as spending (see forTotals). Kept
     // in step with the account's type by TransactionDao.refreshCountsAsSpending.
     @ColumnInfo(name = "counts_as_spending", defaultValue = "0")
-    val countsAsSpending: Boolean = false
+    val countsAsSpending: Boolean = false,
+
+    // A TRANSFER into an Investment account (#1799), a SIP say: totals count it as
+    // invested. Kept in step the same way as counts_as_spending.
+    @ColumnInfo(name = "counts_as_investment", defaultValue = "0")
+    val countsAsInvestment: Boolean = false
 )
 
 /** Whether [txn] can be marked reimbursable: money out that isn't one already. */

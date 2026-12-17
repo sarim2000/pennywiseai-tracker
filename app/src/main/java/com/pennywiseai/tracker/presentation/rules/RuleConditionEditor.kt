@@ -243,7 +243,14 @@ internal fun ConditionFieldSelector(
                 state = rememberSyncedTextFieldState(condition.value) { onConditionChange(condition.copy(value = it)) },
                 label = { Text(stringResource(R.string.rules_day_of_month_label)) },
                 placeholder = { Text(stringResource(R.string.rules_day_of_month_placeholder)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                // A list needs its commas, which some number pads don't have.
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (condition.operator == ConditionOperator.IN || condition.operator == ConditionOperator.NOT_IN) {
+                        KeyboardType.Text
+                    } else {
+                        KeyboardType.Number
+                    }
+                ),
                 modifier = Modifier.fillMaxWidth(),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 shape = RoundedField.shape,

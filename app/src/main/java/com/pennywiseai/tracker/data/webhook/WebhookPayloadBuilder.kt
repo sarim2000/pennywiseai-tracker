@@ -223,7 +223,11 @@ internal fun webhookTransactionPayload(transaction: TransactionEntity, currency:
         transaction.dateTime.toString(), transaction.updatedAt.toString(), transaction.bankName, transaction.accountNumber?.takeLast(4))
 
 internal fun webhookSummary(rows: List<TransactionWithSplits>, currency: String, countCredit: Boolean): WebhookSummaryPayload {
-    val selected = rows.filter { it.transaction.currency == currency && !it.transaction.isDeleted }.forTotals()
+    // By stored type: receivers are promised a summary without transfers (docs/webhooks.md), so a
+    // loan EMI, which forTotals counts as spending, stays out as its TRANSFER row does.
+    val selected = rows.filter {
+        it.transaction.currency == currency && !it.transaction.isDeleted && it.transaction.transactionType != TransactionType.TRANSFER
+    }.forTotals()
     val income = selected.filter { it.transaction.transactionType == TransactionType.INCOME }.sumOf { it.transaction.amount }
     val expenses = selected.filter { it.transaction.transactionType == TransactionType.EXPENSE ||
         (countCredit && it.transaction.transactionType == TransactionType.CREDIT) }

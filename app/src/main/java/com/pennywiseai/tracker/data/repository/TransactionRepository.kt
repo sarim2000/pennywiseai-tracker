@@ -116,7 +116,7 @@ open class TransactionRepository @Inject constructor(
         val named = withCurrentCategoryNames(listOf(transaction))
         val row = (if (joinTrip) transactionDao.withTripGroup(named) else named).single()
         // The trip may have been deleted since the lookup; the row must not be saved pointing at nothing.
-        return if (joinTrip) transactionDao.insertClearingDanglingGroup(row) else transactionDao.insertTransaction(row)
+        return transactionDao.insertClearingDanglingGroup(row)
     }
 
     /** Each row's id, in order; -1 for a row the database ignored (its hash is already there). */
@@ -222,6 +222,8 @@ open class TransactionRepository @Inject constructor(
                 updatedAt = LocalDateTime.now()
             )
         )
+        // Its type or destination may have changed: a transfer into a Loan account is spending (#1830).
+        transactionDao.refreshCountsAsSpending(listOf(transaction.id))
         // Links, not totals: the totals skip links to deleted rows, which still count once restored.
         if (refundLinkDao.hasLinks(transaction.id)) {
             refundLinkDao.dropBrokenLinks(transaction.id)
@@ -643,6 +645,9 @@ open class TransactionRepository @Inject constructor(
                 targetAccountLast4 = targetAccountLast4,
                 updatedAt = LocalDateTime.now()
             )
+        }.also {
+            // The transfers now name the merged account, which may or may not be a Loan (#1830).
+            if (ids.isNotEmpty()) transactionDao.refreshAllCountsAsSpending()
         }
     }
 

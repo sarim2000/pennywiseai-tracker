@@ -485,6 +485,9 @@ class BackupImporter @Inject constructor(
                 skippedRows += backup.database.budgetCategoryMonthSnapshots.size
             }
 
+            // A backup from before counts_as_spending (#1830) restores every EMI unflagged.
+            database.transactionDao().refreshAllCountsAsSpending()
+
             // Import preferences
             importPreferences(backup.preferences) { profileIdMap[it] }
 
@@ -842,6 +845,9 @@ class BackupImporter @Inject constructor(
                     }
                 }
             }
+
+            // A backup from before counts_as_spending (#1830) restores every EMI unflagged.
+            database.transactionDao().refreshAllCountsAsSpending()
 
             // Import preferences (merge with existing)
             importPreferences(backup.preferences) { profileIdMap[it] }

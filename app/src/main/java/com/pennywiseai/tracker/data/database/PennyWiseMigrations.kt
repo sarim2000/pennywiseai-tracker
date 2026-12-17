@@ -719,6 +719,37 @@ object PennyWiseMigrations {
         }
     }
 
+    /**
+     * A loan EMI marked as a transfer into a Loan account counts as spending (#1830):
+     * adds `counts_as_spending` and flags the live transfers whose destination names an
+     * account whose newest type is LOAN (and whose source isn't a loan too), as [com.pennywiseai.tracker.data.database.dao.TransactionDao.refreshCountsAsSpending]
+     * does from now on. Plain ADD COLUMN and correlated subqueries that SQLite 3.18 runs.
+     */
+    val MIGRATION_77_78 = object : Migration(77, 78) {
+        override suspend fun migrate(db: SQLiteConnection) {
+            if (!db.hasColumn("transactions", "counts_as_spending")) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN counts_as_spending INTEGER NOT NULL DEFAULT 0")
+            }
+            db.execSQL(
+                """
+                UPDATE transactions SET counts_as_spending = 1
+                WHERE is_deleted = 0 AND transaction_type = 'TRANSFER'
+                  AND IFNULL((SELECT UPPER(ab.account_type) FROM account_balances ab
+                              WHERE ab.bank_name = transactions.to_bank_name
+                                AND ab.account_last4 = transactions.to_account
+                                AND ab.account_type IS NOT NULL
+                              ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') = 'LOAN'
+                  AND IFNULL((SELECT UPPER(ab.account_type) FROM account_balances ab
+                              WHERE ab.bank_name = IFNULL(transactions.from_bank_name,
+                                  CASE WHEN transactions.account_number = transactions.from_account THEN transactions.bank_name END)
+                                AND ab.account_last4 = transactions.from_account
+                                AND ab.account_type IS NOT NULL
+                              ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') != 'LOAN'
+                """.trimIndent()
+            )
+        }
+    }
+
     /** Live transaction rows matching [where], with the columns [signedAccountSum] reads. */
     internal fun SQLiteConnection.ledgerRows(where: String, vararg args: String): List<TransactionEntity> {
         val converters = Converters()
@@ -796,6 +827,7 @@ object PennyWiseMigrations {
         MIGRATION_71_72,
         MIGRATION_73_74,
         MIGRATION_75_76,
+        MIGRATION_77_78,
     )
 }
 

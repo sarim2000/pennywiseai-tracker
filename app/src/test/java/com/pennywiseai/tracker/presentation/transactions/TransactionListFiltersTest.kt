@@ -52,6 +52,13 @@ class TransactionListFiltersTest {
         filterByType(oneOfEachType, filter).map { it.transactionType }.toSet()
 
     @Test
+    fun `a loan EMI is filtered as an expense, not a transfer`() {
+        val emi = tx(99, type = TransactionType.TRANSFER).copy(countsAsSpending = true)
+        assertEquals(listOf(emi), filterByType(listOf(emi), TransactionTypeFilter.EXPENSE))
+        assertEquals(emptyList<TransactionEntity>(), filterByType(listOf(emi), TransactionTypeFilter.TRANSFER))
+    }
+
+    @Test
     fun `the All type filter keeps every row`() {
         assertEquals(oneOfEachType, filterByType(oneOfEachType, TransactionTypeFilter.ALL))
     }

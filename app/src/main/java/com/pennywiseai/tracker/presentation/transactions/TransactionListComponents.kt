@@ -217,15 +217,16 @@ private fun dayFlows(
     convertedAmounts: Map<Long, BigDecimal>,
     displayCurrency: String?
 ): List<Pair<String, BigDecimal>> = rows.mapNotNull { tx ->
-    val sign = when (tx.transactionType) {
+    // As the totals count it: loans, lent shares and excluded rows drop out, and a loan EMI is spent (#1830).
+    val countedRow = (if (splitShares != null) splitShares.forTotals(tx) else tx.forTotals())
+        ?: return@mapNotNull null
+    val sign = when (countedRow.transactionType) {
         TransactionType.INCOME -> BigDecimal.ONE
         TransactionType.EXPENSE -> BigDecimal.ONE.negate()
         // Card spend, like transfers, stays out of Spent / Money in, so out of the net too.
         TransactionType.CREDIT, TransactionType.TRANSFER, TransactionType.INVESTMENT -> return@mapNotNull null
     }
-    // As the totals count it: loans, lent shares and excluded rows drop out.
-    val counted = (if (splitShares != null) splitShares.forTotals(tx) else tx.forTotals())?.amount
-        ?: return@mapNotNull null
+    val counted = countedRow.amount
     val shown = splitShares?.shownAmount(tx) ?: tx.amount
     val converted = convertedAmounts[tx.id]
     if (converted != null && displayCurrency != null && shown.signum() != 0) {

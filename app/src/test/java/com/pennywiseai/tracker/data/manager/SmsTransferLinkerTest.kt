@@ -99,6 +99,7 @@ class SmsTransferLinkerTest {
 
     private val transactionDao = mockk<TransactionDao> {
         coEvery { getTransactionById(any()) } answers { txns[firstArg()] }
+        coEvery { refreshCountsAsSpending(any()) } returns Unit
         coEvery { setTransferToSide(any(), any(), any(), any()) } answers {
             val id = firstArg<Long>()
             txns[id] = txns.getValue(id).copy(toBankName = secondArg(), toAccount = thirdArg()); 1
@@ -153,7 +154,7 @@ class SmsTransferLinkerTest {
         }
     }
     private val database = mockk<PennyWiseDatabase>()
-    private val repo = AccountBalanceRepository(dao, mockk(), database, mockk(relaxed = true), CoroutineScope(Dispatchers.Unconfined))
+    private val repo = AccountBalanceRepository(dao, mockk { coEvery { refreshAllCountsAsSpending() } returns Unit }, database, mockk(relaxed = true), CoroutineScope(Dispatchers.Unconfined))
     private fun linkerFor(banks: Set<String>) =
         SmsTransferLinker(transactionDao, repo, ignored, { bank, currency, suffix ->
             merges["$bank|$currency|$suffix"] ?: suffix
@@ -321,6 +322,8 @@ class SmsTransferLinkerTest {
         link(id)
 
         assertEquals(listOf(9 to "5000.00", 10 to "4900.00"), history(FAR))
+        // Its destination is now a Loan account: the EMI flag is recomputed (#1830).
+        coVerify { transactionDao.refreshCountsAsSpending(listOf(id)) }
     }
 
     @Test

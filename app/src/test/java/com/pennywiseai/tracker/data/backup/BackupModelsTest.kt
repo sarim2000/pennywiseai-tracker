@@ -79,6 +79,25 @@ class BackupModelsTest {
         assertNull(restored.reimbursedById)
     }
 
+    /** A backup from before schema 78 has no flag: it restores unflagged, and the importer recomputes it (#1830). */
+    @Test
+    fun oldBackupTransferWithoutCountsAsSpending_restoresUnflagged() {
+        val oldShape = """
+            {"amount":"5000","merchantName":"Example EMI","category":"Others",
+             "transactionType":"TRANSFER","dateTime":"2026-01-01T00:00:00",
+             "transactionHash":"synthetic-old-emi","toBankName":"Bank","toAccount":"0002"}
+        """.trimIndent()
+        assertFalse(backupJson.decodeFromString<TransactionEntity>(oldShape).countsAsSpending)
+    }
+
+    @Test
+    fun countsAsSpendingSurvivesBackupRoundtrip() {
+        val emi = TransactionEntity(amount = BigDecimal("5000"), merchantName = "Example EMI", category = "Others",
+            transactionType = TransactionType.TRANSFER, dateTime = LocalDateTime.of(2026, 1, 1, 0, 0),
+            transactionHash = "synthetic-emi", toBankName = "Bank", toAccount = "0002", countsAsSpending = true)
+        assertTrue(backupJson.decodeFromString<TransactionEntity>(backupJson.encodeToString(emi)).countsAsSpending)
+    }
+
     @Test
     fun reimbursementSurvivesBackupRoundtrip() {
         val expense = TransactionEntity(id = 7, amount = BigDecimal("1200.00"), merchantName = "Example hotel",

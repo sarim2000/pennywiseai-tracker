@@ -171,4 +171,54 @@ class TransactionFiltersTest {
         )
         assertEquals(listOf(BigDecimal("300.00"), BigDecimal("200.00")), row.forTotals()!!.splits.map { it.amount })
     }
+
+    private fun emi(pairId: String? = null) = tx(amount = "5000").copy(
+        transactionType = TransactionType.TRANSFER, countsAsSpending = true, transferPairId = pairId,
+        fromBankName = "Bank", fromAccount = "0001", toBankName = "Bank", toAccount = "0002"
+    )
+
+    @Test
+    fun `a transfer into a loan account counts as an expense, once`() {
+        // #1830: the EMI stays a transfer stored, keeps its currency, and is spending in totals.
+        val counted = emi().copy(currency = "USD").forTotals()!!
+        assertEquals(TransactionType.EXPENSE, counted.transactionType)
+        assertEquals(BigDecimal("5000"), counted.amount)
+        assertEquals("USD", counted.currency)
+        assertEquals(counted, counted.forTotals())
+    }
+
+    @Test
+    fun `an unflagged transfer and a flagged paired leg stay transfers`() {
+        val plain = emi().copy(countsAsSpending = false)
+        assertSame(plain, plain.forTotals())
+        val leg = emi(pairId = "pair")
+        assertSame(leg, leg.forTotals())
+    }
+
+    @Test
+    fun `a flagged transfer with splits keeps them and turns expense`() {
+        val row = TransactionWithSplits(emi(), listOf(
+            TransactionSplitEntity(transactionId = 7, category = "Loan", amount = BigDecimal("5000"))
+        ))
+        val counted = row.forTotals()!!
+        assertEquals(TransactionType.EXPENSE, counted.transaction.transactionType)
+        assertEquals(listOf(BigDecimal("5000")), counted.splits.map { it.amount })
+    }
+
+    @Test
+    fun `Home's spent counts a flagged transfer and not an unflagged one`() {
+        val coffee = tx(amount = "100")
+        assertEquals(BigDecimal("5100"), breakdownByCurrency(listOf(coffee, emi()))["INR"]!!.expenses)
+        assertEquals(
+            BigDecimal("100"),
+            breakdownByCurrency(listOf(coffee, emi().copy(countsAsSpending = false)))["INR"]!!.expenses
+        )
+    }
+
+    @Test
+    fun `a flagged transfer in another currency stays in its own bucket`() {
+        val totals = breakdownByCurrency(listOf(tx(amount = "100"), emi().copy(currency = "USD")))
+        assertEquals(BigDecimal("100"), totals["INR"]!!.expenses)
+        assertEquals(BigDecimal("5000"), totals["USD"]!!.expenses)
+    }
 }

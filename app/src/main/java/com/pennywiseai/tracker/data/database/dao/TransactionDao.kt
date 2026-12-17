@@ -11,11 +11,17 @@ import java.time.LocalDateTime
 
 // `counts_as_spending` as it should be stored (#1830): a TRANSFER whose destination is a
 // Loan account. A credit card isn't one, so a card bill payment stays out of spending.
+// A flagged row whose destination account no longer exists keeps its flag: deleting a
+// paid-off loan must not take its EMIs out of past months' spending.
 internal const val COUNTS_AS_SPENDING_SQL = """
-    UPDATE transactions SET counts_as_spending = (transaction_type = 'TRANSFER' AND EXISTS (
-        SELECT 1 FROM account_balances ab
-        WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account
-          AND UPPER(ab.account_type) = 'LOAN'))
+    UPDATE transactions SET counts_as_spending = (transaction_type = 'TRANSFER' AND (
+        EXISTS (
+            SELECT 1 FROM account_balances ab
+            WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account
+              AND UPPER(ab.account_type) = 'LOAN')
+        OR (counts_as_spending = 1 AND to_bank_name IS NOT NULL AND to_account IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM account_balances ab
+            WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account))))
 """
 
 /** Whether row `t` belongs to the `:profileId` profile (null for all); see [MERCHANT_SUGGESTIONS_SQL]. */

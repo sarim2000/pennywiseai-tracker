@@ -91,8 +91,9 @@ internal fun filterByType(
     typeFilter: TransactionTypeFilter,
 ): List<TransactionEntity> {
     val types = typeFilter.transactionTypes ?: return transactions
-    // A loan EMI (#1830) is listed as the transfer it is, and under Expense / Spending as the totals count it.
-    return transactions.filter { it.transactionType in types || (it.isSpendingTransfer && TransactionType.EXPENSE in types) }
+    // A loan EMI (#1830) is filtered as the totals count it: under Expense / Spending, not Transfer,
+    // so each filter's rows add up to the figure shown above them.
+    return transactions.filter { (if (it.isSpendingTransfer) TransactionType.EXPENSE else it.transactionType) in types }
 }
 
 /**

@@ -86,6 +86,29 @@ class CountsAsSpendingMigrationTest {
         assertEquals(0L, flag(emi))
     }
 
+    @Test
+    fun `a flagged EMI keeps its flag when its loan account is deleted, and loses it when the account stops being a loan`() {
+        val refreshAll = com.pennywiseai.tracker.data.database.dao.COUNTS_AS_SPENDING_SQL +
+            " WHERE transaction_type = 'TRANSFER' OR counts_as_spending = 1"
+        val emi = tx("TRANSFER", toBank = "Bank", toAccount = "0002")
+        val cleared = tx("TRANSFER", toBank = null, toAccount = null)
+        migrate()
+        connection.execSQL("UPDATE transactions SET counts_as_spending = 1 WHERE id = $cleared")
+        assertEquals(1L, flag(emi))
+
+        connection.execSQL("UPDATE account_balances SET account_type = 'SAVINGS' WHERE account_last4 = '0002'")
+        connection.execSQL(refreshAll)
+        assertEquals(0L, flag(emi))
+
+        connection.execSQL("UPDATE account_balances SET account_type = 'LOAN' WHERE account_last4 = '0002'")
+        connection.execSQL(refreshAll)
+        connection.execSQL("DELETE FROM account_balances WHERE account_last4 = '0002'")
+        connection.execSQL(refreshAll)
+        assertEquals(1L, flag(emi))
+        // A destination the linker cleared is no longer an EMI.
+        assertEquals(0L, flag(cleared))
+    }
+
     private fun migrate() = runBlocking { PennyWiseMigrations.MIGRATION_77_78.migrate(connection) }
 
     private fun flag(id: Long): Long =

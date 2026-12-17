@@ -653,6 +653,9 @@ open class TransactionRepository @Inject constructor(
                 targetAccountLast4 = targetAccountLast4,
                 updatedAt = LocalDateTime.now()
             )
+        }.also {
+            // The transfers now name the merged account, which may or may not be a Loan (#1830).
+            if (ids.isNotEmpty()) transactionDao.refreshAllCountsAsSpending()
         }
     }
 

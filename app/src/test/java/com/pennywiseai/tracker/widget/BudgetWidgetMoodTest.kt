@@ -81,12 +81,16 @@ class BudgetWidgetMoodTest {
 
     @Test
     fun `one budget over pace isn't hidden by another under it`() {
-        val weeklyOver = limit(spent = 600, budget = 700, start = "2026-11-16", end = "2026-11-22")
-        val monthlyUnder = limit(spent = 0, budget = 30000, start = "2026-11-01", end = "2026-11-30")
+        val weeklyOver = limit(spent = 600, budget = 700, start = "2026-11-16", end = "2026-11-22", name = "Weekly")
+        val monthlyUnder = limit(spent = 0, budget = 30000, start = "2026-11-01", end = "2026-11-30", name = "Monthly")
         assertEquals(true, widgetOverPace(LocalDate.parse("2026-11-17"), listOf(weeklyOver, monthlyUnder)))
         // The widget names the one that is fast, not the one whose figure it shows (#1444).
         assertEquals(weeklyOver.group.budget.name, widgetFastBudget(LocalDate.parse("2026-11-17"), listOf(weeklyOver, monthlyUnder)))
         assertEquals(null, widgetFastBudget(LocalDate.parse("2026-11-17"), listOf(monthlyUnder)))
+        // Two fast budgets: the one further past its pace, whichever comes first.
+        val weeklyFurther = limit(spent = 700, budget = 700, start = "2026-11-16", end = "2026-11-22", name = "Further")
+        assertEquals("Further", widgetFastBudget(LocalDate.parse("2026-11-17"), listOf(weeklyOver, weeklyFurther)))
+        assertEquals("Further", widgetFastBudget(LocalDate.parse("2026-11-17"), listOf(weeklyFurther, weeklyOver)))
     }
 
     @Test
@@ -103,12 +107,13 @@ class BudgetWidgetMoodTest {
         budget: Int,
         start: String,
         end: String,
-        type: BudgetGroupType = BudgetGroupType.LIMIT
+        type: BudgetGroupType = BudgetGroupType.LIMIT,
+        name: String = "Budget"
     ): BudgetGroupSpending {
         val from = LocalDate.parse(start)
         val to = LocalDate.parse(end)
         val entity = BudgetEntity(
-            id = 1, name = "Budget", limitAmount = BigDecimal(budget), periodType = BudgetPeriodType.MONTHLY,
+            id = 1, name = name, limitAmount = BigDecimal(budget), periodType = BudgetPeriodType.MONTHLY,
             startDate = from, endDate = to, currency = "INR", groupType = type
         )
         return BudgetGroupSpending(

@@ -680,6 +680,9 @@ class RuleEngineTest {
         assertTrue(matches(TransactionField.TRANSACTION_DAY_OF_MONTH, ConditionOperator.EQUALS, "5"))
         assertTrue(matches(TransactionField.TRANSACTION_DAY_OF_MONTH, ConditionOperator.IN, "1, 5"))
         assertTrue(matches(TransactionField.TRANSACTION_DAY_OF_MONTH, ConditionOperator.EQUALS, "05"))
+        assertFalse(matches(TransactionField.TRANSACTION_DAY_OF_MONTH, ConditionOperator.NOT_IN, "1, 5"))
+        assertTrue(matches(TransactionField.TRANSACTION_DAY_OF_MONTH, ConditionOperator.NOT_IN, "1, 15"))
+        assertFalse(matches(TransactionField.TRANSACTION_DAY_OF_MONTH, ConditionOperator.NOT_EQUALS, "5"))
         assertTrue(matches(TransactionField.TRANSACTION_HOUR, ConditionOperator.EQUALS, "9"))
         assertFalse(matches(TransactionField.TRANSACTION_HOUR, ConditionOperator.EQUALS, "10"))
 

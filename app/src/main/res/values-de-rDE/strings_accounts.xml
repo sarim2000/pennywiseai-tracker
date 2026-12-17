@@ -134,6 +134,7 @@
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
     <string name="manage_accounts_section_loan_accounts">Darlehenskonten</string>
     <string name="manage_accounts_hidden_header">Ignorierte Konten (%1$d)</string>
+    <!-- Content description of a row's drag handle; %1$s is the account's name -->
     <string name="manage_accounts_reassign_title">Vorhandene Transaktionen verschieben?</string>
     <plurals name="manage_accounts_reassign_message">
         <item quantity="one">%1$d Transaktion von diesem Konto ist auf ein anderes Profil gesetzt. Verschieben Sie es auch in das neue Profil?</item>

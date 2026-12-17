@@ -1425,4 +1425,34 @@ class BackupModelsTest {
         assertEquals(listOf(exclusion), restored.database.tripExclusions)
         assertEquals(1, restored.metadata.statistics.totalTripExclusions)
     }
+
+    /** #1395: a backup written before account reordering restores with no order. */
+    @Test
+    fun oldBackupWithoutAccountOrder_restoresNoOrder() {
+        val json = """
+        {
+          "_format": "PennyWise Backup v1.3",
+          "preferences": {
+            "app": { "has_shown_scan_tutorial": true, "ignored_accounts": ["Zqt Bank_1111"] }
+          }
+        }
+        """.trimIndent()
+
+        val app = backupJson.decodeFromString<PennyWiseBackup>(json).preferences.app
+
+        assertTrue(app.accountOrder.isEmpty())
+        assertEquals(listOf("Zqt Bank_1111"), app.ignoredAccounts)
+    }
+
+    @Test
+    fun accountOrderSurvivesBackupRoundtrip() {
+        val order = listOf("Qrx Bank_3333", "Zqt Bank_1111", "Zqt Bank_2222")
+        val backup = PennyWiseBackup(preferences = PreferencesSnapshot(app = AppPreferences(accountOrder = order)))
+
+        val json = backupJson.encodeToString(backup)
+        val restored = backupJson.decodeFromString<PennyWiseBackup>(json)
+
+        assertTrue(json.contains("\"account_order\""))
+        assertEquals(order, restored.preferences.app.accountOrder)
+    }
 }

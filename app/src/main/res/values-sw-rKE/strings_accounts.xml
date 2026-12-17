@@ -133,6 +133,7 @@
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
     <string name="manage_accounts_section_loan_accounts">Akaunti za Mikopo</string>
     <string name="manage_accounts_hidden_header">Akaunti Zilizopuuzwa (%1$d)</string>
+    <!-- Content description of a row's drag handle; %1$s is the account's name -->
     <string name="manage_accounts_reassign_title">Uhamishe miamala iliyopo?</string>
     <plurals name="manage_accounts_reassign_message">
         <item quantity="one">Muamala %1$d wa akaunti hii umewekwa kwenye wasifu mwingine. Uuhamishe pia kwenye wasifu mpya?</item>

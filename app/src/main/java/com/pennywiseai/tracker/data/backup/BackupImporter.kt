@@ -12,6 +12,7 @@ import com.pennywiseai.tracker.data.database.entity.builtinKey
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.findUnlinkedTransferPairs
 import com.pennywiseai.tracker.data.ledger.signedAccountSum
+import com.pennywiseai.tracker.data.preferences.AccountOrderStore
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
@@ -1445,6 +1446,10 @@ class BackupImporter @Inject constructor(
             ignoredAccountsStore.replaceAll(
                 ignoredAccountsStore.keys() + preferences.app.ignoredAccounts
             )
+        }
+        // The backup's order wins; one without an order leaves this device's alone.
+        if (preferences.app.accountOrder.isNotEmpty()) {
+            AccountOrderStore(context).replaceAll(preferences.app.accountOrder)
         }
         preferences.app.lastReviewPromptTime?.let {
             userPreferencesRepository.updateLastReviewPromptTime(it)

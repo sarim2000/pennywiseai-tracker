@@ -35,7 +35,7 @@ class BOCBankParser : BankParser() {
     }
 
     override fun extractTransactionType(message: String): TransactionType? {
-        val transactionLabel = TRANSACTION_PREFIX.find(message)?.value?.lowercase() ?: return null
+        val transactionLabel = TRANSACTION_PREFIX.find(message)?.value?.trim()?.lowercase() ?: return null
 
         return when (transactionLabel) {
             "transfer credit", "atm cash deposit" -> TransactionType.INCOME
@@ -45,7 +45,7 @@ class BOCBankParser : BankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
-        return when (TRANSACTION_PREFIX.find(message)?.value?.lowercase()) {
+        return when (TRANSACTION_PREFIX.find(message)?.value?.trim()?.lowercase()) {
             "transfer credit", "transfer debit" -> "Transfer"
             "pos/atm transaction" -> "POS/ATM Transaction"
             "atm cash deposit" -> "ATM Cash Deposit"

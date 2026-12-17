@@ -72,6 +72,20 @@ class BOCBankParserTest {
                 )
             ),
             ParserTestCase(
+                name = "Leading whitespace",
+                message = "  Transfer Debit Rs 640.25 From A/C No XXXXXXXXXX731. Balance available Rs 9,123.45 - Thank you for banking with BOC",
+                sender = "BOC",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("640.25"),
+                    currency = "LKR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "Transfer",
+                    accountLast4 = "731",
+                    balance = BigDecimal("9123.45"),
+                    isFromCard = false
+                )
+            ),
+            ParserTestCase(
                 name = "OTP is not a transaction",
                 message = "Your BOC verification OTP is 654321. Do not share it with anyone.",
                 sender = "BOC",

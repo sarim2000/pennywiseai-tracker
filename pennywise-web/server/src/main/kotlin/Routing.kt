@@ -48,6 +48,8 @@ fun Application.configureRouting() {
             ComBankParser(),
             // Hatton National Bank (Sri Lanka) — the web tester advertises its samples too.
             HNBBankParser(),
+            // Bank of Ceylon (Sri Lanka, #1825) — the web tester advertises its sample too.
+            BOCBankParser(),
             // Standard Chartered Bangladesh (#1280) — the web tester advertises its sample too.
             StandardCharteredBangladeshParser(),
             // Ethiopia (#716) — Bank of Abyssinia.

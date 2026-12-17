@@ -1315,7 +1315,13 @@ class TransactionDetailViewModel @Inject constructor(
                     receiptManager::deleteReceipt
                 )
                 // The repository kept or dropped the reimbursement columns (#1389); show what it wrote.
-                _transaction.value = keepReimbursement(freshRow, normalizedTransaction)
+                // What it counts as was worked out by the save, from the account it names.
+                val counted = transactionRepository.getTransactionById(normalizedTransaction.id)
+                _transaction.value = keepReimbursement(freshRow, normalizedTransaction).let {
+                    if (counted == null) it else it.copy(
+                        countsAsSpending = counted.countsAsSpending, countsAsInvestment = counted.countsAsInvestment
+                    )
+                }
                 loadReceiptUri(normalizedTransaction)
                 _pendingReceiptUri.value = null
                 _receiptRemoved.value = false

@@ -29,6 +29,11 @@
     <string name="subscription_suggestion_sheet_next">Next payment expected %1$s</string>
     <string name="subscription_suggestion_sheet_track">Track bill</string>
     <string name="subscription_suggestion_sheet_helper">You\'ll get a reminder the day before each payment.</string>
+    <!-- A payment in the review sheet, tapped open to show its SMS -->
+    <string name="subscription_suggestion_payment_show">Show details</string>
+    <string name="subscription_suggestion_payment_hide">Hide details</string>
+    <string name="subscription_suggestion_payment_no_sms">No original message for this payment.</string>
+    <string name="subscription_suggestion_payment_open">Open transaction</string>
 
     <!-- Snackbars. %1$s: merchant name -->
     <string name="subscriptions_suggestion_tracked">Now tracking %1$s</string>

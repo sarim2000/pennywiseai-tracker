@@ -7,6 +7,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.database.entity.countedCategory
 import com.pennywiseai.tracker.data.ledger.forTotals
+import com.pennywiseai.tracker.data.ledger.isSpendingTransfer
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import java.math.BigDecimal
 
@@ -90,7 +91,8 @@ internal fun filterByType(
     typeFilter: TransactionTypeFilter,
 ): List<TransactionEntity> {
     val types = typeFilter.transactionTypes ?: return transactions
-    return transactions.filter { it.transactionType in types }
+    // A loan EMI (#1830) is listed as the transfer it is, and under Expense / Spending as the totals count it.
+    return transactions.filter { it.transactionType in types || (it.isSpendingTransfer && TransactionType.EXPENSE in types) }
 }
 
 /**

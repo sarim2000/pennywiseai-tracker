@@ -202,6 +202,7 @@ class SmsTransferLinker internal constructor(
             if (linked && transfer.id in paired) {
                 if (balances.removeTransferLegBalance(target.bank, target.acct, transfer.id, rebuildStartedAt)) {
                     transactionDao.clearTransferSide(transfer.id, target.bank, target.acct, LocalDateTime.now())
+                    transactionDao.refreshCountsAsSpending(listOf(transfer.id))
                 }
             }
         }
@@ -281,8 +282,13 @@ class SmsTransferLinker internal constructor(
             target.bank, target.acct, txn.dateTime, txn.id, target.incoming, txn.amount, rebuildStartedAt
         ) ?: return
         val now = LocalDateTime.now()
-        if (target.incoming) transactionDao.setTransferToSide(txn.id, target.bank, target.acct, now)
-        else transactionDao.setTransferFromSide(txn.id, target.bank, target.acct, now)
+        if (target.incoming) {
+            transactionDao.setTransferToSide(txn.id, target.bank, target.acct, now)
+            // Named a Loan account as its destination: an EMI, spending in the totals (#1830).
+            transactionDao.refreshCountsAsSpending(listOf(txn.id))
+        } else {
+            transactionDao.setTransferFromSide(txn.id, target.bank, target.acct, now)
+        }
     }
 
     private fun accountCurrency(sourceType: String?, currency: String, bank: String): String =

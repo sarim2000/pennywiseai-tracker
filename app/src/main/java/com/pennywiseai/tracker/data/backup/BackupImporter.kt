@@ -88,6 +88,8 @@ class BackupImporter @Inject constructor(
                 findUnlinkedTransferPairs(dao.getUnlinkedTransfers()).forEach { (source, destination) ->
                     dao.linkTransferPair(UUID.randomUUID().toString(), listOf(source, destination))
                 }
+                // A backup from before counts_as_spending (#1830) restores every EMI unflagged.
+                dao.refreshAllCountsAsSpending()
                 // Restored goals and badges are history: the next visit records them without confetti.
                 userPreferencesRepository.forgetCelebrationSeeds()
             }

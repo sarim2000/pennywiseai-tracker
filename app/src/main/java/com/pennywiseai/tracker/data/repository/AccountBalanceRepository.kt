@@ -441,13 +441,17 @@ open class AccountBalanceRepository @Inject constructor(
     /**
      * Changes an account's type on all of its balance rows, like alias/profile (#792).
      * `is_credit_card` follows the type so the card-only paths (credit limit,
-     * Credit Cards section) switch with it. Balance figures and transactions are
-     * not touched: only how the balance is counted from now on changes.
+     * Credit Cards section) switch with it. Balance figures are not touched: only
+     * how the balance is counted from now on changes. Of the transactions, only
+     * counts_as_spending follows the type (#1830).
      */
     suspend fun setAccountType(bankName: String, accountLast4: String, type: AccountType): Int =
         accountBalanceDao.updateAccountType(
             bankName, accountLast4, type.toDatabaseString(), isCreditCard = type == AccountType.CREDIT
-        )
+        ).also {
+            // Transfers into it count as spending exactly while it's a Loan account (#1830).
+            transactionDao.refreshAllCountsAsSpending()
+        }
 
     /**
      * Makes sure a card the user just marked CREDIT has its own credit card
@@ -705,6 +709,8 @@ open class AccountBalanceRepository @Inject constructor(
     suspend fun restoreAccountType(snapshot: AccountBalanceEntity): Int {
         val type = snapshot.accountType ?: return 0
         return accountBalanceDao.fillMissingAccountType(snapshot.bankName, snapshot.accountLast4, type, snapshot.isCreditCard)
+            // Transfers saved while the type was gone missed their EMI flag (#1830).
+            .also { if (it > 0) transactionDao.refreshAllCountsAsSpending() }
     }
 
     /** Sets (or, with nulls, clears) a credit card's bill on all of its rows. */
@@ -999,6 +1005,8 @@ open class AccountBalanceRepository @Inject constructor(
             fromBankName = fromBankName, toBankName = toBankName
         ))
         if (rowId != -1L) {
+            // Into a Loan account it's an EMI: spending in the totals (#1830).
+            transactionDao.refreshCountsAsSpending(listOf(rowId))
             // FROM leg: money out. Bank-aware so a shared last4 (Kotak ••9999 vs
             // HDFC ••9999) debits the account the user actually picked. Legs are
             // credit-card aware: money arriving at a card pays down outstanding.

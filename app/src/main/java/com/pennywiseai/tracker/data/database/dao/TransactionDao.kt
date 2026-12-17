@@ -9,6 +9,15 @@ import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
+// `counts_as_spending` as it should be stored (#1830): a TRANSFER whose destination is a
+// Loan account. A credit card isn't one, so a card bill payment stays out of spending.
+internal const val COUNTS_AS_SPENDING_SQL = """
+    UPDATE transactions SET counts_as_spending = (transaction_type = 'TRANSFER' AND EXISTS (
+        SELECT 1 FROM account_balances ab
+        WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account
+          AND UPPER(ab.account_type) = 'LOAN'))
+"""
+
 /** Whether row `t` belongs to the `:profileId` profile (null for all); see [MERCHANT_SUGGESTIONS_SQL]. */
 internal const val IN_PROFILE_SQL = """
     (:profileId IS NULL OR COALESCE(
@@ -827,6 +836,14 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET transfer_pair_id = :pairId WHERE id IN (:ids)")
     suspend fun linkTransferPair(pairId: String, ids: List<Long>)
+
+    /** Sets [ids]' counts_as_spending from their type and destination; call after writing either. */
+    @Query(COUNTS_AS_SPENDING_SQL + " WHERE id IN (:ids)")
+    suspend fun refreshCountsAsSpending(ids: List<Long>)
+
+    /** [refreshCountsAsSpending] for every row that is or was flagged: after an account's type changes, or a restore. */
+    @Query(COUNTS_AS_SPENDING_SQL + " WHERE transaction_type = 'TRANSFER' OR counts_as_spending = 1")
+    suspend fun refreshAllCountsAsSpending()
 
     /**
      * Total transactions on an account, including soft-deleted ones. Used by

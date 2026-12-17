@@ -161,7 +161,13 @@ data class TransactionEntity(
     // rows, the part that paid back purchases and so isn't income. Null when none.
     @ColumnInfo(name = "refund_linked_total", defaultValue = "NULL")
     @Contextual
-    val refundLinkedTotal: BigDecimal? = null
+    val refundLinkedTotal: BigDecimal? = null,
+
+    // A TRANSFER into a Loan account (#1830): a loan EMI. It stays a transfer for
+    // balances and the list, but totals count it as spending (see forTotals). Kept
+    // in step with the account's type by TransactionDao.refreshCountsAsSpending.
+    @ColumnInfo(name = "counts_as_spending", defaultValue = "0")
+    val countsAsSpending: Boolean = false
 )
 
 /** Whether [txn] can be marked reimbursable: money out that isn't one already. */

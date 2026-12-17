@@ -156,13 +156,18 @@ class TesseractReceiptTextRecognizer @Inject constructor(
                 ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
             }
         }.getOrNull()
-        val degrees = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+        // Mirrored ones too: turned, then flipped left to right.
+        val turn = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> turn.setRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> turn.setRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> turn.setRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> turn.setScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> turn.apply { setRotate(180f); postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_TRANSPOSE -> turn.apply { setRotate(90f); postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_TRANSVERSE -> turn.apply { setRotate(270f); postScale(-1f, 1f) }
             else -> return bitmap
         }
-        val turn = Matrix().apply { postRotate(degrees) }
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, turn, true).also {
             if (it !== bitmap) bitmap.recycle()
         }

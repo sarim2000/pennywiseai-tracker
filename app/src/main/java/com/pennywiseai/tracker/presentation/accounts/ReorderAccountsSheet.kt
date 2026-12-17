@@ -45,8 +45,9 @@ internal fun ReorderAccountsSheet(
     onDismiss: () -> Unit,
 ) {
     // The sheet's own copy: rows move under the finger before anything is saved.
-    var items by remember { mutableStateOf(groups.map { it.second }) }
-    val save = { onReorder(items.flatten().map { it.orderKey() }) }
+    // Labels come with it: the live groups can change under an open sheet (an account edit landing).
+    var items by remember { mutableStateOf(groups) }
+    val save = { onReorder(items.flatMap { it.second }.map { it.orderKey() }) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -74,15 +75,15 @@ internal fun ReorderAccountsSheet(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Dimensions.Padding.content)
             )
-            items.forEachIndexed { g, accounts ->
+            items.forEachIndexed { g, (label, accounts) ->
                 SectionHeaderV2(
-                    title = groups[g].first,
+                    title = label,
                     topSpacing = Spacing.md,
                     modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
                 )
                 ReorderableAccounts(
                     accounts = accounts,
-                    onMove = { moved -> items = items.toMutableList().also { it[g] = moved } },
+                    onMove = { moved -> items = items.toMutableList().also { it[g] = label to moved } },
                     onDrop = save
                 )
             }

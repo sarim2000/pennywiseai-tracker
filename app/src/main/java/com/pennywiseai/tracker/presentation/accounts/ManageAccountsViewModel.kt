@@ -839,7 +839,8 @@ class ManageAccountsViewModel @Inject constructor(
                     }
                     // The renamed account keeps its place in the user's order (#1395).
                     if (oldKey in accountOrder.value) {
-                        val order = accountOrder.value.map { if (it == oldKey) newKey else it }
+                        // A key left behind by a deleted account of the new name would take the place instead.
+                        val order = accountOrder.value.filter { it != newKey }.map { if (it == oldKey) newKey else it }
                         accountOrderStore.replaceAll(order)
                         accountOrder.value = order
                     }

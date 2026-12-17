@@ -215,16 +215,18 @@ fun AccountDetailScreen(
                 }
             }
 
-            // Summary Statistics
-            item {
-                SummaryStatistics(
-                    totalIncome = uiState.totalIncome,
-                    totalExpenses = uiState.totalExpenses,
-                    netBalance = uiState.netBalance,
-                    period = stringResource(selectedDateRange.labelRes),
-                    primaryCurrency = uiState.primaryCurrency,
-                    hasMultipleCurrencies = uiState.hasMultipleCurrencies
-                )
+            // Summary Statistics: income and spending, which an investment account has none of.
+            if (uiState.currentBalance?.isInvestment != true) {
+                item {
+                    SummaryStatistics(
+                        totalIncome = uiState.totalIncome,
+                        totalExpenses = uiState.totalExpenses,
+                        netBalance = uiState.netBalance,
+                        period = stringResource(selectedDateRange.labelRes),
+                        primaryCurrency = uiState.primaryCurrency,
+                        hasMultipleCurrencies = uiState.hasMultipleCurrencies
+                    )
+                }
             }
 
             // Transactions Header
@@ -488,7 +490,7 @@ private fun CurrentBalanceCard(
                 if (isInvestment && invested != null) InvestedAndGain(invested, balance, accountCurrency)
             }
 
-            Spacer(modifier = Modifier.height(Spacing.xs))
+            Spacer(modifier = Modifier.height(if (isInvestment) Spacing.md else Spacing.xs))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically

@@ -887,6 +887,10 @@ class ManageAccountsViewModel @Inject constructor(
                         currency = resolvedCurrency,
                         targetBalance = newBalance
                     )
+                    // Just made an investment: no gain yet at the balance typed, not at the old one.
+                    if (newType == AccountType.INVESTMENT && beforeTypeChange?.isInvestment == false) {
+                        accountBalanceRepository.updateInvestment(newBankName, accountLast4, newBalance, newBalance)
+                    }
                 } else if (latestBalance == null || !latestBalance.matches(newBalance, newCreditLimit, resolvedCurrency)) {
                     // Insert new balance record with updated values. Skipped when only the
                     // name or type changed: a MANUAL row would make an SMS account look

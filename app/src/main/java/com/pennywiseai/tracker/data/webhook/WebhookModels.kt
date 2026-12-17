@@ -2,12 +2,12 @@ package com.pennywiseai.tracker.data.webhook
 
 import com.pennywiseai.tracker.data.database.entity.WebhookDataType
 import com.pennywiseai.tracker.data.database.entity.WebhookRangePreset
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 
 enum class WebhookSyncReason {
     MANUAL,
@@ -172,7 +172,10 @@ data class WebhookAccountPayload(
     val timestamp: String,
     // Bank loan account (#792): like a credit card, `balance` is the amount owed.
     @SerialName("is_loan")
-    val isLoan: Boolean = false
+    val isLoan: Boolean = false,
+    // Investment account (#1799): `balance` is what it's worth, not cash to spend.
+    @SerialName("is_investment")
+    val isInvestment: Boolean = false
 )
 
 @Serializable

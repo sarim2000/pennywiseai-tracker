@@ -51,6 +51,8 @@ import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.formatAmount
+import com.pennywiseai.tracker.data.ledger.TransferRows
+import com.pennywiseai.tracker.data.ledger.totalsType
 import com.pennywiseai.tracker.domain.loan.LoanMath
 import com.pennywiseai.tracker.presentation.common.ReceiptPreview
 import com.pennywiseai.tracker.ui.LocalNavAnimatedVisibilityScope
@@ -420,7 +422,12 @@ private fun DetailHero(
         }
 
         // The type, once; the date is the Date row below.
-        val typeLabel = stringResource(transactionTypeLabel(transaction.transactionType))
+        val storedTypeLabel = stringResource(transactionTypeLabel(transaction.transactionType))
+        val typeLabel = if (transaction.totalsType == TransactionType.INVESTMENT && transaction.transactionType != TransactionType.INVESTMENT) {
+            "$storedTypeLabel · ${stringResource(R.string.txn_counts_as_invested)}"
+        } else {
+            storedTypeLabel
+        }
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -523,7 +530,7 @@ private fun primaryRows(
     // Account, or both legs of a paired transfer. An account without a number
     // (a Cash account is ("Cash", "")) shows its name instead of a blank (#913).
     val accountText = transaction.accountNumber?.takeIf { it.isNotBlank() }?.let { number ->
-        listOfNotNull(transaction.bankName, "••" + number.takeLast(4)).joinToString(" ")
+        listOfNotNull(transaction.bankName, TransferRows.shortAccount(number)?.let { "••$it" }).joinToString(" ").ifEmpty { null }
     } ?: transaction.bankName
     val showTransferLegs = transaction.fromAccount != null && transaction.toAccount != null
     // A one-legged transfer shows its leg under the details below instead.
@@ -723,7 +730,8 @@ private fun BalanceAdjustmentAction(
 
 /** A leg's account: its last four digits masked, or the bank name when it has no number. */
 private fun maskedLeg(account: String, bank: String?): String = when {
-    account.isBlank() -> bank ?: account
+    // No number to show: a blank one, or the marker a wallet or investment account is saved under.
+    TransferRows.shortAccount(account) == null -> bank ?: account
     account.length > 4 -> "••" + account.takeLast(4)
     else -> account
 }

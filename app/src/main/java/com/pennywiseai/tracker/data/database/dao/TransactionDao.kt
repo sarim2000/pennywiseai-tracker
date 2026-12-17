@@ -442,7 +442,9 @@ interface TransactionDao {
      * (#401), split with people (#346), put toward a goal (#914: the hard delete would cascade the
      * contribution away), marked reimbursable or the payment that paid one back (#1389: a
      * re-parsed row has no mark, and the link has no foreign key), or linked as money back
-     * (#1525: the hard delete would cascade the link away). Everything else is kept,
+     * (#1525: the hard delete would cascade the link away), or turned into a transfer into a
+     * loan or investment account (#1830, #1799: the re-parsed row wouldn't name it, and the
+     * account would lose the money put in). Everything else is kept,
      * since nothing would bring it back:
      * manual / chat / CSV / recurring rows (no sender), PDF imports ("… PDF"
      * sender), bank-app notification rows ([notificationAliases]), and rows
@@ -466,6 +468,7 @@ interface TransactionDao {
           AND id NOT IN (SELECT reimbursed_by_id FROM transactions WHERE reimbursed_by_id IS NOT NULL)
           AND id NOT IN (SELECT purchase_id FROM refund_links)
           AND id NOT IN (SELECT refund_id FROM refund_links)
+          AND counts_as_spending = 0 AND counts_as_investment = 0
           AND sms_sender IS NOT NULL
           AND sms_sender NOT LIKE '% PDF'
           AND sms_sender NOT IN (:notificationAliases)

@@ -5,6 +5,7 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.ledger.totalsType
 import com.pennywiseai.tracker.data.trip.TripBackfill
 import com.pennywiseai.tracker.data.trip.TripNudges
 import com.pennywiseai.tracker.data.trip.backfillWindowEnd
@@ -48,17 +49,18 @@ data class GroupTotals(
  * them. Investments get their own figure (#837): they aren't spending, but a
  * group that holds nothing else used to show "No transactions yet" under a
  * non-zero item count. Transfers stay out of every figure — money moving
- * between your own accounts isn't a total of anything.
+ * between your own accounts isn't a total of anything, unless it counts as spent or
+ * invested ([totalsType]).
  */
 fun groupTotalsOf(transactions: List<TransactionEntity>): GroupTotals = GroupTotals(
     expense = transactions
-        .filter { it.transactionType == TransactionType.EXPENSE || it.transactionType == TransactionType.CREDIT }
+        .filter { it.totalsType == TransactionType.EXPENSE || it.totalsType == TransactionType.CREDIT }
         .sumByCurrency({ it.currency }, { it.amount }),
     income = transactions
-        .filter { it.transactionType == TransactionType.INCOME }
+        .filter { it.totalsType == TransactionType.INCOME }
         .sumByCurrency({ it.currency }, { it.amount }),
     invested = transactions
-        .filter { it.transactionType == TransactionType.INVESTMENT }
+        .filter { it.totalsType == TransactionType.INVESTMENT }
         .sumByCurrency({ it.currency }, { it.amount })
 )
 

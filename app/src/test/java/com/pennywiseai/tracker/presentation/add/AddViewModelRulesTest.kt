@@ -68,6 +68,7 @@ class AddViewModelRulesTest {
                 merchantMappingRepository = mockk { coEvery { getCategoryForMerchant(any()) } returns null },
                 tagRepository = mockk(relaxed = true),
                 receiptManager = mockk(relaxed = true),
+                receiptTextRecognizer = mockk(relaxed = true),
                 unrecognizedSmsRepository = smsRepository,
                 learnedSendersStore = mockk(relaxed = true),
                 profilePreferences = mockk(relaxed = true),

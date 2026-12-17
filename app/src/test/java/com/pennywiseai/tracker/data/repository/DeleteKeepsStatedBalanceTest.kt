@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.data.repository
 
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
+import com.pennywiseai.tracker.data.database.dao.BalanceRowAfter
 import com.pennywiseai.tracker.data.database.dao.BalanceRowAt
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -32,6 +33,8 @@ class DeleteKeepsStatedBalanceTest {
     private val stated = mutableMapOf<Long, Boolean>() // transaction id -> SMS stated a balance
     private var nextId = 1L
     private var pages = 0
+    private val debitCards = mutableMapOf<Pair<String, String>, String>() // (bank, card) -> linked account
+    private val onCard = mutableSetOf<Long>() // transaction ids whose SMS named the debit card
 
     private val dao = Proxy.newProxyInstance(
         AccountBalanceDao::class.java.classLoader, arrayOf(AccountBalanceDao::class.java)
@@ -58,6 +61,18 @@ class DeleteKeepsStatedBalanceTest {
                     BalanceRowAt(it.id, it.balance, it.creditLimit, derived, it.timestamp)
                 }.take(args[4] as Int).also { pages++ }
             "getOwnBalanceRow" -> rows.filter { account(it) && it.transactionId == args[2] }.minByOrNull { it.timestamp }
+            "getOwnBalanceRowViaDebitCard" -> debitCards[args[0] to args[1]]?.let { linked ->
+                rows.filter { it.bankName == args[0] && it.accountLast4 == linked && it.transactionId == args[2] }
+                    .minByOrNull { it.timestamp }
+            }
+            "getBalanceHistoryForAccount" -> rows.filter(::account)
+            "getBalanceRowsAfter" -> rows.filter { account(it) && it.timestamp > args[2] as LocalDateTime }
+                .sortedBy { it.timestamp }
+                .map {
+                    val derived = it.sourceType == "TRANSACTION" &&
+                        (it.smsSource == null || stated[it.transactionId] == false)
+                    BalanceRowAfter(it.id, it.balance, it.creditLimit, derived)
+                }
             "updateBalanceAndLimitById" -> {
                 val i = rows.indexOfFirst { it.id == args[0] }
                 rows[i] = rows[i].copy(balance = args[1] as BigDecimal, creditLimit = args[2] as BigDecimal?)
@@ -120,7 +135,7 @@ class DeleteKeepsStatedBalanceTest {
     private fun txn(id: Long, amount: String? = null) = TransactionEntity(
         id = id, amount = BigDecimal(amount ?: types.getValue(id).second),
         merchantName = "m", category = "c", transactionType = types.getValue(id).first,
-        dateTime = at(0), transactionHash = "h$id", bankName = BANK, accountNumber = ACCT,
+        dateTime = at(0), transactionHash = "h$id", bankName = BANK, accountNumber = if (id in onCard) CARD else ACCT,
         currency = currencies[id] ?: "INR",
         // An SMS that stated the balance saved it with the transaction.
         balanceAfter = if (stated[id] == true) BigDecimal.ONE else null
@@ -334,6 +349,73 @@ class DeleteKeepsStatedBalanceTest {
         assertEquals(listOf(9 to "1000.00", 10 to "1000.00"), history())
     }
 
+    /** A hand-added row on the SMS account, as AddTransactionUseCase books it. */
+    private fun handAdd(id: Long, amount: String, currency: String) = runBlocking {
+        types[id] = TransactionType.EXPENSE to amount
+        currencies[id] = currency
+        repo.applyTransactionToBalance(BANK, ACCT, BigDecimal(amount), TransactionType.EXPENSE, id, currency)
+    }
+
+    private fun balance() = rows.filter { it.bankName == BANK && it.accountLast4 == ACCT }.maxByOrNull { it.timestamp }!!.balance.toPlainString()
+
+    @Test
+    fun `a hand-added amount in another currency never moves an SMS account`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+
+        handAdd(2, "5.00", "USD")
+        assertEquals("1000.00", balance())
+        delete(2)
+        restore(2)
+        edit(2, "7.00")
+        assertEquals("1000.00", balance())
+
+        handAdd(3, "40.00", "INR")
+        assertEquals("960.00", balance())
+    }
+
+    @Test
+    fun `an INR amount never lands on a non-INR bank's account still stored as INR`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00", bank = MISR)
+
+        runBlocking { repo.applyTransactionToBalance(MISR, ACCT, BigDecimal("40.00"), TransactionType.EXPENSE, 2, "INR") }
+        assertEquals(listOf(9 to "1000.00"), history(MISR))
+
+        runBlocking { repo.applyTransactionToBalance(MISR, ACCT, BigDecimal("40.00"), TransactionType.EXPENSE, 3, "EGP") }
+        assertEquals("960.00", history(MISR).last().second)
+    }
+
+    @Test
+    fun `a hand-made card at a non-INR bank keeps taking its chosen currency`() {
+        rows += AccountBalanceEntity(
+            id = nextId++, bankName = MISR, accountLast4 = "4444", balance = BigDecimal("100.00"),
+            timestamp = at(9), sourceType = "MANUAL", isCreditCard = true
+        )
+
+        for (id in 2L..3L) {
+            runBlocking { repo.applyTransactionToBalance(MISR, "4444", BigDecimal("40.00"), TransactionType.EXPENSE, id, "INR") }
+        }
+
+        assertEquals("180.00", history(MISR, "4444").last().second)
+    }
+
+    @Test
+    fun `changing a hand-added row's currency takes it off the account, and back on`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
+        handAdd(2, "40.00", "INR")
+        assertEquals("960.00", balance())
+
+        runBlocking { repo.reflectTransactionEdit(txn(2), txn(2).copy(currency = "USD")) }
+        currencies[2] = "USD"
+        assertEquals("1000.00", balance())
+        delete(2)
+        assertEquals("1000.00", balance())
+        restore(2)
+
+        runBlocking { repo.reflectTransactionEdit(txn(2), txn(2).copy(currency = "INR")) }
+        currencies[2] = "INR"
+        assertEquals("960.00", balance())
+    }
+
     @Test
     fun `a transaction whose SMS stated the balance is never rewritten by a delete, edit or restore`() {
         sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "1000.00")
@@ -534,12 +616,80 @@ class DeleteKeepsStatedBalanceTest {
         assertEquals(listOf(9 to "500.00", 10 to "500.00"), history(acct = FAR))
     }
 
+    // #1545: two SMS for one account stamped the same second.
+    private val sameSecond = at(10).plusSeconds(5)
+
+    @Test
+    fun `a derived SMS in the same second as a stated one keeps the stated row`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "5000.00")
+        sms(2, 0, TransactionType.EXPENSE, "400.00", statedBalance = "4600.00", time = sameSecond)
+        sms(3, 0, TransactionType.EXPENSE, "300.00", time = sameSecond)
+        assertEquals(listOf(9 to "5000.00", 10 to "4600.00", 10 to "4300.00"), history())
+        assertEquals(BigDecimal("4600.00"), rows.single { it.transactionId == 2L }.balance)
+        // The stated row is still the anchor: taking the derived one back returns to it.
+        delete(3)
+        assertEquals(BigDecimal("4600.00"), latest().balance)
+    }
+
+    @Test
+    fun `a stated SMS in the same second as a derived one ends on the stated balance`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "5000.00")
+        sms(3, 0, TransactionType.EXPENSE, "300.00", time = sameSecond)
+        sms(2, 0, TransactionType.EXPENSE, "400.00", statedBalance = "4600.00", time = sameSecond)
+        assertEquals(listOf(9 to "5000.00", 10 to "4700.00", 10 to "4600.00"), history())
+    }
+
+    @Test
+    fun `the same transaction processed twice in a shared second still writes one row`() {
+        sms(1, 9, TransactionType.EXPENSE, "10.00", statedBalance = "5000.00")
+        sms(2, 0, TransactionType.EXPENSE, "400.00", statedBalance = "4600.00", time = sameSecond)
+        sms(3, 0, TransactionType.EXPENSE, "300.00", time = sameSecond)
+        sms(2, 0, TransactionType.EXPENSE, "400.00", statedBalance = "4600.00", time = sameSecond)
+        sms(3, 0, TransactionType.EXPENSE, "300.00", time = sameSecond)
+        assertEquals(listOf(9 to "5000.00", 10 to "4600.00", 10 to "4300.00"), history())
+    }
+
+    @Test
+    fun `a linked debit card's spend deleted, edited and restored moves the account it was booked on`() {
+        // The SMS names the card; its balance row went to the linked account (#1784).
+        debitCards[BANK to CARD] = ACCT
+        onCard += 2
+        withoutLaterAnchor()
+        val before = snapshot()
+
+        delete(2)
+        assertEquals(listOf(9 to "1000.00", 10 to "1000.00", 11 to "950.00"), history())
+        restore(2)
+        assertEquals(before, snapshot())
+
+        edit(2, "130.00")
+        assertEquals(listOf(9 to "1000.00", 10 to "870.00", 11 to "820.00"), history())
+        assertEquals(3, rows.size)
+    }
+
+    @Test
+    fun `a linked debit card's duplicate still in the balance is refunded`() {
+        debitCards[BANK to CARD] = ACCT
+        onCard += 2
+        withoutLaterAnchor()
+        assertEquals(2L, runBlocking { repo.duplicateToRefund(txn(2)) }?.id)
+    }
+
+    @Test
+    fun `a spend on a card linked to no account moves no account's row`() {
+        onCard += 2
+        withoutLaterAnchor()
+        delete(2)
+        assertEquals(listOf(9 to "1000.00", 10 to "900.00", 11 to "850.00"), history())
+    }
+
     private fun latest() = rows.filter { it.bankName == BANK && it.accountLast4 == ACCT }.maxBy { it.timestamp }
 
     private companion object {
         const val BANK = "Test Bank"
         const val ACCT = "1234"
         const val FAR = "5678"
+        const val CARD = "4321"
         const val MISR = "Banque Misr" // a parser whose accounts are EGP
     }
 }

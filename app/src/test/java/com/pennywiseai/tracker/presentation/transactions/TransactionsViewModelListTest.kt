@@ -383,6 +383,7 @@ class TransactionsViewModelListTest {
         // Becoming a transfer clears the mark; the rows also leave an Expense-filtered list.
         coEvery { repo.markAsTransferPair(any(), any()) } answers {
             stored = stored.mapValues { (_, t) -> t.copy(transactionType = TransactionType.TRANSFER, reimbursementStatus = null) }
+            true
         }
         coEvery { repo.restoreTransaction(any(), any(), any()) } answers { }
         mockkObject(WidgetRefresher)

@@ -285,6 +285,8 @@
     <string name="chat_error_model_downloading">मॉडल डाउनलोड हो रहा है। थोड़ा इंतज़ार करें।</string>
     <string name="chat_error_model_not_downloaded">AI मॉडल डाउनलोड नहीं हुआ है। डाउनलोड करने के लिए सेटिंग्स में जाएँ।</string>
     <string name="chat_error_generate_failed">जवाब नहीं बन पाया</string>
+    <!-- A reply failed on a 32-bit phone, where the model can never load -->
+    <!-- By the model's Download button, only on a 32-bit phone; the button is disabled -->
     <string name="chat_error_send_failed">मैसेज नहीं भेजा जा सका</string>
     <string name="chat_error_no_storage">डाउनलोड के लिए स्टोरेज में जगह कम है</string>
     <string name="chat_error_download_unavailable">इस बिल्ड में AI मॉडल डाउनलोड उपलब्ध नहीं है।</string>

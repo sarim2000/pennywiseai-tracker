@@ -29,5 +29,8 @@ interface RuleRepository {
 
     suspend fun saveRuleApplications(applications: List<RuleApplication>)
     suspend fun getRuleApplicationCount(ruleId: String): Int
+
+    /** Names of the rules that changed this transaction. */
+    fun observeRuleNamesForTransaction(transactionId: Long): kotlinx.coroutines.flow.Flow<List<String>>
     suspend fun deleteRuleApplicationsForTransaction(transactionId: String)
 }

@@ -19,7 +19,9 @@ val localProperties = Properties().apply {
 
 android {
     namespace = "com.pennywiseai.tracker"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     buildFeatures {
         buildConfig = true
@@ -395,8 +397,8 @@ android.sourceSets["androidTest"].assets.srcDir("$projectDir/schemas")
 // ponytail: hard-coded versions, drop this once Glance moves the app to 1.2.0.
 configurations.matching { "AndroidTest" in it.name }.configureEach {
     resolutionStrategy.force(
-        "androidx.concurrent:concurrent-futures:1.1.0",
-        "androidx.concurrent:concurrent-futures-ktx:1.1.0",
+        "androidx.concurrent:concurrent-futures:1.3.0",
+        "androidx.concurrent:concurrent-futures-ktx:1.3.0",
     )
 }
 // StringPlaceholderParityTest reads res/ straight off disk, which Gradle can't

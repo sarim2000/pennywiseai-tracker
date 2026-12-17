@@ -119,8 +119,9 @@ object CardBills {
 
     /**
      * A refund, reversal or cashback on the card: it lowers what's owed but isn't a
-     * payment of the bill. Marked as a refund by the user, or worded as one by the
-     * bank; SMS ingestion doesn't mark them.
+     * payment of the bill. Marked as a refund by the user or worded as one by the bank;
+     * SMS ingestion doesn't mark them. Money back linked to a purchase (#1525) is taken
+     * off in [paidPart] instead, so the rest of a payment still pays the bill.
      */
     private fun isPurchaseCredit(t: TransactionEntity): Boolean =
         t.budgetImpactType == BudgetImpactType.DEDUCT_SPENT ||
@@ -135,7 +136,15 @@ object CardBills {
             .filter { it.dateTime.isAfter(after) && !it.dateTime.toLocalDate().isAfter(today) }
             // Both legs of a marked transfer can name the card; the pair is one payment.
             .distinctBy { it.transferPairId ?: "id:${it.id}" }
-            .fold(BigDecimal.ZERO) { sum, t -> sum + t.amount }
+            .fold(BigDecimal.ZERO) { sum, t -> sum + paidPart(t) }
+
+    /**
+     * What of payment [t] pays the bill: all of it, less any part linked as money back to
+     * a purchase (#1525), which paid that purchase back instead. A 10,000 payment with 200
+     * linked pays 9,800 of the bill.
+     */
+    private fun paidPart(t: TransactionEntity): BigDecimal =
+        (t.amount - (t.refundLinkedTotal ?: BigDecimal.ZERO)).max(BigDecimal.ZERO)
 
     /**
      * Where [card]'s bill stands on [today]. The bill the user entered belongs to the

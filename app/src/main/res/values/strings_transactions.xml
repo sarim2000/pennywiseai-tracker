@@ -115,6 +115,11 @@
         <item quantity="one">Tag</item>
         <item quantity="other">Tags</item>
     </plurals>
+    <!-- Label of a transaction detail row that names the user&apos;s rule(s) that ran on this transaction -->
+    <plurals name="txn_detail_label_rules">
+        <item quantity="one">Rule applied</item>
+        <item quantity="other">Rules applied</item>
+    </plurals>
     <string name="txn_detail_label_status">Status</string>
     <string name="txn_detail_status_recurring">Recurring</string>
     <string name="txn_detail_label_classification">Classification</string>
@@ -529,6 +534,8 @@
     <string name="quick_category_open_transaction">Open transaction details</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
     <string name="quick_category_progress">%1$d of %2$d</string>
+    <!-- Walking unsorted rows: move on without a category; it stays unsorted for next time -->
+    <string name="quick_category_skip">Skip</string>
     <string name="quick_category_save_failed">Couldn\'t save. Try again.</string>
     <!-- Quick cash add sheet (the widgets' + and the evening recap) -->
     <string name="quick_add_more_details">More details</string>

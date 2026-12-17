@@ -3,8 +3,11 @@ package com.pennywiseai.tracker.backup.folder
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import com.pennywiseai.tracker.data.backup.BackupCrypto
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.DataInputStream
 import java.io.File
+import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,6 +28,10 @@ class FolderBackupWriter @Inject constructor(
      * Success means the backup file now holds it under its own name. A delete the provider
      * refuses never stops the backup. A renamed copy whose name can't be confirmed is kept,
      * never deleted: it is the newest backup, and the old one may already be gone.
+     *
+     * The replaced backup is kept under a dated name, and only the newest
+     * [ScheduledFolderBackupConstants.OLDER_BACKUPS_KEPT] of those stay, pruned once this one is
+     * in the folder. An encrypted backup keeps no plain one beside it.
      */
     fun writeBackup(treeUri: String, file: File): Result {
         val folder = DocumentFile.fromTreeUri(context, Uri.parse(treeUri))
@@ -34,6 +41,16 @@ class FolderBackupWriter @Inject constructor(
             return Result.Failure("Cannot write to the selected backup folder")
         }
 
+        val encrypted = header { file.inputStream() }?.let(BackupCrypto::isEncrypted) == true
+        return place(folder, file, encrypted).also { result ->
+            if (result !is Result.Failure) {
+                // Never fails the backup: it's in the folder, and a leftover older copy is harmless.
+                runCatching { pruneOlderBackups(folder, encrypted) }
+            }
+        }
+    }
+
+    private fun place(folder: DocumentFile, file: File, encrypted: Boolean): Result {
         // Write to a sibling temp file first, then swap it into place. SAF has no atomic
         // replace, so writing straight to the backup file would truncate the previous
         // (good) backup on open and leave nothing behind if the write is interrupted.
@@ -51,10 +68,18 @@ class FolderBackupWriter @Inject constructor(
             return Result.Failure(writeError)
         }
 
-        // Temp now holds a complete backup. Remove the old file, then rename temp -> final.
-        // If interrupted between the two, the fresh data stays under the temp name until the next run.
+        // Temp now holds a complete backup. Move the old file aside under a dated name (or remove
+        // it), then rename temp -> final. If interrupted between the two, the fresh data stays
+        // under the temp name until the next run. A provider that won't rename keeps no older copy.
         val oldFile = folder.findFile(ScheduledFolderBackupConstants.BACKUP_FILE_NAME)
-        if (oldFile != null && !oldFile.delete()) {
+        val keptAside = oldFile != null &&
+            !(encrypted && isPlain(oldFile.uri)) &&
+            oldFile.renameTo(
+                ScheduledFolderBackupConstants.olderBackupName(
+                    oldFile.lastModified().takeIf { it > 0 } ?: System.currentTimeMillis()
+                )
+            )
+        if (oldFile != null && !keptAside && !oldFile.delete()) {
             // The provider won't delete it: write over it instead, so the name stays the
             // backup file's. The temp is kept until that write is done, as a complete copy;
             // if it fails, the rename below still puts this backup in the folder.
@@ -93,6 +118,21 @@ class FolderBackupWriter @Inject constructor(
             Result.NameUnconfirmed
         }
     }
+
+    /** Deletes older backups past the newest few, and every plain one once backups are [encrypted]. */
+    private fun pruneOlderBackups(folder: DocumentFile, encrypted: Boolean) {
+        val olderBackups = folder.listFiles().filter { it.name?.let(ScheduledFolderBackupConstants::isOlderBackupName) == true }
+        val surplus = ScheduledFolderBackupConstants.olderBackupsToDelete(olderBackups.mapNotNull { it.name }).toSet()
+        olderBackups.forEach { if (it.name in surplus || (encrypted && isPlain(it.uri))) it.delete() }
+    }
+
+    /** True only for a file read and found not encrypted: an unreadable one is never taken for plain. */
+    private fun isPlain(uri: Uri): Boolean =
+        header { context.contentResolver.openInputStream(uri) }?.let { !BackupCrypto.isEncrypted(it) } == true
+
+    private fun header(open: () -> InputStream?): ByteArray? = runCatching {
+        open()?.use { stream -> ByteArray(BackupCrypto.MAGIC_SIZE).also { DataInputStream(stream).readFully(it) } }
+    }.getOrNull()
 
     /** Copies [file] to [uri], truncating. Returns null on success or an error message. */
     private fun copyFile(file: File, uri: Uri): String? {

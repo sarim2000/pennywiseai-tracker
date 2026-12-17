@@ -26,6 +26,7 @@ import com.pennywiseai.tracker.receiver.SmsBroadcastReceiver
 import com.pennywiseai.tracker.utils.withLatinDigits
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -116,6 +117,8 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var appLockRepository: AppLockRepository
     @Inject lateinit var chatDrafts: com.pennywiseai.tracker.data.manager.ChatDraftInbox
     @Inject lateinit var inAppUpdateManager: com.pennywiseai.tracker.data.manager.InAppUpdateManager
+    @Inject lateinit var smsScanManager: com.pennywiseai.tracker.worker.SmsScanManager
+    @Inject lateinit var userPreferencesRepository: com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 
     // Play's update sheet reports "No thanks" here, so only a real decline is remembered.
     private val updateFlow = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
@@ -164,6 +167,15 @@ class MainActivity : FragmentActivity() {
         // A binder call to the system on every launch; nothing on screen waits for it.
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) { registerQuickAddShortcut() }
 
+        // Before Android 9 a recreated window hands focus to its first text field, which
+        // opens the keyboard after a rotation or theme change (#1685). The content frame
+        // takes that default focus instead; a tap or an explicit request still focuses a field.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            findViewById<android.view.ViewGroup>(android.R.id.content).apply {
+                isFocusableInTouchMode = true
+                descendantFocusability = android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            }
+        }
         setContent {
             val updateReady by inAppUpdateManager.restartPrompt.collectAsStateWithLifecycle()
             PennyWiseApp(
@@ -202,6 +214,14 @@ class MainActivity : FragmentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Only once a scan has finished: before that, onboarding owns the first one.
+        lifecycleScope.launch {
+            if (userPreferencesRepository.getLastScanTimestamp().first() != null) smsScanManager.catchUpOnForeground()
         }
     }
 

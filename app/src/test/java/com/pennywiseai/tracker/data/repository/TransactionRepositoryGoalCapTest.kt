@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.data.repository
 
+import com.pennywiseai.tracker.data.database.dao.RefundLinkDao
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
 import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -20,7 +21,8 @@ import java.time.LocalDateTime
 class TransactionRepositoryGoalCapTest {
     private val dao = mockk<TransactionDao>(relaxed = true)
     private val goals = mockk<GoalRepository>(relaxed = true)
-    private val repo = TransactionRepository(dao, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), goals)
+    private val links = mockk<RefundLinkDao>(relaxed = true)
+    private val repo = TransactionRepository(dao, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), goals, links)
 
     private fun txn(amount: String) = TransactionEntity(
         id = 9, amount = BigDecimal(amount), merchantName = "Shop", category = "Others",
@@ -65,6 +67,32 @@ class TransactionRepositoryGoalCapTest {
             goals.moveContributions(8, 9)
             dao.softDeleteDuplicate(8, 9)
         }
+    }
+
+    @Test
+    fun aDuplicateKeepsItsSharesAndGoalsOffAKeeperWithMoneyBack() = runBlocking {
+        coEvery { links.hasLiveLinks(9) } returns true
+        coEvery { dao.getShareAmounts(8) } returns listOf(BigDecimal("300"))
+        assertFalse(repo.deleteDuplicate(duplicateId = 8, keeperId = 9))
+        coEvery { dao.getShareAmounts(8) } returns emptyList()
+        coEvery { links.isGoalLinked(8) } returns true
+        assertFalse(repo.deleteDuplicate(duplicateId = 8, keeperId = 9))
+        coVerify(exactly = 0) { dao.moveSharesToKeeper(any(), any()); goals.moveContributions(any(), any()); dao.softDeleteDuplicate(any(), any()) }
+    }
+
+    @Test
+    fun aDuplicateKeepsItsMoneyBackOffAKeeperWithGoalsOrShares() = runBlocking {
+        // #1748: moveLinksToKeeper would drop the link, as a goal or split row can't hold one.
+        coEvery { links.hasLiveLinks(8) } returns true
+        coEvery { dao.getShareAmounts(9) } returns listOf(BigDecimal("300"))
+        assertFalse(repo.deleteDuplicate(duplicateId = 8, keeperId = 9))
+        coEvery { dao.getShareAmounts(9) } returns emptyList()
+        coEvery { links.isGoalLinked(9) } returns true
+        assertFalse(repo.deleteDuplicate(duplicateId = 8, keeperId = 9))
+        coEvery { links.isGoalLinked(9) } returns false
+        coEvery { dao.getTransactionById(9) } returns txn("1000").copy(loanId = 5L)
+        assertFalse(repo.deleteDuplicate(duplicateId = 8, keeperId = 9))
+        coVerify(exactly = 0) { links.moveLinksToKeeper(any(), any()); goals.moveContributions(any(), any()); dao.softDeleteDuplicate(any(), any()) }
     }
 
     @Test

@@ -502,12 +502,9 @@ internal fun DataPage(
     }
 
     // Show import/export message
+    // Stays until dismissed: when it closed itself, a tap aimed at OK could land on the
+    // backup switch behind it (#1596).
     importExportMessage?.let { message ->
-        LaunchedEffect(message) {
-            kotlinx.coroutines.delay(5000)
-            settingsViewModel.clearImportExportMessage()
-        }
-
         AlertDialog(
             onDismissRequest = { settingsViewModel.clearImportExportMessage() },
             title = { Text(stringResource(R.string.settings_backup_status_title)) },

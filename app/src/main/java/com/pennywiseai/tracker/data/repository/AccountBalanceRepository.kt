@@ -72,10 +72,12 @@ open class AccountBalanceRepository @Inject constructor(
      * too (#1621): a later row whose SMS stated its available limit (#486) keeps
      * that available, so its limit moves with its balance; a later row whose
      * limit is the one before it (copied, or set by the user) follows that row's
-     * limit instead; see [shiftDerivedRowsAfter]. Another transaction's row with no SMS
-     * text at [at] (a transfer's leg on this account) keeps its place: the new row goes to
-     * the first free millisecond after it, as the unique index would replace it, and
-     * builds on the balance just before that. [build] may run twice, so it must be pure.
+     * limit instead; see [shiftDerivedRowsAfter]. Another transaction's row at [at] (a
+     * transfer's leg, or a second SMS in the same second, #1545) keeps its place: the new
+     * row goes to the first free millisecond after it, as the unique index would replace
+     * it, and builds on the balance just before that. This transaction's own row at [at]
+     * is replaced, so processing it again writes no second row. [build] may run twice, so
+     * it must be pure.
      */
     suspend fun insertSmsTransactionBalance(
         bankName: String,
@@ -90,8 +92,8 @@ open class AccountBalanceRepository @Inject constructor(
         fun AccountBalanceEntity.isOtherTransactions() = transactionId != null && transactionId != txnId
         var stamp = at
         val atRow = before?.takeIf { it.timestamp == at }
-        if (atRow != null && atRow.smsSource == null && atRow.isOtherTransactions()) {
-            // Past the leg, every row not this transaction's keeps its place too.
+        if (atRow != null && atRow.isOtherTransactions()) {
+            // Past it, every row not this transaction's keeps its place too.
             stamp = at.plusNanos(1_000_000)
             while (true) {
                 val there = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, stamp)
@@ -517,11 +519,13 @@ open class AccountBalanceRepository @Inject constructor(
         // The card's own rows, plus transfers filed under another account that name
         // it, as its Account details list shows them (a repayment from the bank).
         val key = TransferRows.accountKey(bankName, cardLast4)
+        fun filedHere(txn: TransactionEntity) = txn.bankName == bankName && txn.accountNumber == cardLast4
+        // A transfer naming the card from another account's SMS. The card's own transfer
+        // SMS names the card with its bank too (#1742), and is still its own row.
+        fun isLeg(txn: TransactionEntity) =
+            !(filedHere(txn) && txn.smsBody != null) && TransferRows.isStandaloneTransferFor(txn, key)
         val transactions = transactionDao.getTransactionsByAccountOnce(bankName, cardLast4)
-            .filter {
-                (it.bankName == bankName && it.accountNumber == cardLast4) ||
-                    TransferRows.isStandaloneTransferFor(it, key)
-            }
+            .filter { filedHere(it) || isLeg(it) }
             .sortedWith(compareBy<TransactionEntity> { it.dateTime }.thenBy { it.id })
         if (existing != null) {
             val rows = accountBalanceDao.getBalanceHistoryForAccount(bankName, cardLast4)
@@ -540,7 +544,7 @@ open class AccountBalanceRepository @Inject constructor(
         // them: one whose SMS stated a balance (the replay doesn't hold that
         // figure), and a repayment from the bank (its SMS is the bank's).
         fun keepsSms(txn: TransactionEntity) =
-            txn.smsBody != null && txn.balanceAfter == null && !TransferRows.isStandaloneTransferFor(txn, key)
+            txn.smsBody != null && txn.balanceAfter == null && !isLeg(txn)
 
         // A rebuilt account keeps what the user set on it.
         fun row(
@@ -565,7 +569,7 @@ open class AccountBalanceRepository @Inject constructor(
         ).withAccountFieldsOf(existing)
 
         // Only for a card with no SMS of its own: it stops a back-dated SMS's shift.
-        val hasOwnSms = transactions.any { it.smsBody != null && !TransferRows.isStandaloneTransferFor(it, key) }
+        val hasOwnSms = transactions.any { it.smsBody != null && !isLeg(it) }
         if (!hasOwnSms) {
             val anchorAt = transactions.firstOrNull()?.dateTime
                 ?.let { minOf(it, cardCreatedAt).minusSeconds(1) }
@@ -577,7 +581,7 @@ open class AccountBalanceRepository @Inject constructor(
             running = balanceAfterOn(
                 txn = txn,
                 key = key,
-                byDirection = TransferRows.isStandaloneTransferFor(txn, key),
+                byDirection = isLeg(txn),
                 explicitBalance = null,
                 isCreditCard = true,
                 accountCurrency = accountCurrency,
@@ -886,20 +890,24 @@ open class AccountBalanceRepository @Inject constructor(
      * inserting the transaction, so the opening anchor is derived from the
      * pre-insert balance. Shared by manual add (AddTransactionUseCase),
      * subscription mark-as-paid and income-autopay (#570) so all three obey one
-     * balance rule.
+     * balance rule. An amount in another [currency] than the account's never moves it
+     * (never sum across currencies, #1651): a manual account's sum leaves it out, and an
+     * SMS-tracked one gets no row.
      */
     suspend fun applyTransactionToBalance(
         bankName: String,
         accountLast4: String,
         amount: BigDecimal,
         type: TransactionType,
-        transactionId: Long
+        transactionId: Long,
+        currency: String
     ) {
         if (isManualAccount(bankName, accountLast4)) {
             recomputeManualBalance(bankName, accountLast4)
             return
         }
         val currentAccount = getLatestBalance(bankName, accountLast4) ?: return
+        if (!takesNewAmount(currentAccount, currency)) return
         // Credit-card aware (#636): a purchase on a card must *raise* its
         // outstanding, which the old debit-only formula got backwards.
         val effect = BalanceCalculator.signedBalanceEffect(currentAccount.isLiability, type, amount)
@@ -947,7 +955,8 @@ open class AccountBalanceRepository @Inject constructor(
                 accountLast4 = accountLast4,
                 amount = transaction.amount,
                 type = transaction.transactionType,
-                transactionId = rowId
+                transactionId = rowId,
+                currency = transaction.currency
             )
         }
         rowId
@@ -1082,14 +1091,14 @@ open class AccountBalanceRepository @Inject constructor(
         val acct = dup.accountNumber
         if (bank == null || acct == null || isManualAccount(bank, acct)) return true
         if (dup.balanceAfter != null) return false
-        val history = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
-        // The oldest own row, as [ownBalanceRow] picks it: the walk of a delete starts there.
-        val own = history.filter { it.transactionId == dup.id }.minByOrNull { it.timestamp } ?: return false
+        // The oldest own row: the walk of a delete starts there. On a debit card's linked account for its spend.
+        val own = ownBalanceRow(bank, acct, dup.id) ?: return false
+        val history = accountBalanceDao.getBalanceHistoryForAccount(bank, own.accountLast4)
         // A later row can share the duplicate's timestamp.
         val later = history.filter {
             it.timestamp > own.timestamp || (it.timestamp == own.timestamp && it.id > own.id)
         }.mapTo(HashSet()) { it.id }
-        return accountBalanceDao.getBalanceRowsAfter(bank, acct, own.timestamp.minusSeconds(1), null)
+        return accountBalanceDao.getBalanceRowsAfter(bank, own.accountLast4, own.timestamp.minusSeconds(1), null)
             .filter { it.id in later }.all { it.derived }
     }
 
@@ -1176,6 +1185,7 @@ open class AccountBalanceRepository @Inject constructor(
         }
         if (!nowRowIfNoOwnRow) return
         val latest = getLatestBalance(bank, acct) ?: return
+        if (!takesNewAmount(latest, txn.currency)) return
         var effect = BalanceCalculator.signedBalanceEffect(latest.isLiability, type, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return
@@ -1186,20 +1196,47 @@ open class AccountBalanceRepository @Inject constructor(
      * The row that carries [transactionId]'s effect on an account: its oldest balance
      * row there, or null if it never reached this account's rows (then nothing of it
      * is in the balance to take back). Found whatever the transaction's currency now
-     * is: an edit may have changed it since the row was written.
+     * is: an edit may have changed it since the row was written. A debit card's spend
+     * names the card but wrote its row on the linked account, so that row counts (#1784).
      */
     private suspend fun ownBalanceRow(bankName: String, accountLast4: String, transactionId: Long): AccountBalanceEntity? =
         accountBalanceDao.getOwnBalanceRow(bankName, accountLast4, transactionId)
+            ?: accountBalanceDao.getOwnBalanceRowViaDebitCard(bankName, accountLast4, transactionId)
 
     /**
      * What [txn] did to [own]'s account, taken from [effect]: nothing for a row the
      * bank stated the balance of (the bank's figure wins, so it is never rewritten),
-     * and nothing for an SMS in another currency than the account's (see
-     * [BalanceCalculator.balanceAfter]: it kept the balance, never summing across
-     * currencies).
+     * and nothing for an amount in another currency than the account's (see
+     * [BalanceCalculator.balanceAfter] and [applyTransactionToBalance]: both keep the
+     * balance, never summing across currencies). A hand-added row an earlier build put on
+     * the balance in another currency stays there until the bank next states the balance.
      */
-    private fun effectOn(own: AccountBalanceEntity, txn: TransactionEntity, effect: () -> BigDecimal): BigDecimal =
-        if (own.smsSource != null && (txn.balanceAfter != null || txn.currency != own.currency)) BigDecimal.ZERO else effect()
+    private fun effectOn(own: AccountBalanceEntity, txn: TransactionEntity, effect: () -> BigDecimal): BigDecimal = when {
+        own.smsSource != null && (txn.balanceAfter != null || txn.currency != own.currency) -> BigDecimal.ZERO
+        own.smsSource == null && !holds(own, txn.currency) -> BigDecimal.ZERO
+        else -> effect()
+    }
+
+    /**
+     * Whether a new amount in [currency] goes on [row]'s account. An account the bank's SMS
+     * ever wrote to goes by the resolved currency only, as its stored one may be a stale
+     * default. One with no SMS rows was made by hand (a card or loan), so the stored
+     * currency is the one the user chose, whatever the latest row's source type says.
+     */
+    private suspend fun takesNewAmount(row: AccountBalanceEntity, currency: String): Boolean =
+        currency == accountCurrency(row) ||
+            (currency == row.currency && accountBalanceDao.countSmsSourcedBalances(row.bankName, row.accountLast4) == 0)
+
+    /** The currency [row]'s account holds: resolved, as an SMS account at a non-INR bank may still store the INR default. */
+    private fun accountCurrency(row: AccountBalanceEntity): String =
+        CurrencyFormatter.resolveAccountCurrency(row.sourceType, row.currency, row.bankName)
+
+    /**
+     * Whether a hand-entered amount in [currency] is in [row]'s account's currency: the
+     * resolved one, or the stored one, which is what the form offered for the account.
+     */
+    private fun holds(row: AccountBalanceEntity, currency: String): Boolean =
+        currency == row.currency || currency == accountCurrency(row)
 
     /**
      * Moves [row] and the derived rows after it by [delta], up to the next bank-stated
@@ -1276,9 +1313,7 @@ open class AccountBalanceRepository @Inject constructor(
         // An amount in another currency than the account's never moves it (never sum
         // across currencies). With no row of its own there, a later undo moves nothing too.
         // Resolved, as an SMS account at a non-INR bank may still store the INR default.
-        val accountCurrency =
-            CurrencyFormatter.resolveAccountCurrency(latest.sourceType, latest.currency, latest.bankName)
-        if (txn.currency != accountCurrency) return
+        if (!takesNewAmount(latest, txn.currency)) return
         var effect = BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return
@@ -1663,17 +1698,21 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /**
-     * Seeds a brand-new manual account: an OPENING anchor (at an early timestamp)
-     * plus its current MANUAL row, both equal to [openingBalance] since there are
-     * no transactions yet. [template] carries currency / accountType / alias / etc.
+     * Seeds a newly added manual account: an OPENING anchor plus its current MANUAL row
+     * showing [currentBalance]. Entries may already exist for it (the account was deleted
+     * and added again, or a CSV import came first), and the balance the user types is the
+     * one after them, so opening = currentBalance − Σtxns, as [setManualCurrentBalance]
+     * does. Storing the typed figure as the opening counted those entries twice at the
+     * next change (#1805). [template] carries currency / accountType / alias / etc.
      */
-    suspend fun seedManualAccount(template: AccountBalanceEntity, openingBalance: BigDecimal) {
+    suspend fun seedManualAccount(template: AccountBalanceEntity, currentBalance: BigDecimal) {
         val now = LocalDateTime.now()
         database.withTransaction {
+            val existing = signedTransactionSum(template.bankName, template.accountLast4, template.currency)
             accountBalanceDao.insertBalance(
                 template.copy(
                     id = 0,
-                    balance = openingBalance,
+                    balance = currentBalance - existing,
                     timestamp = now.minusSeconds(1),
                     transactionId = null,
                     sourceType = SOURCE_OPENING,
@@ -1683,7 +1722,7 @@ open class AccountBalanceRepository @Inject constructor(
             accountBalanceDao.insertBalance(
                 template.copy(
                     id = 0,
-                    balance = openingBalance,
+                    balance = currentBalance,
                     timestamp = now,
                     transactionId = null,
                     sourceType = SOURCE_MANUAL,

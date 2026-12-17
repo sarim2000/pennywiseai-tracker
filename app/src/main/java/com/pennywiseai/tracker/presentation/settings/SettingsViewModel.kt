@@ -703,6 +703,10 @@ class SettingsViewModel @Inject constructor(
         // The status as Save starts. A slow save reports only over that, never over a newer
         // export's or restore's status, and clears only the export it saved.
         val shownMessage = _importExportMessage.value
+        // Also over no status: the user dismissed that one while the copy ran, and still needs the result.
+        fun report(result: UiText) {
+            if (!_importExportMessage.compareAndSet(shownMessage, result)) _importExportMessage.compareAndSet(null, result)
+        }
         // Copying a backup with receipts can take a while; keep it off the main thread.
         viewModelScope.launch(Dispatchers.IO) {
             var opened = false
@@ -721,7 +725,7 @@ class SettingsViewModel @Inject constructor(
                 }
                 // Announced before the message, so whoever sees "Backup saved" has the moment too.
                 mascotMoments.announce(MascotMoment.BackupSaved)
-                _importExportMessage.compareAndSet(shownMessage, UiText.Res(R.string.settings_backup_saved))
+                report(UiText.Res(R.string.settings_backup_saved))
                 _exportedBackupFile.compareAndSet(file, null)
             } catch (e: Exception) {
                 // Drop the empty or half-written file so it isn't mistaken for a backup
@@ -730,7 +734,7 @@ class SettingsViewModel @Inject constructor(
                 if (opened || isEmptyDocument(uri)) {
                     runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
                 }
-                _importExportMessage.compareAndSet(shownMessage, UiText.Res(R.string.settings_backup_save_failed, listOf("${e.message}")))
+                report(UiText.Res(R.string.settings_backup_save_failed, listOf("${e.message}")))
                 Log.e("SettingsViewModel", "Error saving backup", e)
             }
         }

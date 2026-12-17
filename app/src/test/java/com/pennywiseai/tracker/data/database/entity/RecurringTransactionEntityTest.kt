@@ -47,6 +47,26 @@ class RecurringTransactionEntityTest {
     }
 
     @Test
+    fun `dueOccurrencesThrough counts every missed cycle`() {
+        val weekly = template(RecurringFrequency.WEEKLY, dayOfWeek = 1)
+            .copy(nextDueDate = LocalDate.of(2026, 5, 4))
+
+        // May 4, 11 and 18 are due by May 20; May 25 is not.
+        assertEquals(3, weekly.dueOccurrencesThrough(LocalDate.of(2026, 5, 20)))
+        // Nothing due yet.
+        assertEquals(0, weekly.dueOccurrencesThrough(LocalDate.of(2026, 5, 3)))
+    }
+
+    @Test
+    fun `dueOccurrencesThrough keeps the monthly anchor while counting`() {
+        val monthly = template(RecurringFrequency.MONTHLY, dayOfMonth = 31)
+            .copy(nextDueDate = LocalDate.of(2026, 1, 31))
+
+        // Jan 31 and Feb 28 (clamped) are due by Mar 15; Mar 31 is not.
+        assertEquals(2, monthly.dueOccurrencesThrough(LocalDate.of(2026, 3, 15)))
+    }
+
+    @Test
     fun `daily steps by one day`() {
         val t = template(RecurringFrequency.DAILY)
         assertEquals(LocalDate.of(2026, 3, 1), t.nextDueAfter(LocalDate.of(2026, 2, 28)))

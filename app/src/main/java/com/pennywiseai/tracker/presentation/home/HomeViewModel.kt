@@ -15,6 +15,7 @@ import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.LoanEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
+import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -177,6 +178,12 @@ class HomeViewModel @Inject constructor(
      */
     val groupSummaries: StateFlow<List<com.pennywiseai.tracker.data.repository.GroupSummary>> =
         transactionGroupRepository.observeGroupSummaries()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Purchases still waiting to be paid back (#1725), for the Home "Reimbursements" card; empty hides it. */
+    val pendingReimbursements: StateFlow<List<TransactionEntity>> =
+        transactionRepository.observeReimbursables()
+            .map { rows -> rows.filter { it.reimbursementStatus == ReimbursementStatus.PENDING } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** "Stop" on the running-trip chip: the same conditional write the trip's own screen uses. */
@@ -1201,6 +1208,7 @@ class HomeViewModel @Inject constructor(
 
         // Update UI to show scanning
         scanWorkId = workRequest.id
+        scanSeen = false
         // A rebuild deletes and recreates SMS rows, so its saved count isn't "new".
         scanReportsNew = !forceResync
         scanResultJob?.cancel()
@@ -1225,9 +1233,16 @@ class HomeViewModel @Inject constructor(
                 // A running scan wins (so an earlier, finished one sharing the tag can't
                 // end it early), then the user's own scan, then any (scans started
                 // elsewhere, e.g. onboarding or SmsScanManager, still drive isScanning).
-                val currentWork = workInfos.firstOrNull { !it.state.isFinished }
-                    ?: workInfos.firstOrNull { it.id == scanWorkId }
-                    ?: workInfos.firstOrNull()
+                // A quiet catch-up on app open (#1521) never raises the progress dialog.
+                val shown = workInfos.filterNot { com.pennywiseai.tracker.worker.SmsScanManager.TAG_QUIET in it.tags }
+                val currentWork = shown.firstOrNull { !it.state.isFinished }
+                    ?: shown.firstOrNull { it.id == scanWorkId }
+                    ?: shown.firstOrNull()
+                if (currentWork?.id == scanWorkId) scanSeen = true
+                // The scan shown here finished and a quiet one replaced its record before
+                // this collector saw it end: it is over. (Not before it was first seen: a
+                // scan just asked for may not be listed yet.)
+                if (currentWork == null && scanSeen) _uiState.value = _uiState.value.copy(isScanning = false)
                 if (currentWork != null) {
                     _smsScanWorkInfo.value = currentWork
 
@@ -1256,6 +1271,7 @@ class HomeViewModel @Inject constructor(
     }
 
     private var scanWorkId: java.util.UUID? = null
+    private var scanSeen = false
     private var scanReportsNew = true
     private var scanResultJob: kotlinx.coroutines.Job? = null
 

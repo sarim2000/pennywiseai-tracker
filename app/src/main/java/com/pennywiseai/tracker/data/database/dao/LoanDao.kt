@@ -177,7 +177,7 @@ interface LoanDao {
         INNER JOIN loans l ON l.id = s.loan_id
         WHERE l.direction = 'LENT'
           AND l.status = 'ACTIVE'
-          AND t.transaction_type = 'EXPENSE'
+          AND t.transaction_type IN ('EXPENSE', 'CREDIT')
           AND t.is_deleted = 0
           AND t.date_time BETWEEN :startDate AND :endDate
         ORDER BY t.date_time DESC

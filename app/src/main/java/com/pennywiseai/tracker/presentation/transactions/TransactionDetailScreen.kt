@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.presentation.transactions
 import android.animation.ValueAnimator
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -58,6 +59,7 @@ import com.pennywiseai.tracker.presentation.split.SplitBillSheet
 import com.pennywiseai.tracker.presentation.split.SplitBillViewModel
 import com.pennywiseai.tracker.presentation.split.SplitSection
 import com.pennywiseai.tracker.presentation.split.canSplit
+import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.LoanOverflowDialog
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
@@ -96,6 +98,7 @@ fun TransactionDetailScreen(
     reimbursementViewModel: TransactionReimbursementViewModel = hiltViewModel()
 ) {
     val transaction by viewModel.transaction.collectAsStateWithLifecycle()
+    val hasMoneyBack by viewModel.hasMoneyBack.collectAsStateWithLifecycle()
     val isEditMode by viewModel.isEditMode.collectAsStateWithLifecycle()
     val editableTransaction by viewModel.editableTransaction.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
@@ -150,6 +153,9 @@ fun TransactionDetailScreen(
     LaunchedEffect(transaction) { reimbursementViewModel.setTransaction(transaction) }
     LaunchedEffect(Unit) { reimbursementViewModel.changed.collect { viewModel.loadTransaction(transactionId) } }
     var showPaidBackBy by rememberSaveable { mutableStateOf(false) }
+    // Money received: "What did it pay back?".
+    var showPaysBack by rememberSaveable { mutableStateOf(false) }
+    val canPay by reimbursementViewModel.canPay.collectAsStateWithLifecycle()
     fun closeAddToGoal() { showAddToGoal = false; goalsViewModel.closeSheet() }
     // Bumped by each confirmed user action that settles the receipt: Save, Add to goal.
     var settleRequests by remember { mutableIntStateOf(0) }
@@ -203,14 +209,18 @@ fun TransactionDetailScreen(
         viewModel.loadTransaction(transactionId)
     }
 
+    val context = LocalContext.current
+
     // Handle delete success
     LaunchedEffect(deleteSuccess) {
         if (deleteSuccess) {
+            // Closed by a save on a row deleted meanwhile: the reason outlives the screen (#1629).
+            if (errorMessage == UiText.Res(R.string.txn_detail_error_gone)) {
+                Toast.makeText(context, R.string.txn_detail_error_gone, Toast.LENGTH_LONG).show()
+            }
             onNavigateBack()
         }
     }
-
-    val context = LocalContext.current
 
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -346,6 +356,16 @@ fun TransactionDetailScreen(
                                 }
                             )
                         }
+                        if (canPay) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.money_back_link_purchase)) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ReceiptLong, contentDescription = null) },
+                                onClick = {
+                                    dismiss()
+                                    showPaysBack = true
+                                }
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.txn_detail_menu_duplicate)) },
                             leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
@@ -406,7 +426,7 @@ fun TransactionDetailScreen(
                     TowardGoalsSection(linkedGoals, onOpenGoal = onNavigateToGoal, onRemove = goalsViewModel::remove)
                 },
                 whatWasThis = {
-                    if (transaction?.let { whatWasThisOptions(it, loan != null) }?.isNotEmpty() == true) {
+                    if (transaction?.let { whatWasThisOptions(it, loan != null, hasMoneyBack) }?.isNotEmpty() == true) {
                         WhatWasThisRow(onClick = { showWhatWasThis = true })
                     }
                 },
@@ -420,7 +440,8 @@ fun TransactionDetailScreen(
                             transaction = it,
                             onOpenTransaction = onNavigateToTransaction,
                             onOpenAll = onNavigateToReimbursements,
-                            onPickPayment = { showPaidBackBy = true }
+                            onPickPayment = { showPaidBackBy = true },
+                            onPickPurchase = { showPaysBack = true }
                         )
                     }
                 },
@@ -433,7 +454,7 @@ fun TransactionDetailScreen(
                         null -> Unit
                     }
                 },
-                hasClassificationAction = transaction?.let { whatWasThisOptions(it, loan != null) }?.isNotEmpty() == true,
+                hasClassificationAction = transaction?.let { whatWasThisOptions(it, loan != null, hasMoneyBack) }?.isNotEmpty() == true,
                 modifier = Modifier.padding(paddingValues)
             )
         }
@@ -444,6 +465,12 @@ fun TransactionDetailScreen(
     if (showPaidBackBy) {
         transaction?.let { txn ->
             PaidBackBySheet(reimbursementViewModel, txn, onDismiss = { showPaidBackBy = false })
+        }
+    }
+
+    if (showPaysBack) {
+        transaction?.let { txn ->
+            PaysBackSheet(reimbursementViewModel, txn, onDismiss = { showPaysBack = false })
         }
     }
 
@@ -463,7 +490,7 @@ fun TransactionDetailScreen(
                 onWhatWasThis = {
                     showCategoryPicker = false
                     showWhatWasThis = true
-                }.takeIf { whatWasThisOptions(txn, loan != null).isNotEmpty() }
+                }.takeIf { whatWasThisOptions(txn, loan != null, hasMoneyBack).isNotEmpty() }
             )
         }
     }
@@ -471,7 +498,7 @@ fun TransactionDetailScreen(
     if (showWhatWasThis) {
         transaction?.let { txn ->
             WhatWasThisSheet(
-                options = whatWasThisOptions(txn, loan != null),
+                options = whatWasThisOptions(txn, loan != null, hasMoneyBack),
                 onDismiss = { showWhatWasThis = false },
                 onPick = { option ->
                     showWhatWasThis = false

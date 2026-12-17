@@ -189,7 +189,7 @@ class TransactionDetailStaleSaveTest {
     }
 
     @Test
-    fun `a row removed meanwhile writes nothing and closes the edit`() {
+    fun `a row removed meanwhile writes nothing and closes the edit and the screen`() {
         val vm = viewModel()
         vm.enterEditMode()
         coEvery { transactions.getTransactionById(1) } returns null
@@ -199,7 +199,23 @@ class TransactionDetailStaleSaveTest {
         assertEquals(false, vm.isEditMode.value)
         assertEquals(false, vm.saveSuccess.value)
         assertEquals(UiText.Res(R.string.txn_detail_error_gone), vm.errorMessage.value)
+        assertTrue(vm.deleteSuccess.value)
         io.mockk.coVerify(exactly = 0) { balances.reflectTransactionEdit(any(), any()) }
+    }
+
+    @Test
+    fun `a split card purchase saves a note and refuses a type change`() {
+        stored = stored.copy(transactionType = TransactionType.CREDIT, lentSharesTotal = BigDecimal("10"))
+        val vm = viewModel()
+        vm.enterEditMode()
+        vm.updateDescription("new note")
+        vm.saveChanges()
+        assertEquals(TransactionType.CREDIT, written.single().transactionType)
+        vm.enterEditMode()
+        vm.updateTransactionType(TransactionType.EXPENSE)
+        vm.saveChanges()
+        assertEquals(1, written.size)
+        assertEquals(UiText.Res(R.string.split_error_type_locked), vm.errorMessage.value)
     }
 
     @Test

@@ -69,8 +69,9 @@ internal const val PROFILE_MERCHANTS_SQL = """
  * is one row filed under one account (the source for a manual one, the account whose
  * SMS created it otherwise), so the other side only finds it by `to_bank_name` /
  * `to_account` or `from_bank_name` / `from_account`, matched exactly. A bank name is
- * only set when the user, a rule or ATM routing chose that account, or when a transfer
- * SMS moved your other account at the same bank (SmsTransferLinker), so a side an SMS
+ * only set when the user, a rule or ATM routing chose that account, on the side that is
+ * the SMS's own account (#1742), or when a transfer SMS moved your other account at the
+ * same bank (SmsTransferLinker), so a side an SMS
  * only names by last 4 never matches. Marked pairs, whose legs are already filed one
  * per account, are left to their own rows. One SELECT, so a row that matches more
  * than one way is listed once. Mirrors `TransferRows.isStandaloneTransferFor`.
@@ -390,7 +391,8 @@ interface TransactionDao {
      * rebuild — active, parsed from an SMS, and not loan-linked, grouped
      * (#401), split with people (#346), put toward a goal (#914: the hard delete would cascade the
      * contribution away), marked reimbursable or the payment that paid one back (#1389: a
-     * re-parsed row has no mark, and the link has no foreign key). Everything else is kept,
+     * re-parsed row has no mark, and the link has no foreign key), or linked as money back
+     * (#1525: the hard delete would cascade the link away). Everything else is kept,
      * since nothing would bring it back:
      * manual / chat / CSV / recurring rows (no sender), PDF imports ("… PDF"
      * sender), bank-app notification rows ([notificationAliases]), and rows
@@ -412,6 +414,8 @@ interface TransactionDao {
           AND id NOT IN (SELECT transaction_id FROM loan_shares)
           AND reimbursement_status IS NULL
           AND id NOT IN (SELECT reimbursed_by_id FROM transactions WHERE reimbursed_by_id IS NOT NULL)
+          AND id NOT IN (SELECT purchase_id FROM refund_links)
+          AND id NOT IN (SELECT refund_id FROM refund_links)
           AND sms_sender IS NOT NULL
           AND sms_sender NOT LIKE '% PDF'
           AND sms_sender NOT IN (:notificationAliases)
@@ -508,9 +512,9 @@ interface TransactionDao {
     @Query("UPDATE transactions SET reimbursed_by_id = :reimbursedById WHERE id = :transactionId")
     suspend fun setReimbursedById(transactionId: Long, reimbursedById: Long?)
 
-    /** Every reimbursable expense, pending or reimbursed, newest first. */
+    /** Every purchase waiting to be paid back, or paid back (#1389, #1525: linked money back too), newest first. */
     @Transaction
-    @Query("SELECT * FROM transactions WHERE reimbursement_status IS NOT NULL AND is_deleted = 0 ORDER BY date_time DESC")
+    @Query("SELECT * FROM transactions WHERE (reimbursement_status IS NOT NULL OR refunded_total IS NOT NULL) AND is_deleted = 0 ORDER BY date_time DESC")
     fun observeReimbursables(): Flow<List<TransactionEntity>>
 
     /** One live transaction as it changes; emits null once it's gone or deleted. */
@@ -525,18 +529,6 @@ interface TransactionDao {
     @Transaction
     @Query("SELECT * FROM transactions WHERE reimbursed_by_id = :paymentId AND is_deleted = 0 ORDER BY date_time DESC")
     fun observeReimbursedBy(paymentId: Long): Flow<List<TransactionEntity>>
-
-    /**
-     * Incoming payments in [currency] from [since] on, newest first: what could have paid an
-     * expense back. Uncapped, so an old claim's payment stays reachable however many came after.
-     */
-    @Transaction
-    @Query("""
-        SELECT * FROM transactions
-        WHERE transaction_type = 'INCOME' AND is_deleted = 0 AND currency = :currency AND date_time >= :since
-        ORDER BY date_time DESC
-    """)
-    suspend fun getReimbursementCandidates(currency: String, since: LocalDateTime): List<TransactionEntity>
 
     @Query("SELECT COUNT(*) FROM transactions WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId")
     suspend fun countExplicitProfileMismatchForAccount(bankName: String, accountLast4: String, profileId: Long): Int
@@ -636,6 +628,7 @@ interface TransactionDao {
      *  - it still holds the amount being repaired (anything the user saved since
      *    — category, note — is untouched, and a changed amount isn't overwritten)
      *  - it has no category splits or split-bill shares (#346) (they were sized to the old amount)
+     *  - it has no money back linked, on either side (#1525): those amounts were sized to it too
      *  - it isn't linked to a loan, unless the currency stays the same (loan
      *    totals sum their linked rows as one currency)
      *  - it holds no goal contributions, unless the currency stays the same (their
@@ -649,6 +642,7 @@ interface TransactionDao {
         WHERE id = :id AND amount = :expectedAmount AND currency = :expectedCurrency
           AND NOT EXISTS (SELECT 1 FROM transaction_splits WHERE transaction_id = :id)
           AND NOT EXISTS (SELECT 1 FROM loan_shares WHERE transaction_id = :id)
+          AND NOT EXISTS (SELECT 1 FROM refund_links WHERE purchase_id = :id OR refund_id = :id)
           AND (loan_id IS NULL OR currency = :currency)
           AND (currency = :currency OR NOT EXISTS (SELECT 1 FROM goal_contributions WHERE transaction_id = :id))
         """
@@ -668,8 +662,12 @@ interface TransactionDao {
      * without issuing a per-row lookup.
      */
     @Transaction
-    @Query("SELECT transaction_hash FROM transactions WHERE transaction_hash IN (:hashes)")
-    suspend fun getExistingHashes(hashes: List<String>): List<String>
+    @Query("SELECT transaction_hash, bank_name FROM transactions WHERE transaction_hash IN (:hashes)")
+    suspend fun getExistingHashes(hashes: List<String>): List<StoredHash>
+
+    /** The fields a CSV import matches entries on (#1804), for every row dated from [from] to [to]. */
+    @Query("SELECT date_time, merchant_name, amount, transaction_type, currency, bank_name, account_number FROM transactions WHERE date_time >= :from AND date_time <= :to")
+    suspend fun getImportMatchRows(from: LocalDateTime, to: LocalDateTime): List<ImportMatchRow>
 
     /**
      * Find recent EXPENSE transactions whose merchant AND amount match —
@@ -882,7 +880,7 @@ interface TransactionDao {
                    WHERE seed.transaction_type = 'TRANSFER' AND candidate.transaction_type = 'TRANSFER'
                      AND seed.reference IS NOT NULL AND TRIM(seed.reference) != ''
                      AND candidate.reference = seed.reference
-                     AND candidate.currency = seed.currency AND candidate.amount = seed.amount
+                     AND candidate.currency = seed.currency AND CAST(candidate.amount AS REAL) = CAST(seed.amount AS REAL)
                      AND candidate.from_account IS seed.from_account AND candidate.to_account IS seed.to_account
                      AND julianday(candidate.date_time) BETWEEN julianday(seed.date_time, '-5 minutes') AND julianday(seed.date_time, '+5 minutes')
                ))
@@ -1111,3 +1109,20 @@ private const val RECATEGORIZABLE_FOR_MERCHANT = """
     AND lent_shares_total IS NULL
     AND id NOT IN (SELECT transaction_id FROM transaction_splits)
 """
+
+/** A stored row's hash and bank. See [TransactionDao.getExistingHashes]. */
+data class StoredHash(
+    @androidx.room3.ColumnInfo(name = "transaction_hash") val hash: String,
+    @androidx.room3.ColumnInfo(name = "bank_name") val bankName: String?,
+)
+
+/** See [TransactionDao.getImportMatchRows]. */
+data class ImportMatchRow(
+    @androidx.room3.ColumnInfo(name = "date_time") val dateTime: LocalDateTime,
+    @androidx.room3.ColumnInfo(name = "merchant_name") val merchantName: String,
+    val amount: java.math.BigDecimal,
+    @androidx.room3.ColumnInfo(name = "transaction_type") val transactionType: com.pennywiseai.tracker.data.database.entity.TransactionType,
+    val currency: String,
+    @androidx.room3.ColumnInfo(name = "bank_name") val bankName: String?,
+    @androidx.room3.ColumnInfo(name = "account_number") val accountNumber: String?,
+)

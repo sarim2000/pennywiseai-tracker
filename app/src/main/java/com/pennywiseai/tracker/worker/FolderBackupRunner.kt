@@ -58,7 +58,9 @@ class FolderBackupRunner @Inject constructor(
 
     suspend fun run(treeUri: String): Result = locked { write(treeUri) }
 
-    private suspend fun <T> locked(block: suspend () -> T): T = withContext(Dispatchers.IO) { lock.withLock { block() } }
+    // Lock first, then hop threads: taking it after the hop let two requests made in
+    // order (encryption off, then a queued passphrase save) reach the lock out of order (#1596).
+    private suspend fun <T> locked(block: suspend () -> T): T = lock.withLock { withContext(Dispatchers.IO) { block() } }
 
     private suspend fun write(treeUri: String): Result {
         // Read under the lock, so it holds until this backup is in the folder.

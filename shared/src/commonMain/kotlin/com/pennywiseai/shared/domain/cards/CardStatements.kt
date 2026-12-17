@@ -16,6 +16,7 @@ data class CardStatementSettings(
     val statementDateEpochMillis: Long? = null,
     val statementAmountMinor: Long? = null
 ) {
+    /** Why these can't be saved, or null. Each English message is also its key in iosApp's Localizable.xcstrings: reword both together. */
     fun problem(): String? = when {
         creditLimitMinor != null && creditLimitMinor <= 0 -> "Enter a credit limit above zero."
         statementDay != null && statementDay !in 1..31 -> "Choose a statement day from 1 to 31."

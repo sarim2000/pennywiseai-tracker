@@ -68,24 +68,39 @@ class ImportCsvUseCase @Inject constructor(
                 return@withContext Result.Error(parseResult.failureReasons.first())
             }
 
-            // Dedup against existing rows by hash — one batch query for the whole
-            // file instead of a per-row lookup (a large CSV would otherwise issue
-            // N queries). Also guard against duplicates *within* the same CSV. The
-            // lookup, the rules and the write share one transaction: a row saved
+            // Dedup against existing rows: by hash (a row this file or an older import
+            // of it stored, even if edited since) and by content (an SMS or hand-added
+            // entry, #1804) — batch queries for the whole file, not a per-row lookup.
+            // Rows the file repeats are separate entries: each needs its own match in
+            // the app to be skipped. The
+            // lookups, the rules and the write share one transaction: a row saved
             // meanwhile is a duplicate, and a rule deleted meanwhile can't be
             // recorded against the new rows (its history row would break the batch).
             val parsed = parseResult.transactions
             val (imported, skippedDuplicate, blocked) = if (parsed.isEmpty()) Triple(0, 0, 0) else database.withTransaction {
-                val existingHashes = transactionRepository
-                    .getExistingHashes(parsed.map { it.transactionHash })
-                    .toHashSet()
+                // Stored hash -> that row's bank. The hash from before #1804 has no bank in
+                // it: it marks a duplicate only when the stored row's bank is this row's.
+                val stored = transactionRepository
+                    .getBanksByHash(parsed.flatMap { listOf(it.transactionHash, CsvTransactionImporter.legacyHash(it)) })
+                // How many entries the app holds under each content key, in the file's days.
+                val inApp = transactionRepository
+                    .getImportMatchKeys(parsed.minOf { it.dateTime }, parsed.maxOf { it.dateTime })
+                    .groupingBy { it }.eachCount().toMutableMap()
                 val toInsert = mutableListOf<TransactionEntity>()
-                val seenHashes = HashSet<String>()
+                val oldHashesUsed = HashSet<String>()
                 var duplicates = 0
 
                 for (transaction in parsed) {
-                    val hash = transaction.transactionHash
-                    if (!seenHashes.add(hash) || hash in existingHashes) {
+                    val key = CsvTransactionImporter.contentKey(transaction)
+                    val matches = inApp[key] ?: 0
+                    // Whichever way a row is found, it uses up its content match too, so a twin after it still imports.
+                    if (matches > 0) inApp[key] = matches - 1
+                    // An old hash stands for the one row stored under it: the older import kept one of a file's twins.
+                    val old = CsvTransactionImporter.legacyHash(transaction)
+                    val storedBefore1804 = old in stored &&
+                        CsvTransactionImporter.bankKey(stored[old]) == CsvTransactionImporter.bankKey(transaction.bankName) &&
+                        oldHashesUsed.add(old)
+                    if (matches > 0 || storedBefore1804 || transaction.transactionHash in stored) {
                         duplicates++
                         continue
                     }

@@ -26,7 +26,7 @@ struct AddGoalMoneySheet: View {
             if goal.savedMinor > 0 {
                 Section {
                     Picker("Direction", selection: $draft.direction) {
-                        ForEach(GoalContributionDraft.Direction.allCases) { Text($0.rawValue).tag($0) }
+                        ForEach(GoalContributionDraft.Direction.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .listRowBackground(Color.clear)
@@ -153,7 +153,7 @@ struct PlanningSourceLabel: View {
         if let source {
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
                 MaskedText(merchantAliases.displayName(for: source.transaction))
-                MoneyText(minorUnits: source.availableMinor, currency: source.transaction.currency, suffix: " available")
+                MoneyText(minorUnits: source.availableMinor, currency: source.transaction.currency, suffix: String(localized: " available"))
                     .font(AppTypography.caption)
                     .foregroundStyle(.secondary)
             }

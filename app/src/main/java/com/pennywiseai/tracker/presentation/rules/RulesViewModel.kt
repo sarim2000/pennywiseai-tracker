@@ -8,10 +8,12 @@ import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.billing.EntitlementGate
 import com.pennywiseai.tracker.core.entitlement.FreeTierLimits
+import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.events.MascotMoment
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
+import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.rules.RuleSharingCodec
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
 import com.pennywiseai.tracker.domain.repository.RuleRepository
@@ -36,6 +38,7 @@ class RulesViewModel @Inject constructor(
     private val initializeRuleTemplatesUseCase: InitializeRuleTemplatesUseCase,
     private val applyRulesToPastTransactionsUseCase: ApplyRulesToPastTransactionsUseCase,
     private val accountBalanceRepository: AccountBalanceRepository,
+    categoryRepository: CategoryRepository,
     private val ignoredAccountsStore: IgnoredAccountsStore,
     private val mascotMoments: MascotMoments,
     entitlementGate: EntitlementGate,
@@ -85,17 +88,22 @@ class RulesViewModel @Inject constructor(
 
     /**
      * True when the user is allowed to create another rule — either Pro
-     * (unlimited) or under [FreeTierLimits.MAX_RULES]. The Rules screen's
+     * (unlimited) or under [FreeTierLimits.MAX_RULES] rules of their own (the
+     * built-in starter rule doesn't count, #1643). The Rules screen's
      * FAB checks this to decide between opening the create flow and
      * triggering the paywall.
      */
     val canCreateMoreRules: StateFlow<Boolean> = combine(rules, isProEntitled) { all, pro ->
-        pro || all.size < FreeTierLimits.MAX_RULES
+        pro || all.userRuleCount() < FreeTierLimits.MAX_RULES
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = true,
     )
+
+    /** Categories the "set category" action can pick: the visible ones, as in the transaction editor. */
+    val categories: StateFlow<List<CategoryEntity>> = categoryRepository.getVisibleCategories()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Accounts the user hasn't ignored ([IgnoredAccountsStore]). */
     val accounts: StateFlow<List<AccountInfo>> = accountBalanceRepository.getAllLatestBalances()
@@ -268,7 +276,7 @@ class RulesViewModel @Inject constructor(
                 val allowance = if (isProEntitled.value) {
                     fresh.size
                 } else {
-                    (FreeTierLimits.MAX_RULES - existing.size).coerceAtLeast(0)
+                    (FreeTierLimits.MAX_RULES - existing.userRuleCount()).coerceAtLeast(0)
                 }
                 val toImport = fresh.take(allowance)
                 // One insert, so a failure can't leave the set half-applied.
@@ -409,3 +417,6 @@ class RulesViewModel @Inject constructor(
  */
 internal fun rulesAppliedMoment(result: BatchApplyResult): MascotMoment.RulesApplied? =
     if (result.errors.isEmpty() && result.totalUpdated > 0) MascotMoment.RulesApplied(result.totalUpdated) else null
+
+/** Rules the user made. The built-in starter rule is not theirs, so it doesn't use up the free limit (#1643). */
+internal fun List<TransactionRule>.userRuleCount(): Int = count { !it.isSystemTemplate }

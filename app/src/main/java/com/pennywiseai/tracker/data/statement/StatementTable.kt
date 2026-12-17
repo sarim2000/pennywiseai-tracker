@@ -83,6 +83,7 @@ object StatementTableParser {
     /** Pseudo-format: the Date column holds Excel day numbers (see [detectDateFormat]). */
     const val EXCEL_SERIAL = "excel-serial"
     private val YEARS = 1990..2100
+    private val YEAR_APOSTROPHE = Regex("""['\u2018\u2019](?=\d{2}(?!\d))""")
 
     const val STATEMENT_SENDER = "STATEMENT"
     private const val HEADER_SCAN_ROWS = 50
@@ -226,14 +227,26 @@ object StatementTableParser {
 
     /**
      * A Dr/Cr column: named so ("Dr/Cr"), or a "Type" column whose cells really
-     * are Dr/Cr words. A "Transaction Type" of Card/UPI/NEFT is a channel, not a direction.
+     * are Dr/Cr words. A "Transaction Type" of Card/UPI/NEFT is a channel, not a
+     * direction, and a "Credit/Debit Instrument" column says how the money moved
+     * (wallet, bank account, card) — so the name alone isn't enough: the cells
+     * must read as directions. At least one under a Dr/Cr name (opening and footer
+     * rows may put other words there, an instrument column never holds one); nearly all
+     * under a bare "Type".
      */
-    private fun guessTypeColumn(rows: List<List<String>>, headerRow: Int, header: List<String>): Int {
-        header.indexOfFirst { h -> DIRECTION_HEADERS.any { it in h } }.takeIf { it >= 0 }?.let { return it }
-        val typed = header.indexOfFirst { "type" in it }.takeIf { it >= 0 } ?: return StatementColumnMapping.NONE
-        val cells = rows.drop(headerRow + 1).map { it.cell(typed) }.filter { it.isNotBlank() }.take(200)
-        return if (cells.isNotEmpty() && cells.count { directionWord(it) != null } * 10 >= cells.size * 9) typed
-        else StatementColumnMapping.NONE
+    private fun guessTypeColumn(rows: List<List<String>>, headerRow: Int, header: List<String>): Int =
+        header.indices.firstOrNull { i ->
+            when {
+                DIRECTION_HEADERS.any { it in header[i] } -> holdsDirections(rows, headerRow, i, outOfTen = 0)
+                "type" in header[i] -> holdsDirections(rows, headerRow, i, outOfTen = 9)
+                else -> false
+            }
+        } ?: StatementColumnMapping.NONE
+
+    private fun holdsDirections(rows: List<List<String>>, headerRow: Int, column: Int, outOfTen: Int): Boolean {
+        val cells = rows.drop(headerRow + 1).map { it.cell(column) }.filter { it.isNotBlank() }.take(200)
+        val directions = cells.count { directionWord(it) != null }
+        return directions > 0 && directions * 10 >= cells.size * outOfTen
     }
 
     /** Debit (true) / credit (false) for an exact Dr/Cr word, else null. */
@@ -312,7 +325,8 @@ object StatementTableParser {
      * stray number in a text-date column (a summary row's count) is not a date.
      */
     fun parseDate(raw: String?, pattern: String?): LocalDate? {
-        val text = raw?.trim().orEmpty()
+        // "02 Nov '26" (slice .xlsx, #1644) reads as "02 Nov 26".
+        val text = raw?.trim().orEmpty().replace(YEAR_APOSTROPHE, "")
         if (text.isEmpty() || pattern == null) return null
         if (pattern == EXCEL_SERIAL) {
             // Range-checked before any date arithmetic: a reference number picked as
@@ -470,7 +484,13 @@ object StatementTableParser {
         val cell = parseAmount(row.cell(mapping.amountColumn)) ?: return null
         if (cell.value.signum() == 0) return null
         // Only an exact Dr/Cr word overrides the sign; "Card" or "UPI" says nothing about direction.
-        val debit = directionWord(row.cell(mapping.typeColumn)) ?: (cell.negative == true)
+        // An unsigned amount with a silent type column (a saved mapping pointing at a
+        // non-direction column) still reads a direction from any other exact Dr/Cr cell. Not a
+        // lone "C" or "D" there: outside a Dr/Cr column that can be a status or a code.
+        // Not with no type column either: that is the user's choice, and the sign alone decides.
+        val typed = directionWord(row.cell(mapping.typeColumn))
+            ?: if (cell.negative == null && mapping.typeColumn != StatementColumnMapping.NONE) row.firstNotNullOfOrNull { c -> directionWord(c).takeIf { c.trim().length > 1 } } else null
+        val debit = typed ?: (cell.negative == true)
         val type = if (debit) TransactionType.EXPENSE else TransactionType.INCOME
         return cell.value.abs() to type
     }

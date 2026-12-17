@@ -1,9 +1,12 @@
 package com.pennywiseai.tracker.ui.components
 
+import android.os.Build
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberBottomSheetState
@@ -85,6 +89,8 @@ fun QuickCategoryPickerSheet(
     // recap's unsorted rows, and a "Not an expense" row that drops the
     // transaction from totals ([onExclude] persists and dismisses).
     progress: String? = null,
+    // Walk only: a "Skip" beside [progress] that moves on, leaving this one unsorted (#1557).
+    onSkip: (() -> Unit)? = null,
     // Notification picker only: which transaction this is ("Merchant · JD21"),
     // in place of the generic title — from the recap there's no alert beside it.
     subject: String? = null,
@@ -123,6 +129,9 @@ fun QuickCategoryPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState
     ) {
+        // Before Android 9 a new window focuses its first focusable view: without this the
+        // tags field takes it and the keyboard covers the categories (#1629).
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) Spacer(Modifier.size(1.dp).focusable())
         if (onTagsChanged != null) {
             var tags by remember(initialTags) { mutableStateOf(initialTags) }
             TagInputField(
@@ -184,6 +193,11 @@ fun QuickCategoryPickerSheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            if (onSkip != null) {
+                TextButton(onClick = onSkip, modifier = Modifier.padding(start = Spacing.xs)) {
+                    Text(stringResource(R.string.quick_category_skip))
+                }
             }
         }
         CategorySearchField(

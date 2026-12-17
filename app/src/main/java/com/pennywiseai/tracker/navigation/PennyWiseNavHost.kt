@@ -33,6 +33,8 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.encodeToSavedState
+import com.pennywiseai.tracker.data.contacts.LocalMerchantDisplay
+import com.pennywiseai.tracker.data.contacts.displayMerchantName
 import com.pennywiseai.tracker.domain.insights.InsightAction
 import com.pennywiseai.tracker.ui.LocalNavAnimatedVisibilityScope
 import com.pennywiseai.tracker.ui.LocalSharedTransitionScope
@@ -40,6 +42,7 @@ import com.pennywiseai.tracker.ui.animations.LocalNavEntrance
 import com.pennywiseai.tracker.ui.animations.pwPop
 import com.pennywiseai.tracker.ui.animations.pwPredictivePop
 import com.pennywiseai.tracker.ui.animations.pwPush
+import com.pennywiseai.tracker.ui.viewmodel.MainViewModel
 import kotlinx.serialization.serializer
 
 /** navigate(key) { launchSingleTop = true }: the same kind of screen on top is replaced, not stacked. */
@@ -159,8 +162,21 @@ fun PennyWiseNavHost(
 ) {
     val motion = MaterialTheme.motionScheme
     val fadeOnly = remember(motion) { fadeOnly(motion) }
+    // Alias, then contact name, for a merchant: provided here so screens outside the tabs
+    // (a filtered transaction list, #1752) show the same name as the tabs do.
+    val mainViewModel: MainViewModel = hiltViewModel()
+    val useContactsForVpa by mainViewModel.useContactsForVpa.collectAsStateWithLifecycle()
+    val merchantAliases by mainViewModel.merchantAliases.collectAsStateWithLifecycle()
+    val merchantDisplay = remember(useContactsForVpa, merchantAliases) {
+        { raw: String? ->
+            displayMerchantName(raw, useContactsForVpa, mainViewModel.contactsResolver, merchantAliases)
+        }
+    }
     SharedTransitionLayout {
-        CompositionLocalProvider(LocalSharedTransitionScope provides this@SharedTransitionLayout) {
+        CompositionLocalProvider(
+            LocalSharedTransitionScope provides this@SharedTransitionLayout,
+            LocalMerchantDisplay provides merchantDisplay,
+        ) {
             NavDisplay(
                 backStack = backStack,
                 modifier = modifier.background(MaterialTheme.colorScheme.background),
@@ -195,6 +211,7 @@ fun PennyWiseNavHost(
                         CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current) {
                             MainScreen(
                                 rootBackStack = backStack,
+                                mainViewModel = mainViewModel,
                                 widgetPlan = widgetPlan,
                                 onWidgetPlanHandled = onWidgetPlanHandled,
                                 onHomeOnTopChange = onHomeOnTopChange,
@@ -329,6 +346,7 @@ fun PennyWiseNavHost(
                             else -> null
                         }
                         val accounts by rulesViewModel.accounts.collectAsStateWithLifecycle()
+                        val categories by rulesViewModel.categories.collectAsStateWithLifecycle()
 
                         com.pennywiseai.tracker.presentation.rules.CreateRuleScreen(
                             onNavigateBack = {
@@ -349,7 +367,8 @@ fun PennyWiseNavHost(
                             },
                             existingRule = prefillRule,
                             isEditing = isEditing,
-                            allAccounts = accounts
+                            allAccounts = accounts,
+                            allCategories = categories
                         )
                     }
 

@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.EditNote
@@ -185,6 +186,7 @@ internal fun TransactionReceipt(
 
         // ── More details: everything the SMS said, tucked away until asked for ──
         val detailTags by viewModel.transactionTags.collectAsStateWithLifecycle()
+        val appliedRules by viewModel.appliedRules.collectAsStateWithLifecycle()
         val accountCurrency by viewModel.accountCurrency.collectAsStateWithLifecycle()
         val discrepancy by viewModel.balanceDiscrepancy.collectAsStateWithLifecycle()
         val receiptUri by viewModel.receiptUri.collectAsStateWithLifecycle()
@@ -233,6 +235,7 @@ internal fun TransactionReceipt(
                     moreRows(
                         transaction = transaction,
                         tags = detailTags,
+                        rules = appliedRules,
                         accountProfileId = accountProfileId,
                         accountCurrency = accountCurrency,
                         discrepancy = discrepancy
@@ -611,6 +614,7 @@ private fun primaryRows(
 private fun moreRows(
     transaction: TransactionEntity,
     tags: List<String>,
+    rules: List<String>,
     accountProfileId: Long?,
     accountCurrency: String?,
     discrepancy: com.pennywiseai.tracker.data.ledger.BalanceDiscrepancy?
@@ -618,6 +622,7 @@ private fun moreRows(
     val effectiveProfileId = transaction.profileId ?: accountProfileId
     val isEffectivelyBusiness = effectiveProfileId == ProfileEntity.BUSINESS_ID
     val tagsLabel = pluralStringResource(R.plurals.txn_detail_label_tags, tags.size)
+    val rulesLabel = pluralStringResource(R.plurals.txn_detail_label_rules, rules.size)
     val recurringLabel = stringResource(R.string.txn_detail_label_status)
     val recurringValue = stringResource(R.string.txn_detail_status_recurring)
     val classificationLabel = stringResource(R.string.txn_detail_label_classification)
@@ -642,6 +647,9 @@ private fun moreRows(
     return buildList {
         if (tags.isNotEmpty()) {
             add { DetailValueRow(it, Icons.Outlined.Sell, tagsLabel, tags.joinToString(", ")) }
+        }
+        if (rules.isNotEmpty()) {
+            add { DetailValueRow(it, Icons.Outlined.AutoFixHigh, rulesLabel, rules.joinToString(", ")) }
         }
         if (transaction.isRecurring) {
             add { DetailValueRow(it, Icons.Default.Repeat, recurringLabel, recurringValue) }

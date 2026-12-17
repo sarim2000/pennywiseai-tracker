@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -34,6 +35,7 @@ import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.spending.CardTotals
 import com.pennywiseai.tracker.presentation.accounts.displayName
+import com.pennywiseai.tracker.presentation.reimbursements.pendingByCurrency
 import com.pennywiseai.tracker.ui.components.AmountByCurrency
 import com.pennywiseai.tracker.ui.components.BrandIcon
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
@@ -197,6 +199,57 @@ private fun ActiveLoansSummaryCard(
                 color = loanColor,
                 fontWeight = FontWeight.Medium
             )
+        }
+    }
+}
+
+/** Money still to be paid back (#1725), one figure per currency; opens Reimbursements. */
+@Composable
+internal fun HomeReimbursementsSection(
+    pending: List<com.pennywiseai.tracker.data.database.entity.TransactionEntity>,
+    onNavigateToReimbursements: () -> Unit
+) {
+    val totals = remember(pending) { pendingByCurrency(pending) }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(Spacing.Layout.headerToContent)
+    ) {
+        HomeSectionHeader(
+            title = stringResource(R.string.reimburse_screen_title),
+            onSeeAll = onNavigateToReimbursements,
+            modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
+        )
+        PennyWiseCardV2(
+            modifier = Modifier
+                .padding(horizontal = Dimensions.Padding.content)
+                .fillMaxWidth(),
+            onClick = onNavigateToReimbursements
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(Dimensions.Icon.medium)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    // Never one figure across currencies: "$600 · ₹500", or one mask when amounts are hidden.
+                    Text(
+                        text = CurrencyFormatter.formatByCurrency(totals),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = stringResource(R.string.reimburse_waiting_label) + " · " +
+                            pluralStringResource(R.plurals.reimburse_pending_count, pending.size, pending.size),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
     }
 }

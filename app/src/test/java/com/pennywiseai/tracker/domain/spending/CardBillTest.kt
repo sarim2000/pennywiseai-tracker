@@ -139,6 +139,20 @@ class CardBillTest {
     }
 
     @Test
+    fun `money back linked to a purchase pays only its unlinked part of the bill`() {
+        // A 1,000 payment with 200 linked to a purchase pays 800; a refund linked in full pays nothing.
+        val paid = listOf(
+            tx("2026-03-15", "1000", TransactionType.INCOME).copy(refundLinkedTotal = d("200")),
+            tx("2026-03-16", "300", TransactionType.INCOME).copy(refundLinkedTotal = d("300")),
+        )
+
+        val bill = CardBills.status(card(), paid, date("2026-03-20")).bill!!
+
+        assertEquals(d("800"), bill.paid)
+        assertEquals(d("3200"), bill.remaining)
+    }
+
+    @Test
     fun `an unmarked refund or cashback from an SMS doesn't pay the bill`() {
         val credits = listOf(
             tx("2026-03-15", "800", TransactionType.INCOME, merchant = "Example Store", sms = "Refund of INR 800 credited to your card"),

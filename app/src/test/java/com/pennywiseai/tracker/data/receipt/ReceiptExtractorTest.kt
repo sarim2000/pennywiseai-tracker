@@ -350,4 +350,65 @@ class ReceiptExtractorTest {
         assertNull(ReceiptExtractor.matchMerchant("Cafe", known))
         assertNull(ReceiptExtractor.matchMerchant("Pizza Place", known))
     }
+
+    @Test
+    fun `a declared currency narrows a shared mark, and one it can't be leaves the amount out`() {
+        val usd = scan("Currency: USD", "TOTAL $9.45", currency = "CAD")
+        assertEquals(BigDecimal("9.45"), usd.amount)
+        assertEquals(setOf("USD"), usd.currencies)
+        assertNull(amount("Currency: EUR", "TOTAL $9.45"))
+        // No total label: the same for the largest figure.
+        assertEquals(setOf("USD"), scan("Currency: USD", "Coffee $9.45", currency = "CAD").currencies)
+    }
+
+    @Test
+    fun `an unmarked figure with no currency anywhere is left out`() {
+        assertNull(amount("TOTAL 9.45", currency = null))
+        assertEquals(BigDecimal("9.45"), amount("TOTAL USD 9.45", currency = null))
+        assertEquals(BigDecimal("9.45"), amount("TOTAL 9.45", currency = "USD"))
+    }
+
+    @Test
+    fun `a total in accounting parentheses is negative`() {
+        assertNull(amount("TOTAL (USD 12.50)"))
+        assertNull(amount("TOTAL (12.50)"))
+        assertEquals(BigDecimal("12.50"), amount("TOTAL (USD) 12.50"))
+    }
+
+    @Test
+    fun `two different figures on a total's line leave it blank`() {
+        assertNull(amount("TOTAL 9.45 Invoice #1250"))
+        assertNull(amount("Total 120.00 Ph 98765 43210", currency = "INR"))
+        assertNull(amount("Total Card ****4321 450.00", currency = "INR"))
+        assertNull(amount("TOTAL 12 50", currency = "EUR"))
+        assertEquals(BigDecimal("9.45"), amount("TOTAL 9.45"))
+    }
+
+    @Test
+    fun `leader dots inside a figure are a misread, not two figures`() {
+        assertNull(amount("TOTAL 9...45"))
+        assertEquals(BigDecimal("9.45"), amount("TOTAL.....9.45"))
+    }
+
+
+
+    @Test
+    fun `totals of the same rank that disagree leave the amount blank`() {
+        assertNull(amount("Total MRP 1500.00", "Total Savings 300.00", "Total 1200.00", currency = "INR"))
+        assertNull(amount("Total 250.00", "Total points 1250", currency = "INR"))
+        assertEquals(BigDecimal("9.45"), amount("Total 9.45", "TOTAL 9.45"))
+    }
+
+    @Test
+    fun `cash handed over is not the total`() {
+        assertEquals(BigDecimal("118.00"), amount("Total 118.00", "Amount Paid 200.00", "Change 82.00", currency = "INR"))
+        assertNull(amount("Amount Paid 200.00", "Change 82.00", currency = "INR"))
+    }
+
+    @Test
+    fun `a Gulf letter mark the app can't place leaves the amount blank`() {
+        assertNull(amount("TOTAL KD 12.500", currency = "INR"))
+        assertNull(amount("TOTAL BD 12.500", currency = "INR"))
+        assertNull(amount("TOTAL SR 45.00", currency = "INR"))
+    }
 }

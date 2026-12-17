@@ -43,7 +43,13 @@ object ReceiptExtractor {
         today: LocalDate = LocalDate.now(),
         currency: String? = null,
     ): Scan {
-        val clean = lines.map { LEADERS.replace(it, " ").trim() }.filter { it.isNotEmpty() }
+        val clean = lines.map { line ->
+            // A run between two digits ("9...45") is a misread figure, left for MALFORMED to catch.
+            LEADERS.replace(line) { m ->
+                val inFigure = line.getOrNull(m.range.first - 1)?.isDigit() == true && line.getOrNull(m.range.last + 1)?.isDigit() == true
+                if (inFigure) m.value else " "
+            }.trim()
+        }.filter { it.isNotEmpty() }
         val total = total(clean, currency)
         return Scan(
             amount = total?.first,
@@ -59,15 +65,16 @@ object ReceiptExtractor {
 
     // ── Total ──
 
-    // Strongest first: the whole bill or what was paid beats what's due, which beats a bare "Total".
+    // Strongest first: the whole bill or what was paid beats what's due, which beats a bare
+    // "Total", which beats a balance due.
     private val PAID_TOTAL = listOf("grand total", "amount paid", "total paid")
     private val STRONG_TOTAL = listOf(
         "amount due", "total due", "total payable",
         "net payable", "net amount", "net total", "to pay", "الإجمالي", "الاجمالي", "कुल",
     )
 
-    // What's left after part of the bill was paid: no more than a bare "Total", so the larger
-    // full bill wins when both are printed ("TOTAL 100.00", "Balance due 40.00").
+    // What's left after part of the bill was paid: below a bare "Total", so the full bill wins
+    // when both are printed ("TOTAL 100.00", "Balance due 40.00").
     private val BALANCE = listOf("balance due")
     private val TOTAL = Regex("""\b(?:total|net)\b|المجموع""")
 
@@ -85,6 +92,15 @@ object ReceiptExtractor {
     // What was handed over and given back. Printed on a total's row after its figure
     // ("TOTAL 9.45 CASH 20.00"), the row from there on is the cash, not the bill.
     private val HANDED_OVER = Regex("""\b(?:cash|change|tendered)\b""", RegexOption.IGNORE_CASE)
+
+    // Change given back or cash tendered on the receipt: its "Amount paid" is the cash handed
+    // over ("Total 118.00", "Amount Paid 200.00", "Change 82.00"), not the bill.
+    private val CHANGE_GIVEN = Regex("""\b(?:change|tendered)\b""", RegexOption.IGNORE_CASE)
+    private val CASH_PAID = Regex("""\b(?:amount|total)\s+paid\b""", RegexOption.IGNORE_CASE)
+
+    // Short letter marks of Gulf currencies ("KD 12.500", "SR 45.00"). Too common as words to
+    // name a currency, but right before a figure they mean it isn't the form's: left blank.
+    private val UNPLACED_MARK = Regex("""(?<![A-Za-z])(?:KD|BD|SR|QR|RO|JD|LE)\.?\s*$""")
 
     // "before tax", "excl. VAT", "pre-tax": the bill without its tax, never what was paid.
     private val PRE_TAX = Regex(
@@ -113,7 +129,7 @@ object ReceiptExtractor {
         """(?<![\d.,])[+\-\u2212]?(?:[.,]\d+|${NUMBER.pattern})[\s\u00A0\u202F\u2009]*[%٪％]"""
     )
     // A figure OCR broke up ("9..45", "9. 45", "20'.00"): misread, not a 9 or a 45 to fill in.
-    private val MALFORMED = Regex("""\d(?:[.,]{2}|[.,]\s|['’`´"][.,]?)\d""")
+    private val MALFORMED = Regex("""\d(?:[.,]{2,}|[.,]\s|['’`´"][.,]?)\d""")
     private val SPACED = Regex("""(?<![\d.,])\d{1,3}(?: \d{3})+(?:\.\d+)?(?![\d.,])""")
     private val GROUP_SPACE = Regex("""[ \u00A0\u202F\u2009]""")
     private const val MAX_AMOUNT = 10_000_000
@@ -126,7 +142,8 @@ object ReceiptExtractor {
      */
     private fun total(allLines: List<String>, formCurrency: String?): Pair<BigDecimal, Set<String>>? {
         // A line whose only figure was a count or weight drops out; one with a count note keeps the rest.
-        val lines = allLines.mapNotNull { line ->
+        val cashPaid = allLines.any { CHANGE_GIVEN.containsMatchIn(it) }
+        val lines = allLines.filterNot { cashPaid && CASH_PAID.containsMatchIn(it) }.mapNotNull { line ->
             val withoutRates = PERCENTAGE.replace(line, " ").trim()
             val kept = COUNT_NOTE.replace(withoutRates, " ").trim()
             if (kept != withoutRates && !NUMBER.containsMatchIn(DATE_OR_TIME.replace(kept, " "))) null else kept
@@ -142,10 +159,10 @@ object ReceiptExtractor {
             val lower = PART_INCLUDED.replace(line.lowercase(), " ")
             val rank = when {
                 PRE_TAX.containsMatchIn(lower) -> 0
-                PAID_TOTAL.any { it in lower } -> 3
-                STRONG_TOTAL.any { it in lower } -> 2
+                PAID_TOTAL.any { it in lower } -> 4
+                STRONG_TOTAL.any { it in lower } -> 3
                 BALANCE.any { it in lower } -> 1
-                TOTAL.containsMatchIn(lower) && !NOT_TOTAL.containsMatchIn(lower) -> 1
+                TOTAL.containsMatchIn(lower) && !NOT_TOTAL.containsMatchIn(lower) -> 2
                 else -> 0
             }
             if (rank == 0) return@forEachIndexed
@@ -161,7 +178,9 @@ object ReceiptExtractor {
         val best = candidates.filter { it.first == top }.map { it.second ?: return null }
         // Totals in two currencies (a dual-currency receipt): which was paid isn't clear.
         if (best.map { it.second }.distinct().size > 1) return null
-        return best.maxBy { it.first }
+        // Two totals of the same weight that differ ("Total MRP 1500.00", "Total 1200.00"): unclear.
+        if (best.any { it.first.compareTo(best.first().first) != 0 }) return null
+        return best.first()
     }
 
     /** [row] up to what was handed over, when that's printed after a figure; else all of it. */
@@ -173,23 +192,37 @@ object ReceiptExtractor {
 
     /** The largest figure on [figureLine] with the currency printed on [text] (its label and figure lines). */
     private fun read(text: String, figureLine: String, unnamed: Set<String>?, formCurrency: String?): Pair<BigDecimal, Set<String>>? {
-        val currencies = currencyOf(text) ?: return null
-        val named = currencies.ifEmpty { unnamed ?: return null }
+        val named = named(currencyOf(text) ?: return null, unnamed) ?: return null
+        // No currency anywhere, not even the form's: the figure can't be told.
+        if (named.isEmpty() && formCurrency == null) return null
         val digits = digitsOf(named, formCurrency)
         val values = amountsOrNull(figureLine, digits) ?: return null
-        return values.maxOrNull()?.let { it to named }
+        // Two different figures on the total's line ("TOTAL 9.45 Invoice #1250"): which is the bill isn't clear.
+        if (values.any { it.compareTo(values.first()) != 0 }) return null
+        return values.firstOrNull()?.let { it to named }
     }
 
     /** No total label: the largest figure written with the currency's decimals is most likely what was paid. */
     private fun read(lines: List<String>, unnamed: Set<String>?, formCurrency: String?): Pair<BigDecimal, Set<String>>? {
         val reads = lines.mapNotNull { line ->
-            val named = currencyOf(line)?.ifEmpty { unnamed } ?: return@mapNotNull null
+            val named = currencyOf(line)?.let { named(it, unnamed) } ?: return@mapNotNull null
             val digits = digitsOf(named, formCurrency) ?: return@mapNotNull null
             amounts(line, digits, centsOnly = true).maxOrNull()?.let { it to named }
         }
         // Figures in more than one currency: which of them was paid isn't clear.
         if (reads.map { it.second }.distinct().size > 1) return null
         return reads.maxByOrNull { it.first }
+    }
+
+    /**
+     * The currencies a figure is in: the ones printed by it ([printed]), narrowed by what the
+     * receipt declares ("Currency: USD" makes "$" US dollars); [unnamed] when none is printed.
+     * Null when unclear: no currency to go by, or a mark the declaration rules out.
+     */
+    private fun named(printed: Set<String>, unnamed: Set<String>?): Set<String>? = when {
+        printed.isEmpty() -> unnamed
+        unnamed.isNullOrEmpty() -> printed
+        else -> (printed intersect unnamed).ifEmpty { null }
     }
 
     // A line holding only a figure, maybe with its currency: "27.30", "AED 27.30", "12,50 €".
@@ -214,6 +247,7 @@ object ReceiptExtractor {
         val tokens = NUMBER.findAll(text).toList()
         // A refund or a credit ("TOTAL -12.50"): not a purchase to fill in.
         if (tokens.any { negative(text, it.range) || misread(text, it.range) }) return null
+        if (tokens.any { UNPLACED_MARK.containsMatchIn(text.substring(0, it.range.first)) }) return null
         val values = tokens.map { amount(it.value, digits, centsOnly = false) ?: return null }
         return values.filter { it < BigDecimal(MAX_AMOUNT) }
     }
@@ -262,7 +296,9 @@ object ReceiptExtractor {
         // A symbol the app has no currency for still isn't part of the figure.
         if (currency == null && text.getOrNull(before)?.let { Character.getType(it) == Character.CURRENCY_SYMBOL.toInt() } == true) before--
         val after = range.last + 1
-        return (minus(before) && apart(before - 1)) || (minus(after) && apart(after + 1))
+        // Accounting style: the figure and its currency in parentheses ("(USD 12.50)", "(12.50)").
+        val bracketed = text.getOrNull(before) == '(' && text.getOrNull(after) == ')'
+        return bracketed || (minus(before) && apart(before - 1)) || (minus(after) && apart(after + 1))
     }
 
     /**

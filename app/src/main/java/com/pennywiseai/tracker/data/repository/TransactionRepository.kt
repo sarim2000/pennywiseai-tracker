@@ -116,22 +116,14 @@ open class TransactionRepository @Inject constructor(
         val named = withCurrentCategoryNames(listOf(transaction))
         val row = (if (joinTrip) transactionDao.withTripGroup(named) else named).single()
         // The trip may have been deleted since the lookup; the row must not be saved pointing at nothing.
-        val id = if (joinTrip) transactionDao.insertClearingDanglingGroup(row) else transactionDao.insertTransaction(row)
-        if (id != -1L && row.mayCountAsSpending()) transactionDao.refreshCountsAsSpending(listOf(id))
-        return id
+        return transactionDao.insertClearingDanglingGroup(row)
     }
 
     /** Each row's id, in order; -1 for a row the database ignored (its hash is already there). */
     suspend fun insertTransactions(transactions: List<TransactionEntity>): List<Long> {
         val rows = transactionDao.withTripGroup(withCurrentCategoryNames(transactions))
-        val ids = transactionDao.insertAllClearingDanglingGroups(rows)
-        ids.filterIndexed { i, id -> id != -1L && rows[i].mayCountAsSpending() }
-            .chunked(500).forEach { transactionDao.refreshCountsAsSpending(it) }
-        return ids
+        return transactionDao.insertAllClearingDanglingGroups(rows)
     }
-
-    /** Whether counts_as_spending (#1830) may need setting or clearing after writing this row. */
-    private fun TransactionEntity.mayCountAsSpending() = transactionType == TransactionType.TRANSFER || countsAsSpending
 
     /**
      * Auto-categorization speaks in built-in names ("Food & Dining"); if the user

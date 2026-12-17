@@ -73,7 +73,7 @@ class CountsAsSpendingMigrationTest {
     @Test
     fun `the DAO refresh follows the account's type and the row's type`() {
         // TransactionDao.refreshAllCountsAsSpending / refreshCountsAsSpending run this SQL.
-        val emi = tx("TRANSFER", toBank = "Bank", toAccount = "0001")
+        val emi = tx("TRANSFER", fromAccount = "0009", toBank = "Bank", toAccount = "0001")
         migrate()
         assertEquals(0L, flag(emi))
 
@@ -109,6 +109,23 @@ class CountsAsSpendingMigrationTest {
         assertEquals(0L, flag(cleared))
     }
 
+    @Test
+    fun `the newest type decides, and a loan paid from another loan is not spending`() {
+        // As a backup merge can leave it: once a loan, now a card.
+        account("Bank", "0004", "LOAN", at = "2026-10-01T00:00:00")
+        account("Bank", "0004", "CREDIT", at = "2026-11-05T00:00:00")
+        account("Bank", "0005", "LOAN")
+        val cardPayment = tx("TRANSFER", toBank = "Bank", toAccount = "0004")
+        val refinance = tx("TRANSFER", fromBank = "Bank", fromAccount = "0005", toBank = "Bank", toAccount = "0002")
+        val emi = tx("TRANSFER", toBank = "Bank", toAccount = "0005")
+
+        migrate()
+        assertEquals(listOf(0L, 0L, 1L), listOf(cardPayment, refinance, emi).map { flag(it) })
+
+        connection.execSQL(com.pennywiseai.tracker.data.database.dao.COUNTS_AS_SPENDING_SQL + " WHERE transaction_type = 'TRANSFER' OR counts_as_spending = 1")
+        assertEquals(listOf(0L, 0L, 1L), listOf(cardPayment, refinance, emi).map { flag(it) })
+    }
+
     private fun migrate() = runBlocking { PennyWiseMigrations.MIGRATION_77_78.migrate(connection) }
 
     private fun flag(id: Long): Long =
@@ -118,10 +135,10 @@ class CountsAsSpendingMigrationTest {
             it.getLong(0)
         }
 
-    private fun account(bank: String, last4: String, type: String?) {
+    private fun account(bank: String, last4: String, type: String?, at: String = "2026-11-01T00:00:00") {
         connection.prepare(
             "INSERT INTO account_balances (bank_name, account_last4, balance, timestamp, created_at, account_type) " +
-                "VALUES (?, ?, '0', '2026-11-01T00:00:00', '2026-11-01T00:00:00', ?)"
+                "VALUES (?, ?, '0', '$at', '$at', ?)"
         ).use {
             it.bindText(1, bank)
             it.bindText(2, last4)

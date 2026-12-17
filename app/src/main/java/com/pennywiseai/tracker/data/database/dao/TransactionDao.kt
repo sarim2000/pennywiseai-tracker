@@ -11,18 +11,30 @@ import java.time.LocalDateTime
 
 // `counts_as_spending` as it should be stored (#1830): a TRANSFER whose destination is a
 // Loan account. A credit card isn't one, so a card bill payment stays out of spending.
+// Nor is a transfer from one loan to another: refinancing spends nothing.
+// An account's type is its newest typed row's: a backup merge can leave older rows of another type.
 // A flagged row whose destination account no longer exists keeps its flag: deleting a
 // paid-off loan must not take its EMIs out of past months' spending.
 internal const val COUNTS_AS_SPENDING_SQL = """
-    UPDATE transactions SET counts_as_spending = (transaction_type = 'TRANSFER' AND (
-        EXISTS (
-            SELECT 1 FROM account_balances ab
+    UPDATE transactions SET counts_as_spending = (transaction_type = 'TRANSFER'
+      AND IFNULL((
+        SELECT UPPER(ab.account_type) FROM account_balances ab
+        WHERE ab.bank_name = transactions.from_bank_name AND ab.account_last4 = transactions.from_account
+          AND ab.account_type IS NOT NULL
+        ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') != 'LOAN'
+      AND (
+        IFNULL((
+            SELECT UPPER(ab.account_type) FROM account_balances ab
             WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account
-              AND UPPER(ab.account_type) = 'LOAN')
+              AND ab.account_type IS NOT NULL
+            ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') = 'LOAN'
         OR (counts_as_spending = 1 AND to_bank_name IS NOT NULL AND to_account IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM account_balances ab
             WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account))))
 """
+
+/** Whether counts_as_spending may need setting or clearing after writing this row. */
+private fun TransactionEntity.mayCountAsSpending() = transactionType == TransactionType.TRANSFER || countsAsSpending
 
 /** Whether row `t` belongs to the `:profileId` profile (null for all); see [MERCHANT_SUGGESTIONS_SQL]. */
 internal const val IN_PROFILE_SQL = """
@@ -343,13 +355,14 @@ interface TransactionDao {
 
     /**
      * Saves a row that may have just joined a trip and clears a group deleted since the lookup,
-     * as one commit. Neither statement throws (the insert ignores a duplicate), so nesting this
-     * inside a caller's transaction cannot fail it.
+     * as one commit, with its counts_as_spending (#1830). No statement throws (the insert ignores
+     * a duplicate), so nesting this inside a caller's transaction cannot fail it.
      */
     @Transaction
     suspend fun insertClearingDanglingGroup(transaction: TransactionEntity): Long {
         val id = insertTransaction(transaction)
         if (id != -1L && transaction.groupId != null) clearDanglingGroup(id)
+        if (id != -1L && transaction.mayCountAsSpending()) refreshCountsAsSpending(listOf(id))
         return id
     }
 
@@ -358,6 +371,8 @@ interface TransactionDao {
     suspend fun insertAllClearingDanglingGroups(transactions: List<TransactionEntity>): List<Long> {
         val ids = insertTransactions(transactions)
         transactions.filter { it.groupId != null }.map { it.transactionHash }.chunked(500).forEach { clearDanglingGroups(it) }
+        ids.filterIndexed { i, id -> id != -1L && transactions[i].mayCountAsSpending() }
+            .chunked(500).forEach { refreshCountsAsSpending(it) }
         return ids
     }
 

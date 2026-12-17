@@ -448,11 +448,13 @@ open class AccountBalanceRepository @Inject constructor(
      * counts_as_spending follows the type (#1830).
      */
     suspend fun setAccountType(bankName: String, accountLast4: String, type: AccountType): Int =
-        accountBalanceDao.updateAccountType(
-            bankName, accountLast4, type.toDatabaseString(), isCreditCard = type == AccountType.CREDIT
-        ).also {
-            // Transfers into it count as spending exactly while it's a Loan account (#1830).
-            transactionDao.refreshAllCountsAsSpending()
+        database.withTransaction {
+            accountBalanceDao.updateAccountType(
+                bankName, accountLast4, type.toDatabaseString(), isCreditCard = type == AccountType.CREDIT
+            ).also {
+                // Transfers into it count as spending exactly while it's a Loan account (#1830).
+                transactionDao.refreshAllCountsAsSpending()
+            }
         }
 
     /**

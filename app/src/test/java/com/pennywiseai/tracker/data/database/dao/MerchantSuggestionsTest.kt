@@ -145,6 +145,14 @@ class MerchantSuggestionsTest {
     }
 
     @Test
+    fun `a quick add named after its category is no receipt merchant`() {
+        tx("Food", category = "Food")
+        tx("Book Nook")
+
+        assertEquals(listOf("Book Nook"), merchantsIn(null))
+    }
+
+    @Test
     fun `percent and underscore typed are matched literally`() {
         tx("50% Off Store")
         tx("500 Store")

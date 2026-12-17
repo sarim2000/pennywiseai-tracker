@@ -56,10 +56,13 @@ internal const val MERCHANT_SUGGESTIONS_SQL = """
         LIMIT :limit
     """
 
-/** Every past merchant name in the `:profileId` profile (null for all), scoped like [MERCHANT_SUGGESTIONS_SQL]. */
+/**
+ * Every past merchant name in the `:profileId` profile (null for all), scoped like
+ * [MERCHANT_SUGGESTIONS_SQL]; rows the quick add named after their category aren't merchants.
+ */
 internal const val PROFILE_MERCHANTS_SQL = """
         SELECT DISTINCT t.merchant_name FROM transactions t
-        WHERE t.is_deleted = 0 AND $IN_PROFILE_SQL
+        WHERE t.is_deleted = 0 AND t.merchant_name != t.category AND $IN_PROFILE_SQL
         ORDER BY t.merchant_name ASC
     """
 

@@ -390,7 +390,17 @@ class ReceiptExtractorTest {
         assertEquals(BigDecimal("9.45"), amount("TOTAL.....9.45"))
     }
 
+    @Test
+    fun `a total label is not the shop`() {
+        assertNull(scan("TOTAL", "9.45").merchant)
+        assertEquals("Coffee Hut", scan("COFFEE HUT", "TOTAL", "9.45").merchant)
+    }
 
+    @Test
+    fun `an expiry label with a card number keeps the date under it`() {
+        assertNull(scan("Card expiry (ending 1234)", "2026-03-15").date)
+        assertEquals(LocalDate.of(2026, 3, 10), scan("Date 2026-03-10", "Card expiry (ending 1234)", "2026-03-15").date)
+    }
 
     @Test
     fun `totals of the same rank that disagree leave the amount blank`() {

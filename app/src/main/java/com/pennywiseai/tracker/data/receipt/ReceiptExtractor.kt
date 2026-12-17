@@ -456,7 +456,8 @@ object ReceiptExtractor {
             val line = lines[i]
             val next = lines.getOrNull(i + 1)
             val lower = line.lowercase()
-            val isLabel = line.none(Char::isDigit) &&
+            // A label may hold other digits ("Card expiry (ending 1234)"), just no date of its own.
+            val isLabel = !DATE_TEXT.containsMatchIn(line) &&
                 (PURCHASE_DATE.containsMatchIn(lower) || NOT_PURCHASE_DATE.containsMatchIn(lower))
             if (isLabel && next != null && DATE_TEXT.containsMatchIn(next) && DATE_TEXT.replace(next, " ").none(Char::isLetterOrDigit)) {
                 joined += "$line $next"
@@ -516,7 +517,7 @@ object ReceiptExtractor {
 
     // Header lines that name the paper, the till or a contact, not the shop.
     private val NOT_MERCHANT = Regex(
-        """\b(?:receipt|invoice|bill|welcome|thank|order|table|cashier|copy|tel|phone|gstin|trn|vat)\b|www|http|@"""
+        """\b(?:receipt|invoice|bill|welcome|thank|order|table|cashier|copy|tel|phone|gstin|trn|vat|total|amount|balance|paid|cash|change)\b|www|http|@"""
     )
     private const val HEADER_LINES = 3
 

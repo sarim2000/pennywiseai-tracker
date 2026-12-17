@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.presentation.subscriptions
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,23 +12,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,13 +45,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.domain.spending.RecurringSuggestion
+import com.pennywiseai.tracker.ui.animations.pwCollapse
+import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.AmountBarHost
 import com.pennywiseai.tracker.ui.components.BrandIcon
 import com.pennywiseai.tracker.ui.components.RoundedField
+import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
@@ -172,6 +186,10 @@ internal fun RecurringSuggestionSheet(
     onDismiss: () -> Unit,
     onTrack: (BigDecimal) -> Unit,
     onNotRecurring: () -> Unit,
+    /** The payments' transactions by id; null while they load. */
+    paymentDetails: Map<Long, TransactionEntity>? = null,
+    /** Opens a payment's full transaction; null hides the link. */
+    onOpenTransaction: ((Long) -> Unit)? = null,
 ) {
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
@@ -237,16 +255,35 @@ internal fun RecurringSuggestionSheet(
                 var showAllPayments by remember(suggestion.key) { mutableStateOf(false) }
                 val newestFirst = suggestion.payments.asReversed()
                 val shownPayments = if (showAllPayments) newestFirst else newestFirst.take(PAYMENTS_PREVIEW)
+                // Several can be open at once, to compare one month's SMS with the next.
+                var openPayments by remember(suggestion.key) { mutableStateOf(emptySet<Long>()) }
                 GroupedList {
                     shownPayments.forEachIndexed { index, payment ->
-                        GroupedRow(position = ListItemPosition.from(index, shownPayments.size)) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                                Text(payment.date.format(dateFormatter), style = PennyWiseText.rowSubtitle)
-                                Text(
-                                    CurrencyFormatter.formatCurrency(payment.amount, suggestion.currency),
-                                    style = PennyWiseText.amountRow
-                                )
-                            }
+                        key(payment.transactionId) {
+                            val open = payment.transactionId in openPayments
+                            SuggestionPaymentRow(
+                                payment = payment,
+                                detail = paymentDetails?.get(payment.transactionId),
+                                loading = paymentDetails == null,
+                                currency = suggestion.currency,
+                                position = ListItemPosition.from(index, shownPayments.size),
+                                open = open,
+                                onToggle = {
+                                    openPayments = if (open) openPayments - payment.transactionId
+                                    else openPayments + payment.transactionId
+                                },
+                                // The sheet is a window over the screen: hide it first, or it
+                                // would cover the transaction as that screen comes in.
+                                onOpenTransaction = onOpenTransaction?.let { navigate ->
+                                    {
+                                        scope.launch {
+                                            sheetState.hide()
+                                            onDismiss()
+                                            navigate(payment.transactionId)
+                                        }
+                                    }
+                                },
+                            )
                         }
                     }
                 }
@@ -320,6 +357,101 @@ internal fun RecurringSuggestionSheet(
             }
         }
     }
+}
+
+/**
+ * A payment in the review sheet. Tapping it opens what was paid, so a vague
+ * merchant ("Unknown") can be checked month by month: the time and account,
+ * the SMS (amounts masked while hidden) or the note of one added by hand, and a
+ * link to the full transaction.
+ */
+@Composable
+private fun SuggestionPaymentRow(
+    payment: RecurringSuggestion.Payment,
+    /** The payment's transaction; null while loading, or when it's gone. */
+    detail: TransactionEntity?,
+    loading: Boolean,
+    currency: String,
+    position: ListItemPosition,
+    open: Boolean,
+    onToggle: () -> Unit,
+    onOpenTransaction: (() -> Unit)?,
+) {
+    GroupedColumn(
+        position = position,
+        onClick = onToggle,
+        // No gap here: the details carry their own, so it closes with them instead of
+        // dropping out once the collapse has settled.
+        verticalArrangement = Arrangement.Top,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                Text(
+                    if (open && detail != null) {
+                        detail.dateTime.format(AppDates.dateTimeFormatter())
+                    } else {
+                        payment.date.format(AppDates.dateFormatter())
+                    },
+                    style = PennyWiseText.rowSubtitle
+                )
+                Text(CurrencyFormatter.formatCurrency(payment.amount, currency), style = PennyWiseText.amountRow)
+            }
+            Icon(
+                if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = stringResource(
+                    if (open) R.string.subscription_suggestion_payment_hide else R.string.subscription_suggestion_payment_show
+                ),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(Dimensions.Icon.medium)
+            )
+        }
+        AnimatedVisibility(visible = open, enter = pwExpand(), exit = pwCollapse()) {
+            Column(
+                modifier = Modifier.padding(top = Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                detail?.let(::paymentAccount)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                val sms = detail?.smsBody?.takeIf { it.isNotBlank() }
+                val note = detail?.description?.takeIf { it.isNotBlank() }
+                // Read in a blink; nothing is shown rather than a flash of "no message".
+                if (!loading) Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = when {
+                            sms != null -> CurrencyFormatter.maskAmountsIn(sms)
+                            note != null -> CurrencyFormatter.maskAmountsIn(note)
+                            else -> stringResource(R.string.subscription_suggestion_payment_no_sms)
+                        },
+                        style = if (sms != null) {
+                            MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                        } else {
+                            MaterialTheme.typography.bodySmall
+                        },
+                        color = if (sms == null && note == null) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+                        modifier = Modifier.padding(Spacing.smd)
+                    )
+                }
+                if (onOpenTransaction != null) {
+                    TextButton(onClick = onOpenTransaction, shapes = ButtonDefaults.shapes()) {
+                        Text(stringResource(R.string.subscription_suggestion_payment_open))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "HDFC ••1234": the bank and the account's last four, whichever the payment has. */
+private fun paymentAccount(transaction: TransactionEntity): String? {
+    val last4 = transaction.accountNumber?.let { TransferRows.shortAccount(it) }?.let { "••$it" }
+    return listOfNotNull(transaction.bankName?.takeIf { it.isNotBlank() }, last4)
+        .joinToString(" ")
+        .ifEmpty { null }
 }
 
 /** Payments listed in the review sheet before "Show all". */

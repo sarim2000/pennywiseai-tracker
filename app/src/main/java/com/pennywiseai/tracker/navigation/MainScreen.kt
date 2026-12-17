@@ -547,7 +547,8 @@ fun MainScreen(
                 },
                 onAddSubscriptionClick = {
                     openRoot(AddTransaction(form = AddForm.SUBSCRIPTION))
-                }
+                },
+                onOpenTransaction = { openRoot(TransactionDetail(it)) },
             )
         }
 
@@ -593,6 +594,7 @@ fun MainScreen(
                                     planTab = host,
                                     focusBillId = focus,
                                     onAddSubscriptionClick = { openRoot(AddTransaction(form = AddForm.SUBSCRIPTION)) },
+                                    onOpenTransaction = { openRoot(TransactionDetail(it)) },
                                 )
                                 PlanSection.GOALS -> PlanGoalsScreen(
                                     host = host,

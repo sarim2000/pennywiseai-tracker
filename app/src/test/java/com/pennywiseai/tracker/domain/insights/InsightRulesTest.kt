@@ -404,6 +404,17 @@ class InsightRulesTest {
     }
 
     @Test
+    fun `a shared bill counts only your share in the monthly cost`() {
+        val subscriptions = listOf(
+            subscription(1, "300", null).copy(shareSplitCount = 3),
+            subscription(2, "1200", null, cycle = "Annual").copy(myShareAmount = BigDecimal("600")),
+        )
+        val monthly = InsightRules.subscriptionsMonthly(subscriptions)
+        // 300 / 3 = 100 a month, plus 600 a year = 50 a month.
+        assertEquals(0, BigDecimal("150").compareTo(monthly.getValue("INR").amount))
+    }
+
+    @Test
     fun `bills due within a week, one line per currency`() {
         val insights = evaluate(
             subscriptions = listOf(

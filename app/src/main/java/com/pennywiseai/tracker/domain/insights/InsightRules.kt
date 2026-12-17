@@ -5,6 +5,7 @@ import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.myShare
 import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import com.pennywiseai.tracker.domain.insights.InsightFact.BillsDue
 import com.pennywiseai.tracker.domain.insights.InsightFact.BudgetOver
@@ -404,11 +405,12 @@ object InsightRules {
 
     /**
      * What active subscriptions add up to a month, per currency: a running figure for
-     * the summary card, not something that needs attention every cycle.
+     * the summary card, not something that needs attention every cycle. A shared bill
+     * counts only your share.
      */
     fun subscriptionsMonthly(subscriptions: List<SubscriptionEntity>): Map<String, Money> =
         subscriptions.filter(::isActiveExpense)
-            .sumByCurrency({ it.currency }) { SubscriptionCost.monthlyEquivalent(it.amount, it.billingCycle) }
+            .sumByCurrency({ it.currency }) { SubscriptionCost.monthlyEquivalent(it.myShare(), it.billingCycle) }
 
     /**
      * A charge at the exact amount of a subscription due around then is that one's payment,

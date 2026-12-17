@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.entity.myShare
 import com.pennywiseai.tracker.data.events.MascotMoment
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
@@ -80,6 +81,15 @@ class SubscriptionsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * The transactions behind [suggestion]'s payments, by id, for its review sheet:
+     * read only when the sheet opens, so the suggestion lists (here and on Home)
+     * don't carry every payment's SMS.
+     */
+    suspend fun suggestionPayments(suggestion: RecurringSuggestion): Map<Long, TransactionEntity> =
+        transactionRepository.getTransactionsByIds(suggestion.payments.map { it.transactionId })
+            .associateBy { it.id }
+
     /** "Not recurring": never suggested again (undoable from the snackbar). */
     fun dismissSuggestion(suggestion: RecurringSuggestion) {
         viewModelScope.launch {
@@ -114,10 +124,11 @@ class SubscriptionsViewModel @Inject constructor(
                 // a ₹ + $ mix can't be one figure — so we expose a per-currency map
                 // the header renders as "₹399 · $30" (no sub silently dropped).
                 // The total is what you pay per month: expenses only (a salary
-                // isn't a cost), each normalized by its billing cycle.
+                // isn't a cost), each normalized by its billing cycle. A shared
+                // bill counts only your share of it.
                 val monthlyCosts = subscriptions
                     .filter { it.direction == SubscriptionDirection.EXPENSE }
-                    .map { it to SubscriptionCost.monthlyEquivalent(it.amount, it.billingCycle) }
+                    .map { it to SubscriptionCost.monthlyEquivalent(it.myShare(), it.billingCycle) }
                 val totalMonthlyAmount = if (isUnified) {
                     var total = BigDecimal.ZERO
                     for ((sub, monthly) in monthlyCosts) {
@@ -241,9 +252,11 @@ class SubscriptionsViewModel @Inject constructor(
         accountChanged: Boolean,
         totalPayments: Int?,
         paymentsMade: Int,
+        share: BillShareInput,
     ) {
         viewModelScope.launch {
             val existing = subscriptionRepository.getSubscriptionById(id) ?: return@launch
+            val (myShareAmount, shareSplitCount) = share.toColumns()
             subscriptionRepository.updateSubscription(
                 existing.copy(
                     merchantName = merchantName.trim(),
@@ -261,6 +274,8 @@ class SubscriptionsViewModel @Inject constructor(
                     // The count runs only while the plan has an end, so removing the end resets it.
                     totalPayments = totalPayments,
                     paymentsMade = if (totalPayments == null) 0 else paymentsMade,
+                    myShareAmount = myShareAmount,
+                    shareSplitCount = shareSplitCount,
                     updatedAt = java.time.LocalDateTime.now()
                 )
             )

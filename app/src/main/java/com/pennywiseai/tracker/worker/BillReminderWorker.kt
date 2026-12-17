@@ -188,7 +188,7 @@ class BillReminderWorker @AssistedInject constructor(
         private const val CHANNEL_ID = "bill_reminders"
         private const val REMINDER_HOUR = 9
         /** Card reminders share this id and differ by tag (the card). */
-        private const val CARD_NOTIFICATION_ID = -4
+        private const val CARD_NOTIFICATION_ID = -7
         private val CARD_REMINDER_DAYS = setOf(1L, 3L)
 
         /**

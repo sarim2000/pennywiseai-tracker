@@ -837,6 +837,12 @@ class ManageAccountsViewModel @Inject constructor(
                         ignoredAccountsStore.replaceAll(hidden)
                         _uiState.update { it.copy(hiddenAccounts = hidden) }
                     }
+                    // The renamed account keeps its place in the user's order (#1395).
+                    if (oldKey in accountOrder.value) {
+                        val order = accountOrder.value.map { if (it == oldKey) newKey else it }
+                        accountOrderStore.replaceAll(order)
+                        accountOrder.value = order
+                    }
                 }
 
                 // Type change (#792): re-tags every row of the account. It takes effect

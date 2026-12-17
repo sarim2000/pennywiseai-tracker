@@ -111,6 +111,7 @@ class AddViewModelReceiptScanTest {
                 },
                 ruleEngine = RuleEngine(),
                 savedStateHandle = SavedStateHandle(draft),
+                defaultDispatcher = dispatcher,
             )
             try {
                 block(viewModel)
@@ -262,6 +263,35 @@ class AddViewModelReceiptScanTest {
             settle()
             assertEquals("Coffee Hut Downtown", vm.transactionUiState.value.merchant)
             assertEquals("Groceries", vm.transactionUiState.value.category)
+        }
+    }
+
+    @Test
+    fun `a category picked before the type changed doesn't block the scanned shop's`() =
+        withForm({ receipt }, categories = mapOf("Coffee Hut Downtown" to "Salary")) { vm ->
+            vm.updateTransactionCategory("Groceries")
+            vm.updateTransactionType(TransactionType.INCOME)
+            vm.scanReceipt(photo)
+            assertEquals("Salary", vm.transactionUiState.value.category)
+        }
+
+    @Test
+    fun `a rule's category for a scanned date goes back on a second scan`() {
+        val dateRule = TransactionRule(
+            name = "r",
+            conditions = listOf(RuleCondition(TransactionField.TRANSACTION_DATE, ConditionOperator.EQUALS, "2026-01-02")),
+            actions = listOf(RuleAction(TransactionField.CATEGORY, ActionType.SET, "Books")),
+        )
+        val second = listOf("Date 2026-01-05", "TOTAL 20.00")
+        withForm({ uri -> if (uri == photo) receipt else second }, rules = listOf(dateRule)) { vm ->
+            vm.updateTransactionAmount("12")
+            vm.updateTransactionMerchant("Corner Shop")
+            vm.scanReceipt(photo)
+            settle()
+            assertEquals("Books", vm.transactionUiState.value.category)
+            vm.scanReceipt(otherPhoto)
+            settle()
+            assertEquals("Others", vm.transactionUiState.value.category)
         }
     }
 

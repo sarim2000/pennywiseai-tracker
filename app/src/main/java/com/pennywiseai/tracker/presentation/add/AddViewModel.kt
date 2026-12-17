@@ -42,13 +42,17 @@ import com.pennywiseai.tracker.ui.components.pickerDefault
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.pennywiseai.tracker.core.DefaultDispatcher
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -76,7 +80,9 @@ class AddViewModel @Inject constructor(
     private val mascotMoments: MascotMoments,
     private val ruleRepository: RuleRepository,
     private val ruleEngine: RuleEngine,
-    savedStateHandle: SavedStateHandle
+    savedStateHandle: SavedStateHandle,
+    // Reads the receipt's text off the main thread.
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
 
     /** All known tag names for autocomplete in the add form. */
@@ -417,8 +423,10 @@ class AddViewModel @Inject constructor(
                 // The To account only applies to a transfer — drop it when leaving
                 // TRANSFER so a stale selection can't silently pre-fill a later one.
                 toAccount = if (type == TransactionType.TRANSFER) currentState.toAccount else null,
-                // The type picked its own category: a later scan has none of its own to put back.
-                scanned = currentState.scanned - ScanField.CATEGORY
+                // The type picked its own category: a later scan has none of its own to put back,
+                // and the one the user picked before is gone, so it no longer blocks a scan's.
+                scanned = currentState.scanned - ScanField.CATEGORY,
+                edited = currentState.edited - ScanField.CATEGORY
             )
         }
         // A transfer has no receipt total or shop: a photo still being read fills nothing in.
@@ -494,7 +502,7 @@ class AddViewModel @Inject constructor(
                 if (!categoryChosen && current.merchant == state.merchant && current.amount == state.amount &&
                     current.transactionType == state.transactionType
                 ) {
-                    current.withCategory(ruled, from = setOf(ScanField.MERCHANT, ScanField.AMOUNT))
+                    current.withCategory(ruled, from = setOf(ScanField.MERCHANT, ScanField.AMOUNT, ScanField.DATE))
                 } else {
                     current
                 }
@@ -715,14 +723,24 @@ class AddViewModel @Inject constructor(
         }
     }
 
-    private fun applyReceiptScan(lines: List<String>?, known: List<String>) {
-        if (_transactionUiState.value.transactionType == TransactionType.TRANSFER) {
+    private suspend fun applyReceiptScan(lines: List<String>?, known: List<String>) {
+        // What the last scan filled in came off another photo: this one starts without it.
+        val entryCurrency = _transactionUiState.value.withoutScan(beforeScan).entryCurrency
+        // Off the main thread, and a receipt the extractor trips on is just unread.
+        val scan = lines?.let {
+            withContext(defaultDispatcher) {
+                runCatching { ReceiptExtractor.extract(it, known, LocalDate.now(), currency = entryCurrency) }
+                    .onFailure { e -> Log.w("AddViewModel", "Receipt text couldn't be read", e) }
+                    .getOrNull()
+            }
+        }
+        val base = _transactionUiState.value.withoutScan(beforeScan)
+        // The figure was read with the decimals of a currency the form no longer has: read it again.
+        if (base.entryCurrency != entryCurrency) return applyReceiptScan(lines, known)
+        if (base.transactionType == TransactionType.TRANSFER) {
             _transactionUiState.update { it.copy(scanningReceipt = false) }
             return
         }
-        // What the last scan filled in came off another photo: this one starts without it.
-        val base = _transactionUiState.value.withoutScan(beforeScan)
-        val scan = lines?.let { ReceiptExtractor.extract(it, known, LocalDate.now(), currency = base.entryCurrency) }
         if (scan == null || scan.isEmpty) {
             _transactionUiState.value = base.copy(scanningReceipt = false, scanMessage = UiText.Res(R.string.add_receipt_scan_failed))
             return

@@ -550,6 +550,17 @@
       "reference": "123456789012",
       "balance": "1245.46"
     },
+    "Fineco": {
+      "sender": "Fineco",
+      "message": "Fineco - SMS Gratuito: Autorizzato utilizzo Carta ***1234 Importo: 6,01 EUR, per: SumUp Bar Centrale Info: 0200000000",
+      "currency": "EUR",
+      "amount": "6.01",
+      "type": "EXPENSE",
+      "merchant": "SumUp Bar Centrale",
+      "accountLast4": "1234",
+      "reference": null,
+      "balance": null
+    },
     "First Abu Dhabi Bank": {
       "sender": "FAB",
       "message": "Dear Customer, Your payment instructions of AED 250.00 to 5xxx**1xxx has been processed on 10/09/2025 15:28",

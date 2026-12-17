@@ -1,5 +1,5 @@
 {
-  "totalBanks": 186,
+  "totalBanks": 187,
   "totalCountries": 27,
   "countries": [
     {
@@ -131,20 +131,20 @@
       "banks": ["Banco Agricola", "Banco Cuscatlan", "Banco Promerica"]
     },
     {
+      "country": "Eurozone",
+      "flag": "🇪🇺",
+      "currency": "EUR",
+      "symbol": "€",
+      "bankCount": 3,
+      "banks": ["BPCE", "Fineco", "Sparkasse Rhein-Maas"]
+    },
+    {
       "country": "Belarus",
       "flag": "🇧🇾",
       "currency": "BYN",
       "symbol": "Br",
       "bankCount": 2,
       "banks": ["Belarusbank", "Priorbank"]
-    },
-    {
-      "country": "Eurozone",
-      "flag": "🇪🇺",
-      "currency": "EUR",
-      "symbol": "€",
-      "bankCount": 2,
-      "banks": ["BPCE", "Sparkasse Rhein-Maas"]
     },
     {
       "country": "Kenya",

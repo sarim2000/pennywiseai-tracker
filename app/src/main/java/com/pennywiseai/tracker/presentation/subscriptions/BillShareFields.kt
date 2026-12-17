@@ -95,7 +95,7 @@ internal fun BillShareFields(
                             }
                         } else null
                     ),
-                    isError = amountSum?.isError ?: (error != null),
+                    isError = amountSum?.isError ?: (share.amountText.isNotEmpty() && error != null),
                     modifier = Modifier.fillMaxWidth().then(amount.modifier)
                 )
             }

@@ -134,6 +134,7 @@
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
     <string name="manage_accounts_section_loan_accounts">Contas de empréstimo</string>
     <string name="manage_accounts_hidden_header">Contas ignoradas (%1$d)</string>
+    <!-- Content description of a row's drag handle; %1$s is the account's name -->
     <string name="manage_accounts_reassign_title">Mover transações existentes?</string>
     <plurals name="manage_accounts_reassign_message">
         <item quantity="one">A transação %1$d desta conta está definida para um perfil diferente. Mova-a para o novo perfil também?</item>

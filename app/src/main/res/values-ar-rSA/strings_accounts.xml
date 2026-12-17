@@ -155,6 +155,7 @@
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
     <string name="manage_accounts_section_loan_accounts">حسابات القروض</string>
     <string name="manage_accounts_hidden_header">الحسابات المتجاهَلة (%1$d)</string>
+    <!-- Content description of a row's drag handle; %1$s is the account's name -->
     <string name="manage_accounts_reassign_title">نقل المعاملات الموجودة؟</string>
     <plurals name="manage_accounts_reassign_message">
         <item quantity="zero">%1$d معاملة من هذا الحساب مُسندة إلى ملف مختلف. هل تريد نقلها إلى الملف الجديد أيضًا؟</item>

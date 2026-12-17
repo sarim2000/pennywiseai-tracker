@@ -133,6 +133,7 @@
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
     <string name="manage_accounts_section_loan_accounts">लोन खाते</string>
     <string name="manage_accounts_hidden_header">अनदेखे किए गए खाते (%1$d)</string>
+    <!-- Content description of a row's drag handle; %1$s is the account's name -->
     <string name="manage_accounts_reassign_title">मौजूदा लेन-देन भी ले जाएँ?</string>
     <plurals name="manage_accounts_reassign_message">
         <item quantity="one">इस खाते का %1$d लेन-देन किसी दूसरी प्रोफ़ाइल में है। क्या उसे भी नई प्रोफ़ाइल में ले जाएँ?</item>

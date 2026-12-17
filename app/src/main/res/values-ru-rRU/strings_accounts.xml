@@ -144,6 +144,7 @@
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
     <string name="manage_accounts_section_loan_accounts">Кредитные счета</string>
     <string name="manage_accounts_hidden_header">Игнорируемые счета (%1$d)</string>
+    <!-- Content description of a row's drag handle; %1$s is the account's name -->
     <string name="manage_accounts_reassign_title">Переместить существующие транзакции?</string>
     <plurals name="manage_accounts_reassign_message">
         <item quantity="one">%1$d транзакция с этого счета относится к другому профилю. Перенести ее тоже в новый профиль?</item>

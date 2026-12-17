@@ -133,6 +133,7 @@
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
     <string name="manage_accounts_section_loan_accounts">ऋण खाताहरू</string>
     <string name="manage_accounts_hidden_header">बेवास्ता गरिएका खाता (%1$d)</string>
+    <!-- Content description of a row's drag handle; %1$s is the account's name -->
     <string name="manage_accounts_reassign_title">भइरहेका लेनदेन सार्ने?</string>
     <plurals name="manage_accounts_reassign_message">
         <item quantity="one">यो खाताको %1$d लेनदेन अर्कै प्रोफाइलमा सेट छ। यसलाई पनि नयाँ प्रोफाइलमा सार्ने?</item>

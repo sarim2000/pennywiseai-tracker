@@ -712,9 +712,11 @@ open class AccountBalanceRepository @Inject constructor(
      */
     suspend fun restoreAccountType(snapshot: AccountBalanceEntity): Int {
         val type = snapshot.accountType ?: return 0
-        return accountBalanceDao.fillMissingAccountType(snapshot.bankName, snapshot.accountLast4, type, snapshot.isCreditCard)
-            // Transfers saved while the type was gone missed their EMI flag (#1830).
-            .also { if (it > 0) transactionDao.refreshAllCountsAsSpending() }
+        return database.withTransaction {
+            accountBalanceDao.fillMissingAccountType(snapshot.bankName, snapshot.accountLast4, type, snapshot.isCreditCard)
+                // Transfers saved while the type was gone missed their EMI flag (#1830).
+                .also { if (it > 0) transactionDao.refreshAllCountsAsSpending() }
+        }
     }
 
     /** Sets (or, with nulls, clears) a credit card's bill on all of its rows. */

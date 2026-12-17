@@ -11,7 +11,8 @@ import java.time.LocalDateTime
 
 // `counts_as_spending` as it should be stored (#1830): a TRANSFER whose destination is a
 // Loan account. A credit card isn't one, so a card bill payment stays out of spending.
-// Nor is a transfer from one loan to another: refinancing spends nothing.
+// Nor is a transfer from one loan to another: refinancing spends nothing. A source with no bank
+// that is the row's own account is at the row's bank, as shiftTransferLeg reads it.
 // An account's type is its newest typed row's: a backup merge can leave older rows of another type.
 // A flagged row whose destination account no longer exists keeps its flag: deleting a
 // paid-off loan must not take its EMIs out of past months' spending.
@@ -19,7 +20,9 @@ internal const val COUNTS_AS_SPENDING_SQL = """
     UPDATE transactions SET counts_as_spending = (transaction_type = 'TRANSFER'
       AND IFNULL((
         SELECT UPPER(ab.account_type) FROM account_balances ab
-        WHERE ab.bank_name = transactions.from_bank_name AND ab.account_last4 = transactions.from_account
+        WHERE ab.bank_name = IFNULL(transactions.from_bank_name,
+            CASE WHEN transactions.account_number = transactions.from_account THEN transactions.bank_name END)
+          AND ab.account_last4 = transactions.from_account
           AND ab.account_type IS NOT NULL
         ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') != 'LOAN'
       AND (

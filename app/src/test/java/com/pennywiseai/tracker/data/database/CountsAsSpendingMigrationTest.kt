@@ -117,13 +117,17 @@ class CountsAsSpendingMigrationTest {
         account("Bank", "0005", "LOAN")
         val cardPayment = tx("TRANSFER", toBank = "Bank", toAccount = "0004")
         val refinance = tx("TRANSFER", fromBank = "Bank", fromAccount = "0005", toBank = "Bank", toAccount = "0002")
+        // The source's bank is not named, but it is the row's own account.
+        val ownRefinance = tx("TRANSFER", fromBank = null, fromAccount = "0005", toBank = "Bank", toAccount = "0002", ownBank = "Bank", ownAccount = "0005")
         val emi = tx("TRANSFER", toBank = "Bank", toAccount = "0005")
+        val ownEmi = tx("TRANSFER", fromBank = null, fromAccount = "0001", toBank = "Bank", toAccount = "0005", ownBank = "Bank", ownAccount = "0001")
+        val all = listOf(cardPayment, refinance, ownRefinance, emi, ownEmi)
 
         migrate()
-        assertEquals(listOf(0L, 0L, 1L), listOf(cardPayment, refinance, emi).map { flag(it) })
+        assertEquals(listOf(0L, 0L, 0L, 1L, 1L), all.map { flag(it) })
 
         connection.execSQL(com.pennywiseai.tracker.data.database.dao.COUNTS_AS_SPENDING_SQL + " WHERE transaction_type = 'TRANSFER' OR counts_as_spending = 1")
-        assertEquals(listOf(0L, 0L, 1L), listOf(cardPayment, refinance, emi).map { flag(it) })
+        assertEquals(listOf(0L, 0L, 0L, 1L, 1L), all.map { flag(it) })
     }
 
     private fun migrate() = runBlocking { PennyWiseMigrations.MIGRATION_77_78.migrate(connection) }
@@ -154,6 +158,8 @@ class CountsAsSpendingMigrationTest {
         toBank: String?,
         toAccount: String?,
         deleted: Boolean = false,
+        ownBank: String? = null,
+        ownAccount: String? = null,
     ): Long {
         val id = nextId++
         val at = "2026-11-10T12:00:00"
@@ -162,6 +168,7 @@ class CountsAsSpendingMigrationTest {
             "transaction_type" to type, "date_time" to at, "transaction_hash" to "hash-$id",
             "currency" to "INR", "is_deleted" to if (deleted) 1L else 0L, "is_recurring" to 0L,
             "from_bank_name" to fromBank, "from_account" to fromAccount,
+            "bank_name" to ownBank, "account_number" to ownAccount,
             "to_bank_name" to toBank, "to_account" to toAccount,
             "created_at" to at, "updated_at" to at,
         )

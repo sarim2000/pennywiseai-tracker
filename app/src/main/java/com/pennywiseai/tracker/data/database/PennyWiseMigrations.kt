@@ -740,7 +740,8 @@ object PennyWiseMigrations {
                                 AND ab.account_type IS NOT NULL
                               ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') = 'LOAN'
                   AND IFNULL((SELECT UPPER(ab.account_type) FROM account_balances ab
-                              WHERE ab.bank_name = transactions.from_bank_name
+                              WHERE ab.bank_name = IFNULL(transactions.from_bank_name,
+                                  CASE WHEN transactions.account_number = transactions.from_account THEN transactions.bank_name END)
                                 AND ab.account_last4 = transactions.from_account
                                 AND ab.account_type IS NOT NULL
                               ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') != 'LOAN'

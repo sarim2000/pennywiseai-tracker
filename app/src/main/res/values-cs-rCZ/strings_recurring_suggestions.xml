@@ -28,6 +28,7 @@
     <string name="subscription_suggestion_sheet_next">Další platba očekávána %1$s</string>
     <string name="subscription_suggestion_sheet_track">Sledovat platbu</string>
     <string name="subscription_suggestion_sheet_helper">Den před každou platbou dostanete připomenutí.</string>
+    <!-- A payment in the review sheet, tapped open to show its SMS -->
     <!-- Snackbars. %1$s: merchant name -->
     <string name="subscriptions_suggestion_tracked">%1$s se nyní sleduje</string>
     <string name="subscriptions_suggestion_already_tracked">%1$s se už sleduje</string>

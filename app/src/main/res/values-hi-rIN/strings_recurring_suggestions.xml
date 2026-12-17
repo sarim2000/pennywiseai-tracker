@@ -24,6 +24,7 @@
     <string name="subscription_suggestion_sheet_next">अगला भुगतान %1$s को अपेक्षित</string>
     <string name="subscription_suggestion_sheet_track">बिल ट्रैक करें</string>
     <string name="subscription_suggestion_sheet_helper">हर भुगतान से एक दिन पहले आपको रिमाइंडर मिलेगा।</string>
+    <!-- A payment in the review sheet, tapped open to show its SMS -->
     <!-- Snackbars. %1$s: merchant name -->
     <string name="subscriptions_suggestion_tracked">%1$s अब ट्रैक हो रहा है</string>
     <string name="subscriptions_suggestion_already_tracked">%1$s पहले से ट्रैक हो रहा है</string>

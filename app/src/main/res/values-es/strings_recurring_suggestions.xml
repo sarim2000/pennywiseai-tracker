@@ -24,6 +24,7 @@
     <string name="subscription_suggestion_sheet_next">Próximo pago previsto: %1$s</string>
     <string name="subscription_suggestion_sheet_track">Registrar factura</string>
     <string name="subscription_suggestion_sheet_helper">Recibirás un recordatorio el día antes de cada pago.</string>
+    <!-- A payment in the review sheet, tapped open to show its SMS -->
     <!-- Snackbars. %1$s: merchant name -->
     <string name="subscriptions_suggestion_tracked">Ahora se registra %1$s</string>
     <string name="subscriptions_suggestion_already_tracked">%1$s ya está registrada</string>

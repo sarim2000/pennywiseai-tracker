@@ -27,6 +27,7 @@ import com.pennywiseai.tracker.data.ledger.breakdownByCurrency
 import com.pennywiseai.tracker.data.ledger.convertedSpent
 import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.manager.InAppReviewManager
+import com.pennywiseai.tracker.data.preferences.AccountOrderStore
 import com.pennywiseai.tracker.data.preferences.HomeSection
 import com.pennywiseai.tracker.data.preferences.HomeSectionLayout
 import com.pennywiseai.tracker.data.preferences.HomeShortcut
@@ -636,7 +637,11 @@ class HomeViewModel @Inject constructor(
         allBalances: List<AccountBalanceEntity>,
         hiddenAccounts: Set<String>
     ): List<AccountBalanceEntity> {
-        return filterAccountsByProfile(allBalances, hiddenAccounts, _uiState.value.selectedProfileId)
+        // In the user's order (#1395); every Home account list passes through here.
+        return AccountOrderStore.sorted(
+            filterAccountsByProfile(allBalances, hiddenAccounts, _uiState.value.selectedProfileId),
+            AccountOrderStore(context).keys()
+        )
     }
 
     private fun loadUnifiedModePreferences() {

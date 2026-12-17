@@ -24,6 +24,7 @@
     <string name="subscription_suggestion_sheet_next">Próximo pagamento previsto a %1$s</string>
     <string name="subscription_suggestion_sheet_track">Acompanhar fatura</string>
     <string name="subscription_suggestion_sheet_helper">Irá receber um lembrete na véspera de cada pagamento.</string>
+    <!-- A payment in the review sheet, tapped open to show its SMS -->
     <!-- Snackbars. %1$s: merchant name -->
     <string name="subscriptions_suggestion_tracked">A acompanhar %1$s</string>
     <string name="subscriptions_suggestion_already_tracked">%1$s já está a ser acompanhada</string>

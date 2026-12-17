@@ -7,6 +7,7 @@
     <!-- Review sheet. %1$s billing cycle (e.g. "Monthly"), %2$s category -->
     <!-- %1$s: currency code, e.g. "USD" -->
     <!-- %1$s: date, e.g. "15 Nov 2026" -->
+    <!-- A payment in the review sheet, tapped open to show its SMS -->
     <!-- Snackbars. %1$s: merchant name -->
     <!-- Home card linking to the suggestions -->
     <!-- %1$s: one or two merchant names, comma-separated -->

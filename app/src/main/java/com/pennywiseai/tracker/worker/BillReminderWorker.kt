@@ -82,10 +82,13 @@ class BillReminderWorker @AssistedInject constructor(
         val due = dueTomorrow(subscriptionRepository.getActiveSubscriptions().first(), LocalDate.now())
             .filterNot { sub -> sub.category?.let { categoryDao.getCategoryByName(it)?.isIncome } == true }
         val today = LocalDate.now()
-        val ignored = ignoredAccountsStore.keys()
-        val cards = accountBalanceRepository.getAllLatestBalancesOnce()
-            .filter { it.isCreditCard && !IgnoredAccountsStore.isIgnored(ignored, it.bankName, it.accountLast4) }
-        val cardBills = runCatching { cardBillsDue(cardBillsLoader.observe(cards, today).first().mapNotNull { it.bill }, today) }
+        // A failed card read must not cost the subscription reminders below.
+        val cardBills = runCatching {
+            val ignored = ignoredAccountsStore.keys()
+            val cards = accountBalanceRepository.getAllLatestBalancesOnce()
+                .filter { it.isCreditCard && !IgnoredAccountsStore.isIgnored(ignored, it.bankName, it.accountLast4) }
+            cardBillsDue(cardBillsLoader.observe(cards, today).first().mapNotNull { it.bill }, today)
+        }
             .onFailure { Log.e(TAG, "Card bill check failed", it) }
             .getOrDefault(emptyList())
         if (due.isEmpty() && cardBills.isEmpty()) return Result.success()
@@ -148,11 +151,13 @@ class BillReminderWorker @AssistedInject constructor(
         }
         // No actions: the payment SMS lowers what's left, and a paid-off bill is no longer reminded.
         cardBills.forEach { bill ->
-            val notificationId = cardNotificationId(bill)
+            // Tagged with the card's full identity, so two cards never share a notification.
+            val tag = "${bill.bankName}_${bill.accountLast4}"
             val days = ChronoUnit.DAYS.between(today, bill.dueDate).toInt()
             val label = context.bidiIsolate(bill.label)
             notificationManager.notify(
-                notificationId,
+                tag,
+                CARD_NOTIFICATION_ID,
                 NotificationCompat.Builder(context, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(
@@ -163,13 +168,13 @@ class BillReminderWorker @AssistedInject constructor(
                     .setContentIntent(
                         PendingIntent.getActivity(
                             context,
-                            notificationId,
+                            CARD_NOTIFICATION_ID,
                             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                         )
                     )
                     .setAutoCancel(true)
-                    .setOnlyAlertOnce(true)
+                    // Alerts each time: the day-before reminder replaces the three-day one and must still sound.
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .build()
             )
@@ -182,6 +187,8 @@ class BillReminderWorker @AssistedInject constructor(
         private const val WORK_NAME = "bill_reminders"
         private const val CHANNEL_ID = "bill_reminders"
         private const val REMINDER_HOUR = 9
+        /** Card reminders share this id and differ by tag (the card). */
+        private const val CARD_NOTIFICATION_ID = -4
         private val CARD_REMINDER_DAYS = setOf(1L, 3L)
 
         /**
@@ -189,10 +196,6 @@ class BillReminderWorker @AssistedInject constructor(
          * and below the fixed ids (-2, -3): transaction alerts use the transaction id.
          */
         fun notificationId(subscriptionId: Long): Int = (-1000L - subscriptionId).toInt()
-
-        /** One id per card, in a range apart from the subscriptions' ([notificationId]). */
-        fun cardNotificationId(bill: CardBill): Int =
-            -1_000_000_000 - ("${bill.bankName}_${bill.accountLast4}".hashCode() and 0xFFFFFF)
 
         /** Unpaid card bills due in three days or tomorrow as of [today]. */
         internal fun cardBillsDue(bills: List<CardBill>, today: LocalDate): List<CardBill> =

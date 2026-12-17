@@ -435,6 +435,12 @@ data class AppPreferences(
     @SerialName("ignored_accounts")
     val ignoredAccounts: List<String> = emptyList(),
 
+    // The order the user dragged their accounts into (#1395), as "bankName_last4"
+    // keys. FULL exports only, like ignored_accounts. Defaulted, so older backups
+    // import and leave this device's order alone.
+    @SerialName("account_order")
+    val accountOrder: List<String> = emptyList(),
+
     @SerialName("bank_account_merges")
     val bankAccountMerges: Map<String, String> = emptyMap(),
 

@@ -612,6 +612,16 @@ exports only: its text names the bank and whatever a message always says). Field
 and enums travel by name. A template this version can't fully understand stays in
 the list, and in the next export, but reads nothing. Restore is additive by `id`.
 
+## Account order (#1395)
+
+`preferences.app.account_order` is a defaulted list of account keys
+(`"${bankName}_${accountLast4}"`, the `ignored_accounts` format) in the order
+the user dragged them into. FULL exports only: the keys name banks and account
+digits. On device it lives in the `account_prefs` SharedPreferences file under
+`account_order`, as a JSON array string. Restore replaces the device's order
+when the list is non-empty; an older backup without the key leaves it alone.
+Keys that match no account are ignored when sorting.
+
 ## Settings (`preferences.settings`)
 
 Every portable setting travels in one defaulted, nullable `SettingsSnapshot`,

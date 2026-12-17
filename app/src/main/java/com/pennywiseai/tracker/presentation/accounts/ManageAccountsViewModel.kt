@@ -9,6 +9,7 @@ import com.pennywiseai.tracker.data.database.entity.CardEntity
 import com.pennywiseai.tracker.data.database.entity.CardType
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.preferences.AccountOrderStore
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
@@ -115,6 +116,10 @@ class ManageAccountsViewModel @Inject constructor(
     private val cardBillsLoader: CardBillsLoader,
 ) : ViewModel() {
     private val bankAccountMerges = BankAccountMergeStore(context)
+    private val accountOrderStore = AccountOrderStore(context)
+
+    /** The user's account order (#1395); [uiState]'s accounts are sorted by it. */
+    private val accountOrder = MutableStateFlow(accountOrderStore.keys())
 
     /**
      * Drives the Merge-accounts action — Pro-only gate. Free users still
@@ -148,7 +153,7 @@ class ManageAccountsViewModel @Inject constructor(
                 .collect { keys -> _uiState.update { it.copy(unanchoredAccounts = keys) } }
         }
         viewModelScope.launch {
-            accountBalanceRepository.getAllLatestBalances()
+            combine(accountBalanceRepository.getAllLatestBalances(), accountOrder, AccountOrderStore::sorted)
                 .collect { accounts ->
                     _uiState.update { it.copy(accounts = accounts) }
                 }
@@ -369,6 +374,17 @@ class ManageAccountsViewModel @Inject constructor(
 
         // Update UI state
         _uiState.update { it.copy(hiddenAccounts = hidden) }
+    }
+
+    /**
+     * Saves the order dragged in the reorder sheet: [keys] first, then every other
+     * account (ignored ones) where it was. Keys of deleted accounts are dropped.
+     */
+    fun reorderAccounts(keys: List<String>) {
+        val all = _uiState.value.accounts.map { IgnoredAccountsStore.keyFor(it.bankName, it.accountLast4) }
+        val order = (keys + all).distinct()
+        accountOrderStore.replaceAll(order)
+        accountOrder.value = order
     }
 
     fun isAccountHidden(bankName: String, accountLast4: String): Boolean {
@@ -820,6 +836,13 @@ class ManageAccountsViewModel @Inject constructor(
                         hidden.add(newKey)
                         ignoredAccountsStore.replaceAll(hidden)
                         _uiState.update { it.copy(hiddenAccounts = hidden) }
+                    }
+                    // The renamed account keeps its place in the user's order (#1395).
+                    if (oldKey in accountOrder.value) {
+                        // A key left behind by a deleted account of the new name would take the place instead.
+                        val order = accountOrder.value.filter { it != newKey }.map { if (it == oldKey) newKey else it }
+                        accountOrderStore.replaceAll(order)
+                        accountOrder.value = order
                     }
                 }
 

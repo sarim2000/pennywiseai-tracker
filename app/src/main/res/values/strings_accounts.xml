@@ -141,6 +141,10 @@
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
     <string name="manage_accounts_section_loan_accounts">Loan Accounts</string>
     <string name="manage_accounts_hidden_header">Ignored Accounts (%1$d)</string>
+    <string name="manage_accounts_reorder_title">Reorder accounts</string>
+    <string name="manage_accounts_reorder_description">Drag accounts into the order you want. Home and Accounts list them this way.</string>
+    <!-- Content description of a row's drag handle; %1$s is the account's name -->
+    <string name="manage_accounts_reorder_handle">Drag to reorder %1$s</string>
     <string name="manage_accounts_reassign_title">Move existing transactions?</string>
     <plurals name="manage_accounts_reassign_message">
         <item quantity="one">%1$d transaction from this account is set to a different profile. Move it to the new profile too?</item>

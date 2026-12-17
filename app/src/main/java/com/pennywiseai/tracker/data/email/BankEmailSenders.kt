@@ -31,14 +31,37 @@ object BankEmailSenders {
         aliases.mapNotNull { BankParserFactory.getParser(it)?.getBankName() }.toSet()
     }
 
-    /** The alias for a `From:` header such as `Bank Alerts <alerts@x.hdfcbank.net>`, or null. */
-    fun aliasFor(fromHeader: String): String? {
-        val domain = fromHeader.substringAfterLast('@').substringBefore('>').trim().lowercase()
+    /** The domains read out of the box, for the sender list in Settings. */
+    val builtInDomains: List<String> get() = domains.keys.toList()
+
+    /**
+     * The sender key for a `From:` header such as `Bank Alerts <alerts@x.hdfcbank.net>`, or null.
+     * A built-in bank gets its parser's alias; a sender the user added ([custom], each `name@domain`
+     * or `@domain`) is its own key, so what the user teaches from it stays with it.
+     */
+    fun aliasFor(fromHeader: String, custom: Collection<String> = emptyList()): String? {
+        val address = fromHeader.substringAfterLast('<').substringBefore('>').trim().lowercase()
+        val domain = address.substringAfterLast('@', "")
         if (domain.isEmpty()) return null
-        return domains.entries.firstOrNull { (d, _) -> domain == d || domain.endsWith(".$d") }?.value
+        fun covers(d: String) = domain == d || domain.endsWith(".$d")
+        domains.entries.firstOrNull { (d, _) -> covers(d) }?.let { return it.value }
+        return custom.firstOrNull { if (it.startsWith('@')) covers(it.drop(1)) else it == address }
     }
 
-    /** Gmail search for these banks' mail received after [afterEpochSeconds]. */
-    fun query(afterEpochSeconds: Long): String =
-        "from:(${domains.keys.joinToString(" OR ")}) after:$afterEpochSeconds"
+    /** Whether a transaction's sender is an email one, built-in or user-added. */
+    fun isEmailSender(sender: String?): Boolean = sender != null && (sender in aliases || '@' in sender)
+
+    /** `alerts@bank.in`, `@bank.in` or `bank.in` as the stored form, or null if it isn't one. */
+    fun normalize(input: String): String? {
+        val s = input.trim().lowercase()
+        val withAt = if ('@' in s) s else "@$s"
+        return withAt.takeIf { VALID.matches(it) }
+    }
+
+    /** Gmail search for these senders' mail received after [afterEpochSeconds]. */
+    fun query(afterEpochSeconds: Long, custom: Collection<String> = emptyList()): String =
+        "from:(${(domains.keys + custom.map { it.removePrefix("@") }).joinToString(" OR ")}) after:$afterEpochSeconds"
+
+    // Also keeps the Gmail query safe: no spaces, quotes or brackets get in.
+    private val VALID = Regex("""[a-z0-9._%+-]*@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}""")
 }

@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.data.email
 
 import com.pennywiseai.parser.core.bank.BankParserFactory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,6 +79,21 @@ class BankEmailTest {
         )
         assertEquals("Rs.10 paid to Shop", mail.text { it })
         assertEquals("Rs.10 paid to Shop", GmailMessage(id = "2", payload = part("text/plain", "Rs.10 paid\u00A0to Shop\u200B\u034F")).text { it })
+    }
+
+    @Test
+    fun `user-added senders match by address or domain, and only valid ones are kept`() {
+        val custom = listOf("alerts@mybank.in", "@pay.example.com")
+        assertEquals("alerts@mybank.in", BankEmailSenders.aliasFor("My Bank <ALERTS@mybank.in>", custom))
+        assertNull(BankEmailSenders.aliasFor("promo@mybank.in", custom))
+        assertEquals("@pay.example.com", BankEmailSenders.aliasFor("x@mail.pay.example.com", custom))
+        assertEquals("HDFC EMAIL", BankEmailSenders.aliasFor("alerts@hdfcbank.net", custom))
+        assertEquals("alerts@mybank.in", BankEmailSenders.normalize(" Alerts@MyBank.in "))
+        assertEquals("@mybank.in", BankEmailSenders.normalize("mybank.in"))
+        listOf("", "bank", "a b@x.in", "x.in) OR (y", "\"x\"@y.in").forEach { assertNull(it, BankEmailSenders.normalize(it)) }
+        assertTrue(BankEmailSenders.query(0, custom).contains("alerts@mybank.in OR pay.example.com) after:0"))
+        assertTrue(BankEmailSenders.isEmailSender("@pay.example.com") && BankEmailSenders.isEmailSender("HDFC EMAIL"))
+        assertFalse(BankEmailSenders.isEmailSender("VM-HDFCBK"))
     }
 
     private fun part(type: String, text: String? = null, parts: List<GmailMessage.Part> = emptyList()) =

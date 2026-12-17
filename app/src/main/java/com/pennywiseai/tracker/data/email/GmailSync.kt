@@ -6,6 +6,7 @@ import androidx.core.text.HtmlCompat
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pennywiseai.tracker.BuildConfig
 import com.pennywiseai.tracker.data.manager.SmsTransactionProcessor
@@ -20,7 +21,7 @@ private val Context.gmailSettings by preferencesDataStore(name = "gmail_sync")
 
 /**
  * Reads bank alert emails from Gmail on the phone and books them like SMS.
- * Only [BankEmailSenders] mail is fetched; only the parsed transaction is kept.
+ * Only [BankEmailSenders] mail and senders the user added are fetched.
  */
 @Singleton
 class GmailSync @Inject constructor(
@@ -28,12 +29,31 @@ class GmailSync @Inject constructor(
     private val auth: GmailAuth,
     private val client: GmailClient,
     private val processor: SmsTransactionProcessor,
+    private val suggestions: EmailSuggestions,
 ) {
     private val enabledKey = booleanPreferencesKey("enabled")
     private val lastSyncKey = longPreferencesKey("last_sync_ms")
+    private val customSendersKey = stringSetPreferencesKey("custom_senders")
 
     val isAvailable: Boolean get() = auth.isAvailable
     val enabled = context.gmailSettings.data.map { it[enabledKey] == true }
+
+    /** Senders the user added, each `name@domain` or `@domain`. */
+    val customSenders = context.gmailSettings.data.map { it[customSendersKey].orEmpty().sorted() }
+
+    /** False if [input] isn't an address or domain. The next sync looks back the full window, so the new sender's past mail comes in too. */
+    suspend fun addSender(input: String): Boolean {
+        val sender = BankEmailSenders.normalize(input) ?: return false
+        context.gmailSettings.edit {
+            it[customSendersKey] = it[customSendersKey].orEmpty() + sender
+            it.remove(lastSyncKey)
+        }
+        return true
+    }
+
+    suspend fun removeSender(sender: String) {
+        context.gmailSettings.edit { it[customSendersKey] = it[customSendersKey].orEmpty() - sender }
+    }
 
     suspend fun authorize(): GmailAuthResult = auth.authorize()
 
@@ -53,18 +73,29 @@ class GmailSync @Inject constructor(
         // Consent withdrawn at Google: stay quiet until the user reconnects in Settings.
         val token = (auth.authorize() as? GmailAuthResult.Token)?.value ?: return
         val startedAt = System.currentTimeMillis()
-        val lastSync = context.gmailSettings.data.first()[lastSyncKey]
+        val settings = context.gmailSettings.data.first()
+        val lastSync = settings[lastSyncKey]
+        val custom = settings[customSendersKey].orEmpty()
         // Overlap the last run: Gmail can index a mail late. Re-reads are dropped as duplicates.
         val since = lastSync?.minus(OVERLAP_MS) ?: (startedAt - BACKFILL_MS)
 
-        val ids = client.listIds(token, BankEmailSenders.query(since / 1000))
+        val ids = client.listIds(token, BankEmailSenders.query(since / 1000, custom))
         for (id in ids.asReversed()) { // oldest first, so balances land in order
             val mail = client.message(token, id)
-            val alias = BankEmailSenders.aliasFor(mail.from) ?: continue
+            val alias = BankEmailSenders.aliasFor(mail.from, custom) ?: continue
             val body = mail.text(::htmlToText) ?: continue
             if (BuildConfig.DEBUG) Log.d(TAG, "[$alias] $body") // debug builds only: collecting formats
             val result = processor.processAndSaveTransaction(alias, body, mail.receivedAtMillis)
             if (!result.success) Log.d(TAG, "Email skipped: ${result.reason}")
+            // No parser read it: offer it like a tracked app's message, in Unrecognized,
+            // where the user can add it or teach its shape.
+            if (!result.success && !result.intentionallySkipped && !result.blockedByRule && !result.failed) {
+                suggestions.offer(
+                    alias, body, mail.receivedAtMillis,
+                    // A built-in bank's parser turned it down (an OTP, a promo): it knows that sender better.
+                    tracked = alias !in BankEmailSenders.aliases
+                )
+            }
         }
         context.gmailSettings.edit { it[lastSyncKey] = startedAt }
     }

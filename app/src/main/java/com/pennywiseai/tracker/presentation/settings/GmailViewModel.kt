@@ -24,6 +24,14 @@ class GmailViewModel @Inject constructor(
     val isAvailable = gmailSync.isAvailable && com.pennywiseai.tracker.BuildConfig.DEBUG
     val enabled = gmailSync.enabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val customSenders = gmailSync.customSenders.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val builtInSenders = com.pennywiseai.tracker.data.email.BankEmailSenders.builtInDomains
+
+    /** False if [input] isn't an address or domain. */
+    suspend fun addSender(input: String): Boolean = gmailSync.addSender(input).also { if (it) scheduler.syncSoon() }
+
+    fun removeSender(sender: String) = viewModelScope.launch { gmailSync.removeSender(sender) }
+
     private val consent = Channel<PendingIntent>(Channel.CONFLATED)
     /** Google's consent screen, for the page to launch. */
     val consentRequests = consent.receiveAsFlow()

@@ -320,7 +320,7 @@ internal fun TransactionReceipt(
 
                 // ── SMS Section ──
                 if (!transaction.smsBody.isNullOrBlank()) {
-                    OriginalSmsSection(smsBody = transaction.smsBody, isEmail = transaction.smsSender in com.pennywiseai.tracker.data.email.BankEmailSenders.aliases)
+                    OriginalSmsSection(smsBody = transaction.smsBody, isEmail = com.pennywiseai.tracker.data.email.BankEmailSenders.isEmailSender(transaction.smsSender))
                 }
             }
         }

@@ -91,14 +91,24 @@ data class GmailMessage(val id: String, val internalDate: String = "0", val payl
      */
     fun text(htmlToText: (String) -> String): String? {
         val parts = generateSequence(listOf(payload)) { level -> level.flatMap { it.parts }.ifEmpty { null } }.flatten()
-        fun firstOf(type: String) = parts.firstOrNull { it.mimeType == type && it.body.data != null }?.body?.data?.let(::decode)
+        fun firstOf(type: String) = parts.firstOrNull { it.mimeType == type && it.body.data != null }?.let(::decode)
         val text = firstOf("text/plain") ?: firstOf("text/html")?.let(htmlToText) ?: return null
-        return text.replace(WHITESPACE, " ").trim().ifEmpty { null }
+        return text.replace(INVISIBLE, "").replace(WHITESPACE, " ").trim().ifEmpty { null }
     }
 
-    private fun decode(data: String) = String(Base64.getUrlDecoder().decode(data), Charsets.UTF_8)
+    /** Gmail hands back the part's bytes in the charset the bank sent, often not UTF-8. */
+    private fun decode(part: Part): String {
+        val charset = part.headers.firstOrNull { it.name.equals("Content-Type", ignoreCase = true) }?.value
+            ?.let { CHARSET.find(it)?.groupValues?.get(1) }
+            ?.let { runCatching { charset(it) }.getOrNull() }
+            ?: Charsets.UTF_8
+        return String(Base64.getUrlDecoder().decode(part.body.data), charset)
+    }
 
     private companion object {
-        val WHITESPACE = Regex("\\s+")
+        val WHITESPACE = Regex("[\\s\\u00A0]+")
+        val CHARSET = Regex("""charset="?([^";\s]+)""", RegexOption.IGNORE_CASE)
+        // Preheader padding and zero-width marks mail templates hide in the text, and the box HTML images turn into.
+        val INVISIBLE = Regex("[\\u00AD\\u034F\\u200B-\\u200F\\u2060\\uFEFF\\uFFFC]")
     }
 }

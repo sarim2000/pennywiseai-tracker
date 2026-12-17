@@ -65,6 +65,21 @@ class BankEmailTest {
         assertNull(GmailMessage(id = "2").text { it })
     }
 
+    @Test
+    fun `latin-1 part decodes by its charset, hidden marks drop out`() {
+        val latin = "Rs.10 paid to Shop".toByteArray(Charsets.ISO_8859_1)
+        val mail = GmailMessage(
+            id = "1",
+            payload = GmailMessage.Part(
+                mimeType = "text/plain",
+                headers = listOf(GmailMessage.Header("Content-Type", "text/plain; charset=\"ISO-8859-1\"")),
+                body = GmailMessage.Body(Base64.getUrlEncoder().encodeToString(latin)),
+            ),
+        )
+        assertEquals("Rs.10 paid to Shop", mail.text { it })
+        assertEquals("Rs.10 paid to Shop", GmailMessage(id = "2", payload = part("text/plain", "Rs.10 paid\u00A0to Shop\u200B\u034F")).text { it })
+    }
+
     private fun part(type: String, text: String? = null, parts: List<GmailMessage.Part> = emptyList()) =
         GmailMessage.Part(
             mimeType = type,

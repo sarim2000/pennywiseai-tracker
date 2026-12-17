@@ -84,6 +84,9 @@ class BudgetWidgetMoodTest {
         val weeklyOver = limit(spent = 600, budget = 700, start = "2026-11-16", end = "2026-11-22")
         val monthlyUnder = limit(spent = 0, budget = 30000, start = "2026-11-01", end = "2026-11-30")
         assertEquals(true, widgetOverPace(LocalDate.parse("2026-11-17"), listOf(weeklyOver, monthlyUnder)))
+        // The widget names the one that is fast, not the one whose figure it shows (#1444).
+        assertEquals(weeklyOver.group.budget.name, widgetFastBudget(LocalDate.parse("2026-11-17"), listOf(weeklyOver, monthlyUnder)))
+        assertEquals(null, widgetFastBudget(LocalDate.parse("2026-11-17"), listOf(monthlyUnder)))
     }
 
     @Test

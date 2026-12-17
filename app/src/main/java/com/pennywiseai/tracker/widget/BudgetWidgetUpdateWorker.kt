@@ -184,6 +184,9 @@ class BudgetWidgetUpdateWorker @AssistedInject constructor(
 
                 val prevIncome = incomeIn(raw.prevCycleTransactions)
 
+                // The owl paces each budget on its own window's spending, as its Budgets card does.
+                val own = unifiedGroupSpending(raw, carries, convertSplit, convertLimit, ownWindows = true)
+
                 // Home's summary picks the hero, so the widget shows what Home's hero does.
                 widgetBudgetFigures(
                     homeBudgetSummary(raw, displayCurrency, baseCurrency) { amount, from, to ->
@@ -201,11 +204,8 @@ class BudgetWidgetUpdateWorker @AssistedInject constructor(
                     prevSavings = prevIncome - prevLimitSpent
                 ).copy(
                     currency = currency,
-                    // The owl paces each budget on its own window's spending, as its Budgets card does.
-                    overPace = widgetOverPace(
-                        today,
-                        unifiedGroupSpending(raw, carries, convertSplit, convertLimit, ownWindows = true)
-                    )
+                    overPace = widgetOverPace(today, own),
+                    fastBudget = widgetFastBudget(today, own)
                 )
             } else {
                 val spending = budgetGroupRepository.getGroupSpending(
@@ -231,7 +231,8 @@ class BudgetWidgetUpdateWorker @AssistedInject constructor(
                     prevSavings = prevSpending.netSavings
                 ).copy(
                     currency = currency,
-                    overPace = widgetOverPace(today, spending.groups)
+                    overPace = widgetOverPace(today, spending.groups),
+                    fastBudget = widgetFastBudget(today, spending.groups)
                 )
             }
 
@@ -323,11 +324,20 @@ internal fun widgetLimitUsage(budget: BigDecimal, spent: BigDecimal, groups: Lis
  * under it. Null when no limit is running.
  */
 internal fun widgetOverPace(today: LocalDate, groups: List<BudgetGroupSpending>): Boolean? {
-    val paces = groups.mapNotNull { g ->
-        if (g.group.budget.groupType != BudgetGroupType.LIMIT || today !in g.windowStart..g.windowEnd) return@mapNotNull null
-        budgetPace(g.totalActual, g.totalBudget, ChronoUnit.DAYS.between(g.windowStart, today).toInt() + 1, g.windowDays)
-    }
-    return if (paces.isEmpty()) null else paces.any { it.daysOver > 0 }
+    val paces = runningPaces(today, groups)
+    return if (paces.isEmpty()) null else paces.any { it.second > 0 }
+}
+
+/** The name of the limit furthest past its pace [today], for the widget to say which one worries the owl (#1444). */
+internal fun widgetFastBudget(today: LocalDate, groups: List<BudgetGroupSpending>): String? =
+    runningPaces(today, groups).filter { it.second > 0 }.maxByOrNull { it.second }?.first
+
+/** Each limit running [today]: its name and how many days of budget it is past an even spend. */
+private fun runningPaces(today: LocalDate, groups: List<BudgetGroupSpending>): List<Pair<String, Int>> = groups.mapNotNull { g ->
+    if (g.group.budget.groupType != BudgetGroupType.LIMIT || today !in g.windowStart..g.windowEnd) return@mapNotNull null
+    val pace = budgetPace(g.totalActual, g.totalBudget, ChronoUnit.DAYS.between(g.windowStart, today).toInt() + 1, g.windowDays)
+        ?: return@mapNotNull null
+    g.group.budget.name to pace.daysOver
 }
 
 /**

@@ -328,6 +328,10 @@ internal fun budgetOver(remaining: BigDecimal, hidden: Boolean): Boolean? =
 @Composable
 internal fun budgetMeta(data: BudgetWidgetData): String {
     val context = LocalContext.current
+    // The owl is worried about a budget: say which, so it doesn't seem to disagree with the figure (#1444).
+    if (data.fastBudget != null && budgetMood(data) == MascotMood.Thinking) {
+        return context.getString(R.string.widget_budget_fast_budget, data.fastBudget)
+    }
     val limit = context.getString(R.string.widget_budget_of_limit, totalText(data.totalLimit, data.currency))
     if (data.dailyAllowance <= BigDecimal.ZERO) return limit
     return limit + " · " + context.getString(R.string.widget_budget_per_day, totalText(data.dailyAllowance, data.currency))

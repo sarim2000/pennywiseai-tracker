@@ -5,9 +5,7 @@ import com.pennywiseai.parser.core.test.ExpectedTransaction
 import com.pennywiseai.parser.core.test.ParserTestCase
 import com.pennywiseai.parser.core.test.ParserTestUtils
 import com.pennywiseai.parser.core.test.SimpleTestCase
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.DynamicTest
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import java.math.BigDecimal
 
@@ -19,7 +17,8 @@ class FinecoBankParserTest {
 
     private fun paid(amount: String, merchant: String, currency: String = "EUR", card: String? = "1234") = ExpectedTransaction(
         amount = BigDecimal(amount), currency = currency, type = TransactionType.EXPENSE,
-        merchant = merchant, accountLast4 = card, isFromCard = true
+        merchant = merchant, accountLast4 = card, isFromCard = true,
+        expectNullAccountLast4 = card == null, accountCurrency = "EUR"
     )
 
     private fun case(name: String, message: String, expected: ExpectedTransaction) =
@@ -60,12 +59,6 @@ class FinecoBankParserTest {
         handleCases = listOf("Fineco" to true, "FINECO" to true, "Finecobank-x" to false, "UNKNOWN" to false),
         suiteName = "Fineco Parser"
     )
-
-    @Test
-    fun `a payment abroad keeps the account in euro`() {
-        val parsed = FinecoBankParser().parse(sms("12,50 USD", "ONLINE SHOP"), "Fineco", 0L)!!
-        assertEquals("USD" to "EUR", parsed.currency to parsed.accountCurrency)
-    }
 
     @TestFactory
     fun `factory resolves fineco`(): List<DynamicTest> = ParserTestUtils.runFactoryTestSuite(

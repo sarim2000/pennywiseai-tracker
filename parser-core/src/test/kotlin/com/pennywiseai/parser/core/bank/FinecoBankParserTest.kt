@@ -5,7 +5,9 @@ import com.pennywiseai.parser.core.test.ExpectedTransaction
 import com.pennywiseai.parser.core.test.ParserTestCase
 import com.pennywiseai.parser.core.test.ParserTestUtils
 import com.pennywiseai.parser.core.test.SimpleTestCase
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import java.math.BigDecimal
 
@@ -48,6 +50,8 @@ class FinecoBankParserTest {
             case("No decimals", sms("20 EUR", "NEGOZIO"), paid("20", "NEGOZIO")),
             case("Another currency", sms("12,50 USD", "ONLINE SHOP"), paid("12.50", "ONLINE SHOP", currency = "USD")),
             case("Shop name with a promo word", sms("9,90 EUR", "Win Coffee Shop"), paid("9.90", "Win Coffee Shop")),
+            case("No Info at the end", "Fineco - SMS Gratuito: Autorizzato utilizzo Carta ***1234 Importo: 6,01 EUR, per: NEGOZIO.", paid("6.01", "NEGOZIO")),
+            case("Long run of spaces", sms("6,01 EUR", "NEGOZIO" + " ".repeat(20_000)), paid("6.01", "NEGOZIO")),
             case("Masked card digits", sms("6,01 EUR", "NEGOZIO", card = "***XXXX"), paid("6.01", "NEGOZIO", card = null)),
             ignored("Declined payment", "Fineco - SMS Gratuito: Non autorizzato utilizzo Carta ***1234 Importo: 6,01 EUR, per: NEGOZIO Info: 0200000000"),
             ignored("Code", "Fineco - SMS Gratuito: il codice per autorizzare il pagamento di 6,01 EUR e' 000000"),
@@ -56,6 +60,12 @@ class FinecoBankParserTest {
         handleCases = listOf("Fineco" to true, "FINECO" to true, "Finecobank-x" to false, "UNKNOWN" to false),
         suiteName = "Fineco Parser"
     )
+
+    @Test
+    fun `a payment abroad keeps the account in euro`() {
+        val parsed = FinecoBankParser().parse(sms("12,50 USD", "ONLINE SHOP"), "Fineco", 0L)!!
+        assertEquals("USD" to "EUR", parsed.currency to parsed.accountCurrency)
+    }
 
     @TestFactory
     fun `factory resolves fineco`(): List<DynamicTest> = ParserTestUtils.runFactoryTestSuite(

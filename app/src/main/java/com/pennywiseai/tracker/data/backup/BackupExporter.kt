@@ -6,6 +6,7 @@ import com.pennywiseai.tracker.BuildConfig
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.SCHEMA_VERSION
 import com.pennywiseai.tracker.data.database.entity.*
+import com.pennywiseai.tracker.data.preferences.AccountOrderStore
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
@@ -349,6 +350,9 @@ class BackupExporter @Inject constructor(
                     } else {
                         emptyList()
                     },
+                    accountOrder = if (privacy == ExportPrivacy.FULL) {
+                        AccountOrderStore(context).keys()
+                    } else emptyList(),
                     bankAccountMerges = if (privacy == ExportPrivacy.FULL) {
                         BankAccountMergeStore(context).mappings()
                     } else emptyMap(),

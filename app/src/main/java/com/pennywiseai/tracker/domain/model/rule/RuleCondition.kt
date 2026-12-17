@@ -97,6 +97,8 @@ fun supportedOperators(field: TransactionField): List<ConditionOperator> = when 
     TransactionField.TRANSACTION_DAY_OF_MONTH -> listOf(
         ConditionOperator.EQUALS,
         ConditionOperator.IN,
+        ConditionOperator.NOT_EQUALS,
+        ConditionOperator.NOT_IN,
         ConditionOperator.LESS_THAN,
         ConditionOperator.GREATER_THAN
     )

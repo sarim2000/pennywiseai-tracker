@@ -128,6 +128,7 @@
         <item quantity="many">العلامات</item>
         <item quantity="other">العلامات</item>
     </plurals>
+    <!-- Label of a transaction detail row that names the user&apos;s rule(s) that ran on this transaction -->
     <string name="txn_detail_label_status">الحالة</string>
     <string name="txn_detail_status_recurring">متكررة</string>
     <string name="txn_detail_label_classification">التصنيف</string>

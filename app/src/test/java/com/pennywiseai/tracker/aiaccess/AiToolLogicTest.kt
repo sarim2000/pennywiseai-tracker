@@ -392,7 +392,7 @@ class AiToolLogicTest {
     fun `create_rule refuses operators the rule editor does not offer for a field`() {
         listOf(
             """[{"field":"MERCHANT","operator":"GREATER_THAN","value":"refund"}]""",
-            """[{"field":"TRANSACTION_DAY_OF_MONTH","operator":"NOT_IN","value":"1,2"}]""",
+            """[{"field":"TRANSACTION_DAY_OF_MONTH","operator":"CONTAINS","value":"1"}]""",
             """[{"field":"TRANSACTION_HOUR","operator":"GREATER_THAN_OR_EQUAL","value":"9"}]""",
             """[{"field":"AMOUNT","operator":"NOT_IN","value":"1,2"}]""",
         ).forEach { c ->
@@ -404,6 +404,8 @@ class AiToolLogicTest {
             """[{"field":"MERCHANT","operator":"NOT_CONTAINS","value":"refund"}]""",
             """[{"field":"MERCHANT","operator":"IN","value":"a,b"}]""",
             """[{"field":"TRANSACTION_DATE","operator":"GREATER_THAN_OR_EQUAL","value":"2026-10-03"}]""",
+            // Offered since #1818.
+            """[{"field":"TRANSACTION_DAY_OF_MONTH","operator":"NOT_IN","value":"1,2"}]""",
         ).forEach { c -> AiToolLogic.ruleFrom(ruleWith(c)) }
     }
 

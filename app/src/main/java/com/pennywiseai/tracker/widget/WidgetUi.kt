@@ -246,10 +246,10 @@ fun GlanceModifier.widgetSurface(): GlanceModifier {
 private val oneUiBlur = Build.MANUFACTURER.equals("samsung", ignoreCase = true) && Build.VERSION.SDK_INT >= 35
 
 /**
- * How much of the widget's own colour sits on the blur: readable text first, blur second. At 0.85
- * the status colours keep about 4:1 on the fill even over a pure black or white wallpaper.
+ * How much of the widget's own colour sits on the blur: readable text first, blur second. At 0.9
+ * the status colours keep the design system's 4.5:1 on the fill even over a pure black wallpaper.
  */
-private const val ONE_UI_BLUR_TINT = 0.85f
+private const val ONE_UI_BLUR_TINT = 0.9f
 
 /** The app's start edge, as the launcher lays it out. */
 @Composable

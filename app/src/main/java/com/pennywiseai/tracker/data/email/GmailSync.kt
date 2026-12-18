@@ -130,8 +130,7 @@ class GmailSync @Inject constructor(
                 it[errorKey] = when {
                     e is ClientRequestException && e.response.status == HttpStatusCode.Unauthorized ->
                         "Gmail refused access. Turn this off and on to reconnect"
-                    e is ResponseException -> "Gmail answered ${e.response.status.value}"
-                    else -> e.javaClass.simpleName
+                    else -> describe(e)
                 }
             }
             throw e
@@ -153,6 +152,7 @@ class GmailSync @Inject constructor(
         var done = 0
         var added = 0
         var unfetched = 0
+        var whyUnfetched: String? = null
         var intact = true // every email so far fetched; past a failed fetch the resume point stays put, so it's tried again
         _progress.value = Progress(0, ids.size)
         // Fetched a batch at a time in parallel, booked one by one in order. Each batch moves the
@@ -160,7 +160,7 @@ class GmailSync @Inject constructor(
         for (batch in ids.chunked(BATCH)) {
             val mails = coroutineScope { batch.map { id -> async { runCatching { client.message(token, id) } } }.awaitAll() }
             for (fetched in mails) {
-                val mail = fetched.getOrElse { if (it is CancellationException) throw it; Log.w(TAG, "Fetch failed", it); unfetched++; null }
+                val mail = fetched.getOrElse { if (it is CancellationException) throw it; Log.w(TAG, "Fetch failed", it); unfetched++; whyUnfetched = whyUnfetched ?: describe(it); null }
                 // One bad email is skipped, not the whole run.
                 if (mail != null) {
                     try {
@@ -182,9 +182,12 @@ class GmailSync @Inject constructor(
             it[checkedAtKey] = System.currentTimeMillis()
             it[readKey] = ids.size
             it[addedKey] = added
-            if (unfetched > 0) it[errorKey] = "$unfetched of ${ids.size} emails didn't download; trying again next check" else it.remove(errorKey)
+            if (unfetched > 0) it[errorKey] = "$unfetched of ${ids.size} emails didn't download ($whyUnfetched); trying again next check" else it.remove(errorKey)
         }
     }
+
+    private fun describe(e: Throwable): String =
+        (e as? ResponseException)?.let { "Gmail answered ${it.response.status.value}" } ?: e.javaClass.simpleName
 
     /** True if [mail] became a transaction. */
     private suspend fun book(mail: GmailMessage, custom: Set<String>): Boolean {
@@ -210,7 +213,7 @@ class GmailSync @Inject constructor(
         private const val TAG = "GmailSync"
         private val OVERLAP_MS = TimeUnit.HOURS.toMillis(1)
         private val BACKFILL_MS = TimeUnit.DAYS.toMillis(90)
-        private const val BATCH = 10
+        private const val BATCH = 5
         private val STYLE_OR_SCRIPT = Regex("(?is)<(style|script)[^>]*>.*?</\\1>")
     }
 }

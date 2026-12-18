@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.data.email
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.forms.submitForm
@@ -22,6 +23,13 @@ class GmailClient @Inject constructor() {
     private val client by lazy {
         HttpClient(OkHttp) {
             expectSuccess = true
+            // Gmail caps how fast one account is read (429) and has bad moments (5xx): wait and try again.
+            install(HttpRequestRetry) {
+                retryOnServerErrors(maxRetries = 3)
+                retryOnExceptionIf(maxRetries = 3) { _, cause -> cause is java.io.IOException }
+                retryIf(maxRetries = 3) { _, response -> response.status.value == 429 }
+                exponentialDelay()
+            }
             install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
         }
     }

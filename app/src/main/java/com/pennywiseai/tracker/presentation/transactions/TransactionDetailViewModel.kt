@@ -1740,8 +1740,8 @@ class TransactionDetailViewModel @Inject constructor(
                     return@launch
                 }
 
-                // Check if an active loan already exists for this person + same direction
-                val existingLoan = loanRepository.findActiveLoanForPerson(personName, direction, txn.currency)
+                // Join this person's open loan the same way, or a settled one whose payment overpaid (#1757)
+                val existingLoan = loanRepository.findLoanToJoin(personName, direction, txn.currency)
                 val loanId = if (existingLoan != null) {
                     // Merge into existing loan with the user-chosen contribution.
                     loanRepository.addToExistingLoan(existingLoan.id, contribution, txn.id, note)

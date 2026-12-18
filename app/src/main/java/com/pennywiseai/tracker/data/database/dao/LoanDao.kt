@@ -54,6 +54,9 @@ interface LoanDao {
     @Query("SELECT * FROM loans WHERE person_name = :personName AND direction = :direction AND currency = :currency AND status = 'ACTIVE' LIMIT 1")
     suspend fun getActiveLoanByPersonAndDirection(personName: String, direction: String, currency: String): LoanEntity?
 
+    @Query("SELECT * FROM loans WHERE person_name = :personName AND direction = :direction AND currency = :currency AND status = 'SETTLED' ORDER BY settled_at DESC, id DESC LIMIT 1")
+    suspend fun getLatestSettledLoanByPersonAndDirection(personName: String, direction: String, currency: String): LoanEntity?
+
     @Query("SELECT * FROM transactions WHERE loan_id = :loanId AND is_deleted = 0 ORDER BY date_time ASC")
     fun getTransactionsForLoan(loanId: Long): Flow<List<TransactionEntity>>
 

@@ -123,6 +123,59 @@ class LoanRepository @Inject constructor(
         loanDao.getActiveLoanByPersonAndDirection(personName, direction.name, currency)
 
     /**
+     * The loan a new [direction] amount for [personName] joins: their open one, else (#1757)
+     * their latest settled one when it is fully repaid and a payment on it paid more than it
+     * repaid. [addToExistingLoan] / [saveSplit] then let that unused part cover the new amount,
+     * instead of it staying income while a new balance says they owe it. Null: start a new loan.
+     */
+    suspend fun findLoanToJoin(personName: String, direction: LoanDirection, currency: String): LoanEntity? =
+        loanDao.getActiveLoanByPersonAndDirection(personName, direction.name, currency)
+            ?: loanDao.getLatestSettledLoanByPersonAndDirection(personName, direction.name, currency)
+                // Fully repaid only: a Settle up forgave the rest, which recomputing would revive.
+                ?.takeIf { remainingFor(it).signum() == 0 && unusedPayments(it).isNotEmpty() }
+
+    /** Repayments on [loan] that count only part of themselves toward it (the #831 cap), latest first. */
+    private suspend fun unusedPayments(loan: LoanEntity): List<TransactionEntity> =
+        repayments(loan).filter { it.loanContribution != null && it.loanContribution < it.amount }
+
+    private suspend fun repayments(loan: LoanEntity): List<TransactionEntity> =
+        loanDao.getLinkedTransactions(loan.id)
+            .filter { !it.isDeleted && !LoanMath.isPrincipal(loan.direction, it.transactionType) }
+            .sortedByDescending { it.dateTime }
+
+    /**
+     * [amount] just went on settled [loan] ([findLoanToJoin]): its payments' unused parts
+     * repay it, as far as they reach; what they don't reach reopens the loan.
+     */
+    private suspend fun coverWithUnusedPayments(loan: LoanEntity, amount: BigDecimal) {
+        var left = amount
+        for (row in unusedPayments(loan)) {
+            if (left.signum() <= 0) break
+            val part = row.loanContribution ?: continue
+            val take = (row.amount - part).min(left)
+            persistContributionOverride(row.id, part + take)
+            left -= take
+        }
+        recalculateRemaining(loan.id)
+    }
+
+    /**
+     * The undo of [coverWithUnusedPayments] when [loanId]'s principal drops: repayments
+     * beyond it give the extra back, latest first, so it counts as ordinary money again (#831).
+     */
+    private suspend fun trimRepaidToPrincipal(loanId: Long) {
+        val loan = loanDao.getLoanById(loanId) ?: return
+        var extra = LoanMath.repaid(loan.direction, loanDao.getLinkedTransactions(loanId)) - loan.originalAmount
+        for (row in repayments(loan)) {
+            if (extra.signum() <= 0) break
+            val part = row.loanContribution ?: row.amount
+            val cut = part.min(extra)
+            persistContributionOverride(row.id, part - cut)
+            extra -= cut
+        }
+    }
+
+    /**
      * Merge [transactionId] into an existing loan, bumping its principal by the
      * caller-supplied [contribution]. When [contribution] is less than the
      * transaction's own amount (a partial loan), it is persisted on the
@@ -142,6 +195,7 @@ class LoanRepository @Inject constructor(
         loanDao.linkTransaction(transactionId, loanId)
         persistContributionOverride(transactionId, contribution)
         keepNote(transactionId, note)
+        if (loan.status == LoanStatus.SETTLED) coverWithUnusedPayments(loan, contribution)
     }
 
     /**
@@ -449,6 +503,7 @@ class LoanRepository @Inject constructor(
             if (loan.originalAmount.compareTo(remainingPrincipal) != 0) {
                 loanDao.updateLoan(loan.copy(originalAmount = remainingPrincipal, updatedAt = LocalDateTime.now()))
             }
+            trimRepaidToPrincipal(loanId)
             recalculateRemaining(loanId)
         }
     }
@@ -519,7 +574,7 @@ class LoanRepository @Inject constructor(
     /**
      * Makes [shares] the people [transactionId] is split with. Each share is
      * money they owe you, on their active LENT loan in the transaction's
-     * currency (a new loan if they have none), like "Mark as loan".
+     * currency, or the settled one [findLoanToJoin] picks (a new loan if neither), like "Mark as loan".
      *
      * Saving again edits in place: a changed share moves its loan's principal
      * by the difference and a dropped person's share is undone, so repayments
@@ -551,7 +606,7 @@ class LoanRepository @Inject constructor(
             }
         }
         for (share in wanted.values) {
-            val existing = loanDao.getActiveLoanByPersonAndDirection(share.personName, LoanDirection.LENT.name, txn.currency)
+            val existing = findLoanToJoin(share.personName, LoanDirection.LENT, txn.currency)
             val loanId = if (existing != null) {
                 loanDao.updateLoan(
                     existing.copy(
@@ -560,6 +615,7 @@ class LoanRepository @Inject constructor(
                         updatedAt = LocalDateTime.now()
                     )
                 )
+                if (existing.status == LoanStatus.SETTLED) coverWithUnusedPayments(existing, share.amount)
                 existing.id
             } else {
                 loanDao.insertLoan(
@@ -603,6 +659,7 @@ class LoanRepository @Inject constructor(
      */
     private suspend fun setPrincipal(loan: LoanEntity, principal: BigDecimal) {
         loanDao.updateLoan(loan.copy(originalAmount = principal, updatedAt = LocalDateTime.now()))
+        trimRepaidToPrincipal(loan.id)
         if (loan.status != LoanStatus.SETTLED) recalculateRemaining(loan.id)
     }
 

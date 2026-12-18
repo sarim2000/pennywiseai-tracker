@@ -9,12 +9,15 @@ import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
-/** The newest stored type of a transfer's source account, '' when it has none. A source with no
- * bank that is the row's own account is at the row's bank, as shiftTransferLeg reads it. */
+/** A transfer's source bank. A source with no bank that is the row's own account is at the
+ * row's bank, as shiftTransferLeg reads it. */
+private const val FROM_BANK_SQL = """IFNULL(transactions.from_bank_name,
+            CASE WHEN transactions.account_number = transactions.from_account THEN transactions.bank_name END)"""
+
+/** The newest stored type of a transfer's source account, '' when it has none. */
 private const val FROM_TYPE_SQL = """IFNULL((
         SELECT UPPER(ab.account_type) FROM account_balances ab
-        WHERE ab.bank_name = IFNULL(transactions.from_bank_name,
-            CASE WHEN transactions.account_number = transactions.from_account THEN transactions.bank_name END)
+        WHERE ab.bank_name = $FROM_BANK_SQL
           AND ab.account_last4 = transactions.from_account
           AND ab.account_type IS NOT NULL
         ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '')"""
@@ -26,23 +29,59 @@ private const val TO_TYPE_SQL = """IFNULL((
           AND ab.account_type IS NOT NULL
         ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '')"""
 
+/** The currency a transfer's destination account is kept in; null when it has none. */
+private const val TO_CURRENCY_SQL = """(
+        SELECT ab.currency FROM account_balances ab
+        WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account
+        ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1)"""
+
 private const val TO_ACCOUNT_DELETED_SQL = """(to_bank_name IS NOT NULL AND to_account IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM account_balances ab
         WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account))"""
+
+private const val FROM_ACCOUNT_DELETED_SQL = """(from_account IS NOT NULL AND $FROM_BANK_SQL IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM account_balances ab
+        WHERE ab.bank_name = $FROM_BANK_SQL AND ab.account_last4 = transactions.from_account))"""
+
+/** Into a Loan account, not from another one. */
+private const val SPENDING_NOW_SQL = "($FROM_TYPE_SQL != 'LOAN' AND $TO_TYPE_SQL = 'LOAN')"
+
+/** Into an Investment account, not from another one, in the currency the account is kept in:
+ * its balance and what was put in count only that currency's transfers. */
+private const val INVESTMENT_NOW_SQL =
+    "($FROM_TYPE_SQL != 'INVESTMENT' AND $TO_TYPE_SQL = 'INVESTMENT' AND transactions.currency = $TO_CURRENCY_SQL)"
+
+/** A transfer into or out of an Investment account, a fund-to-fund switch included. */
+internal const val MOVES_INVESTMENT_SQL = "(transaction_type = 'TRANSFER' AND 'INVESTMENT' IN ($FROM_TYPE_SQL, $TO_TYPE_SQL))"
 
 // `counts_as_spending` and `counts_as_investment` as they should be stored: a TRANSFER whose
 // destination is a Loan account (#1830), or an Investment one (#1799). A credit card is neither,
 // so a card bill payment stays out of spending. Nor is a transfer between two loans (refinancing
 // spends nothing) or between two investments (a switch invests nothing new).
 // An account's type is its newest typed row's: a backup merge can leave older rows of another type.
-// A flagged row whose destination account no longer exists keeps its flag: deleting a
+// A row whose destination account no longer exists keeps its flag: deleting a
 // paid-off loan or a sold fund must not change past months' totals.
 internal const val COUNTS_AS_SPENDING_SQL = """
     UPDATE transactions SET
-      counts_as_spending = (transaction_type = 'TRANSFER' AND $FROM_TYPE_SQL != 'LOAN'
-        AND ($TO_TYPE_SQL = 'LOAN' OR (counts_as_spending = 1 AND $TO_ACCOUNT_DELETED_SQL))),
-      counts_as_investment = (transaction_type = 'TRANSFER' AND $FROM_TYPE_SQL != 'INVESTMENT'
-        AND ($TO_TYPE_SQL = 'INVESTMENT' OR (counts_as_investment = 1 AND $TO_ACCOUNT_DELETED_SQL)))
+      counts_as_spending = (transaction_type = 'TRANSFER' AND CASE WHEN $TO_ACCOUNT_DELETED_SQL
+        THEN counts_as_spending ELSE $SPENDING_NOW_SQL END),
+      counts_as_investment = (transaction_type = 'TRANSFER' AND CASE WHEN $TO_ACCOUNT_DELETED_SQL
+        THEN counts_as_investment ELSE $INVESTMENT_NOW_SQL END)
+"""
+
+// [COUNTS_AS_SPENDING_SQL] for rows nobody just wrote: a row whose named source account no
+// longer exists also keeps its flag while its destination is still of the type, as that source's
+// type is gone. A switch out of a deleted fund must not turn into money newly invested. A row
+// just written (a debit-card SIP: the card has no balance row) is still flagged from scratch.
+internal const val REFRESH_ALL_COUNTS_SQL = """
+    UPDATE transactions SET
+      counts_as_spending = (transaction_type = 'TRANSFER' AND CASE
+        WHEN $TO_ACCOUNT_DELETED_SQL OR ($FROM_ACCOUNT_DELETED_SQL AND $TO_TYPE_SQL = 'LOAN')
+        THEN counts_as_spending ELSE $SPENDING_NOW_SQL END),
+      counts_as_investment = (transaction_type = 'TRANSFER' AND CASE
+        WHEN $TO_ACCOUNT_DELETED_SQL OR ($FROM_ACCOUNT_DELETED_SQL AND $TO_TYPE_SQL = 'INVESTMENT')
+        THEN counts_as_investment ELSE $INVESTMENT_NOW_SQL END)
+    WHERE transaction_type = 'TRANSFER' OR counts_as_spending = 1 OR counts_as_investment = 1
 """
 
 /** Whether counts_as_spending or counts_as_investment may need setting or clearing after writing this row. */
@@ -444,7 +483,8 @@ interface TransactionDao {
      * re-parsed row has no mark, and the link has no foreign key), or linked as money back
      * (#1525: the hard delete would cascade the link away), or turned into a transfer into a
      * loan or investment account (#1830, #1799: the re-parsed row wouldn't name it, and the
-     * account would lose the money put in). Everything else is kept,
+     * account would lose the money put in), or a transfer out of an investment account (a
+     * switch between two funds counts as neither, but would lose its funds all the same). Everything else is kept,
      * since nothing would bring it back:
      * manual / chat / CSV / recurring rows (no sender), PDF imports ("… PDF"
      * sender), bank-app notification rows ([notificationAliases]), and rows
@@ -469,6 +509,7 @@ interface TransactionDao {
           AND id NOT IN (SELECT purchase_id FROM refund_links)
           AND id NOT IN (SELECT refund_id FROM refund_links)
           AND counts_as_spending = 0 AND counts_as_investment = 0
+          AND NOT $MOVES_INVESTMENT_SQL
           AND sms_sender IS NOT NULL
           AND sms_sender NOT LIKE '% PDF'
           AND sms_sender NOT IN (:notificationAliases)
@@ -879,7 +920,7 @@ interface TransactionDao {
     suspend fun refreshCountsAsSpending(ids: List<Long>)
 
     /** [refreshCountsAsSpending] for every row that is or was flagged: after an account's type changes, or a restore. */
-    @Query(COUNTS_AS_SPENDING_SQL + " WHERE transaction_type = 'TRANSFER' OR counts_as_spending = 1 OR counts_as_investment = 1")
+    @Query(REFRESH_ALL_COUNTS_SQL)
     suspend fun refreshAllCountsAsSpending()
 
     /**

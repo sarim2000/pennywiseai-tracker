@@ -113,6 +113,11 @@ class BackupModelsTest {
         val sip = TransactionEntity(amount = BigDecimal("5000"), merchantName = "Example SIP", category = "Investment",
             transactionType = TransactionType.TRANSFER, dateTime = at, transactionHash = "synthetic-sip", countsAsInvestment = true)
         assertTrue(backupJson.decodeFromString<TransactionEntity>(backupJson.encodeToString(sip)).countsAsInvestment)
+        val oldSip = """
+            {"amount":"5000","merchantName":"Example SIP","category":"Investment",
+             "transactionType":"TRANSFER","dateTime":"2026-01-01T00:00:00","transactionHash":"synthetic-old-sip"}
+        """.trimIndent()
+        assertFalse(backupJson.decodeFromString<TransactionEntity>(oldSip).countsAsInvestment)
     }
 
     @Test

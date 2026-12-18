@@ -111,9 +111,11 @@ class InvestmentAccountTest {
 
         repo.updateInvestment(FUND, ID, BigDecimal("70000"), invested = null)
         assertFigures("70000", "55000")
+        repo.updateInvestment(FUND, ID, BigDecimal("72000"), invested = null)
+        assertFigures("72000", "55000")
 
         add(moved("10000", into = false))
-        assertFigures("60000", "45000")
+        assertFigures("62000", "45000")
     }
 
     @Test

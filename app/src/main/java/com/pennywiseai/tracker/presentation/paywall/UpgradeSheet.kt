@@ -191,7 +191,7 @@ private fun UpgradeSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = Dimensions.Padding.content)
-                        .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f), MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
                         .padding(Spacing.md),
                 )
                 Spacer(Modifier.height(Spacing.lg))
@@ -581,6 +581,7 @@ private fun CelebrationContent(onContinue: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(
                 horizontal = Dimensions.Padding.content,
                 vertical = Spacing.xl,

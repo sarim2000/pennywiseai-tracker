@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneId
 import javax.inject.Inject
@@ -229,14 +230,19 @@ class SmsTransactionProcessor @Inject constructor(
 
             // Same charge already booked from the bank's other channel (SMS vs app
             // notification, SMS vs alert email). Runs under saveLock, together with
-            // the insert below. Email lags the SMS by minutes, so its window is wider.
+            // the insert below. Email lags the SMS by minutes, so its window is wider;
+            // a row with the same reference number is the same charge up to a day apart.
             for ((bankNames, aliases, minutes) in otherChannels) {
                 if (entity.bankName !in bankNames) continue
+                val window = if (entity.reference.isNullOrBlank()) minutes else 24 * 60L
                 val nearby = transactionRepository.getTransactionByAmountAndDateIncludingDeleted(
                     entity.amount,
-                    entity.dateTime.minusMinutes(minutes),
-                    entity.dateTime.plusMinutes(minutes)
-                )
+                    entity.dateTime.minusMinutes(window),
+                    entity.dateTime.plusMinutes(window)
+                ).filter {
+                    it.reference == entity.reference ||
+                        Duration.between(it.dateTime, entity.dateTime).abs().toMinutes() <= minutes
+                }
                 if (nearby.isNotEmpty() &&
                     TransactionDeduplication.isBookedByOtherChannel(entity, nearby, aliases, bankAccountMerges::resolve)
                 ) {

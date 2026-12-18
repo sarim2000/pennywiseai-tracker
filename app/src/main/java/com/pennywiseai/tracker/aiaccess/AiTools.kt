@@ -69,7 +69,7 @@ class AiTools @Inject constructor(
 
     suspend fun call(name: String, args: JsonObject): JsonObject {
         if (!entitlementGate.isProEntitled.value) {
-            return error("AI access is part of PennyWise Pro, which isn't active on this phone. Renew Pro in PennyWise to continue.")
+            return error("AI access is part of PennyWise Pro, which isn't active on this phone. Activate Pro in PennyWise to continue.")
         }
         if (name in WRITE_TOOLS && !writeAccess.allowed.value) {
             return error(WRITES_OFF)

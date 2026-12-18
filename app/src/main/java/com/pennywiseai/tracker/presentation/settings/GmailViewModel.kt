@@ -24,6 +24,9 @@ class GmailViewModel @Inject constructor(
     val isAvailable = gmailSync.isAvailable && com.pennywiseai.tracker.BuildConfig.DEBUG
     val enabled = gmailSync.enabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val progress = gmailSync.progress
+    val status = gmailSync.status.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val customSenders = gmailSync.customSenders.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val builtInSenders = com.pennywiseai.tracker.data.email.BankEmailSenders.builtIn.toList()
 

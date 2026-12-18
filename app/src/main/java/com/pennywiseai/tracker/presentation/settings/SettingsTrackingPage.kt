@@ -17,6 +17,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.email.GmailSync
 import com.pennywiseai.tracker.navigation.BackgroundAccess
 import com.pennywiseai.tracker.navigation.SmsCheckup
 import com.pennywiseai.tracker.navigation.UnrecognizedSms
@@ -291,6 +292,8 @@ private fun formatSmsScanCustomDateShort(dateMillis: Long): String {
 private fun GmailSection(viewModel: GmailViewModel) {
     val enabled by viewModel.enabled.collectAsStateWithLifecycle()
     val customSenders by viewModel.customSenders.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
+    val status by viewModel.status.collectAsStateWithLifecycle()
     var explain by remember { mutableStateOf(false) }
     var showSenders by remember { mutableStateOf(false) }
     val consentLauncher = rememberLauncherForActivityResult(
@@ -307,7 +310,7 @@ private fun GmailSection(viewModel: GmailViewModel) {
         SettingsSwitchRow(
             icon = Icons.Default.Email,
             title = stringResource(R.string.settings_gmail_alerts_title),
-            subtitle = stringResource(R.string.settings_gmail_alerts_subtitle),
+            subtitle = if (enabled) gmailStatusText(progress, status) else stringResource(R.string.settings_gmail_alerts_subtitle),
             checked = enabled,
             onCheckedChange = { on -> if (on) explain = true else viewModel.disconnect() },
             position = ListItemPosition.Top
@@ -339,6 +342,18 @@ private fun GmailSection(viewModel: GmailViewModel) {
             }
         )
     }
+}
+
+/** What the email reader is doing: reading now, how the last check went, or that the first one is coming. */
+@Composable
+private fun gmailStatusText(progress: GmailSync.Progress?, status: GmailSync.Status?): String {
+    progress?.let { return stringResource(R.string.gmail_status_reading, it.done, it.total) }
+    val checkedAt = status?.checkedAt ?: return stringResource(R.string.gmail_status_waiting)
+    val time = java.time.Instant.ofEpochMilli(checkedAt).atZone(java.time.ZoneId.systemDefault())
+        .format(java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT))
+    val line = status.error?.let { stringResource(R.string.gmail_status_failed, time, it) }
+        ?: pluralStringResource(R.plurals.gmail_status_done, status.read, time, status.read, status.added)
+    return status.account?.takeIf { it.isNotEmpty() }?.let { "$it\n$line" } ?: line
 }
 
 /** Every address PennyWise reads mail from: the banks it knows, then the user's own, which they can add and remove. */

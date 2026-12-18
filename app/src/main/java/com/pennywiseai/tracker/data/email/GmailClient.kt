@@ -49,6 +49,10 @@ class GmailClient @Inject constructor() {
             parameter("format", "full")
         }.body()
 
+    /** The connected Gmail address, so Settings can show which account is read. */
+    suspend fun address(token: String): String =
+        client.get("$BASE/profile") { bearerAuth(token) }.body<Profile>().emailAddress
+
     /** Revokes the grant at Google, so disconnecting really cuts access. */
     suspend fun revoke(token: String) {
         client.submitForm("https://oauth2.googleapis.com/revoke", parameters { append("token", token) })
@@ -59,6 +63,9 @@ class GmailClient @Inject constructor() {
 
     @Serializable
     data class Ref(val id: String)
+
+    @Serializable
+    data class Profile(val emailAddress: String = "")
 
     companion object {
         private const val BASE = "https://gmail.googleapis.com/gmail/v1/users/me"

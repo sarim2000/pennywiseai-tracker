@@ -214,6 +214,13 @@
     <string name="gmail_senders_title">Senders</string>
     <string name="gmail_senders_subtitle">Whose mail is read. Add your own</string>
     <string name="gmail_senders_body">Only mail from these addresses is read. Add a bank or app that emails you payments; anything PennyWise can\'t read waits in Unrecognized, where you can teach it.</string>
+    <string name="gmail_status_reading">Reading emails… %1$d of %2$d</string>
+    <string name="gmail_status_waiting">Connected. First check starts shortly</string>
+    <string name="gmail_status_failed">Check failed %1$s: %2$s</string>
+    <plurals name="gmail_status_done">
+        <item quantity="one">Checked %1$s · %2$d email, %3$d added</item>
+        <item quantity="other">Checked %1$s · %2$d emails, %3$d added</item>
+    </plurals>
     <string name="gmail_senders_add_hint">e.g. alerts@bank.com</string>
     <string name="gmail_senders_add">Add sender</string>
     <string name="gmail_senders_invalid">Enter an email address or a domain</string>

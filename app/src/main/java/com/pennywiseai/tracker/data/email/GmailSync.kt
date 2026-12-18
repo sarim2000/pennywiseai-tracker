@@ -5,14 +5,24 @@ import android.util.Log
 import androidx.core.text.HtmlCompat
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pennywiseai.tracker.BuildConfig
 import com.pennywiseai.tracker.data.manager.SmsTransactionProcessor
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,6 +44,27 @@ class GmailSync @Inject constructor(
     private val enabledKey = booleanPreferencesKey("enabled")
     private val lastSyncKey = longPreferencesKey("last_sync_ms")
     private val customSendersKey = stringSetPreferencesKey("custom_senders")
+    private val accountKey = stringPreferencesKey("account")
+    private val checkedAtKey = longPreferencesKey("checked_at_ms")
+    private val readKey = intPreferencesKey("last_read")
+    private val addedKey = intPreferencesKey("last_added")
+    private val errorKey = stringPreferencesKey("last_error")
+
+    /** Emails done and found in the run under way; null when none is. */
+    data class Progress(val done: Int, val total: Int)
+
+    /** The last finished run, for Settings: which account, when, and what came of it. */
+    data class Status(val account: String?, val checkedAt: Long?, val read: Int, val added: Int, val error: String?)
+
+    private val _progress = MutableStateFlow<Progress?>(null)
+    val progress = _progress.asStateFlow()
+
+    val status = context.gmailSettings.data.map {
+        Status(it[accountKey], it[checkedAtKey], it[readKey] ?: 0, it[addedKey] ?: 0, it[errorKey])
+    }
+
+    // The 15-minute job and the on-open run can overlap; one at a time.
+    private val running = Mutex()
 
     val isAvailable: Boolean get() = auth.isAvailable
     val enabled = context.gmailSettings.data.map { it[enabledKey] == true }
@@ -65,13 +96,31 @@ class GmailSync @Inject constructor(
         (runCatching { auth.authorize() }.getOrNull() as? GmailAuthResult.Token)?.let { token ->
             runCatching { client.revoke(token.value) }.onFailure { Log.w(TAG, "Revoke failed", it) }
         }
-        context.gmailSettings.edit { it.remove(enabledKey); it.remove(lastSyncKey) }
+        context.gmailSettings.edit {
+            listOf(enabledKey, lastSyncKey, accountKey, checkedAtKey, readKey, addedKey, errorKey).forEach { key -> it.remove(key) }
+        }
     }
 
-    suspend fun sync() {
-        if (!enabled.first()) return
+    suspend fun sync() = running.withLock {
+        if (!enabled.first()) return@withLock
         // Consent withdrawn at Google: stay quiet until the user reconnects in Settings.
-        val token = (auth.authorize() as? GmailAuthResult.Token)?.value ?: return
+        val token = (auth.authorize() as? GmailAuthResult.Token)?.value ?: return@withLock
+        try {
+            run(token)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            context.gmailSettings.edit {
+                it[checkedAtKey] = System.currentTimeMillis()
+                it[errorKey] = e.message ?: e.javaClass.simpleName
+            }
+            throw e
+        } finally {
+            _progress.value = null
+        }
+    }
+
+    private suspend fun run(token: String) {
         val startedAt = System.currentTimeMillis()
         val settings = context.gmailSettings.data.first()
         val lastSync = settings[lastSyncKey]
@@ -79,25 +128,59 @@ class GmailSync @Inject constructor(
         // Overlap the last run: Gmail can index a mail late. Re-reads are dropped as duplicates.
         val since = lastSync?.minus(OVERLAP_MS) ?: (startedAt - BACKFILL_MS)
 
-        val ids = client.listIds(token, BankEmailSenders.query(since / 1000, custom))
-        for (id in ids.asReversed()) { // oldest first, so balances land in order
-            val mail = client.message(token, id)
-            val alias = BankEmailSenders.aliasFor(mail.from, custom) ?: continue
-            val body = mail.text(::htmlToText) ?: continue
-            if (BuildConfig.DEBUG) Log.d(TAG, "[$alias] $body") // debug builds only: collecting formats
-            val result = processor.processAndSaveTransaction(alias, body, mail.receivedAtMillis)
-            if (!result.success) Log.d(TAG, "Email skipped: ${result.reason}")
-            // No parser read it: offer it like a tracked app's message, in Unrecognized,
-            // where the user can add it or teach its shape.
-            if (!result.success && !result.intentionallySkipped && !result.blockedByRule && !result.failed) {
-                suggestions.offer(
-                    alias, body, mail.receivedAtMillis,
-                    // A built-in bank's parser turned it down (an OTP, a promo): it knows that sender better.
-                    tracked = alias !in BankEmailSenders.aliases
-                )
+        val account = client.address(token)
+        val ids = client.listIds(token, BankEmailSenders.query(since / 1000, custom)).asReversed() // oldest first, so balances land in order
+        var done = 0
+        var added = 0
+        var unfetched = 0
+        var intact = true // every email so far fetched; past a failed fetch the resume point stays put, so it's tried again
+        _progress.value = Progress(0, ids.size)
+        // Fetched a batch at a time in parallel, booked one by one in order. Each batch moves the
+        // resume point on, so a run Android stops part way (10 minutes at most) picks up from there.
+        for (batch in ids.chunked(BATCH)) {
+            val mails = coroutineScope { batch.map { id -> async { runCatching { client.message(token, id) } } }.awaitAll() }
+            for (fetched in mails) {
+                val mail = fetched.getOrElse { if (it is CancellationException) throw it; Log.w(TAG, "Fetch failed", it); unfetched++; null }
+                // One bad email is skipped, not the whole run.
+                if (mail != null) {
+                    try {
+                        if (book(mail, custom)) added++
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Email failed", e)
+                    }
+                }
+                _progress.value = Progress(++done, ids.size)
             }
+            intact = intact && mails.all { it.isSuccess }
+            if (intact) mails.last().getOrNull()?.receivedAtMillis?.let { at -> context.gmailSettings.edit { it[lastSyncKey] = at } }
         }
-        context.gmailSettings.edit { it[lastSyncKey] = startedAt }
+        context.gmailSettings.edit {
+            if (intact) it[lastSyncKey] = startedAt
+            it[accountKey] = account
+            it[checkedAtKey] = System.currentTimeMillis()
+            it[readKey] = ids.size
+            it[addedKey] = added
+            if (unfetched > 0) it[errorKey] = "$unfetched of ${ids.size} emails didn't download; trying again next check" else it.remove(errorKey)
+        }
+    }
+
+    /** True if [mail] became a transaction. */
+    private suspend fun book(mail: GmailMessage, custom: Set<String>): Boolean {
+        val alias = BankEmailSenders.aliasFor(mail.from, custom) ?: return false
+        val body = mail.text(::htmlToText) ?: return false
+        if (BuildConfig.DEBUG) Log.d(TAG, "[$alias] $body") // debug builds only: collecting formats
+        val result = processor.processAndSaveTransaction(alias, body, mail.receivedAtMillis)
+        if (result.success) return true
+        Log.d(TAG, "Email skipped: ${result.reason}")
+        // No parser read it: offer it like a tracked app's message, in Unrecognized, where the
+        // user can add it or teach its shape. Built-in banks too: an email format the parser
+        // hasn't seen would otherwise vanish. Only mail that reads as a payment is listed.
+        if (!result.intentionallySkipped && !result.blockedByRule && !result.failed) {
+            suggestions.offer(alias, body, mail.receivedAtMillis, tracked = true)
+        }
+        return false
     }
 
     private fun htmlToText(html: String): String =
@@ -107,6 +190,7 @@ class GmailSync @Inject constructor(
         private const val TAG = "GmailSync"
         private val OVERLAP_MS = TimeUnit.HOURS.toMillis(1)
         private val BACKFILL_MS = TimeUnit.DAYS.toMillis(90)
+        private const val BATCH = 10
         private val STYLE_OR_SCRIPT = Regex("(?is)<(style|script)[^>]*>.*?</\\1>")
     }
 }

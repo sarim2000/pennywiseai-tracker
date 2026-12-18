@@ -99,7 +99,7 @@ class CategoryPieWidget : GlanceAppWidget() {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(GlanceTheme.colors.widgetBackground)
+                .widgetSurface()
                 .padding(WidgetDefaults.padding)
                 .clickable(if (data.slices.isEmpty()) actionStartActivity<MainActivity>() else openSpending(context, data))
         ) {

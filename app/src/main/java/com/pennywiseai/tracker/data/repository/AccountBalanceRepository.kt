@@ -1632,7 +1632,8 @@ open class AccountBalanceRepository @Inject constructor(
      */
     suspend fun manualAccountRejectsSmsBalance(bankName: String, accountLast4: String, smsCurrency: String): Boolean {
         val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return false
-        return opening.isLiability || !opening.currency.equals(smsCurrency, ignoreCase = true)
+        // An investment's value is typed by the user: a same-named wallet's SMS balance isn't it (#1799).
+        return opening.isLiability || opening.isInvestment || !opening.currency.equals(smsCurrency, ignoreCase = true)
     }
 
     /**
@@ -1657,7 +1658,7 @@ open class AccountBalanceRepository @Inject constructor(
         // One transaction: an account edit can't change the currency between the check and the write.
         database.withTransaction {
             val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return@withTransaction
-            if (opening.isLiability || !opening.currency.equals(currency, ignoreCase = true)) return@withTransaction
+            if (opening.isLiability || opening.isInvestment || !opening.currency.equals(currency, ignoreCase = true)) return@withTransaction
             val manual = accountBalanceDao.getManualCurrentRow(bankName, accountLast4)
             if (manual != null && !at.isAfter(manual.timestamp)) return@withTransaction
             val sum = signedTransactionSum(bankName, accountLast4, opening.currency)
@@ -1733,6 +1734,8 @@ open class AccountBalanceRepository @Inject constructor(
             if (before?.investedBase != null && before.currency != currency) {
                 getLatestBalance(bankName, accountLast4)?.let { setInvested(it, targetBalance) }
             }
+            // Only transfers in the account's own currency count as invested: follow the new one.
+            if (before != null && before.currency != currency) transactionDao.refreshCountsAsSpendingInto(bankName, accountLast4)
         }
     }
 

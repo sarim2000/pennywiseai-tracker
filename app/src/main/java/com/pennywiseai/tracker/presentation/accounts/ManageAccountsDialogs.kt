@@ -108,7 +108,9 @@ internal fun UpdateInvestmentDialog(
     onConfirm: (value: BigDecimal, invested: BigDecimal?) -> Unit
 ) {
     var valueText by remember { mutableStateOf(account.balance.stripTrailingZeros().toPlainString()) }
-    var investedText by remember { mutableStateOf(invested?.stripTrailingZeros()?.toPlainString().orEmpty()) }
+    // What the field started from: a save still landing must not make untouched text look like a correction.
+    val initialInvested = remember { invested }
+    var investedText by remember { mutableStateOf(initialInvested?.stripTrailingZeros()?.toPlainString().orEmpty()) }
 
     PennyWiseFormSheet(
         onDismissRequest = onDismiss,
@@ -120,7 +122,7 @@ internal fun UpdateInvestmentDialog(
                 confirmText = stringResource(R.string.manage_accounts_action_update),
                 onConfirm = withCommittedText {
                     valueText.toBigDecimalOrNull()?.let { value ->
-                        onConfirm(value, investedText.toBigDecimalOrNull()?.takeIf { invested == null || it.compareTo(invested) != 0 })
+                        onConfirm(value, investedText.toBigDecimalOrNull()?.takeIf { initialInvested == null || it.compareTo(initialInvested) != 0 })
                     }
                 },
                 confirmEnabled = valueText.toBigDecimalOrNull() != null &&

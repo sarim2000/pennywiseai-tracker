@@ -53,6 +53,10 @@ object BankEmailSenders {
         return custom.firstOrNull { if (it.startsWith('@')) covers(it.drop(1)) else it == address }
     }
 
+    /** The bank behind a built-in email alias ("HDFC EMAIL" → "HDFC Bank"), or null. */
+    fun bankFor(sender: String): String? =
+        if (sender in aliases) BankParserFactory.getParser(sender)?.getBankName() else null
+
     /** Whether a transaction's sender is an email one, built-in or user-added. */
     fun isEmailSender(sender: String?): Boolean = sender != null && (sender in aliases || '@' in sender)
 
@@ -63,9 +67,9 @@ object BankEmailSenders {
         return withAt.takeIf { VALID.matches(it) }
     }
 
-    /** Gmail search for these senders' mail received after [afterEpochSeconds]. */
-    fun query(afterEpochSeconds: Long, custom: Collection<String> = emptyList()): String =
-        "from:(${(domains.keys + custom.map { it.removePrefix("@") }).joinToString(" OR ")}) after:$afterEpochSeconds"
+    /** Gmail search for the banks' (unless not [builtIn]) and [custom] senders' mail received after [afterEpochSeconds]. */
+    fun query(afterEpochSeconds: Long, custom: Collection<String> = emptyList(), builtIn: Boolean = true): String =
+        "from:(${((if (builtIn) domains.keys else emptyList()) + custom.map { it.removePrefix("@") }).joinToString(" OR ")}) after:$afterEpochSeconds"
 
     // Also keeps the Gmail query safe: no spaces, quotes or brackets get in.
     private val VALID = Regex("""[a-z0-9._%+-]*@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}""")

@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.worker
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -44,11 +45,11 @@ class GmailSyncScheduler @Inject constructor(
 
     suspend fun connect(backDays: Int) {
         gmailSync.start(backDays)
+        // A new periodic job runs its first check right away; a one-shot as well would be a second run.
         work.enqueueUniquePeriodicWork(
-            PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
+            PERIODIC, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE,
             PeriodicWorkRequestBuilder<GmailSyncWorker>(15, TimeUnit.MINUTES).setConstraints(online).build()
         )
-        syncSoon()
     }
 
     suspend fun disconnect() {
@@ -107,8 +108,12 @@ class GmailSyncWorker @AssistedInject constructor(
         }
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_sync)
-            .setContentTitle(applicationContext.getString(R.string.notif_gmail_title))
-            .setContentText(applicationContext.getString(R.string.gmail_status_reading, done, total))
+            .setContentTitle(applicationContext.getString(R.string.gmail_status_reading, done, total))
+            .setContentIntent(
+                applicationContext.packageManager.getLaunchIntentForPackage(applicationContext.packageName)?.let {
+                    PendingIntent.getActivity(applicationContext, NOTIFICATION_ID, it, PendingIntent.FLAG_IMMUTABLE)
+                }
+            )
             .setProgress(total, done, false)
             .setOngoing(true)
             .setSilent(true)

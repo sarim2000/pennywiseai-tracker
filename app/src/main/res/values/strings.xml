@@ -210,7 +210,7 @@
     <string name="settings_gmail_alerts_title">Read bank alert emails</string>
     <string name="settings_gmail_alerts_subtitle">Gmail, read-only. Only bank alerts, read on this phone</string>
     <string name="gmail_connect_title">Read bank alerts from Gmail?</string>
-    <string name="gmail_connect_body">Banks are cutting SMS alerts for small payments but still email every one. PennyWise can read those alert emails to track them.\n\n• Only mail from your banks\' alert addresses is fetched.\n• It is read on this phone. Nothing is sent to us or anyone else.\n• Only the alert text is kept, with its transaction.\n\nGoogle will ask to let PennyWise read your email. You can disconnect here any time.</string>
+    <string name="gmail_connect_body">Banks are cutting SMS alerts for small payments but still email every one. PennyWise can read those alert emails to track them.\n\n• Only mail from your banks\' alert addresses is fetched.\n• It is read on this phone. Nothing is sent to us or anyone else.\n• Only the alert text is kept, with its transaction.\n\nGoogle\'s screen will say PennyWise can read all your email: that is the narrowest Gmail access Google offers. PennyWise still only fetches your banks\' alerts. You can disconnect here any time.</string>
     <string name="gmail_senders_title">Senders</string>
     <string name="gmail_senders_subtitle">Whose mail is read. Add your own</string>
     <string name="gmail_senders_body">Only mail from these addresses is read. Add a bank or app that emails you payments; anything PennyWise can\'t read waits in Unrecognized, where you can teach it.</string>
@@ -224,14 +224,14 @@
     <string name="gmail_check_now">Check now</string>
     <string name="gmail_check_now_subtitle">Read new bank emails right away</string>
     <string name="notif_gmail_channel">Email reading</string>
-    <string name="notif_gmail_title">Reading bank emails</string>
     <string name="gmail_status_reading">Reading emails… %1$d of %2$d</string>
     <string name="gmail_status_waiting">Connected. First check starts shortly</string>
     <string name="gmail_status_failed">Check failed %1$s: %2$s</string>
     <plurals name="gmail_status_done">
-        <item quantity="one">Checked %1$s · %2$d email, %3$d added</item>
-        <item quantity="other">Checked %1$s · %2$d emails, %3$d added</item>
+        <item quantity="one">Checked %1$s · %2$d transaction from email so far</item>
+        <item quantity="other">Checked %1$s · %2$d transactions from email so far</item>
     </plurals>
+    <string name="email_sender_label">%1$s · email</string>
     <string name="gmail_senders_add_hint">e.g. alerts@bank.com</string>
     <string name="gmail_senders_add">Add sender</string>
     <string name="gmail_senders_invalid">Enter an email address or a domain</string>

@@ -406,7 +406,7 @@ private fun gmailStatusText(progress: GmailSync.Progress?, status: GmailSync.Sta
     val time = java.time.Instant.ofEpochMilli(checkedAt).atZone(java.time.ZoneId.systemDefault())
         .format(java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT))
     val line = status.error?.let { stringResource(R.string.gmail_status_failed, time, it) }
-        ?: pluralStringResource(R.plurals.gmail_status_done, status.read, time, status.read, status.added)
+        ?: pluralStringResource(R.plurals.gmail_status_done, status.totalAdded, time, status.totalAdded)
     return status.account?.takeIf { it.isNotEmpty() }?.let { "$it\n$line" } ?: line
 }
 
@@ -416,6 +416,7 @@ private fun GmailSendersDialog(viewModel: GmailViewModel, custom: List<String>, 
     var input by remember { mutableStateOf("") }
     var invalid by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val add: () -> Unit = { scope.launch { if (viewModel.addSender(input)) input = "" else invalid = true } }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.AlternateEmail, contentDescription = null) },
@@ -431,15 +432,16 @@ private fun GmailSendersDialog(viewModel: GmailViewModel, custom: List<String>, 
                         singleLine = true,
                         isError = invalid,
                         supportingText = if (invalid) { { Text(stringResource(R.string.gmail_senders_invalid)) } } else null,
+                        // The keyboard's own action adds it, since the keyboard covers the dialog's buttons.
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Email,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                        ),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (input.isNotBlank()) add() }),
                         trailingIcon = {
-                            IconButton(
-                                enabled = input.isNotBlank(),
-                                onClick = {
-                                    scope.launch {
-                                        if (viewModel.addSender(input)) input = "" else invalid = true
-                                    }
-                                }
-                            ) { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.gmail_senders_add)) }
+                            IconButton(enabled = input.isNotBlank(), onClick = add) {
+                                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.gmail_senders_add))
+                            }
                         },
                         modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 12.dp)
                     )

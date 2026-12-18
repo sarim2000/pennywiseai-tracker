@@ -49,21 +49,21 @@ class GmailSync @Inject constructor(
     private val customSendersKey = stringSetPreferencesKey("custom_senders")
     private val accountKey = stringPreferencesKey("account")
     private val checkedAtKey = longPreferencesKey("checked_at_ms")
-    private val readKey = intPreferencesKey("last_read")
-    private val addedKey = intPreferencesKey("last_added")
     private val errorKey = stringPreferencesKey("last_error")
+    private val totalAddedKey = intPreferencesKey("total_added")
+    private val pendingSendersKey = stringSetPreferencesKey("pending_senders")
 
     /** Emails done and found in the run under way; null when none is. */
     data class Progress(val done: Int, val total: Int)
 
     /** The last finished run, for Settings: which account, when, and what came of it. */
-    data class Status(val account: String?, val checkedAt: Long?, val read: Int, val added: Int, val error: String?)
+    data class Status(val account: String?, val checkedAt: Long?, val totalAdded: Int, val error: String?)
 
     private val _progress = MutableStateFlow<Progress?>(null)
     val progress = _progress.asStateFlow()
 
     val status = context.gmailSettings.data.map {
-        Status(it[accountKey], it[checkedAtKey], it[readKey] ?: 0, it[addedKey] ?: 0, it[errorKey])
+        Status(it[accountKey], it[checkedAtKey], it[totalAddedKey] ?: 0, it[errorKey])
     }
 
     // The 15-minute job and the on-open run can overlap; one at a time.
@@ -75,12 +75,12 @@ class GmailSync @Inject constructor(
     /** Senders the user added, each `name@domain` or `@domain`. */
     val customSenders = context.gmailSettings.data.map { it[customSendersKey].orEmpty().sorted() }
 
-    /** False if [input] isn't an address or domain. The next sync looks back the full window, so the new sender's past mail comes in too. */
+    /** False if [input] isn't an address or domain. The next sync also reads the new sender's last 90 days. */
     suspend fun addSender(input: String): Boolean {
         val sender = BankEmailSenders.normalize(input) ?: return false
         context.gmailSettings.edit {
             it[customSendersKey] = it[customSendersKey].orEmpty() + sender
-            it.remove(lastSyncKey)
+            it[pendingSendersKey] = it[pendingSendersKey].orEmpty() + sender
         }
         return true
     }
@@ -105,7 +105,7 @@ class GmailSync @Inject constructor(
             runCatching { auth.forget(token.value) }
         }
         context.gmailSettings.edit {
-            listOf(enabledKey, lastSyncKey, accountKey, checkedAtKey, readKey, addedKey, errorKey).forEach { key -> it.remove(key) }
+            listOf(enabledKey, lastSyncKey, accountKey, checkedAtKey, totalAddedKey, errorKey, pendingSendersKey).forEach { key -> it.remove(key) }
         }
     }
 
@@ -147,8 +147,12 @@ class GmailSync @Inject constructor(
         // Overlap the last run: Gmail can index a mail late. Re-reads are dropped as duplicates.
         val since = lastSync?.minus(OVERLAP_MS) ?: (startedAt - BACKFILL_MS)
 
+        // Senders added since the last run: their past mail too, without re-reading everyone else's.
+        val pending = settings[pendingSendersKey].orEmpty().intersect(custom)
         val account = client.address(token)
-        val ids = client.listIds(token, BankEmailSenders.query(since / 1000, custom)).asReversed() // oldest first, so balances land in order
+        val listed = client.listIds(token, BankEmailSenders.query(since / 1000, custom)) +
+            if (pending.isEmpty()) emptyList() else client.listIds(token, BankEmailSenders.query((startedAt - BACKFILL_MS) / 1000, pending, builtIn = false))
+        val ids = listed.distinct().asReversed() // oldest first, so balances land in order
         var done = 0
         var added = 0
         var unfetched = 0
@@ -180,8 +184,8 @@ class GmailSync @Inject constructor(
             if (intact) it[lastSyncKey] = startedAt
             it[accountKey] = account
             it[checkedAtKey] = System.currentTimeMillis()
-            it[readKey] = ids.size
-            it[addedKey] = added
+            it[totalAddedKey] = (it[totalAddedKey] ?: 0) + added
+            if (intact) it[pendingSendersKey] = it[pendingSendersKey].orEmpty() - pending
             if (unfetched > 0) it[errorKey] = "$unfetched of ${ids.size} emails didn't download ($whyUnfetched); trying again next check" else it.remove(errorKey)
         }
     }

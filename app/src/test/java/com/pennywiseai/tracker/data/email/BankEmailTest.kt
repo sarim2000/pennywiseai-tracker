@@ -92,6 +92,7 @@ class BankEmailTest {
         assertEquals("@mybank.in", BankEmailSenders.normalize("mybank.in"))
         listOf("", "bank", "a b@x.in", "x.in) OR (y", "\"x\"@y.in").forEach { assertNull(it, BankEmailSenders.normalize(it)) }
         assertTrue(BankEmailSenders.query(0, custom).contains("alerts@mybank.in OR pay.example.com) after:0"))
+        assertEquals("from:(alerts@mybank.in OR pay.example.com) after:0", BankEmailSenders.query(0, custom, builtIn = false))
         assertTrue(BankEmailSenders.isEmailSender("@pay.example.com") && BankEmailSenders.isEmailSender("HDFC EMAIL"))
         assertFalse(BankEmailSenders.isEmailSender("VM-HDFCBK"))
     }

@@ -41,7 +41,7 @@
     <string name="sms_access_empty_body">They\'ll show up here once SMS access is on.</string>
     <string name="sms_access_blocked_hint">Android won\'t ask again. Allow SMS in app settings.</string>
     <!-- ══ Unrecognized SMS ══ -->
-    <string name="unrecognized_title">Unrecognized SMS</string>
+    <string name="unrecognized_title">Unrecognized messages</string>
     <string name="unrecognized_back">Back</string>
     <string name="unrecognized_header_title">Unrecognized Bank Messages</string>
     <string name="unrecognized_header_body">These messages from potential banks couldn\'t be automatically parsed. Help improve PennyWise by reporting them so we can add support for more banks.</string>

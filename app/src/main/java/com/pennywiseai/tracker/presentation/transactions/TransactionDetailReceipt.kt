@@ -692,7 +692,7 @@ private fun moreRows(
             add { DetailValueRow(it, Icons.Outlined.Warning, mismatchLabel, mismatchValue) }
         }
         // Reference number (prefer extracted reference, fallback to SMS sender)
-        (transaction.reference ?: transaction.smsSender)?.let { reference ->
+        (transaction.reference ?: transaction.smsSender?.takeUnless(com.pennywiseai.tracker.data.email.BankEmailSenders::isEmailSender))?.let { reference ->
             add { DetailValueRow(it, Icons.Default.Tag, referenceLabel, reference) }
         }
     }

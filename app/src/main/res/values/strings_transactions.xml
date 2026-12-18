@@ -142,8 +142,8 @@
     <string name="txn_detail_receipt">Receipt</string>
     <string name="txn_detail_receipt_tap_to_view">Tap to view</string>
     <string name="txn_detail_receipt_missing">Receipt not included in this backup</string>
-    <string name="txn_detail_sms_hide">Hide SMS</string>
-    <string name="txn_detail_sms_show">Show original SMS</string>
+    <string name="txn_detail_sms_hide">Hide original</string>
+    <string name="txn_detail_sms_show">Show original</string>
     <string name="txn_detail_original_sms">Original SMS</string>
     <string name="txn_detail_original_email">Original email</string>
     <string name="txn_detail_label_date">Date</string>

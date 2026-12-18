@@ -213,7 +213,7 @@
     <string name="gmail_connect_body">Banks are cutting SMS alerts for small payments but still email every one. PennyWise can read those alert emails to track them.\n\n• Only mail from your banks\' alert addresses is fetched.\n• It is read on this phone. Nothing is sent to us or anyone else.\n• Only the alert text is kept, with its transaction.\n\nGoogle\'s screen will say PennyWise can read all your email: that is the narrowest Gmail access Google offers. PennyWise still only fetches your banks\' alerts. You can disconnect here any time.</string>
     <string name="gmail_senders_title">Senders</string>
     <string name="gmail_senders_subtitle">Whose mail is read. Add your own</string>
-    <string name="gmail_senders_body">Only mail from these addresses is read. Add a bank or app that emails you payments; anything PennyWise can\'t read waits in Unrecognized, where you can teach it.</string>
+    <string name="gmail_senders_body">Only mail from these addresses is read. Add a bank or app that emails you payments. An email that looks like a payment but that PennyWise can\'t read waits in Unrecognized, where you can teach it.</string>
     <string name="gmail_range_title">Read past emails?</string>
     <string name="gmail_range_body">Choose how far back the first check reads. After that, new alerts are read on their own.</string>
     <string name="gmail_range_new">Only new emails</string>

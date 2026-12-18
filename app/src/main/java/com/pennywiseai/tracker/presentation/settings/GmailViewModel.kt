@@ -19,6 +19,7 @@ import javax.inject.Inject
 class GmailViewModel @Inject constructor(
     private val gmailSync: GmailSync,
     private val scheduler: GmailSyncScheduler,
+    transactionRepository: com.pennywiseai.tracker.data.repository.TransactionRepository,
 ) : ViewModel() {
     // ponytail: debug builds only until Google verifies the Gmail scope; drop the DEBUG check then.
     val isAvailable = gmailSync.isAvailable && com.pennywiseai.tracker.BuildConfig.DEBUG
@@ -26,6 +27,8 @@ class GmailViewModel @Inject constructor(
 
     val progress = gmailSync.progress
     val status = gmailSync.status.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /** Transactions read from email so far, whether this connection or an earlier one added them. */
+    val emailTransactions = transactionRepository.observeEmailTransactionCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val customSenders = gmailSync.customSenders.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val builtInSenders = com.pennywiseai.tracker.data.email.BankEmailSenders.builtIn.toList()

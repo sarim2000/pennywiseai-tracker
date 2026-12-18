@@ -301,6 +301,7 @@ private fun GmailSection(viewModel: GmailViewModel) {
     val customSenders by viewModel.customSenders.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val fromEmail by viewModel.emailTransactions.collectAsStateWithLifecycle()
     var explain by remember { mutableStateOf(false) }
     var showSenders by remember { mutableStateOf(false) }
     var askRange by remember { mutableStateOf(false) }
@@ -319,7 +320,7 @@ private fun GmailSection(viewModel: GmailViewModel) {
         SettingsSwitchRow(
             icon = Icons.Default.Email,
             title = stringResource(R.string.settings_gmail_alerts_title),
-            subtitle = if (enabled) gmailStatusText(progress, status) else stringResource(R.string.settings_gmail_alerts_subtitle),
+            subtitle = if (enabled) gmailStatusText(progress, status, fromEmail) else stringResource(R.string.settings_gmail_alerts_subtitle),
             checked = enabled,
             onCheckedChange = { on -> if (on) explain = true else viewModel.disconnect() },
             position = ListItemPosition.Top
@@ -400,13 +401,13 @@ private fun GmailRangeDialog(onDismiss: () -> Unit, onStart: (Int) -> Unit) {
 
 /** What the email reader is doing: reading now, how the last check went, or that the first one is coming. */
 @Composable
-private fun gmailStatusText(progress: GmailSync.Progress?, status: GmailSync.Status?): String {
+private fun gmailStatusText(progress: GmailSync.Progress?, status: GmailSync.Status?, fromEmail: Int): String {
     progress?.let { return stringResource(R.string.gmail_status_reading, it.done, it.total) }
     val checkedAt = status?.checkedAt ?: return stringResource(R.string.gmail_status_waiting)
     val time = java.time.Instant.ofEpochMilli(checkedAt).atZone(java.time.ZoneId.systemDefault())
         .format(java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT))
     val line = status.error?.let { stringResource(R.string.gmail_status_failed, time, it) }
-        ?: pluralStringResource(R.plurals.gmail_status_done, status.totalAdded, time, status.totalAdded)
+        ?: pluralStringResource(R.plurals.gmail_status_done, fromEmail, time, fromEmail)
     return status.account?.takeIf { it.isNotEmpty() }?.let { "$it\n$line" } ?: line
 }
 

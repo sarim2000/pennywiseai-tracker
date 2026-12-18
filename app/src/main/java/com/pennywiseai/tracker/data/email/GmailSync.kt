@@ -50,20 +50,19 @@ class GmailSync @Inject constructor(
     private val accountKey = stringPreferencesKey("account")
     private val checkedAtKey = longPreferencesKey("checked_at_ms")
     private val errorKey = stringPreferencesKey("last_error")
-    private val totalAddedKey = intPreferencesKey("total_added")
     private val pendingSendersKey = stringSetPreferencesKey("pending_senders")
 
     /** Emails done and found in the run under way; null when none is. */
     data class Progress(val done: Int, val total: Int)
 
     /** The last finished run, for Settings: which account, when, and what came of it. */
-    data class Status(val account: String?, val checkedAt: Long?, val totalAdded: Int, val error: String?)
+    data class Status(val account: String?, val checkedAt: Long?, val error: String?)
 
     private val _progress = MutableStateFlow<Progress?>(null)
     val progress = _progress.asStateFlow()
 
     val status = context.gmailSettings.data.map {
-        Status(it[accountKey], it[checkedAtKey], it[totalAddedKey] ?: 0, it[errorKey])
+        Status(it[accountKey], it[checkedAtKey], it[errorKey])
     }
 
     // The 15-minute job and the on-open run can overlap; one at a time.
@@ -105,7 +104,7 @@ class GmailSync @Inject constructor(
             runCatching { auth.forget(token.value) }
         }
         context.gmailSettings.edit {
-            listOf(enabledKey, lastSyncKey, accountKey, checkedAtKey, totalAddedKey, errorKey, pendingSendersKey).forEach { key -> it.remove(key) }
+            listOf(enabledKey, lastSyncKey, accountKey, checkedAtKey, errorKey, pendingSendersKey).forEach { key -> it.remove(key) }
         }
     }
 
@@ -154,7 +153,6 @@ class GmailSync @Inject constructor(
             if (pending.isEmpty()) emptyList() else client.listIds(token, BankEmailSenders.query((startedAt - BACKFILL_MS) / 1000, pending, builtIn = false))
         val ids = listed.distinct().asReversed() // oldest first, so balances land in order
         var done = 0
-        var added = 0
         var unfetched = 0
         var whyUnfetched: String? = null
         var intact = true // every email so far fetched; past a failed fetch the resume point stays put, so it's tried again
@@ -168,7 +166,7 @@ class GmailSync @Inject constructor(
                 // One bad email is skipped, not the whole run.
                 if (mail != null) {
                     try {
-                        if (book(mail, custom)) added++
+                        book(mail, custom)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -184,7 +182,6 @@ class GmailSync @Inject constructor(
             if (intact) it[lastSyncKey] = startedAt
             it[accountKey] = account
             it[checkedAtKey] = System.currentTimeMillis()
-            it[totalAddedKey] = (it[totalAddedKey] ?: 0) + added
             if (intact) it[pendingSendersKey] = it[pendingSendersKey].orEmpty() - pending
             if (unfetched > 0) it[errorKey] = "$unfetched of ${ids.size} emails didn't download ($whyUnfetched); trying again next check" else it.remove(errorKey)
         }
@@ -193,13 +190,13 @@ class GmailSync @Inject constructor(
     private fun describe(e: Throwable): String =
         (e as? ResponseException)?.let { "Gmail answered ${it.response.status.value}" } ?: e.javaClass.simpleName
 
-    /** True if [mail] became a transaction. */
-    private suspend fun book(mail: GmailMessage, custom: Set<String>): Boolean {
-        val alias = BankEmailSenders.aliasFor(mail.from, custom) ?: return false
-        val body = mail.text(::htmlToText) ?: return false
+    /** Books [mail] as a transaction, or offers it in Unrecognized. */
+    private suspend fun book(mail: GmailMessage, custom: Set<String>) {
+        val alias = BankEmailSenders.aliasFor(mail.from, custom) ?: return
+        val body = mail.text(::htmlToText) ?: return
         if (BuildConfig.DEBUG) Log.d(TAG, "[$alias] $body") // debug builds only: collecting formats
         val result = processor.processAndSaveTransaction(alias, body, mail.receivedAtMillis)
-        if (result.success) return true
+        if (result.success) return
         Log.d(TAG, "Email skipped: ${result.reason}")
         // No parser read it: offer it like a tracked app's message, in Unrecognized, where the
         // user can add it or teach its shape. Built-in banks too: an email format the parser
@@ -207,7 +204,6 @@ class GmailSync @Inject constructor(
         if (!result.intentionallySkipped && !result.blockedByRule && !result.failed) {
             suggestions.offer(alias, body, mail.receivedAtMillis, tracked = true)
         }
-        return false
     }
 
     private fun htmlToText(html: String): String =

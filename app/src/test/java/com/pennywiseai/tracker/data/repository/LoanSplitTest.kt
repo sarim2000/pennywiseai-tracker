@@ -435,6 +435,33 @@ class LoanSplitTest {
     }
 
     @Test
+    fun `reopening an old overpaid loan doesn't let a new bill take its extra`() = runBlocking {
+        val sam = samOverpaid()
+        loans[sam] = loans.getValue(sam).copy(settledAt = LocalDateTime.now().minusDays(100))
+        repo.reopenLoan(sam)
+        txn(3, "2000")
+
+        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))))
+
+        // Joined, as any open loan is, but the old payment's extra stays income.
+        assertEquals(0, d("1000").compareTo(loanOf("Sam").remainingAmount))
+        assertEquals(0, d("1000").compareTo(txns.getValue(2).countedAmount()))
+    }
+
+    @Test
+    fun `raising an overpaid loan's amount is covered by the extra`() = runBlocking {
+        val sam = samOverpaid()
+
+        repo.updateOriginalAmount(sam, d("5600"))
+
+        with(loanOf("Sam")) {
+            assertEquals(LoanStatus.SETTLED, status)
+            assertEquals(0, BigDecimal.ZERO.compareTo(remainingAmount))
+        }
+        assertEquals(0, d("400").compareTo(txns.getValue(2).countedAmount()))
+    }
+
+    @Test
     fun `a forgiven loan is not reopened by a later bill`() = runBlocking {
         txn(1, "10000")
         repo.saveSplit(1, listOf(SplitShare("Sam", d("5000"))))

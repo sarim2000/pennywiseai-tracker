@@ -202,7 +202,8 @@ class LoanRepository @Inject constructor(
     suspend fun addToExistingLoan(loanId: Long, contribution: BigDecimal, transactionId: Long, note: String? = null) = database.withTransaction {
         requireNotSplit(transactionId)
         val loan = loanDao.getLoanById(loanId) ?: return@withTransaction
-        val cover = canReuseOverpayment(loan)
+        // A settled loan only: [findLoanToJoin] checked how long ago it closed; a reopened one skips that.
+        val cover = loan.status == LoanStatus.SETTLED && canReuseOverpayment(loan)
         loanDao.updateLoan(
             loan.copy(
                 originalAmount = loan.originalAmount + contribution,
@@ -530,16 +531,20 @@ class LoanRepository @Inject constructor(
         }
     }
 
-    suspend fun updateOriginalAmount(loanId: Long, newAmount: BigDecimal) {
-        val loan = loanDao.getLoanById(loanId) ?: return
+    suspend fun updateOriginalAmount(loanId: Long, newAmount: BigDecimal): Unit = database.withTransaction {
+        val loan = loanDao.getLoanById(loanId) ?: return@withTransaction
+        // A raise is covered by an overpayment's unused part, as a raised share is ([setPrincipal]).
+        val cover = newAmount > loan.originalAmount && canReuseOverpayment(loan)
         loanDao.updateLoan(
             loan.copy(
                 originalAmount = newAmount,
                 updatedAt = LocalDateTime.now()
             )
         )
+        if (cover) return@withTransaction coverWithUnusedPayments(loan, newAmount - loan.originalAmount)
         if (loanDao.getSharesForLoan(loanId).isNotEmpty()) trimRepaidToPrincipal(loanId)
         recalculateRemaining(loanId)
+        Unit
     }
 
     // Under repaymentLock so a running refreshActiveLoans can't reopen it (see there).
@@ -631,7 +636,7 @@ class LoanRepository @Inject constructor(
         for (share in wanted.values) {
             val existing = findLoanToJoin(share.personName, LoanDirection.LENT, txn.currency)
             val loanId = if (existing != null) {
-                val cover = canReuseOverpayment(existing)
+                val cover = existing.status == LoanStatus.SETTLED && canReuseOverpayment(existing)
                 loanDao.updateLoan(
                     existing.copy(
                         originalAmount = existing.originalAmount + share.amount,

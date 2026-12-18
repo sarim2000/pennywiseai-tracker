@@ -28,6 +28,15 @@ class TestHDFCBankEmail {
                 ),
             ),
             ParserTestCase(
+                name = "UPI debit to a masked Razorpay VPA",
+                message = "Dear Customer, Greetings from HDFC Bank! Rs.42.00 is debited from your account ending 5678 towards VPA *********.rzp@hdfcbank (TEST CAFE) on 18-12-26. UPI transaction reference no.: 100000000009. If you did not authorize this transaction, please report it immediately at: a. When in India (Toll free): 1800 000 0000 b. When abroad: 0000 00000000 c. Or SMS 'BLOCK UPI' to 0000000000. We're here to support you in every step of the way. Warm regards, HDFC Bank",
+                sender = "HDFC EMAIL",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("42.00"), currency = "INR", type = TransactionType.EXPENSE,
+                    merchant = "TEST CAFE", reference = "100000000009", accountLast4 = "5678",
+                ),
+            ),
+            ParserTestCase(
                 name = "UPI debit, older format",
                 message = "Dear Customer, Rs.300.00 has been debited from account 1234 to VPA test.shop@pty Test Shop on 05-05-26. Your UPI transaction reference number is 100000000002. If you did not authorize this transaction, please report it immediately by calling 18000000000 Or SMS BLOCK UPI to 0000000000. Warm Regards, HDFC Bank",
                 sender = "HDFC EMAIL",

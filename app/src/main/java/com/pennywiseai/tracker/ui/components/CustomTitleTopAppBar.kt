@@ -598,11 +598,12 @@ private fun HomeBarTitle(
     profileBackgroundColor: Int,
     onClick: (() -> Unit)?,
 ) {
+    val settingsLabel = androidx.compose.ui.res.stringResource(R.string.settings_title)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(MaterialTheme.shapes.small)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = settingsLabel, role = Role.Button, onClick = onClick) else Modifier)
             .padding(start = Spacing.xs)
     ) {
         // The shared avatar, so a photo that won't load shows initials here too.

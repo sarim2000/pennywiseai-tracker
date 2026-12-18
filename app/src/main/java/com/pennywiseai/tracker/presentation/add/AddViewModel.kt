@@ -967,8 +967,10 @@ class AddViewModel @Inject constructor(
                     fromLast4 = from.accountLast4,
                     toBankName = to.bankName,
                     toLast4 = to.accountLast4,
-                    // Money into a fund counts as invested (#1799): file it there, not under Others.
-                    category = if (to.isInvestment && !from.isInvestment) "Investment" else "Others"
+                    // Money into a fund counts as invested (#1799): file it there, not under Others,
+                    // under the name typed while it was an Investment entry.
+                    category = if (to.isInvestment && !from.isInvestment) "Investment" else "Others",
+                    merchant = state.merchant.trim().takeIf { it.isNotEmpty() && to.isInvestment && !from.isInvestment } ?: "Transfer"
                 )
             }
             onTransactionOutcome(outcome, R.string.add_error_save_transfer, onSuccess) {

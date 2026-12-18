@@ -356,7 +356,7 @@ fun AddAccountScreen(
                         onNavigateBack()
                     }
                 },
-                enabled = formState.isValid,
+                enabled = formState.canSave,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),

@@ -588,8 +588,12 @@ fun ManageAccountsScreen(
 
     // Edit Account Dialog
     if (showEditDialog && accountToEdit != null) {
+        val canBeInvestment by produceState(accountToEdit!!.isInvestment, accountToEdit) {
+            accountToEdit?.let { value = viewModel.canBeInvestment(it) }
+        }
         EditAccountDialog(
             account = accountToEdit!!,
+            canBeInvestment = canBeInvestment,
             onDismiss = {
                 showEditDialog = false
                 accountToEdit = null

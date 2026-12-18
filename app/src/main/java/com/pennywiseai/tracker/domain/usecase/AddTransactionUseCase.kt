@@ -203,7 +203,8 @@ class AddTransactionUseCase @Inject constructor(
         fromLast4: String,
         toBankName: String,
         toLast4: String,
-        category: String = "Others"
+        category: String = "Others",
+        merchant: String = "Transfer"
     ): Long {
         // Unique hash incorporating both legs — with bank names, not just last4 —
         // so two distinct transfers (e.g. Kotak ••9999 vs HDFC ••9999 to the same
@@ -220,7 +221,7 @@ class AddTransactionUseCase @Inject constructor(
 
         val transaction = TransactionEntity(
             amount = amount,
-            merchantName = "Transfer",
+            merchantName = merchant,
             category = category,
             transactionType = TransactionType.TRANSFER,
             dateTime = date,

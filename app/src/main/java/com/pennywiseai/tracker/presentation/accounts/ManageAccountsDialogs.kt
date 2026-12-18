@@ -429,6 +429,8 @@ internal fun DeleteAccountConfirmDialog(
 @Composable
 internal fun EditAccountDialog(
     account: com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity,
+    // Only an account kept by hand can become an investment (#1799).
+    canBeInvestment: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (bankName: String, balance: BigDecimal, creditLimit: BigDecimal?, currency: String, type: AccountType) -> Unit
 ) {
@@ -615,7 +617,7 @@ internal fun EditAccountDialog(
                     onDismissRequest = { showTypeMenu = false },
                     shape = MaterialTheme.shapes.large
                 ) {
-                    AccountType.entries.forEach { type ->
+                    AccountType.entries.filter { it != AccountType.INVESTMENT || canBeInvestment }.forEach { type ->
                         DropdownMenuItem(
                             text = { Text(type.displayName()) },
                             leadingIcon = { Icon(type.icon, contentDescription = null) },

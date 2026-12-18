@@ -390,7 +390,10 @@ fun TransactionTabContent(
                     label = { it.displayLabel },
                     onPick = viewModel::investInto
                 )
-            } else if (isTransfer && uiState.toAccount?.isInvestment == true && uiState.selectedAccount?.isInvestment != true) {
+            } else if (isTransfer && uiState.toAccount?.isInvestment == true && uiState.selectedAccount?.isInvestment != true &&
+                // Saved in the paying account's currency: only the fund's own counts in it.
+                uiState.toAccount?.currency == uiState.selectedAccount?.currency
+            ) {
                 CountsAsInvested()
             }
 

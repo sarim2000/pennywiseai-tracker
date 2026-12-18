@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.isShared
 import com.pennywiseai.tracker.data.database.entity.myShare
 import com.pennywiseai.tracker.data.ledger.forTotals
+import com.pennywiseai.tracker.data.ledger.totalsType
 import com.pennywiseai.tracker.data.rules.RuleSharingCodec
 import com.pennywiseai.tracker.domain.model.rule.ActionType
 import com.pennywiseai.tracker.domain.model.rule.TransactionField
@@ -84,7 +85,7 @@ object AiToolLogic {
         val excludedCategories = withSubCategories(excludeCategories, subCategories)
         // The query also matches the alias, so a merchant group from spending_summary finds its rows.
         val base = all.filter {
-            (type == null || it.transactionType.name == type) &&
+            (type == null || it.totalsType.name == type) &&
                 (q.isEmpty() || it.merchantName.lowercase().contains(q) || aliases[it.merchantName]?.lowercase()?.contains(q) == true) &&
                 kept(it, categoryOf(it), tagsById, tag, excludedCategories, excludeTags) &&
                 // A refund row also shows its own category ("Refunds"), so that name leaves it out too.

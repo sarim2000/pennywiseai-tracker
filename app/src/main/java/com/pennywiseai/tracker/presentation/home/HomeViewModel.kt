@@ -111,10 +111,10 @@ import javax.inject.Inject
 
 /**
  * Accounts that make up Home's spendable "bank" total: not credit cards or loan
- * accounts (their balance is owed, #792), and not zero-balance accounts.
+ * accounts (their balance is owed, #792), not investments (#1799), and not zero-balance accounts.
  */
 internal fun spendableAccounts(balances: List<AccountBalanceEntity>): List<AccountBalanceEntity> =
-    balances.filter { !it.isLiability && it.balance != BigDecimal.ZERO }
+    balances.filter { !it.isLiability && !it.isInvestment && it.balance != BigDecimal.ZERO }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel

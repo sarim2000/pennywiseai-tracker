@@ -428,6 +428,7 @@ class TransactionDetailViewModel @Inject constructor(
                         accountLast4 = balance.accountLast4,
                         displayName = balance.displayLabel,
                         isCreditCard = balance.isCreditCard,
+                        investmentCurrency = balance.currency.takeIf { balance.isInvestment },
                         manualCurrency = balance.currency.takeIf { balance.sourceType == AccountBalanceRepository.SOURCE_MANUAL }
                     )
                 }
@@ -446,7 +447,9 @@ class TransactionDetailViewModel @Inject constructor(
         val isCreditCard: Boolean,
         // The account's currency when its balance is derived from its rows (a manual account),
         // which count only rows in this currency; null for a bank-stated balance.
-        val manualCurrency: String? = null
+        val manualCurrency: String? = null,
+        // Set only on an investment account (#1799): the currency it's kept in.
+        val investmentCurrency: String? = null
     )
 
     fun loadTransaction(transactionId: Long) {
@@ -921,6 +924,15 @@ class TransactionDetailViewModel @Inject constructor(
     fun updateToAccount(account: String?, bankName: String? = null) =
         updateTransferAccount(account, bankName, incoming = true)
 
+    /**
+     * The investment account an Investment row went into (#1799): the row becomes the transfer
+     * from its own account into it, which totals still count as invested.
+     */
+    fun investInto(account: AccountInfo) {
+        updateTransactionType(TransactionType.TRANSFER)
+        updateToAccount(account.accountLast4, account.bankName)
+    }
+
     private fun updateTransferAccount(account: String?, bankName: String?, incoming: Boolean) {
         _editableTransaction.update { current ->
             current?.withTransferAccount(account, bankName, incoming)
@@ -1303,7 +1315,13 @@ class TransactionDetailViewModel @Inject constructor(
                     receiptManager::deleteReceipt
                 )
                 // The repository kept or dropped the reimbursement columns (#1389); show what it wrote.
-                _transaction.value = keepReimbursement(freshRow, normalizedTransaction)
+                // What it counts as was worked out by the save, from the account it names.
+                val counted = transactionRepository.getTransactionById(normalizedTransaction.id)
+                _transaction.value = keepReimbursement(freshRow, normalizedTransaction).let {
+                    if (counted == null) it else it.copy(
+                        countsAsSpending = counted.countsAsSpending, countsAsInvestment = counted.countsAsInvestment
+                    )
+                }
                 loadReceiptUri(normalizedTransaction)
                 _pendingReceiptUri.value = null
                 _receiptRemoved.value = false

@@ -302,6 +302,7 @@ internal fun EditableExtractedInfoCard(
     showSplitEditor: Boolean
 ) {
     val categories by viewModel.categories.collectAsStateWithLifecycle(initialValue = emptyList())
+    val accounts by viewModel.availableAccounts.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -345,6 +346,20 @@ internal fun EditableExtractedInfoCard(
                     // and a wallet ••1155) were indistinguishable (#876).
                     bankName = transaction.bankName
                 )
+            }
+
+            val investments = accounts.filter { it.investmentCurrency == transaction.currency }
+            if (transaction.transactionType == TransactionType.INVESTMENT) {
+                InvestIntoChips(investments, label = { it.displayName }, onPick = viewModel::investInto)
+            } else if (transaction.transactionType == TransactionType.TRANSFER &&
+                investments.any { it.bankName == transaction.toBankName && it.accountLast4 == transaction.toAccount } &&
+                // A switch out of another fund invests nothing new.
+                accounts.none {
+                    it.investmentCurrency != null && it.accountLast4 == transaction.fromAccount &&
+                        it.bankName == (transaction.fromBankName ?: transaction.bankName)
+                }
+            ) {
+                CountsAsInvested()
             }
 
             if (!showSplitEditor) {

@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.presentation.accounts
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -92,6 +93,83 @@ internal fun UpdateBalanceDialog(
             colors = RoundedField.colors(MaterialTheme.colorScheme.surfaceContainerHighest)
         )
     }
+}
+
+/**
+ * An investment account's value now and what was put in (#1799). [invested] is null when that
+ * isn't known for the account, and then isn't asked. [onConfirm] gets it only when it was changed.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun UpdateInvestmentDialog(
+    account: AccountBalanceEntity,
+    invested: BigDecimal?,
+    onDismiss: () -> Unit,
+    onConfirm: (value: BigDecimal, invested: BigDecimal?) -> Unit
+) {
+    var valueText by remember { mutableStateOf(account.balance.stripTrailingZeros().toPlainString()) }
+    // What the field started from: a save still landing must not make untouched text look like a correction.
+    val initialInvested = remember { invested }
+    var investedText by remember { mutableStateOf(initialInvested?.stripTrailingZeros()?.toPlainString().orEmpty()) }
+
+    PennyWiseFormSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.investment_update_value),
+        subtitle = account.displayLabel,
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.accounts_action_cancel),
+                confirmText = stringResource(R.string.manage_accounts_action_update),
+                onConfirm = withCommittedText {
+                    valueText.toBigDecimalOrNull()?.let { value ->
+                        onConfirm(value, investedText.toBigDecimalOrNull()?.takeIf { initialInvested == null || it.compareTo(initialInvested) != 0 })
+                    }
+                },
+                confirmEnabled = valueText.toBigDecimalOrNull() != null &&
+                    (invested == null || investedText.toBigDecimalOrNull() != null)
+            )
+        }
+    ) {
+        InvestmentAmountField(valueText, { valueText = it }, R.string.investment_current_value, null, account.currency)
+        if (invested != null) {
+            Spacer(Modifier.height(Spacing.sm))
+            InvestmentAmountField(
+                investedText, { investedText = it }, R.string.investment_invested, R.string.investment_invested_hint, account.currency
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InvestmentAmountField(
+    text: String,
+    onTextChange: (String) -> Unit,
+    @StringRes label: Int,
+    @StringRes hint: Int?,
+    currency: String
+) {
+    val entry = rememberAmountEntry(text, { if (it.isEmpty() || it.matches(Regex("^\\d*\\.?\\d*$"))) onTextChange(it) }, currency)
+    val sum = entry.sumHint
+    TextField(
+        state = entry.state,
+        inputTransformation = entry.inputTransformation,
+        isError = sum?.isError == true,
+        supportingText = sum.orSupporting(hint?.let { { Text(stringResource(it)) } }),
+        label = { Text(stringResource(label)) },
+        leadingIcon = {
+            Text(
+                text = CurrencyFormatter.getCurrencySymbol(currency),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        lineLimits = TextFieldLineLimits.SingleLine,
+        modifier = Modifier.fillMaxWidth().then(entry.modifier),
+        shape = RoundedField.shape,
+        colors = RoundedField.colors(MaterialTheme.colorScheme.surfaceContainerHighest)
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -353,6 +431,8 @@ internal fun DeleteAccountConfirmDialog(
 @Composable
 internal fun EditAccountDialog(
     account: com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity,
+    // Only an account kept by hand can become an investment (#1799).
+    canBeInvestment: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (bankName: String, balance: BigDecimal, creditLimit: BigDecimal?, currency: String, type: AccountType) -> Unit
 ) {
@@ -539,7 +619,7 @@ internal fun EditAccountDialog(
                     onDismissRequest = { showTypeMenu = false },
                     shape = MaterialTheme.shapes.large
                 ) {
-                    AccountType.entries.forEach { type ->
+                    AccountType.entries.filter { it != AccountType.INVESTMENT || canBeInvestment }.forEach { type ->
                         DropdownMenuItem(
                             text = { Text(type.displayName()) },
                             leadingIcon = { Icon(type.icon, contentDescription = null) },

@@ -26,6 +26,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -75,6 +76,7 @@ fun AccountDetailScreen(
     // scrolled away. A selected point is saved with the range and currency it was picked in,
     // so another range drops it, and it goes with the chart (collapsed, or amounts hidden).
     var chartExpanded by rememberSaveable { mutableStateOf(false) }
+    var showUpdateValue by rememberSaveable { mutableStateOf(false) }
     var balanceSelection by rememberSaveable { mutableStateOf<String?>(null) }
     val chartReady = uiState.balanceChartRange == selectedDateRange
     val balanceBuckets = rememberBalanceBuckets(uiState.balanceChartData)
@@ -99,6 +101,18 @@ fun AccountDetailScreen(
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val hazeState = remember { HazeState() }
+
+    uiState.currentBalance?.takeIf { showUpdateValue }?.let { account ->
+        UpdateInvestmentDialog(
+            account = account,
+            invested = uiState.invested,
+            onDismiss = { showUpdateValue = false },
+            onConfirm = { value, invested ->
+                viewModel.updateInvestment(value, invested)
+                showUpdateValue = false
+            }
+        )
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehaviorLarge.nestedScrollConnection),
@@ -145,7 +159,11 @@ fun AccountDetailScreen(
                     accountLast4 = uiState.accountLast4,
                     primaryCurrency = uiState.primaryCurrency,
                     billedOutstanding = uiState.billedOutstanding,
-                    unbilledOutstanding = uiState.unbilledOutstanding
+                    unbilledOutstanding = uiState.unbilledOutstanding,
+                    isInvestment = uiState.currentBalance?.isInvestment == true,
+                    invested = uiState.invested,
+                    accountCurrency = uiState.currentBalance?.currency ?: uiState.primaryCurrency,
+                    onUpdateValue = { showUpdateValue = true }
                 )
             }
 
@@ -197,16 +215,18 @@ fun AccountDetailScreen(
                 }
             }
 
-            // Summary Statistics
-            item {
-                SummaryStatistics(
-                    totalIncome = uiState.totalIncome,
-                    totalExpenses = uiState.totalExpenses,
-                    netBalance = uiState.netBalance,
-                    period = stringResource(selectedDateRange.labelRes),
-                    primaryCurrency = uiState.primaryCurrency,
-                    hasMultipleCurrencies = uiState.hasMultipleCurrencies
-                )
+            // Summary Statistics: income and spending, which an investment account has none of.
+            if (uiState.currentBalance?.isInvestment != true) {
+                item {
+                    SummaryStatistics(
+                        totalIncome = uiState.totalIncome,
+                        totalExpenses = uiState.totalExpenses,
+                        netBalance = uiState.netBalance,
+                        period = stringResource(selectedDateRange.labelRes),
+                        primaryCurrency = uiState.primaryCurrency,
+                        hasMultipleCurrencies = uiState.hasMultipleCurrencies
+                    )
+                }
             }
 
             // Transactions Header
@@ -365,10 +385,14 @@ private fun CurrentBalanceCard(
     accountLast4: String,
     primaryCurrency: String,
     billedOutstanding: BigDecimal? = null,
-    unbilledOutstanding: BigDecimal? = null
+    unbilledOutstanding: BigDecimal? = null,
+    isInvestment: Boolean = false,
+    invested: BigDecimal? = null,
+    accountCurrency: String = primaryCurrency,
+    onUpdateValue: () -> Unit = {}
 ) {
-    // A limit left over from an account re-typed from credit card to loan is ignored (#792).
-    val isCreditCard = creditLimit != null && !isLoan
+    // A limit left over from an account re-typed from credit card to another type is ignored (#792).
+    val isCreditCard = creditLimit != null && !isLoan && !isInvestment
 
     PennyWiseCardV2(
         modifier = Modifier.fillMaxWidth()
@@ -446,21 +470,27 @@ private fun CurrentBalanceCard(
             } else {
                 // Regular account layout
                 Text(
-                    text = if (isLoan) stringResource(R.string.manage_accounts_outstanding)
-                    else stringResource(R.string.account_detail_current_balance),
+                    text = stringResource(
+                        when {
+                            isLoan -> R.string.manage_accounts_outstanding
+                            isInvestment -> R.string.investment_current_value
+                            else -> R.string.account_detail_current_balance
+                        }
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(Spacing.xs))
                 Text(
-                    text = CurrencyFormatter.formatCurrency(balance, primaryCurrency),
+                    text = CurrencyFormatter.formatCurrency(balance, if (isInvestment) accountCurrency else primaryCurrency),
                     style = MaterialTheme.typography.headlineMedium.money(),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                if (isInvestment && invested != null) InvestedAndGain(invested, balance, accountCurrency)
             }
 
-            Spacer(modifier = Modifier.height(Spacing.xs))
+            Spacer(modifier = Modifier.height(if (isInvestment) Spacing.md else Spacing.xs))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically
@@ -469,6 +499,7 @@ private fun CurrentBalanceCard(
                     imageVector = when {
                         isCreditCard -> Icons.Default.CreditCard
                         isLoan -> AccountType.LOAN.icon
+                        isInvestment -> AccountType.INVESTMENT.icon
                         else -> Icons.Default.AccountBalance
                     },
                     contentDescription = null,
@@ -481,7 +512,51 @@ private fun CurrentBalanceCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (isInvestment) {
+                Spacer(modifier = Modifier.height(Spacing.md))
+                FilledTonalButton(onClick = onUpdateValue, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.investment_update_value))
+                }
+                Spacer(modifier = Modifier.height(Spacing.sm))
+                Text(
+                    text = stringResource(R.string.investment_transfers_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
+    }
+}
+
+/** What was put into an investment, and what it made or lost on top of that. */
+@Composable
+private fun InvestedAndGain(invested: BigDecimal, value: BigDecimal, currency: String) {
+    val gain = value - invested
+    Spacer(modifier = Modifier.height(Spacing.md))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        LabelledAmount(
+            stringResource(R.string.investment_invested),
+            CurrencyFormatter.formatCurrency(invested, currency),
+            MaterialTheme.colorScheme.onSurface
+        )
+        LabelledAmount(
+            stringResource(if (gain.signum() < 0) R.string.investment_loss else R.string.investment_gain),
+            CurrencyFormatter.formatCurrency(gain.abs(), currency),
+            when (gain.signum()) {
+                1 -> MaterialTheme.colorScheme.income
+                -1 -> MaterialTheme.colorScheme.expense
+                else -> MaterialTheme.colorScheme.onSurface
+            }
+        )
+    }
+}
+
+@Composable
+private fun LabelledAmount(label: String, amount: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(amount, style = MaterialTheme.typography.titleMedium.money(), color = color)
     }
 }
 

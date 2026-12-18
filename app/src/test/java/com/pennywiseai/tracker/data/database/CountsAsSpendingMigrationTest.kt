@@ -130,10 +130,74 @@ class CountsAsSpendingMigrationTest {
         assertEquals(listOf(0L, 0L, 0L, 1L, 1L), all.map { flag(it) })
     }
 
-    private fun migrate() = runBlocking { PennyWiseMigrations.MIGRATION_77_78.migrate(connection) }
+    @Test
+    fun `money into an investment account counts as invested, a switch or a redemption doesn't`() {
+        account("Fund A", "WALLET", "INVESTMENT")
+        account("Fund B", "WALLET", "INVESTMENT")
+        val sip = tx("TRANSFER", toBank = "Fund A", toAccount = "WALLET")
+        val switch = tx("TRANSFER", fromBank = "Fund A", fromAccount = "WALLET", toBank = "Fund B", toAccount = "WALLET")
+        val redemption = tx("TRANSFER", fromBank = "Fund A", fromAccount = "WALLET", toBank = "Bank", toAccount = "0001")
+        val emi = tx("TRANSFER", toBank = "Bank", toAccount = "0002")
+        // Not in the currency Fund B is kept in: its balance and what was invested leave it out.
+        val foreignSip = tx("TRANSFER", toBank = "Fund B", toAccount = "WALLET", currency = "USD")
+        val all = listOf(sip, switch, redemption, emi, foreignSip)
+        migrate()
 
-    private fun flag(id: Long): Long =
-        connection.prepare("SELECT counts_as_spending FROM transactions WHERE id = ?").use {
+        connection.execSQL(com.pennywiseai.tracker.data.database.dao.COUNTS_AS_SPENDING_SQL)
+        assertEquals(listOf(1L, 0L, 0L, 0L, 0L), all.map { flag(it, "counts_as_investment") })
+        assertEquals(listOf(0L, 0L, 0L, 1L, 0L), all.map { flag(it) })
+
+        // A fund sold and its account deleted: past months keep what was invested, and a switch
+        // out of it doesn't become money newly invested in Fund B.
+        connection.execSQL("DELETE FROM account_balances WHERE bank_name = 'Fund A'")
+        connection.execSQL(com.pennywiseai.tracker.data.database.dao.REFRESH_ALL_COUNTS_SQL)
+        assertEquals(listOf(1L, 0L), listOf(sip, switch).map { flag(it, "counts_as_investment") })
+
+        // Nor does the SIP into the deleted fund stop counting when its source becomes an investment.
+        connection.execSQL("UPDATE account_balances SET account_type = 'INVESTMENT' WHERE account_last4 = '0001'")
+        connection.execSQL(com.pennywiseai.tracker.data.database.dao.REFRESH_ALL_COUNTS_SQL)
+        assertEquals(1L, flag(sip, "counts_as_investment"))
+    }
+
+    @Test
+    fun `retyping an account flags transfers into it even from a source with no balance row`() {
+        account("Loan Bank", "0009", "SAVINGS")
+        val emi = tx("TRANSFER", fromBank = "Card Bank", fromAccount = "7777", toBank = "Loan Bank", toAccount = "0009")
+        migrate()
+        connection.execSQL("UPDATE account_balances SET account_type = 'LOAN' WHERE account_last4 = '0009'")
+        // AccountBalanceRepository.setAccountType: the retyped account's rows from scratch, then the rest.
+        connection.execSQL(com.pennywiseai.tracker.data.database.dao.COUNTS_AS_SPENDING_SQL + " WHERE to_bank_name = 'Loan Bank' AND to_account = '0009'")
+        connection.execSQL(com.pennywiseai.tracker.data.database.dao.REFRESH_ALL_COUNTS_SQL)
+        assertEquals(1L, flag(emi))
+    }
+
+    @Test
+    fun `a rebuild keeps a switch between two funds, which counts as neither`() {
+        account("Fund A", "WALLET", "INVESTMENT")
+        account("Fund B", "WALLET", "INVESTMENT")
+        val switch = tx("TRANSFER", fromBank = "Fund A", fromAccount = "WALLET", toBank = "Fund B", toAccount = "WALLET")
+        tx("TRANSFER", toBank = "Card Bank", toAccount = "0003")
+        migrate()
+        connection.execSQL(com.pennywiseai.tracker.data.database.dao.COUNTS_AS_SPENDING_SQL)
+        assertEquals(0L, flag(switch, "counts_as_investment"))
+
+        // TransactionDao.getRebuildableSmsTransactions leaves out the rows this matches.
+        val kept = connection.prepare(
+            "SELECT id FROM transactions WHERE " + com.pennywiseai.tracker.data.database.dao.MOVES_INVESTMENT_SQL
+        ).use { buildList { while (it.step()) add(it.getLong(0)) } }
+        assertEquals(listOf(switch), kept)
+    }
+
+    /** 77→78, then the column 78→79 adds, which the DAO's SQL also writes. */
+    private fun migrate() {
+        runBlocking { PennyWiseMigrations.MIGRATION_77_78.migrate(connection) }
+        val has = connection.prepare("SELECT COUNT(*) FROM pragma_table_info('transactions') WHERE name = 'counts_as_investment'")
+            .use { it.step(); it.getLong(0) > 0 }
+        if (!has) connection.execSQL("ALTER TABLE transactions ADD COLUMN counts_as_investment INTEGER NOT NULL DEFAULT 0")
+    }
+
+    private fun flag(id: Long, column: String = "counts_as_spending"): Long =
+        connection.prepare("SELECT $column FROM transactions WHERE id = ?").use {
             it.bindLong(1, id)
             it.step()
             it.getLong(0)
@@ -160,13 +224,14 @@ class CountsAsSpendingMigrationTest {
         deleted: Boolean = false,
         ownBank: String? = null,
         ownAccount: String? = null,
+        currency: String = "INR",
     ): Long {
         val id = nextId++
         val at = "2026-11-10T12:00:00"
         val values = mapOf(
             "id" to id, "amount" to "5000", "merchant_name" to "Synthetic", "category" to "Others",
             "transaction_type" to type, "date_time" to at, "transaction_hash" to "hash-$id",
-            "currency" to "INR", "is_deleted" to if (deleted) 1L else 0L, "is_recurring" to 0L,
+            "currency" to currency, "is_deleted" to if (deleted) 1L else 0L, "is_recurring" to 0L,
             "from_bank_name" to fromBank, "from_account" to fromAccount,
             "bank_name" to ownBank, "account_number" to ownAccount,
             "to_bank_name" to toBank, "to_account" to toAccount,

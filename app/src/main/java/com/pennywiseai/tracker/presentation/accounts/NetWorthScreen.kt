@@ -99,6 +99,7 @@ private fun NetWorthContent(
 ) {
     val sections = listOf(
         NetWorthGroup.ASSETS to R.string.net_worth_assets,
+        NetWorthGroup.INVESTMENTS to R.string.net_worth_investments,
         NetWorthGroup.CARDS to R.string.manage_accounts_section_credit_cards,
         NetWorthGroup.LOANS to R.string.manage_accounts_section_loan_accounts,
     ).mapNotNull { (group, title) ->
@@ -176,6 +177,9 @@ private fun SummaryCard(total: NetWorthTotal) {
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             Figure(stringResource(R.string.net_worth_assets), CurrencyFormatter.formatCurrency(total.assets, currency))
+            if (total.investments.signum() != 0) {
+                Figure(stringResource(R.string.net_worth_investments), CurrencyFormatter.formatCurrency(total.investments, currency))
+            }
             if (total.cards.signum() != 0) {
                 Figure(stringResource(R.string.net_worth_cards), CurrencyFormatter.formatCurrency(total.cards.negate(), currency))
             }

@@ -168,9 +168,7 @@ fun AddAccountScreen(
             ) {
                 TextField(
                     state = rememberSyncedTextFieldState(
-                        formState.accountType.name.lowercase().let { s ->
-                            if (s.isEmpty()) s else s.substring(0, 1).uppercase() + s.substring(1)
-                        }
+                        formState.accountType.displayName()
                     ) {},
                     readOnly = true,
                     label = { Text(stringResource(R.string.add_account_type_label), fontWeight = FontWeight.SemiBold) },
@@ -196,9 +194,7 @@ fun AddAccountScreen(
                     AccountType.values().forEach { type ->
                         DropdownMenuItem(
                             text = {
-                                Text(type.name.lowercase().let { s ->
-                                    if (s.isEmpty()) s else s.substring(0, 1).uppercase() + s.substring(1)
-                                })
+                                Text(type.displayName())
                             },
                             onClick = {
                                 viewModel.updateAccountType(type)
@@ -250,9 +246,10 @@ fun AddAccountScreen(
                 }
             }
 
-            // Name, last 4 and balance join; a credit limit closes the stack.
+            // Name, last 4 and balance join; a credit limit, or what was invested, closes the stack.
             val credit = formState.accountType == AccountType.CREDIT
-            val stackSize = if (credit) 4 else 3
+            val investment = formState.accountType == AccountType.INVESTMENT
+            val stackSize = if (credit || investment) 4 else 3
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(Spacing.Layout.groupedListGap)
@@ -294,10 +291,10 @@ fun AddAccountScreen(
                         Text(
                             // A card's balance is what's owed on it, like a loan's; never the credit left.
                             stringResource(
-                                if (formState.accountType == AccountType.LOAN || formState.accountType == AccountType.CREDIT) {
-                                    R.string.manage_accounts_outstanding_balance
-                                } else {
-                                    R.string.add_account_balance_label
+                                when (formState.accountType) {
+                                    AccountType.LOAN, AccountType.CREDIT -> R.string.manage_accounts_outstanding_balance
+                                    AccountType.INVESTMENT -> R.string.add_account_current_value_label
+                                    else -> R.string.add_account_balance_label
                                 }
                             ),
                             fontWeight = FontWeight.SemiBold
@@ -312,6 +309,24 @@ fun AddAccountScreen(
                     shape = ListItemPosition.from(2, stackSize).toShape(),
                     colors = acctColors
                 )
+
+                if (investment) {
+                    val invested = rememberAmountEntry(formState.invested, viewModel::updateInvested, formState.currency)
+                    val investedSum = invested.sumHint
+                    TextField(
+                        state = invested.state,
+                        inputTransformation = invested.inputTransformation,
+                        label = { Text(stringResource(R.string.add_account_invested_label), fontWeight = FontWeight.SemiBold) },
+                        leadingIcon = { Icon(AccountType.INVESTMENT.icon, contentDescription = null) },
+                        isError = investedSum?.isError == true,
+                        supportingText = investedSum.orSupporting { Text(stringResource(R.string.add_account_invested_hint)) },
+                        modifier = Modifier.fillMaxWidth().then(invested.modifier),
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        shape = ListItemPosition.from(3, stackSize).toShape(),
+                        colors = acctColors
+                    )
+                }
 
                 // Credit Limit (only for credit cards)
                 if (credit) {
@@ -341,7 +356,7 @@ fun AddAccountScreen(
                         onNavigateBack()
                     }
                 },
-                enabled = formState.isValid,
+                enabled = formState.canSave,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),

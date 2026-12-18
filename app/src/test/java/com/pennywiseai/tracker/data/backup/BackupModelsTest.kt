@@ -7,6 +7,7 @@ import com.pennywiseai.shared.data.backup.SharedBackupManualExchangeRate
 import com.pennywiseai.shared.data.backup.SharedBackupSnapshot
 import com.pennywiseai.tracker.data.database.SCHEMA_VERSION
 import com.pennywiseai.tracker.data.database.entity.*
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.builtinKey
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -96,6 +97,27 @@ class BackupModelsTest {
             transactionType = TransactionType.TRANSFER, dateTime = LocalDateTime.of(2026, 1, 1, 0, 0),
             transactionHash = "synthetic-emi", toBankName = "Bank", toAccount = "0002", countsAsSpending = true)
         assertTrue(backupJson.decodeFromString<TransactionEntity>(backupJson.encodeToString(emi)).countsAsSpending)
+    }
+
+    /** #1799: an investment account's money put in, and a SIP's flag; both missing from a backup before schema 79. */
+    @Test
+    fun investmentFieldsSurviveBackupRoundtrip_andDefaultWhenMissing() {
+        val at = LocalDateTime.of(2026, 1, 1, 0, 0)
+        val fund = AccountBalanceEntity(bankName = "Example Fund", accountLast4 = "WALLET", balance = BigDecimal("60000.00"),
+            timestamp = at, accountType = "INVESTMENT", investedBase = BigDecimal("50000.00"))
+        val json = backupJson.encodeToString(fund)
+        assertEquals(BigDecimal("50000.00"), backupJson.decodeFromString<AccountBalanceEntity>(json).investedBase)
+        val oldFund = """{"bankName":"Example Fund","accountLast4":"WALLET","balance":"60000.00","timestamp":"2026-01-01T00:00:00"}"""
+        assertNull(backupJson.decodeFromString<AccountBalanceEntity>(oldFund).investedBase)
+
+        val sip = TransactionEntity(amount = BigDecimal("5000"), merchantName = "Example SIP", category = "Investment",
+            transactionType = TransactionType.TRANSFER, dateTime = at, transactionHash = "synthetic-sip", countsAsInvestment = true)
+        assertTrue(backupJson.decodeFromString<TransactionEntity>(backupJson.encodeToString(sip)).countsAsInvestment)
+        val oldSip = """
+            {"amount":"5000","merchantName":"Example SIP","category":"Investment",
+             "transactionType":"TRANSFER","dateTime":"2026-01-01T00:00:00","transactionHash":"synthetic-old-sip"}
+        """.trimIndent()
+        assertFalse(backupJson.decodeFromString<TransactionEntity>(oldSip).countsAsInvestment)
     }
 
     @Test

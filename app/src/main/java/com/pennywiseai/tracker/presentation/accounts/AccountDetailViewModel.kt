@@ -94,6 +94,13 @@ class AccountDetailViewModel @Inject constructor(
         today.value = LocalDate.now()
     }
 
+    /** "Update value" on an investment account; see [AccountBalanceRepository.updateInvestment]. */
+    fun updateInvestment(value: BigDecimal, invested: BigDecimal?) {
+        viewModelScope.launch {
+            accountBalanceRepository.updateInvestment(bankName, accountLast4, value, invested)
+        }
+    }
+
     private fun writeCardBill(dueDay: Int?, amount: BigDecimal?, asOf: LocalDateTime?) {
         viewModelScope.launch {
             accountBalanceRepository.setCardBill(bankName, accountLast4, dueDay, amount, asOf)
@@ -194,8 +201,10 @@ class AccountDetailViewModel @Inject constructor(
         viewModelScope.launch {
             accountBalanceRepository.getLatestBalanceFlow(bankName, accountLast4)
                 .collect { latestBalance ->
+                    // Every move of the account rewrites its balance row, so this stays in step.
+                    val invested = latestBalance?.let { accountBalanceRepository.investedIn(it) }
                     _uiState.update { state ->
-                        state.copy(currentBalance = latestBalance)
+                        state.copy(currentBalance = latestBalance, invested = invested)
                     }
                 }
         }
@@ -351,6 +360,8 @@ data class AccountDetailUiState(
     val billedOutstanding: BigDecimal? = null,
     val unbilledOutstanding: BigDecimal? = null,
     val cardBill: CardBillStatus? = null,
+    /** What was put into an investment account; null for any other, or when not known. */
+    val invested: BigDecimal? = null,
 )
 
 enum class DateRange(@StringRes val labelRes: Int) {

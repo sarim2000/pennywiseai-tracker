@@ -318,6 +318,8 @@
     <string name="add_select_time">Select Time</string>
     <string name="add_txn_from_account">From account</string>
     <string name="add_txn_to_account">To account</string>
+    <string name="txn_invest_into">Add it to an investment account</string>
+    <string name="txn_counts_as_invested">Counts as invested</string>
     <string name="add_txn_no_account">No account (Manual Entry)</string>
     <string name="add_txn_no_account_hint">Won\'t affect account balance</string>
     <string name="add_receipt">Receipt (Optional)</string>

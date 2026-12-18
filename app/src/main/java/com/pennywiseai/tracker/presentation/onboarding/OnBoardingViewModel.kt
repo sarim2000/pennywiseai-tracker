@@ -289,7 +289,7 @@ class OnBoardingViewModel @Inject constructor(
     fun loadAccounts() {
         viewModelScope.launch {
             val accounts = accountBalanceRepository.getAllLatestBalances().first()
-                .filter { !it.isLiability && it.balance != BigDecimal.ZERO }
+                .filter { !it.isLiability && !it.isInvestment && it.balance != BigDecimal.ZERO }
             _uiState.update { state ->
                 state.copy(
                     accounts = accounts,

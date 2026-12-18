@@ -187,7 +187,7 @@ class QuickAddActivity : FragmentActivity() {
         /**
          * The accounts the sheet can charge: the selected profile's (null: all profiles) in
          * the entry currency, cash first, each kind last used first. Not a loan: a quick
-         * spend charged to one would raise what's owed. Last used is the latest
+         * spend charged to one would raise what's owed. Nor an investment (#1799). Last used is the latest
          * balance move; every save moves its account's, so a changed pick leads next time.
          */
         internal fun accounts(
@@ -196,7 +196,7 @@ class QuickAddActivity : FragmentActivity() {
             profileId: Long?
         ): List<AccountBalanceEntity> = accounts
             .filter {
-                !it.isLoan &&
+                !it.isLoan && !it.isInvestment &&
                     CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName) == currency &&
                     (profileId == null || it.profileId == profileId)
             }

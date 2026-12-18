@@ -223,6 +223,8 @@
     <string name="gmail_range_start">Start</string>
     <string name="gmail_check_now">Check now</string>
     <string name="gmail_check_now_subtitle">Read new bank emails right away</string>
+    <string name="notif_gmail_channel">Email reading</string>
+    <string name="notif_gmail_title">Reading bank emails</string>
     <string name="gmail_status_reading">Reading emails… %1$d of %2$d</string>
     <string name="gmail_status_waiting">Connected. First check starts shortly</string>
     <string name="gmail_status_failed">Check failed %1$s: %2$s</string>

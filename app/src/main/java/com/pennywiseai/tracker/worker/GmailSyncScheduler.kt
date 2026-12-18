@@ -1,23 +1,34 @@
 package com.pennywiseai.tracker.worker
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.util.Log
+import androidx.core.app.NotificationCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.email.GmailSync
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -67,12 +78,51 @@ class GmailSyncWorker @AssistedInject constructor(
     private val gmailSync: GmailSync,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result = try {
-        gmailSync.sync()
+        coroutineScope {
+            // A long read (the first one, or a new sender's 90 days) goes foreground with its progress,
+            // or Android freezes the app the moment it's closed and the read stalls until it's reopened.
+            val shown = launch {
+                gmailSync.progress.filterNotNull().filter { it.total >= FOREGROUND_FROM }.collect { p ->
+                    runCatching { setForeground(foregroundInfo(p.done, p.total)) }
+                        .onFailure { Log.w("GmailSyncWorker", "Not allowed to go foreground", it) } // started in the background on Android 12+
+                }
+            }
+            gmailSync.sync()
+            shown.cancel()
+        }
         Result.success()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         Log.w("GmailSyncWorker", "Sync failed", e)
         if (runAttemptCount < 3) Result.retry() else Result.success()
+    }
+
+    private fun foregroundInfo(done: Int, total: Int): ForegroundInfo {
+        val nm = applicationContext.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, applicationContext.getString(R.string.notif_gmail_channel), NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_popup_sync)
+            .setContentTitle(applicationContext.getString(R.string.notif_gmail_title))
+            .setContentText(applicationContext.getString(R.string.gmail_status_reading, done, total))
+            .setProgress(total, done, false)
+            .setOngoing(true)
+            .setSilent(true)
+            .build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private companion object {
+        const val CHANNEL = "gmail_sync"
+        const val NOTIFICATION_ID = 9002
+        const val FOREGROUND_FROM = 30
     }
 }

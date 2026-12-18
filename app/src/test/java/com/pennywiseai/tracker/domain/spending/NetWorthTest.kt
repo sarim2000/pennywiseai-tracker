@@ -80,4 +80,85 @@ class NetWorthTest {
         assertEquals(NetWorthGroup.CARDS, account("2222", "1", type = "CREDIT", card = true).netWorthGroup)
         assertEquals(NetWorthGroup.LOANS, account("3333", "1", type = "LOAN").netWorthGroup)
     }
+
+    // History: rows over several days, counted as the headline counts the newest of them.
+
+    private fun row(
+        last4: String,
+        day: Int,
+        balance: String,
+        id: Long = 0,
+        type: String? = "SAVINGS",
+        currency: String = "INR",
+        hour: Int = 12,
+        card: Boolean = false,
+    ) = AccountBalanceEntity(
+        id = id, bankName = "Test Bank", accountLast4 = last4, balance = d(balance),
+        timestamp = LocalDateTime.of(2026, 11, day, hour, 0), isCreditCard = card, accountType = type, currency = currency, sourceType = "MANUAL",
+    )
+
+    private fun history(rows: List<AccountBalanceEntity>) =
+        NetWorth.history(rows, netWorthAccounts(rows, emptySet(), null))
+
+    private fun List<NetWorthDay>.nets() = map { it.date.dayOfMonth to it.total.net }
+
+    @Test
+    fun `an account first seen later counts at its first balance before then, not as a jump`() {
+        val days = history(
+            listOf(
+                row("1111", 1, "1000"), row("1111", 3, "1100"),
+                row("2222", 2, "5000"), row("2222", 4, "5200"),
+            )
+        ).getValue("INR")
+        assertEquals(listOf(1 to d("6000"), 2 to d("6000"), 3 to d("6100"), 4 to d("6300")), days.nets())
+    }
+
+    @Test
+    fun `a loan lowers net worth`() {
+        val days = history(listOf(row("1111", 1, "1000"), row("1111", 2, "1500"), row("4444", 2, "400", type = "LOAN")))
+            .getValue("INR")
+        assertEquals(listOf(1 to d("600"), 2 to d("1100")), days.nets())
+    }
+
+    @Test
+    fun `each currency has its own series, never mixed`() {
+        val series = history(
+            listOf(
+                row("1111", 1, "1000"), row("1111", 2, "2000"),
+                row("3333", 1, "10", currency = "USD"), row("3333", 3, "30", currency = "USD"),
+            )
+        )
+        assertEquals(listOf(1 to d("1000"), 2 to d("2000")), series.getValue("INR").nets())
+        assertEquals(listOf(1 to d("10"), 3 to d("30")), series.getValue("USD").nets())
+    }
+
+    @Test
+    fun `rows sharing a timestamp count by the higher id, as the headline does`() {
+        val days = history(
+            listOf(
+                row("1111", 1, "100", id = 2), row("1111", 1, "999", id = 1),
+                row("1111", 2, "700", id = 4), row("1111", 2, "300", id = 3),
+                row("2222", 2, "50", id = 5),
+            )
+        ).getValue("INR")
+        assertEquals(listOf(1 to d("150"), 2 to d("750")), days.nets())
+    }
+
+    @Test
+    fun `the last day is the headline total`() {
+        val rows = listOf(
+            row("1111", 1, "1000"), row("1111", 5, "1800", hour = 9), row("1111", 5, "1700", hour = 18),
+            row("2222", 3, "300", type = "CREDIT", card = true),
+            row("4444", 2, "900", type = "LOAN"), row("4444", 4, "800", type = "LOAN"),
+            row("5555", 2, "60000", type = "INVESTMENT"),
+            row("3333", 1, "10", currency = "USD"),
+        )
+        val headline = NetWorth.totals(netWorthAccounts(rows, emptySet(), null)).single { it.currency == "INR" }
+        assertEquals(headline, history(rows).getValue("INR").last().total)
+    }
+
+    @Test
+    fun `a single day of rows has no history`() {
+        assertEquals(emptyMap<String, List<NetWorthDay>>(), history(listOf(row("1111", 1, "1000"), row("2222", 1, "50", hour = 18))))
+    }
 }

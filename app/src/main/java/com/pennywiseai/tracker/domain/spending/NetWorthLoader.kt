@@ -5,8 +5,10 @@ import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.utils.CurrencyFormatter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import javax.inject.Inject
 
 /** Net worth in the active profile's scope, with the accounts it counts. */
@@ -29,15 +31,35 @@ class NetWorthLoader @Inject constructor(
         ignoredAccountsStore.keysFlow,
         userPreferencesRepository.selectedProfileId,
     ) { balances, ignored, profileId ->
-        val accounts = balances.filter {
-            !IgnoredAccountsStore.isIgnored(ignored, it.bankName, it.accountLast4) &&
-                (profileId == null || it.profileId == profileId)
-        }
-            // Two rows can share an account's newest timestamp; count the account once.
-            .sortedByDescending { it.id }
-            .distinctBy { it.bankName to it.accountLast4 }
-            // The currency Manage Accounts shows: an older SMS-tracked account can be stored as INR.
-            .map { it.copy(currency = CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName)) }
+        val accounts = netWorthAccounts(balances, ignored, profileId)
         NetWorthSnapshot(accounts, NetWorth.totals(accounts))
     }
+
+    /** Net worth day by day per currency, from every stored balance row; see [NetWorth.history]. */
+    fun observeHistory(): Flow<Map<String, List<NetWorthDay>>> = combine(
+        accountBalanceRepository.getAllBalances(),
+        ignoredAccountsStore.keysFlow,
+        userPreferencesRepository.selectedProfileId,
+    ) { rows, ignored, profileId ->
+        NetWorth.history(rows, netWorthAccounts(rows, ignored, profileId))
+    }.flowOn(Dispatchers.Default)
 }
+
+/**
+ * The accounts net worth counts, each as its newest row from [rows] (latest rows or the whole
+ * history): ignored accounts and other profiles' left out, the currency resolved.
+ */
+internal fun netWorthAccounts(
+    rows: List<AccountBalanceEntity>,
+    ignored: Set<String>,
+    profileId: Long?,
+): List<AccountBalanceEntity> = rows
+    // Two rows can share an account's newest timestamp; count the account once, by its newer row.
+    .sortedWith(compareByDescending<AccountBalanceEntity> { it.timestamp }.thenByDescending { it.id })
+    .distinctBy { it.bankName to it.accountLast4 }
+    .filter {
+        !IgnoredAccountsStore.isIgnored(ignored, it.bankName, it.accountLast4) &&
+            (profileId == null || it.profileId == profileId)
+    }
+    // The currency Manage Accounts shows: an older SMS-tracked account can be stored as INR.
+    .map { it.copy(currency = CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName)) }

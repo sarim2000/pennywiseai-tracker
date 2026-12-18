@@ -459,6 +459,7 @@ open class AccountBalanceRepository @Inject constructor(
             ).also {
                 // Transfers into it count as spending exactly while it's a Loan account (#1830),
                 // and as invested exactly while it's an Investment one (#1799).
+                transactionDao.refreshCountsAsSpendingInto(bankName, accountLast4)
                 transactionDao.refreshAllCountsAsSpending()
                 // What was put in isn't known yet: start from no gain, for the user to correct.
                 if (type == AccountType.INVESTMENT) {

@@ -160,6 +160,18 @@ class CountsAsSpendingMigrationTest {
     }
 
     @Test
+    fun `retyping an account flags transfers into it even from a source with no balance row`() {
+        account("Loan Bank", "0009", "SAVINGS")
+        val emi = tx("TRANSFER", fromBank = "Card Bank", fromAccount = "7777", toBank = "Loan Bank", toAccount = "0009")
+        migrate()
+        connection.execSQL("UPDATE account_balances SET account_type = 'LOAN' WHERE account_last4 = '0009'")
+        // AccountBalanceRepository.setAccountType: the retyped account's rows from scratch, then the rest.
+        connection.execSQL(com.pennywiseai.tracker.data.database.dao.COUNTS_AS_SPENDING_SQL + " WHERE to_bank_name = 'Loan Bank' AND to_account = '0009'")
+        connection.execSQL(com.pennywiseai.tracker.data.database.dao.REFRESH_ALL_COUNTS_SQL)
+        assertEquals(1L, flag(emi))
+    }
+
+    @Test
     fun `a rebuild keeps a switch between two funds, which counts as neither`() {
         account("Fund A", "WALLET", "INVESTMENT")
         account("Fund B", "WALLET", "INVESTMENT")

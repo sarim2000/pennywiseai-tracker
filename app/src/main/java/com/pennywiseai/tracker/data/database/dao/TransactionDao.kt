@@ -923,6 +923,11 @@ interface TransactionDao {
     @Query(REFRESH_ALL_COUNTS_SQL)
     suspend fun refreshAllCountsAsSpending()
 
+    /** Flags the transfers into one account from scratch: its type was just changed, so even a row
+     * whose source account has no balance row (a card) must follow the new type. */
+    @Query(COUNTS_AS_SPENDING_SQL + " WHERE to_bank_name = :bankName AND to_account = :accountLast4")
+    suspend fun refreshCountsAsSpendingInto(bankName: String, accountLast4: String)
+
     /**
      * Total transactions on an account, including soft-deleted ones. Used by
      * the account-merge confirmation dialog (#368) — must match

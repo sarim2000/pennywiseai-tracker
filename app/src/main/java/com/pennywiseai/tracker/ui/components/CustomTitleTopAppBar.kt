@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.ui.components
 
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -33,12 +34,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -80,6 +83,8 @@ fun CustomTitleTopAppBar(
     userName: String = "",
     profileImageUri: String? = null,
     profileBackgroundColor: Int = 0,
+    /** Home only: tapping the collapsed avatar and name (opens Settings). */
+    onProfileClick: (() -> Unit)? = null,
     hazeState: HazeState = HazeState(),
     blurEffects: Boolean = LocalBlurEffects.current,
     /** [RevealAmountsAction] first in the actions. Home has its own eye. */
@@ -124,6 +129,7 @@ fun CustomTitleTopAppBar(
         userName = userName,
         profileImageUri = profileImageUri,
         profileBackgroundColor = profileBackgroundColor,
+        onProfileClick = onProfileClick,
         collapsedFraction = if (scrollBehaviorLarge != scrollBehaviorSmall) collapsedFraction else FullyCollapsed,
         // A bar that never expands has nothing to morph from: plain titleLarge.
         morphState = if (scrollBehaviorLarge != scrollBehaviorSmall) scrollBehaviorLarge.state else null,
@@ -390,6 +396,8 @@ private fun RegularTopAppBar(
     userName: String = "",
     profileImageUri: String? = null,
     profileBackgroundColor: Int = 0,
+    /** Home only: tapping the collapsed avatar and name (opens Settings). */
+    onProfileClick: (() -> Unit)? = null,
     collapsedFraction: () -> Float,
     morphState: TopAppBarState?,
 ) {
@@ -432,6 +440,7 @@ private fun RegularTopAppBar(
                         userName = userName,
                         profileImageUri = profileImageUri,
                         profileBackgroundColor = profileBackgroundColor,
+                        onClick = onProfileClick,
                     )
                 },
                 colors = barColors,
@@ -587,10 +596,14 @@ private fun HomeBarTitle(
     userName: String,
     profileImageUri: String?,
     profileBackgroundColor: Int,
+    onClick: (() -> Unit)?,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(start = Spacing.xs)
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(start = Spacing.xs)
     ) {
         // The shared avatar, so a photo that won't load shows initials here too.
         ProfileAvatar(

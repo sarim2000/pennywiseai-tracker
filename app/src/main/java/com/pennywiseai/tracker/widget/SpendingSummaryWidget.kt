@@ -161,7 +161,7 @@ class SpendingSummaryWidget : GlanceAppWidget() {
     ) {
         Column(modifier = modifier, horizontalAlignment = startAlignment()) {
             WidgetLabel(label)
-            Text(
+            WidgetText(
                 text = value,
                 maxLines = 1,
                 style = TextStyle(

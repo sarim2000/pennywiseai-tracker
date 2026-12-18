@@ -161,7 +161,7 @@ class NextBillsWidget : GlanceAppWidget() {
             }
             item { Spacer(GlanceModifier.width(Spacing.sm)) }
             item {
-                Text(
+                WidgetText(
                     text = amount,
                     maxLines = 1,
                     style = TextStyle(

@@ -182,7 +182,7 @@ class CategoryPieWidget : GlanceAppWidget() {
                             )
                         }
                         if (totalLabel != null && totalSize != null) {
-                            Text(
+                            WidgetText(
                                 text = totalLabel,
                                 maxLines = 1,
                                 style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = totalSize, fontWeight = FontWeight.Bold)

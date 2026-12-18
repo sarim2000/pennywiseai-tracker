@@ -229,16 +229,18 @@ internal fun ThemeStyle.palette(): BaseColorScheme? = when (this) {
  * regular and the two scripts clash. Those locales get the system font, whose
  * per-script families carry every weight.
  *
+ * Each family has the riyal and dirham signs behind it ([withCurrencySigns]).
+ *
  * Google Sans Flex also takes the theme's grade: [darkTheme] draws it a notch
  * lighter, since light-on-dark text reads heavier.
  */
 internal fun typographyFor(appFont: AppFont, latinScript: Boolean, darkTheme: Boolean = false): Typography =
     if (!latinScript) {
-        getTypography(FontFamily.Default)
+        getTypography(FontFamily.Default.withCurrencySigns())
     } else {
         when (appFont) {
-            AppFont.SYSTEM -> getTypography(FontFamily.Default)
-            AppFont.SN_PRO -> getTypography(SNProFontFamily)
+            AppFont.SYSTEM -> getTypography(FontFamily.Default.withCurrencySigns())
+            AppFont.SN_PRO -> getTypography(SNProFontFamily.withCurrencySigns())
             AppFont.GOOGLE_SANS_FLEX -> googleSansFlexTypography(
                 if (darkTheme) GoogleSansFlexAxes.DARK_GRADE else GoogleSansFlexAxes.LIGHT_GRADE
             )

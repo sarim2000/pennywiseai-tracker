@@ -11,14 +11,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -55,7 +53,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,7 +67,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -358,7 +354,6 @@ private fun QuickAddForm(
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    var padHeight by remember { mutableIntStateOf(0) }
     val resources = LocalResources.current
     // Past merchants for what's typed in "where" (#1392); none once one is picked, until typing resumes.
     var merchantSuggestions by remember { mutableStateOf(emptyList<MerchantSuggestion>()) }
@@ -462,9 +457,9 @@ private fun QuickAddForm(
         }
     }
 
-    // The pad sits under the form. The "where" keyboard slides over it: the sheet rises
-    // only by how much the keyboard is taller than the pad.
-    Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets(bottom = padHeight)))) {
+    // The pad sits under the form, and makes way for the "where" keyboard: the sheet's
+    // window is resized above a keyboard, so the pad can't stay put underneath it.
+    Column(modifier = Modifier.fillMaxWidth().imePadding()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -644,7 +639,7 @@ private fun QuickAddForm(
             )
         }
         // A calculator's layout, left to right in every language.
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        if (!WindowInsets.isImeVisible) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             val labels = mapOf(
                 '+' to stringResource(R.string.calculator_plus),
                 '−' to stringResource(R.string.calculator_minus),
@@ -654,9 +649,6 @@ private fun QuickAddForm(
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onSizeChanged { padHeight = it.height }
-                    // Under the "where" keyboard: out of TalkBack's way too.
-                    .then(if (WindowInsets.isImeVisible) Modifier.clearAndSetSemantics {} else Modifier)
                     .padding(horizontal = Dimensions.Padding.dialog)
                     .padding(bottom = Spacing.md)
             ) {

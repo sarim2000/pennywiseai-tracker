@@ -106,7 +106,7 @@ class RecentTransactionsWidget : GlanceAppWidget() {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(GlanceTheme.colors.widgetBackground)
+                .widgetSurface()
                 .padding(WidgetDefaults.padding)
                 .clickable(actionStartActivity<MainActivity>())
         ) {

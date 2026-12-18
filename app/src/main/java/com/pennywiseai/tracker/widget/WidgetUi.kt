@@ -26,6 +26,7 @@ import androidx.glance.LocalContext
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.LinearProgressIndicator
+import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
 import androidx.glance.layout.Alignment
@@ -214,6 +215,25 @@ fun WidgetRoot(privacy: WidgetPrivacy, content: @Composable () -> Unit) {
         )
     }
 }
+
+/**
+ * A widget root's fill. On Samsung's One UI 7+ home screen it is see-through, and the launcher
+ * draws its own blurred wallpaper behind it (#1763): One UI Home does that for a "colorful"
+ * widget (the provider XML's app:widgetStyle / app:widgetSize) whose android.R.id.background
+ * view has a fill that is neither clear nor solid. Undocumented by Samsung; everywhere else
+ * the fill is solid as before.
+ */
+@Composable
+fun GlanceModifier.widgetSurface(): GlanceModifier {
+    val fill = GlanceTheme.colors.widgetBackground
+    if (!oneUiBlur) return background(fill)
+    return appWidgetBackground().background(fill.getColor(LocalContext.current).copy(alpha = ONE_UI_BLUR_TINT))
+}
+
+private val oneUiBlur = Build.MANUFACTURER.equals("samsung", ignoreCase = true) && Build.VERSION.SDK_INT >= 35
+
+/** How much of the widget's own colour sits on the blur: readable text first, blur second. */
+private const val ONE_UI_BLUR_TINT = 0.7f
 
 /** The app's start edge, as the launcher lays it out. */
 @Composable

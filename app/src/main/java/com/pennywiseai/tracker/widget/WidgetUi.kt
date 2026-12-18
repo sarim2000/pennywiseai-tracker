@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.widget
 
 import android.app.LocaleManager
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
@@ -29,6 +30,7 @@ import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
+import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -227,13 +229,27 @@ fun WidgetRoot(privacy: WidgetPrivacy, content: @Composable () -> Unit) {
 fun GlanceModifier.widgetSurface(): GlanceModifier {
     val fill = GlanceTheme.colors.widgetBackground
     if (!oneUiBlur) return background(fill)
-    return appWidgetBackground().background(fill.getColor(LocalContext.current).copy(alpha = ONE_UI_BLUR_TINT))
+    val context = LocalContext.current
+    // Both themes' fills go to the launcher, so a light/dark switch swaps the fill with the text.
+    fun tint(nightMode: Int) = fill.getColor(
+        context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightMode
+            }
+        )
+    ).copy(alpha = ONE_UI_BLUR_TINT)
+    return appWidgetBackground().background(
+        ColorProvider(day = tint(Configuration.UI_MODE_NIGHT_NO), night = tint(Configuration.UI_MODE_NIGHT_YES))
+    )
 }
 
 private val oneUiBlur = Build.MANUFACTURER.equals("samsung", ignoreCase = true) && Build.VERSION.SDK_INT >= 35
 
-/** How much of the widget's own colour sits on the blur: readable text first, blur second. */
-private const val ONE_UI_BLUR_TINT = 0.7f
+/**
+ * How much of the widget's own colour sits on the blur: readable text first, blur second. At 0.85
+ * the status colours keep about 4:1 on the fill even over a pure black or white wallpaper.
+ */
+private const val ONE_UI_BLUR_TINT = 0.85f
 
 /** The app's start edge, as the launcher lays it out. */
 @Composable

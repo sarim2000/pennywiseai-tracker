@@ -423,6 +423,18 @@ class LoanSplitTest {
     }
 
     @Test
+    fun `an overpayment on a loan closed long ago stays income`() = runBlocking {
+        val sam = samOverpaid()
+        loans[sam] = loans.getValue(sam).copy(settledAt = LocalDateTime.now().minusDays(31))
+        txn(3, "2000")
+
+        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))))
+
+        assertEquals(2, loans.size)
+        assertEquals(0, d("1000").compareTo(txns.getValue(2).countedAmount()))
+    }
+
+    @Test
     fun `a forgiven loan is not reopened by a later bill`() = runBlocking {
         txn(1, "10000")
         repo.saveSplit(1, listOf(SplitShare("Sam", d("5000"))))

@@ -132,7 +132,13 @@ class LoanRepository @Inject constructor(
         loanDao.getActiveLoanByPersonAndDirection(personName, direction.name, currency)
             ?: loanDao.getLatestSettledLoanByPersonAndDirection(personName, direction.name, currency)
                 // Fully repaid only: a Settle up forgave the rest, which recomputing would revive.
-                ?.takeIf { remainingFor(it).signum() == 0 && unusedPayments(it).isNotEmpty() }
+                // Recently closed only: an old overpayment has long counted as income (a tip,
+                // interest), and a new bill must not quietly rewrite that month's figures.
+                // ponytail: fixed window; ask at link time if people need older payments reused.
+                ?.takeIf {
+                    it.settledAt?.isAfter(LocalDateTime.now().minusDays(OVERPAYMENT_REUSE_DAYS)) == true &&
+                        remainingFor(it).signum() == 0 && unusedPayments(it).isNotEmpty()
+                }
 
     /** Repayments on [loan] that count only part of themselves toward it (the #831 cap), latest first. */
     private suspend fun unusedPayments(loan: LoanEntity): List<TransactionEntity> =
@@ -716,3 +722,6 @@ class LoanRepository @Inject constructor(
         return updated
     }
 }
+
+/** How long after a loan closes its overpayment can still cover a new amount (#1757). */
+private const val OVERPAYMENT_REUSE_DAYS = 30L

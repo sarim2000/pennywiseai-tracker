@@ -268,7 +268,7 @@ class AiBudgetsGoals @Inject constructor(
             dueDate = args.date("deadline") ?: today.plusYears(1), alreadySaved = saved.orEmpty(),
         )
         form.refusal(today, null)?.let { throw Refused(it) }
-        if (!goals.canCreateGoal(entitlementGate.isProEntitled.value)) throw Refused("PennyWise's free plan allows one active goal. Renew Pro in PennyWise to add more.")
+        if (!goals.canCreateGoal(entitlementGate.isProEntitled.value)) throw Refused("PennyWise's free plan allows one active goal. Activate Pro in PennyWise to add more.")
         checkNewGoalName(name, null)
         val id = goals.createGoal(
             name = form.name, targetAmount = form.targetAmount!!, currency = form.currency, dueDate = form.dueDate!!,

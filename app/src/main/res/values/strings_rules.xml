@@ -169,6 +169,28 @@
     <string name="upgrade_feature_statements">Unlimited statement imports</string>
     <string name="upgrade_feature_csv">Unlimited CSV export</string>
     <string name="upgrade_feature_merge_accounts">Merge duplicate accounts</string>
+    <string name="upgrade_feature_recurring">Unlimited recurring transactions</string>
+    <string name="upgrade_feature_analytics_groups">Analytics by tag and day of the week</string>
+    <string name="upgrade_feature_folder_backup">Daily backup to a folder</string>
+    <string name="upgrade_feature_ai_access">Let AI apps read your PennyWise data</string>
+    <string name="upgrade_feature_webhooks">Webhooks</string>
+    <!-- Shown at the top of the sheet when a free limit opened it. -->
+    <plurals name="upgrade_limit_rules">
+        <item quantity="one">The free plan allows %1$d rule. Pro has no limit.</item>
+        <item quantity="other">The free plan allows %1$d rules. Pro has no limit.</item>
+    </plurals>
+    <plurals name="upgrade_limit_statements">
+        <item quantity="one">The free plan allows %1$d statement import a month. Pro has no limit.</item>
+        <item quantity="other">The free plan allows %1$d statement imports a month. Pro has no limit.</item>
+    </plurals>
+    <plurals name="upgrade_limit_recurring">
+        <item quantity="one">The free plan allows %1$d recurring transaction. Pro has no limit.</item>
+        <item quantity="other">The free plan allows %1$d recurring transactions. Pro has no limit.</item>
+    </plurals>
+    <plurals name="upgrade_limit_goals">
+        <item quantity="one">The free plan allows %1$d active goal. Pro has no limit.</item>
+        <item quantity="other">The free plan allows %1$d active goals. Pro has no limit.</item>
+    </plurals>
     <string name="upgrade_restoring">Restoring…</string>
     <string name="upgrade_restore">Restore</string>
     <string name="upgrade_get_help">Get help</string>

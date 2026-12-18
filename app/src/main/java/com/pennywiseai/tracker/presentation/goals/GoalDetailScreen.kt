@@ -245,7 +245,10 @@ fun GoalDetailScreen(
         )
     }
 
-    if (showUpgrade) UpgradeSheet(onDismiss = { showUpgrade = false })
+    if (showUpgrade) UpgradeSheet(
+        onDismiss = { showUpgrade = false },
+        limitReached = androidx.compose.ui.res.pluralStringResource(com.pennywiseai.tracker.R.plurals.upgrade_limit_goals, com.pennywiseai.tracker.core.entitlement.FreeTierLimits.MAX_ACTIVE_GOALS, com.pennywiseai.tracker.core.entitlement.FreeTierLimits.MAX_ACTIVE_GOALS),
+    )
 }
 
 /** What the goal screen says when an Add crosses [milestone] (25, 50 or 75). */

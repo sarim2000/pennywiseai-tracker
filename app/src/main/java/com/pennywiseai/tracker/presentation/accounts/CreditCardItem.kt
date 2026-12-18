@@ -147,69 +147,73 @@ internal fun CreditCardItem(
             }
         }
 
-        DropdownMenu(
-            expanded = showMenu,
-            onDismissRequest = { showMenu = false },
-            shape = MaterialTheme.shapes.large
-        ) {
-            // Manual cards are edited outright; SMS-tracked ones get their figures
-            // corrected first, and reach the edit dialog (name, currency, type) next.
-            if (!isManualAccount) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.manage_accounts_action_update)) },
-                    onClick = {
-                        showMenu = false
-                        onUpdateBalance()
-                    },
-                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
-                )
-            }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.manage_accounts_action_edit)) },
-                onClick = {
-                    showMenu = false
-                    onEditAccount()
-                },
-                leadingIcon = { Icon(Icons.Default.EditNote, contentDescription = null) }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.manage_accounts_menu_history)) },
-                onClick = {
-                    showMenu = false
-                    onViewHistory()
-                },
-                leadingIcon = { Icon(Icons.Default.History, contentDescription = null) }
-            )
-            DropdownMenuItem(
-                text = { Text(if (isHidden) stringResource(R.string.manage_accounts_menu_show) else stringResource(R.string.manage_accounts_menu_hide)) },
-                onClick = {
-                    showMenu = false
-                    onToggleVisibility()
-                },
-                leadingIcon = {
-                    Icon(
-                        if (isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                        contentDescription = null
+        // Anchored to the row's top end: the menu opens over the row it belongs to,
+        // not above it at the far side of the screen.
+        Box(Modifier.align(Alignment.TopEnd)) {
+            DropdownMenu(
+                expanded = showMenu,
+                onDismissRequest = { showMenu = false },
+                shape = MaterialTheme.shapes.large
+            ) {
+                // Manual cards are edited outright; SMS-tracked ones get their figures
+                // corrected first, and reach the edit dialog (name, currency, type) next.
+                if (!isManualAccount) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.manage_accounts_action_update)) },
+                        onClick = {
+                            showMenu = false
+                            onUpdateBalance()
+                        },
+                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
                     )
                 }
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        if (card.statementDay != null) stringResource(R.string.manage_accounts_menu_statement_date, card.statementDay)
-                        else stringResource(R.string.manage_accounts_menu_set_statement_date)
-                    )
-                },
-                onClick = {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.manage_accounts_action_edit)) },
+                    onClick = {
+                        showMenu = false
+                        onEditAccount()
+                    },
+                    leadingIcon = { Icon(Icons.Default.EditNote, contentDescription = null) }
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.manage_accounts_menu_history)) },
+                    onClick = {
+                        showMenu = false
+                        onViewHistory()
+                    },
+                    leadingIcon = { Icon(Icons.Default.History, contentDescription = null) }
+                )
+                DropdownMenuItem(
+                    text = { Text(if (isHidden) stringResource(R.string.manage_accounts_menu_show) else stringResource(R.string.manage_accounts_menu_hide)) },
+                    onClick = {
+                        showMenu = false
+                        onToggleVisibility()
+                    },
+                    leadingIcon = {
+                        Icon(
+                            if (isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            contentDescription = null
+                        )
+                    }
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            if (card.statementDay != null) stringResource(R.string.manage_accounts_menu_statement_date, card.statementDay)
+                            else stringResource(R.string.manage_accounts_menu_set_statement_date)
+                        )
+                    },
+                    onClick = {
+                        showMenu = false
+                        showStatementDayDialog = true
+                    },
+                    leadingIcon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) }
+                )
+                DeleteAccountMenuItem(onClick = {
                     showMenu = false
-                    showStatementDayDialog = true
-                },
-                leadingIcon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) }
-            )
-            DeleteAccountMenuItem(onClick = {
-                showMenu = false
-                onDeleteAccount()
-            })
+                    onDeleteAccount()
+                })
+            }
         }
     }
 

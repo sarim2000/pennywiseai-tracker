@@ -318,93 +318,97 @@ internal fun AccountItem(
             }
         }
 
-        DropdownMenu(
-            expanded = showMenu,
-            onDismissRequest = { showMenu = false },
-            shape = MaterialTheme.shapes.large
-        ) {
-            // Manual accounts are edited outright; SMS-tracked ones get their balance
-            // corrected first, and reach the edit dialog (name, currency, type) next.
-            if (!isManualAccount) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.manage_accounts_update_balance)) },
-                    onClick = {
-                        showMenu = false
-                        onUpdateBalance()
-                    },
-                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
-                )
-            }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.manage_accounts_action_edit)) },
-                onClick = {
-                    showMenu = false
-                    onEditAccount()
-                },
-                leadingIcon = { Icon(Icons.Default.EditNote, contentDescription = null) }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.manage_accounts_menu_history)) },
-                onClick = {
-                    showMenu = false
-                    onViewHistory()
-                },
-                leadingIcon = { Icon(Icons.Default.History, contentDescription = null) }
-            )
-            DropdownMenuItem(
-                text = { Text(if (isHidden) stringResource(R.string.manage_accounts_menu_show) else stringResource(R.string.manage_accounts_menu_hide)) },
-                onClick = {
-                    showMenu = false
-                    onToggleVisibility()
-                },
-                leadingIcon = {
-                    Icon(
-                        if (isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                        contentDescription = null
+        // Anchored to the row's top end: the menu opens over the row it belongs to,
+        // not above it at the far side of the screen.
+        Box(Modifier.align(Alignment.TopEnd)) {
+            DropdownMenu(
+                expanded = showMenu,
+                onDismissRequest = { showMenu = false },
+                shape = MaterialTheme.shapes.large
+            ) {
+                // Manual accounts are edited outright; SMS-tracked ones get their balance
+                // corrected first, and reach the edit dialog (name, currency, type) next.
+                if (!isManualAccount) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.manage_accounts_update_balance)) },
+                        onClick = {
+                            showMenu = false
+                            onUpdateBalance()
+                        },
+                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
                     )
                 }
-            )
-            DropdownMenuItem(
-                text = { Text(if (account.profileId == ProfileEntity.BUSINESS_ID) stringResource(R.string.manage_accounts_menu_mark_personal) else stringResource(R.string.manage_accounts_menu_mark_business)) },
-                onClick = {
-                    showMenu = false
-                    val newProfileId = if (account.profileId == ProfileEntity.BUSINESS_ID)
-                        ProfileEntity.PERSONAL_ID else ProfileEntity.BUSINESS_ID
-                    onSetProfile(newProfileId)
-                },
-                leadingIcon = {
-                    Icon(
-                        if (account.profileId == ProfileEntity.BUSINESS_ID) Icons.Default.Person else Icons.Default.Business,
-                        contentDescription = null
-                    )
-                }
-            )
-            DropdownMenuItem(
-                text = { Text(if (account.alias.isNullOrBlank()) stringResource(R.string.manage_accounts_menu_set_alias) else stringResource(R.string.manage_accounts_menu_rename)) },
-                onClick = {
-                    showMenu = false
-                    showAliasDialog = true
-                },
-                leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, contentDescription = null) }
-            )
-            // Only non-credit accounts — credit cards' "low" concept is
-            // available limit, not balance, so the alert (and this entry)
-            // don't apply (matches the isLowBalance exclusion above). Same
-            // for loans, whose balance is owed.
-            if (!account.isLiability) {
                 DropdownMenuItem(
-                    text = { Text(if (account.lowBalanceThreshold == null) stringResource(R.string.manage_accounts_low_balance_alert) else stringResource(R.string.manage_accounts_menu_edit_low_balance_alert)) },
+                    text = { Text(stringResource(R.string.manage_accounts_action_edit)) },
                     onClick = {
                         showMenu = false
-                        showThresholdDialog = true
+                        onEditAccount()
                     },
-                    leadingIcon = { Icon(Icons.Default.NotificationsActive, contentDescription = null) }
+                    leadingIcon = { Icon(Icons.Default.EditNote, contentDescription = null) }
                 )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.manage_accounts_menu_history)) },
+                    onClick = {
+                        showMenu = false
+                        onViewHistory()
+                    },
+                    leadingIcon = { Icon(Icons.Default.History, contentDescription = null) }
+                )
+                DropdownMenuItem(
+                    text = { Text(if (isHidden) stringResource(R.string.manage_accounts_menu_show) else stringResource(R.string.manage_accounts_menu_hide)) },
+                    onClick = {
+                        showMenu = false
+                        onToggleVisibility()
+                    },
+                    leadingIcon = {
+                        Icon(
+                            if (isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            contentDescription = null
+                        )
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(if (account.profileId == ProfileEntity.BUSINESS_ID) stringResource(R.string.manage_accounts_menu_mark_personal) else stringResource(R.string.manage_accounts_menu_mark_business)) },
+                    onClick = {
+                        showMenu = false
+                        val newProfileId = if (account.profileId == ProfileEntity.BUSINESS_ID)
+                            ProfileEntity.PERSONAL_ID else ProfileEntity.BUSINESS_ID
+                        onSetProfile(newProfileId)
+                    },
+                    leadingIcon = {
+                        Icon(
+                            if (account.profileId == ProfileEntity.BUSINESS_ID) Icons.Default.Person else Icons.Default.Business,
+                            contentDescription = null
+                        )
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(if (account.alias.isNullOrBlank()) stringResource(R.string.manage_accounts_menu_set_alias) else stringResource(R.string.manage_accounts_menu_rename)) },
+                    onClick = {
+                        showMenu = false
+                        showAliasDialog = true
+                    },
+                    leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, contentDescription = null) }
+                )
+                // Only non-credit accounts — credit cards' "low" concept is
+                // available limit, not balance, so the alert (and this entry)
+                // don't apply (matches the isLowBalance exclusion above). Same
+                // for loans, whose balance is owed.
+                if (!account.isLiability) {
+                    DropdownMenuItem(
+                        text = { Text(if (account.lowBalanceThreshold == null) stringResource(R.string.manage_accounts_low_balance_alert) else stringResource(R.string.manage_accounts_menu_edit_low_balance_alert)) },
+                        onClick = {
+                            showMenu = false
+                            showThresholdDialog = true
+                        },
+                        leadingIcon = { Icon(Icons.Default.NotificationsActive, contentDescription = null) }
+                    )
+                }
+                DeleteAccountMenuItem(onClick = {
+                    showMenu = false
+                    onDeleteAccount()
+                })
             }
-            DeleteAccountMenuItem(onClick = {
-                showMenu = false
-                onDeleteAccount()
-            })
         }
     }
 

@@ -88,8 +88,12 @@ class GmailSync @Inject constructor(
 
     suspend fun authorize(): GmailAuthResult = auth.authorize()
 
-    suspend fun setEnabled() {
-        context.gmailSettings.edit { it[enabledKey] = true }
+    /** Turns reading on; the first check looks back [backDays] days (0: only mail from now on). */
+    suspend fun start(backDays: Int) {
+        context.gmailSettings.edit {
+            it[enabledKey] = true
+            it[lastSyncKey] = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(backDays.toLong())
+        }
     }
 
     suspend fun disconnect() {

@@ -214,6 +214,15 @@
     <string name="gmail_senders_title">Senders</string>
     <string name="gmail_senders_subtitle">Whose mail is read. Add your own</string>
     <string name="gmail_senders_body">Only mail from these addresses is read. Add a bank or app that emails you payments; anything PennyWise can\'t read waits in Unrecognized, where you can teach it.</string>
+    <string name="gmail_range_title">Read past emails?</string>
+    <string name="gmail_range_body">Choose how far back the first check reads. After that, new alerts are read on their own.</string>
+    <string name="gmail_range_new">Only new emails</string>
+    <string name="gmail_range_month">Last month</string>
+    <string name="gmail_range_quarter">Last 3 months</string>
+    <string name="gmail_range_year">Last year</string>
+    <string name="gmail_range_start">Start</string>
+    <string name="gmail_check_now">Check now</string>
+    <string name="gmail_check_now_subtitle">Read new bank emails right away</string>
     <string name="gmail_status_reading">Reading emails… %1$d of %2$d</string>
     <string name="gmail_status_waiting">Connected. First check starts shortly</string>
     <string name="gmail_status_failed">Check failed %1$s: %2$s</string>

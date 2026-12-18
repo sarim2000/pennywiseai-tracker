@@ -4,14 +4,21 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
+import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -296,9 +303,11 @@ private fun GmailSection(viewModel: GmailViewModel) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     var explain by remember { mutableStateOf(false) }
     var showSenders by remember { mutableStateOf(false) }
+    var askRange by remember { mutableStateOf(false) }
     val consentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { if (it.resultCode == android.app.Activity.RESULT_OK) viewModel.connect() }
+    LaunchedEffect(viewModel) { viewModel.rangeRequests.collect { askRange = true } }
     LaunchedEffect(viewModel) {
         viewModel.consentRequests.collect {
             consentLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(it).build())
@@ -315,6 +324,15 @@ private fun GmailSection(viewModel: GmailViewModel) {
             onCheckedChange = { on -> if (on) explain = true else viewModel.disconnect() },
             position = ListItemPosition.Top
         )
+        if (enabled) {
+            SettingsNavItem(
+                icon = Icons.Default.Refresh,
+                title = stringResource(R.string.gmail_check_now),
+                subtitle = stringResource(R.string.gmail_check_now_subtitle),
+                onClick = { viewModel.checkNow() },
+                position = ListItemPosition.Middle
+            )
+        }
         SettingsNavItem(
             icon = Icons.Default.AlternateEmail,
             title = stringResource(R.string.gmail_senders_title),
@@ -324,6 +342,7 @@ private fun GmailSection(viewModel: GmailViewModel) {
             trailingText = (viewModel.builtInSenders.size + customSenders.size).toString()
         )
     }
+    if (askRange) GmailRangeDialog(onDismiss = { askRange = false }) { days -> askRange = false; viewModel.start(days) }
     if (showSenders) GmailSendersDialog(viewModel, customSenders) { showSenders = false }
 
     if (explain) {
@@ -342,6 +361,41 @@ private fun GmailSection(viewModel: GmailViewModel) {
             }
         )
     }
+}
+
+/** After access is granted: how far back the first check reads. Nothing is read until the user picks. */
+@Composable
+private fun GmailRangeDialog(onDismiss: () -> Unit, onStart: (Int) -> Unit) {
+    val options = listOf(
+        0 to R.string.gmail_range_new,
+        30 to R.string.gmail_range_month,
+        90 to R.string.gmail_range_quarter,
+        365 to R.string.gmail_range_year,
+    )
+    var days by remember { mutableStateOf(90) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.Email, contentDescription = null) },
+        title = { Text(stringResource(R.string.gmail_range_title)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.gmail_range_body), style = MaterialTheme.typography.bodyMedium)
+                options.forEach { (value, label) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+                            .selectable(selected = days == value, role = Role.RadioButton) { days = value }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        RadioButton(selected = days == value, onClick = null)
+                        Text(stringResource(label), modifier = androidx.compose.ui.Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onStart(days) }) { Text(stringResource(R.string.gmail_range_start)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } }
+    )
 }
 
 /** What the email reader is doing: reading now, how the last check went, or that the first one is coming. */

@@ -39,10 +39,18 @@ class GmailViewModel @Inject constructor(
     /** Google's consent screen, for the page to launch. */
     val consentRequests = consent.receiveAsFlow()
 
+    private val granted = Channel<Unit>(Channel.CONFLATED)
+    /** Access granted: the page asks how far back the first check should read. */
+    val rangeRequests = granted.receiveAsFlow()
+
+    fun start(backDays: Int) = viewModelScope.launch { scheduler.connect(backDays) }
+
+    fun checkNow() = viewModelScope.launch { scheduler.syncSoon() }
+
     /** Also called again after the consent screen returns OK. */
     fun connect() = viewModelScope.launch {
         when (val result = runCatching { gmailSync.authorize() }.getOrElse { Log.w(TAG, "Authorize failed", it); null }) {
-            is GmailAuthResult.Token -> scheduler.connect()
+            is GmailAuthResult.Token -> granted.send(Unit)
             is GmailAuthResult.NeedsConsent -> consent.send(result.intent)
             GmailAuthResult.Unavailable, null -> Unit
         }

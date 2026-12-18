@@ -31,8 +31,8 @@ class GmailSyncScheduler @Inject constructor(
     private val work = WorkManager.getInstance(context)
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    suspend fun connect() {
-        gmailSync.setEnabled()
+    suspend fun connect(backDays: Int) {
+        gmailSync.start(backDays)
         work.enqueueUniquePeriodicWork(
             PERIODIC, ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<GmailSyncWorker>(15, TimeUnit.MINUTES).setConstraints(online).build()

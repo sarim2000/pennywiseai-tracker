@@ -124,21 +124,31 @@ class LoanRepository @Inject constructor(
 
     /**
      * The loan a new [direction] amount for [personName] joins: their open one, else (#1757)
-     * their latest settled one when it is fully repaid and a payment on it paid more than it
-     * repaid. [addToExistingLoan] / [saveSplit] then let that unused part cover the new amount,
+     * their latest recently settled one whose overpayment can be reused ([canReuseOverpayment]).
+     * [addToExistingLoan] / [saveSplit] then let that unused part cover the new amount,
      * instead of it staying income while a new balance says they owe it. Null: start a new loan.
      */
     suspend fun findLoanToJoin(personName: String, direction: LoanDirection, currency: String): LoanEntity? =
         loanDao.getActiveLoanByPersonAndDirection(personName, direction.name, currency)
             ?: loanDao.getLatestSettledLoanByPersonAndDirection(personName, direction.name, currency)
-                // Fully repaid only: a Settle up forgave the rest, which recomputing would revive.
                 // Recently closed only: an old overpayment has long counted as income (a tip,
                 // interest), and a new bill must not quietly rewrite that month's figures.
                 // ponytail: fixed window; ask at link time if people need older payments reused.
                 ?.takeIf {
                     it.settledAt?.isAfter(LocalDateTime.now().minusDays(OVERPAYMENT_REUSE_DAYS)) == true &&
-                        remainingFor(it).signum() == 0 && unusedPayments(it).isNotEmpty()
+                        canReuseOverpayment(it)
                 }
+
+    /**
+     * Whether a payment's unused part on [loan] may cover a new amount on it. Only the silent
+     * #831 cap on a split-bill loan: elsewhere a smaller part was the user's choice (the
+     * overflow prompt, which split loans never show). Fully repaid only: a Settle up forgave
+     * the rest, which recomputing would revive, and an open balance means the part was typed.
+     * ponytail: a smaller amount typed in "Mark as loan" that equals what was owed looks the same.
+     */
+    private suspend fun canReuseOverpayment(loan: LoanEntity): Boolean =
+        loanDao.getSharesForLoan(loan.id).isNotEmpty() && remainingFor(loan).signum() == 0 &&
+            unusedPayments(loan).isNotEmpty()
 
     /** Repayments on [loan] that count only part of themselves toward it (the #831 cap), latest first. */
     private suspend fun unusedPayments(loan: LoanEntity): List<TransactionEntity> =
@@ -150,7 +160,7 @@ class LoanRepository @Inject constructor(
             .sortedByDescending { it.dateTime }
 
     /**
-     * [amount] just went on settled [loan] ([findLoanToJoin]): its payments' unused parts
+     * [amount] just went on [loan] ([canReuseOverpayment]): its payments' unused parts
      * repay it, as far as they reach; what they don't reach reopens the loan.
      */
     private suspend fun coverWithUnusedPayments(loan: LoanEntity, amount: BigDecimal) {
@@ -168,6 +178,7 @@ class LoanRepository @Inject constructor(
     /**
      * The undo of [coverWithUnusedPayments] when [loanId]'s principal drops: repayments
      * beyond it give the extra back, latest first, so it counts as ordinary money again (#831).
+     * Split-bill loans only (callers check): other loans keep their rows as they were.
      */
     private suspend fun trimRepaidToPrincipal(loanId: Long) {
         val loan = loanDao.getLoanById(loanId) ?: return
@@ -188,9 +199,10 @@ class LoanRepository @Inject constructor(
      * transaction's `loan_contribution` column so the override survives future
      * recomputations.
      */
-    suspend fun addToExistingLoan(loanId: Long, contribution: BigDecimal, transactionId: Long, note: String? = null) {
+    suspend fun addToExistingLoan(loanId: Long, contribution: BigDecimal, transactionId: Long, note: String? = null) = database.withTransaction {
         requireNotSplit(transactionId)
-        val loan = loanDao.getLoanById(loanId) ?: return
+        val loan = loanDao.getLoanById(loanId) ?: return@withTransaction
+        val cover = canReuseOverpayment(loan)
         loanDao.updateLoan(
             loan.copy(
                 originalAmount = loan.originalAmount + contribution,
@@ -201,7 +213,7 @@ class LoanRepository @Inject constructor(
         loanDao.linkTransaction(transactionId, loanId)
         persistContributionOverride(transactionId, contribution)
         keepNote(transactionId, note)
-        if (loan.status == LoanStatus.SETTLED) coverWithUnusedPayments(loan, contribution)
+        if (cover) coverWithUnusedPayments(loan, contribution)
     }
 
     /**
@@ -489,6 +501,10 @@ class LoanRepository @Inject constructor(
             }
             return
         }
+        database.withTransaction { unlinkAndRecount(transactionId, loanId) }
+    }
+
+    private suspend fun unlinkAndRecount(transactionId: Long, loanId: Long) {
         loanDao.unlinkTransaction(transactionId)
         val loan = loanDao.getLoanById(loanId) ?: return
         // Recompute the principal from the remaining CONTRIBUTION transactions
@@ -509,7 +525,7 @@ class LoanRepository @Inject constructor(
             if (loan.originalAmount.compareTo(remainingPrincipal) != 0) {
                 loanDao.updateLoan(loan.copy(originalAmount = remainingPrincipal, updatedAt = LocalDateTime.now()))
             }
-            trimRepaidToPrincipal(loanId)
+            if (loanDao.getSharesForLoan(loanId).isNotEmpty()) trimRepaidToPrincipal(loanId)
             recalculateRemaining(loanId)
         }
     }
@@ -522,6 +538,7 @@ class LoanRepository @Inject constructor(
                 updatedAt = LocalDateTime.now()
             )
         )
+        if (loanDao.getSharesForLoan(loanId).isNotEmpty()) trimRepaidToPrincipal(loanId)
         recalculateRemaining(loanId)
     }
 
@@ -614,6 +631,7 @@ class LoanRepository @Inject constructor(
         for (share in wanted.values) {
             val existing = findLoanToJoin(share.personName, LoanDirection.LENT, txn.currency)
             val loanId = if (existing != null) {
+                val cover = canReuseOverpayment(existing)
                 loanDao.updateLoan(
                     existing.copy(
                         originalAmount = existing.originalAmount + share.amount,
@@ -621,7 +639,7 @@ class LoanRepository @Inject constructor(
                         updatedAt = LocalDateTime.now()
                     )
                 )
-                if (existing.status == LoanStatus.SETTLED) coverWithUnusedPayments(existing, share.amount)
+                if (cover) coverWithUnusedPayments(existing, share.amount)
                 existing.id
             } else {
                 loanDao.insertLoan(
@@ -664,7 +682,11 @@ class LoanRepository @Inject constructor(
      * recomputing what's left would reopen it for everything forgiven.
      */
     private suspend fun setPrincipal(loan: LoanEntity, principal: BigDecimal) {
+        // A raised share on a loan an overpayment had fully repaid: that payment covers it (#1757).
+        val cover = principal > loan.originalAmount && canReuseOverpayment(loan)
         loanDao.updateLoan(loan.copy(originalAmount = principal, updatedAt = LocalDateTime.now()))
+        if (cover) return coverWithUnusedPayments(loan, principal - loan.originalAmount)
+        // Always a split-bill loan here, even once its last share is gone.
         trimRepaidToPrincipal(loan.id)
         if (loan.status != LoanStatus.SETTLED) recalculateRemaining(loan.id)
     }
@@ -715,7 +737,8 @@ class LoanRepository @Inject constructor(
         val updated = loan.copy(
             remainingAmount = remaining,
             status = newStatus,
-            settledAt = if (newStatus == LoanStatus.SETTLED) LocalDateTime.now() else null,
+            // Kept when it already was: the overpayment window (#1757) and "settled this month" date the close.
+            settledAt = if (newStatus == LoanStatus.SETTLED) loan.settledAt.takeIf { loan.status == LoanStatus.SETTLED } ?: LocalDateTime.now() else null,
             updatedAt = LocalDateTime.now()
         )
         loanDao.updateLoan(updated)

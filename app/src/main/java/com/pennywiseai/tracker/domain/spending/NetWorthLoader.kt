@@ -4,11 +4,13 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
+import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import java.time.LocalDate
 import javax.inject.Inject
 
 /** Net worth in the active profile's scope, with the accounts it counts. */
@@ -25,6 +27,7 @@ class NetWorthLoader @Inject constructor(
     private val accountBalanceRepository: AccountBalanceRepository,
     private val ignoredAccountsStore: IgnoredAccountsStore,
     private val userPreferencesRepository: UserPreferencesRepository,
+    private val transactionRepository: TransactionRepository,
 ) {
     fun observe(): Flow<NetWorthSnapshot> = combine(
         accountBalanceRepository.getAllLatestBalances(),
@@ -38,10 +41,12 @@ class NetWorthLoader @Inject constructor(
     /** Net worth day by day per currency, from every stored balance row; see [NetWorth.history]. */
     fun observeHistory(): Flow<Map<String, List<NetWorthDay>>> = combine(
         accountBalanceRepository.getAllBalances(),
+        // A manual account's past balances are derived from its transactions.
+        transactionRepository.getAllTransactions(),
         ignoredAccountsStore.keysFlow,
         userPreferencesRepository.selectedProfileId,
-    ) { rows, ignored, profileId ->
-        NetWorth.history(rows, netWorthAccounts(rows, ignored, profileId))
+    ) { rows, transactions, ignored, profileId ->
+        NetWorth.history(rows, netWorthAccounts(rows, ignored, profileId), transactions, LocalDate.now())
     }.flowOn(Dispatchers.Default)
 }
 

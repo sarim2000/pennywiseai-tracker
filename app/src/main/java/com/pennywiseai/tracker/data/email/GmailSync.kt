@@ -13,6 +13,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.pennywiseai.tracker.BuildConfig
 import com.pennywiseai.tracker.data.manager.SmsTransactionProcessor
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.ktor.client.plugins.ClientRequestException
+import io.ktor.client.plugins.ResponseException
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -99,6 +102,7 @@ class GmailSync @Inject constructor(
     suspend fun disconnect() {
         (runCatching { auth.authorize() }.getOrNull() as? GmailAuthResult.Token)?.let { token ->
             runCatching { client.revoke(token.value) }.onFailure { Log.w(TAG, "Revoke failed", it) }
+            runCatching { auth.forget(token.value) }
         }
         context.gmailSettings.edit {
             listOf(enabledKey, lastSyncKey, accountKey, checkedAtKey, readKey, addedKey, errorKey).forEach { key -> it.remove(key) }
@@ -110,13 +114,25 @@ class GmailSync @Inject constructor(
         // Consent withdrawn at Google: stay quiet until the user reconnects in Settings.
         val token = (auth.authorize() as? GmailAuthResult.Token)?.value ?: return@withLock
         try {
-            run(token)
+            try {
+                run(token)
+            } catch (e: ClientRequestException) {
+                if (e.response.status != HttpStatusCode.Unauthorized) throw e
+                // A cached token that Google no longer takes (revoked, or expired early): drop it, get a new one, try once more.
+                auth.forget(token)
+                run((auth.authorize() as? GmailAuthResult.Token)?.value ?: throw e)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             context.gmailSettings.edit {
                 it[checkedAtKey] = System.currentTimeMillis()
-                it[errorKey] = e.message ?: e.javaClass.simpleName
+                it[errorKey] = when {
+                    e is ClientRequestException && e.response.status == HttpStatusCode.Unauthorized ->
+                        "Gmail refused access. Turn this off and on to reconnect"
+                    e is ResponseException -> "Gmail answered ${e.response.status.value}"
+                    else -> e.javaClass.simpleName
+                }
             }
             throw e
         } finally {

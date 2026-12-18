@@ -13,6 +13,7 @@ import javax.inject.Inject
 class NoGmailAuth @Inject constructor() : GmailAuth {
     override val isAvailable = false
     override suspend fun authorize() = GmailAuthResult.Unavailable
+    override suspend fun forget(token: String) = Unit
 }
 
 @Module

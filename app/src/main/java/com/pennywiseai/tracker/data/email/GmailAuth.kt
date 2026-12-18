@@ -12,6 +12,9 @@ interface GmailAuth {
 
     /** A fresh access token, or the consent screen Google wants shown first. */
     suspend fun authorize(): GmailAuthResult
+
+    /** Drops [token] from the on-device cache, so the next [authorize] can't hand back a dead one. */
+    suspend fun forget(token: String)
 }
 
 sealed interface GmailAuthResult {

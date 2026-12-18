@@ -246,6 +246,7 @@ fun ImportStatementScreen(
     if (showUpgradeSheet) {
         com.pennywiseai.tracker.presentation.paywall.UpgradeSheet(
             onDismiss = { showUpgradeSheet = false },
+            limitReached = androidx.compose.ui.res.pluralStringResource(com.pennywiseai.tracker.R.plurals.upgrade_limit_statements, com.pennywiseai.tracker.core.entitlement.FreeTierLimits.MAX_STATEMENT_IMPORTS_PER_MONTH, com.pennywiseai.tracker.core.entitlement.FreeTierLimits.MAX_STATEMENT_IMPORTS_PER_MONTH),
         )
     }
 

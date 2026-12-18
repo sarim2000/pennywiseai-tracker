@@ -157,6 +157,7 @@ fun RecurringTransactionsScreen(
     if (showUpgradeSheet) {
         com.pennywiseai.tracker.presentation.paywall.UpgradeSheet(
             onDismiss = { showUpgradeSheet = false },
+            limitReached = androidx.compose.ui.res.pluralStringResource(com.pennywiseai.tracker.R.plurals.upgrade_limit_recurring, com.pennywiseai.tracker.core.entitlement.FreeTierLimits.MAX_RECURRING_TEMPLATES, com.pennywiseai.tracker.core.entitlement.FreeTierLimits.MAX_RECURRING_TEMPLATES),
         )
     }
 }

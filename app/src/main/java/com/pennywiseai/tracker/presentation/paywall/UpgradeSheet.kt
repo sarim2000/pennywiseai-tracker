@@ -88,6 +88,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun UpgradeSheet(
     onDismiss: () -> Unit,
+    /** The free limit that opened the sheet ("The free plan allows 3 rules."), shown above the list. */
+    limitReached: String? = null,
     viewModel: UpgradeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -117,6 +119,7 @@ fun UpgradeSheet(
     ) {
         UpgradeSheetContent(
             state = state,
+            limitReached = limitReached,
             onRestore = viewModel::onRestore,
             onCelebrationComplete = viewModel::markCelebrationComplete,
             onShowLicenseDialog = viewModel::onShowLicenseDialog,
@@ -149,6 +152,7 @@ fun UpgradeSheet(
 @Composable
 private fun UpgradeSheetContent(
     state: UpgradeUiState,
+    limitReached: String?,
     onRestore: () -> Unit,
     onCelebrationComplete: () -> Unit,
     onShowLicenseDialog: () -> Unit,
@@ -179,6 +183,19 @@ private fun UpgradeSheetContent(
                 onRemoveLicense = onRemoveLicense,
             )
         } else {
+            if (limitReached != null) {
+                Text(
+                    text = limitReached,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimensions.Padding.content)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
+                        .padding(Spacing.md),
+                )
+                Spacer(Modifier.height(Spacing.lg))
+            }
             UpgradeBody(
                 state = state,
                 onRestore = onRestore,
@@ -432,6 +449,11 @@ private val PRO_FEATURES = listOf(
     R.string.upgrade_feature_merge_accounts,
     R.string.upgrade_feature_goals,
     R.string.upgrade_feature_trips,
+    R.string.upgrade_feature_recurring,
+    R.string.upgrade_feature_analytics_groups,
+    R.string.upgrade_feature_folder_backup,
+    R.string.upgrade_feature_ai_access,
+    R.string.upgrade_feature_webhooks,
 )
 
 @Composable
@@ -559,6 +581,7 @@ private fun CelebrationContent(onContinue: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(
                 horizontal = Dimensions.Padding.content,
                 vertical = Spacing.xl,

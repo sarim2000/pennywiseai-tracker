@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -24,15 +26,18 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -47,8 +52,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,22 +64,30 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.tracker.R
@@ -81,12 +96,12 @@ import com.pennywiseai.tracker.data.model.MerchantSuggestion
 import com.pennywiseai.tracker.data.model.MerchantSuggestions
 import com.pennywiseai.tracker.data.model.VoiceEntry
 import com.pennywiseai.tracker.domain.model.AmountInput
-import com.pennywiseai.tracker.ui.components.AmountKeyboardBar
 import com.pennywiseai.tracker.ui.components.CategoryChip
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.amountSumHint
+import com.pennywiseai.tracker.ui.components.normalizeAmount
 import com.pennywiseai.tracker.ui.components.rememberAmountInputTransformation
 import com.pennywiseai.tracker.ui.icons.CategoryMapping
 import com.pennywiseai.tracker.ui.icons.categoryLabel
@@ -100,6 +115,7 @@ import com.pennywiseai.tracker.ui.voice.rememberVoiceInput
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -301,7 +317,7 @@ private fun VoicePane(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun QuickAddForm(
     setup: QuickAddViewModel.Setup,
@@ -336,11 +352,13 @@ private fun QuickAddForm(
     var saving by remember { mutableStateOf(false) }
     val gate = remember { SaveGate() }
     val scope = rememberCoroutineScope()
-    // The field takes a sum too ("120+35"), typed with the operator row above the keyboard.
+    // The field takes a sum too ("120+35"), typed with the pad's operators.
     val amount = AmountInput.value(amountState.text.toString(), MinorUnits.digits(currency))?.takeIf { it.signum() > 0 }
     var amountFocused by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var padHeight by remember { mutableIntStateOf(0) }
     val resources = LocalResources.current
     // Past merchants for what's typed in "where" (#1392); none once one is picked, until typing resumes.
     var merchantSuggestions by remember { mutableStateOf(emptyList<MerchantSuggestion>()) }
@@ -444,8 +462,9 @@ private fun QuickAddForm(
         }
     }
 
-    // The operator row sits under the form, so on the keyboard, while the amount is being typed.
-    Column(modifier = Modifier.fillMaxWidth().imePadding()) {
+    // The pad sits under the form. The "where" keyboard slides over it: the sheet rises
+    // only by how much the keyboard is taller than the pad.
+    Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets(bottom = padHeight)))) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -482,46 +501,43 @@ private fun QuickAddForm(
                 label = { stringResource(if (it) R.string.txn_type_income else R.string.txn_type_expense) }
             )
             val sumHint = amountSumHint(amountState.text.toString(), currency)
-            OutlinedTextField(
-                state = amountState,
-                inputTransformation = rememberAmountInputTransformation(currency),
-                label = { Text(stringResource(R.string.add_field_amount)) },
-                leadingIcon = {
-                    CurrencyButton(currency, onPick = { picked ->
-                        if (picked != currency) {
-                            currency = picked
-                            // The accounts are per currency: start from the new one's default.
-                            accountKey = QuickAddActivity.defaultAccount(QuickAddActivity.accounts(setup.balances, picked, setup.profileId))
-                                ?.let(QuickAddActivity::keyOf)
+            // The pad types the amount: the phone's keyboard never opens for it, while the cursor,
+            // paste and a hardware keyboard still work.
+            InterceptPlatformTextInput(interceptor = { _, _ -> awaitCancellation() }) {
+                OutlinedTextField(
+                    state = amountState,
+                    inputTransformation = rememberAmountInputTransformation(currency),
+                    label = { Text(stringResource(R.string.add_field_amount)) },
+                    leadingIcon = {
+                        CurrencyButton(currency, onPick = { picked ->
+                            if (picked != currency) {
+                                currency = picked
+                                // The accounts are per currency: start from the new one's default.
+                                accountKey = QuickAddActivity.defaultAccount(QuickAddActivity.accounts(setup.balances, picked, setup.profileId))
+                                    ?.let(QuickAddActivity::keyOf)
+                            }
+                        })
+                    },
+                    textStyle = MaterialTheme.typography.headlineSmall.money(),
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                    supportingText = sumHint?.let { hint -> { Text(hint.text) } },
+                    isError = sumHint?.isError == true,
+                    shape = RoundedField.shape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focus)
+                        .onFocusChanged { state ->
+                            // Leaving the field finishes the sum.
+                            if (amountFocused && !state.isFocused) foldAmount()
+                            // From "where": its keyboard would stay up over the pad.
+                            if (!amountFocused && state.isFocused) keyboard?.hide()
+                            amountFocused = state.isFocused
                         }
-                    })
-                },
-                textStyle = MaterialTheme.typography.headlineSmall.money(),
-                lineLimits = TextFieldLineLimits.SingleLine,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                supportingText = sumHint?.let { hint -> { Text(hint.text) } },
-                isError = sumHint?.isError == true,
-                shape = RoundedField.shape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focus)
-                    .onFocusChanged { state ->
-                        // Leaving the field finishes the sum.
-                        if (amountFocused && !state.isFocused) foldAmount()
-                        amountFocused = state.isFocused
-                    }
-            )
-            OutlinedTextField(
-                state = whereState,
-                placeholder = { Text(stringResource(R.string.quick_add_where_hint)) },
-                lineLimits = TextFieldLineLimits.SingleLine,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-                shape = RoundedField.shape,
-                modifier = Modifier.fillMaxWidth()
-            )
-            MerchantSuggestionRow(merchantSuggestions, onPick = ::pickMerchant)
+                )
+            }
             // One scrolling row, most-used first, after the full searchable list: the usual
-            // pick is in view and Save stays above the keyboard.
+            // pick is in view, right under the amount.
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 modifier = Modifier.horizontalScroll(rememberScrollState())
@@ -542,7 +558,7 @@ private fun QuickAddForm(
                         onClick = {
                             category = c.name
                             filledCategory = null
-                            // Typing is done once the category is picked; on a short phone the keyboard hides Save.
+                            // Typing is done once the category is picked: the sum folds, and a "where" keyboard goes off the pad.
                             focusManager.clearFocus()
                         },
                         label = { Text(categoryLabel(c.name)) },
@@ -550,6 +566,15 @@ private fun QuickAddForm(
                     )
                 }
             }
+            OutlinedTextField(
+                state = whereState,
+                placeholder = { Text(stringResource(R.string.quick_add_where_hint)) },
+                lineLimits = TextFieldLineLimits.SingleLine,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                shape = RoundedField.shape,
+                modifier = Modifier.fillMaxWidth()
+            )
+            MerchantSuggestionRow(merchantSuggestions, onPick = ::pickMerchant)
             // Account and date: a scrolling row each, always in view. Behind a tap, the account went unseen.
             if (accounts.isNotEmpty()) {
                 ChoiceRow(Icons.Rounded.AccountBalance, stringResource(R.string.add_field_account)) {
@@ -589,14 +614,6 @@ private fun QuickAddForm(
                     label = { Text(other?.format(AppDates.dateFormatter()) ?: stringResource(R.string.quick_add_other_date)) }
                 )
             }
-            error?.let {
-                Text(
-                    text = stringResource(it),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                )
-            }
             // The full form, with what's typed here: as a transfer, a subscription, or with every field.
             FlowRow(verticalArrangement = Arrangement.Center) {
                 TextButton(
@@ -614,30 +631,77 @@ private fun QuickAddForm(
                     Text(stringResource(R.string.quick_add_more_details))
                 }
             }
-            Button(
-                onClick = ::save,
-                enabled = amount != null && category != null && !saving,
-                modifier = Modifier.fillMaxWidth().heightIn(min = Dimensions.Component.minTouchTarget),
-                shapes = ButtonDefaults.shapes()
+        }
+        error?.let {
+            Text(
+                text = stringResource(it),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .padding(horizontal = Dimensions.Padding.dialog)
+                    .padding(bottom = Spacing.sm)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
+        // A calculator's layout, left to right in every language.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            val labels = mapOf(
+                '+' to stringResource(R.string.calculator_plus),
+                '−' to stringResource(R.string.calculator_minus),
+                '×' to stringResource(R.string.calculator_multiply)
+            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { padHeight = it.height }
+                    // Under the "where" keyboard: out of TalkBack's way too.
+                    .then(if (WindowInsets.isImeVisible) Modifier.clearAndSetSemantics {} else Modifier)
+                    .padding(horizontal = Dimensions.Padding.dialog)
+                    .padding(bottom = Spacing.md)
             ) {
-                if (saving) {
-                    LoadingIndicator(modifier = Modifier.size(Dimensions.Icon.medium))
-                } else {
-                    Text(stringResource(R.string.add_save))
+                PAD_ROWS.forEachIndexed { row, keys ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        keys.forEach { key ->
+                            FilledTonalIconButton(
+                                onClick = {
+                                    padPress(amountState.text.toString(), key, MinorUnits.digits(currency))
+                                        ?.let { amountState.setTextAndPlaceCursorAtEnd(it) }
+                                },
+                                enabled = !saving && (key != '.' || MinorUnits.digits(currency) > 0),
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.weight(1f).heightIn(min = Dimensions.Component.minTouchTarget)
+                            ) {
+                                if (key == PAD_BACKSPACE) {
+                                    Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = stringResource(R.string.quick_add_pad_delete))
+                                } else {
+                                    val label = labels[key]
+                                    Text(
+                                        text = key.toString(),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        // "Minus", not "−", for TalkBack.
+                                        modifier = if (label != null) Modifier.clearAndSetSemantics { contentDescription = label } else Modifier
+                                    )
+                                }
+                            }
+                        }
+                        if (row == PAD_ROWS.lastIndex) {
+                            FilledIconButton(
+                                onClick = ::save,
+                                enabled = amount != null && category != null && !saving,
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.weight(1f).heightIn(min = Dimensions.Component.minTouchTarget)
+                            ) {
+                                if (saving) {
+                                    LoadingIndicator(modifier = Modifier.size(Dimensions.Icon.medium))
+                                } else {
+                                    Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.add_save))
+                                }
+                            }
+                        }
+                    }
                 }
             }
-        }
-        if (amountFocused && WindowInsets.isImeVisible) {
-            AmountKeyboardBar(
-                onOperator = { op ->
-                    amountState.setTextAndPlaceCursorAtEnd(AmountInput.append(amountState.text.toString(), op))
-                },
-                onEquals = ::foldAmount,
-                onDone = {
-                    foldAmount()
-                    focusManager.clearFocus()
-                }
-            )
         }
     }
 
@@ -672,6 +736,21 @@ private fun QuickAddForm(
 private const val LANGUAGES_WAIT_MS = 3_000L
 
 private const val FORM_PANE = "form"
+
+internal const val PAD_BACKSPACE = '⌫'
+
+/** The number pad's keys, row by row; Save ends the last row. */
+private val PAD_ROWS = listOf("123$PAD_BACKSPACE", "456+", "789−", ".0×")
+
+/**
+ * The amount after a pad [key] (a digit, '.', an operator or [PAD_BACKSPACE]), typed at the
+ * end; null where the field would turn the keystroke away (a third decimal in INR).
+ */
+internal fun padPress(text: String, key: Char, fractionDigits: Int): String? = when (key) {
+    PAD_BACKSPACE -> text.dropLast(1)
+    in AmountInput.OPERATORS -> AmountInput.append(text, key)
+    else -> normalizeAmount(text + key, fractionDigits, decimalComma = false, before = text)
+}
 
 /** A leading icon naming the choice (for TalkBack too), then its chips in one scrolling row. */
 @Composable

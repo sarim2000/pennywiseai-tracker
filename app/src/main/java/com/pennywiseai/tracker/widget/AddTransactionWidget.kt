@@ -67,7 +67,7 @@ class AddTransactionWidget : GlanceAppWidget() {
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(GlanceTheme.colors.widgetBackground)
+                .widgetSurface()
                 .clickable(add),
             contentAlignment = Alignment.Center
         ) {

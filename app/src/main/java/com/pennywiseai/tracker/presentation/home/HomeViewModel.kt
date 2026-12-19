@@ -512,6 +512,11 @@ class HomeViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(countCreditCardAsExpense = on)
             }
         }
+        viewModelScope.launch {
+            userPreferencesRepository.showUnusedCardLimit.collect { on ->
+                _uiState.value = _uiState.value.copy(showUnusedCardLimit = on)
+            }
+        }
         // Load base currency FIRST so selectedCurrency is set before data loads
         viewModelScope.launch {
             val base = userPreferencesRepository.baseCurrency.first()
@@ -1783,6 +1788,8 @@ data class HomeUiState(
     // the "Money in motion" card hides its Credit chip to avoid showing the same
     // amount both inside and "outside" the cash flow.
     val countCreditCardAsExpense: Boolean = false,
+    // The "Unused card limit" row at the end of the accounts list (#1845).
+    val showUnusedCardLimit: Boolean = true,
     val currentMonthTransfer: BigDecimal = BigDecimal.ZERO,
     val currentMonthInvestment: BigDecimal = BigDecimal.ZERO,
     val lastMonthExpenses: BigDecimal = BigDecimal.ZERO,

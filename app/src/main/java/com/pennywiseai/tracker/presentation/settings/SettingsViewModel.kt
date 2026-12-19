@@ -286,6 +286,11 @@ class SettingsViewModel @Inject constructor(
     // Count credit-card spend toward the "Spent this month" total (#705)
     val countCreditCardAsExpense = userPreferencesRepository.countCreditCardAsExpense
 
+    val showUnusedCardLimit = userPreferencesRepository.showUnusedCardLimit
+    fun setShowUnusedCardLimit(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesRepository.setShowUnusedCardLimit(enabled) }
+    }
+
     val atmCashToWallet = userPreferencesRepository.atmCashToWallet
     fun setAtmCashToWallet(enabled: Boolean) {
         viewModelScope.launch { userPreferencesRepository.setAtmCashToWallet(enabled) }

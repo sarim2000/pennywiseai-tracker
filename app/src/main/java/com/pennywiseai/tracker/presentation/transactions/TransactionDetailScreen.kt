@@ -68,6 +68,7 @@ import com.pennywiseai.tracker.ui.components.RevealAmountsAction
 import com.pennywiseai.tracker.ui.components.SETTLED_HOLD_MILLIS
 import com.pennywiseai.tracker.ui.components.SplitItem
 import com.pennywiseai.tracker.ui.components.cards.isUnsortedCategory
+import com.pennywiseai.tracker.ui.components.discardChangesGuard
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.text.withCommittedText
@@ -101,6 +102,8 @@ fun TransactionDetailScreen(
     val transaction by viewModel.transaction.collectAsStateWithLifecycle()
     val hasMoneyBack by viewModel.hasMoneyBack.collectAsStateWithLifecycle()
     val isEditMode by viewModel.isEditMode.collectAsStateWithLifecycle()
+    val hasUnsavedEdits by viewModel.hasUnsavedEdits.collectAsStateWithLifecycle()
+    val cancelEdit = discardChangesGuard(hasUnsavedEdits) { viewModel.cancelEdit() }
     val editableTransaction by viewModel.editableTransaction.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
     val checkingReceipt by viewModel.checkingReceipt.collectAsStateWithLifecycle()
@@ -263,7 +266,7 @@ fun TransactionDetailScreen(
                     title = stringResource(R.string.txn_detail_title_edit),
                     hasBackButton = true,
                     navigationContent = {
-                        IconButton(onClick = { viewModel.cancelEdit() }, shapes = IconButtonDefaults.shapes()) {
+                        IconButton(onClick = cancelEdit, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Default.Close, contentDescription = stringResource(R.string.txn_detail_action_cancel))
                         }
                     },

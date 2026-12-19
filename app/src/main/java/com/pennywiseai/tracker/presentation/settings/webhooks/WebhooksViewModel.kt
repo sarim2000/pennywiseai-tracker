@@ -34,13 +34,17 @@ data class WebhookEditorState(
 data class WebhooksUiState(
     val profiles: List<WebhookProfileEntity> = emptyList(),
     val editor: WebhookEditorState? = null,
+    /** [editor] as it opened, to tell an edited profile from an untouched one. */
+    val editorOpened: WebhookEditorState? = null,
     val historyId: String? = null,
     val logs: List<WebhookLogEntity> = emptyList(),
     val interval: String = "6",
     val intervalHours: Int = 6,
     val busy: Boolean = false,
     val message: UiText? = null
-)
+) {
+    val hasUnsavedChanges: Boolean get() = editor != null && editor != editorOpened
+}
 
 @HiltViewModel
 class WebhooksViewModel @Inject constructor(
@@ -71,7 +75,7 @@ class WebhooksViewModel @Inject constructor(
             // An Edit opened while the preference was loading wins over this Add.
             _state.update {
                 if (it.editor != null) it
-                else it.copy(editor = WebhookEditorState(currency = currency), message = null)
+                else WebhookEditorState(currency = currency).let { e -> it.copy(editor = e, editorOpened = e, message = null) }
             }
         }
     }
@@ -81,10 +85,11 @@ class WebhooksViewModel @Inject constructor(
 
     fun edit(profile: WebhookProfileEntity) = _state.update {
         if (!isProEntitled.value) return@update it
-        it.copy(editor = WebhookEditorState(profile.id, profile.name, profile.url, profile.currency,
+        val editor = WebhookEditorState(profile.id, profile.name, profile.url, profile.currency,
             profile.enabled, repository.decodeDataTypes(profile.dataTypes), profile.rangePreset,
             profile.customStart?.toLocalDate()?.toString().orEmpty(),
-            profile.customEnd?.toLocalDate()?.toString().orEmpty(), repository.decodeHeaders(profile.headersJson)), message = null)
+            profile.customEnd?.toLocalDate()?.toString().orEmpty(), repository.decodeHeaders(profile.headersJson))
+        it.copy(editor = editor, editorOpened = editor, message = null)
     }
 
     fun save() = action {

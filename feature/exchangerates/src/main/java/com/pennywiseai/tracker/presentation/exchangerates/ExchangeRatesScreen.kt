@@ -111,10 +111,13 @@ fun ExchangeRatesScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(Spacing.sm))
+                        // A failed load or refresh explains the empty list better than the usual hint.
+                        val error = uiState.error
                         Text(
-                            text = stringResource(R.string.exchange_rates_empty_description),
+                            text = stringResource(error ?: R.string.exchange_rates_empty_description),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (error != null) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -145,6 +148,17 @@ fun ExchangeRatesScreen(
                                 text = stringResource(R.string.exchange_rates_last_updated, formatDateTime(lastUpdated)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(Spacing.sm))
+                        }
+                    }
+
+                    uiState.error?.let { error ->
+                        item {
+                            Text(
+                                text = stringResource(error),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error
                             )
                             Spacer(modifier = Modifier.height(Spacing.sm))
                         }

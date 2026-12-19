@@ -647,6 +647,7 @@ class BackupImporter @Inject constructor(
                         id = 0,
                         loanId = loanId,
                         loanContribution = transaction.loanContribution.takeIf { !isPortableIPhoneBackup || loanId != null },
+                        loanCredit = transaction.loanCredit.takeIf { loanId != null },
                         // Rebuilt from the shares that restore (#346).
                         lentSharesTotal = null,
                         groupId = transaction.groupId?.let { oldToNewGroupIdMap[it] },

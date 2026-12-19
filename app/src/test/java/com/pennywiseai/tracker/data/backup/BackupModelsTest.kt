@@ -91,6 +91,22 @@ class BackupModelsTest {
         assertFalse(backupJson.decodeFromString<TransactionEntity>(oldShape).countsAsSpending)
     }
 
+    /** #1757: a repayment's unused part; a backup before schema 80 has none, so nothing is offered. */
+    @Test
+    fun loanCreditSurvivesBackupRoundtrip_andIsNullWhenMissing() {
+        val oldShape = """
+            {"amount":"6000","merchantName":"Example payment","category":"Income",
+             "transactionType":"INCOME","dateTime":"2026-01-01T00:00:00",
+             "transactionHash":"synthetic-old-repayment","loanId":5,"loanContribution":"5000"}
+        """.trimIndent()
+        val old = backupJson.decodeFromString<TransactionEntity>(oldShape)
+        assertNull(old.loanCredit)
+        assertEquals(BigDecimal("5000"), old.loanContribution)
+
+        val capped = old.copy(loanCredit = BigDecimal("1000"))
+        assertEquals(BigDecimal("1000"), backupJson.decodeFromString<TransactionEntity>(backupJson.encodeToString(capped)).loanCredit)
+    }
+
     @Test
     fun countsAsSpendingSurvivesBackupRoundtrip() {
         val emi = TransactionEntity(amount = BigDecimal("5000"), merchantName = "Example EMI", category = "Others",

@@ -399,6 +399,10 @@ decode to no shares; older apps ignore them.
   with incomplete evidence can retain its recorded settlement without partial
   loan or share links. The iPhone portable preview reports those omissions.
 - `upi_id` fills in a missing one and never replaces one set on this device.
+- `loanCredit` (#1757, schema 80) is the part of a repayment the app capped off a
+  split bill's balance, offered to a later bill for that person. Nullable; older
+  backups lack it and restore with nothing to offer. It is kept only with the
+  row's restored `loanId`, and cleared on a deleted-row record.
 
 ## Reimbursable expenses (#1389)
 

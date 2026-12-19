@@ -310,6 +310,7 @@ internal class ScanTransactionWriter(
                             // Loan and split-bill (#346) links belong to the row, not the SMS.
                             loanId = duplicate.loanId,
                             loanContribution = duplicate.loanContribution,
+                            loanCredit = duplicate.loanCredit,
                             lentSharesTotal = duplicate.lentSharesTotal
                         )
                         database.withTransaction {

@@ -394,8 +394,8 @@ fun WidgetText(text: String, style: TextStyle, modifier: GlanceModifier = Glance
         Image(
             provider = ImageProvider(bitmap),
             contentDescription = spoken,
-            colorFilter = ColorFilter.tint(style.color),
-            modifier = GlanceModifier.size((bitmap.width / density).dp, (bitmap.height / density).dp)
+            colorFilter = ColorFilter.tint(style.color)
+            // No size: at its own size where it fits, scaled down whole in a narrower cell.
         )
     }
 }

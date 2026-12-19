@@ -199,7 +199,12 @@ private fun normalizeMerchantName(name: String): String {
     // If it's all uppercase, convert to proper case
     return if (trimmed == trimmed.uppercase()) {
         trimmed.lowercase().split(" ").joinToString(" ") { word ->
-            if (word.isEmpty()) word else word.substring(0, 1).uppercase() + word.substring(1)
+            when {
+                // An acronym, not a word: "ATM - <place>" must not read "Atm - <Place>".
+                word == "atm" -> "ATM"
+                word.isEmpty() -> word
+                else -> word.substring(0, 1).uppercase() + word.substring(1)
+            }
         }
     } else {
         // Already has mixed case, keep as is

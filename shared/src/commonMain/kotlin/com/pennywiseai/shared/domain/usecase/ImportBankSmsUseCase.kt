@@ -311,7 +311,10 @@ class ImportBankSmsUseCase internal constructor(
         internal fun normalizeMerchantName(name: String): String {
             val trimmed = name.trim()
             if (trimmed != trimmed.uppercase()) return trimmed
-            return trimmed.lowercase().split(" ").joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+            // "atm" is an acronym and stays "ATM", as on Android.
+            return trimmed.lowercase().split(" ").joinToString(" ") { word ->
+                if (word == "atm") "ATM" else word.replaceFirstChar { it.uppercase() }
+            }
         }
     }
 }

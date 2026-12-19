@@ -261,12 +261,14 @@ class CIBEgyptParser : BankParser() {
     override fun extractMerchant(message: String, sender: String): String? {
         val lowerMessage = message.lowercase()
 
-        // Pattern 1: Charge transaction - "at SAOOD MARKET on"
+        // Pattern 1: Charge transaction - "at SAOOD MARKET on". Dots are part of a
+        // name ("NETFLIX.COM", "C.I.B <BRANCH> BR."); a trailing one is dropped. A dot
+        // before a space ends a sentence, so the name never runs into the next one.
         if (lowerMessage.contains("was charged") || lowerMessage.contains("was debited") ||
             lowerMessage.contains("was spent")
         ) {
             val atMerchantPattern = Regex(
-                """at\s+([A-Z0-9\s\/&\-]+?)\s+on\s+\d""",
+                """\bat\s+((?:[A-Z0-9\s\/&\-]|\.(?=\S))+?)\.?\s+on\s+\d""",
                 RegexOption.IGNORE_CASE
             )
             atMerchantPattern.find(message)?.let { match ->

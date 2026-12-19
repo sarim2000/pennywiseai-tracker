@@ -24,8 +24,10 @@ class AppExchangeRatesData @Inject constructor(
     override suspend fun getActiveRates(currencies: List<String>): List<ExchangeRateSnapshot> =
         currencyConversionService.getActiveRates(currencies).map { it.toSnapshot() }
 
-    override suspend fun refreshExchangeRates(currencies: List<String>) =
-        currencyConversionService.refreshExchangeRates(currencies)
+    // The service reports a failed fetch instead of throwing; the screen expects a throw.
+    override suspend fun refreshExchangeRates(currencies: List<String>) {
+        check(currencyConversionService.refreshExchangeRates(currencies)) { "Exchange rates not refreshed" }
+    }
 
     override suspend fun setCustomRate(fromCurrency: String, toCurrency: String, rate: BigDecimal) =
         currencyConversionService.setCustomRate(fromCurrency, toCurrency, rate)

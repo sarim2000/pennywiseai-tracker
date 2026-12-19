@@ -262,18 +262,10 @@ class CIBEgyptParser : BankParser() {
         val lowerMessage = message.lowercase()
 
         // Pattern 1: Charge transaction - "at SAOOD MARKET on"
-        if (lowerMessage.contains("was charged") || lowerMessage.contains("was debited") ||
-            lowerMessage.contains("was spent")
-        ) {
-            val atMerchantPattern = Regex(
-                """at\s+([A-Z0-9\s\/&\-]+?)\s+on\s+\d""",
-                RegexOption.IGNORE_CASE
-            )
-            atMerchantPattern.find(message)?.let { match ->
-                val merchant = cleanMerchantName(match.groupValues[1].trim())
-                if (isValidMerchantName(merchant)) {
-                    return merchant
-                }
+        chargeMerchant(message)?.let { name ->
+            val merchant = cleanMerchantName(name)
+            if (isValidMerchantName(merchant)) {
+                return merchant
             }
         }
 
@@ -292,6 +284,19 @@ class CIBEgyptParser : BankParser() {
         }
 
         return super.extractMerchant(message, sender)
+    }
+
+    /**
+     * The name after the first "at" that follows the charge verb, up to "on <date>".
+     * Only that "at" is tried, so a later sentence can never supply the merchant.
+     * Dots belong to a name ("NETFLIX.COM", "C.I.B <BRANCH> BR."), a trailing one
+     * is dropped, and a dot before a space ends the sentence: no name then.
+     */
+    private fun chargeMerchant(message: String): String? {
+        val verb = CHARGE_VERB_ANY_CASE.find(message) ?: return null
+        val at = AT_WORD.find(message, verb.range.last + 1) ?: return null
+        val name = CHARGE_MERCHANT.matchAt(message, at.range.last + 1)?.groupValues?.get(1)?.trim()
+        return name?.takeUnless { SENTENCE_BREAK.containsMatchIn(it) }
     }
 
     override fun extractAvailableLimit(message: String): BigDecimal? {
@@ -324,6 +329,13 @@ class CIBEgyptParser : BankParser() {
 
     private companion object {
         val CHARGE_VERB = Regex("""\bwas\s+(?:charged|debited|spent)\b""")
+        val CHARGE_VERB_ANY_CASE = Regex(CHARGE_VERB.pattern, RegexOption.IGNORE_CASE)
+        val AT_WORD = Regex("""\bat\s+""", RegexOption.IGNORE_CASE)
+
+        // One character class, not an alternation: Java matches it without a stack
+        // frame per character, so a long name can't overflow.
+        val CHARGE_MERCHANT = Regex("""([A-Z0-9\s/&\-.]+?)\.?\s+on\s+\d""", RegexOption.IGNORE_CASE)
+        val SENTENCE_BREAK = Regex("""\.\s""")
         val CREDIT_CARD = Regex("""\bcredit\s+card\b""")
         val ENGLISH_CARD_CHARGE = Regex(
             """^\s*Your\s+credit\s+card\s+ending\s+with\s*#\s*([0-9]{4})\s+was\s+charged\s+for\b""",

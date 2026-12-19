@@ -141,6 +141,95 @@ class CIBEgyptParserTest {
                 )
             ),
 
+            // A dot in the merchant ("NETFLIX.COM") used to leave it unknown.
+            ParserTestCase(
+                name = "Credit Card Charge - merchant with a dot",
+                message = "Your credit card #1234 was charged for EGP 99.99 at NETFLIX.COM on 01/01/30  at 10:00. Available limit is  10000.00 and the available international limit to use is EGP 5000",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("99.99"),
+                    currency = "EGP",
+                    type = TransactionType.CREDIT,
+                    merchant = "NETFLIX.COM",
+                    accountLast4 = "1234",
+                    isFromCard = true
+                )
+            ),
+            ParserTestCase(
+                name = "Credit Card Charge - dotted web merchant",
+                message = "Your credit card #1234 was charged for USD 9.99 at WWW.TEST-SHOP.COM on 01/01/30  at 10:00. Available limit is  10000.00 and the available international limit to use is EGP 5000",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("9.99"),
+                    currency = "USD",
+                    type = TransactionType.CREDIT,
+                    merchant = "WWW.TEST-SHOP.COM",
+                    accountLast4 = "1234",
+                    isFromCard = true
+                )
+            ),
+
+            // A dot before a space ends the sentence: the name must not run on to a
+            // later "on <date>".
+            ParserTestCase(
+                name = "Credit Card Charge - merchant does not cross a sentence",
+                message = "Your credit card #1234 was charged for EGP 50.00 at TEST SHOP. Ref 000000 on 01/01/30  at 10:00.",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("50.00"),
+                    currency = "EGP",
+                    type = TransactionType.CREDIT,
+                    accountLast4 = "1234",
+                    isFromCard = true,
+                    expectNullMerchant = true
+                )
+            ),
+
+            // Only the "at" after the charge counts: a later sentence's "at <name> on
+            // <date>" must not become the merchant.
+            ParserTestCase(
+                name = "Credit Card Charge - later sentence does not supply the merchant",
+                message = "Your credit card #1234 was charged for EGP 50.00 at TEST SHOP. Visit us at HELP.DESK on 01/01/30",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("50.00"),
+                    currency = "EGP",
+                    type = TransactionType.CREDIT,
+                    accountLast4 = "1234",
+                    isFromCard = true,
+                    expectNullMerchant = true
+                )
+            ),
+
+            // A very long name must not overflow the regex engine's stack.
+            ParserTestCase(
+                name = "Credit Card Charge - very long merchant name",
+                message = "Your credit card #1234 was charged for EGP 50.00 at ${"A".repeat(5000)} on 01/01/30  at 10:00.",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("50.00"),
+                    currency = "EGP",
+                    type = TransactionType.CREDIT,
+                    merchant = "A".repeat(5000),
+                    accountLast4 = "1234",
+                    isFromCard = true
+                )
+            ),
+
+            // A cheque drawn at a branch: the trailing dot of "BR." is dropped.
+            ParserTestCase(
+                name = "Account cheque - branch name with dots",
+                message = "Your EGP account No ********1234 was charged for EGP 1000.00 being check No 000000000 at C.I.B SAMPLE BR. on 01 OCT 2030",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("1000.00"),
+                    currency = "EGP",
+                    type = TransactionType.EXPENSE,
+                    merchant = "C.I.B SAMPLE BR",
+                    accountLast4 = "1234"
+                )
+            ),
+
             // Test case 5: Refund with larger amount
             ParserTestCase(
                 name = "Refund Transaction",

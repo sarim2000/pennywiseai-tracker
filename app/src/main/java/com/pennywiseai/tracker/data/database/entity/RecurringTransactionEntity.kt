@@ -118,6 +118,17 @@ data class RecurringTransactionEntity(
     }
 
     /**
+     * The first occurrence on or after [today], stepping from [nextDueDate].
+     * Used on resume so a paused template skips the periods it missed instead
+     * of booking one on its stale due date.
+     */
+    fun nextDueOnOrAfter(today: LocalDate): LocalDate {
+        var due = nextDueDate
+        while (due.isBefore(today)) due = nextDueAfter(due)
+        return due
+    }
+
+    /**
      * The next due date strictly after [from], **re-anchored** to this
      * template's [dayOfMonth] / [dayOfWeek]. Stepping off the previous
      * (possibly day-clamped) date would let a day-31 monthly template drift to

@@ -395,6 +395,44 @@ private fun CurrentBalanceCard(
     // A limit left over from an account re-typed from credit card to another type is ignored (#792).
     val isCreditCard = creditLimit != null && !isLoan && !isInvestment
 
+    val billedSplit: @Composable () -> Unit = {
+        // Show billed/unbilled split when statement day is configured
+        if (billedOutstanding != null && unbilledOutstanding != null) {
+            Spacer(modifier = Modifier.height(Spacing.xs))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = CurrencyFormatter.formatCurrency(billedOutstanding, accountCurrency),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        text = stringResource(R.string.account_detail_billed),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = CurrencyFormatter.formatCurrency(unbilledOutstanding, accountCurrency),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.credit
+                    )
+                    Text(
+                        text = stringResource(R.string.account_detail_unbilled),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+
     PennyWiseCardV2(
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -432,41 +470,7 @@ private fun CurrentBalanceCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
-                    // Show billed/unbilled split when statement day is configured
-                    if (billedOutstanding != null && unbilledOutstanding != null) {
-                        Spacer(modifier = Modifier.height(Spacing.xs))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = CurrencyFormatter.formatCurrency(billedOutstanding, accountCurrency),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                                Text(
-                                    text = stringResource(R.string.account_detail_billed),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = CurrencyFormatter.formatCurrency(unbilledOutstanding, accountCurrency),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.credit
-                                )
-                                Text(
-                                    text = stringResource(R.string.account_detail_unbilled),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
+                    billedSplit()
                 }
             } else {
                 // Regular account layout
@@ -490,6 +494,7 @@ private fun CurrentBalanceCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (isInvestment && invested != null) InvestedAndGain(invested, balance, accountCurrency)
+                if (isCard && balance > BigDecimal.ZERO) billedSplit()
             }
 
             Spacer(modifier = Modifier.height(if (isInvestment) Spacing.md else Spacing.xs))

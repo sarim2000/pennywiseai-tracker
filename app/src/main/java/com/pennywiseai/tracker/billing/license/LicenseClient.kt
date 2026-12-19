@@ -85,15 +85,14 @@ class LicenseClient @Inject constructor() {
     }
 
     /**
-     * True once Dodo no longer counts [instanceId]: deactivated now, or already gone (404).
-     * A failed deactivate leaves a stale instance that "Move" can clear later.
+     * False only when Dodo couldn't be reached (no network, or a 5xx), so trying again can
+     * help. Any other answer is final: deactivated now, already gone, or a key Dodo rejects.
      */
     suspend fun deactivate(key: String, instanceId: String): Boolean = try {
-        val status = client.post("$BASE_URL/licenses/deactivate") {
+        client.post("$BASE_URL/licenses/deactivate") {
             contentType(ContentType.Application.Json)
             setBody(DeactivateRequest(key, instanceId))
-        }.status
-        status.isSuccess() || status == HttpStatusCode.NotFound
+        }.status.value < 500
     } catch (e: Exception) {
         false
     }

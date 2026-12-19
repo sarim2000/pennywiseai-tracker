@@ -2,7 +2,6 @@
 <resources>
     <!-- "Bill due tomorrow" reminder for subscriptions -->
     <string name="bill_reminder_channel_name">یادآورهای قبض</string>
-    <string name="bill_reminder_channel_description">اطلاع‌رسانی یک روز قبل از سررسید اشتراک یا قبض</string>
     <!-- %1$s: the subscription's name, e.g. "Rent" -->
     <string name="bill_reminder_title">سررسید %1$s فرداست</string>
     <!-- %1$s: amount with currency; %2$s: billing cycle, e.g. "Monthly" -->

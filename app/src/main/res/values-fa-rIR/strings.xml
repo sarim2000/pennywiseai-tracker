@@ -55,8 +55,10 @@
     <string name="duplicate_accounts_message">تفاوت در قالب پیامک‌های بانکی یا پردازش‌های قبلی ممکن است حساب‌های تکراری با سه و چهار رقم ایجاد کرده باشد. اگر %1$s و %2$s یک حساب هستند، آیا ادغام شوند؟ تراکنش‌ها به حساب چهاررقمی منتقل می‌شوند، تاریخچه موجودی آن حفظ می‌شود و پیامک‌های آینده به‌طور خودکار از آن استفاده خواهند کرد.</string>
     <string name="duplicate_accounts_merge">ادغام و به خاطر سپردن</string>
     <string name="duplicate_accounts_keep">جدا نگه داشتن</string>
-    <!-- Top-bar eye, shown on every screen while the user has hidden amounts: tapping it shows them again -->
+    <!-- Back on a form with unsaved edits (transaction, budget, goal, rule, webhook editors) -->
+    <!-- Top-bar eye while amounts are hidden (crossed eye): tapping it shows them on every screen -->
     <string name="amounts_show">نمایش مبالغ</string>
+    <!-- Top-bar eye while amounts are shown (open eye): tapping it hides them on every screen. Also the Settings switch's title -->
     <!-- Docked nav action: a finished scan's result, shown for a beat in place of the icon -->
     <string name="dock_result_new">+%1$d</string>
     <string name="dock_result_many">%1$d+</string>

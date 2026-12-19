@@ -88,7 +88,12 @@ class RecurringTransactionsViewModel @Inject constructor(
                 val scheduleChanged = existing.frequency != form.frequency ||
                     existing.dayOfMonth != form.dayOfMonth ||
                     existing.dayOfWeek != form.dayOfWeek
-                val nextDue = if (scheduleChanged) resolveNextDueDate(form) else existing.nextDueDate
+                val nextDue = when {
+                    scheduleChanged -> resolveNextDueDate(form)
+                    // Resuming: skip the paused periods rather than book the stale due date.
+                    form.isActive && !existing.isActive -> existing.nextDueOnOrAfter(LocalDate.now())
+                    else -> existing.nextDueDate
+                }
                 repository.update(
                     existing.copy(
                         merchantName = form.merchantName.trim(),
@@ -111,7 +116,8 @@ class RecurringTransactionsViewModel @Inject constructor(
 
     fun setActive(template: RecurringTransactionEntity, active: Boolean) {
         viewModelScope.launch {
-            repository.update(template.copy(isActive = active))
+            val nextDue = if (active && !template.isActive) template.nextDueOnOrAfter(LocalDate.now()) else template.nextDueDate
+            repository.update(template.copy(isActive = active, nextDueDate = nextDue))
         }
     }
 

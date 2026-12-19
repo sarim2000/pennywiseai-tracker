@@ -42,8 +42,6 @@ data class BudgetGroupsUiState(
     val selectedMonth: Int = LocalDate.now().monthValue,
     val currency: String = "INR",
     val isUnifiedMode: Boolean = false,
-    /** No INR rate for the base currency, so Smart Defaults can't size its budgets. */
-    val smartDefaultsUnavailable: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -201,10 +199,11 @@ class BudgetGroupsViewModel @Inject constructor(
     fun runSmartDefaults() {
         viewModelScope.launch {
             val baseCurrency = userPreferencesRepository.baseCurrency.first()
-            // The defaults are INR amounts; with no rate, offer no defaults rather than guess.
+            // The defaults are INR amounts; with no rate, create nothing rather than guess.
             val inrRate = if (baseCurrency.equals("INR", true)) BigDecimal.ONE else currencyConversionService.getExchangeRate("INR", baseCurrency)
             if (inrRate == null) {
-                _uiState.value = _uiState.value.copy(smartDefaultsUnavailable = true)
+                // Say why and keep the button: the rate may arrive once the phone is online.
+                android.widget.Toast.makeText(context, context.inAppLanguage().getString(R.string.budget_smart_defaults_no_rate, baseCurrency), android.widget.Toast.LENGTH_LONG).show()
                 return@launch
             }
             val res = context.inAppLanguage()

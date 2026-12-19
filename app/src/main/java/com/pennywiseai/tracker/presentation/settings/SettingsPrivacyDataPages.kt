@@ -172,6 +172,7 @@ internal fun DataPage(
     val requestFolderPicker by settingsViewModel.requestFolderPicker.collectAsStateWithLifecycle()
     var showUpgradeSheet by remember { mutableStateOf(false) }
     var showEncryptedExportDialog by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
     val folderBackupEncryption by settingsViewModel.folderBackupEncryption.collectAsStateWithLifecycle()
     val savingFolderBackupPassphrase by settingsViewModel.savingFolderBackupPassphrase.collectAsStateWithLifecycle()
     var showFolderPassphraseDialog by remember { mutableStateOf(false) }
@@ -274,7 +275,7 @@ internal fun DataPage(
             } else {
                 stringResource(R.string.settings_import_data_subtitle)
             },
-            onClick = { importLauncher.launch("*/*") },
+            onClick = { confirmRestore = true },
             position = ListItemPosition.Bottom,
             // One restore at a time: an older one finishing late would replace a newer pick's prompt.
             enabled = !isRestoringBackup
@@ -601,6 +602,25 @@ internal fun DataPage(
 
     if (showUpgradeSheet) {
         UpgradeSheet(onDismiss = { showUpgradeSheet = false })
+    }
+
+    // A restore adds the backup's data and replaces settings, the base currency included: say so first.
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            title = { Text(stringResource(R.string.settings_import_confirm_title)) },
+            text = { Text(stringResource(R.string.settings_import_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { confirmRestore = false; importLauncher.launch("*/*") }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.settings_import_confirm_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRestore = false }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.settings_action_cancel))
+                }
+            }
+        )
     }
 
     if (showEncryptedExportDialog) {

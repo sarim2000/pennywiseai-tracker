@@ -76,6 +76,7 @@ fun UnrecognizedSmsScreen(
     }
     var selectedMessage by remember { mutableStateOf<UnrecognizedSmsEntity?>(null) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var reportMessage by remember { mutableStateOf<UnrecognizedSmsEntity?>(null) }
 
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -273,9 +274,7 @@ fun UnrecognizedSmsScreen(
                             },
                             formatChanged = message.id in formatChanged,
                             onTeach = { viewModel.teachWaiting(message) },
-                            onReport = {
-                                viewModel.reportMessage(message)
-                            },
+                            onReport = { reportMessage = message },
                             onDelete = {
                                 selectedMessage = message
                                 showDeleteConfirmation = true
@@ -316,6 +315,25 @@ fun UnrecognizedSmsScreen(
             onAutoAdd = viewModel::setAutoAdd,
             onDelete = viewModel::deleteTemplate,
             onDismiss = { showTaughtTemplates = false }
+        )
+    }
+
+    // Reporting hands the whole message to a web page: say so before the browser opens.
+    reportMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { reportMessage = null },
+            title = { Text(stringResource(R.string.unrecognized_report_confirm_title)) },
+            text = { Text(stringResource(R.string.unrecognized_report_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { reportMessage = null; viewModel.reportMessage(message) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.unrecognized_report_confirm_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { reportMessage = null }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.unrecognized_cancel))
+                }
+            }
         )
     }
 

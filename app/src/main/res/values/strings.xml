@@ -211,4 +211,24 @@
     <string name="settings_hide_widget_amounts_subtitle">Home screen widgets show •••• while App Lock is on</string>
     <!-- Goal widgets: what TalkBack reads for a goal's ring while amounts are hidden -->
     <string name="widget_goal_progress_hidden">Progress hidden</string>
+    <!-- Confirms before one-tap actions that remove or unlink data -->
+    <string name="group_remove_confirm_title">Remove from this group?</string>
+    <string name="group_remove_confirm_message">The transaction stays in your list. This group stops counting it.</string>
+    <string name="manage_accounts_unlink_card_confirm_title">Unlink this card?</string>
+    <string name="manage_accounts_unlink_card_confirm_message">It moves to Unlinked Cards and no longer shows under this account. You can link it again.</string>
+    <string name="manage_accounts_delete_card_confirm_title">Delete this card?</string>
+    <string name="manage_accounts_delete_card_confirm_message">Its name, account link and last balance are removed. Transactions from this card stay.</string>
+    <string name="goal_contribution_delete_title">Delete this entry?</string>
+    <string name="goal_contribution_delete_message">It\'s removed from this goal, and the saved total is worked out without it.</string>
+    <string name="money_back_unlink_confirm_title">Remove this link?</string>
+    <string name="money_back_unlink_confirm_message">Both transactions stay. The paid-back amount no longer comes off the purchase.</string>
+    <string name="money_back_unlink_confirm">Unlink</string>
+    <string name="ai_access_disconnect_title">Disconnect %1$s?</string>
+    <string name="ai_access_disconnect_body">It loses access to your PennyWise data. To use it again, connect it with a new pairing code.</string>
+    <string name="settings_import_confirm_title">Restore from a backup?</string>
+    <string name="settings_import_confirm_message">Transactions and other data in the backup are added to what\'s on this phone; duplicates are skipped. Your settings, including the base currency, are replaced with the backup\'s, and budgets move to that currency.</string>
+    <string name="settings_import_confirm_action">Choose backup</string>
+    <string name="unrecognized_report_confirm_title">Report this message?</string>
+    <string name="unrecognized_report_confirm_message">Your browser opens the PennyWise report page with this message\'s full text and sender filled in.</string>
+    <string name="unrecognized_report_confirm_action">Open report page</string>
 </resources>

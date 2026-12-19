@@ -29,7 +29,10 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.math.BigDecimal
+import java.math.MathContext
 import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -296,31 +299,34 @@ class BudgetGroupRepository @Inject constructor(
         budgetDao.deleteBudgetById(budgetId)
     }
 
+    private val smartDefaultsLock = Mutex()
+
     /**
      * Group names are the user's once created, so the caller passes them in
      * the app's language. Bucket names stay English: they are category keys
      * (and "Investments" below is the type bucket's key).
+     *
+     * [inrRate] converts the INR defaults into [baseCurrency] (1 for INR). Does nothing
+     * once a budget exists, so a double tap can't add a second set.
      */
     suspend fun createSmartDefaults(
         baseCurrency: String,
+        inrRate: BigDecimal,
         spendingName: String,
         fixedCostsName: String,
         investmentsName: String
-    ) {
+    ): Unit = smartDefaultsLock.withLock {
+        if (budgetDao.getActiveGroupCount() > 0) return@withLock
         // Defaults name built-ins by their original names; resolve each by identity
         // so a renamed built-in gets its own allocation (#823).
         val categories = categoryDao.getAllCategoriesList()
         fun builtin(name: String) = categories.nameForBuiltin(name)
 
-        // Default amounts based on typical monthly spending
-        // Users can customize these after creation
-        val isINR = baseCurrency.uppercase() == "INR" || baseCurrency == "₹"
-
-        // Multiplier: INR defaults vs USD/other defaults
-        val m = if (isINR) BigDecimal.ONE else BigDecimal("0.012") // ~1 USD = 83 INR
-
+        // Default amounts based on typical monthly spending in INR, converted and kept
+        // to two significant figures (₹5,000 stays 5000; in USD it's 57, not 56.98).
+        // Users can customize these after creation.
         fun amount(inrAmount: Long): BigDecimal =
-            BigDecimal(inrAmount).multiply(m).setScale(0, RoundingMode.HALF_UP)
+            BigDecimal(inrAmount).multiply(inrRate).round(MathContext(2)).setScale(0, RoundingMode.HALF_UP)
 
         // Group 1: Spending (LIMIT) - discretionary spending you want to cap
         createGroup(

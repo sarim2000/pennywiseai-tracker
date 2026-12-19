@@ -156,6 +156,7 @@ fun AccountDetailScreen(
                     balance = uiState.currentBalance?.balance ?: BigDecimal.ZERO,
                     creditLimit = uiState.currentBalance?.takeIf(CardTotals::hasLimit)?.creditLimit,
                     isLoan = uiState.currentBalance?.isLoan == true,
+                    isCard = uiState.currentBalance?.isCreditCard == true,
                     bankName = uiState.bankName,
                     accountLast4 = uiState.accountLast4,
                     primaryCurrency = uiState.primaryCurrency,
@@ -382,6 +383,7 @@ private fun CurrentBalanceCard(
     balance: BigDecimal,
     creditLimit: BigDecimal? = null,
     isLoan: Boolean = false,
+    isCard: Boolean = false,
     bankName: String,
     accountLast4: String,
     primaryCurrency: String,
@@ -473,7 +475,8 @@ private fun CurrentBalanceCard(
                 Text(
                     text = stringResource(
                         when {
-                            isLoan -> R.string.manage_accounts_outstanding
+                            // A card with no limit set owes its balance too.
+                            isLoan || isCard -> R.string.manage_accounts_outstanding
                             isInvestment -> R.string.investment_current_value
                             else -> R.string.account_detail_current_balance
                         }
@@ -498,7 +501,7 @@ private fun CurrentBalanceCard(
             ) {
                 Icon(
                     imageVector = when {
-                        isCreditCard -> Icons.Default.CreditCard
+                        isCreditCard || isCard -> Icons.Default.CreditCard
                         isLoan -> AccountType.LOAN.icon
                         isInvestment -> AccountType.INVESTMENT.icon
                         else -> Icons.Default.AccountBalance

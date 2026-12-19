@@ -22,6 +22,8 @@ import javax.inject.Inject
 data class GoalEditUiState(
     val isLoading: Boolean = true,
     val form: GoalForm = GoalForm(),
+    /** [form] as it opened, to tell an edited form from an untouched one. */
+    val openedForm: GoalForm = GoalForm(),
     /** The stored goal when editing; null when creating. */
     val original: GoalEntity? = null,
     val contributions: List<GoalContributionEntity> = emptyList(),
@@ -32,6 +34,7 @@ data class GoalEditUiState(
     val saved: Boolean = false,
 ) {
     val isEditing: Boolean get() = original != null
+    val hasUnsavedChanges: Boolean get() = !saved && form != openedForm
     /**
      * Currency is locked once the goal holds any money — contributions or an
      * Already saved amount — or ₹5,000 would silently become $5,000. The
@@ -57,21 +60,21 @@ class GoalEditViewModel @Inject constructor(
         viewModelScope.launch {
             val detail = if (goalId > 0) goalRepository.observeGoalDetail(goalId, today).first() else null
             _uiState.value = if (detail != null) {
-                GoalEditUiState(
-                    isLoading = false,
-                    form = GoalForm.from(detail.progress.goal),
-                    original = detail.progress.goal,
-                    contributions = detail.contributions,
-                )
+                GoalForm.from(detail.progress.goal).let { form ->
+                    GoalEditUiState(
+                        isLoading = false,
+                        form = form,
+                        openedForm = form,
+                        original = detail.progress.goal,
+                        contributions = detail.contributions,
+                    )
+                }
             } else {
-                GoalEditUiState(
-                    isLoading = false,
-                    form = GoalForm(
-                        currency = userPreferencesRepository.baseCurrency.first(),
-                        dueDate = today.plusYears(1),
-                        color = DEFAULT_GOAL_COLOR,
-                    ),
-                )
+                GoalForm(
+                    currency = userPreferencesRepository.baseCurrency.first(),
+                    dueDate = today.plusYears(1),
+                    color = DEFAULT_GOAL_COLOR,
+                ).let { form -> GoalEditUiState(isLoading = false, form = form, openedForm = form) }
             }
         }
     }

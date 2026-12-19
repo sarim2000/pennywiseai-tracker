@@ -180,9 +180,10 @@ class CurrencyConversionService @Inject constructor(
     }
 
     /**
-     * Refresh exchange rates for specific currencies using USD as base
+     * Refresh exchange rates for specific currencies using USD as base.
+     * @return false when the rates are stale and couldn't be fetched (offline, or the failed-fetch cooldown).
      */
-    suspend fun refreshExchangeRates(currencies: List<String>) {
+    suspend fun refreshExchangeRates(currencies: List<String>): Boolean {
         // Pair-aware freshness: refresh when ANY pair we'd store for this currency
         // set is missing or expired — not just when USD globally has some fresh rate.
         // The old global check skipped the whole refresh whenever any USD rate was
@@ -195,21 +196,22 @@ class CurrencyConversionService @Inject constructor(
         // for the whole process lifetime.
         if (hasAllRequiredPairsFresh(currencies) && !areOverallRatesStale()) {
             println("All required currency pairs are fresh, skipping refresh")
-            return
+            return true
         }
 
         // Serialize the actual fetch so a cold-start herd collapses to one call.
-        fetchMutex.withLock {
+        return fetchMutex.withLock {
             // Re-check under the lock: a concurrent refresh may have filled these
             // pairs while we were queued, in which case there's nothing left to do.
             if (hasAllRequiredPairsFresh(currencies) && !areOverallRatesStale()) {
-                return@withLock
+                return@withLock true
             }
             fetchAndStoreRates(currencies)
         }
     }
 
-    private suspend fun fetchAndStoreRates(currencies: List<String>) {
+    /** @return false when nothing was fetched. */
+    private suspend fun fetchAndStoreRates(currencies: List<String>): Boolean {
         // Use USD as the base currency for the API since it's most commonly supported
         val apiBaseCurrency = "USD"
 
@@ -217,7 +219,7 @@ class CurrencyConversionService @Inject constructor(
         val nowMs = System.currentTimeMillis()
         if (nowMs - lastFailedRefreshTime < failedRefreshCooldownMs) {
             println("Currency rates refresh skipped due to failed-refresh cooldown (${(nowMs - lastFailedRefreshTime) / 1000}s ago)")
-            return
+            return false
         }
 
         println("Currency rates are stale, refreshing from API")
@@ -279,9 +281,11 @@ class CurrencyConversionService @Inject constructor(
                     }
                 }
             }
+            return true
         } else {
             println("Failed to refresh exchange rates from API (response was null), cooldown ${failedRefreshCooldownMs / 1000}s")
             lastFailedRefreshTime = System.currentTimeMillis()
+            return false
         }
     }
 

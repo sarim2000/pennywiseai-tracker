@@ -27,6 +27,7 @@ import com.pennywiseai.tracker.data.webhook.WebhookHeader
 import com.pennywiseai.tracker.data.webhook.WebhookSyncReason
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.RoundedField
+import com.pennywiseai.tracker.ui.components.discardChangesGuard
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
 import com.pennywiseai.tracker.ui.text.withCommittedText
 import com.pennywiseai.tracker.ui.theme.Spacing
@@ -38,9 +39,10 @@ fun WebhooksScreen(onNavigateBack: () -> Unit, viewModel: WebhooksViewModel = hi
     var showUpgrade by remember { mutableStateOf(false) }
     val listState = remember(state.editor != null, state.editor?.id, state.historyId) { LazyListState() }
     var deleteProfile by remember { mutableStateOf<WebhookProfileEntity?>(null) }
+    val closeEditor = discardChangesGuard(state.hasUnsavedChanges, viewModel::closeEditor)
     val back: () -> Unit = {
         when {
-            state.editor != null -> viewModel.closeEditor()
+            state.editor != null -> closeEditor()
             state.historyId != null -> viewModel.closeHistory()
             else -> onNavigateBack()
         }

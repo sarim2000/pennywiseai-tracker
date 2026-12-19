@@ -64,6 +64,8 @@
     <string name="analytics_empty_headline">Not enough data yet</string>
     <string name="analytics_empty_description">Your spending insights will appear here after your first week of tracking</string>
     <string name="analytics_empty_action">Scan SMS</string>
+    <string name="analytics_empty_period_headline">Nothing in this period</string>
+    <string name="analytics_empty_period_description">Try another period or clear your filters</string>
 
     <!-- Summary card -->
     <string name="analytics_summary_total">TOTAL</string>

@@ -93,8 +93,18 @@ data class BudgetGroupEditUiState(
     val globalStartDay: Int = BudgetCycle.DEFAULT_START_DAY,
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
-    val saveComplete: Boolean = false
+    val saveComplete: Boolean = false,
+    /** This state as the form opened; null while loading. */
+    val opened: BudgetGroupEditUiState? = null
 ) {
+    /** What the user edits, without the spending hints and pickers loaded beside it. */
+    private fun edits() = listOf(
+        name, color, overallAmount, categories.map { Triple(it.categoryName, it.amount, it.matchType) },
+        periodType, weekStartDay, monthStartDay, startDate, endDate, rolloverEnabled
+    )
+
+    val hasUnsavedChanges: Boolean get() = opened != null && !saveComplete && edits() != opened.edits()
+
     /** Only a weekly or monthly spending limit offers rollover. */
     val rolloverAvailable: Boolean get() = BudgetRollover.isAvailable(groupType, periodType)
 
@@ -251,7 +261,7 @@ class BudgetGroupEditViewModel @Inject constructor(
                         savedScope = group.categories.map { it.categoryName to it.matchType }.toSet(),
                         globalStartDay = globalStartDay,
                         isLoading = false
-                    ).withSpentHints()
+                    ).withSpentHints().let { it.copy(opened = it) }
                 }
             } else {
                 val cycleStartDay = userPreferencesRepository.getBudgetCycleStartDay()
@@ -271,7 +281,7 @@ class BudgetGroupEditViewModel @Inject constructor(
                     startDate = initialStart,
                     endDate = initialEnd,
                     isLoading = false
-                )
+                ).let { it.copy(opened = it) }
             }
 
             loadAvailableCategories()

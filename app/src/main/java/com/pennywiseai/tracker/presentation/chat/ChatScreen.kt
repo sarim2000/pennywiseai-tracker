@@ -277,6 +277,17 @@ fun ChatScreen(
                                     .padding(horizontal = Dimensions.Padding.content, vertical = Spacing.sm)
                             )
                         }
+                        // A failed download says why; the Download button above retries.
+                        AnimatedVisibility(
+                            visible = uiState.error != null,
+                            enter = pwExpand(),
+                            exit = pwCollapse()
+                        ) {
+                            ChatErrorCard(
+                                message = uiState.error?.asString().orEmpty(),
+                                onDismiss = viewModel::clearError
+                            )
+                        }
                         // These need no model, so they stay usable while there's none.
                         QuickActionChips(
                             suggestions = suggestions,

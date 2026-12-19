@@ -121,6 +121,14 @@ class AddViewModel @Inject constructor(
     private val _subscriptionUiState = MutableStateFlow(SubscriptionUiState())
     val subscriptionUiState: StateFlow<SubscriptionUiState> = _subscriptionUiState.asStateFlow()
 
+    // What was typed or attached in either form, as init left it (prefills included).
+    private val opened = MutableStateFlow<List<Any?>?>(null)
+
+    /** Either form holds typing it didn't open with: Back asks before throwing it away. */
+    val hasUnsavedChanges: StateFlow<Boolean> = combine(_transactionUiState, _subscriptionUiState, opened) { t, s, start ->
+        start != null && typed(t, s) != start
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     // Per-type default category placeholders (see [updateTransactionType]) — treated
     // as "unset" so a learned merchant→category mapping can fill in without
     // clobbering a category the user actually chose. (#678)
@@ -362,6 +370,7 @@ class AddViewModel @Inject constructor(
                 (draftCategory != null && draftCategory !in DEFAULT_CATEGORY_PLACEHOLDERS)
             selectAccount(draftBankName, draftAccountLast4)
             refreshCategory()
+            opened.value = typed(_transactionUiState.value, _subscriptionUiState.value)
         }
     }
 
@@ -1294,6 +1303,12 @@ data class SubscriptionUiState(
             categoryError == null &&
             !paymentsMadeError
 }
+
+/** The fields that hold the user's typing (or a receipt), not the ones a form fills by itself. */
+private fun typed(t: TransactionUiState, s: SubscriptionUiState): List<Any?> = listOf(
+    t.amount, t.merchant, t.notes, t.reference, t.tags, t.receiptUri,
+    s.serviceName, s.amount, s.notes, s.totalPayments, s.paymentsMade
+)
 
 /** A form field "Scan receipt" can fill. */
 enum class ScanField { AMOUNT, MERCHANT, CURRENCY, DATE, CATEGORY }

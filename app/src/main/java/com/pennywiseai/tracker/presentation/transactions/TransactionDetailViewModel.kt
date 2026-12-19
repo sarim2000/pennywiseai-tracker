@@ -628,8 +628,8 @@ class TransactionDetailViewModel @Inject constructor(
     private var editStartTags: List<String>? = null
 
     fun enterEditMode() {
-        _editableTransaction.value = _transaction.value?.copy()
         editStart = _transaction.value
+        _editableTransaction.value = _transaction.value?.copy()
         amountTextInvalid = false
         _amountRefusals.value = 0
         editStartTags = null
@@ -1560,6 +1560,15 @@ class TransactionDetailViewModel @Inject constructor(
 
     private val _receiptRemoved = MutableStateFlow(false)
     val receiptRemoved: StateFlow<Boolean> = _receiptRemoved.asStateFlow()
+
+    /** An open edit that differs from how it opened: Back asks before throwing it away. */
+    val hasUnsavedEdits: StateFlow<Boolean> = combine(
+        _editableTransaction, _editableTags, _merchantAlias, _splits,
+        combine(_pendingReceiptUri, _receiptRemoved) { picked, removed -> picked != null || removed }
+    ) { edited, tags, alias, splits, receiptChanged ->
+        edited != null && (edited != editStart || (editStartTags != null && tags != editStartTags) ||
+            alias != _originalMerchantAlias || splits != _originalSplits.value || receiptChanged)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val _showFullScreenReceipt = MutableStateFlow(false)
     val showFullScreenReceipt: StateFlow<Boolean> = _showFullScreenReceipt.asStateFlow()

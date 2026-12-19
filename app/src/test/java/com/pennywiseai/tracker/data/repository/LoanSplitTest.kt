@@ -41,7 +41,10 @@ class LoanSplitTest {
 
     private val loanDao = mockk<LoanDao>(relaxed = true)
     private val transactionDao = mockk<TransactionDao>(relaxed = true)
-    private val database = mockk<PennyWiseDatabase> { every { refundLinkDao() } returns mockk(relaxed = true) }
+    private val database = mockk<PennyWiseDatabase> {
+        every { refundLinkDao() } returns mockk(relaxed = true)
+        every { accountBalanceDao() } returns mockk { coEvery { getAllLatestBalancesOnce() } returns emptyList() }
+    }
     private val repo = LoanRepository(loanDao, transactionDao, database)
 
     private fun d(v: String) = BigDecimal(v)
@@ -96,11 +99,11 @@ class LoanSplitTest {
         }
         coEvery { loanDao.unlinkTransaction(any()) } answers {
             val id = firstArg<Long>()
-            txns[id] = txns.getValue(id).copy(loanId = null, loanContribution = null)
+            txns[id] = txns.getValue(id).copy(loanId = null, loanContribution = null, loanCredit = null)
         }
         coEvery { loanDao.unlinkAllTransactions(any()) } answers {
             val loanId = firstArg<Long>()
-            txns.replaceAll { _, t -> if (t.loanId == loanId) t.copy(loanId = null, loanContribution = null) else t }
+            txns.replaceAll { _, t -> if (t.loanId == loanId) t.copy(loanId = null, loanContribution = null, loanCredit = null) else t }
         }
         coEvery { transactionDao.getTransactionById(any()) } answers { txns[firstArg()] }
         coEvery { transactionDao.updateTransaction(any()) } answers { firstArg<TransactionEntity>().let { txns[it.id] = it } }
@@ -108,10 +111,25 @@ class LoanSplitTest {
             val id = firstArg<Long>()
             txns[id] = txns.getValue(id).copy(loanId = secondArg())
         }
-        coEvery { loanDao.getLatestSettledLoanByPersonAndDirection(any(), any(), any()) } answers {
-            loans.values.filter {
-                it.personName == firstArg() && it.direction.name == secondArg() && it.currency == thirdArg() && it.status == LoanStatus.SETTLED
-            }.sortedWith(compareByDescending<LoanEntity> { it.settledAt }.thenByDescending { it.id }).firstOrNull()
+        // As LoanDao.getPaymentsWithLoanCredit's SQL.
+        coEvery { loanDao.getPaymentsWithLoanCredit(any(), any()) } answers {
+            txns.values.filter { t ->
+                val loan = t.loanId?.let { loans[it] }
+                loan != null && loan.personName == firstArg() && loan.direction == LoanDirection.LENT &&
+                    loan.currency == secondArg() && loan.status == LoanStatus.SETTLED && !t.isDeleted &&
+                    (t.loanCredit?.signum() ?: 0) > 0
+            }.sortedWith(compareByDescending<TransactionEntity> { it.dateTime }.thenByDescending { it.id })
+        }
+        // As LoanDao.settleLoans: settles and clears the loans' payment credits.
+        coEvery { loanDao.settleLoans(any(), any()) } answers {
+            val ids = firstArg<List<Long>>()
+            ids.forEach { id -> loans[id]?.let { loans[id] = it.copy(status = LoanStatus.SETTLED, remainingAmount = BigDecimal.ZERO, settledAt = secondArg()) } }
+            txns.replaceAll { _, t -> if (t.loanId in ids) t.copy(loanCredit = null) else t }
+        }
+        coEvery { transactionDao.insertTransaction(any()) } answers {
+            val id = (txns.keys.maxOrNull() ?: 0L) + 1
+            txns[id] = firstArg<TransactionEntity>().copy(id = id)
+            id
         }
     }
 
@@ -330,6 +348,7 @@ class LoanSplitTest {
     }
 
     // #1757: Sam owes 5,000 for a split bill and pays 6,000, the extra for the next bill.
+    // The app caps the payment at 5,000 and marks the other 1,000 as credit it may offer.
     private fun samOverpaid(paid: String = "6000"): Long = runBlocking {
         txn(1, "10000")
         repo.saveSplit(1, listOf(SplitShare("Sam", d("5000"))))
@@ -338,16 +357,24 @@ class LoanSplitTest {
         repo.recordRepayment(sam, 2)
         assertEquals(LoanStatus.SETTLED, loans.getValue(sam).status)
         assertEquals(d(paid) - d("5000"), txns.getValue(2).countedAmount())
+        assertEquals(d(paid) - d("5000"), txns.getValue(2).loanCredit)
         sam
     }
 
+    private fun use(paymentId: Long = 2) = mapOf("Sam" to CreditChoice(paymentId, use = true))
+
     @Test
-    fun `a later bill is covered by the unused part of an overpayment`() = runBlocking {
+    fun `the issue's steps with Use it cover the later bill`() = runBlocking {
         val sam = samOverpaid()
         txn(3, "2000")
+        val offer = repo.unusedCreditFor("Sam", "INR", 3)!!
+        assertEquals(2L, offer.paymentId)
+        assertEquals(sam, offer.loanId)
+        assertEquals(0, d("1000").compareTo(offer.amount))
 
-        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))))
+        val gone = repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))), use())
 
+        assertTrue(gone.isEmpty())
         assertEquals(1, loans.size)
         with(loanOf("Sam")) {
             assertEquals(sam, id)
@@ -355,8 +382,10 @@ class LoanSplitTest {
             assertEquals(0, d("6000").compareTo(originalAmount))
             assertEquals(0, BigDecimal.ZERO.compareTo(remainingAmount))
         }
-        // The whole payment now repays Sam's bills: none of it is income.
+        // The whole payment now repays Sam's bills: none of it is income, and nothing is left to offer.
         assertEquals(0, BigDecimal.ZERO.compareTo(txns.getValue(2).countedAmount()))
+        assertEquals(0, BigDecimal.ZERO.compareTo(txns.getValue(2).loanCredit))
+        assertNull(repo.unusedCreditFor("Sam", "INR", txn(4, "500").id))
     }
 
     @Test
@@ -364,7 +393,7 @@ class LoanSplitTest {
         val sam = samOverpaid()
         txn(3, "4000")
 
-        repo.saveSplit(3, listOf(SplitShare("Sam", d("3000"))))
+        repo.saveSplit(3, listOf(SplitShare("Sam", d("3000"))), use())
 
         with(loanOf("Sam")) {
             assertEquals(sam, id)
@@ -375,10 +404,168 @@ class LoanSplitTest {
     }
 
     @Test
-    fun `removing the later bill's split gives the extra back as income`() = runBlocking {
+    fun `Keep separate starts a new balance and is not asked again`() = runBlocking {
+        samOverpaid()
+        txn(3, "2000")
+
+        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))), mapOf("Sam" to CreditChoice(2, use = false)))
+
+        assertEquals(2, loans.size)
+        assertEquals(0, d("1000").compareTo(loans.values.last().remainingAmount))
+        assertEquals(d("1000"), txns.getValue(2).countedAmount())
+        assertNull(txns.getValue(2).loanCredit)
+        repo.settleLoan(loans.values.last().id)
+        assertNull(repo.unusedCreditFor("Sam", "INR", txn(4, "500").id))
+    }
+
+    @Test
+    fun `without an answer a later bill starts a new balance and keeps the offer`() = runBlocking {
+        samOverpaid()
+        txn(3, "2000")
+
+        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))))
+
+        assertEquals(2, loans.size)
+        assertEquals(d("1000"), txns.getValue(2).countedAmount())
+        assertEquals(d("1000"), txns.getValue(2).loanCredit)
+        // While Sam has an open balance, a new bill joins it and nothing is offered.
+        assertNull(repo.unusedCreditFor("Sam", "INR", txn(4, "500").id))
+    }
+
+    @Test
+    fun `a plain full repayment has nothing to offer`() = runBlocking {
+        txn(1, "10000")
+        repo.saveSplit(1, listOf(SplitShare("Sam", d("5000"))))
+        repo.recordRepayment(loanOf("Sam").id, txn(2, "5000", TransactionType.INCOME).id)
+
+        assertNull(txns.getValue(2).loanCredit)
+        assertNull(repo.unusedCreditFor("Sam", "INR", txn(3, "2000").id))
+    }
+
+    @Test
+    fun `a smaller amount typed for a repayment is never offered`() = runBlocking {
+        txn(1, "10000")
+        repo.saveSplit(1, listOf(SplitShare("Sam", d("5000"))))
+        val sam = loanOf("Sam").id
+        // Of a 6,000 payment only 3,000 is marked as repaying Sam; another payment closes the loan.
+        repo.recordRepayment(sam, txn(2, "6000", TransactionType.INCOME).id, contribution = d("3000"))
+        repo.recordRepayment(sam, txn(3, "2000", TransactionType.INCOME).id)
+
+        assertEquals(LoanStatus.SETTLED, loanOf("Sam").status)
+        assertNull(txns.getValue(2).loanCredit)
+        assertNull(txns.getValue(3).loanCredit)
+        assertNull(repo.unusedCreditFor("Sam", "INR", txn(4, "2000").id))
+        assertEquals(d("3000"), txns.getValue(2).countedAmount())
+    }
+
+    @Test
+    fun `only the part the app capped off a typed amount is offered`() = runBlocking {
+        txn(1, "10000")
+        repo.saveSplit(1, listOf(SplitShare("Sam", d("5000"))))
+        // 5,500 of 6,000 typed as the repayment; 5,000 was owed. The user kept 500, the app capped 500.
+        repo.recordRepayment(loanOf("Sam").id, txn(2, "6000", TransactionType.INCOME).id, contribution = d("5500"))
+
+        assertEquals(d("500"), txns.getValue(2).loanCredit)
+        assertEquals(0, d("500").compareTo(repo.unusedCreditFor("Sam", "INR", txn(3, "2000").id)!!.amount))
+    }
+
+    @Test
+    fun `a repayment typed on the loan screen is capped and offered the same way`() = runBlocking {
+        txn(1, "10000")
+        repo.saveSplit(1, listOf(SplitShare("Sam", d("5000"))))
+
+        val paid = repo.recordManualRepayment(loanOf("Sam").id, d("6000"), "Sam", "INR")!!
+
+        assertTrue(paid.paidOff)
+        assertEquals(d("1000"), txns.getValue(paid.transactionId).loanCredit)
+        assertEquals(paid.transactionId, repo.unusedCreditFor("Sam", "INR", txn(3, "2000").id)!!.paymentId)
+    }
+
+    @Test
+    fun `Settle up is never offered, even after reopening`() = runBlocking {
+        val sam = samOverpaid()
+        repo.reopenLoan(sam)
+
+        repo.settleLoan(sam)
+
+        assertNull(txns.getValue(2).loanCredit)
+        assertNull(repo.unusedCreditFor("Sam", "INR", txn(3, "2000").id))
+    }
+
+    @Test
+    fun `removing a share from a forgiven balance offers nothing`() = runBlocking {
+        // Sam owes 3,000 + 2,000, pays 3,000, the rest is forgiven.
+        txn(1, "10000"); txn(4, "10000")
+        repo.saveSplit(1, listOf(SplitShare("Sam", d("3000"))))
+        repo.saveSplit(4, listOf(SplitShare("Sam", d("2000"))))
+        val sam = loanOf("Sam").id
+        repo.recordRepayment(sam, txn(2, "3000", TransactionType.INCOME).id)
+        repo.settleLoan(sam)
+
+        repo.saveSplit(1, emptyList())
+
+        assertEquals(LoanStatus.SETTLED, loanOf("Sam").status)
+        assertNull(txns.getValue(2).loanCredit)
+        assertNull(repo.unusedCreditFor("Sam", "INR", txn(3, "2000").id))
+    }
+
+    @Test
+    fun `a payment in another profile is not offered`() = runBlocking {
+        samOverpaid()
+        txns[2] = txns.getValue(2).copy(profileId = com.pennywiseai.tracker.data.database.entity.ProfileEntity.BUSINESS_ID)
+        txn(3, "2000")
+
+        assertNull(repo.unusedCreditFor("Sam", "INR", 3))
+        // Even a stale "Use it" can't reach it.
+        val gone = repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))), use())
+        assertEquals(setOf("Sam"), gone)
+        assertEquals(d("1000"), txns.getValue(2).countedAmount())
+    }
+
+    @Test
+    fun `credit used between the prompt and the answer starts a new balance`() = runBlocking {
+        val sam = samOverpaid()
+        txn(3, "2000"); txn(4, "2000")
+        assertEquals(2L, repo.unusedCreditFor("Sam", "INR", 3)?.paymentId)
+        // Meanwhile another bill takes all of it.
+        repo.saveSplit(4, listOf(SplitShare("Sam", d("1000"))), use())
+
+        val gone = repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))), use())
+
+        assertEquals(setOf("Sam"), gone)
+        assertEquals(0, d("6000").compareTo(loans.getValue(sam).originalAmount))
+        assertEquals(LoanStatus.SETTLED, loans.getValue(sam).status)
+        val newer = loans.values.last()
+        assertTrue(newer.id != sam)
+        assertEquals(LoanStatus.ACTIVE, newer.status)
+        assertEquals(0, d("1000").compareTo(newer.remainingAmount))
+    }
+
+    @Test
+    fun `Mark as loan uses the credit, or starts a new loan once it is gone`() = runBlocking {
+        val sam = samOverpaid("5500")
+        txn(3, "500"); txn(4, "800")
+
+        val first = repo.lendToPerson("Sam", LoanDirection.LENT, d("500"), "INR", null, 3, CreditChoice(2, use = true))
+
+        assertEquals(LoanJoin(sam, creditGone = false), first)
+        assertEquals(LoanStatus.SETTLED, loans.getValue(sam).status)
+        assertEquals(0, BigDecimal.ZERO.compareTo(txns.getValue(2).countedAmount()))
+
+        val second = repo.lendToPerson("Sam", LoanDirection.LENT, d("800"), "INR", null, 4, CreditChoice(2, use = true))
+
+        assertTrue(second.creditGone)
+        assertTrue(second.loanId != sam)
+        assertEquals(0, d("5500").compareTo(loans.getValue(sam).originalAmount))
+        assertEquals(LoanStatus.SETTLED, loans.getValue(sam).status)
+        assertEquals(0, d("800").compareTo(loans.getValue(second.loanId).remainingAmount))
+    }
+
+    @Test
+    fun `removing the later bill's split gives the extra back as income, to offer again`() = runBlocking {
         samOverpaid()
         txn(3, "4000")
-        repo.saveSplit(3, listOf(SplitShare("Sam", d("3000"))))
+        repo.saveSplit(3, listOf(SplitShare("Sam", d("3000"))), use())
 
         repo.saveSplit(3, emptyList())
 
@@ -390,13 +577,14 @@ class LoanSplitTest {
         assertEquals(d("5000"), txns.getValue(2).loanContribution)
         assertEquals(d("1000"), txns.getValue(2).countedAmount())
         assertEquals(d("4000"), txns.getValue(3).countedAmount())
+        assertEquals(0, d("1000").compareTo(repo.unusedCreditFor("Sam", "INR", 3)!!.amount))
     }
 
     @Test
     fun `unlinking the payment afterwards leaves both bills owed`() = runBlocking {
         val sam = samOverpaid()
         txn(3, "2000")
-        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))))
+        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))), use())
 
         repo.unlinkTransaction(2, sam)
 
@@ -405,124 +593,17 @@ class LoanSplitTest {
             assertEquals(0, d("6000").compareTo(remainingAmount))
         }
         assertEquals(d("6000"), txns.getValue(2).countedAmount())
+        assertNull(txns.getValue(2).loanCredit)
     }
 
     @Test
-    fun `without an overpayment a later bill starts a new balance as before`() = runBlocking {
-        txn(1, "10000")
-        repo.saveSplit(1, listOf(SplitShare("Sam", d("5000"))))
-        repo.recordRepayment(loanOf("Sam").id, txn(2, "5000", TransactionType.INCOME).id)
-        txn(3, "2000")
-
-        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))))
-
-        assertEquals(2, loans.size)
-        val newer = loans.values.last()
-        assertEquals(LoanStatus.ACTIVE, newer.status)
-        assertEquals(0, d("1000").compareTo(newer.remainingAmount))
-    }
-
-    @Test
-    fun `an overpayment on a loan closed long ago stays income`() = runBlocking {
-        val sam = samOverpaid()
-        loans[sam] = loans.getValue(sam).copy(settledAt = LocalDateTime.now().minusDays(31))
-        txn(3, "2000")
-
-        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))))
-
-        assertEquals(2, loans.size)
-        assertEquals(0, d("1000").compareTo(txns.getValue(2).countedAmount()))
-    }
-
-    @Test
-    fun `reopening an old overpaid loan doesn't let a new bill take its extra`() = runBlocking {
-        val sam = samOverpaid()
-        loans[sam] = loans.getValue(sam).copy(settledAt = LocalDateTime.now().minusDays(100))
-        repo.reopenLoan(sam)
-        txn(3, "2000")
-
-        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))))
-
-        // Joined, as any open loan is, but the old payment's extra stays income.
-        assertEquals(0, d("1000").compareTo(loanOf("Sam").remainingAmount))
-        assertEquals(0, d("1000").compareTo(txns.getValue(2).countedAmount()))
-    }
-
-    @Test
-    fun `raising an overpaid loan's amount is covered by the extra`() = runBlocking {
-        val sam = samOverpaid()
-
-        repo.updateOriginalAmount(sam, d("5600"))
-
-        with(loanOf("Sam")) {
-            assertEquals(LoanStatus.SETTLED, status)
-            assertEquals(0, BigDecimal.ZERO.compareTo(remainingAmount))
-        }
-        assertEquals(0, d("400").compareTo(txns.getValue(2).countedAmount()))
-    }
-
-    @Test
-    fun `a forgiven loan is not reopened by a later bill`() = runBlocking {
-        txn(1, "10000")
-        repo.saveSplit(1, listOf(SplitShare("Sam", d("5000"))))
-        settle("Sam")
-        txn(3, "2000")
-
-        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))))
-
-        assertEquals(2, loans.size)
-    }
-
-    @Test
-    fun `an overpaid loan without split shares is not reused`() = runBlocking {
+    fun `an overpaid loan without split shares has nothing to offer`() = runBlocking {
         // No shares: the extra was the user's call (the overflow prompt), so it stays theirs.
         val lent = repo.createLoan("Sam", LoanDirection.LENT, d("5000"), "INR", null, txn(1, "5000").id)
         repo.recordRepayment(lent, txn(2, "6000", TransactionType.INCOME).id)
-        val borrowed = repo.createLoan("Sam", LoanDirection.BORROWED, d("5000"), "INR", null, txn(3, "5000", TransactionType.INCOME).id)
-        repo.recordRepayment(borrowed, txn(4, "6000").id)
 
-        assertNull(repo.findLoanToJoin("Sam", LoanDirection.LENT, "INR"))
-        assertNull(repo.findLoanToJoin("Sam", LoanDirection.BORROWED, "INR"))
-    }
-
-    @Test
-    fun `an explicit partial repayment on a no-share loan is not reused`() = runBlocking {
-        val lent = repo.createLoan("Sam", LoanDirection.LENT, d("5000"), "INR", null, txn(1, "5000").id)
-        repo.recordRepayment(lent, txn(2, "6000", TransactionType.INCOME).id, contribution = d("5000"))
-        assertEquals(d("5000"), txns.getValue(2).loanContribution)
-
-        assertNull(repo.findLoanToJoin("Sam", LoanDirection.LENT, "INR"))
-    }
-
-    @Test
-    fun `a smaller amount typed for a split loan's repayment stays out of a later bill`() = runBlocking {
-        txn(1, "10000")
-        repo.saveSplit(1, listOf(SplitShare("Sam", d("5000"))))
-        // Of a 6,000 payment only 3,000 is marked as repaying Sam.
-        repo.recordRepayment(loanOf("Sam").id, txn(2, "6000", TransactionType.INCOME).id, contribution = d("3000"))
-        txn(3, "2000")
-
-        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))))
-
-        assertEquals(0, d("3000").compareTo(loanOf("Sam").remainingAmount))
-        assertEquals(d("3000"), txns.getValue(2).countedAmount())
-    }
-
-    @Test
-    fun `raising a share after reopening is covered by the rest of the overpayment`() = runBlocking {
-        val sam = samOverpaid("7000")
-        txn(3, "2000")
-        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))))
-        assertEquals(d("1000"), txns.getValue(2).countedAmount())
-        repo.reopenLoan(sam)
-
-        repo.saveSplit(3, listOf(SplitShare("Sam", d("1500"))))
-
-        with(loanOf("Sam")) {
-            assertEquals(LoanStatus.SETTLED, status)
-            assertEquals(0, BigDecimal.ZERO.compareTo(remainingAmount))
-        }
-        assertEquals(d("500"), txns.getValue(2).countedAmount())
+        assertNull(txns.getValue(2).loanCredit)
+        assertNull(repo.unusedCreditFor("Sam", "INR", txn(3, "1000").id))
     }
 
     @Test
@@ -533,48 +614,10 @@ class LoanSplitTest {
         txn(3, "2000")
         txn(4, "2000")
 
-        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))))
-        repo.saveSplit(4, listOf(SplitShare("Sam", d("1000"))))
+        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))), use())
+        repo.saveSplit(4, listOf(SplitShare("Sam", d("1000"))), use())
 
         assertEquals(closed, loanOf("Sam").settledAt)
         assertEquals(d("1000"), txns.getValue(2).countedAmount())
-    }
-
-    @Test
-    fun `only the latest closed loan is joined`() = runBlocking {
-        // A plainly repaid loan for Sam, then the overpaid one.
-        txn(5, "4000")
-        repo.saveSplit(5, listOf(SplitShare("Sam", d("2000"))))
-        val plain = loanOf("Sam").id
-        repo.recordRepayment(plain, txn(6, "2000", TransactionType.INCOME).id)
-        val overpaid = samOverpaid()
-        loans[overpaid] = loans.getValue(overpaid).copy(settledAt = LocalDateTime.now().minusDays(2))
-
-        loans[plain] = loans.getValue(plain).copy(settledAt = LocalDateTime.now().minusDays(1))
-        assertNull(repo.findLoanToJoin("Sam", LoanDirection.LENT, "INR"))
-
-        loans[plain] = loans.getValue(plain).copy(settledAt = LocalDateTime.now().minusDays(3))
-        assertEquals(overpaid, repo.findLoanToJoin("Sam", LoanDirection.LENT, "INR")?.id)
-    }
-
-    @Test
-    fun `two payments cover latest first and removing the share trims back`() = runBlocking {
-        val sam = samOverpaid() // payment 2: 6,000, 1,000 unused
-        // A later 2,000 linked once the loan was closed repays nothing yet.
-        repo.recordRepayment(sam, txn(4, "2000", TransactionType.INCOME).id)
-        assertEquals(0, BigDecimal.ZERO.compareTo(txns.getValue(4).loanContribution))
-        txn(5, "3000")
-
-        repo.saveSplit(5, listOf(SplitShare("Sam", d("2500"))))
-
-        assertNull(txns.getValue(4).loanContribution) // the later payment used in full
-        assertEquals(d("5500"), txns.getValue(2).loanContribution)
-        assertEquals(LoanStatus.SETTLED, loanOf("Sam").status)
-
-        repo.saveSplit(5, emptyList())
-
-        assertEquals(d("5000"), txns.getValue(2).loanContribution)
-        assertEquals(0, BigDecimal.ZERO.compareTo(txns.getValue(4).loanContribution))
-        assertEquals(LoanStatus.SETTLED, loanOf("Sam").status)
     }
 }

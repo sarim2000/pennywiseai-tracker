@@ -61,6 +61,7 @@ import com.pennywiseai.tracker.presentation.split.SplitSection
 import com.pennywiseai.tracker.presentation.split.canSplit
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
+import com.pennywiseai.tracker.ui.components.LoanCreditDialog
 import com.pennywiseai.tracker.ui.components.LoanOverflowDialog
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.RevealAmountsAction
@@ -123,6 +124,7 @@ fun TransactionDetailScreen(
     val loan by viewModel.loan.collectAsStateWithLifecycle()
     val showMarkAsLoanSheet by viewModel.showMarkAsLoanSheet.collectAsStateWithLifecycle()
     val loanOverflowPrompt by viewModel.loanOverflowPrompt.collectAsStateWithLifecycle()
+    val loanCreditPrompt by viewModel.loanCreditPrompt.collectAsStateWithLifecycle()
     val unlinkReversal by viewModel.unlinkReversal.collectAsStateWithLifecycle()
     var showUnmarkLoanConfirm by remember { mutableStateOf(false) }
     val recentPersonNames by viewModel.recentPersonNames.collectAsStateWithLifecycle()
@@ -233,6 +235,12 @@ fun TransactionDetailScreen(
             // Launched apart: clearing the notice restarts this effect.
             scope.launch { snackbarHostState.showSnackbar(it) }
             viewModel.clearNotice()
+        }
+    }
+    // A split share whose chosen extra payment was used meanwhile started a new balance (#1757).
+    LaunchedEffect(Unit) {
+        splitViewModel.creditGone.collect { name ->
+            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.loan_credit_gone, name)) }
         }
     }
     var showCategoryPicker by rememberSaveable { mutableStateOf(false) }
@@ -641,6 +649,16 @@ fun TransactionDetailScreen(
             onCountAsOwn = { viewModel.resolveLoanOverflow(LoanOverflow.COUNT_AS_OWN) },
             onFlipDebt = { viewModel.resolveLoanOverflow(LoanOverflow.FLIP_DEBT) },
             onDismiss = { viewModel.dismissLoanOverflow() }
+        )
+    }
+
+    // "Mark as loan" for someone who paid extra on a closed split bill: use that extra? (#1757)
+    loanCreditPrompt?.let { credit ->
+        LoanCreditDialog(
+            credit = credit,
+            onUse = { viewModel.resolveLoanCredit(use = true) },
+            onKeepSeparate = { viewModel.resolveLoanCredit(use = false) },
+            onDismiss = { viewModel.dismissLoanCredit() }
         )
     }
 

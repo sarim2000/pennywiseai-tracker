@@ -18,6 +18,8 @@ import com.pennywiseai.tracker.domain.loan.SplitPerson
 import com.pennywiseai.tracker.domain.loan.SplitRules
 import com.pennywiseai.tracker.domain.loan.SplitShare
 import com.pennywiseai.tracker.domain.loan.opposite
+import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
+import com.pennywiseai.tracker.domain.model.effectiveProfileId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -30,6 +32,26 @@ import javax.inject.Singleton
 
 /** A repayment typed in, saved as transaction [transactionId]; [paidOff] when it cleared the loan. */
 data class ManualRepayment(val transactionId: Long, val paidOff: Boolean)
+
+/**
+ * #1757: [amount] of payment [paymentId] that the app left out of [personName]'s settled
+ * split-bill balance [loanId] when it capped the payment there, so it counts as income.
+ * A new amount lent to them can use it, once the user says so ([CreditChoice]).
+ */
+data class UnusedCredit(
+    val paymentId: Long,
+    val loanId: Long,
+    val personName: String,
+    val amount: BigDecimal,
+    val currency: String,
+    val paidOn: LocalDateTime,
+)
+
+/** The user's answer to an [UnusedCredit] prompt: [use] it, or keep it separate (never asked again). */
+data class CreditChoice(val paymentId: Long, val use: Boolean)
+
+/** Where "Mark as loan" put the amount; [creditGone] when the credit the user chose was used meanwhile. */
+data class LoanJoin(val loanId: Long, val creditGone: Boolean)
 
 @Singleton
 class LoanRepository @Inject constructor(
@@ -123,36 +145,53 @@ class LoanRepository @Inject constructor(
         loanDao.getActiveLoanByPersonAndDirection(personName, direction.name, currency)
 
     /**
-     * The loan a new [direction] amount for [personName] joins: their open one, else (#1757)
-     * their latest recently settled one whose overpayment can be reused ([canReuseOverpayment]).
-     * [addToExistingLoan] / [saveSplit] then let that unused part cover the new amount,
-     * instead of it staying income while a new balance says they owe it. Null: start a new loan.
+     * The unused part [personName] left on a settled split-bill balance (#1757) that a new
+     * amount lent to them on [billId] may use: only when they have no open LENT loan in
+     * [currency] (that one is joined as before) and the payment is in the bill's profile.
+     * Latest payment first. Null: nothing to offer, start a new balance.
      */
-    suspend fun findLoanToJoin(personName: String, direction: LoanDirection, currency: String): LoanEntity? =
-        loanDao.getActiveLoanByPersonAndDirection(personName, direction.name, currency)
-            ?: loanDao.getLatestSettledLoanByPersonAndDirection(personName, direction.name, currency)
-                // Recently closed only: an old overpayment has long counted as income (a tip,
-                // interest), and a new bill must not quietly rewrite that month's figures.
-                // ponytail: fixed window; ask at link time if people need older payments reused.
-                ?.takeIf {
-                    it.settledAt?.isAfter(LocalDateTime.now().minusDays(OVERPAYMENT_REUSE_DAYS)) == true &&
-                        canReuseOverpayment(it)
-                }
+    suspend fun unusedCreditFor(personName: String, currency: String, billId: Long): UnusedCredit? {
+        if (loanDao.getActiveLoanByPersonAndDirection(personName, LoanDirection.LENT.name, currency) != null) return null
+        val candidates = loanDao.getPaymentsWithLoanCredit(personName, currency)
+        if (candidates.isEmpty()) return null
+        val bill = transactionDao.getTransactionById(billId) ?: return null
+        val keys = buildProfileAccountKeys(database.accountBalanceDao().getAllLatestBalancesOnce())
+        val profile = bill.effectiveProfileId(keys)
+        for (row in candidates) {
+            if (row.effectiveProfileId(keys) != profile) continue
+            val loan = row.loanId?.let { loanDao.getLoanById(it) } ?: continue
+            // Belt and braces: a balance with debt left was forgiven, and joining it would revive that.
+            if (remainingFor(loan).signum() != 0) continue
+            val unused = (row.loanCredit ?: continue).min(row.amount - (row.loanContribution ?: row.amount))
+            if (unused.signum() > 0) return UnusedCredit(row.id, loan.id, loan.personName, unused, loan.currency, row.dateTime)
+        }
+        return null
+    }
 
-    /**
-     * Whether a payment's unused part on [loan] may cover a new amount on it. Only the silent
-     * #831 cap on a split-bill loan: elsewhere a smaller part was the user's choice (the
-     * overflow prompt, which split loans never show). Fully repaid only: a Settle up forgave
-     * the rest, which recomputing would revive, and an open balance means the part was typed.
-     * ponytail: a smaller amount typed in "Mark as loan" that equals what was owed looks the same.
-     */
-    private suspend fun canReuseOverpayment(loan: LoanEntity): Boolean =
-        loanDao.getSharesForLoan(loan.id).isNotEmpty() && remainingFor(loan).signum() == 0 &&
-            unusedPayments(loan).isNotEmpty()
+    /** [amount] just went on [credit]'s loan: its payment repays it, up to the unused part. */
+    private suspend fun useCredit(credit: UnusedCredit, amount: BigDecimal) {
+        val row = transactionDao.getTransactionById(credit.paymentId) ?: return
+        val take = credit.amount.min(amount)
+        setRepaid(row, (row.loanContribution ?: row.amount) + take, (row.loanCredit ?: BigDecimal.ZERO) - take)
+        recalculateRemaining(credit.loanId)
+    }
 
-    /** Repayments on [loan] that count only part of themselves toward it (the #831 cap), latest first. */
-    private suspend fun unusedPayments(loan: LoanEntity): List<TransactionEntity> =
-        repayments(loan).filter { it.loanContribution != null && it.loanContribution < it.amount }
+    /** What [choice] says for the credit offered now: the credit to use, or null (a declined one is cleared). */
+    private suspend fun chosenCredit(personName: String, currency: String, billId: Long, choice: CreditChoice?): UnusedCredit? {
+        if (choice == null) return null
+        if (!choice.use) {
+            transactionDao.getTransactionById(choice.paymentId)?.let { setRepaid(it, it.loanContribution ?: it.amount, null) }
+            return null
+        }
+        return unusedCreditFor(personName, currency, billId)?.takeIf { it.paymentId == choice.paymentId }
+    }
+
+    /** Writes a repayment's counted part and its [credit] ([TransactionEntity.loanCredit]). */
+    private suspend fun setRepaid(row: TransactionEntity, contribution: BigDecimal, credit: BigDecimal?) {
+        val override = if (contribution.compareTo(row.amount) == 0) null else contribution
+        if (row.loanContribution == override && row.loanCredit == credit) return
+        transactionDao.updateTransaction(row.copy(loanContribution = override, loanCredit = credit, updatedAt = LocalDateTime.now()))
+    }
 
     private suspend fun repayments(loan: LoanEntity): List<TransactionEntity> =
         loanDao.getLinkedTransactions(loan.id)
@@ -160,25 +199,10 @@ class LoanRepository @Inject constructor(
             .sortedByDescending { it.dateTime }
 
     /**
-     * [amount] just went on [loan] ([canReuseOverpayment]): its payments' unused parts
-     * repay it, as far as they reach; what they don't reach reopens the loan.
-     */
-    private suspend fun coverWithUnusedPayments(loan: LoanEntity, amount: BigDecimal) {
-        var left = amount
-        for (row in unusedPayments(loan)) {
-            if (left.signum() <= 0) break
-            val part = row.loanContribution ?: continue
-            val take = (row.amount - part).min(left)
-            persistContributionOverride(row.id, part + take)
-            left -= take
-        }
-        recalculateRemaining(loan.id)
-    }
-
-    /**
-     * The undo of [coverWithUnusedPayments] when [loanId]'s principal drops: repayments
-     * beyond it give the extra back, latest first, so it counts as ordinary money again (#831).
-     * Split-bill loans only (callers check): other loans keep their rows as they were.
+     * When [loanId]'s principal drops: repayments beyond it give the extra back, latest
+     * first, so it counts as ordinary money again (#831), the undo of [useCredit]. A payment
+     * that still holds a credit gets the part back as credit; Settle up cleared that, so a
+     * forgiven balance never offers one. Split-bill loans only (callers check).
      */
     private suspend fun trimRepaidToPrincipal(loanId: Long) {
         val loan = loanDao.getLoanById(loanId) ?: return
@@ -187,7 +211,7 @@ class LoanRepository @Inject constructor(
             if (extra.signum() <= 0) break
             val part = row.loanContribution ?: row.amount
             val cut = part.min(extra)
-            persistContributionOverride(row.id, part - cut)
+            setRepaid(row, part - cut, row.loanCredit?.plus(cut))
             extra -= cut
         }
     }
@@ -202,8 +226,6 @@ class LoanRepository @Inject constructor(
     suspend fun addToExistingLoan(loanId: Long, contribution: BigDecimal, transactionId: Long, note: String? = null) = database.withTransaction {
         requireNotSplit(transactionId)
         val loan = loanDao.getLoanById(loanId) ?: return@withTransaction
-        // A settled loan only: [findLoanToJoin] checked how long ago it closed; a reopened one skips that.
-        val cover = loan.status == LoanStatus.SETTLED && canReuseOverpayment(loan)
         loanDao.updateLoan(
             loan.copy(
                 originalAmount = loan.originalAmount + contribution,
@@ -214,7 +236,37 @@ class LoanRepository @Inject constructor(
         loanDao.linkTransaction(transactionId, loanId)
         persistContributionOverride(transactionId, contribution)
         keepNote(transactionId, note)
-        if (cover) coverWithUnusedPayments(loan, contribution)
+    }
+
+    /**
+     * "Mark as loan" for a new [amount] to [personName], chosen and written in one
+     * transaction: their open loan, else with [credit] accepted the settled balance whose
+     * payment covers it (#1757), else a new loan. A credit used up since the prompt
+     * starts a new loan ([LoanJoin.creditGone]), never principal on a settled one.
+     */
+    suspend fun lendToPerson(
+        personName: String,
+        direction: LoanDirection,
+        amount: BigDecimal,
+        currency: String,
+        note: String?,
+        transactionId: Long,
+        credit: CreditChoice? = null,
+    ): LoanJoin = database.withTransaction {
+        val use = if (direction == LoanDirection.LENT) chosenCredit(personName, currency, transactionId, credit) else null
+        val active = loanDao.getActiveLoanByPersonAndDirection(personName, direction.name, currency)
+        when {
+            active != null -> {
+                addToExistingLoan(active.id, amount, transactionId, note)
+                LoanJoin(active.id, creditGone = false)
+            }
+            use != null -> {
+                addToExistingLoan(use.loanId, amount, transactionId, note)
+                useCredit(use, amount)
+                LoanJoin(use.loanId, creditGone = false)
+            }
+            else -> LoanJoin(createLoan(personName, direction, amount, currency, note, transactionId), creditGone = credit?.use == true)
+        }
     }
 
     /**
@@ -355,9 +407,11 @@ class LoanRepository @Inject constructor(
         // counts in full as ordinary income/spend rather than vanishing.
         val capped = if (wanted != null && owed != null && wanted > owed) owed else contribution
         loanDao.linkTransaction(transactionId, loanId)
-        if (capped != null) {
-            persistContributionOverride(transactionId, capped)
-        }
+        // A split bill's balance (#1757): what the app capped off may cover a later bill, if
+        // the user says so. What they left out by typing a smaller amount stays theirs.
+        val credit = if (wanted != null && owed != null && wanted > owed && loan != null && isSplitLoan(loan.id)) wanted - owed else null
+        // Read after the link: the row as it is now, written once.
+        transactionDao.getTransactionById(transactionId)?.let { setRepaid(it, capped ?: it.loanContribution ?: it.amount, credit) }
         keepNote(transactionId, note)
         // Judged from the loan this payment's own recalculation wrote, not a later read.
         return LoanMath.paidOff(before, recalculateRemaining(loanId))
@@ -454,7 +508,9 @@ class LoanRepository @Inject constructor(
             // Same cap as [recordRepayment]: anything beyond what's owed counts
             // as ordinary income/spend instead of vanishing (#831), unless it
             // turns the loan around.
-            loanContribution = if (flip) null else owed.takeIf { amount > it }
+            loanContribution = if (flip) null else owed.takeIf { amount > it },
+            // As in [recordRepayment]: the part capped off a split bill's balance (#1757).
+            loanCredit = (amount - owed).takeIf { !flip && it.signum() > 0 && isSplitLoan(loanId) }
         )
         val txId = transactionDao.insertTransaction(transaction)
         if (flip) {
@@ -526,42 +582,30 @@ class LoanRepository @Inject constructor(
             if (loan.originalAmount.compareTo(remainingPrincipal) != 0) {
                 loanDao.updateLoan(loan.copy(originalAmount = remainingPrincipal, updatedAt = LocalDateTime.now()))
             }
-            if (loanDao.getSharesForLoan(loanId).isNotEmpty()) trimRepaidToPrincipal(loanId)
+            if (isSplitLoan(loanId)) trimRepaidToPrincipal(loanId)
             recalculateRemaining(loanId)
         }
     }
 
     suspend fun updateOriginalAmount(loanId: Long, newAmount: BigDecimal): Unit = database.withTransaction {
         val loan = loanDao.getLoanById(loanId) ?: return@withTransaction
-        // A raise is covered by an overpayment's unused part, as a raised share is ([setPrincipal]).
-        val cover = newAmount > loan.originalAmount && canReuseOverpayment(loan)
         loanDao.updateLoan(
             loan.copy(
                 originalAmount = newAmount,
                 updatedAt = LocalDateTime.now()
             )
         )
-        if (cover) return@withTransaction coverWithUnusedPayments(loan, newAmount - loan.originalAmount)
-        if (loanDao.getSharesForLoan(loanId).isNotEmpty()) trimRepaidToPrincipal(loanId)
+        if (isSplitLoan(loanId)) trimRepaidToPrincipal(loanId)
         recalculateRemaining(loanId)
         Unit
     }
 
     // Under repaymentLock so a running refreshActiveLoans can't reopen it (see there).
-    suspend fun settleLoan(loanId: Long): Unit = repaymentLock.withLock {
-        val loan = loanDao.getLoanById(loanId) ?: return@withLock
-        loanDao.updateLoan(
-            loan.copy(
-                status = LoanStatus.SETTLED,
-                remainingAmount = BigDecimal.ZERO,
-                settledAt = LocalDateTime.now(),
-                updatedAt = LocalDateTime.now()
-            )
-        )
-    }
+    // Through [LoanDao.settleLoans]: it also clears the loan's payment credits (#1757).
+    suspend fun settleLoan(loanId: Long): Unit = settleLoans(listOf(loanId))
 
     /** Settles all [loanIds] atomically — same effect as [settleLoan] on each. */
-    suspend fun settleLoans(loanIds: List<Long>) = repaymentLock.withLock {
+    suspend fun settleLoans(loanIds: List<Long>): Unit = repaymentLock.withLock {
         loanDao.settleLoans(loanIds, LocalDateTime.now())
     }
 
@@ -602,13 +646,21 @@ class LoanRepository @Inject constructor(
     /**
      * Makes [shares] the people [transactionId] is split with. Each share is
      * money they owe you, on their active LENT loan in the transaction's
-     * currency, or the settled one [findLoanToJoin] picks (a new loan if neither), like "Mark as loan".
+     * currency (a new loan if they have none), like "Mark as loan".
      *
      * Saving again edits in place: a changed share moves its loan's principal
      * by the difference and a dropped person's share is undone, so repayments
      * already recorded stay on their loan. An empty list removes the split.
+     *
+     * [credits]: the user's answer, by person, to an [unusedCreditFor] prompt for a new
+     * share (#1757), re-checked here. Returns the people whose accepted credit was used
+     * meanwhile: their share started a new balance instead.
      */
-    suspend fun saveSplit(transactionId: Long, shares: List<SplitShare>) = database.withTransaction {
+    suspend fun saveSplit(
+        transactionId: Long,
+        shares: List<SplitShare>,
+        credits: Map<String, CreditChoice> = emptyMap(),
+    ): Set<String> = database.withTransaction {
         val txn = requireNotNull(transactionDao.getTransactionById(transactionId)) { "Transaction $transactionId not found" }
         if (shares.isNotEmpty()) {
             require(SplitRules.isBill(txn.transactionType)) { "Only an expense or a card purchase can be split" }
@@ -633,10 +685,14 @@ class LoanRepository @Inject constructor(
                 setPrincipal(loan, loan.originalAmount + next.amount - share.amount)
             }
         }
+        val gone = mutableSetOf<String>()
         for (share in wanted.values) {
-            val existing = findLoanToJoin(share.personName, LoanDirection.LENT, txn.currency)
+            val choice = credits[share.personName]
+            val use = chosenCredit(share.personName, txn.currency, transactionId, choice)
+            if (choice?.use == true && use == null) gone += share.personName
+            val existing = loanDao.getActiveLoanByPersonAndDirection(share.personName, LoanDirection.LENT.name, txn.currency)
+                ?: use?.let { loanDao.getLoanById(it.loanId) }
             val loanId = if (existing != null) {
-                val cover = existing.status == LoanStatus.SETTLED && canReuseOverpayment(existing)
                 loanDao.updateLoan(
                     existing.copy(
                         originalAmount = existing.originalAmount + share.amount,
@@ -644,7 +700,7 @@ class LoanRepository @Inject constructor(
                         updatedAt = LocalDateTime.now()
                     )
                 )
-                if (cover) coverWithUnusedPayments(existing, share.amount)
+                if (use != null) useCredit(use, share.amount)
                 existing.id
             } else {
                 loanDao.insertLoan(
@@ -660,6 +716,7 @@ class LoanRepository @Inject constructor(
             loanDao.insertShare(LoanShareEntity(transactionId = transactionId, loanId = loanId, amount = share.amount))
         }
         syncLentSharesTotal(transactionId)
+        gone
     }
 
     /**
@@ -687,14 +744,13 @@ class LoanRepository @Inject constructor(
      * recomputing what's left would reopen it for everything forgiven.
      */
     private suspend fun setPrincipal(loan: LoanEntity, principal: BigDecimal) {
-        // A raised share on a loan an overpayment had fully repaid: that payment covers it (#1757).
-        val cover = principal > loan.originalAmount && canReuseOverpayment(loan)
         loanDao.updateLoan(loan.copy(originalAmount = principal, updatedAt = LocalDateTime.now()))
-        if (cover) return coverWithUnusedPayments(loan, principal - loan.originalAmount)
         // Always a split-bill loan here, even once its last share is gone.
         trimRepaidToPrincipal(loan.id)
         if (loan.status != LoanStatus.SETTLED) recalculateRemaining(loan.id)
     }
+
+    private suspend fun isSplitLoan(loanId: Long): Boolean = loanDao.getSharesForLoan(loanId).isNotEmpty()
 
     // Every share, a soft-deleted bill's too: deleting a bill leaves its debt
     // standing (like a loan-linked bill), so the debt still holds the loan up.
@@ -742,7 +798,7 @@ class LoanRepository @Inject constructor(
         val updated = loan.copy(
             remainingAmount = remaining,
             status = newStatus,
-            // Kept when it already was: the overpayment window (#1757) and "settled this month" date the close.
+            // Kept when it already was: "settled this month" dates the close, not a later recount (#1757).
             settledAt = if (newStatus == LoanStatus.SETTLED) loan.settledAt.takeIf { loan.status == LoanStatus.SETTLED } ?: LocalDateTime.now() else null,
             updatedAt = LocalDateTime.now()
         )
@@ -750,6 +806,3 @@ class LoanRepository @Inject constructor(
         return updated
     }
 }
-
-/** How long after a loan closes its overpayment can still cover a new amount (#1757). */
-private const val OVERPAYMENT_REUSE_DAYS = 30L

@@ -321,12 +321,17 @@ class SubscriptionRepository @Inject constructor(
      * match exactly: same merchant and currency, due within 5 days of the
      * charge, at between half and double the old amount. Only a suggestion: the
      * user confirms it from the alert before [recordPriceChange] runs.
+     * Due is the cycle around the charge ([RecurringCharge.dueAround]), so a
+     * first new-price alert left unanswered doesn't stop later ones.
      */
-    suspend fun priceChangedSubscriptionFor(charge: TransactionEntity): SubscriptionEntity? =
-        if (charge.transactionType !in RecurringCharge.SPEND_TYPES) null
-        else activeExpenseSubscriptionsFor(charge.merchantName, charge.currency).firstOrNull {
-            RecurringCharge.isPriceChange(it.amount, it.nextPaymentDate, charge.amount, charge.dateTime.toLocalDate())
+    suspend fun priceChangedSubscriptionFor(charge: TransactionEntity): SubscriptionEntity? {
+        if (charge.transactionType !in RecurringCharge.SPEND_TYPES) return null
+        val date = charge.dateTime.toLocalDate()
+        return activeExpenseSubscriptionsFor(charge.merchantName, charge.currency).firstOrNull {
+            val due = RecurringCharge.dueAround(it.nextPaymentDate, it.billingCycle, date)
+            RecurringCharge.isPriceChange(it.amount, due, charge.amount, date)
         }
+    }
 
     /** [recordCharge] for a charge at a new price: the subscription now bills [newAmount]. */
     suspend fun recordPriceChange(subscription: SubscriptionEntity, newAmount: BigDecimal, chargeDate: LocalDate) {

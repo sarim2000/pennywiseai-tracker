@@ -128,6 +128,16 @@ object RecurringCharge {
     }
 
     /**
+     * The payment a charge on [chargeDate] would be for: [scheduled], moved on a
+     * [billingCycle] at a time until it's no more than [DUE_WINDOW_DAYS] before the
+     * charge. A stored date stays a cycle or more behind when a payment went
+     * unrecorded (a new price the user didn't confirm), and the charges after it
+     * must still be measured against their own cycle. Null when nothing is scheduled.
+     */
+    fun dueAround(scheduled: LocalDate?, billingCycle: String, chargeDate: LocalDate): LocalDate? =
+        scheduled?.let { nextPaymentShown(it, billingCycle, chargeDate.minusDays(DUE_WINDOW_DAYS)) }
+
+    /**
      * A template's next run as bills and incomes count it: its [RecurringTransactionEntity.nextDueDate],
      * or, when that's already past, its first run after [today]. One already due is the
      * daily worker's to post, and posting moves the schedule past today.

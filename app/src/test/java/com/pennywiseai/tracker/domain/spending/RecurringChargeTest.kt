@@ -76,6 +76,35 @@ class RecurringChargeTest {
     }
 
     @Test
+    fun `the due date around a charge catches up a schedule a missed new price left behind`() {
+        val jan10 = LocalDate.of(2027, 1, 10)
+        // Unconfirmed: the stored date stays on Jan 10, a month before the next charge.
+        assertEquals(LocalDate.of(2027, 2, 10), RecurringCharge.dueAround(jan10, "Monthly", LocalDate.of(2027, 2, 10)))
+        assertTrue(
+            RecurringCharge.isPriceChange(
+                BigDecimal("240"),
+                RecurringCharge.dueAround(jan10, "Monthly", LocalDate.of(2027, 2, 12)),
+                BigDecimal("300"),
+                LocalDate.of(2027, 2, 12)
+            )
+        )
+        // Several cycles behind, and on the window's edges.
+        assertEquals(LocalDate.of(2027, 4, 10), RecurringCharge.dueAround(jan10, "Monthly", LocalDate.of(2027, 4, 5)))
+        assertEquals(LocalDate.of(2027, 4, 10), RecurringCharge.dueAround(jan10, "Monthly", LocalDate.of(2027, 4, 15)))
+        // Mid-cycle: the next payment, too far off for a price change.
+        val midCycle = LocalDate.of(2027, 2, 25)
+        assertEquals(LocalDate.of(2027, 3, 10), RecurringCharge.dueAround(jan10, "Monthly", midCycle))
+        assertFalse(
+            RecurringCharge.isPriceChange(
+                BigDecimal("240"), RecurringCharge.dueAround(jan10, "Monthly", midCycle), BigDecimal("300"), midCycle
+            )
+        )
+        // A schedule ahead of the charge (paid, then an older SMS re-read) stays put.
+        assertEquals(LocalDate.of(2027, 3, 10), RecurringCharge.dueAround(LocalDate.of(2027, 3, 10), "Monthly", jan10))
+        assertNull(RecurringCharge.dueAround(null, "Monthly", jan10))
+    }
+
+    @Test
     fun `re-tap guard refuses a second payment but not the next cycle`() {
         val mar10 = LocalDate.of(2026, 3, 10)
         val mar15 = LocalDate.of(2026, 3, 15)

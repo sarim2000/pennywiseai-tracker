@@ -262,9 +262,7 @@ object InsightRules {
         val repriced = claim(subscriptions, unclaimed, latestFirst) { sub, charge ->
             val date = charge.dateTime.toLocalDate()
             // The payment around the charge, not a stored date a cycle or more behind it.
-            val due = sub.nextPaymentDate?.let {
-                RecurringCharge.nextPaymentShown(it, sub.billingCycle, date.minusDays(RecurringCharge.DUE_WINDOW_DAYS))
-            }
+            val due = RecurringCharge.dueAround(sub.nextPaymentDate, sub.billingCycle, date)
             canPay(sub, charge) && RecurringCharge.isPriceChange(sub.amount, due, charge.amount, date)
         }
         return subscriptions.mapNotNull { sub ->

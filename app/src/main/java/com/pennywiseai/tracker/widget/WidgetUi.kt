@@ -29,6 +29,7 @@ import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.LinearProgressIndicator
@@ -373,9 +374,11 @@ fun widgetMoney(context: Context, amount: BigDecimal, currency: String): String 
 fun WidgetText(text: String, style: TextStyle, modifier: GlanceModifier = GlanceModifier, maxLines: Int = 1) {
     val context = LocalContext.current
     val spoken = CurrencyFormatter.plainSigns(text)
-    val bitmap = if (spoken == text) null else SignedTextBitmaps.get(context, text, style)
+    val density = context.resources.displayMetrics.density
+    // An image can't wrap or ellipsize, so a line wider than the widget keeps the letters.
+    val bitmap = if (spoken == text) null else SignedTextBitmaps.get(context, text, style, LocalSize.current.width.value * density)
     if (bitmap == null) {
-        Text(text = text, modifier = modifier, style = style, maxLines = maxLines)
+        Text(text = spoken, modifier = modifier, style = style, maxLines = maxLines)
         return
     }
     // Text aligns to its absolute side (startTextAlign); a Box aligns by the launcher's direction.
@@ -387,7 +390,6 @@ fun WidgetText(text: String, style: TextStyle, modifier: GlanceModifier = Glance
         TextAlign.Right -> if (launcherRtl) Alignment.Start else Alignment.End
         else -> Alignment.Start
     }
-    val density = context.resources.displayMetrics.density
     Box(modifier, contentAlignment = Alignment(horizontal, Alignment.CenterVertically)) {
         Image(
             provider = ImageProvider(bitmap),
@@ -404,21 +406,23 @@ private object SignedTextBitmaps {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
-    /** [text] at [style]'s size (sp, at the user's font scale, as [fitFontSize] measures) and weight; null below API 29. */
-    fun get(context: Context, text: String, style: TextStyle): Bitmap? {
+    /** [text] at [style]'s size (sp, at the user's font scale, as [fitFontSize] measures) and weight; null below API 29 or when wider than [maxWidth] px. */
+    fun get(context: Context, text: String, style: TextStyle, maxWidth: Float): Bitmap? {
         val metrics = context.resources.displayMetrics
         val size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, (style.fontSize ?: 14.sp).value, metrics)
         val weight = style.fontWeight?.value ?: 400
         val key = "$text:$size:$weight"
-        cache.get(key)?.let { return it }
+        cache.get(key)?.let { return it.takeIf { cached -> cached.width <= maxWidth } }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = CurrencySigns.systemTypeface(context, weight) ?: return null
             textSize = size
             color = android.graphics.Color.WHITE
         }
         val font = paint.fontMetrics
+        val width = paint.measureText(text)
+        if (width > maxWidth) return null
         val bitmap = createBitmap(
-            ceil(paint.measureText(text)).toInt().coerceAtLeast(1),
+            ceil(width).toInt().coerceAtLeast(1),
             ceil(font.descent - font.ascent).toInt().coerceAtLeast(1)
         )
         Canvas(bitmap).drawText(text, 0f, -font.ascent, paint)

@@ -8,12 +8,13 @@ body:
     attributes:
       value: |
         > [!WARNING]
-        > **Remove your personal data before pasting any SMS.** Issues are public.
+        > **Remove your personal data before pasting any SMS or email.** Issues are public.
         >
         > - **Account and card numbers:** replace the digits with `X`.
         > - **Reference / transaction numbers:** replace with made-up digits of the same length.
         > - **Balances and amounts:** replace with made-up numbers (keep them numbers).
         > - **Names, UPI IDs, phone numbers, email addresses:** replace the whole thing, letters included (e.g. `name@okbank` → `xxxx@xxxx`).
+        > - **Emails:** also your name after "Dear", and your own email address. The bank's sending address can stay.
         >
         > Keep the wording, spacing and punctuation as they are — that's what the parser is written against.
 
@@ -37,17 +38,18 @@ body:
     id: sender-id
     attributes:
       label: Sender ID(s)
-      description: The name or number shown at the top of the bank's SMS chat, where a contact's name would be. Copy it exactly, and list every one you've seen for this bank.
-      placeholder: e.g. Fineco, or AD-ICICIB, JM-ICICIB
+      description: "For an SMS: the name or number shown at the top of the bank's SMS chat, where a contact's name would be. For an alert email: the address it came from. Copy it exactly, and list every one you've seen for this bank."
+      placeholder: e.g. Fineco, or AD-ICICIB, JM-ICICIB, or alerts@hdfcbank.net
     validations:
       required: true
 
   - type: textarea
     id: sms-examples
     attributes:
-      label: SMS examples (masked)
+      label: SMS or email examples (masked)
       description: |
-        Paste at least 2 SMS, ideally different transaction types. Put the sender above each one.
+        Paste at least 2 SMS or alert emails, ideally different transaction types. Put the sender above each one.
+        For an email, paste its text (not a screenshot); the footer below the bank's sign-off can go.
         **Mask personal data first** (see the warning above).
       placeholder: |
         Sender: AD-XXXXXX
@@ -87,5 +89,5 @@ body:
     attributes:
       label: Personal data
       options:
-        - label: I replaced account/card numbers, reference numbers, balances, names, UPI IDs, phone numbers and email addresses in the SMS above.
+        - label: I replaced account/card numbers, reference numbers, balances, names, UPI IDs, phone numbers and email addresses in the messages above.
           required: true

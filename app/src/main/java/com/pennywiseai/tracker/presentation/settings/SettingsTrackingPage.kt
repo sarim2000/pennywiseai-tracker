@@ -4,16 +4,27 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
+import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.email.GmailSync
 import com.pennywiseai.tracker.navigation.BackgroundAccess
 import com.pennywiseai.tracker.navigation.SmsCheckup
 import com.pennywiseai.tracker.navigation.UnrecognizedSms
@@ -21,6 +32,7 @@ import com.pennywiseai.tracker.presentation.permission.PermissionViewModel
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.utils.AppDates
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 // ── Automatic tracking ──
@@ -33,6 +45,7 @@ internal fun TrackingPage(
     permissionViewModel: PermissionViewModel = hiltViewModel(),
     trackedAppsViewModel: TrackedAppsViewModel = hiltViewModel(),
     backgroundAccessViewModel: BackgroundAccessViewModel = hiltViewModel(),
+    gmailViewModel: GmailViewModel = hiltViewModel(),
 ) {
     val smsScanMonths by settingsViewModel.smsScanMonths.collectAsStateWithLifecycle(initialValue = 3)
     val smsScanAllTime by settingsViewModel.smsScanAllTime.collectAsStateWithLifecycle(initialValue = false)
@@ -141,6 +154,8 @@ internal fun TrackingPage(
     if (backgroundStepsLeft == null) {
         BackgroundAccessRow(stepsLeft = null) { onNavigate(BackgroundAccess) }
     }
+
+    if (gmailViewModel.isAvailable) GmailSection(gmailViewModel)
 
     if (showTrackedAppsDialog) {
         TrackedAppsDialog(
@@ -278,4 +293,196 @@ private fun formatSmsScanCustomDateShort(dateMillis: Long): String {
         .atZone(java.time.ZoneId.systemDefault())
         .toLocalDate()
         .format(AppDates.dayMonthFormatter())
+}
+
+@Composable
+private fun GmailSection(viewModel: GmailViewModel) {
+    val enabled by viewModel.enabled.collectAsStateWithLifecycle()
+    val customSenders by viewModel.customSenders.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
+    val status by viewModel.status.collectAsStateWithLifecycle()
+    val fromEmail by viewModel.emailTransactions.collectAsStateWithLifecycle()
+    var explain by remember { mutableStateOf(false) }
+    var showSenders by remember { mutableStateOf(false) }
+    var askRange by remember { mutableStateOf(false) }
+    val consentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { if (it.resultCode == android.app.Activity.RESULT_OK) viewModel.connect() }
+    LaunchedEffect(viewModel) { viewModel.rangeRequests.collect { askRange = true } }
+    LaunchedEffect(viewModel) {
+        viewModel.consentRequests.collect {
+            consentLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(it).build())
+        }
+    }
+
+    SectionHeaderV2(title = stringResource(R.string.settings_group_email))
+    SettingsGroup {
+        SettingsSwitchRow(
+            icon = Icons.Default.Email,
+            title = stringResource(R.string.settings_gmail_alerts_title),
+            subtitle = if (enabled) gmailStatusText(progress, status, fromEmail) else stringResource(R.string.settings_gmail_alerts_subtitle),
+            checked = enabled,
+            onCheckedChange = { on -> if (on) explain = true else viewModel.disconnect() },
+            position = ListItemPosition.Top
+        )
+        if (enabled) {
+            SettingsNavItem(
+                icon = Icons.Default.Refresh,
+                title = stringResource(R.string.gmail_check_now),
+                subtitle = stringResource(R.string.gmail_check_now_subtitle),
+                onClick = { viewModel.checkNow() },
+                position = ListItemPosition.Middle
+            )
+        }
+        SettingsNavItem(
+            icon = Icons.Default.AlternateEmail,
+            title = stringResource(R.string.gmail_senders_title),
+            subtitle = stringResource(R.string.gmail_senders_subtitle),
+            onClick = { showSenders = true },
+            position = ListItemPosition.Bottom,
+            trailingText = (viewModel.builtInSenders.size + customSenders.size).toString()
+        )
+    }
+    if (askRange) GmailRangeDialog(onDismiss = { askRange = false }) { days -> askRange = false; viewModel.start(days) }
+    if (showSenders) GmailSendersDialog(viewModel, customSenders) { showSenders = false }
+
+    if (explain) {
+        AlertDialog(
+            onDismissRequest = { explain = false },
+            icon = { Icon(Icons.Default.Email, contentDescription = null) },
+            title = { Text(stringResource(R.string.gmail_connect_title)) },
+            text = { Text(stringResource(R.string.gmail_connect_body)) },
+            confirmButton = {
+                TextButton(onClick = { explain = false; viewModel.connect() }) {
+                    Text(stringResource(R.string.gmail_connect_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { explain = false }) { Text(stringResource(android.R.string.cancel)) }
+            }
+        )
+    }
+}
+
+/** After access is granted: how far back the first check reads. Nothing is read until the user picks. */
+@Composable
+private fun GmailRangeDialog(onDismiss: () -> Unit, onStart: (Int) -> Unit) {
+    val options = listOf(
+        0 to R.string.gmail_range_new,
+        30 to R.string.gmail_range_month,
+        90 to R.string.gmail_range_quarter,
+        365 to R.string.gmail_range_year,
+    )
+    var days by remember { mutableStateOf(90) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.Email, contentDescription = null) },
+        title = { Text(stringResource(R.string.gmail_range_title)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.gmail_range_body), style = MaterialTheme.typography.bodyMedium)
+                options.forEach { (value, label) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+                            .selectable(selected = days == value, role = Role.RadioButton) { days = value }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        RadioButton(selected = days == value, onClick = null)
+                        Text(stringResource(label), modifier = androidx.compose.ui.Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onStart(days) }) { Text(stringResource(R.string.gmail_range_start)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } }
+    )
+}
+
+/** What the email reader is doing: reading now, how the last check went, or that the first one is coming. */
+@Composable
+private fun gmailStatusText(progress: GmailSync.Progress?, status: GmailSync.Status?, fromEmail: Int): String {
+    progress?.let { return stringResource(R.string.gmail_status_reading, it.done, it.total) }
+    val checkedAt = status?.checkedAt ?: return stringResource(R.string.gmail_status_waiting)
+    val time = java.time.Instant.ofEpochMilli(checkedAt).atZone(java.time.ZoneId.systemDefault())
+        .format(java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT))
+    val line = status.error?.let { stringResource(R.string.gmail_status_failed, time, it) }
+        ?: pluralStringResource(R.plurals.gmail_status_done, fromEmail, time, fromEmail)
+    return status.account?.takeIf { it.isNotEmpty() }?.let { "$it\n$line" } ?: line
+}
+
+/** Every address PennyWise reads mail from: the banks it knows, then the user's own, which they can add and remove. */
+@Composable
+private fun GmailSendersDialog(viewModel: GmailViewModel, custom: List<String>, onDismiss: () -> Unit) {
+    var input by remember { mutableStateOf("") }
+    var invalid by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val add: () -> Unit = { scope.launch { if (viewModel.addSender(input)) input = "" else invalid = true } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.AlternateEmail, contentDescription = null) },
+        title = { Text(stringResource(R.string.gmail_senders_title)) },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn {
+                item {
+                    Text(stringResource(R.string.gmail_senders_body), style = MaterialTheme.typography.bodyMedium)
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it; invalid = false },
+                        label = { Text(stringResource(R.string.gmail_senders_add_hint)) },
+                        singleLine = true,
+                        isError = invalid,
+                        supportingText = if (invalid) { { Text(stringResource(R.string.gmail_senders_invalid)) } } else null,
+                        // The keyboard's own action adds it, since the keyboard covers the dialog's buttons.
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Email,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                        ),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (input.isNotBlank()) add() }),
+                        trailingIcon = {
+                            IconButton(enabled = input.isNotBlank(), onClick = add) {
+                                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.gmail_senders_add))
+                            }
+                        },
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 12.dp)
+                    )
+                }
+                if (custom.isNotEmpty()) {
+                    item { SendersHeader(stringResource(R.string.gmail_senders_yours)) }
+                    items(custom.size) { i ->
+                        val sender = custom[i]
+                        ListItem(
+                            headlineContent = { Text(sender) },
+                            trailingContent = {
+                                IconButton(onClick = { viewModel.removeSender(sender) }) {
+                                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.gmail_senders_remove, sender))
+                                }
+                            },
+                            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
+                        )
+                    }
+                }
+                item { SendersHeader(stringResource(R.string.gmail_senders_builtin)) }
+                items(viewModel.builtInSenders.size) { i ->
+                    val (bank, bankDomains) = viewModel.builtInSenders[i]
+                    ListItem(
+                        headlineContent = { Text(bank) },
+                        supportingContent = { Text(bankDomains.joinToString(", ")) },
+                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.gmail_senders_done)) } }
+    )
+}
+
+@Composable
+private fun SendersHeader(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = androidx.compose.ui.Modifier.padding(top = 16.dp, bottom = 4.dp)
+    )
 }

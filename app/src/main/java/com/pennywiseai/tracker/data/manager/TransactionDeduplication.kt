@@ -100,7 +100,11 @@ object TransactionDeduplication {
         val incomingIsNotification = incoming.smsSender in notificationAliases
         return nearby.any { saved ->
             if ((saved.smsSender in notificationAliases) == incomingIsNotification) return@any false
-            isSameSourceCharge(saved, incoming, resolveAccount)
+            // Both channels quote the bank's reference, while their merchant wording differs.
+            val sameReference = !incoming.reference.isNullOrBlank() && saved.reference == incoming.reference &&
+                saved.amount.compareTo(incoming.amount) == 0 && saved.currency == incoming.currency &&
+                accountsMatch(saved.accountNumber, incoming.accountNumber)
+            sameReference || isSameSourceCharge(saved, incoming, resolveAccount)
         }
     }
 

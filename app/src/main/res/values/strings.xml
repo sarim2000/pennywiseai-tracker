@@ -205,4 +205,39 @@
     <string name="settings_hide_widget_amounts_subtitle">Home screen widgets show •••• while App Lock is on</string>
     <!-- Goal widgets: what TalkBack reads for a goal's ring while amounts are hidden -->
     <string name="widget_goal_progress_hidden">Progress hidden</string>
+    <!-- Gmail bank alerts -->
+    <string name="settings_group_email">Email</string>
+    <string name="settings_gmail_alerts_title">Read bank alert emails</string>
+    <string name="settings_gmail_alerts_subtitle">Gmail, read-only. Only bank alerts, read on this phone</string>
+    <string name="gmail_connect_title">Read bank alerts from Gmail?</string>
+    <string name="gmail_connect_body">Banks are cutting SMS alerts for small payments but still email every one. PennyWise can read those alert emails to track them.\n\n• Only mail from your banks\' alert addresses is fetched.\n• It is read on this phone. Nothing is sent to us or anyone else.\n• Only the alert text is kept, with its transaction.\n\nGoogle\'s screen will say PennyWise can read all your email: that is the narrowest Gmail access Google offers. PennyWise still only fetches your banks\' alerts. You can disconnect here any time.</string>
+    <string name="gmail_senders_title">Senders</string>
+    <string name="gmail_senders_subtitle">Whose mail is read. Add your own</string>
+    <string name="gmail_senders_body">Only mail from these addresses is read. Add a bank or app that emails you payments. An email that looks like a payment but that PennyWise can\'t read waits in Unrecognized, where you can teach it.</string>
+    <string name="gmail_range_title">Read past emails?</string>
+    <string name="gmail_range_body">Choose how far back the first check reads. After that, new alerts are read on their own.</string>
+    <string name="gmail_range_new">Only new emails</string>
+    <string name="gmail_range_month">Last month</string>
+    <string name="gmail_range_quarter">Last 3 months</string>
+    <string name="gmail_range_year">Last year</string>
+    <string name="gmail_range_start">Start</string>
+    <string name="gmail_check_now">Check now</string>
+    <string name="gmail_check_now_subtitle">Read new bank emails right away</string>
+    <string name="notif_gmail_channel">Email reading</string>
+    <string name="gmail_status_reading">Reading emails… %1$d of %2$d</string>
+    <string name="gmail_status_waiting">Connected. First check starts shortly</string>
+    <string name="gmail_status_failed">Check failed %1$s: %2$s</string>
+    <plurals name="gmail_status_done">
+        <item quantity="one">Checked %1$s · %2$d transaction from email so far</item>
+        <item quantity="other">Checked %1$s · %2$d transactions from email so far</item>
+    </plurals>
+    <string name="email_sender_label">%1$s · email</string>
+    <string name="gmail_senders_add_hint">e.g. alerts@bank.com</string>
+    <string name="gmail_senders_add">Add sender</string>
+    <string name="gmail_senders_invalid">Enter an email address or a domain</string>
+    <string name="gmail_senders_yours">Added by you</string>
+    <string name="gmail_senders_builtin">Built in</string>
+    <string name="gmail_senders_remove">Remove %1$s</string>
+    <string name="gmail_senders_done">Done</string>
+    <string name="gmail_connect_confirm">Continue</string>
 </resources>

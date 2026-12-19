@@ -37,6 +37,10 @@ open class TransactionRepository @Inject constructor(
     private val goalRepository: GoalRepository,
     private val refundLinkDao: RefundLinkDao
 ) {
+    /** Transactions read from bank alert emails, for the email status in Settings. */
+    fun observeEmailTransactionCount(): Flow<Int> =
+        transactionDao.observeCountFromSendersOrAddresses(com.pennywiseai.tracker.data.email.BankEmailSenders.aliases)
+
     suspend fun getWebhookChanges(start: LocalDateTime, end: LocalDateTime, currency: String, profileId: String) =
         transactionDao.getWebhookChanges(start, end, currency, profileId)
 

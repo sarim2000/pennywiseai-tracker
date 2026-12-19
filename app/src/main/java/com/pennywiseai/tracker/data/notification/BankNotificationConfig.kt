@@ -4,6 +4,8 @@ import android.app.Notification
 import android.content.Context
 import android.content.pm.PackageManager
 import com.pennywiseai.parser.core.bank.BankParserFactory
+import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.email.BankEmailSenders
 
 /**
  * Configuration and helpers for ingesting bank notifications.
@@ -46,7 +48,9 @@ object BankNotificationConfig {
      * How to show a suggestion's sender: a tracked app (#994) is stored by package,
      * so show its name ("Robinhood"). An SMS sender isn't a package and stays as is.
      */
-    fun displayName(context: Context, sender: String): String = try {
+    fun displayName(context: Context, sender: String): String = BankEmailSenders.bankFor(sender)?.let {
+        context.getString(R.string.email_sender_label, it)
+    } ?: try {
         val pm = context.packageManager
         pm.getApplicationLabel(pm.getApplicationInfo(sender, 0)).toString()
     } catch (e: PackageManager.NameNotFoundException) {

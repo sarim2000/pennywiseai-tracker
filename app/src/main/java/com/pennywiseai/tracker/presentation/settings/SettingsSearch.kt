@@ -117,7 +117,10 @@ private class Row(
 // Mascot Playground developer mode), the Pro/support row, which differs by flavor,
 // and the Help links, which leave the app. Pro-gated screens (AI access, webhooks)
 // point at their page so its upgrade gate applies.
-internal fun settingsSearchIndex(sdkInt: Int = Build.VERSION.SDK_INT): List<SettingsSearchEntry> = buildList {
+internal fun settingsSearchIndex(
+    sdkInt: Int = Build.VERSION.SDK_INT,
+    gmail: Boolean = com.pennywiseai.tracker.BuildConfig.DEBUG && com.pennywiseai.tracker.BuildConfig.FLAVOR == "standard",
+): List<SettingsSearchEntry> = buildList {
     fun page(title: Int, subtitle: Int?, icon: ImageVector, target: NavKey, vararg rows: Row) {
         add(SettingsSearchEntry(title, subtitle, null, icon, target))
         rows.filter { it.visible }.forEach {
@@ -141,6 +144,13 @@ internal fun settingsSearchIndex(sdkInt: Int = Build.VERSION.SDK_INT): List<Sett
         Row(R.string.settings_hide_sms_alerts_title, R.string.settings_hide_sms_alerts_subtitle),
         Row(R.string.settings_tracked_apps_title),
         Row(R.string.background_access_title, R.string.background_access_settings_subtitle, BackgroundAccess),
+        // Same gate as GmailViewModel.isAvailable: Play builds, debug only until Google verifies the scope.
+        // Check now only shows once connected, so it's a keyword here.
+        Row(
+            R.string.settings_gmail_alerts_title, R.string.settings_gmail_alerts_subtitle,
+            keywords = listOf(R.string.gmail_senders_title, R.string.gmail_check_now),
+            visible = gmail,
+        ),
     )
     section(
         R.string.settings_accounts_categories_title, R.string.settings_accounts_categories_summary, Icons.Default.AccountBalance, SettingsSection.ACCOUNTS,

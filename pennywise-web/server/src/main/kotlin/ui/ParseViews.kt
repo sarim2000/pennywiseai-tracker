@@ -122,7 +122,7 @@ object ParseViews {
                             span(classes = "eyebrow") { +"Free tool" }
                             h1 { +"Bank SMS parser" }
                             p(classes = "lede") {
-                                +"Paste a bank SMS and see what PennyWise reads from it. This web demo covers fewer banks than the app. "
+                                +"Paste a bank SMS or alert email and see what PennyWise reads from it. This web demo covers fewer banks than the app. "
                                 +"Spot a mistake? Report it to help improve accuracy."
                             }
                         }
@@ -145,8 +145,8 @@ object ParseViews {
                             attributes["hx-swap"] = "innerHTML"
                             attributes["hx-indicator"] = "#indicator"
 
-                            h2 { +"Your SMS" }
-                            p(classes = "muted") { +"Enter the sender ID exactly as it appears on your phone." }
+                            h2 { +"Your message" }
+                            p(classes = "muted") { +"Enter the sender ID exactly as it appears on your phone. For an alert email, enter the bank and EMAIL, e.g. HDFC EMAIL." }
 
                             label { htmlFor = "sender"; +"Sender ID" }
                             input(type = InputType.text, name = "sender") {
@@ -155,7 +155,7 @@ object ParseViews {
 
                             label { htmlFor = "smsBody"; +"Message Body" }
                             textArea {
-                                id = "smsBody"; name = "smsBody"; placeholder = "Paste SMS body here"; required = true
+                                id = "smsBody"; name = "smsBody"; placeholder = "Paste the SMS, or the email's text, here"; required = true
                             }
 
                             input(type = InputType.hidden, name = "timestamp") { id = "timestamp" }

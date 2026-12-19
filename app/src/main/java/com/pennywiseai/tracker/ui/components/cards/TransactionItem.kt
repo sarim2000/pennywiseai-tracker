@@ -165,6 +165,10 @@ fun TransactionItem(
                 add(resources.getString(R.string.txn_detail_budget_impact_refund))
             }
             if (transaction.isRecurring) add(resources.getString(R.string.txn_item_tag_recurring))
+            // Read from a bank's alert email rather than its SMS.
+            if (com.pennywiseai.tracker.data.email.BankEmailSenders.isEmailSender(transaction.smsSender)) {
+                add(resources.getString(R.string.txn_item_tag_email))
+            }
             if (isEffectivelyBusiness) add(resources.getString(R.string.txn_item_tag_business))
             // Mark rows the user excluded from analytics so it's visible in the
             // list which ones are skipped by spending stats (#451).

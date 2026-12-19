@@ -467,6 +467,10 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0")
     fun observeActiveTransactionCount(): Flow<Int>
 
+    /** Live count of visible transactions from these senders, or from any address (a sender the user added to email reading). */
+    @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0 AND (sms_sender IN (:senders) OR sms_sender LIKE '%@%')")
+    fun observeCountFromSendersOrAddresses(senders: Set<String>): Flow<Int>
+
     /**
      * One-shot row count, read *inside* the delete-all transaction to check that
      * the table still holds exactly what the user confirmed before anything is

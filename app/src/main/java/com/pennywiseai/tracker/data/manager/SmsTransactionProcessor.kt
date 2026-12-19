@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.bank.BankParserFactory
+import com.pennywiseai.parser.core.bank.BaseIndianBankParser
 import com.pennywiseai.tracker.core.TransactionWidgets
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
@@ -12,6 +13,7 @@ import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.email.BankEmailSenders
 import com.pennywiseai.tracker.data.events.TransactionEvents
 import com.pennywiseai.tracker.data.events.TransactionOrigin
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
@@ -45,7 +47,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.toJavaLocalDateTime
 import java.math.BigDecimal
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -80,6 +84,14 @@ class SmsTransactionProcessor @Inject constructor(
     private val bankAccountMerges = BankAccountMergeStore(appContext)
     companion object {
         private const val TAG = "SmsTransactionProcessor"
+
+        /** Non-SMS channels a bank's charge can also arrive by: (banks, channel aliases, ± minutes). */
+        private val otherChannels by lazy {
+            listOf(
+                Triple(BankNotificationConfig.notificationBankNames, BankNotificationConfig.notificationAliases, 2L),
+                Triple(BankEmailSenders.bankNames, BankEmailSenders.aliases, 15L),
+            )
+        }
     }
 
     /**
@@ -143,6 +155,28 @@ class SmsTransactionProcessor @Inject constructor(
             Log.e(TAG, "Error processing SMS", e)
             return ProcessingResult(false, reason = e.message)
         }
+    }
+
+    /**
+     * Records a bank's balance-only alert (no transaction in it), e.g. HDFC's daily balance email.
+     * Returns false when [body] isn't one. A re-read alert (same account, time and balance) is not stored twice.
+     */
+    suspend fun saveBalanceAlert(sender: String, body: String, timestamp: Long): Boolean {
+        val parser = BankParserFactory.getParsers(sender).filterIsInstance<BaseIndianBankParser>()
+            .firstOrNull { it.isBalanceUpdateNotification(body) } ?: return false
+        val info = parser.parseBalanceUpdate(body) ?: return false
+        val at = info.asOfDate?.toJavaLocalDateTime()
+            ?: LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneId.systemDefault())
+        BankAccountMergeStore.mutationMutex.withLock {
+            val currency = parser.getCurrency()
+            val suffix = info.accountLast4?.let { bankAccountMerges.resolveSuffix(info.bankName, currency, it) }
+            if (ignoredAccountsStore.isIgnored(info.bankName, suffix)) return true
+            val account = suffix ?: "XXXX"
+            val latest = accountBalanceRepository.getLatestBalance(info.bankName, account)
+            if (latest?.timestamp == at && latest.balance.compareTo(info.balance) == 0) return true
+            accountBalanceRepository.insertBalanceUpdate(info.bankName, account, info.balance, at, currency = currency)
+        }
+        return true
     }
 
     /**
@@ -219,20 +253,22 @@ class SmsTransactionProcessor @Inject constructor(
             }
 
             // Same charge already booked from the bank's other channel (SMS vs app
-            // notification). Runs under saveLock, together with the insert below.
-            val otherChannel = if (entity.bankName in BankNotificationConfig.notificationBankNames) {
-                transactionRepository.getTransactionByAmountAndDateIncludingDeleted(
+            // notification, SMS vs alert email). Runs under saveLock, together with
+            // the insert below. Email lags the SMS by minutes, so its window is wider;
+            // a row with the same reference number is the same charge up to a day apart.
+            for ((bankNames, aliases, minutes) in otherChannels) {
+                if (entity.bankName !in bankNames) continue
+                val window = if (entity.reference.isNullOrBlank()) minutes else 24 * 60L
+                val nearby = transactionRepository.getTransactionByAmountAndDateIncludingDeleted(
                     entity.amount,
-                    entity.dateTime.minusMinutes(2),
-                    entity.dateTime.plusMinutes(2)
-                )
-            } else {
-                emptyList()
-            }
-            if (otherChannel.isNotEmpty()) {
-                if (TransactionDeduplication.isBookedByOtherChannel(
-                        entity, otherChannel, BankNotificationConfig.notificationAliases, bankAccountMerges::resolve
-                    )
+                    entity.dateTime.minusMinutes(window),
+                    entity.dateTime.plusMinutes(window)
+                ).filter {
+                    it.reference == entity.reference ||
+                        Duration.between(it.dateTime, entity.dateTime).abs().toMinutes() <= minutes
+                }
+                if (nearby.isNotEmpty() &&
+                    TransactionDeduplication.isBookedByOtherChannel(entity, nearby, aliases, bankAccountMerges::resolve)
                 ) {
                     Log.d(TAG, "Already booked from the other channel: ${entity.transactionHash}")
                     return ProcessingResult(false, reason = "Duplicate transaction", intentionallySkipped = true)

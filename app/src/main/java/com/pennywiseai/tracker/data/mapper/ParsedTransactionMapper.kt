@@ -189,22 +189,22 @@ internal fun ParsedTransaction.forDeferredBalance(saved: TransactionEntity): Par
     return this
 }
 
+private const val ATM_PREFIX = "ATM - "
+
 /**
  * Normalizes merchant name to consistent format.
  * Converts all-caps to proper case, preserves already mixed case.
  */
 private fun normalizeMerchantName(name: String): String {
     val trimmed = name.trim()
+    // The "ATM - " a parser puts before a withdrawal's place is ours: keep it as
+    // written and normalize only the place, which came from the SMS.
+    if (trimmed.startsWith(ATM_PREFIX)) return ATM_PREFIX + normalizeMerchantName(trimmed.removePrefix(ATM_PREFIX))
 
     // If it's all uppercase, convert to proper case
     return if (trimmed == trimmed.uppercase()) {
         trimmed.lowercase().split(" ").joinToString(" ") { word ->
-            when {
-                // An acronym, not a word: "ATM - <place>" must not read "Atm - <Place>".
-                word == "atm" -> "ATM"
-                word.isEmpty() -> word
-                else -> word.substring(0, 1).uppercase() + word.substring(1)
-            }
+            if (word.isEmpty()) word else word.substring(0, 1).uppercase() + word.substring(1)
         }
     } else {
         // Already has mixed case, keep as is

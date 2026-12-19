@@ -13,9 +13,14 @@ class MerchantNameNormalizationTest {
         timestamp = 0, bankName = "Example Bank"
     ).toEntity().merchantName
 
-    @Test fun allCapsNameKeepsAtmUppercase() {
+    @Test fun addedAtmPrefixStaysUppercase() {
         assertEquals("ATM - Sample Branch", merchantOf("ATM - SAMPLE BRANCH"))
-        assertEquals("ATM Sample Mall", merchantOf("ATM SAMPLE MALL"))
+        assertEquals("ATM - Sample Branch", merchantOf("ATM - Sample Branch"))
+    }
+
+    @Test fun atmFromTheSmsIsNormalizedLikeAnyOtherWord() {
+        assertEquals("Atm Sample Mall", merchantOf("ATM SAMPLE MALL"))
+        assertEquals("Cib (atm)", merchantOf("CIB (ATM)"))
     }
 
     @Test fun otherAllCapsWordsAreTitleCased() {

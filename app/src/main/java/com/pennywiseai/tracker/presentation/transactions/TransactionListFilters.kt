@@ -98,7 +98,8 @@ internal fun filterByType(
 
 /**
  * Rows matching [query]; a blank query is no search at all. See [matchesSearch]. [amountOf] is
- * the amount the row shows, its split share under a category filter (#1192).
+ * the amount the row shows, its split share under a category filter (#1192). While [amountsHidden],
+ * a number matches neither amounts nor SMS text, or the results would give the masked figures away.
  */
 internal fun filterBySearch(
     transactions: List<TransactionEntity>,
@@ -106,13 +107,15 @@ internal fun filterBySearch(
     tagsById: Map<Long, List<String>>,
     aliasByMerchant: Map<String, String>,
     amountOf: (TransactionEntity) -> BigDecimal = { it.amount },
+    amountsHidden: Boolean = false,
 ): List<TransactionEntity> {
     if (query.isBlank()) return transactions
     val amountQuery = query.replace(",", "").replace(" ", "").trim()
         .takeIf { it.isNotEmpty() && it.all { char -> char.isDigit() || char == '.' } }
+    val hideNumbers = amountsHidden && amountQuery != null
     return transactions.filter { row ->
-        row.matchesSearch(query, tagsById[row.id], aliasByMerchant[row.merchantName]) ||
-            (amountQuery != null && amountOf(row).toPlainString().contains(amountQuery))
+        row.matchesSearch(query, tagsById[row.id], aliasByMerchant[row.merchantName], searchSms = !hideNumbers) ||
+            (amountQuery != null && !hideNumbers && amountOf(row).toPlainString().contains(amountQuery))
     }
 }
 
@@ -124,13 +127,14 @@ private fun TransactionEntity.matchesSearch(
     query: String,
     tags: List<String>?,
     merchantAlias: String?,
+    searchSms: Boolean = true,
 ): Boolean =
     merchantName.contains(query, ignoreCase = true) ||
         description?.contains(query, ignoreCase = true) == true ||
         reference?.contains(query, ignoreCase = true) == true ||
         tags?.any { it.contains(query, ignoreCase = true) } == true ||
         merchantAlias?.contains(query, ignoreCase = true) == true ||
-        smsBody?.contains(query, ignoreCase = true) == true
+        (searchSms && smsBody?.contains(query, ignoreCase = true) == true)
 
 /**
  * The (first, second) tag filter after dropping any tag for which [exists] is false; a second tag

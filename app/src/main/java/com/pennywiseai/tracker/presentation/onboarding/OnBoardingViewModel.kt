@@ -256,6 +256,7 @@ class OnBoardingViewModel @Inject constructor(
                             _uiState.update {
                                 it.copy(
                                     isScanning = true,
+                                    scanFailed = false,
                                     scanTotal = total,
                                     scanProcessed = processed,
                                     scanParsed = parsed,
@@ -278,7 +279,7 @@ class OnBoardingViewModel @Inject constructor(
                         }
                         else -> {
                             // ENQUEUED, BLOCKED: queued (or rescheduled after a kill) counts as running.
-                            _uiState.update { it.copy(isScanning = true, scanCompleted = false) }
+                            _uiState.update { it.copy(isScanning = true, scanCompleted = false, scanFailed = false) }
                         }
                     }
                 }
@@ -361,6 +362,7 @@ class OnBoardingViewModel @Inject constructor(
 internal fun OnBoardingUiState.completedWith(out: Data): OnBoardingUiState = copy(
     isScanning = false,
     scanCompleted = true,
+    scanFailed = false,
     scanTotal = out.getInt(OptimizedSmsReaderWorker.PROGRESS_TOTAL, scanTotal),
     scanProcessed = out.getInt(OptimizedSmsReaderWorker.PROGRESS_PROCESSED, scanProcessed),
     scanParsed = out.getInt(OptimizedSmsReaderWorker.PROGRESS_PARSED, scanParsed),

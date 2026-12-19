@@ -87,7 +87,7 @@ fun CustomTitleTopAppBar(
     onProfileClick: (() -> Unit)? = null,
     hazeState: HazeState = HazeState(),
     blurEffects: Boolean = LocalBlurEffects.current,
-    /** [RevealAmountsAction] first in the actions. Home has its own eye. */
+    /** [RevealAmountsAction] first in the actions. Home puts its own in its actions. */
     revealAmountsAction: Boolean = !isHomeScreen,
 ) {
     // Read in the draw phase (graphicsLayer), not here: a composition read would recompose

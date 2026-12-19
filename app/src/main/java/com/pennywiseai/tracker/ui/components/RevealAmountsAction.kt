@@ -1,11 +1,14 @@
 package com.pennywiseai.tracker.ui.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.R
@@ -22,34 +25,45 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * The top-bar eye that shows amounts again while they're hidden app-wide
- * ([AmountPrivacy.hidden]), so a screen of "••••" says why and has a way out
- * without going back to Home. Renders nothing otherwise. [PennyWiseScaffold]'s
- * bar and [CustomTitleTopAppBar] put it first in their actions.
+ * The top-bar eye that hides or shows amounts app-wide ([AmountPrivacy.hidden]): crossed
+ * while they're hidden, open while they're shown, so a screen of "••••" says why and every
+ * screen has a way to hide them again. [PennyWiseScaffold]'s bar and [CustomTitleTopAppBar]
+ * put it first in their actions; Home puts it in its own.
  */
 @Composable
-fun RevealAmountsAction() {
-    if (!AmountPrivacy.hidden) return
+fun RevealAmountsAction(colors: IconButtonColors = IconButtonDefaults.iconButtonColors()) {
+    val hidden = AmountPrivacy.hidden
+    val setHidden = rememberSetAmountsHidden()
+    // The state this frame showed, not a flip of the saved one: a double tap before the
+    // eye redraws sets the same value twice, so it can't undo the first tap.
+    IconButton(onClick = { setHidden(!hidden) }, colors = colors, shapes = IconButtonDefaults.shapes()) {
+        Icon(
+            if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+            contentDescription = stringResource(if (hidden) R.string.amounts_show else R.string.amounts_hide)
+        )
+    }
+}
+
+/** Saves the hide choice from a click, on the app's scope so leaving the screen can't cancel it. */
+@Composable
+fun rememberSetAmountsHidden(): (Boolean) -> Unit {
     val context = LocalContext.current
-    IconButton(
-        onClick = {
+    return remember(context) {
+        { hidden ->
             val app = EntryPointAccessors.fromApplication(context.applicationContext, RevealAmountsEntryPoint::class.java)
-            // The app's scope: the eye leaves composition as soon as the amounts show.
-            app.scope().launch { showAmounts(app.preferences(), app.mascotMoments()) }
-        },
-        shapes = IconButtonDefaults.shapes(),
-    ) {
-        Icon(Icons.Default.VisibilityOff, contentDescription = stringResource(R.string.amounts_show))
+            app.scope().launch { setAmountsHidden(app.preferences(), app.mascotMoments(), hidden) }
+        }
     }
 }
 
 /**
  * Writes the same saved choice as Home's eye and the shake, and tells the Chat tab's owl the
- * same way they do. A set, not a toggle: a second tap before the eye goes can't hide them
- * again, and only the tap that showed them announces it.
+ * same way they do. A set, not a toggle, so only the tap that changed it announces it.
  */
-internal suspend fun showAmounts(preferences: PrivacyPreferences, mascotMoments: MascotMoments) {
-    if (preferences.setBalanceHidden(false)) mascotMoments.announce(MascotMoment.AmountsShown)
+internal suspend fun setAmountsHidden(preferences: PrivacyPreferences, mascotMoments: MascotMoments, hidden: Boolean) {
+    if (preferences.setBalanceHidden(hidden)) {
+        mascotMoments.announce(if (hidden) MascotMoment.AmountsHidden else MascotMoment.AmountsShown)
+    }
 }
 
 @EntryPoint

@@ -77,6 +77,7 @@
     <string name="settings_security_section">Security</string>
     <string name="settings_app_lock_title">App Lock</string>
     <string name="settings_app_lock_subtitle">Protect your data with biometric authentication</string>
+    <string name="settings_hide_amounts_subtitle">Show •••• instead of amounts on every screen</string>
     <string name="settings_shake_to_hide_title">Shake to hide amounts</string>
     <string name="settings_shake_to_hide_subtitle">Shake your phone to hide or show amounts on every screen</string>
     <string name="shake_to_hide_first_hidden">Amounts hidden. Shake again to show them.</string>

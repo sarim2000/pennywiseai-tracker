@@ -63,8 +63,10 @@
     <string name="duplicate_accounts_message">Differences in bank SMS formats or earlier parsing may have created duplicate accounts with three and four digits. If %1$s and %2$s are the same account, merge them? Transactions will move to the four-digit account, its balance history will be kept, and future SMS will use it automatically.</string>
     <string name="duplicate_accounts_merge">Merge and remember</string>
     <string name="duplicate_accounts_keep">Keep separate</string>
-    <!-- Top-bar eye, shown on every screen while the user has hidden amounts: tapping it shows them again -->
+    <!-- Top-bar eye while amounts are hidden (crossed eye): tapping it shows them on every screen -->
     <string name="amounts_show">Show amounts</string>
+    <!-- Top-bar eye while amounts are shown (open eye): tapping it hides them on every screen. Also the Settings switch's title -->
+    <string name="amounts_hide">Hide amounts</string>
     <!-- Docked nav action: a finished scan's result, shown for a beat in place of the icon -->
     <string name="dock_result_new">+%1$d</string>
     <string name="dock_result_many">%1$d+</string>

@@ -61,6 +61,7 @@ import com.pennywiseai.tracker.ui.components.skeleton.TransactionItemSkeleton
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
 import com.pennywiseai.tracker.ui.theme.*
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.DateRangeUtils
 import dev.chrisbanes.haze.HazeState
@@ -465,6 +466,9 @@ fun TransactionsScreen(
                     scrollBehaviorSmall = scrollBehaviorSmall,
                     scrollBehaviorLarge = scrollBehaviorLarge,
                     title = stringResource(R.string.nav_transactions),
+                    // Only while hidden: with the overflow and the avatar, a third item
+                    // ellipsizes the big title on a narrow phone ("Transacciones").
+                    revealAmountsAction = AmountPrivacy.hidden,
                     // The period chip scrolls away with the list; this keeps the
                     // active period readable above the title.
                     overline = headerOverline,

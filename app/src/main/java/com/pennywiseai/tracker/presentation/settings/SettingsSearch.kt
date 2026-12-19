@@ -146,6 +146,7 @@ internal fun settingsSearchIndex(sdkInt: Int = Build.VERSION.SDK_INT): List<Sett
         R.string.settings_accounts_categories_title, R.string.settings_accounts_categories_summary, Icons.Default.AccountBalance, SettingsSection.ACCOUNTS,
         Row(LearnedCategoriesR.string.learned_categories_title, LearnedCategoriesR.string.learned_categories_subtitle, LearnedCategories),
         Row(R.string.settings_card_spend_as_expense_title, R.string.settings_card_spend_as_expense_subtitle),
+        Row(R.string.settings_show_unused_card_limit_title, R.string.settings_show_unused_card_limit_subtitle),
         Row(R.string.settings_atm_cash_to_wallet_title, R.string.settings_atm_cash_to_wallet_subtitle),
         Row(R.string.settings_contacts_vpa_title, R.string.settings_contacts_vpa_subtitle),
         Row(R.string.settings_upi_title, R.string.settings_upi_subtitle),

@@ -795,7 +795,8 @@ fun HomeScreen(
                                             accountBalances = uiState.accountBalances,
                                             creditCards = uiState.creditCards,
                                             onNavigateToManageAccounts = onNavigateToManageAccounts,
-                                            onAccountClick = onAccountClick
+                                            onAccountClick = onAccountClick,
+                                            showUnusedLimit = uiState.showUnusedCardLimit
                                         )
                                     }
                                 }

@@ -36,7 +36,6 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -210,7 +209,7 @@ class GoalWidget : GlanceAppWidget() {
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(GlanceTheme.colors.widgetBackground)
+                .widgetSurface()
                 .padding(WidgetDefaults.padding)
                 .clickable(tap),
             contentAlignment = Alignment.Center,
@@ -254,7 +253,7 @@ class GoalWidget : GlanceAppWidget() {
                 maxLines = 1,
                 style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = Typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
             )
-            Text(
+            WidgetText(
                 text = inAppDirection(item.shownLine(short = true, hidden = everyAmountHidden())),
                 maxLines = 1,
                 style = TextStyle(color = PennyWiseWidgetTheme.goalToneColor(item.shownTone(everyAmountHidden())), fontSize = Typography.bodySmall.fontSize, textAlign = TextAlign.Center),
@@ -303,7 +302,7 @@ class GoalsListWidget : GlanceAppWidget() {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(GlanceTheme.colors.widgetBackground)
+                .widgetSurface()
                 .padding(horizontal = WidgetDefaults.padding, vertical = Spacing.xs)
                 .clickable(openGoals(context)),
         ) {

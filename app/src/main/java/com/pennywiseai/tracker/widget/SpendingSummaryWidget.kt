@@ -21,7 +21,6 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
-import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.Spacer
@@ -82,7 +81,7 @@ class SpendingSummaryWidget : GlanceAppWidget() {
         WidgetRow(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(GlanceTheme.colors.widgetBackground)
+                .widgetSurface()
                 .padding(horizontal = WidgetDefaults.padding, vertical = Spacing.xs)
                 .clickable(actionStartActivity<MainActivity>()),
             verticalAlignment = Alignment.CenterVertically
@@ -161,7 +160,7 @@ class SpendingSummaryWidget : GlanceAppWidget() {
     ) {
         Column(modifier = modifier, horizontalAlignment = startAlignment()) {
             WidgetLabel(label)
-            Text(
+            WidgetText(
                 text = value,
                 maxLines = 1,
                 style = TextStyle(

@@ -38,7 +38,7 @@ class NetWorthLoaderTest {
         every { ignored.keysFlow } returns flowOf(setOf(IgnoredAccountsStore.keyFor(BANK, "2222")))
         val preferences = mockk<UserPreferencesRepository>()
         every { preferences.selectedProfileId } returns flowOf(profileId)
-        return NetWorthLoader(balances, ignored, preferences)
+        return NetWorthLoader(balances, ignored, preferences, mockk())
     }
 
     @Test
@@ -70,7 +70,7 @@ class NetWorthLoaderTest {
         val preferences = mockk<UserPreferencesRepository>()
         every { preferences.selectedProfileId } returns flowOf(null)
 
-        val totals = NetWorthLoader(balances, ignored, preferences).observe().first().totals
+        val totals = NetWorthLoader(balances, ignored, preferences, mockk()).observe().first().totals
 
         assertEquals(mapOf("INR" to BigDecimal("1000"), "EUR" to BigDecimal("40")), totals.associate { it.currency to it.net })
     }

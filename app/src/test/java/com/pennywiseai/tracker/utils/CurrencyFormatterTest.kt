@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.utils
 
 import com.pennywiseai.tracker.core.NumberFormatStyle
+import com.pennywiseai.tracker.ui.theme.CurrencySigns
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -459,5 +460,45 @@ class CurrencyFormatterTest {
                 assertEquals("$code ($style): $text", separator, CurrencyFormatter.decimalSeparator(code))
             }
         }
+    }
+
+    // #1764: the riyal, dirham and Omani rial signs only where they can be drawn.
+
+    @Test
+    fun `a new sign is shown only where it can be drawn`() {
+        val riyal = "\u20C1"
+        assertEquals(riyal, CurrencyFormatter.signOrLetters(riyal, setOf(riyal)))
+        assertEquals("SR", CurrencyFormatter.signOrLetters(riyal, emptySet()))
+        assertEquals("AED", CurrencyFormatter.signOrLetters("\u20C3", setOf(riyal)))
+        assertEquals("RO", CurrencyFormatter.signOrLetters("\u20C4", emptySet()))
+    }
+
+    @Test
+    fun `text leaving the app spells only the signs that can't be drawn`() {
+        val text = "\u20C11,200 · \u20C35 · \u20C40.250 · ₹300 · \$4"
+        assertEquals("SR1,200 · AED5 · RO0.250 · ₹300 · \$4", CurrencyFormatter.plainSigns(text, emptySet()))
+        assertEquals("\u20C11,200 · AED5 · RO0.250 · ₹300 · \$4", CurrencyFormatter.plainSigns(text, setOf("\u20C1")))
+        assertEquals("₹300 · \$4", CurrencyFormatter.plainSigns("₹300 · \$4", emptySet()))
+    }
+
+    @Test
+    fun `without a font that has them the Gulf currencies keep their letters`() {
+        // Off a device no font draws the signs: every surface gets letters, as before.
+        assertEquals("SR", CurrencyFormatter.getCurrencySymbol("SAR"))
+        assertEquals("AED", CurrencyFormatter.getCurrencySymbol("AED"))
+        assertEquals("RO", CurrencyFormatter.getCurrencySymbol("OMR"))
+        for (code in listOf("SAR", "AED", "OMR")) {
+            val amount = BigDecimal("12.5")
+            assertEquals(
+                CurrencyFormatter.formatCurrency(amount, code),
+                CurrencyFormatter.formatCurrency(amount, code, maskIfHidden = false)
+            )
+        }
+        assertEquals("SR 3", CurrencyFormatter.plainSigns("\u20C1 3"))
+    }
+
+    @Test
+    fun `the formatter knows which signs the theme font draws`() {
+        assertEquals(CurrencySigns.SIGNS, CurrencyFormatter.FONT_SIGNS)
     }
 }

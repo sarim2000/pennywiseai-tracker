@@ -148,6 +148,7 @@ open class UserPreferencesRepository internal constructor(
         val HAS_SKIPPED_SMS_PERMISSION = booleanPreferencesKey("has_skipped_sms_permission")
         val DEVELOPER_MODE_ENABLED = booleanPreferencesKey("developer_mode_enabled")
         val COUNT_CREDIT_AS_EXPENSE = booleanPreferencesKey("count_credit_as_expense")
+        val SHOW_UNUSED_CARD_LIMIT = booleanPreferencesKey("show_unused_card_limit")
         val ATM_CASH_TO_WALLET = booleanPreferencesKey("atm_cash_to_wallet")
         val DAILY_SUMMARY_ENABLED = booleanPreferencesKey("daily_summary_enabled")
         val BACKGROUND_OEM_STEP_CONFIRMED_ON = stringPreferencesKey("background_oem_step_confirmed_on")
@@ -350,7 +351,7 @@ open class UserPreferencesRepository internal constructor(
             K.WEEKLY_SUMMARY_ENABLED, K.CONSCIENCE_ENABLED, K.SMS_SCAN_ALL_TIME, K.SMS_SCAN_USE_CUSTOM_DATE,
             K.UNIFIED_CURRENCY_MODE, K.BALANCE_HIDDEN, K.SHAKE_TO_HIDE_AMOUNTS, K.BLUR_EFFECTS_ENABLED, K.RED_SPENDING,
             K.BASE_CURRENCY_USER_SET, K.USE_CONTACTS_FOR_VPA, K.EXPORT_INCLUDE_RECEIPTS,
-            K.FOLDER_BACKUP_INCLUDE_RECEIPTS
+            K.FOLDER_BACKUP_INCLUDE_RECEIPTS, K.SHOW_UNUSED_CARD_LIMIT
         )
         val INTS = listOf(K.SMS_SCAN_MONTHS, K.BUDGET_CYCLE_START_DAY, K.PROFILE_BACKGROUND_COLOR)
         val LONGS = listOf(K.SMS_SCAN_CUSTOM_DATE, K.SELECTED_PROFILE_ID)
@@ -545,6 +546,10 @@ open class UserPreferencesRepository internal constructor(
             preferences[PreferencesKeys.COUNT_CREDIT_AS_EXPENSE] ?: false
         }
 
+    /** The "Unused card limit" row at the end of Home's accounts list (#1845). Default on. */
+    val showUnusedCardLimit: Flow<Boolean> = dataStore.data
+        .map { preferences -> preferences[PreferencesKeys.SHOW_UNUSED_CARD_LIMIT] ?: true }
+
     val numberFormatStyle: Flow<NumberFormatStyle> = dataStore.data
         .map { preferences ->
             preferences[PreferencesKeys.NUMBER_FORMAT_STYLE]?.let {
@@ -627,6 +632,12 @@ open class UserPreferencesRepository internal constructor(
     suspend fun setCountCreditCardAsExpense(enabled: Boolean) {
         dataStore.edit { preferences ->
             preferences[PreferencesKeys.COUNT_CREDIT_AS_EXPENSE] = enabled
+        }
+    }
+
+    suspend fun setShowUnusedCardLimit(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[PreferencesKeys.SHOW_UNUSED_CARD_LIMIT] = enabled
         }
     }
 

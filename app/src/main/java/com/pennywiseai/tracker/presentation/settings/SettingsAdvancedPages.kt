@@ -101,7 +101,8 @@ private fun AiChatSettingsItem(
             onDismiss = { confirmDelete = false }
         )
     }
-    // The download may finish while asking; then there is nothing left to cancel.
+    // The download may finish or fail while asking; then there is nothing left to cancel.
+    LaunchedEffect(downloadState) { if (downloadState != DownloadState.DOWNLOADING) confirmCancel = false }
     if (confirmCancel && downloadState == DownloadState.DOWNLOADING) {
         AiModelConfirmDialog(
             title = stringResource(R.string.settings_ai_cancel_title),

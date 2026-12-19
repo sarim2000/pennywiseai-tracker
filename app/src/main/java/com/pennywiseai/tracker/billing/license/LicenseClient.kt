@@ -85,14 +85,16 @@ class LicenseClient @Inject constructor() {
     }
 
     /**
-     * False only when Dodo couldn't be reached (no network, or a 5xx), so trying again can
-     * help. Any other answer is final: deactivated now, already gone, or a key Dodo rejects.
+     * False when trying again can help: Dodo couldn't be reached (no network, a 5xx) or
+     * asked us to slow down (429). Any other answer is final: deactivated now, already
+     * gone, or a key Dodo rejects.
      */
     suspend fun deactivate(key: String, instanceId: String): Boolean = try {
-        client.post("$BASE_URL/licenses/deactivate") {
+        val status = client.post("$BASE_URL/licenses/deactivate") {
             contentType(ContentType.Application.Json)
             setBody(DeactivateRequest(key, instanceId))
-        }.status.value < 500
+        }.status
+        status.value < 500 && status != HttpStatusCode.TooManyRequests
     } catch (e: Exception) {
         false
     }

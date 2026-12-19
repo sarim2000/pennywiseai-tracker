@@ -203,7 +203,7 @@
     <string name="upgrade_via_license_key">Via license key · %1$s</string>
     <string name="upgrade_remove_license_key">Remove license key</string>
     <string name="upgrade_remove_license_title">Remove the license key?</string>
-    <string name="upgrade_remove_license_message">Pro turns off on this phone, and the key is freed for another device. To get Pro back here, enter the key again.</string>
+    <string name="upgrade_remove_license_message">The key is removed from this phone and freed for another device. Pro from this key turns off here until you enter it again.</string>
     <string name="upgrade_remove_license_confirm">Remove</string>
     <string name="upgrade_remove_license_keep">Keep</string>
     <string name="upgrade_manage_subscription">Manage subscription</string>
@@ -548,7 +548,7 @@
     <string name="rules_batch_would_update">%1$d would be updated</string>
     <string name="rules_batch_would_block">%1$d would be blocked</string>
     <string name="rules_batch_would_delete">%1$d would be deleted from your history</string>
-    <string name="rules_batch_overwrite_warning">Apply All changes every matching transaction, including categories you set yourself. Uncategorized changes only transactions without a category. Neither can be undone.</string>
+    <string name="rules_batch_overwrite_warning">Apply All changes every matching transaction, including categories you set yourself. Uncategorized changes only transactions with no category or in Others. Neither can be undone.</string>
     <string name="rules_batch_sample_changes">Sample changes:</string>
     <string name="rules_batch_sample_blocked">Would be blocked</string>
     <string name="rules_batch_sample_deleted">Would be deleted</string>

@@ -383,7 +383,8 @@ internal fun HomeRecentTransactionsList(
  * currency (pre-converted in unified mode when a rate was found). Low balances say so in error.
  * A card's row is what's owed on it (#684); the cards' unused limit is one last row of its own,
  * per currency, over the cards with a limit set (#1393). It opens Accounts, where the cards'
- * totals are. Hidden amounts follow Home's one eye, on the hero.
+ * totals are; [showUnusedLimit] off drops that row (#1845). Hidden amounts follow Home's one
+ * eye, on the hero.
  */
 @Composable
 internal fun HomeAccountsSection(
@@ -391,9 +392,10 @@ internal fun HomeAccountsSection(
     creditCards: List<AccountBalanceEntity>,
     onNavigateToManageAccounts: () -> Unit,
     onAccountClick: (bankName: String, accountLast4: String) -> Unit,
+    showUnusedLimit: Boolean,
 ) {
     val accounts = accountBalances + creditCards
-    val cardsWithLimit = creditCards.count(CardTotals::hasLimit)
+    val cardsWithLimit = if (showUnusedLimit) creditCards.count(CardTotals::hasLimit) else 0
     val rowCount = accounts.size + if (cardsWithLimit > 0) 1 else 0
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.Layout.headerToContent)

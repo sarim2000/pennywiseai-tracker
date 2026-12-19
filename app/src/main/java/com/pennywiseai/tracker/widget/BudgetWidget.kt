@@ -170,7 +170,7 @@ class BudgetWidget : GlanceAppWidget() {
                             WidgetLabel(context.getString(if (over) R.string.widget_budget_over_label else R.string.widget_budget_left_label))
                         }
                         val figure = totalText(data.remaining.abs(), data.currency)
-                        Text(
+                        WidgetText(
                             text = figure,
                             maxLines = 1,
                             style = TextStyle(
@@ -239,7 +239,7 @@ class BudgetWidget : GlanceAppWidget() {
                 item { PercentUsed(data, statusColor) }
             }
         }
-        Text(
+        WidgetText(
             text = totalText(data.remaining.abs(), data.currency),
             maxLines = 1,
             style = TextStyle(
@@ -266,7 +266,7 @@ class BudgetWidget : GlanceAppWidget() {
             if (saved) R.string.widget_budget_saved else R.string.widget_budget_overspent,
             totalText(data.netSavings.abs(), data.currency)
         ) + arrow
-        Text(
+        WidgetText(
             text = text,
             maxLines = 1,
             style = TextStyle(

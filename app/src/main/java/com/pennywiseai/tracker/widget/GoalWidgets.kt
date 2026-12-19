@@ -253,7 +253,7 @@ class GoalWidget : GlanceAppWidget() {
                 maxLines = 1,
                 style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = Typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
             )
-            Text(
+            WidgetText(
                 text = inAppDirection(item.shownLine(short = true, hidden = everyAmountHidden())),
                 maxLines = 1,
                 style = TextStyle(color = PennyWiseWidgetTheme.goalToneColor(item.shownTone(everyAmountHidden())), fontSize = Typography.bodySmall.fontSize, textAlign = TextAlign.Center),

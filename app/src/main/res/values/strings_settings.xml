@@ -40,6 +40,8 @@
     <string name="settings_exchange_rates_subtitle">View and customize rates</string>
     <string name="settings_card_spend_as_expense_title">Count card spend as expense</string>
     <string name="settings_card_spend_as_expense_subtitle">Include credit-card spend in \"Spent this month\"</string>
+    <string name="settings_show_unused_card_limit_title">Show unused card limit</string>
+    <string name="settings_show_unused_card_limit_subtitle">A total row at the end of Home\'s Bank Accounts list</string>
     <string name="settings_atm_cash_to_wallet_title">Send ATM cash to Cash wallet</string>
     <string name="settings_atm_cash_to_wallet_subtitle">Withdrawals go to your Cash wallet instead of counting as spending</string>
     <string name="settings_default_currency_title">Default Currency</string>

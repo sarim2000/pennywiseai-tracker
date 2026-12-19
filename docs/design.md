@@ -197,6 +197,13 @@ Settings → Appearance → Fonts picks an `AppFont`; `PennyWiseTheme` maps it t
   the closest *declared* weight, so without a 700 entry every `*Emphasized`
   style would render at 600, identical to its base. `GoogleSansFlexTypographyTest`
   guards it.
+- **New currency signs (#1764).** No shipping Android font has the riyal ⃁ or
+  dirham ⃃ sign, so `res/font/currency_signs.ttf` (just those two) sits behind
+  every theme family, ahead of the system fallback (`CurrencySigns`, API 29+).
+  `CurrencyFormatter` emits a sign only where it can be drawn; unmasked text
+  (notifications, exports, AI, share) spells it in letters, and widgets draw
+  such amounts as an image (`WidgetText`). The Omani rial stays "RO": no openly
+  licensed glyph yet.
 - **Roundness.** Headings use `ROND` 100: fully rounded terminals, the
   Expressive voice. Body, labels and money use `ROND` 0, which reads crisper at
   small sizes and in figures. `PennyWiseText` money styles (and `money()`) are

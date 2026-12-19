@@ -462,7 +462,7 @@ class BudgetGroupEditViewModel @Inject constructor(
                 budgetGroupRepository.updateGroup(
                     budgetId = state.groupId,
                     name = state.name,
-                    groupType = BudgetGroupType.LIMIT,
+                    groupType = state.groupType,
                     color = state.color,
                     buckets = buckets,
                     currency = state.currency,
@@ -477,7 +477,7 @@ class BudgetGroupEditViewModel @Inject constructor(
             } else {
                 budgetGroupRepository.createGroup(
                     name = state.name,
-                    groupType = BudgetGroupType.LIMIT,
+                    groupType = state.groupType,
                     color = state.color,
                     buckets = buckets,
                     currency = state.currency,

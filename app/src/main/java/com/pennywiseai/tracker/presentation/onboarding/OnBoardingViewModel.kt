@@ -75,6 +75,8 @@ data class OnBoardingUiState(
     val scanSaved: Int = 0,
     val scanEstimatedRemaining: Long = 0L,
     val scanCompleted: Boolean = false,
+    /** The scan stopped with an error; the step offers a retry instead of a result. */
+    val scanFailed: Boolean = false,
     val accounts: List<AccountBalanceEntity> = emptyList(),
     val selectedAccountKey: String? = null,
     val isCompleting: Boolean = false
@@ -230,7 +232,7 @@ class OnBoardingViewModel @Inject constructor(
 
     fun startSmsScan() {
         smsScanManager.startSmsLoggingScan()
-        _uiState.update { it.copy(isScanning = true, scanCompleted = false) }
+        _uiState.update { it.copy(isScanning = true, scanCompleted = false, scanFailed = false) }
         observeScanProgress()
     }
 
@@ -254,6 +256,7 @@ class OnBoardingViewModel @Inject constructor(
                             _uiState.update {
                                 it.copy(
                                     isScanning = true,
+                                    scanFailed = false,
                                     scanTotal = total,
                                     scanProcessed = processed,
                                     scanParsed = parsed,
@@ -271,15 +274,12 @@ class OnBoardingViewModel @Inject constructor(
                             loadAccounts()
                         }
                         WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
-                            _uiState.update {
-                                it.copy(isScanning = false, scanCompleted = true)
-                            }
-                            applyStoredTransactions()
+                            _uiState.update { it.failed() }
                             loadAccounts()
                         }
                         else -> {
                             // ENQUEUED, BLOCKED: queued (or rescheduled after a kill) counts as running.
-                            _uiState.update { it.copy(isScanning = true, scanCompleted = false) }
+                            _uiState.update { it.copy(isScanning = true, scanCompleted = false, scanFailed = false) }
                         }
                     }
                 }
@@ -362,11 +362,16 @@ class OnBoardingViewModel @Inject constructor(
 internal fun OnBoardingUiState.completedWith(out: Data): OnBoardingUiState = copy(
     isScanning = false,
     scanCompleted = true,
+    scanFailed = false,
     scanTotal = out.getInt(OptimizedSmsReaderWorker.PROGRESS_TOTAL, scanTotal),
     scanProcessed = out.getInt(OptimizedSmsReaderWorker.PROGRESS_PROCESSED, scanProcessed),
     scanParsed = out.getInt(OptimizedSmsReaderWorker.PROGRESS_PARSED, scanParsed),
     scanSaved = out.getInt(OptimizedSmsReaderWorker.PROGRESS_SAVED, scanSaved)
 )
+
+/** A scan that stopped with an error: not "complete", so it can't read as "No transactions found". */
+internal fun OnBoardingUiState.failed(): OnBoardingUiState =
+    copy(isScanning = false, scanCompleted = false, scanFailed = true)
 
 /**
  * The step to reopen at for a saved step name. Steps from the background-access step on
@@ -381,10 +386,10 @@ internal fun resumeStep(saved: String, smsGranted: Boolean): OnBoardingStep {
 /**
  * What a finished scan shows: the transactions stored, when that is more than this run
  * inserted (a resumed or repeated scan only counts its own inserts, and one that added
- * nothing new is not "No transactions found"). Left alone while a scan is running.
+ * nothing new is not "No transactions found"). Left alone while a scan is running or failed.
  */
 internal fun OnBoardingUiState.withStoredTransactions(stored: Int): OnBoardingUiState =
-    if (isScanning || stored <= scanSaved) {
+    if (isScanning || scanFailed || stored <= scanSaved) {
         this
     } else {
         copy(

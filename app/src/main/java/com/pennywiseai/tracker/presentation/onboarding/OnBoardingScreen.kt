@@ -106,6 +106,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.presentation.settings.BackgroundAccessChecklist
+import com.pennywiseai.tracker.ui.components.ErrorState
 import com.pennywiseai.tracker.ui.components.readableProgressColors
 import com.pennywiseai.tracker.ui.components.rememberSmsAccess
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
@@ -865,6 +866,9 @@ private fun SmsScanStep(uiState: OnBoardingUiState, showNotificationReason: Bool
                     color = MaterialTheme.colorScheme.primary
                 )
             }
+        } else if (uiState.scanFailed) {
+            // Retried from the bottom bar's button.
+            ErrorState(message = stringResource(R.string.sms_scan_failed))
         } else {
             // Not started yet
             Icon(
@@ -1198,7 +1202,12 @@ private fun OnBoardingBottomBar(
                                 Text(stringResource(R.string.onboarding_skip))
                             }
                             Button(onClick = onStartScan, shapes = ButtonDefaults.shapes()) {
-                                Text(stringResource(R.string.onboarding_start_scanning))
+                                Text(
+                                    stringResource(
+                                        if (uiState.scanFailed) R.string.error_state_retry
+                                        else R.string.onboarding_start_scanning
+                                    )
+                                )
                             }
                         } else if (uiState.isScanning) {
                             TextButton(onClick = onSkip, shapes = ButtonDefaults.shapes()) {

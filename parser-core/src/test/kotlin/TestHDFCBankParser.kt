@@ -19,6 +19,19 @@ class HDFCBankParserTest {
         )
 
         val testCases = listOf(
+            ParserTestCase(
+                name = "UPI credit alert email names the sender",
+                message = "Dear Customer,\n\nGreetings from HDFC Bank!\n\nWe're writing to inform you that Rs.2,775.00 has been successfully credited to your HDFC Bank account ending in 1234.\n\nTransaction Details: \na. Date: 24-09-26 \nb. Sender: TEST PERSON (VPA: test.person@okexample) \nc. UPI Reference No.: 100000000202 \n\nNeed Help?",
+                sender = "HDFC EMAIL",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2775.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "TEST PERSON",
+                    reference = "100000000202",
+                    accountLast4 = "1234"
+                )
+            ),
             // Bill Alert - should NOT parse as transaction
             ParserTestCase(
                 name = "SmartEMI offer naming a past spend - Should Not Parse",
@@ -286,5 +299,8 @@ T&C. Ignore if paid""",
         Assertions.assertEquals(BigDecimal("1234567.89"), info?.balance)
         Assertions.assertEquals("1234", info?.accountLast4)
         Assertions.assertEquals(kotlinx.datetime.LocalDateTime(2026, 12, 18, 23, 59, 59), info?.asOfDate)
+        val older = parser.parseBalanceUpdate("Dear Customer, Greetings from HDFC Bank! Available balance in your account ending XX1234 is Rs. INR 21401.52 as on 24-NOV-26.")
+        Assertions.assertEquals(BigDecimal("21401.52"), older?.balance)
+        Assertions.assertEquals(kotlinx.datetime.LocalDateTime(2026, 11, 24, 23, 59, 59), older?.asOfDate)
     }
 }

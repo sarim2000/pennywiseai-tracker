@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.domain.spending
 
 import com.pennywiseai.tracker.data.database.entity.RecurringTransactionEntity
+import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -136,6 +137,34 @@ object RecurringCharge {
      */
     fun dueAround(scheduled: LocalDate?, billingCycle: String, chargeDate: LocalDate): LocalDate? =
         scheduled?.let { nextPaymentShown(it, billingCycle, chargeDate.minusDays(DUE_WINDOW_DAYS)) }
+
+    /**
+     * Whether [charge] looks like [sub] billed at a new price: a spend at the same
+     * merchant in the same currency, landing near the cycle around it ([dueAround]),
+     * at a new amount between half and double ([isPriceChange]). The SMS alert and the
+     * bill's "Update price" decide by this. Like the payment matcher, it doesn't look
+     * at the account: a bank often sends a bill's charge from a card or with no number.
+     */
+    fun isNewPriceFor(sub: SubscriptionEntity, charge: TransactionEntity): Boolean {
+        if (sub.direction != SubscriptionDirection.EXPENSE || charge.transactionType !in SPEND_TYPES) return false
+        if (!sub.currency.equals(charge.currency, ignoreCase = true) || !sameMerchant(sub.merchantName, charge.merchantName)) {
+            return false
+        }
+        val date = charge.dateTime.toLocalDate()
+        return isPriceChange(sub.amount, dueAround(sub.nextPaymentDate, sub.billingCycle, date), charge.amount, date)
+    }
+
+    /**
+     * The newest of [charges] that bills [sub] at a new price ([isNewPriceFor]) and
+     * that nothing has settled yet: not recorded against a bill already, and after
+     * the bill's last payment. Null when there's none.
+     */
+    fun pendingNewPrice(sub: SubscriptionEntity, charges: List<TransactionEntity>): TransactionEntity? =
+        charges.asSequence()
+            .filter { !it.isDeleted && !it.isRecurring }
+            .filter { charge -> sub.lastPaidAt?.let { charge.dateTime.toLocalDate().isAfter(it) } ?: true }
+            .filter { isNewPriceFor(sub, it) }
+            .maxByOrNull { it.dateTime }
 
     /**
      * A template's next run as bills and incomes count it: its [RecurringTransactionEntity.nextDueDate],

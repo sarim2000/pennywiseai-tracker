@@ -1,6 +1,5 @@
 package com.pennywiseai.tracker.domain.usecase
 
-import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.CategoryDao
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
@@ -9,6 +8,7 @@ import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.builtinKey
+import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.preferences.RecurringSuggestionPreferences
 import com.pennywiseai.tracker.data.repository.SubscriptionRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
@@ -105,6 +105,24 @@ class TrackRepeatChargeUseCase @Inject constructor(
         transactionRepository.updateTransaction(transaction.copy(isRecurring = true))
         subscriptionRepository.getSubscriptionById(subscription.id)
     }
+
+    /**
+     * "Update price" from the bill's menu or the Insights card: [transactionId] paid
+     * [subscriptionId]'s cycle at a new price. Re-checked at tap time, like
+     * [applyPriceChange], so a bill paid, edited or ended since is left alone.
+     * Null when nothing changed.
+     */
+    suspend fun applyPriceChangeTo(subscriptionId: Long, transactionId: Long): SubscriptionEntity? =
+        database.withTransaction {
+            val transaction = transactionRepository.getTransactionById(transactionId)
+                ?.takeUnless { it.isDeleted || it.isRecurring } ?: return@withTransaction null
+            val subscription = subscriptionRepository.getSubscriptionById(subscriptionId)
+                ?.takeIf { it.state == SubscriptionState.ACTIVE && RecurringCharge.isNewPriceFor(it, transaction) }
+                ?: return@withTransaction null
+            subscriptionRepository.recordPriceChange(subscription, transaction.amount, transaction.dateTime.toLocalDate())
+            transactionRepository.updateTransaction(transaction.copy(isRecurring = true))
+            subscriptionRepository.getSubscriptionById(subscription.id)
+        }
 
     private suspend fun isEverydaySpending(category: String): Boolean {
         val row = categoryDao.getAllCategoriesList().firstOrNull { it.name == category }

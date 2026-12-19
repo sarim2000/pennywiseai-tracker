@@ -42,7 +42,7 @@ class InsightsViewModelTest {
         }
         val payday = mockk<PaydayProjectionLoader>()
         every { payday.observe(any()) } returns flowOf(emptyMap())
-        val viewModel = InsightsViewModel(loader, payday, mockk(relaxed = true), SavedStateHandle(), background)
+        val viewModel = InsightsViewModel(loader, payday, mockk(relaxed = true), SavedStateHandle(), background, mockk())
 
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         advanceUntilIdle()

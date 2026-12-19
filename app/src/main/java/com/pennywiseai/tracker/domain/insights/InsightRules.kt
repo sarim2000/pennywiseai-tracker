@@ -273,7 +273,7 @@ object InsightRules {
                     sub.merchantName, Money(sub.amount, sub.currency), Money(charge.amount, sub.currency),
                     charge.dateTime.toLocalDate(),
                 ),
-                InsightAction.OpenSubscriptions,
+                InsightAction.UpdatePrice(sub.id, charge.id),
             )
         }
     }

@@ -105,6 +105,36 @@ class RecurringChargeTest {
     }
 
     @Test
+    fun `a new price is the same merchant and currency, near its cycle, unsettled`() {
+        val bill = SubscriptionEntity(
+            id = 1, merchantName = "Synthetic Stream", amount = BigDecimal("240"), currency = "EGP",
+            nextPaymentDate = LocalDate.of(2027, 1, 10), billingCycle = "Monthly", lastPaidAt = LocalDate.of(2026, 12, 10),
+        )
+        fun charge(id: Long, on: LocalDate, amount: String = "300", currency: String = "EGP", merchant: String = "SYNTHETIC STREAM") =
+            TransactionEntity(
+                id = id, amount = BigDecimal(amount), merchantName = merchant, category = "Entertainment",
+                transactionType = TransactionType.EXPENSE, dateTime = on.atStartOfDay(), transactionHash = "h$id", currency = currency,
+            )
+        val feb10 = LocalDate.of(2027, 2, 10)
+        assertTrue(RecurringCharge.isNewPriceFor(bill, charge(1, feb10)))
+        assertFalse(RecurringCharge.isNewPriceFor(bill, charge(2, feb10, currency = "USD")))
+        assertFalse(RecurringCharge.isNewPriceFor(bill, charge(3, feb10, merchant = "Other Shop")))
+        assertFalse(RecurringCharge.isNewPriceFor(bill, charge(4, feb10, amount = "240")))
+        // Like the payment matcher, the account doesn't matter: a bank often sends a
+        // bill's charge from a linked card, or with no number at all.
+        val tied = bill.copy(bankName = "Synthetic Bank", accountLast4 = "1111")
+        assertTrue(RecurringCharge.isNewPriceFor(tied, charge(9, feb10).copy(bankName = "Synthetic Bank", accountNumber = "2222")))
+        assertTrue(RecurringCharge.isNewPriceFor(tied, charge(9, feb10)))
+        assertFalse(RecurringCharge.isNewPriceFor(bill.copy(direction = com.pennywiseai.tracker.data.database.entity.SubscriptionDirection.INCOME), charge(5, feb10)))
+
+        // The newest unsettled one: not one already on a bill, nor one before the last payment.
+        val jan10 = LocalDate.of(2027, 1, 10)
+        val charges = listOf(charge(6, jan10), charge(7, feb10), charge(8, LocalDate.of(2027, 3, 11)).copy(isRecurring = true))
+        assertEquals(7L, RecurringCharge.pendingNewPrice(bill, charges)?.id)
+        assertNull(RecurringCharge.pendingNewPrice(bill.copy(lastPaidAt = feb10), charges))
+    }
+
+    @Test
     fun `re-tap guard refuses a second payment but not the next cycle`() {
         val mar10 = LocalDate.of(2026, 3, 10)
         val mar15 = LocalDate.of(2026, 3, 15)

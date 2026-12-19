@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -390,7 +391,9 @@ fun SubscriptionsScreen(
                             onEdit = { merchantName, amount, nextDate, category, account, accountChanged, totalPayments, paymentsMade, share ->
                                 viewModel.updateSubscription(subscription.id, merchantName, amount, nextDate, category, account, accountChanged, totalPayments, paymentsMade, share)
                             },
-                            onDelete = { viewModel.deleteSubscription(subscription.id) }
+                            onDelete = { viewModel.deleteSubscription(subscription.id) },
+                            newPrice = uiState.newPrices[subscription.id],
+                            onUpdatePrice = { charge -> viewModel.updatePrice(subscription.id, charge.id) },
                         )
                     }
                 }
@@ -525,6 +528,9 @@ fun SubscriptionsScreen(
                 },
                 onLinkExisting = { txn ->
                     viewModel.linkExistingTransaction(target.id, txn.id)
+                },
+                onLinkWithNewPrice = { txn, cycle ->
+                    viewModel.linkWithNewPrice(target.id, txn.id, cycle)
                 },
             )
         }
@@ -694,10 +700,14 @@ private fun SwipeableSubscriptionItem(
     onHide: () -> Unit,
     onMarkAsEnded: () -> Unit = {},
     onEdit: (merchantName: String, amount: BigDecimal, nextDate: LocalDate?, category: String?, account: AccountBalanceEntity?, accountChanged: Boolean, totalPayments: Int?, paymentsMade: Int, share: BillShareInput) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
-    onDelete: () -> Unit = {}
+    onDelete: () -> Unit = {},
+    /** A charge at a new price nothing has settled yet: the menu offers "Update price", marked with a dot. */
+    newPrice: TransactionEntity? = null,
+    onUpdatePrice: (TransactionEntity) -> Unit = {},
 ) {
     var showSmsBody by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showPriceUpdate by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     // Spending takes its colour; a recurring income gets its colour and a "+" so it reads apart without colour.
@@ -792,6 +802,16 @@ private fun SwipeableSubscriptionItem(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false }
                         ) {
+                            if (newPrice != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.recurring_alert_update_price)) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null) },
+                                    onClick = {
+                                        showMenu = false
+                                        showPriceUpdate = true
+                                    }
+                                )
+                            }
                             if (!subscription.smsBody.isNullOrBlank()) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.subscriptions_menu_view_source)) },
@@ -950,6 +970,21 @@ private fun SwipeableSubscriptionItem(
                 onEdit(merchantName, amount, nextDate, category, account, accountChanged, totalPayments, paymentsMade, share)
                 showEditDialog = false
             }
+        )
+    }
+
+    if (showPriceUpdate && newPrice != null) {
+        PriceUpdateDialog(
+            merchantName = subscription.merchantName,
+            from = Money(subscription.amount, subscription.currency),
+            to = Money(newPrice.amount, newPrice.currency),
+            secondaryLabel = stringResource(R.string.price_update_cancel),
+            onUpdate = {
+                showPriceUpdate = false
+                onUpdatePrice(newPrice)
+            },
+            onSecondary = { showPriceUpdate = false },
+            onDismiss = { showPriceUpdate = false },
         )
     }
 

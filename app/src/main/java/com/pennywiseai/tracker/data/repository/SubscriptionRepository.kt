@@ -324,22 +324,42 @@ class SubscriptionRepository @Inject constructor(
      * Due is the cycle around the charge ([RecurringCharge.dueAround]), so a
      * first new-price alert left unanswered doesn't stop later ones.
      */
-    suspend fun priceChangedSubscriptionFor(charge: TransactionEntity): SubscriptionEntity? {
-        if (charge.transactionType !in RecurringCharge.SPEND_TYPES) return null
-        val date = charge.dateTime.toLocalDate()
-        return activeExpenseSubscriptionsFor(charge.merchantName, charge.currency).firstOrNull {
-            val due = RecurringCharge.dueAround(it.nextPaymentDate, it.billingCycle, date)
-            RecurringCharge.isPriceChange(it.amount, due, charge.amount, date)
+    suspend fun priceChangedSubscriptionFor(charge: TransactionEntity): SubscriptionEntity? =
+        if (charge.transactionType !in RecurringCharge.SPEND_TYPES) null
+        else activeExpenseSubscriptionsFor(charge.merchantName, charge.currency).firstOrNull {
+            RecurringCharge.isNewPriceFor(it, charge)
         }
-    }
 
-    /** [recordCharge] for a charge at a new price: the subscription now bills [newAmount]. */
-    suspend fun recordPriceChange(subscription: SubscriptionEntity, newAmount: BigDecimal, chargeDate: LocalDate) {
+    /**
+     * [recordCharge] for a charge at a new price: the subscription now bills
+     * [newAmount], every [billingCycle] when that changed too (a monthly plan
+     * switched to an annual one), so the next payment is a new cycle on.
+     */
+    suspend fun recordPriceChange(
+        subscription: SubscriptionEntity,
+        newAmount: BigDecimal,
+        chargeDate: LocalDate,
+        billingCycle: String? = null,
+    ) {
         val current = subscriptionDao.getSubscriptionById(subscription.id) ?: return
         subscriptionDao.updateSubscription(
-            current.copy(amount = newAmount, updatedAt = java.time.LocalDateTime.now())
+            current.copy(
+                amount = newAmount,
+                billingCycle = billingCycle ?: current.billingCycle,
+                updatedAt = java.time.LocalDateTime.now(),
+            )
         )
-        recordCharge(current, chargeDate)
+        if (billingCycle != null && !billingCycle.equals(current.billingCycle, ignoreCase = true)) {
+            // A new plan's schedule starts at this charge: a switch to a shorter
+            // cycle must pull the next payment in, which recordCharge never does.
+            // Its first payment from today on, so an older charge can't leave it overdue.
+            val updated = subscriptionDao.getSubscriptionById(current.id) ?: return
+            val paidAt = current.lastPaidAt?.takeIf { it.isAfter(chargeDate) } ?: chargeDate
+            val next = RecurringCharge.nextPaymentShown(advance(chargeDate, billingCycle), billingCycle, LocalDate.now())
+            writePayment(updated, paidAt, next)
+        } else {
+            recordCharge(current, chargeDate)
+        }
     }
 
     /**

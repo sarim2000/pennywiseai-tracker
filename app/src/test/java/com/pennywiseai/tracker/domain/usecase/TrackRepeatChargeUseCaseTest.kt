@@ -1,12 +1,12 @@
 package com.pennywiseai.tracker.domain.usecase
 
-import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.CategoryDao
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
-import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.SubscriptionRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import io.mockk.coEvery
@@ -97,6 +97,39 @@ class TrackRepeatChargeUseCaseTest {
     fun `a repeat at an everyday-spending merchant is not offered`() = runBlocking {
         assertNull(useCase.suggestedCycle(charge(2, now).copy(category = "Transportation")))
         assertEquals("Monthly", useCase.suggestedCycle(charge(2, now)))
+    }
+
+    private val bill = com.pennywiseai.tracker.data.database.entity.SubscriptionEntity(
+        id = 5, merchantName = "Netflix.com", amount = BigDecimal("12.99"), currency = "USD",
+        nextPaymentDate = now.toLocalDate(), billingCycle = "Monthly",
+    )
+
+    @Test
+    fun `update price applies a charge still at a new price for that bill`() = runBlocking {
+        coEvery { transactions.getTransactionById(2) } returns charge(2, now)
+        coEvery { subscriptions.getSubscriptionById(5) } returns bill
+
+        useCase.applyPriceChangeTo(5, 2)
+
+        coVerify { subscriptions.recordPriceChange(bill, BigDecimal("15.49"), now.toLocalDate()) }
+        coVerify { transactions.updateTransaction(match { it.id == 2L && it.isRecurring }) }
+    }
+
+    @Test
+    fun `update price leaves a bill alone once the charge or the bill moved on`() = runBlocking {
+        // Already recorded against a bill.
+        coEvery { transactions.getTransactionById(2) } returns charge(2, now).copy(isRecurring = true)
+        coEvery { subscriptions.getSubscriptionById(5) } returns bill
+        assertNull(useCase.applyPriceChangeTo(5, 2))
+        // The bill ended, or already bills the charge's price.
+        coEvery { transactions.getTransactionById(2) } returns charge(2, now)
+        coEvery { subscriptions.getSubscriptionById(5) } returns
+            bill.copy(state = com.pennywiseai.tracker.data.database.entity.SubscriptionState.ENDED)
+        assertNull(useCase.applyPriceChangeTo(5, 2))
+        coEvery { subscriptions.getSubscriptionById(5) } returns bill.copy(amount = BigDecimal("15.49"))
+        assertNull(useCase.applyPriceChangeTo(5, 2))
+
+        coVerify(exactly = 0) { subscriptions.recordPriceChange(any(), any(), any(), any()) }
     }
 
     @Test

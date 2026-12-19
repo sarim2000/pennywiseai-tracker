@@ -49,6 +49,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.domain.spending.RecurringCharge
 import com.pennywiseai.tracker.ui.components.BrandIcon
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
@@ -90,6 +91,8 @@ fun MarkAsPaidSheet(
     onDismiss: () -> Unit,
     onConfirm: (LocalDate) -> Unit,
     onLinkExisting: (TransactionEntity) -> Unit = {},
+    /** "Link and update": link a charge at another price and bill it from now on, every cycle given (null keeps it). */
+    onLinkWithNewPrice: (TransactionEntity, String?) -> Unit = { txn, _ -> onLinkExisting(txn) },
 ) {
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
@@ -123,6 +126,20 @@ fun MarkAsPaidSheet(
             onDismiss()
         }
     }
+    val linkNewPriceAndDismiss: (TransactionEntity, String?) -> Unit = { txn, cycle ->
+        onLinkWithNewPrice(txn, cycle)
+        scope.launch {
+            sheetState.hide()
+            onDismiss()
+        }
+    }
+    // A charge at another price than the bill's (a plan switch) asks before linking: keep the
+    // price, or bill the new one from now on. Only for a bill paid out, in its own currency.
+    val isNewPrice: (TransactionEntity) -> Boolean = { txn ->
+        !isIncome && txn.currency.equals(subscription.currency, ignoreCase = true) &&
+            !RecurringCharge.sameAmount(txn.amount, subscription.amount)
+    }
+    var newPriceTarget by remember(subscription.id) { mutableStateOf<TransactionEntity?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -249,8 +266,25 @@ fun MarkAsPaidSheet(
                 Spacer(Modifier.height(Spacing.sm))
                 GroupedList {
                     candidates.forEachIndexed { index, txn ->
-                        CandidateCard(txn, ListItemPosition.from(index, candidates.size), onClick = { linkAndDismiss(txn) })
+                        val newPrice = isNewPrice(txn)
+                        CandidateCard(
+                            txn,
+                            ListItemPosition.from(index, candidates.size),
+                            isNewPrice = newPrice,
+                            onClick = { if (newPrice) newPriceTarget = txn else linkAndDismiss(txn) },
+                        )
                     }
+                }
+                newPriceTarget?.let { txn ->
+                    Spacer(Modifier.height(Spacing.md))
+                    NewPlanPrompt(
+                        charge = txn,
+                        currentCycle = subscription.billingCycle,
+                        onLinkOnly = { linkAndDismiss(txn) },
+                        onLinkAndUpdate = { cycle ->
+                            linkNewPriceAndDismiss(txn, cycle.takeUnless { it == subscription.billingCycle })
+                        },
+                    )
                 }
                 Spacer(Modifier.height(Spacing.lg))
                 OrDivider()
@@ -349,6 +383,7 @@ fun MarkAsPaidSheet(
 private fun CandidateCard(
     txn: TransactionEntity,
     position: ListItemPosition,
+    isNewPrice: Boolean = false,
     onClick: () -> Unit,
 ) {
     val amountColor = MaterialTheme.colorScheme.spending
@@ -368,6 +403,20 @@ private fun CandidateCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        if (isNewPrice) {
+            androidx.compose.material3.Surface(
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                shape = CircleShape,
+            ) {
+                Text(
+                    text = stringResource(R.string.mark_paid_new_price),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
+                )
+            }
+            Spacer(Modifier.width(Spacing.sm))
+        }
         Icon(
             imageVector = Icons.Outlined.CheckCircle,
             contentDescription = stringResource(R.string.mark_paid_link_payment),
@@ -376,6 +425,76 @@ private fun CandidateCard(
         )
     }
 }
+
+/**
+ * "Bill EGP 1,000 from now on?" under a charge at another price: pick how often it
+ * bills (the bill's own cycle first), then link it at the old price or take the new one.
+ */
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun NewPlanPrompt(
+    charge: TransactionEntity,
+    currentCycle: String,
+    onLinkOnly: () -> Unit,
+    onLinkAndUpdate: (String) -> Unit,
+) {
+    var cycle by remember(charge.id) { mutableStateOf(currentCycle) }
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(Dimensions.Padding.card)) {
+            Text(
+                text = stringResource(
+                    R.string.mark_paid_new_plan_question,
+                    CurrencyFormatter.formatCurrency(charge.amount, charge.currency),
+                ),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(Spacing.sm))
+            Text(
+                text = stringResource(R.string.mark_paid_new_plan_every),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                (listOf(currentCycle) + PLAN_CYCLES.filter { it != currentCycle }).forEach { option ->
+                    FilterChip(
+                        selected = cycle == option,
+                        shapes = FilterChipDefaults.shapes(),
+                        onClick = { cycle = option },
+                        label = { Text(billingCycleLabel(option)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                    )
+                }
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onLinkOnly, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.mark_paid_link_only))
+                }
+                Button(onClick = { onLinkAndUpdate(cycle) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.mark_paid_link_and_update))
+                }
+            }
+        }
+    }
+}
+
+/** The cycles a plan can switch to, as [SubscriptionEntity.billingCycle] stores them. */
+private val PLAN_CYCLES = listOf("Weekly", "Monthly", "Quarterly", "Semi-Annual", "Annual")
 
 /** "─── or mark today ───" divider sitting between the candidates list and the date selector. */
 @Composable

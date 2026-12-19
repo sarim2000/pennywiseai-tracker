@@ -55,4 +55,39 @@ class SubscriptionPriceChangeTest {
         coVerify { dao.updateSubscription(match { it.id == 3L && it.amount == BigDecimal("300") }) }
         coVerify { dao.markPaid(3, feb10, LocalDate.of(2027, 3, 10), 0, SubscriptionState.ACTIVE) }
     }
+
+    @Test
+    fun `a plan switch takes the new cycle, and the next payment is that cycle on`() = runBlocking {
+        val mar1 = LocalDate.of(2027, 3, 1)
+        val annual = subscription.copy(amount = BigDecimal("1000"), billingCycle = "Annual")
+        coEvery { dao.getSubscriptionById(3) } returnsMany listOf(subscription, annual)
+
+        repository.recordPriceChange(subscription, BigDecimal("1000"), mar1, billingCycle = "Annual")
+
+        coVerify { dao.updateSubscription(match { it.amount == BigDecimal("1000") && it.billingCycle == "Annual" }) }
+        coVerify { dao.markPaid(3, mar1, LocalDate.of(2028, 3, 1), 0, SubscriptionState.ACTIVE) }
+    }
+
+    @Test
+    fun `a switch to a shorter cycle from an older charge starts from today, not in the past`() = runBlocking {
+        val today = LocalDate.now()
+        val fourWeeksAgo = today.minusDays(28)
+        coEvery { dao.getSubscriptionById(3) } returnsMany listOf(subscription, subscription.copy(billingCycle = "Weekly"))
+
+        repository.recordPriceChange(subscription, BigDecimal("60"), fourWeeksAgo, billingCycle = "Weekly")
+
+        // Weekly from four weeks ago: due today, not three weeks overdue.
+        coVerify { dao.markPaid(3, fourWeeksAgo, today, 0, SubscriptionState.ACTIVE) }
+    }
+
+    @Test
+    fun `a switch to a shorter cycle pulls the next payment in`() = runBlocking {
+        val mar1 = LocalDate.of(2027, 3, 1)
+        val yearly = subscription.copy(billingCycle = "Annual", nextPaymentDate = LocalDate.of(2028, 3, 1))
+        coEvery { dao.getSubscriptionById(3) } returnsMany listOf(yearly, yearly.copy(billingCycle = "Monthly"))
+
+        repository.recordPriceChange(yearly, BigDecimal("100"), mar1, billingCycle = "Monthly")
+
+        coVerify { dao.markPaid(3, mar1, LocalDate.of(2027, 4, 1), 0, SubscriptionState.ACTIVE) }
+    }
 }

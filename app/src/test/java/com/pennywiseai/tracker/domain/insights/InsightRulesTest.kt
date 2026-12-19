@@ -377,6 +377,8 @@ class InsightRulesTest {
         val change = insights.single { it.fact is PriceChange }
         assertEquals("USD", change.currency)
         assertEquals(Money(BigDecimal("12"), "USD"), (change.fact as PriceChange).charged)
+        // Its button updates that bill, after a confirmation, with the charge that found it.
+        assertEquals(8L, (change.action as com.pennywiseai.tracker.domain.insights.InsightAction.UpdatePrice).subscriptionId)
     }
 
     @Test

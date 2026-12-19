@@ -166,9 +166,21 @@ class MarkSubscriptionPaidUseCase @Inject constructor(
      * the billing cycle; does NOT mutate the linked transaction itself.
      */
     suspend fun linkExisting(subscriptionId: Long, transactionId: Long): Result =
-        database.withTransaction { link(subscriptionId, transactionId) }
+        database.withTransaction { link(subscriptionId, transactionId, newPlan = null) }
 
-    private suspend fun link(subscriptionId: Long, transactionId: Long): Result {
+    /**
+     * [linkExisting] for a charge at another price (a plan switch): the bill takes
+     * the charge's amount and, when given, a new [billingCycle], and its next
+     * payment is a cycle on from the charge. Only for a charge in the bill's own
+     * currency; any other is linked at the old price.
+     */
+    suspend fun linkWithNewPrice(subscriptionId: Long, transactionId: Long, billingCycle: String?): Result =
+        database.withTransaction { link(subscriptionId, transactionId, NewPlan(billingCycle)) }
+
+    /** The plan a linked charge moves the bill to: its amount, every [billingCycle] (null keeps the bill's). */
+    private data class NewPlan(val billingCycle: String?)
+
+    private suspend fun link(subscriptionId: Long, transactionId: Long, newPlan: NewPlan?): Result {
         val sub = subscriptionRepository.getSubscriptionById(subscriptionId)
             ?: return Result.SubscriptionNotFound
         val scheduled = sub.nextPaymentDate ?: return Result.NoScheduledDate
@@ -180,6 +192,13 @@ class MarkSubscriptionPaidUseCase @Inject constructor(
 
         val linkedTxn = transactionRepository.getTransactionById(transactionId)
         val paidAt = linkedTxn?.dateTime?.toLocalDate() ?: LocalDate.now()
+
+        if (newPlan != null && linkedTxn != null && linkedTxn.currency.equals(sub.currency, ignoreCase = true)) {
+            subscriptionRepository.recordPriceChange(sub, linkedTxn.amount, paidAt, newPlan.billingCycle)
+            val next = subscriptionRepository.getSubscriptionById(sub.id)?.nextPaymentDate ?: scheduled
+            Log.i(TAG, "Linked txn=$transactionId to sub=${sub.id} at its new price → nextPaymentDate=$next")
+            return Result.Linked(transactionId = transactionId, nextPaymentDate = next)
+        }
 
         val nextDate = subscriptionRepository.advance(scheduled, sub.billingCycle)
         subscriptionRepository.markPaid(sub.id, paidAt, nextDate)

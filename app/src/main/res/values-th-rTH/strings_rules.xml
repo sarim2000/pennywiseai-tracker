@@ -154,6 +154,7 @@
     <string name="upgrade_feature_statements">นำเข้า Statement ไม่จำกัด</string>
     <string name="upgrade_feature_csv">ส่งออก CSV ไม่จำกัด</string>
     <string name="upgrade_feature_merge_accounts">รวมบัญชีที่ซ้ำกัน</string>
+    <!-- Shown at the top of the sheet when a free limit opened it. -->
     <string name="upgrade_restoring">กำลังเรียกคืน…</string>
     <string name="upgrade_restore">เรียกคืน</string>
     <string name="upgrade_get_help">ขอความช่วยเหลือ</string>

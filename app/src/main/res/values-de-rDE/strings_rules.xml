@@ -159,6 +159,7 @@
     <string name="upgrade_feature_statements">Unbegrenzte Kontoauszug-Importe</string>
     <string name="upgrade_feature_csv">Unbegrenzter CSV-Export</string>
     <string name="upgrade_feature_merge_accounts">Doppelte Konten zusammenführen</string>
+    <!-- Shown at the top of the sheet when a free limit opened it. -->
     <string name="upgrade_restoring">Wiederherstellen…</string>
     <string name="upgrade_restore">Wiederherstellen</string>
     <string name="upgrade_get_help">Hilfe erhalten</string>

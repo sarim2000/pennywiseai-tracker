@@ -167,6 +167,7 @@
     <string name="upgrade_feature_statements">Неограниченный импорт выписок</string>
     <string name="upgrade_feature_csv">Неограниченный экспорт CSV</string>
     <string name="upgrade_feature_merge_accounts">Объединить повторяющиеся учетные записи</string>
+    <!-- Shown at the top of the sheet when a free limit opened it. -->
     <string name="upgrade_restoring">Восстановление…</string>
     <string name="upgrade_restore">Восстановить</string>
     <string name="upgrade_get_help">Получить помощь</string>

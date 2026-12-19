@@ -158,6 +158,7 @@
     <string name="upgrade_feature_statements">Imports de relevés illimités</string>
     <string name="upgrade_feature_csv">Export CSV illimité</string>
     <string name="upgrade_feature_merge_accounts">Fusionner les comptes en double</string>
+    <!-- Shown at the top of the sheet when a free limit opened it. -->
     <string name="upgrade_restoring">Restauration de…</string>
     <string name="upgrade_restore">Restaurer</string>
     <string name="upgrade_get_help">Obtenir de l\'aide</string>

@@ -308,8 +308,12 @@ class ImportBankSmsUseCase internal constructor(
         internal fun toMinor(plainAmount: String, currency: String): Long? = MinorUnits.fromPlain(plainAmount, currency)
 
         /** Android's ParsedTransactionMapper rule: ALL-CAPS becomes Title Case, mixed case stays. */
+        private const val ATM_PREFIX = "ATM - "
+
         internal fun normalizeMerchantName(name: String): String {
             val trimmed = name.trim()
+            // The "ATM - " a parser puts before a withdrawal's place stays as written, as on Android.
+            if (trimmed.startsWith(ATM_PREFIX)) return ATM_PREFIX + normalizeMerchantName(trimmed.removePrefix(ATM_PREFIX))
             if (trimmed != trimmed.uppercase()) return trimmed
             return trimmed.lowercase().split(" ").joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
         }

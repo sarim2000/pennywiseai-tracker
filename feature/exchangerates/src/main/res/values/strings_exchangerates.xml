@@ -20,5 +20,5 @@
     <string name="exchange_rates_error_clear_custom">Failed to clear custom rate</string>
     <string name="exchange_rates_error_clear_all_custom">Failed to clear custom rates</string>
     <string name="exchange_rates_reset_all_confirm_title">Reset all custom rates?</string>
-    <string name="exchange_rates_reset_all_confirm_message">Every rate you set by hand goes back to the automatic rate.</string>
+    <string name="exchange_rates_reset_all_confirm_message">Your custom rates are no longer kept. The next refresh replaces them with the automatic rates.</string>
 </resources>

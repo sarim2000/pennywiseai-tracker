@@ -167,6 +167,7 @@
     <string name="upgrade_feature_statements">Neomezené importy výpisů</string>
     <string name="upgrade_feature_csv">Neomezený export CSV</string>
     <string name="upgrade_feature_merge_accounts">Sloučit duplicitní účty</string>
+    <!-- Shown at the top of the sheet when a free limit opened it. -->
     <string name="upgrade_restoring">Obnovuji…</string>
     <string name="upgrade_restore">Obnovit</string>
     <string name="upgrade_get_help">Získat pomoc</string>

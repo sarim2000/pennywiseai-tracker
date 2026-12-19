@@ -5,7 +5,7 @@
 
 ★ ردیابی خودکار هزینه‌ها
 • هر پرداخت UPI، کشیدن کارت، برداشت از خودپرداز و انتقال بانکی به یک تراکنش دسته‌بندی‌شده تبدیل می‌شود
-• 186 banks and payment services across 27 countries, with multi-currency support
+• 187 banks and payment services across 27 countries, with multi-currency support
 • با هر برنامه UPI کار می‌کند — پیامک بانک شما را می‌خواند، نه خود برنامه را
 • یک خط زمانی تمیز و قابل جستجو از هزینه‌ها که خودبه‌خود به‌روز می‌ماند
 

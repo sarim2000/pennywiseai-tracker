@@ -158,6 +158,7 @@
     <string name="upgrade_feature_statements">असीमित स्टेटमेन्ट आयात</string>
     <string name="upgrade_feature_csv">असीमित CSV निर्यात</string>
     <string name="upgrade_feature_merge_accounts">दोहोरिएका खाता गाभ्नुहोस्</string>
+    <!-- Shown at the top of the sheet when a free limit opened it. -->
     <string name="upgrade_restoring">पुनःस्थापना गर्दै…</string>
     <string name="upgrade_restore">पुनःस्थापना गर्नुहोस्</string>
     <string name="upgrade_get_help">मद्दत लिनुहोस्</string>

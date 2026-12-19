@@ -128,8 +128,8 @@ class TransactionGroupRepository @Inject constructor(
             groups.map { group -> group to byGroup[group.id].orEmpty().sortedByDescending { it.dateTime } }
         }
 
-    fun getRecentUngroupedTransactions(): Flow<List<TransactionEntity>> =
-        groupDao.getRecentUngroupedTransactions()
+    fun getRecentUngroupedTransactions(profileId: Long? = null): Flow<List<TransactionEntity>> =
+        groupDao.getRecentUngroupedTransactions(profileId)
 
     fun searchUngroupedTransactions(query: String): Flow<List<TransactionEntity>> =
         groupDao.searchUngroupedTransactions(query)

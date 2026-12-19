@@ -419,10 +419,10 @@ private object SignedTextBitmaps {
             color = android.graphics.Color.WHITE
         }
         val font = paint.fontMetrics
-        val width = paint.measureText(text)
+        val width = ceil(paint.measureText(text)).toInt().coerceAtLeast(1)
         if (width > maxWidth) return null
         val bitmap = createBitmap(
-            ceil(width).toInt().coerceAtLeast(1),
+            width,
             ceil(font.descent - font.ascent).toInt().coerceAtLeast(1)
         )
         Canvas(bitmap).drawText(text, 0f, -font.ascent, paint)

@@ -276,4 +276,15 @@ T&C. Ignore if paid""",
             ),
             "HDFC Pixel Play Factory Tests"
         )
+
+    @Test
+    fun `daily balance email is a balance update, not a transaction`() {
+        val parser = HDFCBankParser()
+        val email = "Dear Customer,\n\nGreetings from HDFC Bank!\n\nThe available balance in your account ending XX1234 is Rs. INR 12,34,567.89 as of 18-DEC-26.\n\nThe balance in the account does not include the uncleared cheque amount, if any."
+        Assertions.assertNull(parser.parse(email, "HDFC EMAIL", 0L))
+        val info = parser.parseBalanceUpdate(email)
+        Assertions.assertEquals(BigDecimal("1234567.89"), info?.balance)
+        Assertions.assertEquals("1234", info?.accountLast4)
+        Assertions.assertEquals(kotlinx.datetime.LocalDateTime(2026, 12, 18, 23, 59, 59), info?.asOfDate)
+    }
 }

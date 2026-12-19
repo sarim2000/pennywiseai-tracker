@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.bank.BankParserFactory
+import com.pennywiseai.parser.core.bank.BaseIndianBankParser
 import com.pennywiseai.tracker.core.TransactionWidgets
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
@@ -46,6 +47,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.toJavaLocalDateTime
 import java.math.BigDecimal
 import java.time.Duration
 import java.time.Instant
@@ -153,6 +155,28 @@ class SmsTransactionProcessor @Inject constructor(
             Log.e(TAG, "Error processing SMS", e)
             return ProcessingResult(false, reason = e.message)
         }
+    }
+
+    /**
+     * Records a bank's balance-only alert (no transaction in it), e.g. HDFC's daily balance email.
+     * Returns false when [body] isn't one. A re-read alert (same account, time and balance) is not stored twice.
+     */
+    suspend fun saveBalanceAlert(sender: String, body: String, timestamp: Long): Boolean {
+        val parser = BankParserFactory.getParsers(sender).filterIsInstance<BaseIndianBankParser>()
+            .firstOrNull { it.isBalanceUpdateNotification(body) } ?: return false
+        val info = parser.parseBalanceUpdate(body) ?: return false
+        val at = info.asOfDate?.toJavaLocalDateTime()
+            ?: LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneId.systemDefault())
+        BankAccountMergeStore.mutationMutex.withLock {
+            val currency = parser.getCurrency()
+            val suffix = info.accountLast4?.let { bankAccountMerges.resolveSuffix(info.bankName, currency, it) }
+            if (ignoredAccountsStore.isIgnored(info.bankName, suffix)) return true
+            val account = suffix ?: "XXXX"
+            val latest = accountBalanceRepository.getLatestBalance(info.bankName, account)
+            if (latest?.timestamp == at && latest.balance.compareTo(info.balance) == 0) return true
+            accountBalanceRepository.insertBalanceUpdate(info.bankName, account, info.balance, at, currency = currency)
+        }
+        return true
     }
 
     /**

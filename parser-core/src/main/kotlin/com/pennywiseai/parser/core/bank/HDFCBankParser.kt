@@ -3,6 +3,7 @@ package com.pennywiseai.parser.core.bank
 import com.pennywiseai.parser.core.CompiledPatterns
 import com.pennywiseai.parser.core.MandateInfo
 import com.pennywiseai.parser.core.TransactionType
+import kotlinx.datetime.LocalDateTime
 import java.math.BigDecimal
 
 /**
@@ -451,6 +452,16 @@ class HDFCBankParser : BaseIndianBankParser() {
         return super.extractBalance(message)
     }
 
+    /** The daily balance email gives the day's closing balance: "as of 18-DEC-26" reads as that day's end. */
+    override fun parseBalanceUpdate(message: String): BaseBalanceUpdateInfo? {
+        val info = super.parseBalanceUpdate(message) ?: return null
+        val asOf = BALANCE_AS_OF.find(message)?.let { m ->
+            val month = MONTHS.indexOf(m.groupValues[2].lowercase()) + 1
+            runCatching { LocalDateTime(2000 + m.groupValues[3].toInt(), month, m.groupValues[1].toInt(), 23, 59, 59) }.getOrNull()
+        }
+        return info.copy(asOfDate = asOf)
+    }
+
     override fun isTransactionMessage(message: String): Boolean {
         // PayZapp Wallet movements belong to the wallet's own account (PayZappWalletParser, #1678)
         if (PayZappWalletParser.isWalletMessage(message)) return false
@@ -737,8 +748,11 @@ class HDFCBankParser : BaseIndianBankParser() {
         val PLAIN_CARD_LAST4 = Regex("""HDFC\s+Bank\s+(?:Credit|Debit)\s+Card\s+(\d{4})\b""", RegexOption.IGNORE_CASE)
         val BLOCK_CARD_LAST4 = Regex("""BLOCK\s*(?:DC|P?CC)\s+(\d{4})\b""", RegexOption.IGNORE_CASE)
         val HDFC_BANK_ACCOUNT_MASK = Regex("""HDFC\s+Bank\s+([X\*]+\d{3,6})""", RegexOption.IGNORE_CASE)
+        val BALANCE_AS_OF = Regex("""balance\b.*?\bas\s+of\s+(\d{1,2})-([A-Za-z]{3})-(\d{2})\b""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
         val AVL_BAL_INR = Regex("""Avl\s+bal:?\s*INR\s*([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
-        val AVAILABLE_BAL_INR = Regex("""Available\s+Balance:?\s*INR\s*([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
+        // "Available Balance: INR 1,234.56", and the daily balance email's "available balance in your account ending XX1234 is Rs. INR 1,234.56"
+        val AVAILABLE_BAL_INR = Regex("""Available\s+Balance(?:\s+in\s+your\s+account\s+ending\s+\w+\s+is)?:?\s*(?:Rs\.?\s*)?INR\s*([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
         val BAL_RS = Regex("""Bal\s+Rs\.?\s*([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
     }
 }

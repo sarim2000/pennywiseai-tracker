@@ -197,6 +197,7 @@ class GmailSync @Inject constructor(
         if (BuildConfig.DEBUG) Log.d(TAG, "[$alias] $body") // debug builds only: collecting formats
         val result = processor.processAndSaveTransaction(alias, body, mail.receivedAtMillis)
         if (result.success) return
+        if (processor.saveBalanceAlert(alias, body, mail.receivedAtMillis)) return // a balance-only alert: the account's balance moves, nothing to book
         Log.d(TAG, "Email skipped: ${result.reason}")
         // No parser read it: offer it like a tracked app's message, in Unrecognized, where the
         // user can add it or teach its shape. Built-in banks too: an email format the parser

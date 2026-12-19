@@ -222,6 +222,7 @@ class ManageAccountsViewModel @Inject constructor(
         _formState.update {
             it.copy(
                 bankName = name,
+                errorMessage = null,
                 isValid = validateForm(name, it.accountLast4, it.balance, it.accountType)
             )
         }
@@ -235,6 +236,7 @@ class ManageAccountsViewModel @Inject constructor(
                 val id = accountIdentifier(type, last4)
                 it.copy(
                     accountLast4 = id,
+                    errorMessage = null,
                     isValid = validateForm(it.bankName, id, it.balance, it.accountType)
                 )
             }
@@ -272,6 +274,7 @@ class ManageAccountsViewModel @Inject constructor(
             it.copy(
                 accountType = type,
                 accountLast4 = id,
+                errorMessage = null,
                 isValid = validateForm(it.bankName, id, it.balance, type)
             )
         }
@@ -281,9 +284,11 @@ class ManageAccountsViewModel @Inject constructor(
         return isAccountFormValid(bankName, last4, balance, accountType)
     }
 
-    fun addAccount() {
+    /** Calls [onSaved] once the account is written; a duplicate shows the form's error instead. */
+    fun addAccount(onSaved: () -> Unit) {
         val state = _formState.value
         if (!state.canSave) return
+        _formState.update { it.copy(errorMessage = null) }
 
         viewModelScope.launch {
             // Check for duplicates
@@ -332,6 +337,7 @@ class ManageAccountsViewModel @Inject constructor(
 
             // Clear form (keep the base currency as the next default)
             _formState.value = AccountFormState(currency = baseCurrency)
+            onSaved()
         }
     }
 

@@ -351,10 +351,7 @@ fun AddAccountScreen(
             // Save Button
             Button(
                 onClick = withCommittedText {
-                    viewModel.addAccount()
-                    if (formState.errorMessage == null) {
-                        onNavigateBack()
-                    }
+                    viewModel.addAccount(onSaved = onNavigateBack)
                 },
                 enabled = formState.canSave,
                 modifier = Modifier

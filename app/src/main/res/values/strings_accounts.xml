@@ -353,4 +353,5 @@
     <string name="net_worth_cards">Credit cards</string>
     <string name="net_worth_investments">Investments</string>
     <string name="net_worth_loans">Loans</string>
+    <string name="net_worth_history_title">Net worth over time</string>
 </resources>

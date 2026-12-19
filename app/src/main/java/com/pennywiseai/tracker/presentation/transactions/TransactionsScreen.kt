@@ -908,7 +908,8 @@ fun TransactionsScreen(
             val result = snackbarHostState.showSnackbar(
                 message = bulkSnackText.orEmpty(),
                 actionLabel = snack.undo?.let { undoLabel },
-                duration = SnackbarDuration.Short
+                // A bulk change can touch many rows; give its Undo time to be read and tapped.
+                duration = if (snack.undo != null) SnackbarDuration.Long else SnackbarDuration.Short
             )
             if (result == SnackbarResult.ActionPerformed) snack.undo?.invoke()
             viewModel.consumeBulkSnack()

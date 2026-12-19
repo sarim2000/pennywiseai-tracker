@@ -60,6 +60,7 @@ fun ExchangeRatesScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     var editingRate by remember { mutableStateOf<ExchangeRateSnapshot?>(null) }
+    var confirmResetAll by remember { mutableStateOf(false) }
 
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -198,7 +199,7 @@ fun ExchangeRatesScreen(
                         if (hasCustomRates) {
                             Spacer(modifier = Modifier.height(Spacing.md))
                             OutlinedButton(
-                                onClick = { viewModel.clearAllCustomRates() },
+                                onClick = { confirmResetAll = true },
                                 modifier = Modifier.fillMaxWidth(),
                                 shapes = ButtonDefaults.shapes()
                             ) {
@@ -211,6 +212,22 @@ fun ExchangeRatesScreen(
                 }
             }
         }
+    }
+
+    if (confirmResetAll) {
+        AlertDialog(
+            onDismissRequest = { confirmResetAll = false },
+            title = { Text(stringResource(R.string.exchange_rates_reset_all_confirm_title)) },
+            text = { Text(stringResource(R.string.exchange_rates_reset_all_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { confirmResetAll = false; viewModel.clearAllCustomRates() }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.exchange_rates_reset_all), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmResetAll = false }, shapes = ButtonDefaults.shapes()) { Text(cancelLabel) }
+            }
+        )
     }
 
     // Edit rate dialog

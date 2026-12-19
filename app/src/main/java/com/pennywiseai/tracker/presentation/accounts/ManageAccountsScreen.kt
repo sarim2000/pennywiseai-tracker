@@ -74,6 +74,8 @@ fun ManageAccountsScreen(
     var selectedAccount by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedAccountEntity by remember { mutableStateOf<com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity?>(null) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var cardToUnlink by remember { mutableStateOf<Long?>(null) }
+    var cardToDelete by remember { mutableStateOf<Long?>(null) }
     var accountToDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showHiddenAccounts by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
@@ -259,9 +261,7 @@ fun ManageAccountsScreen(
                     onViewHistory = {
                         onNavigateToBalanceHistory(account.bankName, account.accountLast4)
                     },
-                    onUnlinkCard = { cardId ->
-                        viewModel.unlinkCard(cardId)
-                    },
+                    onUnlinkCard = { cardId -> cardToUnlink = cardId },
                     onDeleteAccount = {
                         accountToDelete = account.bankName to account.accountLast4
                         showDeleteConfirmDialog = true
@@ -408,9 +408,7 @@ fun ManageAccountsScreen(
                                 onLinkToAccount = { accountLast4 ->
                                     viewModel.linkCardToAccount(card.id, accountLast4)
                                 },
-                                onDeleteCard = { cardId ->
-                                    viewModel.deleteCard(cardId)
-                                },
+                                onDeleteCard = { cardId -> cardToDelete = cardId },
                                 onUpdateCard = { bankName, cardType, nickname ->
                                     viewModel.updateCardDetails(card.id, bankName, cardType, nickname)
                                 }
@@ -667,6 +665,42 @@ fun ManageAccountsScreen(
 
     if (showSupportDialog) {
         SupportDevelopmentDialog(onDismiss = { showSupportDialog = false })
+    }
+
+    cardToUnlink?.let { cardId ->
+        AlertDialog(
+            onDismissRequest = { cardToUnlink = null },
+            title = { Text(stringResource(R.string.manage_accounts_unlink_card_confirm_title)) },
+            text = { Text(stringResource(R.string.manage_accounts_unlink_card_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { cardToUnlink = null; viewModel.unlinkCard(cardId) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.manage_accounts_unlink_card))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { cardToUnlink = null }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.accounts_action_cancel))
+                }
+            }
+        )
+    }
+
+    cardToDelete?.let { cardId ->
+        AlertDialog(
+            onDismissRequest = { cardToDelete = null },
+            title = { Text(stringResource(R.string.manage_accounts_delete_card_confirm_title)) },
+            text = { Text(stringResource(R.string.manage_accounts_delete_card_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { cardToDelete = null; viewModel.deleteCard(cardId) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.accounts_action_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { cardToDelete = null }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.accounts_action_cancel))
+                }
+            }
+        )
     }
 
     // Offer to move existing transactions that carry an explicit, mismatched

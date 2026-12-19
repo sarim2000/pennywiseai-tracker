@@ -81,6 +81,7 @@ import com.pennywiseai.tracker.domain.model.AmountInput
 import com.pennywiseai.tracker.ui.components.AmountBarHost
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.LoanCreditDialog
 import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
@@ -458,6 +459,16 @@ fun SplitBillSheet(viewModel: SplitBillViewModel, transaction: TransactionEntity
                 }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.split_remove_confirm), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmRemove = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.txn_detail_action_cancel)) } },
+        )
+    }
+
+    // Someone new paid extra on a closed split bill: use that extra for this share? (#1757)
+    f.creditPrompts.firstOrNull()?.let { credit ->
+        LoanCreditDialog(
+            credit = credit,
+            onUse = { viewModel.answerCredit(use = true) },
+            onKeepSeparate = { viewModel.answerCredit(use = false) },
+            onDismiss = viewModel::dismissCredit
         )
     }
 }

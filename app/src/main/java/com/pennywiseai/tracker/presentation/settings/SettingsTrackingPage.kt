@@ -21,7 +21,10 @@ import com.pennywiseai.tracker.presentation.permission.PermissionViewModel
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.utils.AppDates
+import com.pennywiseai.tracker.utils.toUtcMillis
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 // ── Automatic tracking ──
 
@@ -202,7 +205,9 @@ internal fun TrackingPage(
             .atStartOfDay(java.time.ZoneOffset.UTC)
             .toInstant()
             .toEpochMilli()
+        // The stored date is local midnight; the picker wants UTC midnight of that day.
         val initialSelectedDateMillis = smsScanCustomDate
+            ?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toUtcMillis() }
             ?: LocalDate.now()
                 .minusMonths(3)
                 .atStartOfDay(java.time.ZoneOffset.UTC)

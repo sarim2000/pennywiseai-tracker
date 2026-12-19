@@ -1004,18 +1004,18 @@ class HomeViewModel @Inject constructor(
             combine(
                 combine(
                     transactionGroupRepository.getRecentUngroupedTransactions(),
-                    _cachedAccountBalances
-                ) { ungrouped, balances ->
-                    val profileId = _uiState.value.selectedProfileId
+                    _cachedAccountBalances,
+                    userPreferencesRepository.selectedProfileId
+                ) { ungrouped, balances, profileId ->
                     val keys = buildProfileAccountKeys(balances ?: emptyList())
                     filterTransactionsByProfile(ungrouped, profileId, keys)
                         .map { HomeRecentItem.SingleTransaction(it) }
                 },
                 combine(
                     rawGroupsFlow,
-                    _cachedAccountBalances
-                ) { groupPairs, balances ->
-                    val profileId = _uiState.value.selectedProfileId
+                    _cachedAccountBalances,
+                    userPreferencesRepository.selectedProfileId
+                ) { groupPairs, balances, profileId ->
                     val keys = buildProfileAccountKeys(balances ?: emptyList())
                     groupPairs.mapNotNull { (group, txns) ->
                         val filtered = filterTransactionsByProfile(txns, profileId, keys)

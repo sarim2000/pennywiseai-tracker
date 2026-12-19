@@ -112,6 +112,14 @@ data class TransactionEntity(
     @Contextual
     val loanContribution: BigDecimal? = null,
 
+    // #1757, on a loan repayment: the part the app left out (counted as income or spend)
+    // when it capped the payment at what a split bill's balance still owed. A later bill
+    // for the same person may use it, only after the user says so. Null: nothing to offer
+    // (not capped by the app, a typed amount, Settle up, or the user kept it separate).
+    @ColumnInfo(name = "loan_credit", defaultValue = "NULL")
+    @Contextual
+    val loanCredit: BigDecimal? = null,
+
     // Split bill (#346): the sum of this transaction's loan_shares rows, the
     // part other people owe you. Null when it isn't split. LoanRepository keeps
     // it in step with the rows so countedAmount() can subtract it without a join.

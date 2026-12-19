@@ -112,6 +112,22 @@ class ManageAccountsCardDetailsTest {
         coVerify { balances.insertBalance(match { it.creditLimit == null }) }
     }
 
+    @Test
+    fun `adding a duplicate account stays on the form with the error until the next edit`() = runTest {
+        coEvery { balances.getLatestBalance("Test Bank", "1234") } returns mockk()
+        viewModel.updateBankName("Test Bank")
+        viewModel.updateAccountLast4("1234")
+        viewModel.updateBalance("100")
+        var saved = false
+
+        viewModel.addAccount(onSaved = { saved = true })
+
+        assertEquals(false, saved)
+        assertEquals(UiText.Res(R.string.manage_accounts_msg_account_exists), viewModel.formState.value.errorMessage)
+        viewModel.updateAccountLast4("5678")
+        assertEquals(null, viewModel.formState.value.errorMessage)
+    }
+
     private companion object {
         const val ROOM_COMPAT = "com.pennywiseai.tracker.data.database.RoomCompatKt"
     }

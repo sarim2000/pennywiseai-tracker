@@ -51,4 +51,16 @@ class RecurringMaterializeTest {
         coVerify(exactly = 0) { balances.insertTransactionWithBalance(any(), any(), any(), any()) }
         coVerify(exactly = 0) { dao.updateNextDueDate(any(), any()) }
     }
+
+    @Test
+    fun `resuming a paused template moves its due date to the first occurrence on or after today`() {
+        val today = LocalDate.of(2026, 12, 19)
+        val rent = RecurringTransactionEntity(
+            id = 4, merchantName = "Rent", frequency = RecurringFrequency.MONTHLY, dayOfMonth = 1,
+            nextDueDate = LocalDate.of(2026, 3, 1), isActive = false,
+        )
+
+        assertEquals(LocalDate.of(2027, 1, 1), rent.nextDueOnOrAfter(today))
+        assertEquals(today, rent.copy(dayOfMonth = 19, nextDueDate = LocalDate.of(2026, 3, 19)).nextDueOnOrAfter(today))
+    }
 }

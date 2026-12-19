@@ -362,7 +362,14 @@ data class AccountDetailUiState(
     val cardBill: CardBillStatus? = null,
     /** What was put into an investment account; null for any other, or when not known. */
     val invested: BigDecimal? = null,
-)
+) {
+    /**
+     * The account's own currency, for its balance figures. [primaryCurrency] is the display
+     * currency in unified mode, which only the converted income/expense totals are in.
+     */
+    val accountCurrency: String
+        get() = CurrencyFormatter.resolveAccountCurrency(currentBalance?.sourceType, currentBalance?.currency ?: "INR", bankName)
+}
 
 enum class DateRange(@StringRes val labelRes: Int) {
     LAST_7_DAYS(R.string.account_detail_range_last_7_days),

@@ -159,12 +159,11 @@ fun AccountDetailScreen(
                     isCard = uiState.currentBalance?.isCreditCard == true,
                     bankName = uiState.bankName,
                     accountLast4 = uiState.accountLast4,
-                    primaryCurrency = uiState.primaryCurrency,
+                    accountCurrency = uiState.accountCurrency,
                     billedOutstanding = uiState.billedOutstanding,
                     unbilledOutstanding = uiState.unbilledOutstanding,
                     isInvestment = uiState.currentBalance?.isInvestment == true,
                     invested = uiState.invested,
-                    accountCurrency = uiState.currentBalance?.currency ?: uiState.primaryCurrency,
                     onUpdateValue = { showUpdateValue = true }
                 )
             }
@@ -256,7 +255,7 @@ fun AccountDetailScreen(
                         transaction = transaction,
                         splitCount = splitCounts[transaction.id] ?: 0,
                         viewedAccountKey = TransferRows.accountKey(uiState.bankName, uiState.accountLast4),
-                        primaryCurrency = uiState.primaryCurrency,
+                        accountCurrency = uiState.accountCurrency,
                         onClick = { onTransactionClick(transaction.id) },
                         modifier = Modifier.animateItem()
                     )
@@ -386,12 +385,11 @@ private fun CurrentBalanceCard(
     isCard: Boolean = false,
     bankName: String,
     accountLast4: String,
-    primaryCurrency: String,
+    accountCurrency: String,
     billedOutstanding: BigDecimal? = null,
     unbilledOutstanding: BigDecimal? = null,
     isInvestment: Boolean = false,
     invested: BigDecimal? = null,
-    accountCurrency: String = primaryCurrency,
     onUpdateValue: () -> Unit = {}
 ) {
     // A limit left over from an account re-typed from credit card to another type is ignored (#792).
@@ -420,7 +418,7 @@ private fun CurrentBalanceCard(
                     // outstanding shown below, as on the Manage Accounts card.
                     text = CurrencyFormatter.formatCurrency(
                         BalanceCalculator.availableCredit(creditLimit, balance),
-                        primaryCurrency
+                        accountCurrency
                     ),
                     style = MaterialTheme.typography.headlineMedium.money(),
                     fontWeight = FontWeight.Bold,
@@ -430,7 +428,7 @@ private fun CurrentBalanceCard(
                 if (balance > BigDecimal.ZERO) {
                     Spacer(modifier = Modifier.height(Spacing.xs))
                     Text(
-                        text = stringResource(R.string.account_detail_outstanding, CurrencyFormatter.formatCurrency(balance, primaryCurrency)),
+                        text = stringResource(R.string.account_detail_outstanding, CurrencyFormatter.formatCurrency(balance, accountCurrency)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -443,7 +441,7 @@ private fun CurrentBalanceCard(
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = CurrencyFormatter.formatCurrency(billedOutstanding, primaryCurrency),
+                                    text = CurrencyFormatter.formatCurrency(billedOutstanding, accountCurrency),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.error
@@ -456,7 +454,7 @@ private fun CurrentBalanceCard(
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = CurrencyFormatter.formatCurrency(unbilledOutstanding, primaryCurrency),
+                                    text = CurrencyFormatter.formatCurrency(unbilledOutstanding, accountCurrency),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.credit
@@ -486,7 +484,7 @@ private fun CurrentBalanceCard(
                 )
                 Spacer(modifier = Modifier.height(Spacing.xs))
                 Text(
-                    text = CurrencyFormatter.formatCurrency(balance, if (isInvestment) accountCurrency else primaryCurrency),
+                    text = CurrencyFormatter.formatCurrency(balance, accountCurrency),
                     style = MaterialTheme.typography.headlineMedium.money(),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -699,7 +697,7 @@ private fun AccountTransactionItem(
     splitCount: Int,
     /** This screen's account, `"${bankName}_${accountLast4}"`: signs a transfer by its direction. */
     viewedAccountKey: String,
-    primaryCurrency: String,
+    accountCurrency: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -786,7 +784,7 @@ private fun AccountTransactionItem(
                         // a transfer listed here by its other side carries that side's balance.
                         transaction.balanceAfter?.takeIf { TransferRows.balanceAfterBelongsTo(transaction, viewedAccountKey) }?.let { balance ->
                             Text(
-                                text = stringResource(R.string.account_detail_balance_after, CurrencyFormatter.formatCurrency(balance, primaryCurrency)),
+                                text = stringResource(R.string.account_detail_balance_after, CurrencyFormatter.formatCurrency(balance, accountCurrency)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

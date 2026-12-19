@@ -148,7 +148,8 @@ private fun AiChatSettingsItem(
                         }
                     }
                 }
-                DownloadState.FAILED -> {
+                // Not enough space: free some up, then retry from here.
+                DownloadState.FAILED, DownloadState.ERROR_INSUFFICIENT_SPACE -> {
                     Button(
                         onClick = onDownload,
                         colors = ButtonDefaults.buttonColors(
@@ -161,14 +162,6 @@ private fun AiChatSettingsItem(
                         Spacer(modifier = Modifier.width(Spacing.xs))
                         Text(stringResource(R.string.settings_ai_retry))
                     }
-                }
-                DownloadState.ERROR_INSUFFICIENT_SPACE -> {
-                    Icon(
-                        Icons.Default.Error,
-                        contentDescription = stringResource(R.string.settings_ai_error),
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(Dimensions.Icon.medium)
-                    )
                 }
             }
         }

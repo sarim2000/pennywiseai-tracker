@@ -232,7 +232,7 @@ fun BudgetGroupsScreen(
                 }
                 EmptyBudgetState(
                     modifier = Modifier.fillMaxSize(),
-                    onSmartDefaults = { viewModel.runSmartDefaults() },
+                    onSmartDefaults = { viewModel.runSmartDefaults() }.takeUnless { uiState.smartDefaultsUnavailable },
                     onCreateNew = { onNavigateToGroupEdit(-1L) }
                 )
             }
@@ -275,7 +275,8 @@ fun BudgetGroupsScreen(
 @Composable
 private fun EmptyBudgetState(
     modifier: Modifier = Modifier,
-    onSmartDefaults: () -> Unit,
+    /** Null hides the button. */
+    onSmartDefaults: (() -> Unit)?,
     onCreateNew: () -> Unit
 ) {
     Box(
@@ -309,7 +310,7 @@ private fun EmptyBudgetState(
                     textAlign = TextAlign.Center
                 )
 
-                Button(
+                if (onSmartDefaults != null) Button(
                     onClick = onSmartDefaults,
                     modifier = Modifier.fillMaxWidth(),
                     shapes = ButtonDefaults.shapes()

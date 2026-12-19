@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
 import javax.inject.Inject
@@ -39,7 +41,9 @@ data class BudgetGroupsUiState(
     val selectedYear: Int = LocalDate.now().year,
     val selectedMonth: Int = LocalDate.now().monthValue,
     val currency: String = "INR",
-    val isUnifiedMode: Boolean = false
+    val isUnifiedMode: Boolean = false,
+    /** No INR rate for the base currency, so Smart Defaults can't size its budgets. */
+    val smartDefaultsUnavailable: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -48,7 +52,8 @@ class BudgetGroupsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val budgetGroupRepository: BudgetGroupRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
-    private val budgetSummaryProvider: BudgetSummaryProvider
+    private val budgetSummaryProvider: BudgetSummaryProvider,
+    private val currencyConversionService: CurrencyConversionService
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BudgetGroupsUiState())
@@ -196,9 +201,16 @@ class BudgetGroupsViewModel @Inject constructor(
     fun runSmartDefaults() {
         viewModelScope.launch {
             val baseCurrency = userPreferencesRepository.baseCurrency.first()
+            // The defaults are INR amounts; with no rate, offer no defaults rather than guess.
+            val inrRate = if (baseCurrency.equals("INR", true)) BigDecimal.ONE else currencyConversionService.getExchangeRate("INR", baseCurrency)
+            if (inrRate == null) {
+                _uiState.value = _uiState.value.copy(smartDefaultsUnavailable = true)
+                return@launch
+            }
             val res = context.inAppLanguage()
             budgetGroupRepository.createSmartDefaults(
                 baseCurrency,
+                inrRate,
                 spendingName = res.getString(R.string.budget_group_default_spending),
                 fixedCostsName = res.getString(R.string.budget_group_default_fixed_costs),
                 investmentsName = res.getString(R.string.budget_group_default_investments)

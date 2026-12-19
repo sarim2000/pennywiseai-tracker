@@ -596,6 +596,7 @@
     <string name="quick_add_voice_unclear">لم أجد مبلغًا واحدًا. حاول مرة أخرى أو اكتبه.</string>
     <string name="quick_add_voice_chat_hidden">الأسئلة تذهب إلى الدردشة، وهي مخفية. أظهرها من إعدادات المظهر، أو قل مصروفًا.</string>
     <string name="quick_add_voice_type">اكتب بدلًا من ذلك</string>
+    <!-- The quick add number pad's backspace key: deletes the last character of the amount -->
     <!-- Amount sums: the operator row above the keyboard while an amount field has focus -->
     <string name="amount_bar_done">تم</string>
     <string name="calculator_must_be_positive">يجب أن يكون المبلغ أكبر من صفر</string>

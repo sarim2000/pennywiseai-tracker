@@ -7,6 +7,8 @@
     <string name="bill_reminder_title">سررسید %1$s فرداست</string>
     <!-- %1$s: amount with currency; %2$s: billing cycle, e.g. "Monthly" -->
     <string name="bill_reminder_text">%1$s · %2$s</string>
+    <!-- %1$s: the credit card's name, e.g. "HDFC Regalia" -->
+    <!-- %1$s: the credit card's name; %2$d: days until the due date -->
     <string name="bill_reminder_action_paid">علامت‌گذاری به‌عنوان پرداخت‌شده</string>
     <string name="bill_reminder_action_skip">رد کردن این بار</string>
 </resources>

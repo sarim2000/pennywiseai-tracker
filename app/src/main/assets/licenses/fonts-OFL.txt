@@ -18,7 +18,7 @@ PennyWise Currency Signs (currency_signs.ttf)
   each scaled to 0.70 em tall on the baseline, on a 2048 em with Roboto's line metrics.
   The font as a whole is licensed under the SIL Open Font License 1.1.
   - Saudi riyal sign: from Saudi Riyal Font, fonts/regular/saudi_riyal.ttf (U+20C1)
-    Copyright (c) 2025 Emran Alhaddad, with Reserved Font Name "Saudi Riyal Font".
+    Copyright (c) 2025 Emran Alhaddad (emran.alhaddad.dev@gmail.com), with Reserved Font Name "Saudi Riyal Font".
     Upstream: https://github.com/emran-alhaddad/Saudi-Riyal-Font (commit dc8a3cb), OFL 1.1.
   - UAE dirham sign: from the dirham npm package 1.5.3, dist/fonts/dirham.ttf (U+20C3)
     Upstream: https://github.com/pooyagolchian/dirham, under the MIT License:

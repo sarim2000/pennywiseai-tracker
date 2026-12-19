@@ -158,6 +158,7 @@
     <string name="upgrade_feature_statements">Uingizaji wa taarifa bila kikomo</string>
     <string name="upgrade_feature_csv">Uhamishaji wa CSV bila kikomo</string>
     <string name="upgrade_feature_merge_accounts">Unganisha akaunti zilizojirudia</string>
+    <!-- Shown at the top of the sheet when a free limit opened it. -->
     <string name="upgrade_restoring">Inarejesha…</string>
     <string name="upgrade_restore">Rejesha</string>
     <string name="upgrade_get_help">Pata msaada</string>

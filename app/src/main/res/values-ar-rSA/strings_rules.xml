@@ -183,6 +183,7 @@
     <string name="upgrade_feature_statements">استيراد غير محدود لكشوف الحساب</string>
     <string name="upgrade_feature_csv">تصدير CSV غير محدود</string>
     <string name="upgrade_feature_merge_accounts">دمج الحسابات المكررة</string>
+    <!-- Shown at the top of the sheet when a free limit opened it. -->
     <string name="upgrade_restoring">جارٍ الاستعادة…</string>
     <string name="upgrade_restore">استعادة</string>
     <string name="upgrade_get_help">الحصول على المساعدة</string>

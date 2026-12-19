@@ -387,6 +387,7 @@
     <string name="quick_add_where_hint">Où ? (facultatif)</string>
     <!-- %1$s amount with currency, %2$s category -->
     <string name="quick_add_saved">Enregistré %1$s · %2$s</string>
+    <!-- The quick add number pad's backspace key: deletes the last character of the amount -->
     <!-- Amount sums: the operator row above the keyboard while an amount field has focus -->
     <!-- The sum is unfinished or doesn't make sense yet, e.g. "12+" or "1..2" -->
     <string name="date_range_title">Sélectionnez la plage de dates</string>

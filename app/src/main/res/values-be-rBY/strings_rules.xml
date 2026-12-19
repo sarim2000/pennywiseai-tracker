@@ -166,6 +166,7 @@
     <string name="upgrade_feature_statements">Неабмежаваны імпарт выпісак</string>
     <string name="upgrade_feature_csv">Неабмежаваны экспарт CSV</string>
     <string name="upgrade_feature_merge_accounts">Аб\'яднанне дублікатаў рахункаў</string>
+    <!-- Shown at the top of the sheet when a free limit opened it. -->
     <string name="upgrade_restoring">Аднаўленне…</string>
     <string name="upgrade_restore">Аднавіць</string>
     <string name="upgrade_get_help">Атрымаць дапамогу</string>

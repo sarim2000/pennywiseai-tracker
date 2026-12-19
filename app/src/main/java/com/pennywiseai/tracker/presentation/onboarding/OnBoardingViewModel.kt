@@ -384,10 +384,10 @@ internal fun resumeStep(saved: String, smsGranted: Boolean): OnBoardingStep {
 /**
  * What a finished scan shows: the transactions stored, when that is more than this run
  * inserted (a resumed or repeated scan only counts its own inserts, and one that added
- * nothing new is not "No transactions found"). Left alone while a scan is running.
+ * nothing new is not "No transactions found"). Left alone while a scan is running or failed.
  */
 internal fun OnBoardingUiState.withStoredTransactions(stored: Int): OnBoardingUiState =
-    if (isScanning || stored <= scanSaved) {
+    if (isScanning || scanFailed || stored <= scanSaved) {
         this
     } else {
         copy(

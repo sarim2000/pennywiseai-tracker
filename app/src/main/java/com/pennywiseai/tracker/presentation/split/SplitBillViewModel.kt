@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
+import com.pennywiseai.tracker.data.repository.CreditChoice
 import com.pennywiseai.tracker.data.repository.LoanRepository
+import com.pennywiseai.tracker.data.repository.UnusedCredit
 import com.pennywiseai.tracker.domain.loan.SplitError
 import com.pennywiseai.tracker.domain.loan.SplitPerson
 import com.pennywiseai.tracker.domain.loan.SplitRules
@@ -43,6 +45,10 @@ data class SplitForm(
     val failure: String? = null,
     /** Set when a save tried to change the share of someone whose loan is settled. */
     val settledPerson: String? = null,
+    /** New people who paid extra on a closed split bill (#1757), still to be asked about; the first is shown. */
+    val creditPrompts: List<UnusedCredit> = emptyList(),
+    /** The answers so far, by person, passed to the save. */
+    val creditChoices: Map<String, CreditChoice> = emptyMap(),
 )
 
 /** The sheet's figures: each person's share, your part, what's unassigned, and why it can't save yet. */
@@ -164,16 +170,46 @@ class SplitBillViewModel @Inject constructor(
         if (preview.error != null) return
         _form.value = form.copy(saving = true, failure = null, settledPerson = null)
         viewModelScope.launch {
-            runCatching {
-                loanRepository.saveSplit(txn.id, form.people.zip(preview.shares) { p, a -> SplitShare(p.name, a) })
-            }.onSuccess {
-                _form.value = null
-                _changed.tryEmit(Unit)
-            }.onFailure { e ->
-                _form.update {
-                    if (e is com.pennywiseai.tracker.domain.loan.SettledShareException) it?.copy(saving = false, settledPerson = e.personName)
-                    else it?.copy(saving = false, failure = e.message.orEmpty())
-                }
+            // Someone new who paid extra on a closed split bill: ask before using it (#1757).
+            val already = split.value.mapNotNull { it.loan?.personName }.toSet()
+            val prompts = runCatching {
+                form.people.map { it.name }.filter { it !in already }
+                    .mapNotNull { loanRepository.unusedCreditFor(it, txn.currency, txn.id) }
+            }.getOrDefault(emptyList())
+            if (prompts.isNotEmpty()) {
+                _form.update { it?.copy(creditPrompts = prompts, creditChoices = emptyMap()) }
+            } else {
+                commit(txn, emptyMap())
+            }
+        }
+    }
+
+    /** The answer to the first [SplitForm.creditPrompts]; saves once all are answered. */
+    fun answerCredit(use: Boolean) {
+        val txn = transaction.value ?: return
+        val form = _form.value ?: return
+        val credit = form.creditPrompts.firstOrNull() ?: return
+        val choices = form.creditChoices + (credit.personName to CreditChoice(credit.paymentId, use))
+        val left = form.creditPrompts.drop(1)
+        _form.value = form.copy(creditPrompts = left, creditChoices = choices)
+        if (left.isEmpty()) viewModelScope.launch { commit(txn, choices) }
+    }
+
+    /** Backs out of the prompt: nothing is saved and the sheet stays open. */
+    fun dismissCredit() = _form.update { it?.copy(saving = false, creditPrompts = emptyList(), creditChoices = emptyMap()) }
+
+    private suspend fun commit(txn: TransactionEntity, credits: Map<String, CreditChoice>) {
+        val form = _form.value ?: return
+        val preview = form.preview(txn.amount, txn.currency)
+        runCatching {
+            loanRepository.saveSplit(txn.id, form.people.zip(preview.shares) { p, a -> SplitShare(p.name, a) }, credits)
+        }.onSuccess {
+            _form.value = null
+            _changed.tryEmit(Unit)
+        }.onFailure { e ->
+            _form.update {
+                if (e is com.pennywiseai.tracker.domain.loan.SettledShareException) it?.copy(saving = false, settledPerson = e.personName)
+                else it?.copy(saving = false, failure = e.message.orEmpty())
             }
         }
     }

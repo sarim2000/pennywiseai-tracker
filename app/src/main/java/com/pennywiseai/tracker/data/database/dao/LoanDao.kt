@@ -29,7 +29,12 @@ interface LoanDao {
             val loan = getLoanById(id) ?: return@forEach
             updateLoan(loan.copy(status = LoanStatus.SETTLED, remainingAmount = BigDecimal.ZERO, settledAt = now, updatedAt = now))
         }
+        // Settle up forgives what's left: no payment of these loans is offered to a later bill (#1757).
+        clearLoanCredit(loanIds)
     }
+
+    @Query("UPDATE transactions SET loan_credit = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE loan_id IN (:loanIds) AND loan_credit IS NOT NULL")
+    suspend fun clearLoanCredit(loanIds: List<Long>)
 
     @Delete
     suspend fun deleteLoan(loan: LoanEntity)
@@ -53,6 +58,18 @@ interface LoanDao {
     // currency, so a USD payment must never merge into / repay an INR loan.
     @Query("SELECT * FROM loans WHERE person_name = :personName AND direction = :direction AND currency = :currency AND status = 'ACTIVE' LIMIT 1")
     suspend fun getActiveLoanByPersonAndDirection(personName: String, direction: String, currency: String): LoanEntity?
+
+    /**
+     * Live repayments on [personName]'s settled LENT loans in [currency] that hold a part
+     * the app left out when it capped them (`loan_credit`, #1757), latest first.
+     */
+    @Query("""
+        SELECT t.* FROM transactions t JOIN loans l ON l.id = t.loan_id
+        WHERE l.person_name = :personName AND l.direction = 'LENT' AND l.currency = :currency
+          AND l.status = 'SETTLED' AND t.is_deleted = 0 AND CAST(t.loan_credit AS REAL) > 0
+        ORDER BY t.date_time DESC, t.id DESC
+    """)
+    suspend fun getPaymentsWithLoanCredit(personName: String, currency: String): List<TransactionEntity>
 
     @Query("SELECT * FROM transactions WHERE loan_id = :loanId AND is_deleted = 0 ORDER BY date_time ASC")
     fun getTransactionsForLoan(loanId: Long): Flow<List<TransactionEntity>>
@@ -103,13 +120,13 @@ interface LoanDao {
         endDate: LocalDateTime
     ): Flow<List<LoanEntity>>
 
-    @Query("UPDATE transactions SET loan_id = NULL, loan_contribution = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE id = :transactionId")
+    @Query("UPDATE transactions SET loan_id = NULL, loan_contribution = NULL, loan_credit = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE id = :transactionId")
     suspend fun unlinkTransaction(transactionId: Long)
 
     @Query("UPDATE transactions SET loan_id = :loanId, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE id = :transactionId")
     suspend fun linkTransaction(transactionId: Long, loanId: Long)
 
-    @Query("UPDATE transactions SET loan_id = NULL, loan_contribution = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE loan_id = :loanId")
+    @Query("UPDATE transactions SET loan_id = NULL, loan_contribution = NULL, loan_credit = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE loan_id = :loanId")
     suspend fun unlinkAllTransactions(loanId: Long)
 
     @Query("""

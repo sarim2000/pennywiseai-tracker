@@ -31,12 +31,14 @@ import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.AddForPick
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
+import com.pennywiseai.tracker.data.repository.CreditChoice
 import com.pennywiseai.tracker.data.repository.LoanRepository
 import com.pennywiseai.tracker.data.repository.MerchantAliasRepository
 import com.pennywiseai.tracker.data.repository.MerchantMappingRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.data.repository.UnusedCredit
 import com.pennywiseai.tracker.data.repository.keepReimbursement
 import com.pennywiseai.tracker.data.repository.mappingFits
 import com.pennywiseai.tracker.domain.loan.LoanCurrencyRules
@@ -1169,6 +1171,7 @@ class TransactionDetailViewModel @Inject constructor(
                         receiptPath = if (receiptChanged || fresh == null) newReceiptPath else fresh.receiptPath,
                         loanId = if (currentPersisted != null) currentPersisted.loanId else toSave.loanId,
                         loanContribution = if (currentPersisted != null) currentPersisted.loanContribution else toSave.loanContribution,
+                        loanCredit = if (currentPersisted != null) currentPersisted.loanCredit else toSave.loanCredit,
                         lentSharesTotal = if (fresh != null) fresh.lentSharesTotal else toSave.lentSharesTotal
                     )
                 }
@@ -1740,30 +1743,58 @@ class TransactionDetailViewModel @Inject constructor(
                     return@launch
                 }
 
-                // Check if an active loan already exists for this person + same direction
-                val existingLoan = loanRepository.findActiveLoanForPerson(personName, direction, txn.currency)
-                val loanId = if (existingLoan != null) {
-                    // Merge into existing loan with the user-chosen contribution.
-                    loanRepository.addToExistingLoan(existingLoan.id, contribution, txn.id, note)
-                    existingLoan.id
-                } else {
-                    // Create new loan; principal = user-chosen contribution.
-                    loanRepository.createLoan(
-                        personName = personName,
-                        direction = direction,
-                        amount = contribution,
-                        currency = txn.currency,
-                        note = note,
-                        sourceTransactionId = txn.id
-                    )
+                // No open loan, but they paid extra on a closed split bill: ask before using it (#1757).
+                val credit = if (direction == LoanDirection.LENT) loanRepository.unusedCreditFor(personName, txn.currency, txn.id) else null
+                if (credit != null) {
+                    // The sheet stays open under the prompt: dismissing it keeps what was typed.
+                    pendingLoan = PendingLoan(txn.id, personName, direction, note, contribution)
+                    _loanCreditPrompt.value = credit
+                    return@launch
                 }
-                _transaction.value = transactionRepository.getTransactionById(txn.id)
-                _loan.value = loanRepository.getLoanById(loanId)
-                _showMarkAsLoanSheet.value = false
+                lendOn(txn.id, personName, direction, note, contribution, null)
             } catch (e: Exception) {
                 _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_loan, listOf(e.message.toString()))
             }
         }
+    }
+
+    /** Joins the person's open loan, or the one [credit] accepted, else starts one: one write in the repository. */
+    private suspend fun lendOn(transactionId: Long, personName: String, direction: LoanDirection, note: String?, amount: BigDecimal, credit: CreditChoice?) {
+        val txn = transactionRepository.getTransactionById(transactionId) ?: return
+        val loanId = loanRepository.lendToPerson(personName, direction, amount, txn.currency, note, transactionId, credit)
+        _transaction.value = transactionRepository.getTransactionById(transactionId)
+        _loan.value = loanRepository.getLoanById(loanId)
+        _showMarkAsLoanSheet.value = false
+    }
+
+    private data class PendingLoan(val transactionId: Long, val personName: String, val direction: LoanDirection, val note: String?, val amount: BigDecimal)
+
+    private var pendingLoan: PendingLoan? = null
+
+    private val _loanCreditPrompt = MutableStateFlow<UnusedCredit?>(null)
+
+    /** "Mark as loan" found an unused part of the person's earlier payment (#1757): use it, or keep separate? */
+    val loanCreditPrompt: StateFlow<UnusedCredit?> = _loanCreditPrompt.asStateFlow()
+
+    /** Marks the waiting loan with the user's answer to [loanCreditPrompt]. */
+    fun resolveLoanCredit(use: Boolean) {
+        val pending = pendingLoan ?: return
+        val credit = _loanCreditPrompt.value ?: return
+        pendingLoan = null
+        _loanCreditPrompt.value = null
+        viewModelScope.launch {
+            try {
+                lendOn(pending.transactionId, pending.personName, pending.direction, pending.note, pending.amount, CreditChoice(credit.paymentId, use))
+            } catch (e: Exception) {
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_loan, listOf(e.message.toString()))
+            }
+        }
+    }
+
+    /** Drops the waiting loan: nothing is marked, and the sheet is still open with its input. */
+    fun dismissLoanCredit() {
+        pendingLoan = null
+        _loanCreditPrompt.value = null
     }
 
     private val _unlinkReversal = MutableStateFlow<BigDecimal?>(null)

@@ -44,6 +44,7 @@ internal fun TransactionEntity.asDeletedRecord(): TransactionEntity = copy(
     isDeleted = true,
     loanId = null,
     loanContribution = null,
+    loanCredit = null,
     lentSharesTotal = null,
     receiptPath = null,
     groupId = null,

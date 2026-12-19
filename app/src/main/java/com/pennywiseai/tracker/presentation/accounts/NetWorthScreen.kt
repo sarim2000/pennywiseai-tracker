@@ -26,6 +26,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -35,18 +39,31 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.domain.spending.NetWorthDay
 import com.pennywiseai.tracker.domain.spending.NetWorthGroup
 import com.pennywiseai.tracker.domain.spending.NetWorthTotal
 import com.pennywiseai.tracker.domain.spending.netWorthGroup
+import com.pennywiseai.tracker.ui.components.BalanceChart
+import com.pennywiseai.tracker.ui.components.BalancePoint
+import com.pennywiseai.tracker.ui.components.ChartReadout
+import com.pennywiseai.tracker.ui.components.ChartSelectionReadout
+import com.pennywiseai.tracker.ui.components.ClearSelectionOnBack
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
+import com.pennywiseai.tracker.ui.components.PointSpan
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import com.pennywiseai.tracker.ui.components.indexOfKey
+import com.pennywiseai.tracker.ui.components.readout
+import com.pennywiseai.tracker.ui.components.rememberBalanceBuckets
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.utils.AmountPrivacy
+import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
+import java.time.LocalDateTime
 
 /**
  * What you own minus what you owe, one currency at a time: credit cards and loan
@@ -59,6 +76,7 @@ fun NetWorthScreen(
     viewModel: NetWorthViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
 
     PennyWiseScaffold(
         title = stringResource(R.string.net_worth_title),
@@ -83,6 +101,7 @@ fun NetWorthScreen(
                 )
                 else -> NetWorthContent(
                     state = loaded,
+                    history = history[loaded.currency].orEmpty(),
                     onSelectCurrency = viewModel::selectCurrency,
                     onAccountClick = onAccountClick,
                 )
@@ -94,6 +113,7 @@ fun NetWorthScreen(
 @Composable
 private fun NetWorthContent(
     state: NetWorthUiState,
+    history: List<NetWorthDay>,
     onSelectCurrency: (String) -> Unit,
     onAccountClick: (String, String) -> Unit,
 ) {
@@ -128,6 +148,10 @@ private fun NetWorthContent(
         }
         state.total?.let { total ->
             item(key = "summary") { SummaryCard(total) }
+        }
+        // Its line and axis show the amounts, so it goes while amounts are hidden.
+        if (history.isNotEmpty() && !AmountPrivacy.hidden) {
+            item(key = "history") { HistoryCard(history, modifier = Modifier.animateItem()) }
         }
         sections.forEach { (group, section) ->
             val (title, accounts) = section
@@ -187,6 +211,45 @@ private fun SummaryCard(total: NetWorthTotal) {
                 Figure(stringResource(R.string.net_worth_loans), CurrencyFormatter.formatCurrency(total.loans.negate(), currency))
             }
         }
+    }
+}
+
+/** Net worth day by day in one currency, read point by point. */
+@Composable
+private fun HistoryCard(history: List<NetWorthDay>, modifier: Modifier = Modifier) {
+    val currency = history.first().total.currency
+    val points = remember(history) {
+        history.map { BalancePoint(it.date.atStartOfDay(), it.total.net, it.total.currency) }
+    }
+    val buckets = rememberBalanceBuckets(points)
+    // Saved by the point's start and the page's currency, so another currency drops it.
+    var selection by rememberSaveable(currency) { mutableStateOf<String?>(null) }
+    val selectedIndex = buckets.indexOfKey(selection?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() })
+    ClearSelectionOnBack(selected = selectedIndex != null) { selection = null }
+    val fullDate = AppDates.dateFormatter()
+    val title = stringResource(R.string.net_worth_history_title)
+    PennyWiseCardV2(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = Spacing.md),
+        )
+        BalanceChart(
+            buckets = buckets,
+            primaryCurrency = currency,
+            selectedIndex = selectedIndex,
+            onSelect = { index -> selection = index?.let { buckets[it].from.toString() } },
+            label = title,
+        )
+        ChartSelectionReadout(
+            readout = selectedIndex?.let { index ->
+                val (dates, amount) = buckets[index].readout(PointSpan.DAY) { it.format(fullDate) }
+                ChartReadout(label = dates, amount = amount)
+            },
+            onClear = { selection = null },
+            modifier = Modifier.padding(top = Spacing.md),
+        )
     }
 }
 

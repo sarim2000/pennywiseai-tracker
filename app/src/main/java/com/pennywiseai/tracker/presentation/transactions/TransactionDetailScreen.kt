@@ -237,12 +237,6 @@ fun TransactionDetailScreen(
             viewModel.clearNotice()
         }
     }
-    // A split share whose chosen extra payment was used meanwhile started a new balance (#1757).
-    LaunchedEffect(Unit) {
-        splitViewModel.creditGone.collect { name ->
-            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.loan_credit_gone, name)) }
-        }
-    }
     var showCategoryPicker by rememberSaveable { mutableStateOf(false) }
     // "More from" names the merchant as the header does (alias first); the list searches the raw name.
     val merchantDisplay = LocalMerchantDisplay.current

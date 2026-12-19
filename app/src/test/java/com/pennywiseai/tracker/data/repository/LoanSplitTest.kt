@@ -372,9 +372,8 @@ class LoanSplitTest {
         assertEquals(sam, offer.loanId)
         assertEquals(0, d("1000").compareTo(offer.amount))
 
-        val gone = repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))), use())
+        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))), use())
 
-        assertTrue(gone.isEmpty())
         assertEquals(1, loans.size)
         with(loanOf("Sam")) {
             assertEquals(sam, id)
@@ -517,8 +516,8 @@ class LoanSplitTest {
 
         assertNull(repo.unusedCreditFor("Sam", "INR", 3))
         // Even a stale "Use it" can't reach it.
-        val gone = repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))), use())
-        assertEquals(setOf("Sam"), gone)
+        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))), use())
+        assertEquals(2, loans.size)
         assertEquals(d("1000"), txns.getValue(2).countedAmount())
     }
 
@@ -530,9 +529,8 @@ class LoanSplitTest {
         // Meanwhile another bill takes all of it.
         repo.saveSplit(4, listOf(SplitShare("Sam", d("1000"))), use())
 
-        val gone = repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))), use())
+        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))), use())
 
-        assertEquals(setOf("Sam"), gone)
         assertEquals(0, d("6000").compareTo(loans.getValue(sam).originalAmount))
         assertEquals(LoanStatus.SETTLED, loans.getValue(sam).status)
         val newer = loans.values.last()
@@ -548,17 +546,16 @@ class LoanSplitTest {
 
         val first = repo.lendToPerson("Sam", LoanDirection.LENT, d("500"), "INR", null, 3, CreditChoice(2, use = true))
 
-        assertEquals(LoanJoin(sam, creditGone = false), first)
+        assertEquals(sam, first)
         assertEquals(LoanStatus.SETTLED, loans.getValue(sam).status)
         assertEquals(0, BigDecimal.ZERO.compareTo(txns.getValue(2).countedAmount()))
 
         val second = repo.lendToPerson("Sam", LoanDirection.LENT, d("800"), "INR", null, 4, CreditChoice(2, use = true))
 
-        assertTrue(second.creditGone)
-        assertTrue(second.loanId != sam)
+        assertTrue(second != sam)
         assertEquals(0, d("5500").compareTo(loans.getValue(sam).originalAmount))
         assertEquals(LoanStatus.SETTLED, loans.getValue(sam).status)
-        assertEquals(0, d("800").compareTo(loans.getValue(second.loanId).remainingAmount))
+        assertEquals(0, d("800").compareTo(loans.getValue(second).remainingAmount))
     }
 
     @Test
@@ -619,5 +616,31 @@ class LoanSplitTest {
 
         assertEquals(closed, loanOf("Sam").settledAt)
         assertEquals(d("1000"), txns.getValue(2).countedAmount())
+    }
+
+    @Test
+    fun `a share an extra payment covered can still be edited, and owes the raise`() = runBlocking {
+        val sam = samOverpaid()
+        txn(3, "2000")
+        repo.saveSplit(3, listOf(SplitShare("Sam", d("1000"))), use())
+        assertEquals(LoanStatus.SETTLED, loans.getValue(sam).status)
+
+        repo.saveSplit(3, listOf(SplitShare("Sam", d("1200"))))
+
+        with(loans.getValue(sam)) {
+            assertEquals(LoanStatus.ACTIVE, status)
+            assertEquals(0, d("6200").compareTo(originalAmount))
+            assertEquals(0, d("200").compareTo(remainingAmount))
+        }
+
+        repo.saveSplit(3, listOf(SplitShare("Sam", d("800"))))
+
+        with(loans.getValue(sam)) {
+            assertEquals(LoanStatus.SETTLED, status)
+            assertEquals(0, BigDecimal.ZERO.compareTo(remainingAmount))
+        }
+        // Lowered below what the payment covers: the 200 beyond goes back to income, to offer again.
+        assertEquals(d("200"), txns.getValue(2).countedAmount())
+        assertEquals(0, d("200").compareTo(txns.getValue(2).loanCredit))
     }
 }

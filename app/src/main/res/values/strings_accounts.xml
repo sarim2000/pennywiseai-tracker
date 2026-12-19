@@ -317,8 +317,6 @@
     <string name="loan_credit_message">Their payment on %1$s was more than they owed, so the extra counts as income. Use it for this?</string>
     <string name="loan_credit_use">Use it</string>
     <string name="loan_credit_keep_separate">Keep separate</string>
-    <!-- The extra payment the user chose was used elsewhere before saving. %1$s = person name -->
-    <string name="loan_credit_gone">%1$s\'s extra payment was already used, so this started a new balance</string>
     <string name="loan_detail_delete_title">Delete Loan</string>
     <string name="loan_detail_delete_message">Delete this loan? Linked transactions will be unlinked but not deleted.</string>
     <string name="loan_detail_original_chip">Original</string>

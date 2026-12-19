@@ -1746,7 +1746,7 @@ class TransactionDetailViewModel @Inject constructor(
                 // No open loan, but they paid extra on a closed split bill: ask before using it (#1757).
                 val credit = if (direction == LoanDirection.LENT) loanRepository.unusedCreditFor(personName, txn.currency, txn.id) else null
                 if (credit != null) {
-                    _showMarkAsLoanSheet.value = false
+                    // The sheet stays open under the prompt: dismissing it keeps what was typed.
                     pendingLoan = PendingLoan(txn.id, personName, direction, note, contribution)
                     _loanCreditPrompt.value = credit
                     return@launch
@@ -1761,10 +1761,9 @@ class TransactionDetailViewModel @Inject constructor(
     /** Joins the person's open loan, or the one [credit] accepted, else starts one: one write in the repository. */
     private suspend fun lendOn(transactionId: Long, personName: String, direction: LoanDirection, note: String?, amount: BigDecimal, credit: CreditChoice?) {
         val txn = transactionRepository.getTransactionById(transactionId) ?: return
-        val join = loanRepository.lendToPerson(personName, direction, amount, txn.currency, note, transactionId, credit)
-        if (join.creditGone) _notice.value = UiText.Res(R.string.loan_credit_gone, listOf(personName))
+        val loanId = loanRepository.lendToPerson(personName, direction, amount, txn.currency, note, transactionId, credit)
         _transaction.value = transactionRepository.getTransactionById(transactionId)
-        _loan.value = loanRepository.getLoanById(join.loanId)
+        _loan.value = loanRepository.getLoanById(loanId)
         _showMarkAsLoanSheet.value = false
     }
 
@@ -1792,7 +1791,7 @@ class TransactionDetailViewModel @Inject constructor(
         }
     }
 
-    /** Drops the waiting loan: nothing is marked. */
+    /** Drops the waiting loan: nothing is marked, and the sheet is still open with its input. */
     fun dismissLoanCredit() {
         pendingLoan = null
         _loanCreditPrompt.value = null

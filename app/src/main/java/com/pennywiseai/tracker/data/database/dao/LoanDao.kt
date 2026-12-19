@@ -33,7 +33,7 @@ interface LoanDao {
         clearLoanCredit(loanIds)
     }
 
-    @Query("UPDATE transactions SET loan_credit = NULL WHERE loan_id IN (:loanIds)")
+    @Query("UPDATE transactions SET loan_credit = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE loan_id IN (:loanIds) AND loan_credit IS NOT NULL")
     suspend fun clearLoanCredit(loanIds: List<Long>)
 
     @Delete

@@ -50,9 +50,6 @@ data class UnusedCredit(
 /** The user's answer to an [UnusedCredit] prompt: [use] it, or keep it separate (never asked again). */
 data class CreditChoice(val paymentId: Long, val use: Boolean)
 
-/** Where "Mark as loan" put the amount; [creditGone] when the credit the user chose was used meanwhile. */
-data class LoanJoin(val loanId: Long, val creditGone: Boolean)
-
 @Singleton
 class LoanRepository @Inject constructor(
     private val loanDao: LoanDao,
@@ -242,7 +239,7 @@ class LoanRepository @Inject constructor(
      * "Mark as loan" for a new [amount] to [personName], chosen and written in one
      * transaction: their open loan, else with [credit] accepted the settled balance whose
      * payment covers it (#1757), else a new loan. A credit used up since the prompt
-     * starts a new loan ([LoanJoin.creditGone]), never principal on a settled one.
+     * starts a new loan, never principal on a settled one. Returns the loan's id.
      */
     suspend fun lendToPerson(
         personName: String,
@@ -252,20 +249,20 @@ class LoanRepository @Inject constructor(
         note: String?,
         transactionId: Long,
         credit: CreditChoice? = null,
-    ): LoanJoin = database.withTransaction {
+    ): Long = database.withTransaction {
         val use = if (direction == LoanDirection.LENT) chosenCredit(personName, currency, transactionId, credit) else null
         val active = loanDao.getActiveLoanByPersonAndDirection(personName, direction.name, currency)
         when {
             active != null -> {
                 addToExistingLoan(active.id, amount, transactionId, note)
-                LoanJoin(active.id, creditGone = false)
+                active.id
             }
             use != null -> {
                 addToExistingLoan(use.loanId, amount, transactionId, note)
                 useCredit(use, amount)
-                LoanJoin(use.loanId, creditGone = false)
+                use.loanId
             }
-            else -> LoanJoin(createLoan(personName, direction, amount, currency, note, transactionId), creditGone = credit?.use == true)
+            else -> createLoan(personName, direction, amount, currency, note, transactionId)
         }
     }
 
@@ -653,14 +650,13 @@ class LoanRepository @Inject constructor(
      * already recorded stay on their loan. An empty list removes the split.
      *
      * [credits]: the user's answer, by person, to an [unusedCreditFor] prompt for a new
-     * share (#1757), re-checked here. Returns the people whose accepted credit was used
-     * meanwhile: their share started a new balance instead.
+     * share (#1757), re-checked here: one used up meanwhile starts a new balance.
      */
     suspend fun saveSplit(
         transactionId: Long,
         shares: List<SplitShare>,
         credits: Map<String, CreditChoice> = emptyMap(),
-    ): Set<String> = database.withTransaction {
+    ): Unit = database.withTransaction {
         val txn = requireNotNull(transactionDao.getTransactionById(transactionId)) { "Transaction $transactionId not found" }
         if (shares.isNotEmpty()) {
             require(SplitRules.isBill(txn.transactionType)) { "Only an expense or a card purchase can be split" }
@@ -677,19 +673,16 @@ class LoanRepository @Inject constructor(
             if (loan == null || next == null) {
                 removeShare(share, loan)
             } else if (next.amount.compareTo(share.amount) != 0) {
-                // A settled loan's share is closed: Settle up and a full repayment
-                // look the same afterwards, so a new amount can't be told apart
-                // from reopening forgiven debt. Reopen the loan first.
-                if (loan.status == LoanStatus.SETTLED) throw SettledShareException(loan.personName)
+                // A forgiven loan's share is closed: recounting it would reopen what Settle up
+                // forgave. Reopen the loan first. A repaid one (nothing owed by its rows,
+                // e.g. a share an extra payment covered, #1757) recounts like an open one.
+                if (isForgiven(loan)) throw SettledShareException(loan.personName)
                 loanDao.updateShare(share.copy(amount = next.amount))
                 setPrincipal(loan, loan.originalAmount + next.amount - share.amount)
             }
         }
-        val gone = mutableSetOf<String>()
         for (share in wanted.values) {
-            val choice = credits[share.personName]
-            val use = chosenCredit(share.personName, txn.currency, transactionId, choice)
-            if (choice?.use == true && use == null) gone += share.personName
+            val use = chosenCredit(share.personName, txn.currency, transactionId, credits[share.personName])
             val existing = loanDao.getActiveLoanByPersonAndDirection(share.personName, LoanDirection.LENT.name, txn.currency)
                 ?: use?.let { loanDao.getLoanById(it.loanId) }
             val loanId = if (existing != null) {
@@ -716,7 +709,6 @@ class LoanRepository @Inject constructor(
             loanDao.insertShare(LoanShareEntity(transactionId = transactionId, loanId = loanId, amount = share.amount))
         }
         syncLentSharesTotal(transactionId)
-        gone
     }
 
     /**
@@ -738,17 +730,23 @@ class LoanRepository @Inject constructor(
     }
 
     /**
-     * Sets a loan's principal after a share changed. A settled loan stays
+     * Sets a loan's principal after a share changed. A forgiven loan stays
      * settled with only its principal moved (that only happens when a share
      * is removed; edits are refused): Settle up records no repayment, so
-     * recomputing what's left would reopen it for everything forgiven.
+     * recomputing what's left would reopen it for everything forgiven. A
+     * repaid one is recounted: a raised share leaves it owing again.
      */
     private suspend fun setPrincipal(loan: LoanEntity, principal: BigDecimal) {
+        val forgiven = isForgiven(loan)
         loanDao.updateLoan(loan.copy(originalAmount = principal, updatedAt = LocalDateTime.now()))
         // Always a split-bill loan here, even once its last share is gone.
         trimRepaidToPrincipal(loan.id)
-        if (loan.status != LoanStatus.SETTLED) recalculateRemaining(loan.id)
+        if (!forgiven) recalculateRemaining(loan.id)
     }
+
+    /** Settled with debt its rows don't repay: Settle up forgave the rest. */
+    private suspend fun isForgiven(loan: LoanEntity): Boolean =
+        loan.status == LoanStatus.SETTLED && remainingFor(loan).signum() != 0
 
     private suspend fun isSplitLoan(loanId: Long): Boolean = loanDao.getSharesForLoan(loanId).isNotEmpty()
 

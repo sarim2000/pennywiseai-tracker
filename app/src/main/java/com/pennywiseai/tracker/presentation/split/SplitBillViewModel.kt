@@ -112,10 +112,6 @@ class SplitBillViewModel @Inject constructor(
     /** Emits after the split is saved or removed, so the screen reloads the transaction. */
     val changed: SharedFlow<Unit> = _changed.asSharedFlow()
 
-    private val _creditGone = MutableSharedFlow<String>(extraBufferCapacity = SplitRules.MAX_PEOPLE)
-    /** A person whose extra payment the user chose to use was used meanwhile: their share started a new balance. */
-    val creditGone: SharedFlow<String> = _creditGone.asSharedFlow()
-
     /** Opens the sheet, filled in with the saved split when there is one. */
     fun openSheet() {
         val txn = transaction.value ?: return
@@ -207,8 +203,7 @@ class SplitBillViewModel @Inject constructor(
         val preview = form.preview(txn.amount, txn.currency)
         runCatching {
             loanRepository.saveSplit(txn.id, form.people.zip(preview.shares) { p, a -> SplitShare(p.name, a) }, credits)
-        }.onSuccess { gone ->
-            gone.forEach { _creditGone.tryEmit(it) }
+        }.onSuccess {
             _form.value = null
             _changed.tryEmit(Unit)
         }.onFailure { e ->

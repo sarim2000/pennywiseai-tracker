@@ -143,7 +143,7 @@ fun amountSumHint(text: String, currency: String): AmountSumHint? {
     if (!AmountInput.hasOperator(text)) return null
     return when (val outcome = AmountExpression.check(text, MinorUnits.digits(currency))) {
         is AmountExpression.Outcome.Amount -> if (outcome.value.signum() > 0) {
-            AmountSumHint("= " + CurrencyFormatter.formatCurrency(outcome.value, currency, maskIfHidden = false), isError = false)
+            AmountSumHint("= " + CurrencyFormatter.formatCurrency(outcome.value, currency, maskIfHidden = false, appFont = true), isError = false)
         } else {
             AmountSumHint(stringResource(R.string.calculator_must_be_positive), isError = true)
         }

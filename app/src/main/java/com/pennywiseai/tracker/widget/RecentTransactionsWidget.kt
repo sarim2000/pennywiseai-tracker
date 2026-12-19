@@ -66,6 +66,7 @@ import com.pennywiseai.tracker.ui.theme.Typography
 import com.pennywiseai.tracker.ui.theme.bestInk
 import com.pennywiseai.tracker.ui.theme.transfer_dark
 import com.pennywiseai.tracker.ui.theme.transfer_light
+import com.pennywiseai.tracker.utils.CurrencyFormatter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -165,13 +166,13 @@ class RecentTransactionsWidget : GlanceAppWidget() {
                 val amount = exactText(item.amount, item.currency)
                 // No "+" or income/expense color on the mask: either would still say which way money went.
                 val shown = if (item.transactionType == TransactionType.INCOME && !hidden) withPlus(amount) else amount
-                Text(
+                WidgetText(
                     text = shown,
                     maxLines = 1,
                     // TalkBack reads the mask as words. Set on both sides: Glance never clears a
                     // description, so a revealed row would otherwise still read "Amount hidden".
                     modifier = GlanceModifier.semantics {
-                        contentDescription = if (hidden) context.getString(R.string.widget_recent_amount_hidden) else shown
+                        contentDescription = if (hidden) context.getString(R.string.widget_recent_amount_hidden) else CurrencyFormatter.plainSigns(shown)
                     },
                     style = TextStyle(
                         color = if (hidden) GlanceTheme.colors.onSurface else PennyWiseWidgetTheme.transactionAmountColor(item.transactionType),

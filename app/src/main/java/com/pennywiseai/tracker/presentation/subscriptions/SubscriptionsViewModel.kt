@@ -367,10 +367,10 @@ class SubscriptionsViewModel @Inject constructor(
         return transactionRepository.findRecentExpensesByMerchant(
             merchant = sub.merchantName,
             currency = sub.currency,
+            amount = sub.amount,
             since = cutoff,
+            limit = 5,
         )
-            .sortedByDescending { RecurringCharge.sameAmount(it.amount, sub.amount) }
-            .take(5)
     }
 
     /**
@@ -419,7 +419,7 @@ class SubscriptionsViewModel @Inject constructor(
             val updated = runCatching { trackRepeatChargeUseCase.applyPriceChangeTo(subscriptionId, transactionId) }
                 .getOrElse { return@launch showError(subscriptionId) }
             val merchant = _uiState.value.activeSubscriptions.find { it.id == subscriptionId }?.merchantName
-                ?: "Subscription"
+                ?: UiText.Res(R.string.calendar_kind_subscription)
             _uiState.value = _uiState.value.copy(
                 markPaidMessage = updated?.let(::priceUpdatedMessage)
                     ?: UiText.Res(R.string.price_update_failed, listOf(merchant)),
@@ -430,7 +430,7 @@ class SubscriptionsViewModel @Inject constructor(
 
     private fun showError(subscriptionId: Long) {
         val merchant = _uiState.value.activeSubscriptions.find { it.id == subscriptionId }?.merchantName
-            ?: "Subscription"
+            ?: UiText.Res(R.string.calendar_kind_subscription)
         _uiState.value = _uiState.value.copy(markPaidMessage = UiText.Res(R.string.price_update_error, listOf(merchant)))
     }
 
@@ -456,10 +456,12 @@ class SubscriptionsViewModel @Inject constructor(
 
     private fun linkMessage(subscriptionId: Long, result: MarkSubscriptionPaidUseCase.Result): UiText {
         val merchant = _uiState.value.activeSubscriptions.find { it.id == subscriptionId }?.merchantName
-            ?: "Subscription"
+            ?: UiText.Res(R.string.calendar_kind_subscription)
         return when (result) {
             is MarkSubscriptionPaidUseCase.Result.Linked ->
                 UiText.Res(R.string.subscriptions_msg_linked_existing, listOf(merchant, result.nextPaymentDate.format(AppDates.dateFormatter())))
+            is MarkSubscriptionPaidUseCase.Result.AlreadyMarked ->
+                UiText.Res(R.string.subscriptions_msg_already_marked, listOf(merchant, result.nextPaymentDate.format(AppDates.dateFormatter())))
             MarkSubscriptionPaidUseCase.Result.NoScheduledDate ->
                 UiText.Res(R.string.subscriptions_msg_no_scheduled_date, listOf(merchant))
             MarkSubscriptionPaidUseCase.Result.SubscriptionNotFound ->

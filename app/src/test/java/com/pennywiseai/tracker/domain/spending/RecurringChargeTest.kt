@@ -289,4 +289,21 @@ class RecurringChargeTest {
         assertEquals(SubscriptionState.ACTIVE, fourth.state)
         assertEquals(BigDecimal("1500.50").multiply(BigDecimal(8)), RecurringCharge.amountLeft(fourth))
     }
+
+    @Test
+    fun `a new plan's first payment counts each cycle from the charge`() {
+        val jan31 = java.time.LocalDate.of(2027, 1, 31)
+        // One cycle at least, even when that's already in the future.
+        assertEquals(java.time.LocalDate.of(2027, 2, 28), RecurringCharge.firstCycleFrom(jan31, "Monthly", jan31))
+        // Caught up to today from the charge, not from Feb 28: Mar 31, not Mar 28.
+        assertEquals(
+            java.time.LocalDate.of(2027, 3, 31),
+            RecurringCharge.firstCycleFrom(jan31, "Monthly", java.time.LocalDate.of(2027, 3, 1)),
+        )
+        // A payment due today stays today.
+        assertEquals(
+            java.time.LocalDate.of(2027, 2, 14),
+            RecurringCharge.firstCycleFrom(java.time.LocalDate.of(2027, 1, 31), "Weekly", java.time.LocalDate.of(2027, 2, 14)),
+        )
+    }
 }

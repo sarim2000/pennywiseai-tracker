@@ -163,7 +163,8 @@ class MarkSubscriptionPaidUseCase @Inject constructor(
      * current cycle — used when an auto-pay charge already arrived via
      * SMS and the user wants to acknowledge it as the cycle payment
      * (avoiding a duplicate phantom row). Advances `nextPaymentDate` by
-     * the billing cycle; does NOT mutate the linked transaction itself.
+     * the billing cycle and marks the charge recurring, as an SMS-matched
+     * payment is, so it isn't offered to another bill.
      */
     suspend fun linkExisting(subscriptionId: Long, transactionId: Long): Result =
         database.withTransaction { link(subscriptionId, transactionId, newPlan = null) }
@@ -185,23 +186,32 @@ class MarkSubscriptionPaidUseCase @Inject constructor(
             ?: return Result.SubscriptionNotFound
         val scheduled = sub.nextPaymentDate ?: return Result.NoScheduledDate
 
-        // Same-cycle re-tap guard — see [execute] for the semantic.
-        if (isRetap(sub.lastPaidAt, scheduled, sub.billingCycle)) {
-            return Result.AlreadyMarked(nextPaymentDate = scheduled)
-        }
-
+        // Re-checked here: the sheet's list was read when it opened. A charge gone,
+        // already paying a bill, or from before the last payment pays nothing now.
         val linkedTxn = transactionRepository.getTransactionById(transactionId)
-        val paidAt = linkedTxn?.dateTime?.toLocalDate() ?: LocalDate.now()
+            ?.takeUnless { it.isDeleted || it.isRecurring }
+            ?.takeIf { txn -> sub.lastPaidAt?.let { txn.dateTime.toLocalDate().isAfter(it) } ?: true }
+            ?: return Result.AlreadyMarked(nextPaymentDate = scheduled)
+        val paidAt = linkedTxn.dateTime.toLocalDate()
 
-        if (newPlan != null && linkedTxn != null && linkedTxn.currency.equals(sub.currency, ignoreCase = true)) {
+        // A new plan starts at a charge after the last payment, whatever the old
+        // cycle says: the re-tap guard below would refuse an Annual bill's switch.
+        if (newPlan != null && linkedTxn.currency.equals(sub.currency, ignoreCase = true)) {
             subscriptionRepository.recordPriceChange(sub, linkedTxn.amount, paidAt, newPlan.billingCycle)
+            transactionRepository.updateTransaction(linkedTxn.copy(isRecurring = true))
             val next = subscriptionRepository.getSubscriptionById(sub.id)?.nextPaymentDate ?: scheduled
             Log.i(TAG, "Linked txn=$transactionId to sub=${sub.id} at its new price → nextPaymentDate=$next")
             return Result.Linked(transactionId = transactionId, nextPaymentDate = next)
         }
 
+        // Same-cycle re-tap guard — see [execute] for the semantic.
+        if (isRetap(sub.lastPaidAt, scheduled, sub.billingCycle)) {
+            return Result.AlreadyMarked(nextPaymentDate = scheduled)
+        }
+
         val nextDate = subscriptionRepository.advance(scheduled, sub.billingCycle)
         subscriptionRepository.markPaid(sub.id, paidAt, nextDate)
+        transactionRepository.updateTransaction(linkedTxn.copy(isRecurring = true))
 
         Log.i(
             TAG,

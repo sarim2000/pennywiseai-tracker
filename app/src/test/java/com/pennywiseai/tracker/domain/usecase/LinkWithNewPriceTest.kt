@@ -10,8 +10,10 @@ import com.pennywiseai.tracker.data.repository.TransactionRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkStatic
+import io.mockk.runs
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -46,6 +48,7 @@ class LinkWithNewPriceTest {
             secondArg<suspend () -> Any?>().invoke()
         }
         every { subscriptions.advance(any(), any()) } answers { firstArg<LocalDate>().plusMonths(1) }
+        coEvery { transactions.updateTransaction(any()) } just runs
     }
 
     @After
@@ -60,7 +63,36 @@ class LinkWithNewPriceTest {
         val result = useCase.linkWithNewPrice(4, 9, "Annual")
 
         coVerify { subscriptions.recordPriceChange(bill, BigDecimal("1000"), mar1, "Annual") }
+        // Marked recurring, so no other bill's sheet offers it again.
+        coVerify { transactions.updateTransaction(match { it.id == 9L && it.isRecurring }) }
         assertEquals(MarkSubscriptionPaidUseCase.Result.Linked(9, mar1.plusYears(1)), result)
+    }
+
+    @Test
+    fun `an annual bill paid a week ago can still switch to a monthly plan from a later charge`() = runBlocking {
+        val today = LocalDate.now()
+        val yearly = bill.copy(billingCycle = "Annual", lastPaidAt = today.minusDays(7), nextPaymentDate = today.minusDays(7).plusYears(1))
+        val later = charge().copy(dateTime = today.atStartOfDay())
+        coEvery { subscriptions.getSubscriptionById(4) } returns yearly
+        coEvery { transactions.getTransactionById(9) } returns later
+
+        useCase.linkWithNewPrice(4, 9, "Monthly")
+
+        coVerify { subscriptions.recordPriceChange(yearly, BigDecimal("1000"), today, "Monthly") }
+    }
+
+    @Test
+    fun `a charge already paying a bill, deleted, or from before the last payment pays nothing`() = runBlocking {
+        val paid = bill.copy(lastPaidAt = mar1)
+        coEvery { subscriptions.getSubscriptionById(4) } returns paid
+        for (stale in listOf(charge().copy(isRecurring = true), charge().copy(isDeleted = true), charge())) {
+            coEvery { transactions.getTransactionById(9) } returns stale
+            assertEquals(MarkSubscriptionPaidUseCase.Result.AlreadyMarked(mar1), useCase.linkWithNewPrice(4, 9, "Annual"))
+            assertEquals(MarkSubscriptionPaidUseCase.Result.AlreadyMarked(mar1), useCase.linkExisting(4, 9))
+        }
+        coVerify(exactly = 0) { subscriptions.recordPriceChange(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { subscriptions.markPaid(any(), any(), any()) }
+        coVerify(exactly = 0) { transactions.updateTransaction(any()) }
     }
 
     @Test
@@ -72,5 +104,6 @@ class LinkWithNewPriceTest {
 
         coVerify(exactly = 0) { subscriptions.recordPriceChange(any(), any(), any(), any()) }
         coVerify { subscriptions.markPaid(4, mar1, mar1.plusMonths(1)) }
+        coVerify { transactions.updateTransaction(match { it.id == 9L && it.isRecurring }) }
     }
 }

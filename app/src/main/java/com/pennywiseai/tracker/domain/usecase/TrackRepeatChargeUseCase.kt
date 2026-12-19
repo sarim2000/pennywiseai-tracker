@@ -118,6 +118,8 @@ class TrackRepeatChargeUseCase @Inject constructor(
                 ?.takeUnless { it.isDeleted || it.isRecurring } ?: return@withTransaction null
             val subscription = subscriptionRepository.getSubscriptionById(subscriptionId)
                 ?.takeIf { it.state == SubscriptionState.ACTIVE && RecurringCharge.isNewPriceFor(it, transaction) }
+                // Paid since the question was asked: this charge would pay the cycle twice.
+                ?.takeIf { sub -> sub.lastPaidAt?.let { transaction.dateTime.toLocalDate().isAfter(it) } ?: true }
                 ?: return@withTransaction null
             subscriptionRepository.recordPriceChange(subscription, transaction.amount, transaction.dateTime.toLocalDate())
             transactionRepository.updateTransaction(transaction.copy(isRecurring = true))

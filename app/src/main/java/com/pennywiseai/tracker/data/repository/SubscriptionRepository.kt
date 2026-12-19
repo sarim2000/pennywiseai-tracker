@@ -355,7 +355,7 @@ class SubscriptionRepository @Inject constructor(
             // Its first payment from today on, so an older charge can't leave it overdue.
             val updated = subscriptionDao.getSubscriptionById(current.id) ?: return
             val paidAt = current.lastPaidAt?.takeIf { it.isAfter(chargeDate) } ?: chargeDate
-            val next = RecurringCharge.nextPaymentShown(advance(chargeDate, billingCycle), billingCycle, LocalDate.now())
+            val next = RecurringCharge.firstCycleFrom(chargeDate, billingCycle, LocalDate.now())
             writePayment(updated, paidAt, next)
         } else {
             recordCharge(current, chargeDate)

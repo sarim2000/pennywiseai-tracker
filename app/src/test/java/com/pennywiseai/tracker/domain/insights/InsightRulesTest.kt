@@ -382,6 +382,33 @@ class InsightRulesTest {
     }
 
     @Test
+    fun `a charge marked recurring by hand opens the bills instead of offering an update`() {
+        val insights = evaluate(
+            rows = listOf(tx("2026-11-15", "649", merchant = "Streamer", recurring = true)),
+            subscriptions = listOf(subscription(7, "499", "2026-11-15")),
+        )
+        assertEquals(
+            com.pennywiseai.tracker.domain.insights.InsightAction.OpenSubscriptions,
+            insights.single { it.fact is PriceChange }.action,
+        )
+    }
+
+    @Test
+    fun `a charge a later payment settled opens the bills instead of offering an update`() {
+        val insights = evaluate(
+            rows = listOf(tx("2026-11-14", "649", merchant = "Streamer")),
+            // Paid on the 16th, with its next date edited back to the 15th by hand.
+            subscriptions = listOf(
+                subscription(7, "499", "2026-11-15").copy(lastPaidAt = java.time.LocalDate.parse("2026-11-16")),
+            ),
+        )
+        assertEquals(
+            com.pennywiseai.tracker.domain.insights.InsightAction.OpenSubscriptions,
+            insights.single { it.fact is PriceChange }.action,
+        )
+    }
+
+    @Test
     fun `the same price is not a change`() {
         val insights = evaluate(
             rows = listOf(tx("2026-11-15", "499", merchant = "Streamer")),

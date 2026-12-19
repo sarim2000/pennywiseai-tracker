@@ -58,14 +58,15 @@ class SubscriptionPriceChangeTest {
 
     @Test
     fun `a plan switch takes the new cycle, and the next payment is that cycle on`() = runBlocking {
-        val mar1 = LocalDate.of(2027, 3, 1)
+        // Dates from today: the next payment is caught up to it.
+        val charged = LocalDate.now().minusDays(3)
         val annual = subscription.copy(amount = BigDecimal("1000"), billingCycle = "Annual")
         coEvery { dao.getSubscriptionById(3) } returnsMany listOf(subscription, annual)
 
-        repository.recordPriceChange(subscription, BigDecimal("1000"), mar1, billingCycle = "Annual")
+        repository.recordPriceChange(subscription, BigDecimal("1000"), charged, billingCycle = "Annual")
 
         coVerify { dao.updateSubscription(match { it.amount == BigDecimal("1000") && it.billingCycle == "Annual" }) }
-        coVerify { dao.markPaid(3, mar1, LocalDate.of(2028, 3, 1), 0, SubscriptionState.ACTIVE) }
+        coVerify { dao.markPaid(3, charged, charged.plusYears(1), 0, SubscriptionState.ACTIVE) }
     }
 
     @Test
@@ -82,12 +83,12 @@ class SubscriptionPriceChangeTest {
 
     @Test
     fun `a switch to a shorter cycle pulls the next payment in`() = runBlocking {
-        val mar1 = LocalDate.of(2027, 3, 1)
-        val yearly = subscription.copy(billingCycle = "Annual", nextPaymentDate = LocalDate.of(2028, 3, 1))
+        val charged = LocalDate.now().minusDays(3)
+        val yearly = subscription.copy(billingCycle = "Annual", nextPaymentDate = charged.plusYears(1))
         coEvery { dao.getSubscriptionById(3) } returnsMany listOf(yearly, yearly.copy(billingCycle = "Monthly"))
 
-        repository.recordPriceChange(yearly, BigDecimal("100"), mar1, billingCycle = "Monthly")
+        repository.recordPriceChange(yearly, BigDecimal("100"), charged, billingCycle = "Monthly")
 
-        coVerify { dao.markPaid(3, mar1, LocalDate.of(2027, 4, 1), 0, SubscriptionState.ACTIVE) }
+        coVerify { dao.markPaid(3, charged, charged.plusMonths(1), 0, SubscriptionState.ACTIVE) }
     }
 }

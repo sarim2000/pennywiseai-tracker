@@ -128,6 +128,9 @@ class TrackRepeatChargeUseCaseTest {
         assertNull(useCase.applyPriceChangeTo(5, 2))
         coEvery { subscriptions.getSubscriptionById(5) } returns bill.copy(amount = BigDecimal("15.49"))
         assertNull(useCase.applyPriceChangeTo(5, 2))
+        // Marked paid since the question was asked: the charge would pay the cycle twice.
+        coEvery { subscriptions.getSubscriptionById(5) } returns bill.copy(lastPaidAt = now.toLocalDate())
+        assertNull(useCase.applyPriceChangeTo(5, 2))
 
         coVerify(exactly = 0) { subscriptions.recordPriceChange(any(), any(), any(), any()) }
     }

@@ -578,6 +578,7 @@ fun PennyWiseNavHost(
                             onAddSubscriptionClick = { backStack.navigate(AddTransaction(form = AddForm.SUBSCRIPTION)) },
                             onOpenTransaction = { backStack.navigate(TransactionDetail(it)) },
                             showBack = true,
+                            focusBillId = key.focusBillId,
                         )
                     }
 

@@ -772,6 +772,8 @@ interface TransactionDao {
      * Skips phantom rows we created ourselves (`subpay-...`, `autopay-...`
      * transaction hashes) so the user only sees real bank-derived
      * payments to link against, and charges already recorded against a bill.
+     * Charges within 5% of [amount] (the bill's price) come first, before the
+     * limit, so a busy merchant's other purchases can't push the payment out.
      */
     @Transaction
     @Query("""
@@ -783,12 +785,14 @@ interface TransactionDao {
           AND is_recurring = 0
           AND date_time >= :since
           AND (transaction_hash NOT LIKE 'subpay-%' AND transaction_hash NOT LIKE 'autopay-%')
-        ORDER BY date_time DESC
+        ORDER BY ABS(CAST(amount AS REAL) - CAST(:amount AS REAL)) <= CAST(:amount AS REAL) * 0.05 DESC,
+          date_time DESC
         LIMIT :limit
     """)
     suspend fun findRecentExpensesByMerchant(
         merchant: String,
         currency: String,
+        amount: BigDecimal,
         since: LocalDateTime,
         limit: Int = 20,
     ): List<TransactionEntity>

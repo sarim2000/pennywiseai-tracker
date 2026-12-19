@@ -273,7 +273,14 @@ object InsightRules {
                     sub.merchantName, Money(sub.amount, sub.currency), Money(charge.amount, sub.currency),
                     charge.dateTime.toLocalDate(),
                 ),
-                InsightAction.UpdatePrice(sub.id, charge.id),
+                // Update records only an unrecorded charge after the last payment (as the
+                // bill's menu offers it); for any other, such as one marked recurring by
+                // hand or one a later payment settled, open the bills instead.
+                if (charge.isRecurring || sub.lastPaidAt?.isBefore(charge.dateTime.toLocalDate()) == false) {
+                    InsightAction.OpenSubscriptions
+                } else {
+                    InsightAction.UpdatePrice(sub.id, charge.id)
+                },
             )
         }
     }

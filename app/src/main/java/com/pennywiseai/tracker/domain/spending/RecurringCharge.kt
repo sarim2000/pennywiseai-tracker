@@ -113,6 +113,17 @@ object RecurringCharge {
         }
 
     /**
+     * A new plan's first payment from [today] on: [anchor] (the charge that started
+     * it) a [billingCycle] or more on. At least one cycle, each counted from
+     * [anchor], so Jan 31 monthly is Feb 28 and then Mar 31, not Mar 28.
+     */
+    fun firstCycleFrom(anchor: LocalDate, billingCycle: String, today: LocalDate): LocalDate {
+        var cycles = 1L
+        while (advance(anchor, billingCycle, cycles).isBefore(today)) cycles++
+        return advance(anchor, billingCycle, cycles)
+    }
+
+    /**
      * The next payment as the Subscriptions screen shows it: [scheduled], moved on a
      * [billingCycle] at a time while it's in the past. Each step counts from
      * [scheduled], so a bill due on the 31st comes back to the 31st after February.

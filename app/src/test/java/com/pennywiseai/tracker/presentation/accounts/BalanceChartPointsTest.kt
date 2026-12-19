@@ -21,6 +21,13 @@ class BalanceChartPointsTest {
     )
 
     @Test
+    fun accountBalance_isInTheAccountsCurrency_notTheUnifiedDisplayCurrency() {
+        val state = AccountDetailUiState(bankName = "Liv Bank", currentBalance = row(0, "AED", "MANUAL"), primaryCurrency = "USD")
+
+        assertEquals("AED", state.accountCurrency)
+    }
+
+    @Test
     fun singleMarketBank_readsTheInrDefaultInItsCurrency() {
         val history = listOf(row(0, "AED", "SMS_BALANCE"), row(1, "INR", "TRANSACTION"), row(2, "INR", null))
 

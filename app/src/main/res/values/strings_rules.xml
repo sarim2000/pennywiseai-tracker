@@ -202,6 +202,10 @@
     <string name="upgrade_active_title">All Pro features unlocked</string>
     <string name="upgrade_via_license_key">Via license key · %1$s</string>
     <string name="upgrade_remove_license_key">Remove license key</string>
+    <string name="upgrade_remove_license_title">Remove the license key?</string>
+    <string name="upgrade_remove_license_message">The key is removed from this phone and freed for another device. Pro from this key turns off here until you enter it again.</string>
+    <string name="upgrade_remove_license_confirm">Remove</string>
+    <string name="upgrade_remove_license_keep">Keep</string>
     <string name="upgrade_manage_subscription">Manage subscription</string>
     <string name="upgrade_error_play_unavailable">Couldn\'t reach Play Store. Try again later.</string>
     <string name="upgrade_cancel">Cancel</string>
@@ -466,6 +470,7 @@
     <string name="rules_close">Close</string>
     <string name="rules_reset_title">Reset Rules</string>
     <string name="rules_reset_body">Reset all rules to default settings? Your custom settings will be lost.</string>
+    <string name="rules_reset_deletes_body">Every rule you wrote is deleted, and the built-in rules go back to how they shipped. This can\'t be undone.</string>
     <string name="rules_reset">Reset</string>
     <string name="rules_auto_categorization_title">Automatic Categorization</string>
     <string name="rules_auto_categorization_body">Enable rules to automatically categorize your transactions based on patterns</string>
@@ -542,8 +547,11 @@
     </plurals>
     <string name="rules_batch_would_update">%1$d would be updated</string>
     <string name="rules_batch_would_block">%1$d would be blocked</string>
+    <string name="rules_batch_would_delete">%1$d would be deleted from your history</string>
+    <string name="rules_batch_overwrite_warning">Apply All changes every matching transaction, including categories you set yourself. Uncategorized changes only transactions with no category or in Others. Neither can be undone.</string>
     <string name="rules_batch_sample_changes">Sample changes:</string>
     <string name="rules_batch_sample_blocked">Would be blocked</string>
+    <string name="rules_batch_sample_deleted">Would be deleted</string>
     <string name="rules_batch_change_category">Category: %1$s → %2$s</string>
     <string name="rules_batch_change_merchant">Merchant: %1$s → %2$s</string>
     <string name="rules_batch_change_type">Type: %1$s → %2$s</string>
@@ -561,6 +569,7 @@
     <string name="rules_batch_result_processed">Transactions processed: %1$d</string>
     <string name="rules_batch_result_updated">Transactions updated: %1$d</string>
     <string name="rules_batch_result_blocked">Transactions blocked: %1$d</string>
+    <string name="rules_batch_result_deleted">Transactions deleted: %1$d</string>
     <string name="rules_batch_result_errors">Errors: %1$d</string>
     <string name="rules_batch_apply_uncategorized">Uncategorized</string>
     <string name="rules_batch_apply_all">Apply All</string>

@@ -185,6 +185,37 @@ class CIBEgyptParserTest {
                 )
             ),
 
+            // Only the "at" after the charge counts: a later sentence's "at <name> on
+            // <date>" must not become the merchant.
+            ParserTestCase(
+                name = "Credit Card Charge - later sentence does not supply the merchant",
+                message = "Your credit card #1234 was charged for EGP 50.00 at TEST SHOP. Visit us at HELP.DESK on 01/01/30",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("50.00"),
+                    currency = "EGP",
+                    type = TransactionType.CREDIT,
+                    accountLast4 = "1234",
+                    isFromCard = true,
+                    expectNullMerchant = true
+                )
+            ),
+
+            // A very long name must not overflow the regex engine's stack.
+            ParserTestCase(
+                name = "Credit Card Charge - very long merchant name",
+                message = "Your credit card #1234 was charged for EGP 50.00 at ${"A".repeat(5000)} on 01/01/30  at 10:00.",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("50.00"),
+                    currency = "EGP",
+                    type = TransactionType.CREDIT,
+                    merchant = "A".repeat(5000),
+                    accountLast4 = "1234",
+                    isFromCard = true
+                )
+            ),
+
             // A cheque drawn at a branch: the trailing dot of "BR." is dropped.
             ParserTestCase(
                 name = "Account cheque - branch name with dots",

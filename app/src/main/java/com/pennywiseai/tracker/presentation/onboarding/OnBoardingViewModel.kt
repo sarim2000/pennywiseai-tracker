@@ -75,6 +75,8 @@ data class OnBoardingUiState(
     val scanSaved: Int = 0,
     val scanEstimatedRemaining: Long = 0L,
     val scanCompleted: Boolean = false,
+    /** The scan stopped with an error; the step offers a retry instead of a result. */
+    val scanFailed: Boolean = false,
     val accounts: List<AccountBalanceEntity> = emptyList(),
     val selectedAccountKey: String? = null,
     val isCompleting: Boolean = false
@@ -230,7 +232,7 @@ class OnBoardingViewModel @Inject constructor(
 
     fun startSmsScan() {
         smsScanManager.startSmsLoggingScan()
-        _uiState.update { it.copy(isScanning = true, scanCompleted = false) }
+        _uiState.update { it.copy(isScanning = true, scanCompleted = false, scanFailed = false) }
         observeScanProgress()
     }
 
@@ -271,10 +273,7 @@ class OnBoardingViewModel @Inject constructor(
                             loadAccounts()
                         }
                         WorkInfo.State.FAILED, WorkInfo.State.CANCELLED -> {
-                            _uiState.update {
-                                it.copy(isScanning = false, scanCompleted = true)
-                            }
-                            applyStoredTransactions()
+                            _uiState.update { it.failed() }
                             loadAccounts()
                         }
                         else -> {
@@ -367,6 +366,10 @@ internal fun OnBoardingUiState.completedWith(out: Data): OnBoardingUiState = cop
     scanParsed = out.getInt(OptimizedSmsReaderWorker.PROGRESS_PARSED, scanParsed),
     scanSaved = out.getInt(OptimizedSmsReaderWorker.PROGRESS_SAVED, scanSaved)
 )
+
+/** A scan that stopped with an error: not "complete", so it can't read as "No transactions found". */
+internal fun OnBoardingUiState.failed(): OnBoardingUiState =
+    copy(isScanning = false, scanCompleted = false, scanFailed = true)
 
 /**
  * The step to reopen at for a saved step name. Steps from the background-access step on

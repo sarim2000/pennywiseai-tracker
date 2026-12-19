@@ -21,6 +21,7 @@ import com.pennywiseai.tracker.domain.model.rule.*
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.RoundedField
+import com.pennywiseai.tracker.ui.components.discardChangesGuard
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
 import com.pennywiseai.tracker.ui.text.withCommittedText
@@ -80,29 +81,36 @@ fun CreateRuleScreen(
     var description by remember(existingRule) { mutableStateOf(existingRule?.description ?: "") }
 
     // Initialize conditions list from existing rule or use single default condition
-    var conditions by remember(existingRule) {
-        mutableStateOf(existingRule?.conditions?.toMutableList() ?: mutableListOf(
+    val openedConditions = remember(existingRule) {
+        existingRule?.conditions?.toMutableList() ?: mutableListOf(
             RuleCondition(
                 field = TransactionField.AMOUNT,
                 operator = ConditionOperator.LESS_THAN,
                 value = ""
             )
-        ))
-    }
-
-    // Initialize actions list from existing rule or use a single default action
-    var actions by remember(existingRule) {
-        mutableStateOf(
-            existingRule?.actions?.takeIf { it.isNotEmpty() }
-                ?: listOf(
-                    RuleAction(
-                        field = TransactionField.CATEGORY,
-                        actionType = ActionType.SET,
-                        value = ""
-                    )
-                )
         )
     }
+    var conditions by remember(existingRule) { mutableStateOf(openedConditions) }
+
+    // Initialize actions list from existing rule or use a single default action
+    val openedActions = remember(existingRule) {
+        existingRule?.actions?.takeIf { it.isNotEmpty() }
+            ?: listOf(
+                RuleAction(
+                    field = TransactionField.CATEGORY,
+                    actionType = ActionType.SET,
+                    value = ""
+                )
+            )
+    }
+    var actions by remember(existingRule) { mutableStateOf(openedActions) }
+
+    // Saving pops this screen itself; only Back and the close button come through here.
+    val close = discardChangesGuard(
+        dirty = ruleName != (existingRule?.name ?: "") || description != (existingRule?.description ?: "") ||
+            conditions != openedConditions || actions != openedActions,
+        onDiscard = onNavigateBack
+    )
 
     // Holds a pending switch-to-BLOCK while we confirm discarding the other actions.
     var pendingBlockAction by remember { mutableStateOf<RuleAction?>(null) }
@@ -239,7 +247,7 @@ fun CreateRuleScreen(
                 title = stringResource(if (isEditing) R.string.rules_edit_title else R.string.rules_create_title),
                 hasBackButton = true,
                 navigationContent = {
-                    IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = close, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Default.Close, contentDescription = stringResource(R.string.rules_close))
                     }
                 },

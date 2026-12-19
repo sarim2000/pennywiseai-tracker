@@ -93,6 +93,7 @@ import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import com.pennywiseai.tracker.ui.components.discardChangesGuard
 import com.pennywiseai.tracker.ui.components.orSupporting
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
@@ -138,6 +139,7 @@ fun BudgetGroupEditScreen(
     LaunchedEffect(uiState.saveComplete) {
         if (uiState.saveComplete) onNavigateBack()
     }
+    val back = discardChangesGuard(uiState.hasUnsavedChanges, onNavigateBack)
 
     val isEditing = (uiState.groupId ?: -1L) > 0
     val overallAmount = uiState.overallAmount.toBigDecimalOrNull() ?: BigDecimal.ZERO
@@ -158,7 +160,7 @@ fun BudgetGroupEditScreen(
                 title = stringResource(if (isEditing) R.string.budget_edit_title_edit else R.string.budget_edit_title_new),
                 hasBackButton = true,
                 navigationContent = {
-                    IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = back, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.budgets_back))
                     }
                 },

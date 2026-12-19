@@ -63,6 +63,10 @@
     <string name="duplicate_accounts_message">Differences in bank SMS formats or earlier parsing may have created duplicate accounts with three and four digits. If %1$s and %2$s are the same account, merge them? Transactions will move to the four-digit account, its balance history will be kept, and future SMS will use it automatically.</string>
     <string name="duplicate_accounts_merge">Merge and remember</string>
     <string name="duplicate_accounts_keep">Keep separate</string>
+    <!-- Back on a form with unsaved edits (transaction, budget, goal, rule, webhook editors) -->
+    <string name="discard_changes_title">Discard changes?</string>
+    <string name="discard_changes_discard">Discard</string>
+    <string name="discard_changes_keep_editing">Keep editing</string>
     <!-- Top-bar eye, shown on every screen while the user has hidden amounts: tapping it shows them again -->
     <string name="amounts_show">Show amounts</string>
     <!-- Docked nav action: a finished scan's result, shown for a beat in place of the icon -->

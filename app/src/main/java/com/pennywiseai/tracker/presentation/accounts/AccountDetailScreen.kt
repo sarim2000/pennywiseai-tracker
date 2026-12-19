@@ -38,6 +38,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.domain.model.AccountType
+import com.pennywiseai.tracker.domain.spending.CardTotals
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.*
@@ -153,8 +154,9 @@ fun AccountDetailScreen(
             item {
                 CurrentBalanceCard(
                     balance = uiState.currentBalance?.balance ?: BigDecimal.ZERO,
-                    creditLimit = uiState.currentBalance?.creditLimit,
+                    creditLimit = uiState.currentBalance?.takeIf(CardTotals::hasLimit)?.creditLimit,
                     isLoan = uiState.currentBalance?.isLoan == true,
+                    isCard = uiState.currentBalance?.isCreditCard == true,
                     bankName = uiState.bankName,
                     accountLast4 = uiState.accountLast4,
                     accountCurrency = uiState.accountCurrency,
@@ -380,6 +382,7 @@ private fun CurrentBalanceCard(
     balance: BigDecimal,
     creditLimit: BigDecimal? = null,
     isLoan: Boolean = false,
+    isCard: Boolean = false,
     bankName: String,
     accountLast4: String,
     accountCurrency: String,
@@ -391,6 +394,44 @@ private fun CurrentBalanceCard(
 ) {
     // A limit left over from an account re-typed from credit card to another type is ignored (#792).
     val isCreditCard = creditLimit != null && !isLoan && !isInvestment
+
+    val billedSplit: @Composable () -> Unit = {
+        // Show billed/unbilled split when statement day is configured
+        if (billedOutstanding != null && unbilledOutstanding != null) {
+            Spacer(modifier = Modifier.height(Spacing.xs))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = CurrencyFormatter.formatCurrency(billedOutstanding, accountCurrency),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        text = stringResource(R.string.account_detail_billed),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = CurrencyFormatter.formatCurrency(unbilledOutstanding, accountCurrency),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.credit
+                    )
+                    Text(
+                        text = stringResource(R.string.account_detail_unbilled),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
 
     PennyWiseCardV2(
         modifier = Modifier.fillMaxWidth()
@@ -429,48 +470,15 @@ private fun CurrentBalanceCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
-                    // Show billed/unbilled split when statement day is configured
-                    if (billedOutstanding != null && unbilledOutstanding != null) {
-                        Spacer(modifier = Modifier.height(Spacing.xs))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = CurrencyFormatter.formatCurrency(billedOutstanding, accountCurrency),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                                Text(
-                                    text = stringResource(R.string.account_detail_billed),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = CurrencyFormatter.formatCurrency(unbilledOutstanding, accountCurrency),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.credit
-                                )
-                                Text(
-                                    text = stringResource(R.string.account_detail_unbilled),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
+                    billedSplit()
                 }
             } else {
                 // Regular account layout
                 Text(
                     text = stringResource(
                         when {
-                            isLoan -> R.string.manage_accounts_outstanding
+                            // A card with no limit set owes its balance too.
+                            isLoan || isCard -> R.string.manage_accounts_outstanding
                             isInvestment -> R.string.investment_current_value
                             else -> R.string.account_detail_current_balance
                         }
@@ -486,6 +494,7 @@ private fun CurrentBalanceCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (isInvestment && invested != null) InvestedAndGain(invested, balance, accountCurrency)
+                if (isCard && balance > BigDecimal.ZERO) billedSplit()
             }
 
             Spacer(modifier = Modifier.height(if (isInvestment) Spacing.md else Spacing.xs))
@@ -495,7 +504,7 @@ private fun CurrentBalanceCard(
             ) {
                 Icon(
                     imageVector = when {
-                        isCreditCard -> Icons.Default.CreditCard
+                        isCreditCard || isCard -> Icons.Default.CreditCard
                         isLoan -> AccountType.LOAN.icon
                         isInvestment -> AccountType.INVESTMENT.icon
                         else -> Icons.Default.AccountBalance

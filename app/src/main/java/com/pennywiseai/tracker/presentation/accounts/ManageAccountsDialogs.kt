@@ -183,15 +183,11 @@ internal fun UpdateCreditCardDialog(
     onConfirm: (BigDecimal, BigDecimal) -> Unit
 ) {
     var outstandingText by remember { mutableStateOf(currentOutstanding.toString()) }
-    var limitText by remember { mutableStateOf(currentLimit.toString()) }
-    var isValid by remember { mutableStateOf(false) }
-
-    LaunchedEffect(outstandingText, limitText) {
-        isValid = outstandingText.isNotBlank() &&
-            outstandingText.toDoubleOrNull() != null &&
-            limitText.isNotBlank() &&
-            limitText.toDoubleOrNull() != null
-    }
+    var limitText by remember { mutableStateOf(currentLimit.takeIf { it.signum() > 0 }?.toString().orEmpty()) }
+    // A sum that isn't an amount ("5÷0") also reports blank: only an empty field clears the limit.
+    var limitFieldEmpty by remember { mutableStateOf(limitText.isBlank()) }
+    val isValid = outstandingText.toDoubleOrNull() != null &&
+        (limitText.toDoubleOrNull() != null || (limitText.isBlank() && limitFieldEmpty))
 
     PennyWiseFormSheet(
         onDismissRequest = onDismiss,
@@ -256,6 +252,7 @@ internal fun UpdateCreditCardDialog(
                 CurrencyFormatter.getBankBaseCurrency(bankName)
             )
             val limitEntrySum = limitEntry.sumHint
+            SideEffect { limitFieldEmpty = limitEntry.state.text.isBlank() }
             TextField(
                 state = limitEntry.state,
                 inputTransformation = limitEntry.inputTransformation,

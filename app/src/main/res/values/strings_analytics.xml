@@ -290,6 +290,7 @@
     <string name="category_edit_delete">Delete category</string>
     <string name="category_edit_delete_title">Delete category?</string>
     <string name="category_edit_delete_message">\"%1$s\" will be removed. Existing transactions keep their current label. This can\'t be undone.</string>
+    <string name="category_edit_delete_children">Its sub-categories will become top-level categories.</string>
 
     <!-- ══ Subscriptions screen ══ -->
     <string name="subscriptions_title">Subscriptions</string>

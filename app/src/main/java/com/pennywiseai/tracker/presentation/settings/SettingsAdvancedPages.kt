@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -87,6 +88,30 @@ private fun AiChatSettingsItem(
     onCancel: () -> Unit,
     onDelete: () -> Unit
 ) {
+    // Both throw away a large download, so ask first.
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var confirmCancel by rememberSaveable { mutableStateOf(false) }
+    if (confirmDelete) {
+        AiModelConfirmDialog(
+            title = stringResource(R.string.settings_ai_delete_title),
+            message = stringResource(R.string.settings_ai_delete_message, Constants.ModelDownload.MODEL_SIZE_MB),
+            confirmLabel = stringResource(R.string.settings_ai_delete),
+            dismissLabel = stringResource(R.string.settings_ai_keep),
+            onConfirm = { confirmDelete = false; onDelete() },
+            onDismiss = { confirmDelete = false }
+        )
+    }
+    // The download may finish while asking; then there is nothing left to cancel.
+    if (confirmCancel && downloadState == DownloadState.DOWNLOADING) {
+        AiModelConfirmDialog(
+            title = stringResource(R.string.settings_ai_cancel_title),
+            message = stringResource(R.string.settings_ai_cancel_message),
+            confirmLabel = stringResource(R.string.settings_ai_cancel_download),
+            dismissLabel = stringResource(R.string.settings_ai_keep_downloading),
+            onConfirm = { confirmCancel = false; onCancel() },
+            onDismiss = { confirmCancel = false }
+        )
+    }
     GroupedColumn(
         position = ListItemPosition.Single,
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
@@ -143,7 +168,7 @@ private fun AiChatSettingsItem(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(Dimensions.Icon.medium)
                         )
-                        TextButton(onClick = onDelete, shapes = ButtonDefaults.shapes()) {
+                        TextButton(onClick = { confirmDelete = true }, shapes = ButtonDefaults.shapes()) {
                             Text(stringResource(R.string.settings_ai_delete))
                         }
                     }
@@ -193,7 +218,7 @@ private fun AiChatSettingsItem(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Button(
-                    onClick = onCancel,
+                    onClick = { confirmCancel = true },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
@@ -219,6 +244,32 @@ private fun AiChatSettingsItem(
             )
         }
     }
+}
+
+@Composable
+private fun AiModelConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    dismissLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                shapes = ButtonDefaults.shapes()
+            ) { Text(confirmLabel) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(dismissLabel) }
+        }
+    )
 }
 
 // ── Developer ──

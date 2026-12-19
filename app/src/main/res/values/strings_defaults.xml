@@ -14,7 +14,7 @@
 
     <!-- ══ Budget group defaults (stored in the app's language when created) ══ -->
     <string name="budget_group_default_spending">Spending</string>
-    <string name="budget_smart_defaults_no_rate">No exchange rate for %1$s yet. Go online and try again, or create your own budget.</string>
+    <string name="budget_smart_defaults_no_rate">No exchange rate for %1$s yet. Try again online in a few minutes.</string>
     <string name="budget_group_default_fixed_costs">Fixed Costs</string>
     <string name="budget_group_default_investments">Investments</string>
     <string name="budget_group_default_monthly">Monthly Budget</string>

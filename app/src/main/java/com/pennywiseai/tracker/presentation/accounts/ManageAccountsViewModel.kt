@@ -350,7 +350,8 @@ class ManageAccountsViewModel @Inject constructor(
                     bankName = bankName,
                     accountLast4 = accountLast4,
                     balance = newBalance,
-                    creditLimit = newLimit,
+                    // A blank or zero limit is no limit, not one the whole balance is over.
+                    creditLimit = newLimit.takeIf { it.signum() > 0 },
                     timestamp = LocalDateTime.now(),
                     isCreditCard = true,
                     // Keep the resolved currency (see updateAccountBalance) so stamping

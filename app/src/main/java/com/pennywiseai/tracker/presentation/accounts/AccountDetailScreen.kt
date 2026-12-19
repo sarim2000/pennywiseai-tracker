@@ -38,6 +38,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.domain.model.AccountType
+import com.pennywiseai.tracker.domain.spending.CardTotals
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.*
@@ -153,7 +154,7 @@ fun AccountDetailScreen(
             item {
                 CurrentBalanceCard(
                     balance = uiState.currentBalance?.balance ?: BigDecimal.ZERO,
-                    creditLimit = uiState.currentBalance?.creditLimit,
+                    creditLimit = uiState.currentBalance?.takeIf(CardTotals::hasLimit)?.creditLimit,
                     isLoan = uiState.currentBalance?.isLoan == true,
                     bankName = uiState.bankName,
                     accountLast4 = uiState.accountLast4,

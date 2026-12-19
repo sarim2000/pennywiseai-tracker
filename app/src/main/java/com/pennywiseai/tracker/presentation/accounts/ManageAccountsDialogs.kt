@@ -183,14 +183,13 @@ internal fun UpdateCreditCardDialog(
     onConfirm: (BigDecimal, BigDecimal) -> Unit
 ) {
     var outstandingText by remember { mutableStateOf(currentOutstanding.toString()) }
-    var limitText by remember { mutableStateOf(currentLimit.toString()) }
+    var limitText by remember { mutableStateOf(currentLimit.takeIf { it.signum() > 0 }?.toString().orEmpty()) }
     var isValid by remember { mutableStateOf(false) }
 
     LaunchedEffect(outstandingText, limitText) {
         isValid = outstandingText.isNotBlank() &&
             outstandingText.toDoubleOrNull() != null &&
-            limitText.isNotBlank() &&
-            limitText.toDoubleOrNull() != null
+            (limitText.isBlank() || limitText.toDoubleOrNull() != null)
     }
 
     PennyWiseFormSheet(

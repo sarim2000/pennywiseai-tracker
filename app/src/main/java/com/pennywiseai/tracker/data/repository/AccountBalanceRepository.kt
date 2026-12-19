@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.TransferRows
+import com.pennywiseai.tracker.data.ledger.isManualLedger
 import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
 import com.pennywiseai.tracker.data.ledger.ledgerType
 import com.pennywiseai.tracker.data.ledger.netTransfersInto
@@ -276,6 +277,9 @@ open class AccountBalanceRepository @Inject constructor(
     fun getAllLatestBalances(): Flow<List<AccountBalanceEntity>> {
         return accountBalanceDao.getAllLatestBalances()
     }
+
+    /** Every balance row of every account, newest first. */
+    fun getAllBalances(): Flow<List<AccountBalanceEntity>> = accountBalanceDao.getAllBalances()
 
     /** (bankName, last4) of accounts with no real balance yet; see [BalanceCalculator.unanchoredAccounts]. */
     fun getUnanchoredAccounts(): Flow<Set<Pair<String, String>>> =
@@ -1399,16 +1403,10 @@ open class AccountBalanceRepository @Inject constructor(
      * SMS-tracked accounts never match.
      */
     suspend fun isManualAccount(bankName: String, accountLast4: String): Boolean {
-        // Credit cards and loans are excluded — their balance is outstanding owed (spending
-        // increases it), which the income-positive recompute would get backwards.
-        accountBalanceDao.getOpeningRow(bankName, accountLast4)?.let { return !it.isLiability }
-        val latest = accountBalanceDao.getLatestBalance(bankName, accountLast4) ?: return false
-        if (latest.sourceType != SOURCE_MANUAL || latest.isLiability) return false
-        // Legacy bridge for accounts created before the OPENING model: only treat them
-        // as manual if they have no SMS-sourced history. Without this, an SMS-tracked
-        // account that merely had a one-off "Update balance" override (latest row MANUAL)
-        // would be permanently reclassified as manual on its first write. (Greptile #487)
-        return accountBalanceDao.countSmsSourcedBalances(bankName, accountLast4) == 0
+        val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4)
+        return isManualLedger(opening, opening ?: accountBalanceDao.getLatestBalance(bankName, accountLast4)) {
+            accountBalanceDao.countSmsSourcedBalances(bankName, accountLast4) > 0
+        }
     }
 
     /**

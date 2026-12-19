@@ -30,6 +30,7 @@ import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.CurrencyUtils
+import com.pennywiseai.tracker.utils.toUtcDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -237,9 +238,7 @@ internal fun DateTimeField(
             confirmButton = {
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let { millis ->
-                        val newDate = java.time.Instant.ofEpochMilli(millis)
-                            .atZone(java.time.ZoneId.systemDefault())
-                            .toLocalDate()
+                        val newDate = millis.toUtcDate()
                         onDateTimeChange(dateTime.withYear(newDate.year)
                             .withMonth(newDate.monthValue)
                             .withDayOfMonth(newDate.dayOfMonth))

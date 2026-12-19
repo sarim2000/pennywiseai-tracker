@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.ui.components.ProfileFilterDropdown
+import com.pennywiseai.tracker.ui.components.RevealAmountsAction
 import com.pennywiseai.tracker.ui.components.profileFilterIcon
 import com.pennywiseai.tracker.ui.components.spotlightTarget
 import com.pennywiseai.tracker.ui.theme.*
@@ -71,6 +72,8 @@ internal fun HomeTopBarActions(
                 )
             }
         }
+        // The hero's eye scrolls away; this one stays in the collapsed bar.
+        RevealAmountsAction(colors = colors)
         FilledIconButton(onClick = onMoreClick, colors = colors, shapes = IconButtonDefaults.shapes()) {
             Icon(
                 imageVector = Icons.Default.MoreHoriz,

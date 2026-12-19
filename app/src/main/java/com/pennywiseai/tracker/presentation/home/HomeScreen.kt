@@ -4,6 +4,7 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.ReportDrawnWhen
+import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.work.WorkInfo
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.preferences.HomeSection
@@ -320,6 +322,14 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    // Before any saved choice only Home hides amounts (#1077): all of Home, not just the hero.
+    // Off as soon as Home starts to leave, so the next screen shows its numbers from its first frame.
+    val leaving = LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
+    DisposableEffect(uiState.isBalanceHidden, leaving) {
+        AmountPrivacy.homeHidden = uiState.isBalanceHidden && !leaving
+        onDispose { AmountPrivacy.homeHidden = false }
     }
 
     // Clear snackbar when navigating away

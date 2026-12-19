@@ -67,8 +67,10 @@
     <string name="discard_changes_title">Discard changes?</string>
     <string name="discard_changes_discard">Discard</string>
     <string name="discard_changes_keep_editing">Keep editing</string>
-    <!-- Top-bar eye, shown on every screen while the user has hidden amounts: tapping it shows them again -->
+    <!-- Top-bar eye while amounts are hidden (crossed eye): tapping it shows them on every screen -->
     <string name="amounts_show">Show amounts</string>
+    <!-- Top-bar eye while amounts are shown (open eye): tapping it hides them on every screen. Also the Settings switch's title -->
+    <string name="amounts_hide">Hide amounts</string>
     <!-- Docked nav action: a finished scan's result, shown for a beat in place of the icon -->
     <string name="dock_result_new">+%1$d</string>
     <string name="dock_result_many">%1$d+</string>

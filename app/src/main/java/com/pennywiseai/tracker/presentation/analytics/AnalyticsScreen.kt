@@ -210,8 +210,8 @@ fun AnalyticsScreen(
                 overline = stringResource(R.string.analytics_overline),
                 hazeState = hazeState,
                 // The summary card carries the eye; a fourth bar item truncates the title.
-                // The bar keeps it only for amounts shown without that card.
-                revealAmountsAction = hasData && !showHero,
+                // The bar keeps it only for amounts hidden without that card.
+                revealAmountsAction = hasData && !showHero && AmountPrivacy.hidden,
                 actionContent = {
                     IconButton(onClick = onNavigateToInsights, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Default.Insights, contentDescription = stringResource(R.string.insights_title))

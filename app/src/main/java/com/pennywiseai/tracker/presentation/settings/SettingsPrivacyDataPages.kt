@@ -43,9 +43,11 @@ import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import com.pennywiseai.tracker.ui.components.rememberSetAmountsHidden
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
 import com.pennywiseai.tracker.ui.text.withCommittedText
 import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -62,6 +64,7 @@ internal fun SecurityPage(
     val shakeToHideEnabled by shakeToHideViewModel.enabled.collectAsStateWithLifecycle()
     val hideWidgetAmounts by appLockViewModel.hideWidgetAmounts.collectAsStateWithLifecycle()
     var showTimeoutSheet by remember { mutableStateOf(false) }
+    val setAmountsHidden = rememberSetAmountsHidden()
 
     SettingsGroup {
         SettingsSwitchRow(
@@ -104,6 +107,15 @@ internal fun SecurityPage(
                 )
             }
         }
+        // The same saved choice as the eyes and the shake.
+        SettingsSwitchRow(
+            icon = Icons.Default.VisibilityOff,
+            title = stringResource(R.string.amounts_hide),
+            subtitle = stringResource(R.string.settings_hide_amounts_subtitle),
+            checked = AmountPrivacy.hidden,
+            onCheckedChange = setAmountsHidden,
+            position = ListItemPosition.Middle
+        )
         SettingsSwitchRow(
             icon = Icons.Default.Vibration,
             title = stringResource(R.string.settings_shake_to_hide_title),

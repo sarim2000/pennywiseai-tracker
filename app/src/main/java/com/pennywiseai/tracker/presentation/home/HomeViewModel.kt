@@ -1002,15 +1002,11 @@ class HomeViewModel @Inject constructor(
             val rawGroupsFlow = transactionGroupRepository.observeGroupsWithTransactions()
 
             combine(
-                combine(
-                    transactionGroupRepository.getRecentUngroupedTransactions(),
-                    _cachedAccountBalances,
-                    userPreferencesRepository.selectedProfileId
-                ) { ungrouped, balances, profileId ->
-                    val keys = buildProfileAccountKeys(balances ?: emptyList())
-                    filterTransactionsByProfile(ungrouped, profileId, keys)
-                        .map { HomeRecentItem.SingleTransaction(it) }
-                },
+                // Filtered by profile in the query, before its limit: a profile whose rows are
+                // older than everyone's latest 50 still gets its own latest.
+                userPreferencesRepository.selectedProfileId
+                    .flatMapLatest { transactionGroupRepository.getRecentUngroupedTransactions(it) }
+                    .map { rows -> rows.map { HomeRecentItem.SingleTransaction(it) } },
                 combine(
                     rawGroupsFlow,
                     _cachedAccountBalances,

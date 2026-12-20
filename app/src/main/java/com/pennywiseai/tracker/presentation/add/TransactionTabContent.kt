@@ -90,9 +90,26 @@ internal fun AccountMenu(
     onPick: (AccountBalanceEntity?) -> Unit,
     onDismiss: () -> Unit,
     noneLabel: String? = null,
-    noneHint: String? = null
+    noneHint: String? = null,
+    // An empty transfer leg is a dead end otherwise: say why and offer to add an account.
+    emptyHint: String? = null,
+    onAddAccount: (() -> Unit)? = null
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, shape = MaterialTheme.shapes.large) {
+        if (accounts.isEmpty() && onAddAccount != null) {
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(stringResource(R.string.add_account_title))
+                        emptyHint?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                },
+                onClick = { onDismiss(); onAddAccount() },
+                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) }
+            )
+        }
         if (noneLabel != null) {
             SelectableDropdownMenuItem(
                 selected = selected == null,
@@ -167,7 +184,8 @@ internal fun AccountGlyph(account: AccountBalanceEntity?) {
 @Composable
 fun TransactionTabContent(
     viewModel: AddViewModel,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onAddAccount: () -> Unit = {}
 ) {
     val uiState by viewModel.transactionUiState.collectAsStateWithLifecycle()
     val categories by viewModel.transactionCategories.collectAsStateWithLifecycle()
@@ -313,7 +331,9 @@ fun TransactionTabContent(
                                 accounts = accounts.filter { it.id != uiState.toAccount?.id },
                                 selected = uiState.selectedAccount,
                                 onPick = { viewModel.updateSelectedAccount(it); accountPickerTarget = null },
-                                onDismiss = { accountPickerTarget = null }
+                                onDismiss = { accountPickerTarget = null },
+                                emptyHint = stringResource(R.string.rules_no_accounts),
+                                onAddAccount = onAddAccount
                             )
                         }
                     )
@@ -331,7 +351,10 @@ fun TransactionTabContent(
                                 accounts = accounts.filter { from == null || (it.id != from.id && it.currency == from.currency) },
                                 selected = uiState.toAccount,
                                 onPick = { viewModel.updateToAccount(it); accountPickerTarget = null },
-                                onDismiss = { accountPickerTarget = null }
+                                onDismiss = { accountPickerTarget = null },
+                                emptyHint = from?.let { stringResource(R.string.manage_accounts_link_no_accounts, it.currency) }
+                                    ?: stringResource(R.string.rules_no_accounts),
+                                onAddAccount = onAddAccount
                             )
                         }
                     )

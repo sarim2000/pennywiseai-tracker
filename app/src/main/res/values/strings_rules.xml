@@ -578,6 +578,12 @@
     <string name="rules_create_title">Create Rule</string>
     <string name="rules_edit_title">Edit Rule</string>
     <string name="rules_save">Save</string>
+    <!-- Shown when Save is tapped on a rule that can't be saved yet: what's missing -->
+    <string name="rules_save_blocked_name">Give the rule a name</string>
+    <!-- %1$d = the condition's number, from the top -->
+    <string name="rules_save_blocked_condition">Condition %1$d needs a valid value</string>
+    <!-- %1$d = the action's number, from the top -->
+    <string name="rules_save_blocked_action">Action %1$d needs a valid value</string>
     <string name="rules_quick_templates">Quick Templates</string>
     <string name="rules_preset_block_otps">Block OTPs</string>
     <string name="rules_preset_block_small">Block Small Amounts</string>

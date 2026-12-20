@@ -298,7 +298,8 @@ fun PennyWiseNavHost(
                             initialForm = key.form,
                             onNavigateBack = {
                                 backStack.pop(key)
-                            }
+                            },
+                            onAddAccount = { backStack.navigate(AddAccount) }
                         )
                     }
 

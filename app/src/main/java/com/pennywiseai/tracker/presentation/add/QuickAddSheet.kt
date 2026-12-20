@@ -410,6 +410,9 @@ private fun QuickAddForm(
         }
     }
 
+    // Picking a category answers the "category is required" line.
+    LaunchedEffect(category) { if (category != null && error == R.string.add_error_category_required) error = null }
+
     // Filled by voice: what's left is a tap on a category, not typing.
     LaunchedEffect(Unit) { if (heard == null || amountState.text.isEmpty()) focus.requestFocus() }
 
@@ -427,7 +430,11 @@ private fun QuickAddForm(
 
     fun save() {
         val a = amount ?: return
-        val c = category ?: return
+        // Save stays tappable without a category, so the tap can say what's missing.
+        val c = category ?: run {
+            error = R.string.add_error_category_required
+            return
+        }
         val d = draft()
         scope.launch {
             saving = true
@@ -680,7 +687,7 @@ private fun QuickAddForm(
                         if (row == PAD_ROWS.lastIndex) {
                             FilledIconButton(
                                 onClick = ::save,
-                                enabled = amount != null && category != null && !saving,
+                                enabled = amount != null && !saving,
                                 shapes = IconButtonDefaults.shapes(),
                                 modifier = Modifier.weight(1f).heightIn(min = Dimensions.Component.minTouchTarget)
                             ) {

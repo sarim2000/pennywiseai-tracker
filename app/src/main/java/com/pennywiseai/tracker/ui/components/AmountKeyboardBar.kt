@@ -150,6 +150,10 @@ class AmountSumHint(val text: String, val isError: Boolean)
  */
 @Composable
 fun amountSumHint(text: String, currency: String, allowNegative: Boolean = false): AmountSumHint? {
+    // A negative left over from a field that allowed one (the account type changed): say why Save is off.
+    if (!allowNegative && (text.startsWith("−") || text.startsWith("-"))) {
+        return AmountSumHint(stringResource(R.string.calculator_must_be_positive), isError = true)
+    }
     // "−500" where a sign is allowed is a plain amount, not a sum.
     if (!AmountInput.hasOperator(if (allowNegative) text.removePrefix("−") else text)) return null
     return when (val outcome = AmountExpression.check(text, MinorUnits.digits(currency))) {

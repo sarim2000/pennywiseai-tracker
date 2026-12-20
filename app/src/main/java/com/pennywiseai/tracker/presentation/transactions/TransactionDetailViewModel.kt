@@ -472,11 +472,12 @@ class TransactionDetailViewModel @Inject constructor(
                 splitsJob?.cancel()
                 splitsJob = viewModelScope.launch { loadSplits(transactionId) }
                 // Follow the row so changes made elsewhere show up (#1484). A deleted
-                // row emits null and closes the screen. An open edit has its own copy.
+                // row emits null and closes the screen. An open edit has its own copy, and
+                // this screen's own delete closes it itself once its follow-up work is done.
                 rowJob?.cancel()
                 rowJob = viewModelScope.launch {
                     transactionRepository.observeTransaction(transactionId).collect { row ->
-                        if (row == null && !_isEditMode.value) _deleteSuccess.value = true
+                        if (row == null && !_isEditMode.value && !_isDeleting.value) _deleteSuccess.value = true
                         if (row != null && row != _transaction.value) {
                             // Another account's discrepancy must not pair with this row while it recomputes.
                             val current = _transaction.value

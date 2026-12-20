@@ -149,6 +149,17 @@ fun ChatScreen(
         }
     }
 
+    // TalkBack hears each reply as it lands: it comes in as a new row, which no live region covers.
+    val view = androidx.compose.ui.platform.LocalView.current
+    var lastSeenId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(messages.lastOrNull()?.id) {
+        replyToAnnounce(messages, lastSeenId)?.let {
+            @Suppress("DEPRECATION") // still delivered; no live region fits a row that's new
+            view.announceForAccessibility(com.pennywiseai.tracker.utils.CurrencyFormatter.maskAmountsIn(it.message))
+        }
+        lastSeenId = messages.lastOrNull()?.id ?: lastSeenId
+    }
+
     // "Receipt settled": only an Add that was saved gets the check + Confirm haptic.
     // Keyed on the count, so the haptic lands even when no hold keeps the check up;
     // only for Adds made since this screen came up, not ones from an earlier visit.
@@ -494,11 +505,11 @@ fun ChatScreen(
                                 ChatComposer(
                                     text = inputText,
                                     onTextChange = { inputText = it },
-                                    enabled = !uiState.isLoading,
                                     // Words land here as they're heard; editable once the mic stops.
                                     readOnly = voice.active,
                                     canSend = inputText.isNotBlank() && !uiState.isLoading && !isConfirming && !voice.active,
                                     isSending = uiState.isLoading,
+                                    onStop = viewModel::stopReply,
                                     onSend = {
                                         viewModel.sendMessage(inputText)
                                         inputText = ""
@@ -809,10 +820,10 @@ private fun ChatErrorCard(message: String, onDismiss: () -> Unit) {
 private fun ChatComposer(
     text: String,
     onTextChange: (String) -> Unit,
-    enabled: Boolean,
     readOnly: Boolean,
     canSend: Boolean,
     isSending: Boolean,
+    onStop: () -> Unit,
     onSend: () -> Unit,
     focusRequester: FocusRequester,
     trailing: (@Composable () -> Unit)?,
@@ -838,7 +849,6 @@ private fun ChatComposer(
                     .weight(1f)
                     .focusRequester(focusRequester),
                 placeholder = { Text(stringResource(R.string.chat_input_placeholder)) },
-                enabled = enabled,
                 readOnly = readOnly,
                 trailingIcon = trailing,
                 interactionSource = interactionSource,
@@ -855,18 +865,20 @@ private fun ChatComposer(
                     disabledIndicatorColor = clear
                 )
             )
+            // While a reply is being written, the send button stops it; the next message can be typed meanwhile.
+            val send = withCommittedText(onSend)
             FilledIconButton(
-                onClick = withCommittedText(onSend),
-                enabled = canSend,
+                onClick = if (isSending) onStop else send,
+                enabled = isSending || canSend,
                 modifier = Modifier
                     .padding(vertical = Spacing.xs)
                     .size(Dimensions.Component.minTouchTarget),
                 shapes = IconButtonDefaults.shapes()
             ) {
                 if (isSending) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(Dimensions.Icon.medium),
-                        strokeWidth = Spacing.xxs
+                    Icon(
+                        Icons.Default.Stop,
+                        contentDescription = stringResource(R.string.chat_stop_reply)
                     )
                 } else {
                     Icon(
@@ -1014,6 +1026,20 @@ private const val WAKE_DELAY_MS = 400L
  */
 internal fun showsHero(messages: List<com.pennywiseai.tracker.data.database.entity.ChatMessage>, isLoading: Boolean): Boolean =
     !isLoading && messages.isNotEmpty() && messages.none { it.isUser }
+
+/**
+ * The reply to read out: a new last row that answers the user's question. Nothing on the first
+ * list seen ([lastSeenId] null: history, a rotation), and not the welcome after a clear or a
+ * card's own "Added" line.
+ */
+internal fun replyToAnnounce(
+    messages: List<com.pennywiseai.tracker.data.database.entity.ChatMessage>,
+    lastSeenId: String?
+): com.pennywiseai.tracker.data.database.entity.ChatMessage? {
+    val last = messages.lastOrNull() ?: return null
+    if (lastSeenId == null || last.id == lastSeenId || last.isUser) return null
+    return last.takeIf { messages.getOrNull(messages.size - 2)?.isUser == true }
+}
 
 /**
  * The empty chat's owl, large, over the privacy promise: a tap pokes it, a drag has it

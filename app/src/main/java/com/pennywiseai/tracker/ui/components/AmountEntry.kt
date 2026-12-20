@@ -189,6 +189,10 @@ class AmountEntry internal constructor(text: String) {
     val isUnfinished: Boolean
         get() = state.text.let { AmountInput.hasOperator(it.toString()) && AmountInput.value(it.toString(), digits) == null }
 
+    /** Something is typed but it isn't an amount ("5÷0"): the caller was handed empty, yet the field isn't. */
+    val isNotAnAmount: Boolean
+        get() = state.text.isNotBlank() && comesTo(state.text.toString()).isEmpty()
+
     /** "= ₹155.00" or why the sum isn't an amount yet; null for a plain amount. */
     val sumHint: AmountSumHint?
         @Composable get() = amountSumHint(state.text.toString(), currency)

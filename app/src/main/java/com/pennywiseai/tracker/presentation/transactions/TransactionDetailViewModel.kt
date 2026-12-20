@@ -457,6 +457,13 @@ class TransactionDetailViewModel @Inject constructor(
     fun loadTransaction(transactionId: Long) {
         viewModelScope.launch {
             val transaction = transactionRepository.getTransactionById(transactionId)
+            // Deleted meanwhile (elsewhere, or before the screen was restored): close as a
+            // delete does. An open edit stays: its save reports the row is gone (#1629).
+            if ((transaction == null || transaction.isDeleted) && !_isEditMode.value) {
+                // This screen's own delete closes it itself, once its follow-up work is done.
+                if (!_isDeleting.value) _deleteSuccess.value = true
+                return@launch
+            }
             if (_transaction.value?.id != transactionId) _hasSplits.value = null
             _transaction.value = transaction
             transaction?.let {
@@ -466,10 +473,12 @@ class TransactionDetailViewModel @Inject constructor(
                 splitsJob?.cancel()
                 splitsJob = viewModelScope.launch { loadSplits(transactionId) }
                 // Follow the row so changes made elsewhere show up (#1484). A deleted
-                // row emits null and is ignored, as before. An open edit has its own copy.
+                // row emits null and closes the screen. An open edit has its own copy, and
+                // this screen's own delete closes it itself once its follow-up work is done.
                 rowJob?.cancel()
                 rowJob = viewModelScope.launch {
                     transactionRepository.observeTransaction(transactionId).collect { row ->
+                        if (row == null && !_isEditMode.value && !_isDeleting.value) _deleteSuccess.value = true
                         if (row != null && row != _transaction.value) {
                             // Another account's discrepancy must not pair with this row while it recomputes.
                             val current = _transaction.value

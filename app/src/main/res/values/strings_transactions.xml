@@ -285,6 +285,8 @@
     <string name="txn_list_empty_title">No transactions yet</string>
     <string name="txn_list_empty_search_hint">Try a different search term or clear your filters</string>
     <string name="txn_list_empty_period_hint">Try selecting a different time period</string>
+    <string name="txn_list_empty_filtered">No matching transactions</string>
+    <string name="txn_list_empty_filtered_hint">Your filters hide every transaction in this period</string>
     <string name="txn_list_empty_hint">Add your first transaction manually, or scan SMS from the home screen</string>
     <plurals name="txn_list_bulk_category_updated">
         <item quantity="one">%1$d updated to \"%2$s\"</item>

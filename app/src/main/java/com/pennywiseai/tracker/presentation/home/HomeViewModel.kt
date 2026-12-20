@@ -340,6 +340,11 @@ class HomeViewModel @Inject constructor(
     private val _guessSheet = MutableStateFlow<WeeklyGuessSheet?>(null)
     val guessSheet: StateFlow<WeeklyGuessSheet?> = _guessSheet.asStateFlow()
 
+    /** Any transaction in any profile: an empty profile then says so instead of "scan your SMS". */
+    val hasAnyTransactions: StateFlow<Boolean> = transactionRepository.observeActiveTransactionCount()
+        .map { it > 0 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     /** The one-time Home card pointing engaged free users to Pro (#945). */
     val showProHomeCard: StateFlow<Boolean> = combine(
         entitlementGate.resolvedProEntitlement,

@@ -59,7 +59,8 @@ fun UnrecognizedSmsScreen(
     onAddSuggestion: (AddTransaction) -> Unit,
     viewModel: UnrecognizedSmsViewModel = hiltViewModel()
 ) {
-    val unrecognizedMessages by viewModel.unrecognizedMessages.collectAsStateWithLifecycle()
+    val loadedMessages by viewModel.unrecognizedMessages.collectAsStateWithLifecycle()
+    val unrecognizedMessages = loadedMessages.orEmpty()
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val showReported by viewModel.showReported.collectAsStateWithLifecycle()
     val formatChanged by viewModel.formatChanged.collectAsStateWithLifecycle()
@@ -247,7 +248,9 @@ fun UnrecognizedSmsScreen(
                 }
             }
 
-            if (unrecognizedMessages.isEmpty()) {
+            if (loadedMessages == null) {
+                // Nothing until the first emission: the empty state would flash on every open.
+            } else if (unrecognizedMessages.isEmpty()) {
                 // Empty State
                 item {
                     PennyWiseEmptyState(

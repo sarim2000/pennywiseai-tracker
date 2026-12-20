@@ -262,6 +262,7 @@
     <string name="onboarding_scan_body">We\'ll scan your SMS messages to find bank transactions and set up your accounts automatically.</string>
     <string name="onboarding_all_set">You\'re all set!</string>
     <string name="onboarding_no_accounts">No accounts were detected yet. You can set up your main account later in Settings.</string>
+    <string name="onboarding_no_accounts_scanning">Your messages are still being scanned. Accounts it finds will show up here, or you can set up your main account later in Settings.</string>
     <string name="onboarding_main_account_title">Select Your Main Account</string>
     <string name="onboarding_main_account_body">Choose the account you use most often. This will be shown on your home screen.</string>
     <string name="onboarding_pick_account_hint">Pick your main account to finish, or skip for now.</string>
@@ -296,6 +297,7 @@
     <string name="chat_dismiss">Dismiss</string>
     <string name="chat_input_placeholder">Ask, or tell me what you spent…</string>
     <string name="chat_send">Send</string>
+    <string name="chat_stop_reply">Stop reply</string>
     <string name="chat_overline">On-device AI</string>
     <string name="chat_privacy_note">Runs on this phone · nothing is uploaded</string>
     <plurals name="chat_stats_model_messages">

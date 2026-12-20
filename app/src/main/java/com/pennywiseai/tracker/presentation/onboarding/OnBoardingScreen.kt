@@ -134,8 +134,8 @@ fun OnBoardingScreen(
     val stepOrder = remember {
         OnBoardingStep.entries.toList()
     }
-    // Notifications are asked once, after the first scan has shown what PennyWise does,
-    // not bundled with the SMS prompt. Whatever the answer, onboarding moves on.
+    // Notifications are asked once, on leaving the scan step (scanned or skipped), not
+    // bundled with the SMS prompt. Whatever the answer, onboarding moves on.
     val context = LocalContext.current
     var notificationsAsked by rememberSaveable { mutableStateOf(false) }
     val notificationLauncher = rememberLauncherForActivityResult(
@@ -145,6 +145,14 @@ fun OnBoardingScreen(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
+    val leaveScanStep = {
+        if (askNotifications) {
+            notificationsAsked = true
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.goToNextStep()
+        }
+    }
     // Onboarding is a single back-stack entry, so without this system Back on any step
     // finished the activity instead of returning to the previous step.
     // A running scan is a WorkManager job that Start would REPLACE if the user came back to it,
@@ -166,12 +174,7 @@ fun OnBoardingScreen(
                         OnBoardingStep.PROFILE -> viewModel.goToNextStep()
                         OnBoardingStep.PERMISSIONS -> viewModel.goToNextStep()
                         OnBoardingStep.BACKGROUND_ACCESS -> viewModel.goToNextStep()
-                        OnBoardingStep.SMS_SCAN -> if (askNotifications) {
-                            notificationsAsked = true
-                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            viewModel.goToNextStep()
-                        }
+                        OnBoardingStep.SMS_SCAN -> leaveScanStep()
                         OnBoardingStep.ACCOUNT_SETUP -> {
                             viewModel.completeOnboarding(onOnboardingComplete)
                         }
@@ -180,7 +183,7 @@ fun OnBoardingScreen(
                 onSkip = withCommittedText {
                     when (uiState.currentStep) {
                         OnBoardingStep.PERMISSIONS -> viewModel.goToNextStep()
-                        OnBoardingStep.SMS_SCAN -> viewModel.goToNextStep()
+                        OnBoardingStep.SMS_SCAN -> leaveScanStep()
                         OnBoardingStep.ACCOUNT_SETUP -> {
                             viewModel.completeOnboarding(onOnboardingComplete)
                         }
@@ -856,16 +859,6 @@ private fun SmsScanStep(uiState: OnBoardingUiState, showNotificationReason: Bool
                 Spacer(modifier = Modifier.height(Spacing.lg))
                 MissingBankCard()
             }
-
-            if (showNotificationReason) {
-                Spacer(modifier = Modifier.height(Spacing.lg))
-                Text(
-                    text = stringResource(R.string.onboarding_notifications_reason),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
         } else if (uiState.scanFailed) {
             // Retried from the bottom bar's button.
             ErrorState(message = stringResource(R.string.sms_scan_failed))
@@ -894,6 +887,17 @@ private fun SmsScanStep(uiState: OnBoardingUiState, showNotificationReason: Bool
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // Leaving this step, scanned or skipped, asks for notifications: say why first.
+        if (showNotificationReason) {
+            Spacer(modifier = Modifier.height(Spacing.lg))
+            Text(
+                text = stringResource(R.string.onboarding_notifications_reason),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.primary
             )
         }
     }
@@ -970,7 +974,10 @@ private fun AccountSetupStep(
             Spacer(modifier = Modifier.height(Spacing.md))
 
             Text(
-                text = stringResource(R.string.onboarding_no_accounts),
+                // Skipped mid-scan: it goes on in the background, and what it finds lands here.
+                text = stringResource(
+                    if (uiState.isScanning) R.string.onboarding_no_accounts_scanning else R.string.onboarding_no_accounts
+                ),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

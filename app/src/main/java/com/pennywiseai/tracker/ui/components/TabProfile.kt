@@ -39,7 +39,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.theme.Dimensions
@@ -110,8 +109,15 @@ fun ProfileAvatar(
             .clickable(role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = label }
     } else Modifier
+    if (isPro) {
+        // Outside the tap target: that one is clipped to the avatar's shape, and would cut the badge.
+        Box(contentAlignment = Alignment.Center) {
+            ProfileAvatar(name, imageUri, backgroundColor, size, shape, modifier, onClick, initialsStyle)
+            ProBadge(avatar = size)
+        }
+        return
+    }
     Box(target, contentAlignment = Alignment.Center) {
-        if (isPro) ProBadge(avatar = size, modifier = Modifier.align(Alignment.Center))
         Box(
             modifier = Modifier
                 .size(size)
@@ -158,13 +164,13 @@ fun ProfileAvatar(
 @Composable
 private fun ProBadge(avatar: Dp, modifier: Modifier = Modifier) {
     val gold = if (isAppInDarkTheme()) yellow_accent_dark else yellow_dark
-    Box(modifier.size(avatar).zIndex(1f), contentAlignment = Alignment.BottomEnd) {
+    Box(modifier.size(avatar), contentAlignment = Alignment.BottomEnd) {
         Icon(
             Icons.Default.WorkspacePremium,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.background,
             modifier = Modifier
-                .offset(x = avatar / 8, y = avatar / 8)
+                .offset(x = avatar / 12, y = avatar / 12)
                 .size(avatar * 0.45f)
                 .background(MaterialTheme.colorScheme.background, CircleShape)
                 .padding(1.5.dp)

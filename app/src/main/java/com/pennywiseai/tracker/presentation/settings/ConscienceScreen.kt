@@ -43,7 +43,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -192,14 +197,21 @@ fun ConscienceScreen(onNavigateBack: () -> Unit, viewModel: ConscienceViewModel 
     SettingsPageScaffold(title = stringResource(R.string.conscience_title), onNavigateBack = onNavigateBack) {
         GroupedList {
             HeroBlock(state.status)
-            GroupedRow(position = ListItemPosition.Bottom, onClick = { onToggle(!state.enabled) }) {
+            GroupedRow(
+                position = ListItemPosition.Bottom,
+                onClick = { onToggle(!state.enabled) },
+                modifier = Modifier.semantics {
+                    role = Role.Switch
+                    toggleableState = ToggleableState(state.enabled)
+                },
+            ) {
                 RowLabels(
                     title = stringResource(R.string.conscience_switch_title),
                     subtitle = stringResource(state.status.textRes()),
                     titleMaxLines = 2,
                     subtitleMaxLines = Int.MAX_VALUE
                 )
-                Switch(checked = state.enabled, onCheckedChange = onToggle)
+                Switch(checked = state.enabled, onCheckedChange = null)
             }
         }
         if (state.status == ConscienceStatus.BLOCKED) {
@@ -232,7 +244,11 @@ fun ConscienceScreen(onNavigateBack: () -> Unit, viewModel: ConscienceViewModel 
                 val on = kind !in state.mutedKinds
                 GroupedRow(
                     position = ListItemPosition.from(index, KIND_ORDER.size),
-                    onClick = { viewModel.setKindEnabled(kind, !on) }
+                    onClick = { viewModel.setKindEnabled(kind, !on) },
+                    modifier = Modifier.semantics {
+                        role = Role.Switch
+                        toggleableState = ToggleableState(on)
+                    },
                 ) {
                     EmojiBadge(kind.emoji())
                     RowLabels(
@@ -241,7 +257,7 @@ fun ConscienceScreen(onNavigateBack: () -> Unit, viewModel: ConscienceViewModel 
                         titleMaxLines = 2,
                         subtitleMaxLines = Int.MAX_VALUE
                     )
-                    Switch(checked = on, onCheckedChange = { viewModel.setKindEnabled(kind, it) })
+                    Switch(checked = on, onCheckedChange = null)
                 }
             }
         }

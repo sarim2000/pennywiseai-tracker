@@ -21,7 +21,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -93,6 +93,10 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -510,7 +514,7 @@ private fun ProfileStep(
                                 CircleShape
                             ) else Modifier
                         )
-                        .clickable { viewModel.selectAvatar(index) },
+                        .selectable(selected = isSelected, role = Role.RadioButton) { viewModel.selectAvatar(index) },
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
@@ -527,6 +531,7 @@ private fun ProfileStep(
 
             item {
                 // Gallery picker option
+                val photoLabel = stringResource(R.string.settings_profile_photo)
                 Box(
                     modifier = Modifier
                         .size(OPTION_TILE_SIZE)
@@ -542,7 +547,8 @@ private fun ProfileStep(
                                 CircleShape
                             ) else Modifier
                         )
-                        .clickable { imagePicker.launch("image/*") },
+                        .selectable(selected = uiState.profileImageUri != null, role = Role.RadioButton) { imagePicker.launch("image/*") }
+                        .semantics { contentDescription = photoLabel },
                     contentAlignment = Alignment.Center
                 ) {
                     if (uiState.profileImageUri != null) {
@@ -556,7 +562,9 @@ private fun ProfileStep(
                         Text(
                             text = "+",
                             style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            // The tile's label says it; TalkBack would read "plus".
+                            modifier = Modifier.clearAndSetSemantics { }
                         )
                     }
                 }
@@ -579,6 +587,7 @@ private fun ProfileStep(
         ) {
             viewModel.backgroundColors.forEachIndexed { index, colorInt ->
                 val isSelected = uiState.selectedBackgroundColor == index
+                val colorLabel = stringResource(R.string.settings_profile_color_cd, index + 1)
                 Box(
                     modifier = Modifier
                         .size(Dimensions.Icon.avatar)
@@ -591,13 +600,15 @@ private fun ProfileStep(
                                 CircleShape
                             ) else Modifier
                         )
-                        .clickable { viewModel.selectBackgroundColor(index) },
+                        .selectable(selected = isSelected, role = Role.RadioButton) { viewModel.selectBackgroundColor(index) }
+                        .semantics { contentDescription = colorLabel },
                     contentAlignment = Alignment.Center
                 ) {
                     if (isSelected) {
                         Icon(
                             imageVector = Icons.Default.Check,
-                            contentDescription = stringResource(R.string.onboarding_selected_cd),
+                            // The swatch already reads as selected.
+                            contentDescription = null,
                             tint = Color(colorInt).bestInk(),
                             modifier = Modifier.size(Dimensions.Icon.medium)
                         )

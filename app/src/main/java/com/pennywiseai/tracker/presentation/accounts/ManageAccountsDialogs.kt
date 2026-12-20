@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import com.pennywiseai.tracker.R
@@ -532,7 +533,7 @@ internal fun EditAccountDialog(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { showCurrencyMenu = true },
+                        .clickable(role = Role.DropdownList) { showCurrencyMenu = true },
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
@@ -579,7 +580,7 @@ internal fun EditAccountDialog(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { showTypeMenu = true },
+                        .clickable(role = Role.DropdownList) { showTypeMenu = true },
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )

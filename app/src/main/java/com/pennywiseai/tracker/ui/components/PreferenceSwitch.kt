@@ -15,6 +15,11 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import com.pennywiseai.tracker.ui.animations.pwFadeIn
 import com.pennywiseai.tracker.ui.animations.pwFadeOut
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
@@ -61,7 +66,11 @@ fun PreferenceSwitch(
     ) {
         GroupedRow(
             position = position,
-            modifier = modifier,
+            // One TalkBack stop: the row carries the switch state, the Switch has no callback.
+            modifier = modifier.semantics {
+                role = Role.Switch
+                toggleableState = ToggleableState(checked)
+            },
             onClick = { onCheckedChange(!checked) },
             contentPadding = contentPadding
         ) {
@@ -73,7 +82,7 @@ fun PreferenceSwitch(
             RowLabels(title = title, subtitle = subtitle.ifBlank { null })
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = null,
                 thumbContent = {
                     Icon(
                         if (checked) Icons.Default.Check else Icons.Default.Close,

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -193,9 +195,12 @@ private fun WebhookEditor(editor: WebhookEditorState, interval: Int, update: ((W
             label = { Text(stringResource(R.string.webhooks_editor_currency)) }, lineLimits = TextFieldLineLimits.SingleLine,
             inputTransformation = UppercaseInput,
             shape = RoundedField.shape)
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.toggleable(value = editor.enabled, role = Role.Switch, onValueChange = { value -> update { it.copy(enabled = value) } }),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(stringResource(R.string.webhooks_editor_enable_auto), Modifier.weight(1f))
-            Switch(editor.enabled, { value -> update { it.copy(enabled = value) } })
+            Switch(editor.enabled, onCheckedChange = null)
         }
         Text(stringResource(R.string.webhooks_editor_data_section), style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {

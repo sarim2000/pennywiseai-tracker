@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,7 +53,12 @@ internal fun OrphanedCardItem(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .clickable { expandedSource = !expandedSource },
+            .clickable(
+                role = Role.Button,
+                onClickLabel = stringResource(
+                    if (expandedSource) R.string.balance_history_collapse_sms else R.string.balance_history_expand_sms
+                )
+            ) { expandedSource = !expandedSource },
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {

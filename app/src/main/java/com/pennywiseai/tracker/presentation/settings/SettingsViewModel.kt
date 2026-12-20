@@ -718,7 +718,7 @@ class SettingsViewModel @Inject constructor(
             var gone = false
             try {
                 // Gone when the app was killed while the picker was open, or replaced by a newer export.
-                val file = _exportedBackupFile.value?.takeIf { it.path == exportedPath }
+                val file = _exportedBackupFile.value?.takeIf { it.path == exportedPath && it.exists() }
                     ?: run { gone = true; throw IOException("The backup is no longer available") }
                 // A provider can hand back no stream at all: nothing was written then.
                 val outputStream = context.contentResolver.openOutputStream(uri)
@@ -1013,7 +1013,8 @@ class SettingsViewModel @Inject constructor(
                 null
             }
             is FolderBackupRunner.Result.Failure -> {
-                _importExportMessage.value = UiText.Plain(result.message)
+                _importExportMessage.value = UiText.Res(result.userMessageRes ?: R.string.settings_backup_save_failed_plain)
+                Log.e("SettingsViewModel", "Folder backup failed: ${result.message}")
                 null
             }
         }

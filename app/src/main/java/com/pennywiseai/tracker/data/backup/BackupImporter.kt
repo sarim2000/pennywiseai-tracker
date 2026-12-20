@@ -111,7 +111,7 @@ class BackupImporter @Inject constructor(
             ImportResult.WrongPassphrase
         } catch (e: BackupReadException) {
             Log.e("BackupImporter", "Import failed: ${e.message}")
-            ImportResult.Error(context.getString(e.messageRes))
+            ImportResult.Error(context.getString(e.messageRes), e.messageRes)
         } catch (e: Exception) {
             Log.e("BackupImporter", "Import failed", e)
             ImportResult.Error("${e.message}")

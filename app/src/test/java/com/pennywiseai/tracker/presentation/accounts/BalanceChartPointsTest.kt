@@ -101,4 +101,15 @@ class BalanceChartPointsTest {
     fun noLatestBalance_plotsNothing() {
         assertTrue(balanceChartPoints(listOf(row(0, "AED", "SMS_BALANCE")), latest = null, bankName = "Liv Bank").isEmpty())
     }
+
+    @Test
+    fun chosenCurrency_holdsWithItsManualRowGone() {
+        // A USD card added by hand under an INR bank, its MANUAL row since deleted.
+        val history = listOf(row(0, "USD", "TRANSACTION", "HDFC Bank"), row(1, "USD", "TRANSACTION", "HDFC Bank"))
+            .map { it.copy(currencyChosen = true) }
+
+        val points = balanceChartPoints(history, latest = history.last(), bankName = "HDFC Bank")
+
+        assertEquals(listOf("USD", "USD"), points.map { it.currency })
+    }
 }

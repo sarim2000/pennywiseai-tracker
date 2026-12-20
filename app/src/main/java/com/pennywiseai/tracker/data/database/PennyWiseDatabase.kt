@@ -73,7 +73,7 @@ import com.pennywiseai.tracker.data.database.entity.WebhookProfileEntity
  * that needs to record the version it was exported against. Bump this in lock-
  * step with any schema change.
  */
-const val SCHEMA_VERSION = 80
+const val SCHEMA_VERSION = 81
 
 /**
  * The PennyWise Room database.
@@ -165,6 +165,7 @@ const val SCHEMA_VERSION = 80
         // 71→72 adds transactions.reimbursement_status and reimbursed_by_id: manual.
         // 75→76 adds refund_links and the two refund totals, and turns reimbursement links into refund links: manual.
         // 77→78 adds transactions.counts_as_spending and flags transfers into Loan accounts (#1830): manual.
+        // 80→81 adds account_balances.currency_chosen and backfills it (#1865): manual.
     ]
 )
 @ColumnTypeConverters(Converters::class)

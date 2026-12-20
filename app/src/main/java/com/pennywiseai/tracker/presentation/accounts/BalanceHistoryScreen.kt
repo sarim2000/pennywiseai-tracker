@@ -119,7 +119,8 @@ fun BalanceHistoryScreen(
                         val rowCurrency = CurrencyFormatter.resolveAccountCurrency(
                             sourceType = balance.sourceType,
                             storedCurrency = balance.currency,
-                            bankName = bankName
+                            bankName = bankName,
+                            currencyChosen = balance.currencyChosen
                         )
 
                         BalanceHistoryItem(

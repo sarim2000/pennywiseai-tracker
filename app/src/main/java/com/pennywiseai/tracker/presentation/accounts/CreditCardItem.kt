@@ -38,7 +38,7 @@ internal fun CreditCardItem(
     var showStatementDayDialog by remember { mutableStateOf(false) }
     val isManualAccount = card.sourceType == "MANUAL"
     // Resolved, as the bank rows, totals and Update dialog do: an SMS-tracked AED card stores INR.
-    val currency = CurrencyFormatter.resolveAccountCurrency(card.sourceType, card.currency, card.bankName)
+    val currency = card.resolvedCurrency
     val limit = card.creditLimit?.takeIf { it > BigDecimal.ZERO }
     val available = (card.creditLimit ?: BigDecimal.ZERO) - card.balance
     val utilization = if (limit != null) {

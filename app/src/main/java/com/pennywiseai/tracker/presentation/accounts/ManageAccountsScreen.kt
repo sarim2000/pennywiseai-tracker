@@ -822,11 +822,7 @@ private fun AccountsSummaryCards(
 
 /** The currency an account's totals on this screen are kept in. */
 private fun accountCurrency(account: AccountBalanceEntity): String =
-    CurrencyFormatter.resolveAccountCurrency(
-        sourceType = account.sourceType,
-        storedCurrency = account.currency,
-        bankName = account.bankName
-    )
+    account.resolvedCurrency
 
 /**
  * Totals across the visible credit cards: the limit they leave unused and what's

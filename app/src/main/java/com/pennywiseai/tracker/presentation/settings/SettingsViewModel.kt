@@ -36,7 +36,6 @@ import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.usecase.DeleteAllTransactionsUseCase
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.utils.AppDates
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.CurrencyUtils
 import com.pennywiseai.tracker.worker.FolderBackupRunner
 import com.pennywiseai.tracker.worker.ScheduledFolderBackupScheduler
@@ -1133,11 +1132,7 @@ class SettingsViewModel @Inject constructor(
                 "${account.bankName}_${account.accountLast4}"
             )
         }
-        val currency = CurrencyFormatter.resolveAccountCurrency(
-            sourceType = account.sourceType,
-            storedCurrency = account.currency,
-            bankName = account.bankName
-        )
+        val currency = account.resolvedCurrency
         changeBaseCurrency { userPreferencesRepository.applyMainAccountCurrency(currency) }
     }
 }

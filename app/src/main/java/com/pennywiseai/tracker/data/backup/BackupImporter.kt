@@ -63,7 +63,7 @@ class BackupImporter @Inject constructor(
             // Plaintext an earlier restore left behind when the app died mid-restore.
             DecryptedBackupFiles.sweep(context.cacheDir)
             // Read and parse the backup file
-            val backup = readBackupFile(uri, passphrase).withCurrencyRebasedOpenings()
+            val backup = readBackupFile(uri, passphrase).withCurrencyRebasedOpenings().withCurrencyChosenBackfilled()
 
             // Validate backup version
             if (!isCompatibleVersion(backup)) {
@@ -1538,6 +1538,25 @@ internal fun PennyWiseBackup.withCurrencyRebasedOpenings(): PennyWiseBackup {
     return copy(database = database.copy(accountBalances = balances))
 }
 
+/**
+ * A backup from before schema 81 has no currency_chosen: its hand-made accounts get the flag
+ * MIGRATION_80_81 gave them (same rule as `BACKFILL_CURRENCY_CHOSEN`), or a card's
+ * currency is lost again (#1865). In memory before anything is written, so only the backup's
+ * own accounts are read, and the flag lands in the same transaction as the rows.
+ */
+internal fun PennyWiseBackup.withCurrencyChosenBackfilled(): PennyWiseBackup {
+    if (metadata.databaseVersion >= CURRENCY_CHOSEN_SCHEMA) return this
+    val handMade = database.accountBalances.groupBy { it.bankName to it.accountLast4 }
+        .filterValues { rows -> rows.none { it.smsSource != null } && rows.any { it.sourceType == "MANUAL" || it.sourceType == "OPENING" } }
+        .keys
+    if (handMade.isEmpty()) return this
+    val balances = database.accountBalances.map { if ((it.bankName to it.accountLast4) in handMade) it.copy(currencyChosen = true) else it }
+    return copy(database = database.copy(accountBalances = balances))
+}
+
+/** The schema that records a currency the user chose (MIGRATION_80_81). */
+private const val CURRENCY_CHOSEN_SCHEMA = 81
+
 /** The schema whose manual balances count only rows in the account's currency (MIGRATION_73_74). */
 private const val CURRENCY_FILTERED_SCHEMA = 74
 
@@ -1561,6 +1580,8 @@ internal fun AccountBalanceEntity.keepingLedgerOf(local: AccountBalanceEntity?):
             // The backup's card bill is an amount too: only in its own currency.
             cardBillAmount = if (currency == local.currency) cardBillAmount else local.cardBillAmount,
             cardBillAsOf = if (currency == local.currency) cardBillAsOf else local.cardBillAsOf,
+            // A pick of another currency isn't a pick of the phone's.
+            currencyChosen = if (currency == local.currency) currencyChosen || local.currencyChosen else local.currencyChosen,
             transactionId = local.transactionId,
             smsSource = local.smsSource,
             sourceType = local.sourceType,

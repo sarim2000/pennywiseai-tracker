@@ -571,7 +571,7 @@ class TransactionDetailViewModel @Inject constructor(
         val balance = accountBalanceRepository.getLatestBalance(bankName, accountLast4)
         _accountProfileId.value = balance?.profileId
         _accountCurrency.value = balance?.let {
-            CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName)
+            it.resolvedCurrency
         }
     }
 

@@ -40,7 +40,6 @@ import com.pennywiseai.tracker.presentation.subscriptions.billTrackedMoment
 import com.pennywiseai.tracker.presentation.transactions.normalizeReference
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.pickerDefault
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -216,7 +215,7 @@ class AddViewModel @Inject constructor(
             // Only accounts in the entry's currency, so no amount lands in another currency.
             val currency = _transactionUiState.value.currency
             val inCurrency = all.filter {
-                CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName) == currency
+                it.resolvedCurrency == currency
             }
             val matched = if (bankName != null) {
                 inCurrency.firstOrNull { it.bankName == bankName && it.accountLast4 == last4 }
@@ -381,7 +380,7 @@ class AddViewModel @Inject constructor(
             // we never sum across currencies); a To account in another currency is dropped.
             // Resolved like everywhere else: an old SMS account can still store the INR default.
             val currency = account?.let {
-                CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName)
+                it.resolvedCurrency
             } ?: currentState.currency
             currentState.withoutScannedAmountIn(currency).copy(
                 selectedAccount = account,

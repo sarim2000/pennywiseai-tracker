@@ -61,7 +61,7 @@ object MoneyAlertNotifications {
     /** Opens Home, where the account's card already shows red. */
     fun showLowBalance(context: Context, account: AccountBalanceEntity) {
         val res = context.inAppLanguage()
-        val currency = CurrencyFormatter.resolveAccountCurrency(account.sourceType, account.currency, account.bankName)
+        val currency = account.resolvedCurrency
         val threshold = account.lowBalanceThreshold ?: return
         // The figure leads: in the title a long bank name would cut it off.
         val title = res.getString(

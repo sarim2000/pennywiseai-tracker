@@ -452,11 +452,7 @@ internal fun EditAccountDialog(
     // silently lock the account to INR.
     var currencyText by remember {
         mutableStateOf(
-            CurrencyFormatter.resolveAccountCurrency(
-                sourceType = account.sourceType,
-                storedCurrency = account.currency,
-                bankName = account.bankName
-            )
+            account.resolvedCurrency
         )
     }
     var showCurrencyMenu by remember { mutableStateOf(false) }

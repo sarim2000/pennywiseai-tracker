@@ -27,7 +27,6 @@ import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.presentation.settings.BackupPassphrasePrompt
 import com.pennywiseai.tracker.ui.components.AvatarHelper
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.CurrencyUtils
 import com.pennywiseai.tracker.utils.ProfilePhotos
 import com.pennywiseai.tracker.worker.OptimizedSmsReaderWorker
@@ -410,11 +409,7 @@ class OnBoardingViewModel @Inject constructor(
                     "${it.bankName}_${it.accountLast4}" == state.selectedAccountKey
                 }
                 val currency = mainAccount?.let {
-                    CurrencyFormatter.resolveAccountCurrency(
-                        sourceType = it.sourceType,
-                        storedCurrency = it.currency,
-                        bankName = it.bankName
-                    )
+                    it.resolvedCurrency
                 } ?: state.selectedCurrency
                 // Won't override a currency the user explicitly picked in Settings.
                 userPreferencesRepository.applyMainAccountCurrency(currency)

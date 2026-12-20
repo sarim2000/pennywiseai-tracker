@@ -17,7 +17,6 @@ import com.pennywiseai.tracker.data.model.VoiceEntry
 import com.pennywiseai.tracker.data.repository.AppLockRepository
 import com.pennywiseai.tracker.ui.security.BiometricAuthManager
 import com.pennywiseai.tracker.ui.viewmodel.PennyWiseUserTheme
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.withLatinDigits
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -197,7 +196,7 @@ class QuickAddActivity : FragmentActivity() {
         ): List<AccountBalanceEntity> = accounts
             .filter {
                 !it.isLoan && !it.isInvestment &&
-                    CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName) == currency &&
+                    it.resolvedCurrency == currency &&
                     (profileId == null || it.profileId == profileId)
             }
             .sortedWith(compareBy<AccountBalanceEntity> { !isCash(it) }.thenByDescending { it.timestamp })

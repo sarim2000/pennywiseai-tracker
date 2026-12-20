@@ -246,6 +246,7 @@
     <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_download_progress">%1$d MB / %2$d MB</string>
     <string name="settings_ai_cancel_download">Zrušit stahování</string>
+    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_info">Chatujte s AI o vašich výdajích a získejte finanční přehledy. Všechny konverzace zůstávají na vašem zařízení soukromé.</string>
     <!-- Developer -->
     <string name="settings_developer_section">Vývojář</string>

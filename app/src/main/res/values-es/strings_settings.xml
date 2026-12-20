@@ -224,6 +224,7 @@
     <string name="settings_ai_delete">Eliminar</string>
     <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_cancel_download">Cancelar descarga</string>
+    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_info">Chatea con la AI sobre tus gastos y obtén ideas financieras. Todas las conversaciones se quedan en privado en tu dispositivo.</string>
     <!-- Developer -->
     <string name="settings_developer_section">Desarrollador</string>

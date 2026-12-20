@@ -214,7 +214,6 @@
     <!-- %1$s = category name -->
     <string name="categories_msg_already_exists">Kategorie \'%1$s\' již existuje</string>
     <string name="categories_msg_created">Kategorie byla úspěšně vytvořena</string>
-    <!-- %1$s = error detail -->
     <string name="categories_msg_system_not_deletable">Systémové kategorie nelze odstranit</string>
     <string name="categories_msg_deleted">Kategorie byla úspěšně odstraněna</string>
     <string name="categories_msg_cannot_delete">Tuto kategorii nelze odstranit</string>

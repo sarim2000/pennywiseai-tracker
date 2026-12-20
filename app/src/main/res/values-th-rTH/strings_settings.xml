@@ -217,6 +217,7 @@
     <string name="settings_ai_error">ข้อผิดพลาด</string>
     <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_cancel_download">ยกเลิกการดาวน์โหลด</string>
+    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_info">แชทกับ AI เรื่องค่าใช้จ่ายและรับข้อมูลเชิงลึกด้านการเงิน บทสนทนาทั้งหมดอยู่ในเครื่องของคุณเท่านั้น</string>
     <!-- Developer -->
     <string name="settings_developer_section">นักพัฒนา</string>

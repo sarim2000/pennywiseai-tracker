@@ -460,7 +460,8 @@ class TransactionDetailViewModel @Inject constructor(
             // Deleted meanwhile (elsewhere, or before the screen was restored): close as a
             // delete does. An open edit stays: its save reports the row is gone (#1629).
             if ((transaction == null || transaction.isDeleted) && !_isEditMode.value) {
-                _deleteSuccess.value = true
+                // This screen's own delete closes it itself, once its follow-up work is done.
+                if (!_isDeleting.value) _deleteSuccess.value = true
                 return@launch
             }
             if (_transaction.value?.id != transactionId) _hasSplits.value = null

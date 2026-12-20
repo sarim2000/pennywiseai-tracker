@@ -166,25 +166,18 @@
     <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">Nova transação chegou enquanto você estava confirmando, então nada foi excluído. Agora há %1$d. Verifique o número e tente novamente.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_delete_all_result_error">Não foi possível excluir transações: %1$s</string>
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">Status do backup</string>
     <string name="settings_backup_created_choose">Backup criado com sucesso! Escolha onde salvá-lo.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_export_failed">Exportação falhou: %1$s</string>
-    <string name="settings_export_error">Erro de exportação: %1$s</string>
     <string name="settings_backup_saved">Backup salvo com sucesso!</string>
-    <string name="settings_backup_save_failed">Falha ao salvar o backup: %1$s</string>
     <string name="settings_importing_backup">Importando backup...</string>
     <string name="settings_import_backup_success">Importação bem-sucedida! Transações %1$d importadas, categorias %2$d ignoradas. Puladas %3$d duplicadas.</string>
     <string name="settings_import_backup_success_with_skipped_rows">Importação bem-sucedida! Transações %1$d importadas, categorias %2$d . Ignoradas %3$d duplicadas. Linhas %4$d não puderam ser importadas.</string>
-    <string name="settings_import_failed">Importação falhou: %1$s</string>
-    <string name="settings_import_error">Erro de importação: %1$s</string>
     <string name="settings_importing_transactions">Importando transações...</string>
     <string name="settings_import_csv_success">%1$d transações importadas, %2$d duplicados ignorados</string>
     <string name="settings_import_csv_success_with_failed_rows">Transações %1$d importadas, duplicadas com %2$d saltadas, registros %3$d não puderam ser analisados</string>
     <string name="settings_folder_backup_disabled">Backup automático de pastas desativado</string>
-    <string name="settings_folder_access_failed">Não foi possível acessar a pasta selecionada: %1$s</string>
     <string name="settings_folder_select_first">Selecione uma pasta de backup primeiro</string>
     <string name="settings_folder_not_writable">Não é possível gravar a pasta de backup selecionada</string>
     <string name="settings_folder_backup_saved">Backup salvo na pasta</string>

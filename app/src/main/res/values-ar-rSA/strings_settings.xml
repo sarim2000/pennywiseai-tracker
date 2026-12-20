@@ -274,7 +274,6 @@
     <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">وصلت معاملات جديدة أثناء تأكيدك، لذلك لم يتم حذف أي شيء. هناك الآن %1$d. تحقق من الرقم وحاول مرة أخرى.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_delete_all_result_error">تعذر حذف المعاملات: %1$s</string>
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">حالة النسخ الاحتياطي</string>
     <string name="settings_backup_created_choose">تم إنشاء النسخة الاحتياطية بنجاح! اختر مكان حفظها.</string>
@@ -287,10 +286,7 @@
         <item quantity="other">تم إنشاء النسخة الاحتياطية. استُبعد %d إيصال PDF من النسخة (تتسع النسخة الاحتياطية لملفات PDF حتى 5 MB للملف، و50 MB إجمالًا).</item>
     </plurals>
     <!-- %1$s = technical error detail -->
-    <string name="settings_export_failed">فشل التصدير: %1$s</string>
-    <string name="settings_export_error">خطأ في التصدير: %1$s</string>
     <string name="settings_backup_saved">تم حفظ النسخة الاحتياطية بنجاح!</string>
-    <string name="settings_backup_save_failed">تعذّر حفظ النسخة الاحتياطية: %1$s</string>
     <string name="settings_importing_backup">جارٍ استيراد النسخة الاحتياطية...</string>
     <string name="settings_import_backup_success">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. المكررات المتخطاة: %3$d.</string>
     <string name="settings_import_backup_success_with_skipped_rows">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. المكررات المتخطاة: %3$d. الصفوف التي تعذّر استيرادها: %4$d.</string>
@@ -310,16 +306,13 @@
         <item quantity="many">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. التكرارات المتخطاة: %3$d. الصفوف التي تعذّر استيرادها: %4$d. %5$d إيصال PDF أكبر من أن يُستعاد.</item>
         <item quantity="other">تم الاستيراد بنجاح! المعاملات المستوردة: %1$d، الفئات: %2$d. التكرارات المتخطاة: %3$d. الصفوف التي تعذّر استيرادها: %4$d. %5$d إيصال PDF أكبر من أن يُستعاد.</item>
     </plurals>
-    <string name="settings_import_failed">فشل الاستيراد: %1$s</string>
     <string name="settings_import_failed_database">فشل الاستيراد. لم يتغيّر شيء. قد يكون ملف النسخة الاحتياطية تالفًا.</string>
-    <string name="settings_import_error">خطأ في الاستيراد: %1$s</string>
     <string name="settings_importing_transactions">جارٍ استيراد المعاملات...</string>
     <string name="settings_import_csv_success">المعاملات المستوردة: %1$d، المكررات المتخطاة: %2$d</string>
     <string name="settings_import_csv_success_with_failed_rows">المعاملات المستوردة: %1$d، المكررات المتخطاة: %2$d، الصفوف التي تعذّرت قراءتها: %3$d</string>
     <string name="settings_import_csv_success_with_blocked">المعاملات المستوردة: %1$d، التكرارات المتخطاة: %2$d، المحظورة بقواعدك: %3$d</string>
     <string name="settings_import_csv_success_with_blocked_and_failed_rows">المعاملات المستوردة: %1$d، التكرارات المتخطاة: %2$d، المحظورة بقواعدك: %3$d، الصفوف التي تعذّر تحليلها: %4$d</string>
     <string name="settings_folder_backup_disabled">تم إيقاف النسخ الاحتياطي التلقائي إلى المجلد</string>
-    <string name="settings_folder_access_failed">تعذر الوصول إلى المجلد المحدد: %1$s</string>
     <string name="settings_folder_select_first">حدد مجلد النسخ الاحتياطي أولاً</string>
     <string name="settings_folder_not_writable">لا يمكن الكتابة إلى مجلد النسخ الاحتياطي المحدد</string>
     <string name="settings_folder_backup_saved">تم حفظ النسخة الاحتياطية في المجلد</string>

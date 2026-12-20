@@ -226,7 +226,6 @@
     <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">در حین تأیید شما، تراکنش‌های جدیدی دریافت شد، بنابراین چیزی حذف نشد. اکنون %1$d تراکنش وجود دارد. تعداد را بررسی کرده و دوباره تلاش کنید.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_delete_all_result_error">حذف تراکنش‌ها انجام نشد: %1$s</string>
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">وضعیت پشتیبان‌گیری</string>
     <string name="settings_backup_created_choose">نسخه پشتیبان با موفقیت ایجاد شد! محل ذخیره آن را انتخاب کنید.</string>
@@ -235,10 +234,7 @@
         <item quantity="other">نسخه پشتیبان ایجاد شد، اما %d رسید PDF جا ماندند (یک نسخه پشتیبان فایل‌های PDF را تا ۵ مگابایت برای هر فایل و در مجموع ۵۰ مگابایت نگه می‌دارد).</item>
     </plurals>
     <!-- %1$s = technical error detail -->
-    <string name="settings_export_failed">خروجی گرفتن ناموفق بود: %1$s</string>
-    <string name="settings_export_error">خطای خروجی گرفتن: %1$s</string>
     <string name="settings_backup_saved">نسخه پشتیبان با موفقیت ذخیره شد!</string>
-    <string name="settings_backup_save_failed">ذخیره نسخه پشتیبان ناموفق بود: %1$s</string>
     <string name="settings_importing_backup">در حال وارد کردن نسخه پشتیبان...</string>
     <string name="settings_import_backup_success">وارد کردن با موفقیت انجام شد! %1$d تراکنش و %2$d دسته‌بندی وارد شدند. %3$d مورد تکراری نادیده گرفته شد.</string>
     <string name="settings_import_backup_success_with_skipped_rows">وارد کردن با موفقیت انجام شد! %1$d تراکنش و %2$d دسته‌بندی وارد شدند. %3$d مورد تکراری نادیده گرفته شد. %4$d ردیف قابل وارد کردن نبود.</string>
@@ -250,16 +246,13 @@
         <item quantity="one">وارد کردن با موفقیت انجام شد! %1$d تراکنش و %2$d دسته‌بندی وارد شدند. %3$d مورد تکراری نادیده گرفته شد. %4$d ردیف قابل وارد کردن نبود. %5$d رسید PDF برای بازیابی بیش از حد بزرگ بود.</item>
         <item quantity="other">وارد کردن با موفقیت انجام شد! %1$d تراکنش و %2$d دسته‌بندی وارد شدند. %3$d مورد تکراری نادیده گرفته شد. %4$d ردیف قابل وارد کردن نبود. %5$d رسید PDF برای بازیابی بیش از حد بزرگ بودند.</item>
     </plurals>
-    <string name="settings_import_failed">وارد کردن ناموفق بود: %1$s</string>
     <string name="settings_import_failed_database">وارد کردن ناموفق بود. هیچ تغییری اعمال نشد. ممکن است فایل پشتیبان آسیب دیده باشد.</string>
-    <string name="settings_import_error">خطای وارد کردن: %1$s</string>
     <string name="settings_importing_transactions">در حال وارد کردن تراکنش‌ها...</string>
     <string name="settings_import_csv_success">%1$d تراکنش وارد شد، %2$d مورد تکراری نادیده گرفته شد</string>
     <string name="settings_import_csv_success_with_failed_rows">%1$d تراکنش وارد شد، %2$d مورد تکراری نادیده گرفته شد، %3$d ردیف قابل تجزیه نبود</string>
     <string name="settings_import_csv_success_with_blocked">%1$d تراکنش وارد شد، %2$d مورد تکراری نادیده گرفته شد، %3$d مورد توسط قوانین شما مسدود شد</string>
     <string name="settings_import_csv_success_with_blocked_and_failed_rows">%1$d تراکنش وارد شد، %2$d مورد تکراری نادیده گرفته شد، %3$d مورد توسط قوانین شما مسدود شد، %4$d ردیف قابل تجزیه نبود</string>
     <string name="settings_folder_backup_disabled">پشتیبان‌گیری خودکار پوشه غیرفعال شد</string>
-    <string name="settings_folder_access_failed">دسترسی به پوشه انتخاب‌شده امکان‌پذیر نبود: %1$s</string>
     <string name="settings_folder_select_first">ابتدا یک پوشه پشتیبان انتخاب کنید</string>
     <string name="settings_folder_not_writable">امکان نوشتن در پوشه پشتیبان انتخاب‌شده وجود ندارد</string>
     <string name="settings_folder_backup_saved">نسخه پشتیبان در پوشه ذخیره شد</string>

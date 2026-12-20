@@ -104,6 +104,8 @@ fun TransactionDetailScreen(
     val isEditMode by viewModel.isEditMode.collectAsStateWithLifecycle()
     val hasUnsavedEdits by viewModel.hasUnsavedEdits.collectAsStateWithLifecycle()
     val cancelEdit = discardChangesGuard(hasUnsavedEdits) { viewModel.cancelEdit() }
+    // Back from an untouched edit returns to the detail view, as the ✕ does, not to the list.
+    androidx.activity.compose.BackHandler(enabled = isEditMode && !hasUnsavedEdits) { viewModel.cancelEdit() }
     val editableTransaction by viewModel.editableTransaction.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
     val checkingReceipt by viewModel.checkingReceipt.collectAsStateWithLifecycle()

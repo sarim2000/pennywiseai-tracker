@@ -162,25 +162,18 @@
     <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">De nouvelles transactions sont arrivées pendant que vous confirmiez, donc rien n\'a été supprimé. Il y a maintenant %1$d. Vérifiez le numéro et réessayez.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_delete_all_result_error">Impossible de supprimer les transactions : %1$s</string>
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">Statut de la sauvegarde</string>
     <string name="settings_backup_created_choose">Sauvegarde créée avec succès ! Choisissez où l\'enregistrer.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_export_failed">Échec de l\'exportation: %1$s</string>
-    <string name="settings_export_error">Erreur d\'export : %1$s</string>
     <string name="settings_backup_saved">Sauvegarde enregistrée avec succès !</string>
-    <string name="settings_backup_save_failed">Échec de l\'enregistrement de la sauvegarde : %1$s</string>
     <string name="settings_importing_backup">Importation de la sauvegarde...</string>
     <string name="settings_import_backup_success">Importation réussie! Transactions %1$d importées, Catégories %2$d . Doublons %3$d ignorés.</string>
     <string name="settings_import_backup_success_with_skipped_rows">Importation réussie! Transactions %1$d importées, Catégories %2$d . Doublons %3$d ignorés. %4$d lignes n\'ont pas pu être importées.</string>
-    <string name="settings_import_failed">Échec de l\'importation: %1$s</string>
-    <string name="settings_import_error">Erreur d\'importation : %1$s</string>
     <string name="settings_importing_transactions">Importation des transactions...</string>
     <string name="settings_import_csv_success">Transactions %1$d importées, %2$d doublons ignorés</string>
     <string name="settings_import_csv_success_with_failed_rows">Transactions %1$d importées, doublons %2$d ignorés, %3$d lignes n\'ont pas pu être analysées</string>
     <string name="settings_folder_backup_disabled">Sauvegarde automatique du dossier désactivée</string>
-    <string name="settings_folder_access_failed">Impossible d\'accéder au dossier sélectionné : %1$s</string>
     <string name="settings_folder_select_first">Sélectionnez d\'abord un dossier de sauvegarde</string>
     <string name="settings_folder_not_writable">Impossible d\'écrire dans le dossier de sauvegarde sélectionné</string>
     <string name="settings_folder_backup_saved">Sauvegarde enregistrée dans le dossier</string>

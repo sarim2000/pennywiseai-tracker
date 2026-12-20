@@ -156,25 +156,18 @@
     <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">มีธุรกรรมใหม่เข้ามาระหว่างที่คุณยืนยัน จึงยังไม่ได้ลบอะไร ตอนนี้มี %1$d รายการ ตรวจสอบจำนวนแล้วลองอีกครั้ง</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_delete_all_result_error">ลบธุรกรรมไม่ได้: %1$s</string>
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">สถานะการสำรองข้อมูล</string>
     <string name="settings_backup_created_choose">สร้างข้อมูลสำรองแล้ว! เลือกที่บันทึกได้เลย</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_export_failed">ส่งออกไม่สำเร็จ: %1$s</string>
-    <string name="settings_export_error">ส่งออกผิดพลาด: %1$s</string>
     <string name="settings_backup_saved">บันทึกข้อมูลสำรองแล้ว!</string>
-    <string name="settings_backup_save_failed">บันทึกข้อมูลสำรองไม่สำเร็จ: %1$s</string>
     <string name="settings_importing_backup">กำลังนำเข้าข้อมูลสำรอง...</string>
     <string name="settings_import_backup_success">นำเข้าสำเร็จ! นำเข้า %1$d ธุรกรรม %2$d หมวดหมู่ ข้ามรายการซ้ำ %3$d รายการ</string>
     <string name="settings_import_backup_success_with_skipped_rows">นำเข้าสำเร็จ! นำเข้า %1$d ธุรกรรม %2$d หมวดหมู่ ข้ามรายการซ้ำ %3$d รายการ นำเข้าไม่ได้ %4$d แถว</string>
-    <string name="settings_import_failed">นำเข้าไม่สำเร็จ: %1$s</string>
-    <string name="settings_import_error">นำเข้าผิดพลาด: %1$s</string>
     <string name="settings_importing_transactions">กำลังนำเข้าธุรกรรม...</string>
     <string name="settings_import_csv_success">นำเข้า %1$d ธุรกรรม ข้ามรายการซ้ำ %2$d รายการ</string>
     <string name="settings_import_csv_success_with_failed_rows">นำเข้า %1$d ธุรกรรม ข้ามรายการซ้ำ %2$d รายการ อ่านไม่ได้ %3$d แถว</string>
     <string name="settings_folder_backup_disabled">ปิดการสำรองข้อมูลลงโฟลเดอร์อัตโนมัติแล้ว</string>
-    <string name="settings_folder_access_failed">เข้าถึงโฟลเดอร์ที่เลือกไม่ได้: %1$s</string>
     <string name="settings_folder_select_first">เลือกโฟลเดอร์สำรองข้อมูลก่อน</string>
     <string name="settings_folder_not_writable">เขียนลงโฟลเดอร์สำรองข้อมูลที่เลือกไม่ได้</string>
     <string name="settings_folder_backup_saved">บันทึกข้อมูลสำรองลงโฟลเดอร์แล้ว</string>

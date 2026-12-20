@@ -182,25 +182,18 @@
     <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">Пакуль вы пацвярджалі, прыйшлі новыя транзакцыі, таму нічога не выдалена. Цяпер іх %1$d. Праверце колькасць і паспрабуйце зноў.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_delete_all_result_error">Не ўдалося выдаліць транзакцыі: %1$s</string>
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">Стан рэзервовага капіявання</string>
     <string name="settings_backup_created_choose">Рэзервовая копія створана! Абярыце, куды яе захаваць.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_export_failed">Не ўдалося экспартаваць: %1$s</string>
-    <string name="settings_export_error">Памылка экспарту: %1$s</string>
     <string name="settings_backup_saved">Рэзервовая копія захавана!</string>
-    <string name="settings_backup_save_failed">Не ўдалося захаваць копію: %1$s</string>
     <string name="settings_importing_backup">Імпарт рэзервовай копіі...</string>
     <string name="settings_import_backup_success">Імпарт паспяховы! Транзакцый: %1$d, катэгорый: %2$d. Прапушчана дублікатаў: %3$d.</string>
     <string name="settings_import_backup_success_with_skipped_rows">Імпарт паспяховы! Транзакцый: %1$d, катэгорый: %2$d. Прапушчана дублікатаў: %3$d. Не ўдалося імпартаваць радкоў: %4$d.</string>
-    <string name="settings_import_failed">Не ўдалося імпартаваць: %1$s</string>
-    <string name="settings_import_error">Памылка імпарту: %1$s</string>
     <string name="settings_importing_transactions">Імпарт транзакцый...</string>
     <string name="settings_import_csv_success">Імпартавана транзакцый: %1$d, прапушчана дублікатаў: %2$d</string>
     <string name="settings_import_csv_success_with_failed_rows">Імпартавана транзакцый: %1$d, прапушчана дублікатаў: %2$d, не ўдалося разабраць радкоў: %3$d</string>
     <string name="settings_folder_backup_disabled">Аўтаматычная копія ў папку адключана</string>
-    <string name="settings_folder_access_failed">Няма доступу да абранай папкі: %1$s</string>
     <string name="settings_folder_select_first">Спачатку абярыце папку для копій</string>
     <string name="settings_folder_not_writable">Нельга запісаць у абраную папку для копій</string>
     <string name="settings_folder_backup_saved">Копія захавана ў папку</string>

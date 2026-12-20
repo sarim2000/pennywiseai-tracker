@@ -166,25 +166,18 @@
     <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">Neue Transaktionen sind während der Bestätigung eingetroffen, also wurde nichts gelöscht. Es gibt jetzt %1$d. Überprüfen Sie die Nummer und versuchen Sie es erneut.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_delete_all_result_error">Transaktionen konnten nicht gelöscht werden: %1$s</string>
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">Backup-Status</string>
     <string name="settings_backup_created_choose">Backup erfolgreich erstellt! Wählen Sie wo es gespeichert werden soll.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_export_failed">Export fehlgeschlagen: %1$s</string>
-    <string name="settings_export_error">Exportfehler: %1$s</string>
     <string name="settings_backup_saved">Sicherung erfolgreich gespeichert!</string>
-    <string name="settings_backup_save_failed">Speichern fehlgeschlagen: %1$s</string>
     <string name="settings_importing_backup">Sicherung wird importiert...</string>
     <string name="settings_import_backup_success">Import erfolgreich! %1$d Transaktionen und %2$d Kategorien importiert. %3$d Duplikate übersprungen.</string>
     <string name="settings_import_backup_success_with_skipped_rows">Import erfolgreich! %1$d Transaktionen und %2$d Kategorien importiert. %3$d Duplikate übersprungen. %4$d Zeilen konnten nicht importiert werden.</string>
-    <string name="settings_import_failed">Import fehlgeschlagen: %1$s</string>
-    <string name="settings_import_error">Importfehler: %1$s</string>
     <string name="settings_importing_transactions">Transaktionen werden importiert...</string>
     <string name="settings_import_csv_success">Importierte %1$d Transaktionen, übersprungen %2$d Duplikate</string>
     <string name="settings_import_csv_success_with_failed_rows">Importierte %1$d Transaktionen, übersprungen %2$d Duplikate, %3$d Zeilen konnten nicht analysiert werden</string>
     <string name="settings_folder_backup_disabled">Automatische Ordnersicherung deaktiviert</string>
-    <string name="settings_folder_access_failed">Konnte nicht auf den ausgewählten Ordner zugreifen: %1$s</string>
     <string name="settings_folder_select_first">Wählen Sie zuerst einen Sicherungsordner</string>
     <string name="settings_folder_not_writable">Kann nicht in den ausgewählten Sicherungsordner schreiben</string>
     <string name="settings_folder_backup_saved">Sicherung im Ordner gespeichert</string>

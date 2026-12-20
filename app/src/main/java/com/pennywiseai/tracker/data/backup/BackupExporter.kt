@@ -101,7 +101,8 @@ class BackupExporter @Inject constructor(
         } catch (e: Exception) {
             ExportResult.Error("Export failed: ${e.message}")
         } catch (e: OutOfMemoryError) {
-            ExportResult.Error(TOO_LARGE, R.string.settings_export_too_large)
+            // Turning receipts off is only advice when they were on.
+            ExportResult.Error(TOO_LARGE, R.string.settings_export_too_large.takeIf { includeReceipts })
         }
     }
 

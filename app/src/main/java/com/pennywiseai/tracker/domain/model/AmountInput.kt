@@ -117,10 +117,12 @@ object AmountInput {
      * The plain amount [text] hands on: itself, or what a sum comes to so far ("120+" is 120),
      * or empty when that isn't an amount above zero (any amount with [allowNegative]).
      */
-    fun comesTo(text: String, fractionDigits: Int, allowNegative: Boolean = false): String = if (hasOperator(text)) {
+    fun comesTo(text: String, fractionDigits: Int, allowNegative: Boolean = false): String {
+        // "−500" is a signed amount, not a sum: handed on as typed, as "500" is (a lone "−" isn't one).
+        val unsigned = if (allowNegative) text.removePrefix("−") else text
+        if (unsigned != text && !hasOperator(unsigned)) return if (unsigned.isEmpty()) "" else "-$unsigned"
+        if (!hasOperator(text)) return text
         val finished = text.trimEnd { it in OPERATORS }
-        value(finished, fractionDigits)?.takeIf { allowNegative || it.signum() > 0 }?.toPlainString().orEmpty()
-    } else {
-        text
+        return value(finished, fractionDigits)?.takeIf { allowNegative || it.signum() > 0 }?.toPlainString().orEmpty()
     }
 }

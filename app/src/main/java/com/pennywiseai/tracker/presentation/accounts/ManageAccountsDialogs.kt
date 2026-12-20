@@ -466,8 +466,11 @@ internal fun EditAccountDialog(
     val isCreditForm = selectedType == AccountType.CREDIT
     // A sum that isn't an amount ("5÷0") hands on blank: it mustn't save as "no limit".
     var limitNotAnAmount by remember { mutableStateOf(false) }
+    // An overdraft already saved may stay as it is (a rename); a new one only on a bank account.
+    val keepsNegative = account.balance.signum() < 0 && balanceText == account.balance.toString()
     val isValid = bankNameText.isNotBlank() &&
         balanceText.toDoubleOrNull() != null &&
+        (selectedType.canBeOverdrawn || keepsNegative || !balanceText.startsWith("-")) &&
         // The limit is optional, as it is when adding a card, but never 0.
         (!isCreditForm || (isCreditLimitValid(creditLimitText) && !limitNotAnAmount))
 
@@ -652,7 +655,8 @@ internal fun EditAccountDialog(
                             balanceText = text
                         }
                     },
-                    currencyText
+                    currencyText,
+                    allowNegative = keepsNegative
                 )
                 val balanceEntrySum = balanceEntry.sumHint
                 TextField(
@@ -759,7 +763,7 @@ internal fun EditAccountDialog(
                         }
                     },
                     currencyText,
-                    allowNegative = selectedType.canBeOverdrawn
+                    allowNegative = selectedType.canBeOverdrawn || keepsNegative
                 )
                 val balanceEntrySum = balanceEntry.sumHint
                 TextField(

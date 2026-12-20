@@ -102,7 +102,10 @@ class AmountInputTest {
 
         assertEquals("−", typed("-"))
         assertEquals("−500", typed("-500"))
-        assertEquals("-500.00", result(typed("-500")!!))
+        assertEquals("-500", result(typed("-500")!!))
+        // A plain signed amount isn't a sum, so it's handed on as the same amount unsigned would be.
+        assertEquals("-1000000000000000", result("−1000000000000000"))
+        assertEquals("1000000000000000", result("1000000000000000"))
         assertEquals("-500.00", result(typed("200-700")!!))
         assertEquals("-500", AmountInput.fold("200−700", 2, allowNegative = true))
         assertEquals("5", result(typed("5-")!!))

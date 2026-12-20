@@ -169,6 +169,7 @@ class AmountEntry internal constructor(text: String) {
     // typing by a frame, and that's not an amount set from outside.
     private val pending = ArrayDeque<String>()
     private var handled = text
+    private var handledNegative = false
     private var focused = false
 
     // Set when the field is restored (rotation, theme switch): its saved text is the user's, so the
@@ -214,8 +215,10 @@ class AmountEntry internal constructor(text: String) {
 
     /** The field's text changed (typed, an operator, a fold): hand on what it comes to. */
     internal fun textChanged(text: String) {
-        if (text == handled) return
+        // The same text counts again once a minus is allowed or not (the account type changed).
+        if (text == handled && allowNegative == handledNegative) return
         handled = text
+        handledNegative = allowNegative
         val result = comesTo(text)
         pending.addLast(result)
         onAmountChange(result)
@@ -309,6 +312,7 @@ fun rememberAmountEntry(amount: String, onAmountChange: (String) -> Unit, curren
         launch { snapshotFlow { entry.amount }.collect(entry::amountChanged) }
         snapshotFlow { entry.state.text.toString() }.collect(entry::textChanged)
     }
+    LaunchedEffect(entry, allowNegative) { entry.commitText() }
     return entry
 }
 

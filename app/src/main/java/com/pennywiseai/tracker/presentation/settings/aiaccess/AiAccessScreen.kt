@@ -245,7 +245,7 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
                         Text(stringResource(R.string.ai_access_relay_body), style = MaterialTheme.typography.bodySmall)
                         val locked = session != null
                         OutlinedTextField(
-                            state = rememberSyncedTextFieldState(relayInput) { relayInput = it },
+                            state = rememberSyncedTextFieldState(relayInput) { relayInput = it; viewModel.clearMessage() },
                             label = { Text(stringResource(R.string.ai_access_relay_label)) },
                             lineLimits = TextFieldLineLimits.SingleLine,
                             enabled = !locked,

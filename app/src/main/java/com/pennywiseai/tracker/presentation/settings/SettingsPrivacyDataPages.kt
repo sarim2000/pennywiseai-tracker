@@ -740,7 +740,7 @@ private fun NewPassphraseDialog(
 
 /** Asks for an encrypted backup's passphrase before restoring it. Never stored. */
 @Composable
-private fun BackupPassphraseDialog(wrongPassphrase: Boolean, onRestore: (CharArray) -> Unit, onDismiss: () -> Unit) {
+internal fun BackupPassphraseDialog(wrongPassphrase: Boolean, onRestore: (CharArray) -> Unit, onDismiss: () -> Unit) {
     // Plain remember, not saveable: the passphrase must not land in saved instance state.
     val passphraseState = remember { TextFieldState() }
     ClearOnDispose(passphraseState)

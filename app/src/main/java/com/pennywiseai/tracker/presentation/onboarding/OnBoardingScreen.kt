@@ -79,6 +79,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -94,9 +95,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -111,6 +114,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.presentation.settings.BackgroundAccessChecklist
+import com.pennywiseai.tracker.presentation.settings.BackupPassphraseDialog
 import com.pennywiseai.tracker.ui.components.ErrorState
 import com.pennywiseai.tracker.ui.components.readableProgressColors
 import com.pennywiseai.tracker.ui.components.rememberSmsAccess
@@ -161,9 +165,27 @@ fun OnBoardingScreen(
     // Onboarding is a single back-stack entry, so without this system Back on any step
     // finished the activity instead of returning to the previous step.
     // A running scan is a WorkManager job that Start would REPLACE if the user came back to it,
-    // so Back is swallowed (not forwarded) until it finishes.
-    BackHandler(enabled = uiState.canGoBack || uiState.isScanning) {
+    // so Back is swallowed (not forwarded) until it finishes. So is a restore: leaving would cancel it.
+    BackHandler(enabled = uiState.canGoBack || uiState.isScanning || uiState.isRestoring) {
         if (uiState.canGoBack) viewModel.goToPreviousStep()
+    }
+    // The same picker Settings → Restore uses. A restored user goes straight to Home.
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let { viewModel.restoreBackup(it) }
+    }
+    // From state, not a callback: a restored app language recreates the activity mid-restore.
+    LaunchedEffect(uiState.restored) {
+        if (uiState.restored) onOnboardingComplete()
+    }
+    uiState.restorePassphrasePrompt?.let { prompt ->
+        // A fresh dialog per attempt: a second wrong passphrase shows its error again.
+        key(prompt.attempt) {
+            BackupPassphraseDialog(
+                wrongPassphrase = prompt.wrongPassphrase,
+                onRestore = { passphrase -> viewModel.restoreBackup(prompt.uri, passphrase) },
+                onDismiss = { viewModel.cancelRestorePassphrase() }
+            )
+        }
     }
     // Hoisted past the step transitions so the wordmark plays once per onboarding,
     // not again on coming back to the first step.
@@ -195,7 +217,8 @@ fun OnBoardingScreen(
                         else -> viewModel.goToNextStep()
                     }
                 },
-                onStartScan = { viewModel.startSmsScan() }
+                onStartScan = { viewModel.startSmsScan() },
+                onRestore = { restoreLauncher.launch("*/*") }
             )
         }
     ) { innerPadding ->
@@ -1128,7 +1151,8 @@ private fun OnBoardingBottomBar(
     onBack: () -> Unit,
     onNext: () -> Unit,
     onSkip: () -> Unit,
-    onStartScan: () -> Unit
+    onStartScan: () -> Unit,
+    onRestore: () -> Unit
 ) {
     // Keep the controls above the system navigation bar under edge-to-edge (#563):
     // the Scaffold's bottomBar slot doesn't apply navigation-bar insets on its own,
@@ -1155,6 +1179,19 @@ private fun OnBoardingBottomBar(
             )
         }
 
+        if (uiState.currentStep == OnBoardingStep.WELCOME && uiState.restoreError != null) {
+            Text(
+                text = stringResource(uiState.restoreError),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.lg)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1170,6 +1207,25 @@ private fun OnBoardingBottomBar(
                         contentDescription = stringResource(R.string.onboarding_back)
                     )
                 }
+            } else if (uiState.currentStep == OnBoardingStep.WELCOME) {
+                // Quiet next to Get Started: for people reinstalling with a backup file.
+                TextButton(onClick = onRestore, enabled = !uiState.isRestoring, shapes = ButtonDefaults.shapes()) {
+                    if (uiState.isRestoring) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(Dimensions.Icon.small),
+                            color = LocalContentColor.current.copy(alpha = 1f),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(Spacing.sm))
+                    }
+                    Text(
+                        text = stringResource(
+                            if (uiState.isRestoring) R.string.onboarding_restoring_backup
+                            else R.string.onboarding_restore_backup
+                        ),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
             } else {
                 Spacer(modifier = Modifier.width(48.dp))
             }
@@ -1181,7 +1237,7 @@ private fun OnBoardingBottomBar(
             ) {
                 when (uiState.currentStep) {
                     OnBoardingStep.WELCOME -> {
-                        Button(onClick = onNext, shapes = ButtonDefaults.shapes()) {
+                        Button(onClick = onNext, enabled = !uiState.isRestoring, shapes = ButtonDefaults.shapes()) {
                             Text(stringResource(R.string.onboarding_get_started))
                         }
                     }

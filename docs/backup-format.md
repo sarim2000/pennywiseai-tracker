@@ -408,9 +408,10 @@ decode to no shares; older apps ignore them.
 
 `currencyChosen` on each balance row (schema 81, default `false`) says the user
 picked the account's currency, so it is shown whatever the newest row's source
-type. A backup from before schema 81 lacks it: after the restore commits, the
-importer runs MIGRATION_80_81's backfill (`AccountBalanceDao.backfillCurrencyChosen`),
-which flags every account no SMS wrote a balance to. A merged row that lands on a
+type. A backup from before schema 81 lacks it: before writing anything, the
+importer applies MIGRATION_80_81's rule to the backup's own rows
+(`withCurrencyChosenBackfilled`), flagging each backed-up account no SMS wrote a
+balance to that has a MANUAL or OPENING row. Local accounts are not touched. A merged row that lands on a
 local row keeps the local flag unless both are in the same currency.
 
 ## Reimbursable expenses (#1389)

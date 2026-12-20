@@ -1,10 +1,17 @@
 package com.pennywiseai.tracker.data.repository
 
+import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.withTransaction
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import io.mockk.slot
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -47,5 +54,36 @@ class CurrencyChosenTest {
         assertEquals("USD", inserted.captured.currency)
         assertTrue(inserted.captured.currencyChosen)
         assertEquals("MANUAL", inserted.captured.sourceType)
+    }
+
+    @Test
+    fun `deleting a purchase booked before the flag takes it back off the card`() = runBlocking {
+        // Before currency_chosen the card resolved to HDFC's INR, so an INR purchase went on
+        // this row; the upgrade then flagged it USD. Deleting it must still take it back.
+        val dao = mockk<AccountBalanceDao>(relaxed = true) {
+            coEvery { getOpeningRow(any(), any()) } returns null
+            coEvery { getLatestBalance("HDFC Bank", "1111") } returns card.copy(transactionId = 7)
+            coEvery { getOwnBalanceRow("HDFC Bank", "1111", 7) } returns card.copy(transactionId = 7)
+            coEvery { getBalanceRowsAfterPage(any(), any(), any(), any(), any()) } returns emptyList()
+        }
+        val database = mockk<PennyWiseDatabase>()
+        mockkStatic("com.pennywiseai.tracker.data.database.RoomCompatKt")
+        try {
+            coEvery { database.withTransaction(any<suspend () -> Any?>()) } coAnswers {
+                secondArg<suspend () -> Any?>().invoke()
+            }
+            val repo = AccountBalanceRepository(dao, mockk(relaxed = true), database, mockk(relaxed = true), CoroutineScope(Dispatchers.Unconfined))
+            val purchase = TransactionEntity(
+                id = 7, amount = BigDecimal("10"), merchantName = "m", category = "c",
+                transactionType = TransactionType.EXPENSE, dateTime = time, transactionHash = "h7",
+                bankName = "HDFC Bank", accountNumber = "1111", currency = "INR"
+            )
+
+            repo.applyDeleteBalanceShift(purchase)
+
+            coVerify { dao.updateBalanceById(2, BigDecimal("30")) }
+        } finally {
+            unmockkStatic("com.pennywiseai.tracker.data.database.RoomCompatKt")
+        }
     }
 }

@@ -63,7 +63,7 @@ class BackupImporter @Inject constructor(
             // Plaintext an earlier restore left behind when the app died mid-restore.
             DecryptedBackupFiles.sweep(context.cacheDir)
             // Read and parse the backup file
-            val backup = readBackupFile(uri, passphrase).withCurrencyRebasedOpenings()
+            val backup = readBackupFile(uri, passphrase).withCurrencyRebasedOpenings().withCurrencyChosenBackfilled()
 
             // Validate backup version
             if (!isCompatibleVersion(backup)) {
@@ -87,11 +87,6 @@ class BackupImporter @Inject constructor(
                 val dao = database.transactionDao()
                 findUnlinkedTransferPairs(dao.getUnlinkedTransfers()).forEach { (source, destination) ->
                     dao.linkTransferPair(UUID.randomUUID().toString(), listOf(source, destination))
-                }
-                // A backup from before currency_chosen: its hand-made accounts get the flag
-                // MIGRATION_80_81 gave them, or a card's currency is lost again (#1865).
-                if (backup.metadata.databaseVersion < CURRENCY_CHOSEN_SCHEMA) {
-                    database.accountBalanceDao().backfillCurrencyChosen()
                 }
                 // Restored goals and badges are history: the next visit records them without confetti.
                 userPreferencesRepository.forgetCelebrationSeeds()
@@ -1540,6 +1535,22 @@ internal fun PennyWiseBackup.withCurrencyRebasedOpenings(): PennyWiseBackup {
         ) { it.currency != row.currency }
         if (foreign.signum() == 0) row else row.copy(balance = row.balance + foreign)
     }
+    return copy(database = database.copy(accountBalances = balances))
+}
+
+/**
+ * A backup from before schema 81 has no currency_chosen: its hand-made accounts get the flag
+ * MIGRATION_80_81 gave them (same rule as `BACKFILL_CURRENCY_CHOSEN`), or a card's
+ * currency is lost again (#1865). In memory before anything is written, so only the backup's
+ * own accounts are read, and the flag lands in the same transaction as the rows.
+ */
+internal fun PennyWiseBackup.withCurrencyChosenBackfilled(): PennyWiseBackup {
+    if (metadata.databaseVersion >= CURRENCY_CHOSEN_SCHEMA) return this
+    val handMade = database.accountBalances.groupBy { it.bankName to it.accountLast4 }
+        .filterValues { rows -> rows.none { it.smsSource != null } && rows.any { it.sourceType == "MANUAL" || it.sourceType == "OPENING" } }
+        .keys
+    if (handMade.isEmpty()) return this
+    val balances = database.accountBalances.map { if ((it.bankName to it.accountLast4) in handMade) it.copy(currencyChosen = true) else it }
     return copy(database = database.copy(accountBalances = balances))
 }
 

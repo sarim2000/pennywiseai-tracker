@@ -291,7 +291,7 @@ internal fun balanceChartPoints(
     }
 
     fun statedCurrency(row: AccountBalanceEntity): String? = row.currency.takeIf { currency ->
-        parser == null || currency in bankCurrencies || anchorOf(row)?.currency == currency
+        parser == null || row.currencyChosen || currency in bankCurrencies || anchorOf(row)?.currency == currency
     }
 
     // An edit supplies evidence for later snapshots. It cannot relabel earlier balances.

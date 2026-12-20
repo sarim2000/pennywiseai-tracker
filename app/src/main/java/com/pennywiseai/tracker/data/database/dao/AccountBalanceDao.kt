@@ -1,7 +1,6 @@
 package com.pennywiseai.tracker.data.database.dao
 
 import androidx.room3.*
-import com.pennywiseai.tracker.data.database.PennyWiseMigrations
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
@@ -334,10 +333,6 @@ interface AccountBalanceDao {
         WHERE bank_name = :bankName AND account_last4 = :accountLast4 AND currency = :currency
     """)
     suspend fun setCurrencyChosen(bankName: String, accountLast4: String, currency: String): Int
-
-    /** See [PennyWiseMigrations.BACKFILL_CURRENCY_CHOSEN]; run after restoring a backup from before it. */
-    @Query(PennyWiseMigrations.BACKFILL_CURRENCY_CHOSEN)
-    suspend fun backfillCurrencyChosen(): Int
 
     @Query("UPDATE account_balances SET alias = :alias WHERE bank_name = :bankName AND account_last4 = :accountLast4")
     suspend fun setAccountAlias(bankName: String, accountLast4: String, alias: String?): Int

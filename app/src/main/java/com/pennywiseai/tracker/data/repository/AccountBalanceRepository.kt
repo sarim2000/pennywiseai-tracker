@@ -1269,9 +1269,15 @@ open class AccountBalanceRepository @Inject constructor(
     /**
      * Whether a hand-entered amount in [currency] is in [row]'s account's currency: the
      * resolved one, or the stored one, which is what the form offered for the account.
+     * Resolved as before currency_chosen: a purchase booked on that reading comes back off
+     * when deleted or edited, while [takesNewAmount] keeps new bookings to the chosen one.
      */
     private fun holds(row: AccountBalanceEntity, currency: String): Boolean =
-        currency == row.currency || currency == accountCurrency(row)
+        currency == row.currency || currency == bookedCurrency(row)
+
+    /** [row]'s currency as resolved before the user's pick was recorded (#1865). */
+    private fun bookedCurrency(row: AccountBalanceEntity): String =
+        CurrencyFormatter.resolveAccountCurrency(row.sourceType, row.currency, row.bankName, currencyChosen = false)
 
     /**
      * Moves [row] and the derived rows after it by [delta], up to the next bank-stated
@@ -1329,9 +1335,8 @@ open class AccountBalanceRepository @Inject constructor(
             // resolved currency (SmsTransferLinker); a manual transfer when the stored one
             // matches, which on a non-INR bank's SMS account can still be the INR default.
             if (own.smsSource == null) {
-                val resolved = own.resolvedCurrency
-                val booked = if (txn.smsBody != null) txn.currency == resolved
-                else txn.currency == own.currency || txn.currency == resolved
+                val booked = if (txn.smsBody != null) txn.currency == own.resolvedCurrency || txn.currency == bookedCurrency(own)
+                else holds(own, txn.currency)
                 if (!booked) return
             }
             var effect = effectOn(own, txn) { BalanceCalculator.transferLegEffect(own.isLiability, incoming, amount) }

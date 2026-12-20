@@ -54,6 +54,8 @@ internal fun OrphanedCardItem(
             .fillMaxWidth()
             .clip(shape)
             .clickable(
+                // Nothing to expand without an SMS source.
+                enabled = card.lastBalanceSource != null,
                 role = Role.Button,
                 onClickLabel = stringResource(
                     if (expandedSource) R.string.balance_history_collapse_sms else R.string.balance_history_expand_sms

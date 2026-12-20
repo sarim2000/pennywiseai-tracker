@@ -524,7 +524,8 @@ private fun RecurringEditorDialog(
                 Text(stringResource(R.string.recurring_field_active), style = MaterialTheme.typography.bodyLarge)
                 Switch(
                     checked = state.isActive,
-                    onCheckedChange = null
+                    onCheckedChange = null,
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 )
             }
         }

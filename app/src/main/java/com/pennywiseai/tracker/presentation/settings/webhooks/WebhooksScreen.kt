@@ -200,7 +200,7 @@ private fun WebhookEditor(editor: WebhookEditorState, interval: Int, update: ((W
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(stringResource(R.string.webhooks_editor_enable_auto), Modifier.weight(1f))
-            Switch(editor.enabled, onCheckedChange = null)
+            Switch(editor.enabled, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
         }
         Text(stringResource(R.string.webhooks_editor_data_section), style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {

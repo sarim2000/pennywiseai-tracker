@@ -12,6 +12,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -83,6 +84,7 @@ fun PreferenceSwitch(
             Switch(
                 checked = checked,
                 onCheckedChange = null,
+                modifier = Modifier.minimumInteractiveComponentSize(),
                 thumbContent = {
                     Icon(
                         if (checked) Icons.Default.Check else Icons.Default.Close,

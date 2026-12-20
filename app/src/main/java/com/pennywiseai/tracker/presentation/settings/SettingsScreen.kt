@@ -875,6 +875,7 @@ internal fun SettingsSwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = null,
+            modifier = Modifier.minimumInteractiveComponentSize(),
             enabled = enabled
         )
     }

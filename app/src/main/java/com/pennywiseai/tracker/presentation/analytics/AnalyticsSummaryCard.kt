@@ -33,7 +33,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.spending.SpendForecast
@@ -41,7 +40,6 @@ import com.pennywiseai.tracker.ui.components.AnimatedCurrencyText
 import com.pennywiseai.tracker.ui.components.ChartReadout
 import com.pennywiseai.tracker.ui.components.ChartReadoutAction
 import com.pennywiseai.tracker.ui.components.ChartSelectionReadout
-import com.pennywiseai.tracker.ui.components.RevealAmountsAction
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.theme.Dimensions
@@ -140,14 +138,6 @@ fun AnalyticsSummaryCard(
                 }
                 forecast?.let { ForecastDisclosure(it) }
             }
-            // The eye sits in the corner, as on Home's hero, instead of in a crowded top
-            // bar. It overlays the card, so the label and total don't move when it shows:
-            // centred on the label's line, its glyph on the content's right edge.
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = Spacing.lg - 14.dp, end = Spacing.lg - 12.dp)
-            ) { RevealAmountsAction() }
         }
     }
 }

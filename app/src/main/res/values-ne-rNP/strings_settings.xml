@@ -165,25 +165,18 @@
     <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">तपाईं पुष्टि गर्दै गर्दा नयाँ लेनदेन आए, त्यसैले केही मेटाइएन। अहिले %1$d छन्। संख्या जाँचेर फेरि प्रयास गर्नुहोस्।</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_delete_all_result_error">लेनदेन मेटाउन सकिएन: %1$s</string>
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">ब्याकअप स्थिति</string>
     <string name="settings_backup_created_choose">ब्याकअप सफलतापूर्वक बन्यो! कहाँ सुरक्षित गर्ने छान्नुहोस्।</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_export_failed">निर्यात असफल: %1$s</string>
-    <string name="settings_export_error">निर्यात त्रुटि: %1$s</string>
     <string name="settings_backup_saved">ब्याकअप सफलतापूर्वक सुरक्षित भयो!</string>
-    <string name="settings_backup_save_failed">ब्याकअप सुरक्षित गर्न असफल: %1$s</string>
     <string name="settings_importing_backup">ब्याकअप आयात गर्दै...</string>
     <string name="settings_import_backup_success">आयात सफल! %1$d लेनदेन, %2$d वर्ग आयात भए। %3$d दोहोरिएका छाडियो।</string>
     <string name="settings_import_backup_success_with_skipped_rows">आयात सफल! %1$d लेनदेन, %2$d वर्ग आयात भए। %3$d दोहोरिएका छाडियो। %4$d पङ्क्ति आयात गर्न सकिएन।</string>
-    <string name="settings_import_failed">आयात असफल: %1$s</string>
-    <string name="settings_import_error">आयात त्रुटि: %1$s</string>
     <string name="settings_importing_transactions">लेनदेन आयात गर्दै...</string>
     <string name="settings_import_csv_success">%1$d लेनदेन आयात भए, %2$d दोहोरिएका छाडियो</string>
     <string name="settings_import_csv_success_with_failed_rows">%1$d लेनदेन आयात भए, %2$d दोहोरिएका छाडियो, %3$d पङ्क्ति पार्स गर्न सकिएन</string>
     <string name="settings_folder_backup_disabled">स्वचालित फोल्डर ब्याकअप बन्द गरियो</string>
-    <string name="settings_folder_access_failed">छानिएको फोल्डर खोल्न सकिएन: %1$s</string>
     <string name="settings_folder_select_first">पहिले ब्याकअप फोल्डर छान्नुहोस्</string>
     <string name="settings_folder_not_writable">छानिएको ब्याकअप फोल्डरमा लेख्न सकिँदैन</string>
     <string name="settings_folder_backup_saved">ब्याकअप फोल्डरमा सुरक्षित भयो</string>

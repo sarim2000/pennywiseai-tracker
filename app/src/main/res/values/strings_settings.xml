@@ -239,7 +239,7 @@
     <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">New transactions arrived while you were confirming, so nothing was deleted. There are now %1$d. Check the number and try again.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_delete_all_result_error">Couldn\'t delete transactions: %1$s</string>
+    <string name="settings_delete_all_failed">Couldn\'t delete the transactions. Try again.</string>
 
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">Backup Status</string>
@@ -249,10 +249,11 @@
         <item quantity="other">Backup created, but %d PDF receipts were left out (a backup holds PDFs up to 5 MB each, 50 MB in all).</item>
     </plurals>
     <!-- %1$s = technical error detail -->
-    <string name="settings_export_failed">Export failed: %1$s</string>
-    <string name="settings_export_error">Export error: %1$s</string>
+    <string name="settings_export_failed_plain">Couldn\'t create the export. Try again.</string>
+    <string name="settings_export_too_large">Too many receipts for one backup. Turn off \"Include receipts\" and try again.</string>
     <string name="settings_backup_saved">Backup saved successfully!</string>
-    <string name="settings_backup_save_failed">Failed to save backup: %1$s</string>
+    <string name="settings_backup_gone">That backup is no longer available. Export it again.</string>
+    <string name="settings_backup_save_failed_plain">Couldn\'t save the backup there. Pick another place and try again.</string>
     <string name="settings_importing_backup">Importing backup...</string>
     <string name="settings_import_backup_success">Import successful! Imported %1$d transactions, %2$d categories. Skipped %3$d duplicates.</string>
     <string name="settings_import_backup_success_with_skipped_rows">Import successful! Imported %1$d transactions, %2$d categories. Skipped %3$d duplicates. %4$d rows could not be imported.</string>
@@ -264,16 +265,15 @@
         <item quantity="one">Import successful! Imported %1$d transactions, %2$d categories. Skipped %3$d duplicates. %4$d rows could not be imported. %5$d PDF receipt was too large to restore.</item>
         <item quantity="other">Import successful! Imported %1$d transactions, %2$d categories. Skipped %3$d duplicates. %4$d rows could not be imported. %5$d PDF receipts were too large to restore.</item>
     </plurals>
-    <string name="settings_import_failed">Import failed: %1$s</string>
+    <string name="settings_import_failed_plain">Couldn\'t import that file. Check that it is a PennyWise backup or export, then try again.</string>
     <string name="settings_import_failed_database">Import failed. Nothing was changed. The backup file may be damaged.</string>
-    <string name="settings_import_error">Import error: %1$s</string>
     <string name="settings_importing_transactions">Importing transactions...</string>
     <string name="settings_import_csv_success">Imported %1$d transactions, skipped %2$d duplicates</string>
     <string name="settings_import_csv_success_with_failed_rows">Imported %1$d transactions, skipped %2$d duplicates, %3$d rows could not be parsed</string>
     <string name="settings_import_csv_success_with_blocked">Imported %1$d transactions, skipped %2$d duplicates, %3$d blocked by your rules</string>
     <string name="settings_import_csv_success_with_blocked_and_failed_rows">Imported %1$d transactions, skipped %2$d duplicates, %3$d blocked by your rules, %4$d rows could not be parsed</string>
     <string name="settings_folder_backup_disabled">Automatic folder backup disabled</string>
-    <string name="settings_folder_access_failed">Could not access the selected folder: %1$s</string>
+    <string name="settings_folder_access_failed_plain">Couldn\'t use that folder. Pick another one.</string>
     <string name="settings_folder_select_first">Select a backup folder first</string>
     <string name="settings_folder_not_writable">Cannot write to the selected backup folder</string>
     <string name="settings_folder_backup_saved">Backup saved to folder</string>

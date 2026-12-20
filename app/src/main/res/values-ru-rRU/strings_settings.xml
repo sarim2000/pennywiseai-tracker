@@ -184,25 +184,18 @@
     <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">Новые транзакции прибыли во время подтверждения, поэтому ничего не было удалено. Теперь %1$dПроверьте номер и повторите попытку.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_delete_all_result_error">Не удалось удалить транзакции: %1$s</string>
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">Статус резервного копирования</string>
     <string name="settings_backup_created_choose">Резервная копия успешно создана! Выберите, где ее сохранить.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_export_failed">Ошибка экспорта: %1$s</string>
-    <string name="settings_export_error">Ошибка экспорта: %1$s</string>
     <string name="settings_backup_saved">Резервная копия успешно сохранена!</string>
-    <string name="settings_backup_save_failed">Не удалось сохранить резервную копию: %1$s</string>
     <string name="settings_importing_backup">Импорт резервной копии...</string>
     <string name="settings_import_backup_success">Импорт выполнен успешно! Импортировано %1$d транзакций, категорий %2$d . Пропущено дубликатов %3$d.</string>
     <string name="settings_import_backup_success_with_skipped_rows">Импорт выполнен успешно! Импортированные %1$d транзакции, категории %2$d . Пропущенные %3$d дубликаты. %4$d строки не могут быть импортированы.</string>
-    <string name="settings_import_failed">Ошибка импорта: %1$s</string>
-    <string name="settings_import_error">Ошибка импорта: %1$s</string>
     <string name="settings_importing_transactions">Импорт транзакций...</string>
     <string name="settings_import_csv_success">Импортированные %1$d транзакции, пропущены дубликаты %2$d</string>
     <string name="settings_import_csv_success_with_failed_rows">Импортировано транзакций: %1$d, пропущено дубликатов: %2$d, не удалось разобрать строк: %3$d</string>
     <string name="settings_folder_backup_disabled">Автоматическое резервное копирование папок отключено</string>
-    <string name="settings_folder_access_failed">Не удалось получить доступ к выбранной папке: %1$s</string>
     <string name="settings_folder_select_first">Сначала выберите папку с резервной копией</string>
     <string name="settings_folder_not_writable">Запись в выбранную папку резервной копии невозможна</string>
     <string name="settings_folder_backup_saved">Резервное копирование сохранено в папку</string>

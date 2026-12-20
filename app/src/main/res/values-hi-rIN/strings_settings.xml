@@ -165,25 +165,18 @@
     <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">आपके कन्फ़र्म करते समय नए लेन-देन आ गए, इसलिए कुछ नहीं हटाया गया। अब %1$d लेन-देन हैं। संख्या देखकर फिर से कोशिश करें।</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_delete_all_result_error">लेन-देन नहीं हटा सके: %1$s</string>
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">बैकअप स्थिति</string>
     <string name="settings_backup_created_choose">बैकअप बन गया! चुनें कि इसे कहाँ सहेजना है।</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_export_failed">निर्यात नहीं हो सका: %1$s</string>
-    <string name="settings_export_error">निर्यात में गड़बड़ी: %1$s</string>
     <string name="settings_backup_saved">बैकअप सहेजा गया!</string>
-    <string name="settings_backup_save_failed">बैकअप सहेजा नहीं जा सका: %1$s</string>
     <string name="settings_importing_backup">बैकअप आयात हो रहा है...</string>
     <string name="settings_import_backup_success">आयात हो गया! %1$d लेन-देन और %2$d श्रेणियाँ आयात हुईं। %3$d डुप्लिकेट छोड़े गए।</string>
     <string name="settings_import_backup_success_with_skipped_rows">आयात हो गया! %1$d लेन-देन और %2$d श्रेणियाँ आयात हुईं। %3$d डुप्लिकेट छोड़े गए। %4$d पंक्तियाँ आयात नहीं हो सकीं।</string>
-    <string name="settings_import_failed">आयात नहीं हो सका: %1$s</string>
-    <string name="settings_import_error">आयात में गड़बड़ी: %1$s</string>
     <string name="settings_importing_transactions">लेन-देन आयात हो रहे हैं...</string>
     <string name="settings_import_csv_success">%1$d लेन-देन आयात हुए, %2$d डुप्लिकेट छोड़े गए</string>
     <string name="settings_import_csv_success_with_failed_rows">%1$d लेन-देन आयात हुए, %2$d डुप्लिकेट छोड़े गए, %3$d पंक्तियाँ पढ़ी नहीं जा सकीं</string>
     <string name="settings_folder_backup_disabled">ऑटोमैटिक फ़ोल्डर बैकअप बंद किया गया</string>
-    <string name="settings_folder_access_failed">चुना गया फ़ोल्डर खोला नहीं जा सका: %1$s</string>
     <string name="settings_folder_select_first">पहले एक बैकअप फ़ोल्डर चुनें</string>
     <string name="settings_folder_not_writable">चुने गए बैकअप फ़ोल्डर में लिखा नहीं जा सकता</string>
     <string name="settings_folder_backup_saved">बैकअप फ़ोल्डर में सहेजा गया</string>

@@ -161,7 +161,7 @@ private fun WebhookProfileCard(
             Text(stringResource(if (profile.enabled) R.string.webhooks_auto_sync_on else R.string.webhooks_auto_sync_off), style = MaterialTheme.typography.bodySmall)
             profile.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             profile.lastSyncedAt?.let { Text(stringResource(R.string.webhooks_last_sync, "${it.toLocalDate()} ${it.toLocalTime().withNano(0)}"), style = MaterialTheme.typography.bodySmall) }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 TextButton(onClick = onEdit, enabled = enabled, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.webhooks_action_edit)) }
                 TextButton(onClick = onTest, enabled = enabled, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.webhooks_action_test)) }
                 TextButton(onClick = onSync, enabled = enabled && profile.enabled, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.webhooks_action_sync)) }

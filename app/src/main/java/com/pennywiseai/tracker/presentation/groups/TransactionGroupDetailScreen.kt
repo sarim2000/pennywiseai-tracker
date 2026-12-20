@@ -631,7 +631,7 @@ private fun GroupTransactionItem(
                 color = color
             )
             Spacer(modifier = Modifier.width(Spacing.xs))
-            IconButton(onClick = onRemove, modifier = Modifier.size(32.dp), shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = onRemove, modifier = Modifier.minimumInteractiveComponentSize().size(32.dp), shapes = IconButtonDefaults.shapes()) {
                 Icon(
                     Icons.Default.RemoveCircleOutline,
                     contentDescription = stringResource(R.string.group_detail_remove_from_group),

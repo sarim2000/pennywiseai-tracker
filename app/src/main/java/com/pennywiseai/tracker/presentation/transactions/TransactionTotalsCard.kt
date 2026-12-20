@@ -229,7 +229,8 @@ internal fun CurrencyPickerPill(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = Dimensions.Elevation.none,
             modifier = Modifier
-                .height(Dimensions.Component.chipHeight)
+                .minimumInteractiveComponentSize()
+                .heightIn(min = Dimensions.Component.chipHeight)
                 .clip(CircleShape)
                 .clickable { expanded = true }
         ) {

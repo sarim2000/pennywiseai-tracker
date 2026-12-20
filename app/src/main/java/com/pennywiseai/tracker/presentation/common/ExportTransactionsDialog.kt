@@ -231,7 +231,7 @@ fun ExportTransactionsDialog(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = state.message,
+                            text = java.text.NumberFormat.getPercentInstance().format(state.progress),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -291,7 +291,7 @@ fun ExportTransactionsDialog(
 
                     is ExportState.Error -> {
                         Text(
-                            text = state.message,
+                            text = stringResource(R.string.txn_export_error_message),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                             textAlign = TextAlign.Center

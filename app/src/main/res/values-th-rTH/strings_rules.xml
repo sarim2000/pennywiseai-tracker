@@ -335,7 +335,6 @@
     <plurals name="rules_exported">
         <item quantity="other">ส่งออก %1$d กฎแล้ว</item>
     </plurals>
-    <string name="rules_export_failed">ส่งออกไม่สำเร็จ: %1$s</string>
     <plurals name="rules_imported">
         <item quantity="other">นำเข้า %1$d กฎแล้ว</item>
     </plurals>

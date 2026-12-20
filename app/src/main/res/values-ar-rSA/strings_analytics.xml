@@ -283,14 +283,11 @@
     <string name="categories_msg_already_exists">الفئة \'%1$s\' موجودة بالفعل</string>
     <string name="categories_msg_created">تم إنشاء الفئة بنجاح</string>
     <!-- %1$s = error detail -->
-    <string name="categories_msg_save_error">خطأ في حفظ الفئة: %1$s</string>
     <string name="categories_msg_system_not_deletable">لا يمكن حذف فئات النظام</string>
     <string name="categories_msg_deleted">تم حذف الفئة بنجاح</string>
     <string name="categories_msg_cannot_delete">لا يمكن حذف هذه الفئة</string>
-    <string name="categories_msg_delete_error">خطأ في حذف الفئة: %1$s</string>
     <string name="categories_msg_hidden">تم إخفاء %1$s</string>
     <string name="categories_msg_shown">تم إظهار %1$s</string>
-    <string name="categories_msg_update_error">خطأ في تحديث الفئة: %1$s</string>
     <!-- Category edit dialog -->
     <string name="category_edit_title_add">إضافة فئة</string>
     <string name="category_edit_title_edit">تعديل الفئة</string>

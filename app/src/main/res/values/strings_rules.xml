@@ -88,7 +88,7 @@
     <string name="import_statement_try_again">Try Again</string>
     <string name="import_statement_error_unsupported">Unsupported statement format. Currently supported: Google Pay, PhonePe, Paytm, slice, ICICI Bank. For any other bank, import its Excel (.xlsx) or CSV statement.</string>
     <string name="import_statement_error_no_transactions">No transactions found in the statement.</string>
-    <string name="import_statement_error_failed">Failed to import statement.</string>
+    <string name="import_statement_error_failed">Couldn\'t import the statement. Try again.</string>
     <string name="import_statement_error_read">Couldn\'t read this file.</string>
     <string name="import_statement_error_too_large">This file is too large to import.</string>
     <string name="import_statement_error_no_rows">This file has no rows.</string>
@@ -517,7 +517,9 @@
         <item quantity="one">Exported %1$d rule.</item>
         <item quantity="other">Exported %1$d rules.</item>
     </plurals>
-    <string name="rules_export_failed">Export failed: %1$s</string>
+    <string name="rules_export_error">Couldn\'t save the rules file. Try again.</string>
+    <!-- Name prefilled for a duplicated rule; %1$s is the original rule's name. -->
+    <string name="rules_copy_name">%1$s (copy)</string>
     <plurals name="rules_imported">
         <item quantity="one">Imported %1$d rule.</item>
         <item quantity="other">Imported %1$d rules.</item>
@@ -534,7 +536,7 @@
         <item quantity="one">%1$d more need Pro — you\'re at the free limit of %2$d.</item>
         <item quantity="other">%1$d more need Pro — you\'re at the free limit of %2$d.</item>
     </plurals>
-    <string name="rules_import_failed">Import failed.</string>
+    <string name="rules_import_failed">Couldn\'t import the rules file. Try again.</string>
 
     <!-- Apply rule to past transactions -->
     <string name="rules_batch_applying">Applying Rule...</string>

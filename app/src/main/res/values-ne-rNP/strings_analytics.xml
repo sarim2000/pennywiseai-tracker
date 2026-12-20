@@ -196,14 +196,11 @@
     <string name="categories_msg_already_exists">वर्ग \'%1$s\' पहिले नै छ</string>
     <string name="categories_msg_created">वर्ग सफलतापूर्वक बन्यो</string>
     <!-- %1$s = error detail -->
-    <string name="categories_msg_save_error">वर्ग सुरक्षित गर्दा त्रुटि: %1$s</string>
     <string name="categories_msg_system_not_deletable">प्रणाली वर्गहरू मेटाउन मिल्दैन</string>
     <string name="categories_msg_deleted">वर्ग सफलतापूर्वक मेटाइयो</string>
     <string name="categories_msg_cannot_delete">यो वर्ग मेटाउन सकिँदैन</string>
-    <string name="categories_msg_delete_error">वर्ग मेटाउँदा त्रुटि: %1$s</string>
     <string name="categories_msg_hidden">%1$s लुकाइएको</string>
     <string name="categories_msg_shown">%1$s देखाइयो</string>
-    <string name="categories_msg_update_error">वर्ग अपडेट गर्दा त्रुटि: %1$s</string>
     <!-- Category edit dialog -->
     <string name="category_edit_title_add">वर्ग थप्नुहोस्</string>
     <string name="category_edit_title_edit">वर्ग सम्पादन गर्नुहोस्</string>

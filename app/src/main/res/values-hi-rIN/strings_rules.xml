@@ -344,7 +344,6 @@
         <item quantity="one">%1$d नियम एक्सपोर्ट हुआ।</item>
         <item quantity="other">%1$d नियम एक्सपोर्ट हुए।</item>
     </plurals>
-    <string name="rules_export_failed">एक्सपोर्ट नहीं हो पाया: %1$s</string>
     <plurals name="rules_imported">
         <item quantity="one">%1$d नियम इंपोर्ट हुआ।</item>
         <item quantity="other">%1$d नियम इंपोर्ट हुए।</item>

@@ -286,14 +286,14 @@ class SubscriptionsViewModel @Inject constructor(
                 com.pennywiseai.tracker.worker.MoneyAlertWorker.enqueue(appContext)
             }
             val merchant = _uiState.value.activeSubscriptions.find { it.id == subscriptionId }?.merchantName
-                ?: "Subscription"
+                ?: UiText.Res(R.string.calendar_kind_subscription)
             val message = when (result) {
                 is MarkSubscriptionPaidUseCase.Result.Created ->
-                    UiText.Res(R.string.subscriptions_msg_marked_paid, listOf(merchant, "${result.nextPaymentDate}"))
+                    UiText.Res(R.string.subscriptions_msg_marked_paid, listOf(merchant, result.nextPaymentDate.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())))
                 is MarkSubscriptionPaidUseCase.Result.Linked ->
-                    UiText.Res(R.string.subscriptions_msg_linked, listOf(merchant, "${result.nextPaymentDate}"))
+                    UiText.Res(R.string.subscriptions_msg_linked, listOf(merchant, result.nextPaymentDate.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())))
                 is MarkSubscriptionPaidUseCase.Result.AlreadyMarked ->
-                    UiText.Res(R.string.subscriptions_msg_already_marked, listOf(merchant, "${result.nextPaymentDate}"))
+                    UiText.Res(R.string.subscriptions_msg_already_marked, listOf(merchant, result.nextPaymentDate.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())))
                 MarkSubscriptionPaidUseCase.Result.NoScheduledDate ->
                     UiText.Res(R.string.subscriptions_msg_no_scheduled_date, listOf(merchant))
                 MarkSubscriptionPaidUseCase.Result.SubscriptionNotFound ->
@@ -370,10 +370,10 @@ class SubscriptionsViewModel @Inject constructor(
         viewModelScope.launch {
             val result = markSubscriptionPaidUseCase.linkExisting(subscriptionId, transactionId)
             val merchant = _uiState.value.activeSubscriptions.find { it.id == subscriptionId }?.merchantName
-                ?: "Subscription"
+                ?: UiText.Res(R.string.calendar_kind_subscription)
             val message = when (result) {
                 is MarkSubscriptionPaidUseCase.Result.Linked ->
-                    UiText.Res(R.string.subscriptions_msg_linked_existing, listOf(merchant, "${result.nextPaymentDate}"))
+                    UiText.Res(R.string.subscriptions_msg_linked_existing, listOf(merchant, result.nextPaymentDate.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())))
                 MarkSubscriptionPaidUseCase.Result.NoScheduledDate ->
                     UiText.Res(R.string.subscriptions_msg_no_scheduled_date, listOf(merchant))
                 MarkSubscriptionPaidUseCase.Result.SubscriptionNotFound ->

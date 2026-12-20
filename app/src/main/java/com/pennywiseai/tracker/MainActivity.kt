@@ -227,6 +227,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The 24-hour clock is a system setting with no config change; pick it up on return.
+        com.pennywiseai.tracker.utils.AppDates.use24Hour = android.text.format.DateFormat.is24HourFormat(this)
         // SMS access and background limits are changed in system Settings, which the
         // tracking check-up widget can't hear about; coming back here is the moment.
         com.pennywiseai.tracker.widget.WidgetRefresher.refreshTrackingCheckup(this)

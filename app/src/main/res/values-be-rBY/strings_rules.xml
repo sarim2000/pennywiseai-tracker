@@ -362,7 +362,6 @@
         <item quantity="many">Экспартавана %1$d правілаў.</item>
         <item quantity="other">Экспартавана %1$d правіла.</item>
     </plurals>
-    <string name="rules_export_failed">Памылка экспарту: %1$s</string>
     <plurals name="rules_imported">
         <item quantity="one">Імпартавана %1$d правіла.</item>
         <item quantity="few">Імпартавана %1$d правілы.</item>

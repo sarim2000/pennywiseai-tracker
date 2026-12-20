@@ -28,12 +28,10 @@
     <string name="txn_export_action_close">Funga</string>
     <string name="txn_export_action_retry">Jaribu tena</string>
     <!-- Transaction detail: errors -->
-    <string name="txn_detail_error_add_adjustment">Imeshindwa kuongeza marekebisho: %1$s</string>
     <string name="txn_detail_error_amount_positive_number">Kiasi lazima kiwe namba chanya</string>
     <string name="txn_detail_error_category_exists_income">Kategoria iitwayo \"%1$s\" tayari ipo kama mapato</string>
     <string name="txn_detail_error_category_exists_expense">Kategoria iitwayo \"%1$s\" tayari ipo kama matumizi</string>
     <string name="txn_detail_error_category_exists_other_parent">Kategoria iitwayo \"%1$s\" tayari ipo chini ya kategoria kuu nyingine</string>
-    <string name="txn_detail_error_create_category">Imeshindwa kuunda kategoria: %1$s</string>
     <string name="txn_detail_error_splits_unavailable">Kugawanya kunapatikana kwa matumizi na manunuzi ya kadi tu</string>
     <string name="txn_detail_error_splits_min">Angalau migawanyo 2 inahitajika</string>
     <string name="txn_detail_error_splits_positive">Kiasi chote cha migawanyo lazima kiwe chanya</string>
@@ -43,11 +41,7 @@
     <string name="txn_detail_error_same_accounts">Akaunti ya kutoka na ya kwenda lazima ziwe tofauti</string>
     <string name="txn_detail_error_loan_type_locked">Muamala huu ni sehemu ya mkopo. Uondoe kwenye mkopo kabla ya kuubadilisha kati ya mapato na matumizi.</string>
     <string name="txn_detail_error_loan_currency_locked">Muamala huu ni sehemu ya mkopo. Uondoe kwenye mkopo kabla ya kubadilisha sarafu yake.</string>
-    <string name="txn_detail_error_tag_rule">Imehifadhiwa, lakini imeshindwa kuunda kanuni ya lebo: %1$s</string>
-    <string name="txn_detail_error_save">Imeshindwa kuhifadhi mabadiliko: %1$s</string>
     <string name="txn_detail_error_delete">Imeshindwa kufuta muamala</string>
-    <string name="txn_detail_error_create_loan">Imeshindwa kuunda mkopo: %1$s</string>
-    <string name="txn_detail_error_unlink_loan">Imeshindwa kutenganisha mkopo: %1$s</string>
     <!-- Transaction types -->
     <string name="txn_type_income">Mapato</string>
     <string name="txn_type_expense">Matumizi</string>

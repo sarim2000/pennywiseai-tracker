@@ -366,7 +366,6 @@
         <item quantity="many">Экспортированные %1$d правила.</item>
         <item quantity="other">Экспортированные %1$d правила.</item>
     </plurals>
-    <string name="rules_export_failed">Ошибка экспорта: %1$s</string>
     <plurals name="rules_imported">
         <item quantity="one">Импортировано %1$d правило.</item>
         <item quantity="few">Импортированные %1$d правила.</item>

@@ -241,6 +241,8 @@ class SettingsSearchTest {
             "mascot_playground_title", "settings_notifications_permission_title",
             // Only while the automatic backup passphrase couldn't be unlocked.
             "settings_folder_backup_passphrase_locked_title",
+            // Only while SMS access is off; SMS check-up (indexed) covers it the rest of the time.
+            "sms_checkup_sms_title",
             // On the hub itself, above the search results' starting point; differs by flavor.
             "support_title",
             // Help links leave the app.

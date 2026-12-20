@@ -84,8 +84,9 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
     var relayInput by rememberSaveable(relayUrl) { mutableStateOf(relayUrl) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1_000) } }
-    // Messages are momentary: clear them so a passing network blip doesn't stay on screen.
-    LaunchedEffect(state.message) { if (state.message != null) { delay(6_000); viewModel.clearMessage() } }
+    // Confirmations are momentary; errors stay until the next action replaces them, so one
+    // isn't gone before the user scrolls up to read it.
+    LaunchedEffect(state.message) { if (state.message != null && !state.messageIsError) { delay(6_000); viewModel.clearMessage() } }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val connectorUrl = AiRelayClient.connectorUrl(relayUrl)

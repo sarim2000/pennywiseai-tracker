@@ -81,7 +81,7 @@ object RoadmapViews {
         div(classes = "roadmap-card") {
             div(classes = "card-header") {
                 span(classes = "badge badge-${item.itemType.name.lowercase()}") {
-                    +if (item.itemType == FeedbackItemType.BUG) "Bug" else "Feature"
+                    +item.itemType.label
                 }
                 span(classes = "badge badge-source") {
                     +if (item.source == FeedbackSource.ANDROID_APP) "Android" else "Web"

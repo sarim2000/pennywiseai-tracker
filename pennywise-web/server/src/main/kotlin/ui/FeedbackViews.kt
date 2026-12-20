@@ -51,6 +51,10 @@ object FeedbackViews {
                                             id = "type-feature"; value = "FEATURE"
                                         }
                                         label { htmlFor = "type-feature"; +"Feature Request" }
+                                        input(type = InputType.radio, name = "itemType") {
+                                            id = "type-icon"; value = "ICON"
+                                        }
+                                        label { htmlFor = "type-icon"; +"Icon Request" }
                                     }
                                 }
 
@@ -68,7 +72,7 @@ object FeedbackViews {
                                     }
                                 }
 
-                                label { htmlFor = "title"; +"Title" }
+                                label { htmlFor = "title"; id = "title-label"; +"Title" }
                                 input(type = InputType.text, name = "title") {
                                     id = "title"
                                     placeholder = "Brief description of the issue or feature"
@@ -76,7 +80,7 @@ object FeedbackViews {
                                     required = true
                                 }
 
-                                label { htmlFor = "description"; +"Description" }
+                                label { htmlFor = "description"; id = "description-label"; +"Description" }
                                 textArea {
                                     id = "description"
                                     name = "description"
@@ -113,6 +117,12 @@ object FeedbackViews {
                                     attributes["onclick"] = "setActiveTab(this)"
                                     +"Features"
                                 }
+                                button(classes = "filter-tab") {
+                                    attributes["hx-get"] = "/htmx/feedback-list?type=ICON"
+                                    attributes["hx-target"] = "#feedback-list"
+                                    attributes["onclick"] = "setActiveTab(this)"
+                                    +"Icons"
+                                }
                             }
 
                             div {
@@ -132,6 +142,18 @@ object FeedbackViews {
                             document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
                             el.classList.add('active');
                         }
+                        // An icon request asks for a name and an optional website instead of a title and description.
+                        function updateTypeFields() {
+                            const icon = document.getElementById('type-icon').checked;
+                            const title = document.getElementById('title');
+                            const desc = document.getElementById('description');
+                            document.getElementById('title-label').textContent = icon ? 'Merchant or bank name' : 'Title';
+                            document.getElementById('description-label').textContent = icon ? 'Official website (optional)' : 'Description';
+                            title.placeholder = icon ? 'e.g. the name shown on your statement' : 'Brief description of the issue or feature';
+                            desc.placeholder = icon ? 'e.g. example.com' : 'Provide details about the bug or feature request...';
+                            desc.required = !icon;
+                        }
+                        document.querySelectorAll('input[name=itemType]').forEach(r => r.addEventListener('change', updateTypeFields));
                         """
                     }
                 }
@@ -158,7 +180,7 @@ object FeedbackViews {
         div(classes = "feedback-card") {
             div(classes = "feedback-header") {
                 span(classes = "badge badge-${item.itemType.name.lowercase()}") {
-                    +item.itemType.name.lowercase().replaceFirstChar { it.uppercase() }
+                    +item.itemType.label
                 }
                 span(classes = "badge badge-source") {
                     +if (item.source == FeedbackSource.ANDROID_APP) "Android" else "Web"
@@ -202,6 +224,7 @@ object FeedbackViews {
                     unsafe {
                         +"""
                         document.querySelector('form').reset();
+                        updateTypeFields();
                         htmx.trigger('#feedback-list', 'load');
                         """
                     }
@@ -228,6 +251,7 @@ object FeedbackViews {
         .badge { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--r-full); font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; border: 1px solid var(--outline-variant); color: var(--on-variant); background: transparent; }
         .badge-bug { color: var(--error); border-color: color-mix(in srgb, var(--error) 45%, transparent); }
         .badge-feature { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+        .badge-icon { color: var(--on-tertiary-container); border-color: color-mix(in srgb, var(--on-tertiary-container) 45%, transparent); }
         .badge-status { border-color: transparent; }
         .badge-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
         .badge-planned { background: var(--secondary-container); color: var(--on-secondary-container); }

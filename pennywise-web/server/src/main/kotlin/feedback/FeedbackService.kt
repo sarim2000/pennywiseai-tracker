@@ -15,7 +15,7 @@ class FeedbackService(private val connection: Connection) {
         private const val CREATE_TABLE_FEEDBACK_ITEMS = """
             CREATE TABLE IF NOT EXISTS feedback_items (
                 id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                item_type VARCHAR(20) NOT NULL CHECK (item_type IN ('BUG', 'FEATURE')),
+                item_type VARCHAR(20) NOT NULL CHECK (item_type IN ('BUG', 'FEATURE', 'ICON')),
                 source VARCHAR(20) NOT NULL CHECK (source IN ('ANDROID_APP', 'WEB_TOOL')),
                 title VARCHAR(200) NOT NULL,
                 description TEXT NOT NULL,
@@ -63,6 +63,14 @@ class FeedbackService(private val connection: Connection) {
             CREATE INDEX IF NOT EXISTS idx_votes_item ON votes(feedback_item_id)
         """
 
+        // CREATE TABLE IF NOT EXISTS never touches a table that already exists, so widen
+        // the type check on existing databases too. Same SQL as V3__allow_icon_feedback_type.sql.
+        private const val ALLOW_ICON_TYPE = """
+            ALTER TABLE feedback_items DROP CONSTRAINT IF EXISTS feedback_items_item_type_check;
+            ALTER TABLE feedback_items ADD CONSTRAINT feedback_items_item_type_check
+                CHECK (item_type IN ('BUG', 'FEATURE', 'ICON'))
+        """
+
         private const val MAX_SUBMISSIONS_PER_HOUR = 5
         private const val RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000L // 1 hour
     }
@@ -77,6 +85,7 @@ class FeedbackService(private val connection: Connection) {
             statement.executeUpdate(CREATE_INDEX_FEEDBACK_STATUS)
             statement.executeUpdate(CREATE_INDEX_FEEDBACK_VOTES)
             statement.executeUpdate(CREATE_INDEX_VOTES_ITEM)
+            statement.execute(ALLOW_ICON_TYPE)
             statement.close()
         } catch (e: Exception) {
             println("Feedback table initialization: ${e.message}")
@@ -107,7 +116,8 @@ class FeedbackService(private val connection: Connection) {
             return@withContext Result.failure(Exception("Title must be 1-200 characters"))
         }
 
-        if (request.description.isBlank()) {
+        // An icon request only needs the merchant or bank name; the website is optional.
+        if (request.description.isBlank() && itemType != FeedbackItemType.ICON) {
             return@withContext Result.failure(Exception("Description is required"))
         }
 

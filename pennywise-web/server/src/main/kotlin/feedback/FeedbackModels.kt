@@ -3,9 +3,10 @@ package com.example.feedback
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
-enum class FeedbackItemType {
-    BUG,
-    FEATURE
+enum class FeedbackItemType(val label: String) {
+    BUG("Bug"),
+    FEATURE("Feature"),
+    ICON("Icon request")
 }
 
 enum class FeedbackSource {

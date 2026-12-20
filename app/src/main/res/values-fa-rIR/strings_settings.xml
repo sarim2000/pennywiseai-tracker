@@ -325,6 +325,7 @@
     <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_download_progress">%1$d مگابایت / %2$d مگابایت</string>
     <string name="settings_ai_cancel_download">لغو دانلود</string>
+    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_info">درباره هزینه‌های خود با هوش مصنوعی گفتگو کنید و تحلیل‌های مالی دریافت کنید. تمام گفتگوها به صورت خصوصی در دستگاه شما باقی می‌مانند.</string>
     <!-- Developer -->
     <string name="settings_developer_section">توسعه‌دهنده</string>

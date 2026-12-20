@@ -1,0 +1,3 @@
+• Category icons appear on merchant logos, in lists, selectors, filters, budget history, recap charts, and widgets — pick one from a grid or the keyboard, or add directly from the notification
+• Charts are now interactive: tap a bar, heatmap day, or donut slice to drill into its transactions; scrub trends and balance lines
+• SMS support added for Hatton National Bank (Sri Lanka), QNB and Doha Bank (Qatar), Banque Misr (Egypt), and Mashreq Egypt (Mashreq NEO)

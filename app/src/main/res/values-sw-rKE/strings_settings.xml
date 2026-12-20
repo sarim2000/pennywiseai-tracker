@@ -226,6 +226,7 @@
     <string name="settings_ai_error">Hitilafu</string>
     <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_cancel_download">Sitisha Upakuaji</string>
+    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_info">Ongea na AI kuhusu matumizi yako na upate maarifa ya kifedha. Mazungumzo yote yanabaki faragha kwenye simu yako.</string>
     <!-- Developer -->
     <string name="settings_developer_section">Msanidi</string>

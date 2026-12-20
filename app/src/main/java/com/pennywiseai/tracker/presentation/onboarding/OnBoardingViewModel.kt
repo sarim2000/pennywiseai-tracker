@@ -349,9 +349,15 @@ class OnBoardingViewModel @Inject constructor(
                     }
                     is ImportResult.Success -> {
                         // As Settings' restore does: the restored switches only saved; schedule what they turn on, redraw widgets.
-                        com.pennywiseai.tracker.worker.DailySummaryWorker.sync(context, userPreferencesRepository.dailySummaryEnabled.first())
-                        com.pennywiseai.tracker.worker.WeeklySummaryWorker.sync(context, userPreferencesRepository.weeklySummaryEnabled.first())
-                        com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+                        // The data is in by now: a hiccup here must not read as a failed restore.
+                        runCatching {
+                            com.pennywiseai.tracker.worker.DailySummaryWorker.sync(context, userPreferencesRepository.dailySummaryEnabled.first())
+                            com.pennywiseai.tracker.worker.WeeklySummaryWorker.sync(context, userPreferencesRepository.weeklySummaryEnabled.first())
+                            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+                        }.onFailure {
+                            if (it is kotlinx.coroutines.CancellationException) throw it
+                            Log.e("OnBoardingViewModel", "Restore follow-up failed", it)
+                        }
                         // Seeds Home's layout only if the backup had none; clears saved onboarding progress.
                         userPreferencesRepository.updateHasCompletedOnboarding(true, freshInstall = true)
                         _uiState.update { it.copy(isRestoring = false, restored = true) }

@@ -72,6 +72,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.core.Constants
+import com.pennywiseai.tracker.ui.components.mascot.Mascot
+import com.pennywiseai.tracker.ui.components.mascot.MascotMood
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 import kotlinx.coroutines.delay
@@ -178,6 +180,8 @@ private fun UpgradeSheetContent(
         Spacer(Modifier.height(Spacing.lg))
         if (state.isAlreadyEntitled) {
             MemberCard(licenseProductName = state.licenseProductName.takeIf { state.isLicensed })
+            Spacer(Modifier.height(Spacing.md))
+            SupportNote(R.string.upgrade_member_thanks)
             Spacer(Modifier.height(Spacing.md))
             ManageRow(
                 isLicensed = state.isLicensed,
@@ -344,7 +348,7 @@ private fun UpgradeBody(
 // ─────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun SupportNote() {
+private fun SupportNote(@androidx.annotation.StringRes text: Int = R.string.upgrade_support_note) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -362,7 +366,7 @@ private fun SupportNote() {
             modifier = Modifier.size(Dimensions.Icon.medium),
         )
         Text(
-            text = stringResource(R.string.upgrade_support_note),
+            text = stringResource(text),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onTertiaryContainer,
         )
@@ -603,7 +607,7 @@ private fun CelebrationContent(onContinue: () -> Unit) {
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Same tertiary tile as the brand header.
+        // Same tertiary tile as the brand header, with the owl in it: the app's face says thanks.
         Box(
             modifier = Modifier
                 .size(96.dp)
@@ -614,11 +618,11 @@ private fun CelebrationContent(onContinue: () -> Unit) {
                 .background(MaterialTheme.colorScheme.tertiaryContainer, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.AutoAwesome,
-                contentDescription = null,
+            Mascot(
+                size = 64.dp,
+                mood = MascotMood.Happy,
                 tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.size(48.dp),
+                alive = true,
             )
         }
         Spacer(Modifier.height(Spacing.lg))

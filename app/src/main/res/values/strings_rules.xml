@@ -198,6 +198,7 @@
     <string name="upgrade_celebration_title">You\'re a Pro member</string>
     <string name="upgrade_celebration_body">Thank you for backing PennyWise — every feature on the list is now yours.</string>
     <string name="upgrade_continue">Continue</string>
+    <string name="upgrade_member_thanks">Thank you for backing PennyWise. Pro pays for what gets built next.</string>
     <string name="upgrade_active_eyebrow">ACTIVE</string>
     <string name="upgrade_active_title">All Pro features unlocked</string>
     <string name="upgrade_via_license_key">Via license key · %1$s</string>

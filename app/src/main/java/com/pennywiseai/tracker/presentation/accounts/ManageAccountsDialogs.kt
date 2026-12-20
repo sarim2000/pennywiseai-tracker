@@ -39,6 +39,8 @@ internal fun UpdateBalanceDialog(
     accountLast4: String,
     /** The account's resolved currency, the one its row shows. */
     currency: String,
+    /** A bank account's balance can be overdrawn, so it may be entered below zero. */
+    allowNegative: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (BigDecimal) -> Unit
 ) {
@@ -65,12 +67,13 @@ internal fun UpdateBalanceDialog(
         val entry = rememberAmountEntry(
             balanceText,
             { text ->
-                if (text.isEmpty() || text.matches(Regex("^\\d*\\.?\\d*$"))) {
+                if (text.isEmpty() || text.matches(Regex("^-?\\d*\\.?\\d*$"))) {
                     balanceText = text
                     isValid = text.isNotBlank() && text.toDoubleOrNull() != null
                 }
             },
-            currency
+            currency,
+            allowNegative
         )
         val sum = entry.sumHint
         TextField(
@@ -751,11 +754,12 @@ internal fun EditAccountDialog(
                 val balanceEntry = rememberAmountEntry(
                     balanceText,
                     { text ->
-                        if (text.isEmpty() || text.matches(Regex("^\\d*\\.?\\d*$"))) {
+                        if (text.isEmpty() || text.matches(Regex("^-?\\d*\\.?\\d*$"))) {
                             balanceText = text
                         }
                     },
-                    currencyText
+                    currencyText,
+                    allowNegative = selectedType.canBeOverdrawn
                 )
                 val balanceEntrySum = balanceEntry.sumHint
                 TextField(

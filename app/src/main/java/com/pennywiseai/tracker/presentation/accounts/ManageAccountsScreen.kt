@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
+import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.spending.CardBillStatus
 import com.pennywiseai.tracker.domain.spending.CardTotals
 import com.pennywiseai.tracker.ui.components.AmountByCurrency
@@ -552,6 +553,7 @@ fun ManageAccountsScreen(
                 bankName = selectedAccount!!.first,
                 accountLast4 = selectedAccount!!.second,
                 currency = accountCurrency(selectedAccountEntity!!),
+                allowNegative = selectedAccountEntity!!.getAccountType().canBeOverdrawn,
                 onDismiss = {
                     showUpdateDialog = false
                     selectedAccount = null

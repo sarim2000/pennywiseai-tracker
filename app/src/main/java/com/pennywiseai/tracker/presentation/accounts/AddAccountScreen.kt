@@ -290,7 +290,12 @@ fun AddAccountScreen(
                     colors = acctColors
                 )
 
-                val balance = rememberAmountEntry(formState.balance, viewModel::updateBalance, formState.currency)
+                val balance = rememberAmountEntry(
+                    formState.balance,
+                    viewModel::updateBalance,
+                    formState.currency,
+                    allowNegative = formState.accountType.canBeOverdrawn
+                )
                 val balanceSum = balance.sumHint
                 TextField(
                     state = balance.state,

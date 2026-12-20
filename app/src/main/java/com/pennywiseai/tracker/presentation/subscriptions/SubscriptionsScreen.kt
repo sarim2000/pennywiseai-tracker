@@ -364,10 +364,7 @@ fun SubscriptionsScreen(
             if (uiState.activeSubscriptions.any { it.direction == SubscriptionDirection.EXPENSE }) {
                 item(key = "summary") {
                     TotalSubscriptionsSummary(
-                        totalAmount = uiState.totalMonthlyAmount,
-                        totalByCurrency = uiState.totalByCurrency,
-                        isUnified = uiState.isUnifiedMode,
-                        currency = uiState.displayCurrency
+                        totalByCurrency = uiState.totalByCurrency
                     )
                 }
             }
@@ -658,20 +655,13 @@ private fun EndedSubscriptionItem(
     }
 }
 
-/** Recurring costs normalized to one month, displayed in the loaded currency or per native currency. */
+/** Recurring costs normalized to one month, one line per currency. */
 @Composable
-private fun TotalSubscriptionsSummary(
-    totalAmount: BigDecimal,
-    totalByCurrency: Map<String, Money>,
-    isUnified: Boolean,
-    currency: String?
-) {
+private fun TotalSubscriptionsSummary(totalByCurrency: Map<String, Money>) {
     GroupedColumn(position = ListItemPosition.Single, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(stringResource(R.string.plan_bills_monthly_estimate), style = MaterialTheme.typography.titleSmall)
         when {
             AmountPrivacy.hidden -> Text(AmountPrivacy.MASK, style = PennyWiseText.amountLarge)
-            isUnified && currency != null ->
-                Text(CurrencyFormatter.formatCurrency(totalAmount, currency), style = PennyWiseText.amountLarge)
             else -> totalByCurrency.values.sortedBy { it.currency }.forEach { money ->
                 Text(CurrencyFormatter.formatCurrency(money.amount, money.currency), style = PennyWiseText.amountLarge)
             }

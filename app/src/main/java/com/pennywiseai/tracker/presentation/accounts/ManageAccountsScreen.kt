@@ -524,6 +524,7 @@ fun ManageAccountsScreen(
             UpdateCreditCardDialog(
                 bankName = selectedAccount!!.first,
                 accountLast4 = selectedAccount!!.second,
+                currency = accountCurrency(selectedAccountEntity!!),
                 currentOutstanding = selectedAccountEntity!!.balance,
                 currentLimit = selectedAccountEntity!!.creditLimit ?: BigDecimal.ZERO,
                 onDismiss = {
@@ -548,6 +549,7 @@ fun ManageAccountsScreen(
             UpdateBalanceDialog(
                 bankName = selectedAccount!!.first,
                 accountLast4 = selectedAccount!!.second,
+                currency = accountCurrency(selectedAccountEntity!!),
                 onDismiss = {
                     showUpdateDialog = false
                     selectedAccount = null

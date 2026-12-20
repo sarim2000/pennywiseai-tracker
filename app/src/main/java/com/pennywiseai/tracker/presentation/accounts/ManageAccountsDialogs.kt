@@ -36,6 +36,8 @@ import java.math.BigDecimal
 internal fun UpdateBalanceDialog(
     bankName: String,
     accountLast4: String,
+    /** The account's resolved currency, the one its row shows. */
+    currency: String,
     onDismiss: () -> Unit,
     onConfirm: (BigDecimal) -> Unit
 ) {
@@ -67,7 +69,7 @@ internal fun UpdateBalanceDialog(
                     isValid = text.isNotBlank() && text.toDoubleOrNull() != null
                 }
             },
-            CurrencyFormatter.getBankBaseCurrency(bankName)
+            currency
         )
         val sum = entry.sumHint
         TextField(
@@ -79,7 +81,7 @@ internal fun UpdateBalanceDialog(
             placeholder = { Text("0.00") },
             leadingIcon = {
                 Text(
-                    text = CurrencyFormatter.getCurrencySymbol(CurrencyFormatter.getBankBaseCurrency(bankName)),
+                    text = CurrencyFormatter.getCurrencySymbol(currency),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -177,6 +179,8 @@ private fun InvestmentAmountField(
 internal fun UpdateCreditCardDialog(
     bankName: String,
     accountLast4: String,
+    /** The account's resolved currency, the one its row shows. */
+    currency: String,
     currentOutstanding: BigDecimal,
     currentLimit: BigDecimal,
     onDismiss: () -> Unit,
@@ -214,7 +218,7 @@ internal fun UpdateCreditCardDialog(
                         outstandingText = text
                     }
                 },
-                CurrencyFormatter.getBankBaseCurrency(bankName)
+                currency
             )
             val outstandingEntrySum = outstandingEntry.sumHint
             TextField(
@@ -225,7 +229,7 @@ internal fun UpdateCreditCardDialog(
                 placeholder = { Text("0.00") },
                 leadingIcon = {
                     Text(
-                        text = CurrencyFormatter.getCurrencySymbol(CurrencyFormatter.getBankBaseCurrency(bankName)),
+                        text = CurrencyFormatter.getCurrencySymbol(currency),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -249,7 +253,7 @@ internal fun UpdateCreditCardDialog(
                         limitText = text
                     }
                 },
-                CurrencyFormatter.getBankBaseCurrency(bankName)
+                currency
             )
             val limitEntrySum = limitEntry.sumHint
             SideEffect { limitFieldEmpty = limitEntry.state.text.isBlank() }
@@ -261,7 +265,7 @@ internal fun UpdateCreditCardDialog(
                 placeholder = { Text("50000.00") },
                 leadingIcon = {
                     Text(
-                        text = CurrencyFormatter.getCurrencySymbol(CurrencyFormatter.getBankBaseCurrency(bankName)),
+                        text = CurrencyFormatter.getCurrencySymbol(currency),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -305,7 +309,7 @@ internal fun UpdateCreditCardDialog(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             Text(
-                                text = CurrencyFormatter.formatCurrency(available, CurrencyFormatter.getBankBaseCurrency(bankName)),
+                                text = CurrencyFormatter.formatCurrency(available, currency),
                                 style = MaterialTheme.typography.bodySmall.money(),
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -657,7 +661,7 @@ internal fun EditAccountDialog(
                     placeholder = { Text("0.00") },
                     leadingIcon = {
                         Text(
-                            text = CurrencyFormatter.getCurrencySymbol(account.currency),
+                            text = CurrencyFormatter.getCurrencySymbol(currencyText),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -693,7 +697,7 @@ internal fun EditAccountDialog(
                     placeholder = { Text("50000.00") },
                     leadingIcon = {
                         Text(
-                            text = CurrencyFormatter.getCurrencySymbol(account.currency),
+                            text = CurrencyFormatter.getCurrencySymbol(currencyText),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -733,7 +737,7 @@ internal fun EditAccountDialog(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             Text(
-                                text = CurrencyFormatter.formatCurrency(available, account.currency),
+                                text = CurrencyFormatter.formatCurrency(available, currencyText),
                                 style = MaterialTheme.typography.bodySmall.money(),
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -771,7 +775,7 @@ internal fun EditAccountDialog(
                     placeholder = { Text("0.00") },
                     leadingIcon = {
                         Text(
-                            text = CurrencyFormatter.getCurrencySymbol(account.currency),
+                            text = CurrencyFormatter.getCurrencySymbol(currencyText),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -273,13 +273,6 @@ private fun RecurringItem(
     }
 }
 
-// A three-letter, upper-case currency code.
-private val CurrencyInput = InputTransformation {
-    val text = toString()
-    val code = text.uppercase().take(3)
-    if (code != text) replace(0, length, code)
-}
-
 // A day of the month, clamped to 1..31.
 private val DayOfMonthInput = InputTransformation {
     val text = toString()
@@ -357,15 +350,14 @@ private fun RecurringEditorDialog(
                     supportingText = amountSum.orSupporting(),
                     lineLimits = TextFieldLineLimits.SingleLine,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f).then(amount.modifier)
+                    modifier = Modifier.weight(0.6f).then(amount.modifier)
                 )
-                OutlinedTextField(
-                    shape = RoundedField.shape,
-                    state = rememberSyncedTextFieldState(state.currency) { state = state.copy(currency = it) },
-                    inputTransformation = CurrencyInput,
-                    label = { Text(stringResource(R.string.recurring_field_currency)) },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    modifier = Modifier.width(Dimensions.Component.tableCellWidth)
+                // A picker, not free text: a made-up code would book every generated transaction in it.
+                com.pennywiseai.tracker.presentation.goals.CurrencyField(
+                    currency = state.currency,
+                    enabled = true,
+                    onSelect = { state = state.copy(currency = it) },
+                    modifier = Modifier.weight(0.4f)
                 )
             }
 

@@ -36,6 +36,7 @@ import com.pennywiseai.tracker.ui.theme.*
 import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.CurrencyFormatter
+import com.pennywiseai.tracker.utils.Money
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import java.math.BigDecimal
@@ -276,8 +277,8 @@ private fun LoanPersonRow(
 
 @Composable
 private fun LoanSummaryCard(
-    totalLent: BigDecimal,
-    totalBorrowed: BigDecimal,
+    totalLent: Map<String, Money>,
+    totalBorrowed: Map<String, Money>,
     currency: String
 ) {
     val lentColor = MaterialTheme.colorScheme.loan
@@ -291,7 +292,7 @@ private fun LoanSummaryCard(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(R.string.loans_owed_to_you), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    CurrencyFormatter.formatCurrency(totalLent, currency),
+                    CurrencyFormatter.formatByCurrency(totalLent, fallbackCurrency = currency),
                     style = PennyWiseText.amountMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = lentColor
@@ -300,7 +301,7 @@ private fun LoanSummaryCard(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(R.string.loans_you_owe), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    CurrencyFormatter.formatCurrency(totalBorrowed, currency),
+                    CurrencyFormatter.formatByCurrency(totalBorrowed, fallbackCurrency = currency),
                     style = PennyWiseText.amountMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = borrowedColor

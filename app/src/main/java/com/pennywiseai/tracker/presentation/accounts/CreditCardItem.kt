@@ -37,6 +37,8 @@ internal fun CreditCardItem(
     var showMenu by remember { mutableStateOf(false) }
     var showStatementDayDialog by remember { mutableStateOf(false) }
     val isManualAccount = card.sourceType == "MANUAL"
+    // Resolved, as the bank rows, totals and Update dialog do: an SMS-tracked AED card stores INR.
+    val currency = CurrencyFormatter.resolveAccountCurrency(card.sourceType, card.currency, card.bankName)
     val limit = card.creditLimit?.takeIf { it > BigDecimal.ZERO }
     val available = (card.creditLimit ?: BigDecimal.ZERO) - card.balance
     val utilization = if (limit != null) {
@@ -97,7 +99,7 @@ internal fun CreditCardItem(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = CurrencyFormatter.formatCurrency(card.balance, card.currency),
+                        text = CurrencyFormatter.formatCurrency(card.balance, currency),
                         style = PennyWiseText.amountRow,
                         fontWeight = FontWeight.Bold,
                         color = if (card.balance > BigDecimal.ZERO) {
@@ -135,7 +137,7 @@ internal fun CreditCardItem(
                         text = stringResource(
                             R.string.manage_accounts_limit_used,
                             utilization,
-                            CurrencyFormatter.formatCurrency(limit, card.currency)
+                            CurrencyFormatter.formatCurrency(limit, currency)
                         ),
                         style = PennyWiseText.metadata,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -143,7 +145,7 @@ internal fun CreditCardItem(
                     Text(
                         text = stringResource(
                             R.string.manage_accounts_available_amount,
-                            CurrencyFormatter.formatCurrency(available, card.currency)
+                            CurrencyFormatter.formatCurrency(available, currency)
                         ),
                         style = PennyWiseText.metadata,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

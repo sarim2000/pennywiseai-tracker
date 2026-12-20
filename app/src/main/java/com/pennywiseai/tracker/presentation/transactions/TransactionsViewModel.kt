@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.presentation.transactions
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
@@ -35,6 +36,7 @@ import com.pennywiseai.tracker.presentation.common.accountOptions
 import com.pennywiseai.tracker.presentation.common.filterTrackedTransactionsByAccount
 import com.pennywiseai.tracker.presentation.common.getCycleAwareDateRange
 import com.pennywiseai.tracker.ui.UiText
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.CurrencyUtils
 import com.pennywiseai.tracker.utils.dateQueryWindow
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -732,7 +734,8 @@ class TransactionsViewModel @Inject constructor(
             sortOption.map { Unit },
             transactionTagsMap.map { Unit },
             categories.map { Unit },
-            merchantAliases.map { Unit }
+            merchantAliases.map { Unit },
+            snapshotFlow { AmountPrivacy.hidden }.map { Unit }
         )
         combine(periodData, filterChanges) { data, _ -> data }
             .mapLatest { loaded ->
@@ -1310,7 +1313,7 @@ class TransactionsViewModel @Inject constructor(
         val splitShares = effectiveCategories?.let { CategorySplitShares(it, data.splits) }
 
         fun searched(list: List<TransactionEntity>) =
-            filterBySearch(list, searchQuery, transactionTagsMap.value, merchantAliases.value, splitShares.amountOf())
+            filterBySearch(list, searchQuery, transactionTagsMap.value, merchantAliases.value, splitShares.amountOf(), AmountPrivacy.hidden)
 
         val refundRows = if (typeFilter.netsRefunds) searched(rows.filter { it.isRefund() }) else emptyList()
         // A category spend view lists refunds; the unfiltered spend view nets them off its total (#629).

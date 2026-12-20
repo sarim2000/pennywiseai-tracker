@@ -402,7 +402,9 @@ private fun MappingContent(
                 rows = state.rows.drop(mapping.headerRow).take(PREVIEW_ROWS + 1),
                 columnCount = columnCount,
                 // Excel day numbers shown as dates, when that's what the column holds.
-                serialDateColumn = mapping.dateColumn.takeIf { state.detectedDateFormat == StatementTableParser.EXCEL_SERIAL }
+                serialDateColumn = mapping.dateColumn.takeIf { state.detectedDateFormat == StatementTableParser.EXCEL_SERIAL },
+                // Picked money columns mask like any amount; unpicked ones stay readable so the user can find them.
+                moneyColumns = with(mapping) { setOf(amountColumn, debitColumn, creditColumn, balanceColumn) }
             )
         }
 
@@ -504,7 +506,7 @@ private fun MappingContent(
 
 /** The header row and the first data rows, so the user sees what each column holds. */
 @Composable
-private fun TablePreview(rows: List<List<String>>, columnCount: Int, serialDateColumn: Int?) {
+private fun TablePreview(rows: List<List<String>>, columnCount: Int, serialDateColumn: Int?, moneyColumns: Set<Int>) {
     Column(modifier = Modifier.horizontalScroll(rememberScrollState())) {
         Row {
             (0 until columnCount).forEach { i ->
@@ -526,7 +528,8 @@ private fun TablePreview(rows: List<List<String>>, columnCount: Int, serialDateC
                         null
                     }
                     Text(
-                        text = serialDate?.format(ROW_DATE) ?: raw,
+                        text = serialDate?.format(ROW_DATE)
+                            ?: if (r > 0 && i in moneyColumns) CurrencyFormatter.maskAmountsIn(raw) else raw,
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (r == 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,

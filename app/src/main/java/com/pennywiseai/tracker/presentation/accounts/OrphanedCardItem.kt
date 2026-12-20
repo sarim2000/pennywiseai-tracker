@@ -96,9 +96,9 @@ internal fun OrphanedCardItem(
             if (card.lastBalanceSource != null) {
                 Text(
                     text = if (expandedSource) {
-                        stringResource(R.string.manage_accounts_card_sms, card.lastBalanceSource)
+                        stringResource(R.string.manage_accounts_card_sms, CurrencyFormatter.maskAmountsIn(card.lastBalanceSource))
                     } else {
-                        stringResource(R.string.manage_accounts_card_sms_truncated, card.lastBalanceSource.take(80))
+                        stringResource(R.string.manage_accounts_card_sms_truncated, CurrencyFormatter.maskAmountsIn(card.lastBalanceSource).take(80))
                     },
                     style = PennyWiseText.metadata,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

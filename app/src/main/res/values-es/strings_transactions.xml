@@ -28,12 +28,10 @@
     <string name="txn_export_action_close">Cerrar</string>
     <string name="txn_export_action_retry">Reintentar</string>
     <!-- Transaction detail: errors -->
-    <string name="txn_detail_error_add_adjustment">No se pudo agregar el ajuste: %1$s</string>
     <string name="txn_detail_error_amount_positive_number">El monto debe ser un número positivo</string>
     <string name="txn_detail_error_category_exists_income">Ya existe una categoría de ingreso llamada \"%1$s\"</string>
     <string name="txn_detail_error_category_exists_expense">Ya existe una categoría de gasto llamada \"%1$s\"</string>
     <string name="txn_detail_error_category_exists_other_parent">Ya existe una categoría llamada \"%1$s\" dentro de otra categoría principal</string>
-    <string name="txn_detail_error_create_category">No se pudo crear la categoría: %1$s</string>
     <string name="txn_detail_error_splits_unavailable">La división solo está disponible para gastos y compras con tarjeta</string>
     <string name="txn_detail_error_splits_min">Se necesitan al menos 2 partes</string>
     <string name="txn_detail_error_splits_positive">Todos los montos de las partes deben ser positivos</string>
@@ -43,11 +41,7 @@
     <string name="txn_detail_error_same_accounts">Las cuentas de origen y destino deben ser distintas</string>
     <string name="txn_detail_error_loan_type_locked">Esta transacción forma parte de un préstamo. Quítala del préstamo antes de cambiarla entre ingreso y gasto.</string>
     <string name="txn_detail_error_loan_currency_locked">Esta transacción forma parte de un préstamo. Quítala del préstamo antes de cambiar su moneda.</string>
-    <string name="txn_detail_error_tag_rule">Se guardó, pero no se pudo crear la regla de etiqueta: %1$s</string>
-    <string name="txn_detail_error_save">No se pudieron guardar los cambios: %1$s</string>
     <string name="txn_detail_error_delete">No se pudo eliminar la transacción</string>
-    <string name="txn_detail_error_create_loan">No se pudo crear el préstamo: %1$s</string>
-    <string name="txn_detail_error_unlink_loan">No se pudo desvincular el préstamo: %1$s</string>
     <!-- Transaction types -->
     <string name="txn_type_income">Ingreso</string>
     <string name="txn_type_expense">Gasto</string>

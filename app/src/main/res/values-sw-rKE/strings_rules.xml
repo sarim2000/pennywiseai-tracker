@@ -345,7 +345,6 @@
         <item quantity="one">Kanuni %1$d imehamishwa.</item>
         <item quantity="other">Kanuni %1$d zimehamishwa.</item>
     </plurals>
-    <string name="rules_export_failed">Uhamishaji umeshindwa: %1$s</string>
     <plurals name="rules_imported">
         <item quantity="one">Kanuni %1$d imeingizwa.</item>
         <item quantity="other">Kanuni %1$d zimeingizwa.</item>

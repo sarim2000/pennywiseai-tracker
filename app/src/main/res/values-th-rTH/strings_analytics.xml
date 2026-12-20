@@ -189,14 +189,11 @@
     <string name="categories_msg_already_exists">มีหมวดหมู่ \'%1$s\' อยู่แล้ว</string>
     <string name="categories_msg_created">สร้างหมวดหมู่แล้ว</string>
     <!-- %1$s = error detail -->
-    <string name="categories_msg_save_error">บันทึกหมวดหมู่ไม่สำเร็จ: %1$s</string>
     <string name="categories_msg_system_not_deletable">ลบหมวดหมู่ระบบไม่ได้</string>
     <string name="categories_msg_deleted">ลบหมวดหมู่แล้ว</string>
     <string name="categories_msg_cannot_delete">ลบหมวดหมู่นี้ไม่ได้</string>
-    <string name="categories_msg_delete_error">ลบหมวดหมู่ไม่สำเร็จ: %1$s</string>
     <string name="categories_msg_hidden">%1$s ซ่อนอยู่</string>
     <string name="categories_msg_shown">แสดง %1$s แล้ว</string>
-    <string name="categories_msg_update_error">อัปเดตหมวดหมู่ไม่สำเร็จ: %1$s</string>
     <!-- Category edit dialog -->
     <string name="category_edit_title_add">เพิ่มหมวดหมู่</string>
     <string name="category_edit_title_edit">แก้ไขหมวดหมู่</string>

@@ -542,7 +542,6 @@
         <item quantity="many">تم تصدير %1$d قاعدة.</item>
         <item quantity="other">تم تصدير %1$d قاعدة.</item>
     </plurals>
-    <string name="rules_export_failed">فشل التصدير: %1$s</string>
     <plurals name="rules_imported">
         <item quantity="zero">تم استيراد %1$d قاعدة.</item>
         <item quantity="one">تم استيراد %1$d قاعدة.</item>

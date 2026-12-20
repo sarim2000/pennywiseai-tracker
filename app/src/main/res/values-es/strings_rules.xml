@@ -340,7 +340,6 @@
         <item quantity="one">Se exportó %1$d regla.</item>
         <item quantity="other">Se exportaron %1$d reglas.</item>
     </plurals>
-    <string name="rules_export_failed">La exportación falló: %1$s</string>
     <plurals name="rules_imported">
         <item quantity="one">Se importó %1$d regla.</item>
         <item quantity="other">Se importaron %1$d reglas.</item>

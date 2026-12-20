@@ -464,6 +464,7 @@ class AnalyticsViewModel @Inject constructor(
 
                 // Group by account. Labels prefer the alias, as the account filter does.
                 val accountLabels = accountOptions(balances).associate { it.key to it.label }
+                val unknownAccount = context.getString(R.string.analytics_unknown_account)
                 val accountBreakdown = groupTotals(counted) { listOf(accountKeyOf(it)) }
                     .map { (accountKey, group) ->
                         // Net refunds credited back to this account (floored at zero) so
@@ -471,7 +472,7 @@ class AnalyticsViewModel @Inject constructor(
                         val accountAmount = netOf(group.amountIn(displayCurrency), refunds.byAccount[accountKey])
                         AccountBreakdownData(
                             key = accountKey,
-                            label = accountLabelFor(accountKey, group.rows.first().tx, accountLabels),
+                            label = accountLabelFor(accountKey, group.rows.first().tx, accountLabels, unknownAccount),
                             amount = accountAmount,
                             percentage = shareOf(accountAmount, totalSpending),
                             transactionCount = group.rows.size

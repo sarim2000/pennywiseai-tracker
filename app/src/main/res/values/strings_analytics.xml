@@ -22,6 +22,7 @@
     <string name="analytics_by_account">By Account</string>
     <string name="analytics_by_day_of_week">By day of week</string>
     <string name="analytics_no_tag">No tag</string>
+    <string name="analytics_unknown_account">Unknown account</string>
     <string name="analytics_tag_overlap_note">A transaction with several tags counts under each one, so tag totals can add up to more than the total.</string>
     <string name="analytics_tag_refund_note">The spending total includes refunds. Tag amounts are shown before refunds.</string>
 
@@ -265,15 +266,14 @@
     <!-- %1$s = category name -->
     <string name="categories_msg_already_exists">Category \'%1$s\' already exists</string>
     <string name="categories_msg_created">Category created successfully</string>
-    <!-- %1$s = error detail -->
-    <string name="categories_msg_save_error">Error saving category: %1$s</string>
+    <string name="categories_msg_save_failed">Couldn\'t save the category. Try again.</string>
     <string name="categories_msg_system_not_deletable">System categories cannot be deleted</string>
     <string name="categories_msg_deleted">Category deleted successfully</string>
     <string name="categories_msg_cannot_delete">Cannot delete this category</string>
-    <string name="categories_msg_delete_error">Error deleting category: %1$s</string>
+    <string name="categories_msg_delete_failed">Couldn\'t delete the category. Try again.</string>
     <string name="categories_msg_hidden">%1$s hidden</string>
     <string name="categories_msg_shown">%1$s shown</string>
-    <string name="categories_msg_update_error">Error updating category: %1$s</string>
+    <string name="categories_msg_update_failed">Couldn\'t update the category. Try again.</string>
 
     <!-- Category edit dialog -->
     <string name="category_edit_title_add">Add Category</string>

@@ -248,14 +248,11 @@
     <string name="categories_msg_already_exists">دسته‌بندی «%1$s» از قبل وجود دارد</string>
     <string name="categories_msg_created">دسته‌بندی با موفقیت ایجاد شد</string>
     <!-- %1$s = error detail -->
-    <string name="categories_msg_save_error">خطا در ذخیره دسته‌بندی: %1$s</string>
     <string name="categories_msg_system_not_deletable">دسته‌بندی‌های سیستمی قابل حذف نیستند</string>
     <string name="categories_msg_deleted">دسته‌بندی با موفقیت حذف شد</string>
     <string name="categories_msg_cannot_delete">امکان حذف این دسته‌بندی وجود ندارد</string>
-    <string name="categories_msg_delete_error">خطا در حذف دسته‌بندی: %1$s</string>
     <string name="categories_msg_hidden">%1$s پنهان شد</string>
     <string name="categories_msg_shown">%1$s نمایش داده شد</string>
-    <string name="categories_msg_update_error">خطا در به‌روزرسانی دسته‌بندی: %1$s</string>
     <!-- Category edit dialog -->
     <string name="category_edit_title_add">افزودن دسته‌بندی</string>
     <string name="category_edit_title_edit">ویرایش دسته‌بندی</string>

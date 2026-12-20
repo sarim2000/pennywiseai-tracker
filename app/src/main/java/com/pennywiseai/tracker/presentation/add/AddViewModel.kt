@@ -585,7 +585,8 @@ class AddViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                UiText.Res(R.string.txn_detail_error_create_category, listOf(e.message.toString()))
+                android.util.Log.e("AddViewModel", "Creating the category failed", e)
+                UiText.Res(R.string.txn_detail_error_create_category_failed)
             }
             onDone(error)
         }
@@ -1183,7 +1184,7 @@ private const val RULES_DEBOUNCE_MS = 300L
 /** What the form says when a save didn't land. */
 private fun SaveOutcome.message(failed: Int): UiText = when (this) {
     SaveOutcome.Refused -> UiText.Res(R.string.add_error_duplicate)
-    is SaveOutcome.Failed -> error.message?.let { UiText.Plain(it) } ?: UiText.Res(failed)
+    is SaveOutcome.Failed -> UiText.Res(failed).also { android.util.Log.e("AddViewModel", "Save failed", error) }
     else -> UiText.Res(failed)
 }
 

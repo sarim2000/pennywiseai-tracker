@@ -344,7 +344,6 @@
         <item quantity="one">%1$d नियम निर्यात भयो।</item>
         <item quantity="other">%1$d नियम निर्यात भए।</item>
     </plurals>
-    <string name="rules_export_failed">निर्यात असफल: %1$s</string>
     <plurals name="rules_imported">
         <item quantity="one">%1$d नियम आयात भयो।</item>
         <item quantity="other">%1$d नियम आयात भए।</item>

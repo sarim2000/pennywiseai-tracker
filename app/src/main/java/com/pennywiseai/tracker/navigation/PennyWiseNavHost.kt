@@ -340,7 +340,7 @@ fun PennyWiseNavHost(
                                 rules.firstOrNull { it.id == createRule.duplicateFromId }?.let { source ->
                                     source.copy(
                                         id = duplicateId,
-                                        name = "${source.name} (copy)",
+                                        name = androidx.compose.ui.res.stringResource(com.pennywiseai.tracker.R.string.rules_copy_name, source.name),
                                         isSystemTemplate = false
                                     )
                                 }

@@ -348,7 +348,6 @@
         <item quantity="one">Exportierte %1$d Regel.</item>
         <item quantity="other">Exportierte %1$d Regeln.</item>
     </plurals>
-    <string name="rules_export_failed">Export fehlgeschlagen: %1$s</string>
     <plurals name="rules_imported">
         <item quantity="one">Importierte %1$d Regel.</item>
         <item quantity="other">Importierte %1$d Regeln.</item>

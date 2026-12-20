@@ -26,12 +26,10 @@
     <string name="txn_export_action_close">ปิด</string>
     <string name="txn_export_action_retry">ลองอีกครั้ง</string>
     <!-- Transaction detail: errors -->
-    <string name="txn_detail_error_add_adjustment">เพิ่มรายการปรับยอดไม่ได้: %1$s</string>
     <string name="txn_detail_error_amount_positive_number">จำนวนเงินต้องเป็นตัวเลขที่มากกว่า 0</string>
     <string name="txn_detail_error_category_exists_income">มีหมวดหมู่ชื่อ \"%1$s\" อยู่แล้วในรายได้</string>
     <string name="txn_detail_error_category_exists_expense">มีหมวดหมู่ชื่อ \"%1$s\" อยู่แล้วในค่าใช้จ่าย</string>
     <string name="txn_detail_error_category_exists_other_parent">มีหมวดหมู่ชื่อ \"%1$s\" อยู่แล้วภายใต้หมวดหลักอื่น</string>
-    <string name="txn_detail_error_create_category">สร้างหมวดหมู่ไม่ได้: %1$s</string>
     <string name="txn_detail_error_splits_unavailable">แบ่งหมวดหมู่ได้เฉพาะค่าใช้จ่ายและการซื้อด้วยบัตรเท่านั้น</string>
     <string name="txn_detail_error_splits_min">ต้องแบ่งอย่างน้อย 2 ส่วน</string>
     <string name="txn_detail_error_splits_positive">จำนวนเงินทุกส่วนต้องมากกว่า 0</string>
@@ -41,11 +39,7 @@
     <string name="txn_detail_error_same_accounts">บัญชีต้นทางและปลายทางต้องไม่ใช่บัญชีเดียวกัน</string>
     <string name="txn_detail_error_loan_type_locked">ธุรกรรมนี้เป็นส่วนหนึ่งของเงินกู้ เอาออกจากเงินกู้ก่อนเปลี่ยนเป็นรายได้หรือการใช้จ่าย</string>
     <string name="txn_detail_error_loan_currency_locked">ธุรกรรมนี้เป็นส่วนหนึ่งของเงินกู้ เอาออกจากเงินกู้ก่อนเปลี่ยนสกุลเงิน</string>
-    <string name="txn_detail_error_tag_rule">บันทึกแล้ว แต่สร้างกฎแท็กไม่ได้: %1$s</string>
-    <string name="txn_detail_error_save">บันทึกการเปลี่ยนแปลงไม่สำเร็จ: %1$s</string>
     <string name="txn_detail_error_delete">ลบธุรกรรมไม่สำเร็จ</string>
-    <string name="txn_detail_error_create_loan">สร้างเงินกู้ไม่สำเร็จ: %1$s</string>
-    <string name="txn_detail_error_unlink_loan">ยกเลิกการลิงก์เงินกู้ไม่สำเร็จ: %1$s</string>
     <!-- Transaction types -->
     <string name="txn_type_income">รายได้</string>
     <string name="txn_type_expense">ค่าใช้จ่าย</string>

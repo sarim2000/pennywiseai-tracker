@@ -442,7 +442,7 @@ private fun RecentRemarks(state: ConscienceUiState, viewModel: ConscienceViewMod
 @Composable
 private fun RemarkRow(remark: ConscienceRemark, position: ListItemPosition, onReact: (ConscienceReaction) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
-    val time = remember(remark.atMillis, locale) {
+    val time = remember(remark.atMillis, locale, AppDates.use24Hour) {
         AppDates.dayMonthTimeFormatter(locale).format(Instant.ofEpochMilli(remark.atMillis).atZone(ZoneId.systemDefault()))
     }
     val meta = if (remark.notified) time else "$time · ${stringResource(R.string.conscience_recent_saved_quietly)}"

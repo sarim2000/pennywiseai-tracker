@@ -366,7 +366,6 @@
         <item quantity="many">Exportováno %1$d pravidla.</item>
         <item quantity="other">Exportováno %1$d pravidel.</item>
     </plurals>
-    <string name="rules_export_failed">Export se nezdařil: %1$s</string>
     <plurals name="rules_imported">
         <item quantity="one">Importováno %1$d pravidlo.</item>
         <item quantity="few">Importována %1$d pravidla.</item>

@@ -80,9 +80,6 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -1179,7 +1176,6 @@ fun ChatMessageItem(
     links: List<ReplyLink> = emptyList(),
     onOpenLink: (ReplyLink) -> Unit = {}
 ) {
-    val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     val isUser = message.isUser
 
     Row(
@@ -1227,7 +1223,7 @@ fun ChatMessageItem(
                     )
                 }
                 Text(
-                    text = timeFormat.format(Date(message.timestamp)),
+                    text = java.time.Instant.ofEpochMilli(message.timestamp).atZone(java.time.ZoneId.systemDefault()).format(com.pennywiseai.tracker.utils.AppDates.timeFormatter()),
                     style = MaterialTheme.typography.labelSmall,
                     // Full-opacity ink: dimming onPrimary drops a small label below 4.5:1 on some accents.
                     color = if (isUser)
@@ -1329,7 +1325,7 @@ private fun PendingActionCard(
             listOf(
                 stringResource(R.string.chat_action_delete_title),
                 "${own(t)} · ${t.merchantName}",
-                "${categoryLabel(t.category)} · ${t.dateTime.toLocalDate()}",
+                "${categoryLabel(t.category)} · ${t.dateTime.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())}",
                 stringResource(R.string.chat_action_delete)
             )
         }
@@ -1342,7 +1338,7 @@ private fun PendingActionCard(
             listOf(
                 stringResource(R.string.chat_action_update_title),
                 "${own(t)} · ${t.merchantName}",
-                "${categoryLabel(t.category)} · ${t.dateTime.toLocalDate()}\n$changes",
+                "${categoryLabel(t.category)} · ${t.dateTime.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())}\n$changes",
                 stringResource(R.string.chat_action_update)
             )
         }

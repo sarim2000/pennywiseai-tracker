@@ -11,6 +11,10 @@
     <string name="analytics_top_categories">Top Categories</string>
     <string name="analytics_toggle_view">Toggle View</string>
     <!-- %1$s = formatted refund amount -->
+    <plurals name="analytics_unrated_note">
+        <item quantity="one">%d transaction in another currency isn\'t counted: it has no exchange rate yet. Add one in Settings › Currency › Exchange Rates.</item>
+        <item quantity="other">%d transactions in other currencies aren\'t counted: they have no exchange rate yet. Add one in Settings › Currency › Exchange Rates.</item>
+    </plurals>
     <string name="analytics_refund_note">Total is net of %1$s in refunds. Category bars can\'t go below zero, so they may add up to more than the total shown.</string>
     <string name="analytics_category_rounding_note">Converted category amounts can round differently from the spending total.</string>
     <string name="analytics_top_tags">Top Tags</string>

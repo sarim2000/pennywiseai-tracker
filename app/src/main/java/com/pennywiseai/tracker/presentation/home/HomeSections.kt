@@ -146,8 +146,8 @@ internal fun HomeLoansSection(
 @Composable
 private fun ActiveLoansSummaryCard(
     loans: List<com.pennywiseai.tracker.data.database.entity.LoanEntity>,
-    totalLentRemaining: java.math.BigDecimal,
-    totalBorrowedRemaining: java.math.BigDecimal,
+    totalLentRemaining: Map<String, com.pennywiseai.tracker.utils.Money>,
+    totalBorrowedRemaining: Map<String, com.pennywiseai.tracker.utils.Money>,
     currency: String,
     onClick: () -> Unit = {}
 ) {
@@ -178,11 +178,11 @@ private fun ActiveLoansSummaryCard(
                 // Both directions, what you owe first — a lender who also borrows
                 // used to see only "owed to you". Nothing in this currency → no line.
                 val subtitle = listOfNotNull(
-                    totalBorrowedRemaining.takeIf { it > java.math.BigDecimal.ZERO }?.let {
-                        stringResource(R.string.home_loans_you_owe, CurrencyFormatter.formatCurrency(it, currency))
+                    totalBorrowedRemaining.takeIf { t -> t.values.any { it.isPositive } }?.let {
+                        stringResource(R.string.home_loans_you_owe, CurrencyFormatter.formatByCurrency(it, fallbackCurrency = currency))
                     },
-                    totalLentRemaining.takeIf { it > java.math.BigDecimal.ZERO }?.let {
-                        stringResource(R.string.home_loans_owed_to_you, CurrencyFormatter.formatCurrency(it, currency))
+                    totalLentRemaining.takeIf { t -> t.values.any { it.isPositive } }?.let {
+                        stringResource(R.string.home_loans_owed_to_you, CurrencyFormatter.formatByCurrency(it, fallbackCurrency = currency))
                     },
                 ).joinToString(" · ")
                 if (subtitle.isNotEmpty()) {

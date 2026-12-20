@@ -292,6 +292,12 @@ fun AnalyticsScreen(
                 }
             }
 
+            if (uiState.unratedCount > 0) {
+                item(key = "unrated") {
+                    Footnote(pluralStringResource(R.plurals.analytics_unrated_note, uiState.unratedCount, uiState.unratedCount))
+                }
+            }
+
             // Where it went: the grouping picked in the header (#422)
             if (hasData) {
                 item(key = "breakdown") {

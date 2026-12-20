@@ -604,6 +604,7 @@ class AnalyticsViewModel @Inject constructor(
                     dailyTrend = trend.daily,
                     availableCategories = allCategoryNames,
                     refundNettedFromTotal = refundNettedFromTotal,
+                    unratedCount = filteredTransactions.size - counted.size,
                     accountBreakdown = accountBreakdown,
                     tagBreakdown = tagBreakdown,
                     tagsOverlap = tagsOverlap,
@@ -810,6 +811,8 @@ data class AnalyticsUiState(
     // "Spending by category" bars sum above the headline total (#704). Zero when
     // the bars reconcile; the UI shows an explainer only when this is positive.
     val refundNettedFromTotal: BigDecimal = BigDecimal.ZERO,
+    /** Unified mode: transactions left out of every figure because their currency has no rate (#670). */
+    val unratedCount: Int = 0,
     val accountBreakdown: List<AccountBreakdownData> = emptyList(),
     val tagBreakdown: List<TagData> = emptyList(),
     // A counted row carries several tags, so the tag totals can add up to more

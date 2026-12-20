@@ -949,22 +949,10 @@ class HomeViewModel @Inject constructor(
                     loans.filter { it.currency.equals(selectedCurrency, ignoreCase = true) }
                 }
 
-                var lentTotal = BigDecimal.ZERO
-                var borrowedTotal = BigDecimal.ZERO
-                for (loan in loansForTotals) {
-                    val amount = if (isUnified) {
-                        currencyConversionService.convertAmountOrNull(
-                            amount = loan.remainingAmount,
-                            fromCurrency = loan.currency,
-                            toCurrency = selectedCurrency
-                        ) ?: continue // never-rated pair — skip, don't face-value (#670)
-                    } else {
-                        loan.remainingAmount
-                    }
-                    when (loan.direction) {
-                        com.pennywiseai.tracker.data.database.entity.LoanDirection.LENT -> lentTotal += amount
-                        com.pennywiseai.tracker.data.database.entity.LoanDirection.BORROWED -> borrowedTotal += amount
-                    }
+                val (lentTotal, borrowedTotal) = com.pennywiseai.tracker.presentation.loans.loanTotals(
+                    loansForTotals, selectedCurrency.takeIf { isUnified }
+                ) { amount, from, to ->
+                    currencyConversionService.convertAmountOrNull(amount = amount, fromCurrency = from, toCurrency = to)
                 }
 
                 _uiState.value = _uiState.value.copy(
@@ -1906,8 +1894,9 @@ data class SafeToSpendUi(
 
 data class LoanSummary(
     val activeLoans: List<LoanEntity>,
-    val totalLentRemaining: BigDecimal,
-    val totalBorrowedRemaining: BigDecimal
+    /** Per currency: in unified mode a loan with no rate keeps its own currency. */
+    val totalLentRemaining: Map<String, com.pennywiseai.tracker.utils.Money>,
+    val totalBorrowedRemaining: Map<String, com.pennywiseai.tracker.utils.Money>
 )
 
 private data class Quad<A, B, C, D>(

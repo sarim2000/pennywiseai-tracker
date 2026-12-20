@@ -50,7 +50,8 @@ fun BalanceHistoryScreen(
     onNavigateBack: () -> Unit,
     viewModel: BalanceHistoryViewModel = hiltViewModel()
 ) {
-    val balanceHistory by viewModel.history.collectAsStateWithLifecycle()
+    val loadedHistory by viewModel.history.collectAsStateWithLifecycle()
+    val balanceHistory = loadedHistory.orEmpty()
     val bankName = viewModel.bankName
     val accountLast4 = viewModel.accountLast4
     var editingId by remember { mutableStateOf<Long?>(null) }
@@ -93,7 +94,9 @@ fun BalanceHistoryScreen(
 
             Spacer(modifier = Modifier.height(Spacing.md))
 
-            if (balanceHistory.isEmpty()) {
+            if (loadedHistory == null) {
+                // Nothing until the first read: the empty state would flash on every open.
+            } else if (balanceHistory.isEmpty()) {
                 PennyWiseEmptyState(
                     icon = Icons.Default.History,
                     headline = stringResource(R.string.balance_history_empty_title),

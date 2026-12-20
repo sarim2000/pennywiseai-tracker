@@ -29,6 +29,8 @@
 
     <!-- Empty state -->
     <string name="home_empty_headline">No transactions yet</string>
+    <string name="home_empty_profile_headline">No transactions in this profile</string>
+    <string name="home_empty_profile_description">Switch profiles to see your other transactions</string>
     <string name="home_empty_description">Scan your SMS to get started — we\'ll find your transactions automatically</string>
     <string name="home_empty_action">Scan Now</string>
 

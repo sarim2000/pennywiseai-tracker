@@ -87,7 +87,8 @@ class TransactionGroupDetailViewModel @Inject constructor(
     private fun loadGroup() {
         viewModelScope.launch {
             val group = repository.getGroupById(groupId)
-            _uiState.value = _uiState.value.copy(group = group, isLoading = false)
+            // Deleted meanwhile, or before the screen was restored: leave as a delete does.
+            _uiState.value = _uiState.value.copy(group = group, isLoading = false, isDeleted = group == null)
         }
         viewModelScope.launch {
             repository.getTransactionsForGroup(groupId).collect { txns ->

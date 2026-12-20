@@ -42,7 +42,8 @@ data class ManageAccountsUiState(
     val orphanedCards: List<CardEntity> = emptyList(),
     /** Where each credit card stands with its bill, for the cards' totals. */
     val cardBills: List<CardBillStatus> = emptyList(),
-    val isLoading: Boolean = false,
+    /** True until the accounts' first emission, so the empty state doesn't flash. */
+    val isLoading: Boolean = true,
     val errorMessage: UiText? = null,
     val successMessage: UiText? = null,
     // F-Droid-only contextual support nudge after a merge (a Pro-equivalent
@@ -161,7 +162,7 @@ class ManageAccountsViewModel @Inject constructor(
         viewModelScope.launch {
             combine(accountBalanceRepository.getAllLatestBalances(), accountOrder, AccountOrderStore::sorted)
                 .collect { accounts ->
-                    _uiState.update { it.copy(accounts = accounts) }
+                    _uiState.update { it.copy(accounts = accounts, isLoading = false) }
                 }
         }
         loadHiddenAccounts()

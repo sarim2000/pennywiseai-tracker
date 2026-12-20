@@ -61,7 +61,8 @@ fun RecurringTransactionsScreen(
     onNavigateBack: () -> Unit = {},
     viewModel: RecurringTransactionsViewModel = hiltViewModel()
 ) {
-    val templates by viewModel.templates.collectAsStateWithLifecycle()
+    val loadedTemplates by viewModel.templates.collectAsStateWithLifecycle()
+    val templates = loadedTemplates.orEmpty()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val baseCurrency by viewModel.baseCurrency.collectAsStateWithLifecycle()
     val canAddMore by viewModel.canAddMore.collectAsStateWithLifecycle()
@@ -94,6 +95,8 @@ fun RecurringTransactionsScreen(
             }
         }
     ) { padding ->
+        // Nothing until the first emission: the empty state would flash on every open.
+        if (loadedTemplates == null) return@PennyWiseScaffold
         if (templates.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(padding)) {
                 PennyWiseEmptyState(

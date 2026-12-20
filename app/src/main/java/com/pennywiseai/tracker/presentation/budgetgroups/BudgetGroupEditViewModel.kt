@@ -262,6 +262,10 @@ class BudgetGroupEditViewModel @Inject constructor(
                         globalStartDay = globalStartDay,
                         isLoading = false
                     ).withSpentHints().let { it.copy(opened = it) }
+                } else {
+                    // Deleted meanwhile, or before the screen was restored: leave as a delete does.
+                    _uiState.value = _uiState.value.copy(saveComplete = true)
+                    return@launch
                 }
             } else {
                 val cycleStartDay = userPreferencesRepository.getBudgetCycleStartDay()

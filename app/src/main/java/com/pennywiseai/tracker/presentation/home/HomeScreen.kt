@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -141,6 +142,7 @@ fun HomeScreen(
     val paydaySuggestion by viewModel.paydaySuggestion.collectAsStateWithLifecycle()
     val recurringSuggestions by viewModel.recurringSuggestions.collectAsStateWithLifecycle()
     val unsorted by viewModel.unsorted.collectAsStateWithLifecycle()
+    val hasAnyTransactions by viewModel.hasAnyTransactions.collectAsStateWithLifecycle()
     var showSafeToSpendSheet by rememberSaveable { mutableStateOf(false) }
     val activity = LocalActivity.current
     // A grant from the card, the sync button or app settings starts the first scan.
@@ -772,6 +774,13 @@ fun HomeScreen(
                                                     TransactionItemSkeleton()
                                                 }
                                             }
+                                            // Other profiles have transactions: scanning won't fill this one.
+                                            uiState.recentItems.isEmpty() && uiState.selectedProfileId != null && hasAnyTransactions -> PennyWiseEmptyState(
+                                                icon = Icons.Default.Person,
+                                                headline = stringResource(R.string.home_empty_profile_headline),
+                                                description = stringResource(R.string.home_empty_profile_description),
+                                                modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
+                                            )
                                             // No button: the SMS access card at the top is the one place that asks.
                                             uiState.recentItems.isEmpty() && !smsAccess.granted -> PennyWiseEmptyState(
                                                 icon = Icons.Default.Sync,

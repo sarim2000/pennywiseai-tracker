@@ -722,6 +722,9 @@ fun TransactionsScreen(
                         EmptyTransactionsState(
                             searchQuery = searchQuery,
                             selectedPeriod = selectedPeriod,
+                            // Sort orders, the period has its own message: neither hides rows by itself.
+                            hasFilters = activeFilters.any { it.key != "period" && it.key != "sort" },
+                            onClearFilters = viewModel::resetFilters,
                             onAddClick = onAddTransactionClick
                         )
                     }

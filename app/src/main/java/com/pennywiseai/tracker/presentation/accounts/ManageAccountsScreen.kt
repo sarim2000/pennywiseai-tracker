@@ -198,7 +198,9 @@ fun ManageAccountsScreen(
             )
         }
     ) { paddingValues ->
-        if (uiState.accounts.isEmpty()) {
+        if (uiState.isLoading) {
+            // Nothing until the first emission: "No accounts" would flash on every open.
+        } else if (uiState.accounts.isEmpty()) {
             // Empty State
             Box(
                 modifier = Modifier

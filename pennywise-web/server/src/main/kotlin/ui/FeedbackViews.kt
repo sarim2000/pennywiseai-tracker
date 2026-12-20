@@ -29,7 +29,7 @@ object FeedbackViews {
                 div(classes = "container") {
                     div(classes = "page-head") {
                         h1 { +"Submit Feedback" }
-                        p(classes = "lede") { +"Report bugs or suggest new features to help improve PennyWise." }
+                        p(classes = "lede") { +"Report a bug, suggest a feature or ask for a merchant or bank icon." }
                     }
 
                     div(classes = "feedback-layout") {
@@ -46,15 +46,15 @@ object FeedbackViews {
                                         input(type = InputType.radio, name = "itemType") {
                                             id = "type-bug"; value = "BUG"; checked = true
                                         }
-                                        label { htmlFor = "type-bug"; +"Bug Report" }
+                                        label { htmlFor = "type-bug"; +"Bug" }
                                         input(type = InputType.radio, name = "itemType") {
                                             id = "type-feature"; value = "FEATURE"
                                         }
-                                        label { htmlFor = "type-feature"; +"Feature Request" }
+                                        label { htmlFor = "type-feature"; +"Feature" }
                                         input(type = InputType.radio, name = "itemType") {
                                             id = "type-icon"; value = "ICON"
                                         }
-                                        label { htmlFor = "type-icon"; +"Icon Request" }
+                                        label { htmlFor = "type-icon"; +"Icon" }
                                     }
                                 }
 

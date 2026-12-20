@@ -198,7 +198,6 @@
     <!-- %1$s = category name -->
     <string name="categories_msg_already_exists">La catégorie \'%1$s\' existe déjà</string>
     <string name="categories_msg_created">Catégorie créée avec succès</string>
-    <!-- %1$s = error detail -->
     <string name="categories_msg_system_not_deletable">Les catégories système ne peuvent pas être supprimées</string>
     <string name="categories_msg_deleted">Catégorie supprimée avec succès</string>
     <string name="categories_msg_cannot_delete">Impossible de supprimer cette catégorie</string>

@@ -79,7 +79,6 @@
     <string name="import_statement_try_again">Erneut versuchen</string>
     <string name="import_statement_error_unsupported">Nicht unterstütztes Kontoauszugsformat. Derzeit unterstützt: Google Pay, PhonePe, Paytm, slice, ICICI Bank. Für jede andere Bank importieren Sie deren Excel- (.xlsx) oder CSV-Kontoauszug.</string>
     <string name="import_statement_error_no_transactions">Keine Transaktionen im Kontoauszug gefunden.</string>
-    <string name="import_statement_error_failed">Import des Kontoauszugs fehlgeschlagen.</string>
     <string name="import_statement_error_read">Diese Datei konnte nicht gelesen werden.</string>
     <string name="import_statement_error_too_large">Diese Datei ist zu groß für den Import.</string>
     <string name="import_statement_error_no_rows">Diese Datei enthält keine Zeilen.</string>
@@ -236,6 +235,7 @@
     <string name="onboarding_bank_missing_body">Beantrage Unterstützung für deine Bank und wir fügen sie PennyWise hinzu.</string>
     <string name="onboarding_bank_missing_action">Bank anfragen</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
+    <!-- What TalkBack reads for a chat message, so it says who is speaking. %1$s is the message. -->
     <string name="chat_downloading_model">Modell wird heruntergeladen...</string>
     <string name="chat_model_required_title">KI-Modell erforderlich</string>
     <string name="chat_model_required_body">Laden Sie das KI-Modell herunter, um zu chatten</string>
@@ -348,6 +348,7 @@
         <item quantity="one">Exportierte %1$d Regel.</item>
         <item quantity="other">Exportierte %1$d Regeln.</item>
     </plurals>
+    <!-- Name prefilled for a duplicated rule; %1$s is the original rule's name. -->
     <plurals name="rules_imported">
         <item quantity="one">Importierte %1$d Regel.</item>
         <item quantity="other">Importierte %1$d Regeln.</item>
@@ -364,7 +365,6 @@
         <item quantity="one">%1$d mehr brauche Pro — du hast das kostenlose Limit von %2$d erreicht.</item>
         <item quantity="other">%1$d mehr brauche Pro — du hast das kostenlose Limit von %2$d erreicht.</item>
     </plurals>
-    <string name="rules_import_failed">Import fehlgeschlagen.</string>
     <!-- Apply rule to past transactions -->
     <string name="rules_batch_applying">Regel anwenden...</string>
     <string name="rules_batch_previewing">Vorschau...</string>
@@ -405,6 +405,9 @@
     <string name="rules_create_title">Regel erstellen</string>
     <string name="rules_edit_title">Regel bearbeiten</string>
     <string name="rules_save">Speichern</string>
+    <!-- Shown when Save is tapped on a rule that can't be saved yet: what's missing -->
+    <!-- %1$d = the condition's number, from the top -->
+    <!-- %1$d = the action's number, from the top -->
     <string name="rules_quick_templates">Schnellvorlagen</string>
     <string name="rules_preset_block_otps">OTPs blockieren</string>
     <string name="rules_preset_block_small">Kleine Beträge blockieren</string>

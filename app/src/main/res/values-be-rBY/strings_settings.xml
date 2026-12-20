@@ -244,6 +244,7 @@
     <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_download_progress">%1$d МБ / %2$d МБ</string>
     <string name="settings_ai_cancel_download">Скасаваць спампоўванне</string>
+    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_info">Размаўляйце з AI пра свае выдаткі і атрымлівайце фінансавыя парады. Усе размовы застаюцца прыватнымі на вашай прыладзе.</string>
     <!-- Developer -->
     <string name="settings_developer_section">Для распрацоўшчыкаў</string>

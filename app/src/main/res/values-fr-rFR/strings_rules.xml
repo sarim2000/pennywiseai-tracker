@@ -79,7 +79,6 @@
     <string name="import_statement_try_again">Réessayez</string>
     <string name="import_statement_error_unsupported">Format de relevé non pris en charge. Actuellement pris en charge : Google Pay, PhonePe, Paytm, slice, ICICI Bank. Pour toute autre banque, importez son relevé Excel (.xlsx) ou CSV.</string>
     <string name="import_statement_error_no_transactions">Aucune transaction trouvée dans le relevé.</string>
-    <string name="import_statement_error_failed">Échec de l\'importation du relevé.</string>
     <string name="import_statement_error_read">Impossible de lire ce fichier.</string>
     <string name="import_statement_error_too_large">Ce fichier est trop volumineux pour être importé.</string>
     <string name="import_statement_error_no_rows">Ce fichier ne contient aucune ligne.</string>
@@ -235,6 +234,7 @@
     <string name="onboarding_bank_missing_body">Demandez la prise en charge de votre banque et nous l\'ajouterons à PennyWise.</string>
     <string name="onboarding_bank_missing_action">Demander ma banque</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
+    <!-- What TalkBack reads for a chat message, so it says who is speaking. %1$s is the message. -->
     <string name="chat_downloading_model">Téléchargement du modèle...</string>
     <string name="chat_model_required_title">Modèle IA requis</string>
     <string name="chat_model_required_body">Télécharger le modèle IA pour commencer à discuter</string>
@@ -347,6 +347,7 @@
         <item quantity="one">Règle %1$d exportée.</item>
         <item quantity="other">Règles %1$d exportées.</item>
     </plurals>
+    <!-- Name prefilled for a duplicated rule; %1$s is the original rule's name. -->
     <plurals name="rules_imported">
         <item quantity="one">Règle %1$d importée.</item>
         <item quantity="other">Règles %1$d importées.</item>
@@ -363,7 +364,6 @@
         <item quantity="one">%1$d besoin de plus de Pro — vous êtes à la limite gratuite de %2$d.</item>
         <item quantity="other">%1$d besoin de plus de Pro — vous êtes à la limite gratuite de %2$d.</item>
     </plurals>
-    <string name="rules_import_failed">Échec de l\'importation.</string>
     <!-- Apply rule to past transactions -->
     <string name="rules_batch_applying">Application de la règle...</string>
     <string name="rules_batch_previewing">Aperçu...</string>
@@ -404,6 +404,9 @@
     <string name="rules_create_title">Créer une règle</string>
     <string name="rules_edit_title">Modifier la règle</string>
     <string name="rules_save">Enregistrer</string>
+    <!-- Shown when Save is tapped on a rule that can't be saved yet: what's missing -->
+    <!-- %1$d = the condition's number, from the top -->
+    <!-- %1$d = the action's number, from the top -->
     <string name="rules_quick_templates">Modèles rapides</string>
     <string name="rules_preset_block_otps">Bloquer les OTP</string>
     <string name="rules_preset_block_small">Bloquer les petits montants</string>

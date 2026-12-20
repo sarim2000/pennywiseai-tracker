@@ -79,7 +79,6 @@
     <string name="import_statement_try_again">Jaribu Tena</string>
     <string name="import_statement_error_unsupported">Muundo wa taarifa hautumiki. Zinazotumika sasa: Google Pay, PhonePe, Paytm, slice, ICICI Bank. Kwa benki nyingine yoyote, ingiza taarifa yake ya Excel (.xlsx) au CSV.</string>
     <string name="import_statement_error_no_transactions">Hakuna miamala iliyopatikana kwenye taarifa.</string>
-    <string name="import_statement_error_failed">Imeshindwa kuingiza taarifa.</string>
     <string name="import_statement_error_read">Imeshindwa kusoma faili hili.</string>
     <string name="import_statement_error_too_large">Faili hili ni kubwa mno kuingizwa.</string>
     <string name="import_statement_error_no_rows">Faili hili halina safu zozote.</string>
@@ -234,6 +233,7 @@
     <string name="onboarding_bank_missing_body">Omba usaidizi wa benki yako na tutaiongeza kwenye PennyWise.</string>
     <string name="onboarding_bank_missing_action">Omba benki yako</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
+    <!-- What TalkBack reads for a chat message, so it says who is speaking. %1$s is the message. -->
     <string name="chat_downloading_model">Inapakua Modeli...</string>
     <string name="chat_model_required_title">Modeli ya AI Inahitajika</string>
     <string name="chat_model_required_body">Pakua modeli ya AI ili uanze kuzungumza</string>
@@ -345,6 +345,7 @@
         <item quantity="one">Kanuni %1$d imehamishwa.</item>
         <item quantity="other">Kanuni %1$d zimehamishwa.</item>
     </plurals>
+    <!-- Name prefilled for a duplicated rule; %1$s is the original rule's name. -->
     <plurals name="rules_imported">
         <item quantity="one">Kanuni %1$d imeingizwa.</item>
         <item quantity="other">Kanuni %1$d zimeingizwa.</item>
@@ -361,7 +362,6 @@
         <item quantity="one">%1$d zaidi inahitaji Pro — umefikia kikomo cha bure cha %2$d.</item>
         <item quantity="other">%1$d zaidi zinahitaji Pro — umefikia kikomo cha bure cha %2$d.</item>
     </plurals>
-    <string name="rules_import_failed">Uingizaji umeshindwa.</string>
     <!-- Apply rule to past transactions -->
     <string name="rules_batch_applying">Inatumia Kanuni...</string>
     <string name="rules_batch_previewing">Inahakiki...</string>
@@ -402,6 +402,9 @@
     <string name="rules_create_title">Unda Kanuni</string>
     <string name="rules_edit_title">Hariri Kanuni</string>
     <string name="rules_save">Hifadhi</string>
+    <!-- Shown when Save is tapped on a rule that can't be saved yet: what's missing -->
+    <!-- %1$d = the condition's number, from the top -->
+    <!-- %1$d = the action's number, from the top -->
     <string name="rules_quick_templates">Violezo vya Haraka</string>
     <string name="rules_preset_block_otps">Zuia OTP</string>
     <string name="rules_preset_block_small">Zuia Kiasi Kidogo</string>

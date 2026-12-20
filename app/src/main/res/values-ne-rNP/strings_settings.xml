@@ -226,6 +226,7 @@
     <string name="settings_ai_error">त्रुटि</string>
     <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_cancel_download">डाउनलोड रद्द गर्नुहोस्</string>
+    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_info">आफ्नो खर्चबारे AI सँग च्याट गर्नुहोस् र आर्थिक जानकारी पाउनुहोस्। सबै कुराकानी तपाईंकै डिभाइसमा गोप्य रहन्छ।</string>
     <!-- Developer -->
     <string name="settings_developer_section">डेभलपर</string>

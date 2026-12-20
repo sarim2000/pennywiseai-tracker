@@ -85,7 +85,6 @@
     <string name="import_statement_try_again">Попробовать ещё раз</string>
     <string name="import_statement_error_unsupported">Формат выписки не поддерживается. Сейчас поддерживаются: Google Pay, PhonePe, Paytm, slice, ICICI Bank. Для других банков импортируйте выписку в Excel (.xlsx) или CSV.</string>
     <string name="import_statement_error_no_transactions">В выписке не найдено транзакций.</string>
-    <string name="import_statement_error_failed">Не удалось импортировать выписку.</string>
     <string name="import_statement_error_read">Не удалось прочитать этот файл.</string>
     <string name="import_statement_error_too_large">Этот файл слишком большой для импорта.</string>
     <string name="import_statement_error_no_rows">В этом файле нет строк.</string>
@@ -250,6 +249,7 @@
     <string name="onboarding_bank_missing_body">Запросите поддержку вашего банка, и мы добавим его в PennyWise.</string>
     <string name="onboarding_bank_missing_action">Запросить банк</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
+    <!-- What TalkBack reads for a chat message, so it says who is speaking. %1$s is the message. -->
     <string name="chat_downloading_model">Загрузка модели...</string>
     <string name="chat_model_required_title">Требуется модель ИИ</string>
     <string name="chat_model_required_body">Загрузите ИИ модель, чтобы начать чат</string>
@@ -366,6 +366,7 @@
         <item quantity="many">Экспортированные %1$d правила.</item>
         <item quantity="other">Экспортированные %1$d правила.</item>
     </plurals>
+    <!-- Name prefilled for a duplicated rule; %1$s is the original rule's name. -->
     <plurals name="rules_imported">
         <item quantity="one">Импортировано %1$d правило.</item>
         <item quantity="few">Импортированные %1$d правила.</item>
@@ -390,7 +391,6 @@
         <item quantity="many">%1$d больше нужен Pro — у вас есть бесплатный лимит %2$d.</item>
         <item quantity="other">%1$d больше нужен Pro — у вас есть бесплатный лимит %2$d.</item>
     </plurals>
-    <string name="rules_import_failed">Ошибка импорта.</string>
     <!-- Apply rule to past transactions -->
     <string name="rules_batch_applying">Применение правила...</string>
     <string name="rules_batch_previewing">Предпросмотр...</string>
@@ -435,6 +435,9 @@
     <string name="rules_create_title">Создать правило</string>
     <string name="rules_edit_title">Редактировать правило</string>
     <string name="rules_save">Сохранить</string>
+    <!-- Shown when Save is tapped on a rule that can't be saved yet: what's missing -->
+    <!-- %1$d = the condition's number, from the top -->
+    <!-- %1$d = the action's number, from the top -->
     <string name="rules_quick_templates">Быстрые шаблоны</string>
     <string name="rules_preset_block_otps">Блокировать OTP</string>
     <string name="rules_preset_block_small">Блокировать малые суммы</string>

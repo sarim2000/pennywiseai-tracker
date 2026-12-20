@@ -224,6 +224,7 @@
     <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_download_progress">%1$d Mo / %2$d Mo</string>
     <string name="settings_ai_cancel_download">Annuler le téléchargement</string>
+    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_info">Discutez avec l\'IA à propos de vos dépenses et obtenez un aperçu financier. Toutes les conversations restent privées sur votre appareil.</string>
     <!-- Developer -->
     <string name="settings_developer_section">Développeur</string>

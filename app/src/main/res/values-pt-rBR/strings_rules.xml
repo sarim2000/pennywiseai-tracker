@@ -79,7 +79,6 @@
     <string name="import_statement_try_again">Tente novamente</string>
     <string name="import_statement_error_unsupported">Formato de extrato não suportado. Suportados no momento: Google Pay, PhonePe, Paytm, slice, ICICI Bank. Para qualquer outro banco, importe o extrato em Excel (.xlsx) ou CSV.</string>
     <string name="import_statement_error_no_transactions">Nenhuma transação encontrada no extrato.</string>
-    <string name="import_statement_error_failed">Falha ao importar o extrato.</string>
     <string name="import_statement_error_read">Não foi possível ler este arquivo.</string>
     <string name="import_statement_error_too_large">Este arquivo é grande demais para importar.</string>
     <string name="import_statement_error_no_rows">Este arquivo não tem linhas.</string>
@@ -236,6 +235,7 @@
     <string name="onboarding_bank_missing_body">Peça suporte para o seu banco e vamos adicioná-lo ao PennyWise.</string>
     <string name="onboarding_bank_missing_action">Pedir meu banco</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
+    <!-- What TalkBack reads for a chat message, so it says who is speaking. %1$s is the message. -->
     <string name="chat_downloading_model">Baixando modelo...</string>
     <string name="chat_model_required_title">Modelo IA necessário</string>
     <string name="chat_model_required_body">Baixe o modelo de IA para começar a conversar</string>
@@ -348,6 +348,7 @@
         <item quantity="one">Regra de %1$d exportada.</item>
         <item quantity="other">Regras %1$d exportadas.</item>
     </plurals>
+    <!-- Name prefilled for a duplicated rule; %1$s is the original rule's name. -->
     <plurals name="rules_imported">
         <item quantity="one">Regra %1$d importada.</item>
         <item quantity="other">Regras %1$d importadas.</item>
@@ -364,7 +365,6 @@
         <item quantity="one">%1$d precisa mais de Pro — você está no limite gratuito de %2$d.</item>
         <item quantity="other">%1$d precisa mais de Pro — você está no limite gratuito de %2$d.</item>
     </plurals>
-    <string name="rules_import_failed">Falha na importação.</string>
     <!-- Apply rule to past transactions -->
     <string name="rules_batch_applying">Aplicando Regra...</string>
     <string name="rules_batch_previewing">Pré-visualizando...</string>
@@ -405,6 +405,9 @@
     <string name="rules_create_title">Criar Regra</string>
     <string name="rules_edit_title">Editar regra</string>
     <string name="rules_save">Guardar</string>
+    <!-- Shown when Save is tapped on a rule that can't be saved yet: what's missing -->
+    <!-- %1$d = the condition's number, from the top -->
+    <!-- %1$d = the action's number, from the top -->
     <string name="rules_quick_templates">Modelos rápidos</string>
     <string name="rules_preset_block_otps">Bloco OTPs</string>
     <string name="rules_preset_block_small">Valor Pequeno do Bloco</string>

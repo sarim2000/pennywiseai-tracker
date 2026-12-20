@@ -85,7 +85,6 @@
     <string name="import_statement_try_again">Zkuste to znovu</string>
     <string name="import_statement_error_unsupported">Nepodporovaný formát výpisu. Aktuálně podporujeme: Google Pay, PhonePe, Paytm, slice, ICICI Bank. U ostatních bank importujte výpis v Excelu (.xlsx) nebo CSV.</string>
     <string name="import_statement_error_no_transactions">Ve výpisu nebyly nalezeny žádné transakce.</string>
-    <string name="import_statement_error_failed">Import výpisu se nezdařil.</string>
     <string name="import_statement_error_read">Tento soubor se nepodařilo přečíst.</string>
     <string name="import_statement_error_too_large">Tento soubor je na import příliš velký.</string>
     <string name="import_statement_error_no_rows">Tento soubor neobsahuje žádné řádky.</string>
@@ -250,6 +249,7 @@
     <string name="onboarding_bank_missing_body">Požádejte o podporu své banky a přidáme ji do PennyWise.</string>
     <string name="onboarding_bank_missing_action">Požádat o banku</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
+    <!-- What TalkBack reads for a chat message, so it says who is speaking. %1$s is the message. -->
     <string name="chat_downloading_model">Stahování modelu...</string>
     <string name="chat_model_required_title">Je vyžadován model AI</string>
     <string name="chat_model_required_body">Stáhněte si AI model a začněte chatovat</string>
@@ -366,6 +366,7 @@
         <item quantity="many">Exportováno %1$d pravidla.</item>
         <item quantity="other">Exportováno %1$d pravidel.</item>
     </plurals>
+    <!-- Name prefilled for a duplicated rule; %1$s is the original rule's name. -->
     <plurals name="rules_imported">
         <item quantity="one">Importováno %1$d pravidlo.</item>
         <item quantity="few">Importována %1$d pravidla.</item>
@@ -390,7 +391,6 @@
         <item quantity="many">%1$d další potřeba Pro — jsi na volném limitu %2$d.</item>
         <item quantity="other">%1$d další potřeba Pro — jsi na volném limitu %2$d.</item>
     </plurals>
-    <string name="rules_import_failed">Import se nezdařil.</string>
     <!-- Apply rule to past transactions -->
     <string name="rules_batch_applying">Aplikuji pravidlo...</string>
     <string name="rules_batch_previewing">Náhled</string>
@@ -435,6 +435,9 @@
     <string name="rules_create_title">Vytvořit pravidlo</string>
     <string name="rules_edit_title">Upravit pravidlo</string>
     <string name="rules_save">Uložit</string>
+    <!-- Shown when Save is tapped on a rule that can't be saved yet: what's missing -->
+    <!-- %1$d = the condition's number, from the top -->
+    <!-- %1$d = the action's number, from the top -->
     <string name="rules_quick_templates">Rychlé šablony</string>
     <string name="rules_preset_block_otps">Blokovat OTP</string>
     <string name="rules_preset_block_small">Blokovat malé částky</string>

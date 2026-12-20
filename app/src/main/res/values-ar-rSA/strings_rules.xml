@@ -99,7 +99,6 @@
     <string name="import_statement_try_again">حاول مرة أخرى</string>
     <string name="import_statement_error_unsupported">صيغة كشف الحساب غير مدعومة. المدعوم حاليًا: Google Pay وPhonePe وPaytm وslice وICICI Bank. لأي بنك آخر، استورد كشف الحساب بصيغة Excel (.xlsx) أو CSV.</string>
     <string name="import_statement_error_no_transactions">لم يتم العثور على معاملات في كشف الحساب.</string>
-    <string name="import_statement_error_failed">فشل استيراد كشف الحساب.</string>
     <string name="import_statement_error_read">تعذّرت قراءة هذا الملف.</string>
     <string name="import_statement_error_too_large">هذا الملف أكبر من أن يُستورد.</string>
     <string name="import_statement_error_no_rows">هذا الملف لا يحتوي على أي صفوف.</string>
@@ -276,6 +275,7 @@
     <string name="onboarding_bank_missing_body">اطلب دعم بنكك وسنضيفه إلى PennyWise.</string>
     <string name="onboarding_bank_missing_action">اطلب دعم بنكك</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
+    <!-- What TalkBack reads for a chat message, so it says who is speaking. %1$s is the message. -->
     <string name="chat_downloading_model">جارٍ تنزيل النموذج...</string>
     <string name="chat_model_required_title">يلزم نموذج الذكاء الاصطناعي</string>
     <string name="chat_model_required_body">نزّل نموذج الذكاء الاصطناعي لبدء الدردشة</string>
@@ -542,6 +542,7 @@
         <item quantity="many">تم تصدير %1$d قاعدة.</item>
         <item quantity="other">تم تصدير %1$d قاعدة.</item>
     </plurals>
+    <!-- Name prefilled for a duplicated rule; %1$s is the original rule's name. -->
     <plurals name="rules_imported">
         <item quantity="zero">تم استيراد %1$d قاعدة.</item>
         <item quantity="one">تم استيراد %1$d قاعدة.</item>
@@ -574,7 +575,6 @@
         <item quantity="many">%1$d أخرى تحتاج إلى Pro، فقد بلغت الحد المجاني البالغ %2$d.</item>
         <item quantity="other">%1$d أخرى تحتاج إلى Pro، فقد بلغت الحد المجاني البالغ %2$d.</item>
     </plurals>
-    <string name="rules_import_failed">فشل الاستيراد.</string>
     <!-- Apply rule to past transactions -->
     <string name="rules_batch_applying">جارٍ تطبيق القاعدة...</string>
     <string name="rules_batch_previewing">جارٍ المعاينة...</string>
@@ -623,6 +623,9 @@
     <string name="rules_create_title">إنشاء قاعدة</string>
     <string name="rules_edit_title">تعديل القاعدة</string>
     <string name="rules_save">حفظ</string>
+    <!-- Shown when Save is tapped on a rule that can't be saved yet: what's missing -->
+    <!-- %1$d = the condition's number, from the top -->
+    <!-- %1$d = the action's number, from the top -->
     <string name="rules_quick_templates">القوالب السريعة</string>
     <string name="rules_preset_block_otps">حظر رسائل التحقق</string>
     <string name="rules_preset_block_small">حظر المبالغ الصغيرة</string>

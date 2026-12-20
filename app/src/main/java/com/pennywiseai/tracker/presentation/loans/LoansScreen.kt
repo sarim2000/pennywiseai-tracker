@@ -269,7 +269,7 @@ private fun LoanPersonRow(
         }
         Icon(
             if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-            contentDescription = null,
+            contentDescription = stringResource(if (expanded) R.string.accounts_collapse else R.string.accounts_expand),
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -574,14 +576,13 @@ private fun CategoryLimitRow(
     val label = if (item.matchType != null) {
         stringResource(R.string.budget_edit_type_bucket_all, categoryLabel(item.categoryName))
     } else categoryLabel(item.categoryName)
+    val subtitle = item.currentSpending.takeIf { it.signum() > 0 }?.let {
+        stringResource(R.string.budget_edit_spent, CurrencyFormatter.formatCurrency(it, currency))
+    }
+    // A narrow phone or large text leaves the limit field too thin beside the label,
+    // so there it drops to its own line under the category.
+    val stacked = LocalDensity.current.fontScale > 1.3f || LocalConfiguration.current.screenWidthDp < 400
     GroupedRow(position = position, horizontalArrangement = Arrangement.spacedBy(Spacing.smd)) {
-        CategoryBadge(item.categoryName)
-        RowLabels(
-            title = label,
-            subtitle = item.currentSpending.takeIf { it.signum() > 0 }?.let {
-                stringResource(R.string.budget_edit_spent, CurrencyFormatter.formatCurrency(it, currency))
-            }
-        )
         val entry = rememberAmountEntry(
             amountText,
             { value ->
@@ -593,26 +594,45 @@ private fun CategoryLimitRow(
             currency
         )
         val sum = entry.sumHint
-        TextField(
-            state = entry.state,
-            inputTransformation = entry.inputTransformation,
-            label = { Text(stringResource(R.string.plan_budget_category_limit)) },
-            prefix = { Text(CurrencyFormatter.getCurrencySymbol(currency)) },
-            isError = sum?.isError == true,
-            supportingText = sum.orSupporting(),
-            lineLimits = TextFieldLineLimits.SingleLine,
-            modifier = Modifier.weight(0.9f).then(entry.modifier),
-            textStyle = MaterialTheme.typography.bodyLarge.money(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            shape = RoundedField.shape,
-            colors = RoundedField.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)
-        )
-        IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) {
-            Icon(
-                Icons.Default.Close,
-                contentDescription = stringResource(R.string.budget_edit_remove),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+        val limitField: @Composable (Modifier) -> Unit = { fieldModifier ->
+            TextField(
+                state = entry.state,
+                inputTransformation = entry.inputTransformation,
+                label = { Text(stringResource(R.string.plan_budget_category_limit)) },
+                prefix = { Text(CurrencyFormatter.getCurrencySymbol(currency)) },
+                isError = sum?.isError == true,
+                supportingText = sum.orSupporting(),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                modifier = fieldModifier.then(entry.modifier),
+                textStyle = MaterialTheme.typography.bodyLarge.money(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedField.shape,
+                colors = RoundedField.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)
             )
+        }
+        val removeButton: @Composable () -> Unit = {
+            IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = stringResource(R.string.budget_edit_remove),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (stacked) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.smd)) {
+                    CategoryBadge(item.categoryName)
+                    RowLabels(title = label, subtitle = subtitle, titleMaxLines = 2)
+                    removeButton()
+                }
+                limitField(Modifier.fillMaxWidth())
+            }
+        } else {
+            CategoryBadge(item.categoryName)
+            RowLabels(title = label, subtitle = subtitle)
+            limitField(Modifier.weight(0.9f))
+            removeButton()
         }
     }
 }

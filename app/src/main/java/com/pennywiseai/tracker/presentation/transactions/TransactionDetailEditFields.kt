@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -132,6 +133,7 @@ internal fun DateTimeField(
                 .padding(Spacing.sm)
                 .clickable(
                     onClick = { showDatePicker = true },
+                    role = Role.Button,
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() }
                 ),
@@ -170,7 +172,7 @@ internal fun DateTimeField(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = Spacing.sm, vertical = Spacing.sm)
-                .clickable { showTimePicker = true },
+                .clickable(role = Role.Button) { showTimePicker = true },
             contentAlignment = Alignment.CenterEnd
         ) {
             Row(

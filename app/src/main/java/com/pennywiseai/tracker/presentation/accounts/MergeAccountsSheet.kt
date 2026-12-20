@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.presentation.accounts
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Check
@@ -35,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pennywiseai.tracker.R
@@ -240,7 +244,7 @@ private fun AccountPickerRow(
         modifier = Modifier
             .padding(top = Spacing.xs)
             .fillMaxWidth()
-            .clickable { onClick() }
+            .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm),
@@ -269,7 +273,8 @@ private fun AccountPickerRow(
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (isSelected) {
+            // A badge, not a control: the row already says "selected", so TalkBack skips it.
+            if (isSelected) Box(Modifier.clearAndSetSemantics { }) {
                 AssistChip(
                     onClick = {},
                     label = { Text(stringResource(R.string.merge_accounts_selected)) },

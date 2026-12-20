@@ -56,6 +56,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,6 +89,7 @@ import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
+import com.pennywiseai.tracker.ui.components.discardChangesGuard
 import com.pennywiseai.tracker.ui.components.orSupporting
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
@@ -284,7 +286,15 @@ fun SplitBillSheet(viewModel: SplitBillViewModel, transaction: TransactionEntity
         uri?.let { contactName(context, it) }?.let { viewModel.addPerson(it) }
     }
 
-    ModalBottomSheet(onDismissRequest = viewModel::closeSheet, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
+    // Back, a scrim tap or a swipe down all ask the sheet state first: ask before dropping edited splits.
+    val opened = remember { f }
+    val edited = f.people != opened.people || f.mode != opened.mode || f.yourPart != opened.yourPart
+    val close by rememberUpdatedState(discardChangesGuard(edited, viewModel::closeSheet))
+    val keepOpen by rememberUpdatedState(edited)
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)) { value ->
+        if (value == SheetValue.Hidden && keepOpen) { close(); false } else true
+    }
+    ModalBottomSheet(onDismissRequest = { close() }, sheetState = sheetState) {
         AmountBarHost {
             Column(
                 Modifier

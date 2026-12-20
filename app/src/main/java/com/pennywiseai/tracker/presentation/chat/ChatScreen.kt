@@ -34,6 +34,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -1189,10 +1191,14 @@ fun ChatMessageItem(
             ReplyAvatar(topic = topic, celebrating = celebrating)
             Spacer(modifier = Modifier.width(Spacing.sm))
         }
+        // Amounts are baked into the stored text; mask them on screen only.
+        val shown = com.pennywiseai.tracker.utils.CurrencyFormatter.maskAmountsIn(message.message)
+        // Colour and side show the speaker on screen; TalkBack needs it said.
+        val spoken = stringResource(if (isUser) R.string.chat_said_by_you else R.string.chat_said_by_assistant, shown)
         ChatBubble(isUser = isUser, modifier = Modifier.weight(1f, fill = false)) {
             Text(
-                // Amounts are baked into the stored text; mask them on screen only.
-                text = com.pennywiseai.tracker.utils.CurrencyFormatter.maskAmountsIn(message.message),
+                text = shown,
+                modifier = Modifier.semantics { contentDescription = spoken },
                 // Direction from the text itself: an English reply in the Arabic UI was laid
                 // out right to left, so ".Hi! I'm PennyWise AI" put the full stop first (#1057).
                 style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content)

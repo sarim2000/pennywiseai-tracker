@@ -3,7 +3,7 @@ import type { Duplex } from "node:stream";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
 import { WebSocketServer } from "ws";
-import { PAIR_TTL_SECONDS, type RelayDb } from "./db.js";
+import { PAIR_TTL_SECONDS, type RelayStore } from "./db.js";
 import type { PhoneHub } from "./hub.js";
 import {
 	AuthorizationError,
@@ -56,7 +56,7 @@ const INSTRUCTIONS =
 
 export type RelayAppOptions = {
 	baseUrl: string;
-	db: RelayDb;
+	db: RelayStore;
 	hub: PhoneHub;
 	publicDir: string;
 	trustProxy?: boolean;
@@ -72,7 +72,7 @@ export function createRelayApp(options: RelayAppOptions) {
 	const app = new Hono();
 
 	const sweepTimer = setInterval(() => {
-		db.purgeExpired();
+		void db.purgeExpired().catch((err) => console.error("purgeExpired failed:", err));
 		limiter.prune();
 	}, 10 * 60 * 1000);
 	sweepTimer.unref();
@@ -121,7 +121,7 @@ export function createRelayApp(options: RelayAppOptions) {
 		if (c.req.method !== "POST") {
 			return new Response(null, { status: 405, headers: { Allow: "POST" } });
 		}
-		const auth = oauth.authenticateBearer(c);
+		const auth = await oauth.authenticateBearer(c);
 		if (!auth) return oauth.unauthorizedResponse();
 
 		const { deviceId, grant } = auth;
@@ -130,8 +130,8 @@ export function createRelayApp(options: RelayAppOptions) {
 			return rpcError(null, -32000, "Too many requests, slow down.", 429);
 		}
 
-		if (db.isDeviceStale(deviceId)) {
-			db.revokeAllGrantsForDevice(deviceId);
+		if (await db.isDeviceStale(deviceId)) {
+			await db.revokeAllGrantsForDevice(deviceId);
 			return oauth.unauthorizedResponse(
 				`This connection's phone is no longer linked. Sign in again with a pairing code from ${BRAND.appName}.`,
 			);
@@ -227,42 +227,42 @@ export function createRelayApp(options: RelayAppOptions) {
 	});
 
 	// ── Phone Device API ──────────────────────────────────────────────────────────────────────
-	app.post("/device", (c) => {
+	app.post("/device", async (c) => {
 		const ip = resolveClientIp(c, trustProxy);
 		if (!limiter.limit(`register:${ip}`, 5, 60_000)) {
 			return c.json({ error: "rate_limited" }, 429);
 		}
 		const deviceId = randomHex(16);
 		const secret = randomBase64Url(32);
-		db.registerDevice(deviceId, sha256Hex(secret));
+		await db.registerDevice(deviceId, sha256Hex(secret));
 		return c.json({ deviceId, secret }, 201);
 	});
 
-	app.delete("/device", (c) => {
-		const deviceId = authenticateDeviceHeader(c.req.header("authorization"), db);
+	app.delete("/device", async (c) => {
+		const deviceId = await authenticateDeviceHeader(c.req.header("authorization"), db);
 		if (!deviceId) return c.json({ error: "unauthorized" }, 401);
 		hub.disconnectDevice(deviceId, 4001, "reset");
-		db.wipeDevice(deviceId);
+		await db.wipeDevice(deviceId);
 		return new Response(null, { status: 204 });
 	});
 
-	app.get("/device/connect", (c) => {
-		const deviceId = authenticateDeviceHeader(c.req.header("authorization"), db);
+	app.get("/device/connect", async (c) => {
+		const deviceId = await authenticateDeviceHeader(c.req.header("authorization"), db);
 		if (!deviceId) return c.json({ error: "unauthorized" }, 401);
 		return c.text("Expected WebSocket", 426);
 	});
 
-	app.post("/device/pair", (c) => {
-		const deviceId = authenticateDeviceHeader(c.req.header("authorization"), db);
+	app.post("/device/pair", async (c) => {
+		const deviceId = await authenticateDeviceHeader(c.req.header("authorization"), db);
 		if (!deviceId) return c.json({ error: "unauthorized" }, 401);
-		const code = db.issuePairCode(deviceId);
+		const code = await db.issuePairCode(deviceId);
 		return c.json({ code, expiresIn: PAIR_TTL_SECONDS });
 	});
 
-	app.get("/device/connections", (c) => {
-		const deviceId = authenticateDeviceHeader(c.req.header("authorization"), db);
+	app.get("/device/connections", async (c) => {
+		const deviceId = await authenticateDeviceHeader(c.req.header("authorization"), db);
 		if (!deviceId) return c.json({ error: "unauthorized" }, 401);
-		const items = db.listGrants(deviceId).map((g) => ({
+		const items = (await db.listGrants(deviceId)).map((g) => ({
 			id: g.grantId,
 			clientName: g.clientName,
 			createdAt: g.createdAt,
@@ -270,43 +270,53 @@ export function createRelayApp(options: RelayAppOptions) {
 		return c.json({ connections: items });
 	});
 
-	app.delete("/device/connections/:id", (c) => {
-		const deviceId = authenticateDeviceHeader(c.req.header("authorization"), db);
+	app.delete("/device/connections/:id", async (c) => {
+		const deviceId = await authenticateDeviceHeader(c.req.header("authorization"), db);
 		if (!deviceId) return c.json({ error: "unauthorized" }, 401);
 		const id = c.req.param("id");
 		if (!/^[A-Za-z0-9_-]+$/.test(id)) return c.json({ error: "invalid_id" }, 400);
 		hub.stopReviewedSession(deviceId);
-		db.revokeGrant(id, deviceId);
+		await db.revokeGrant(id, deviceId);
 		return new Response(null, { status: 204 });
 	});
 
 	function handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
-		const url = new URL(req.url ?? "/", oauth.baseUrl);
-		if (url.pathname !== "/device/connect") {
-			socket.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
-			socket.destroy();
-			return;
-		}
-		const deviceId = authenticateDeviceHeader(req.headers.authorization, db);
-		if (!deviceId) {
-			socket.write("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
-			socket.destroy();
-			return;
-		}
-		const rawReviewed =
-			req.headers[AUTOCENT_REVIEWED_HEADER.toLowerCase()] ??
-			req.headers[REVIEWED_HEADER.toLowerCase()];
-		const reviewedHeader = Array.isArray(rawReviewed) ? rawReviewed[0] : rawReviewed ?? null;
-		const reviewedVersion = reviewedHeader !== null ? requestedReviewedVersion(reviewedHeader) : null;
-		if (reviewedHeader !== null && (reviewedVersion === null || !reviewedWrites)) {
-			socket.write(
-				`HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n${JSON.stringify({ error: "reviewed_writes_unavailable" })}`,
-			);
-			socket.destroy();
-			return;
-		}
-		wss.handleUpgrade(req, socket, head, (ws) => {
-			hub.attachSocket(deviceId, ws, reviewedVersion);
+		void (async () => {
+			const url = new URL(req.url ?? "/", oauth.baseUrl);
+			if (url.pathname !== "/device/connect") {
+				socket.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+				socket.destroy();
+				return;
+			}
+			const deviceId = await authenticateDeviceHeader(req.headers.authorization, db);
+			if (!deviceId) {
+				socket.write("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
+				socket.destroy();
+				return;
+			}
+			const rawReviewed =
+				req.headers[AUTOCENT_REVIEWED_HEADER.toLowerCase()] ??
+				req.headers[REVIEWED_HEADER.toLowerCase()];
+			const reviewedHeader = Array.isArray(rawReviewed) ? rawReviewed[0] : rawReviewed ?? null;
+			const reviewedVersion = reviewedHeader !== null ? requestedReviewedVersion(reviewedHeader) : null;
+			if (reviewedHeader !== null && (reviewedVersion === null || !reviewedWrites)) {
+				socket.write(
+					`HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n${JSON.stringify({ error: "reviewed_writes_unavailable" })}`,
+				);
+				socket.destroy();
+				return;
+			}
+			wss.handleUpgrade(req, socket, head, (ws) => {
+				hub.attachSocket(deviceId, ws, reviewedVersion);
+			});
+		})().catch((err) => {
+			console.error("WebSocket upgrade failed:", err);
+			try {
+				socket.write("HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n");
+				socket.destroy();
+			} catch {
+				// socket already closed
+			}
 		});
 	}
 
@@ -323,7 +333,7 @@ async function handleAuthorizeGet(c: Context, oauth: OAuthService): Promise<Resp
 	try {
 		const req = await oauth.parseAuthRequest(new URL(c.req.url));
 		const details = oauth.describeConsent(req);
-		const handle = oauth.beginConsent(c, req);
+		const handle = await oauth.beginConsent(c, req);
 		const firstParty =
 			details.clientName === DASHBOARD_CLIENT && req.redirectUri === `${oauth.baseUrl}/dashboard/`;
 		return c.html(authorizePage(details, handle, firstParty));
@@ -335,7 +345,7 @@ async function handleAuthorizeGet(c: Context, oauth: OAuthService): Promise<Resp
 async function handleAuthorizePost(
 	c: Context,
 	oauth: OAuthService,
-	db: RelayDb,
+	db: RelayStore,
 	hub: PhoneHub,
 	limiter: RateLimiter,
 	trustProxy: boolean,
@@ -362,11 +372,11 @@ async function handleAuthorizePost(
 		const handle = typeof body.handle === "string" ? body.handle : "";
 		const decision = typeof body.decision === "string" ? body.decision : "";
 
-		if (!oauth.verifyConsentBrowser(c, handle)) {
+		if (!(await oauth.verifyConsentBrowser(c, handle))) {
 			throw new AuthorizationError("invalid_request", "This sign-in page has expired or was already used. Start connecting again.");
 		}
 		if (decision !== "approve") {
-			return go(oauth.denyConsent(c, handle));
+			return go(await oauth.denyConsent(c, handle));
 		}
 
 		const ip = resolveClientIp(c, trustProxy);
@@ -377,17 +387,15 @@ async function handleAuthorizePost(
 		const code = typeof body.code === "string" ? body.code.trim() : "";
 		if (!/^\d{6}$/.test(code)) return badCode();
 
-		const deviceId = db.consumePairCode(code);
+		const deviceId = await db.consumePairCode(code);
 		if (!deviceId) return badCode();
 
 		// Look up client name before consuming consent so grant metadata has the verified client name.
-		const row = db.sqlite
-			.prepare("SELECT client_id FROM oauth_consents WHERE handle = ?")
-			.get(handle) as { client_id: string } | undefined;
-		const client = row ? await oauth.lookupClient(row.client_id) : null;
+		const clientId = await db.getConsentClientId(handle);
+		const client = clientId ? await oauth.lookupClient(clientId) : null;
 		const clientName = client?.clientName ?? "AI app";
 		if (clientName === DASHBOARD_CLIENT) hub.stopReviewedSession(deviceId);
-		const redirectTo = oauth.completeAuthorization(c, handle, deviceId, clientName, clientName === DASHBOARD_CLIENT);
+		const redirectTo = await oauth.completeAuthorization(c, handle, deviceId, clientName, clientName === DASHBOARD_CLIENT);
 		return go(redirectTo);
 	} catch (error) {
 		return handleAuthorizeError(error);
@@ -408,10 +416,10 @@ function handleAuthorizeError(error: unknown): Response {
 }
 
 /** `Authorization: Device <deviceId>.<secret>` */
-function authenticateDeviceHeader(header: string | undefined, db: RelayDb): string | null {
+async function authenticateDeviceHeader(header: string | undefined, db: RelayStore): Promise<string | null> {
 	const m = (header ?? "").match(/^Device ([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/);
 	if (!m) return null;
-	return db.verifyDevice(m[1], sha256Hex(m[2])) ? m[1] : null;
+	return (await db.verifyDevice(m[1], sha256Hex(m[2]))) ? m[1] : null;
 }
 
 const rpcResult = (id: string | number | null, result: unknown) => Response.json({ jsonrpc: "2.0", id, result });

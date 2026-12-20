@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="support_dialog_body_web">อยู่นอกอินเดีย หรือต้องการสิ่งตอบแทน? คีย์ Pro จากเว็บไซต์ช่วยสนับสนุนงานเดียวกันนี้ — และปลดล็อกเวอร์ชัน Play Store หากคุณเปลี่ยนไปใช้ในภายหลัง</string>
-    <string name="support_get_pro_web">รับคีย์ Pro บนเว็บไซต์</string>
     <string name="support_no_browser">ไม่พบเบราว์เซอร์</string>
     <string name="settings_record_location_subtitle_fdroid">บันทึกตำแหน่งของอุปกรณ์เมื่อได้รับ SMS หรือเมื่อเพิ่มธุรกรรม</string>
     <string name="location_permission_rationale_desc_fdroid">คุณเคยปฏิเสธการเข้าถึงตำแหน่งมาก่อน ในการบันทึกตำแหน่งของธุรกรรมโดยอัตโนมัติเมื่อมี SMS หรืออีเมลเข้ามา โปรดแตะ \'ตั้งค่า\' ด้านล่าง แล้วเลือก \'อนุญาตตลอดเวลา\' ข้อมูลตำแหน่งของคุณจะอยู่บนอุปกรณ์ของคุณเท่านั้น และจะไม่มีวันถูกส่งออกไปภายนอกแอป</string>

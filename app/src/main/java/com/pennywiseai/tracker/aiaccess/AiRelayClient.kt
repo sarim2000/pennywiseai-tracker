@@ -36,7 +36,7 @@ class AiRelayClient @Inject constructor(@ApplicationContext context: Context) {
     @Serializable data class Connection(val id: String, val clientName: String, val createdAt: Long)
     @Serializable private data class Connections(val connections: List<Connection>)
 
-    class RelayException(message: String) : Exception(message)
+    class RelayException(message: String, val statusCode: Int? = null) : Exception(message)
 
     // App-private prefs, outside PennyWise backups and Android backup (allowBackup=false).
     // The device secret is additionally encrypted with a non-exportable Android Keystore key.
@@ -68,7 +68,7 @@ class AiRelayClient @Inject constructor(@ApplicationContext context: Context) {
      * doesn't carry over, so this phone registers afresh and every AI app must pair again.
      */
     fun setRelayUrl(url: String) {
-        val normalized = normalizeRelayUrl(url) ?: throw RelayException("Use an https:// address")
+        val normalized = normalizeRelayUrl(url) ?: throw RelayException("Use an http:// or https:// address")
         synchronized(this) {
             if (normalized == relay) return
             prefs.edit {
@@ -131,7 +131,12 @@ class AiRelayClient @Inject constructor(@ApplicationContext context: Context) {
         block: suspend DefaultClientWebSocketSession.() -> Unit
     ) {
         val (base, auth) = signed()
-        http.webSocket("${base.replaceFirst("https", "wss")}/device/connect", request = {
+        val wsBase = when {
+            base.startsWith("https://", ignoreCase = true) -> "wss://" + base.substring(8)
+            base.startsWith("http://", ignoreCase = true) -> "ws://" + base.substring(7)
+            else -> base
+        }
+        http.webSocket("$wsBase/device/connect", request = {
             header(HttpHeaders.Authorization, auth)
             if (reviewedVersion != null) {
                 header(HEADER_REVIEWED_WRITES, reviewedVersion.toString())
@@ -139,8 +144,26 @@ class AiRelayClient @Inject constructor(@ApplicationContext context: Context) {
         }, block = block)
     }
 
-    private fun HttpResponse.checked(): HttpResponse {
-        if (!status.isSuccess()) throw RelayException("Relay answered ${status.value}")
+    suspend fun probeRelay(url: String) {
+        val base = normalizeRelayUrl(url) ?: throw RelayException("Use an http:// or https:// address")
+        val res = http.get("$base/healthz")
+        res.checked()
+    }
+
+    private suspend fun HttpResponse.checked(): HttpResponse {
+        if (!status.isSuccess()) {
+            val rawBody = runCatching { bodyAsText() }.getOrNull()
+                ?.replace(Regex("\\s+"), " ")
+                ?.trim()
+                ?.take(160)
+                .orEmpty()
+            val detail = if (rawBody.isNotEmpty()) {
+                "HTTP ${status.value} ${status.description}: $rawBody"
+            } else {
+                "HTTP ${status.value} ${status.description}"
+            }
+            throw RelayException(detail, statusCode = status.value)
+        }
         return this
     }
 
@@ -155,11 +178,12 @@ class AiRelayClient @Inject constructor(@ApplicationContext context: Context) {
         fun connectorUrl(relay: String) = "$relay/mcp"
         fun dashboardUrl(relay: String) = "$relay/dashboard/"
 
-        /** `https://host[/path]` without a trailing slash or `/mcp`; null if it isn't https. */
+        /** `http(s)://host[/path]` without a trailing slash or `/mcp`; null if invalid. */
         fun normalizeRelayUrl(input: String): String? {
             val u = input.trim().removeSuffix("/").removeSuffix("/mcp").removeSuffix("/")
             val uri = runCatching { java.net.URI(u) }.getOrNull() ?: return null
-            return u.takeIf { uri.scheme == "https" && !uri.host.isNullOrBlank() }
+            val scheme = uri.scheme?.lowercase()
+            return u.takeIf { (scheme == "https" || scheme == "http") && !uri.host.isNullOrBlank() }
         }
     }
 }

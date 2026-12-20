@@ -9,7 +9,7 @@
     <string name="ai_access_pro_only">El acceso de AI es una función Pro.</string>
     <string name="ai_access_unlock">Desbloquear con Pro</string>
     <string name="ai_access_session_title">Sesión de AI</string>
-    <string name="ai_access_session_off">Desactivada. Elige cuánto tiempo mantener Autocent conectada o usa el mosaico Autocent AI en Ajustes rápidos.</string>
+    <string name="ai_access_session_off">Desactivada. Elige cuánto tiempo mantener Autocent conectada o usa el mosaico Autocent en Ajustes rápidos.</string>
     <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">Activa · quedan %1$d:%2$02d</string>
     <string name="ai_access_session_connecting">Conectando… · quedan %1$d:%2$02d</string>
@@ -40,7 +40,7 @@
     <string name="ai_access_relay_save">Usar este relay</string>
     <string name="ai_access_relay_reset">Usar el relay de Autocent</string>
     <string name="ai_access_relay_busy">Detén la sesión de AI antes de cambiar el relay.</string>
-    <string name="ai_access_relay_invalid">Ingresa una dirección https://, por ejemplo https://relay.example.com</string>
+    <string name="ai_access_relay_invalid">Ingresa una dirección http:// / https://, por ejemplo https://relay.example.com</string>
     <string name="ai_access_relay_saved">Relay cambiado. Vuelve a conectar tus apps de AI.</string>
     <string name="ai_access_disconnect_all">Desconectar todas las apps de AI</string>
     <string name="ai_access_disconnect_all_title">¿Desconectar todas las apps de AI?</string>
@@ -88,4 +88,7 @@
         <item quantity="one">%d change proposal waiting for your approval</item>
         <item quantity="other">%d change proposals waiting for your approval</item>
     </plurals>
+    <string name="ai_access_error_dialog_title">Error en la solicitud al relay</string>
+    <string name="ai_access_error_dialog_dismiss">Aceptar</string>
+    <string name="ai_access_error_dialog_copy">Copiar detalles</string>
 </resources>

@@ -68,6 +68,48 @@ export type TokenLookup = {
  * SQLite persistence layer for device registrations, pairing codes, and OAuth 2.1 state.
  * Stores no financial data — only device secret hashes, short-lived pairing codes, and hashed OAuth tokens.
  */
+export interface RelayStore {
+	close(): Promise<void> | void;
+	registerDevice(deviceId: string, secretHash: string, now?: number): Promise<void>;
+	verifyDevice(deviceId: string, secretHash: string, now?: number): Promise<boolean>;
+	isDeviceStale(deviceId: string, now?: number): Promise<boolean>;
+	setDeviceLastSeen(deviceId: string, lastSeen: number): Promise<void>;
+	wipeDevice(deviceId: string): Promise<void>;
+	issuePairCode(deviceId: string, now?: number): Promise<string>;
+	consumePairCode(code: string, now?: number): Promise<string | null>;
+	createClient(client: OAuthClientRecord): Promise<void>;
+	getClient(clientId: string, now?: number): Promise<OAuthClientRecord | null>;
+	extendClientExpiry(clientId: string, newExpiresAt: number): Promise<void>;
+	getCimdCache(clientId: string, now?: number): Promise<string | null>;
+	setCimdCache(clientId: string, documentJson: string, expiresAt: number): Promise<void>;
+	deleteCimdCache(clientId: string): Promise<void>;
+	createConsent(c: ConsentRecord): Promise<void>;
+	getConsentClientId(handle: string): Promise<string | null>;
+	verifyConsentCookie(handle: string, cookieTokenHash: string, now?: number): Promise<boolean>;
+	consumeConsent(handle: string, cookieTokenHash: string, now?: number): Promise<ConsentRecord | null>;
+	createAuthCode(c: AuthCodeRecord): Promise<void>;
+	consumeAuthCode(codeHash: string, now?: number): Promise<AuthCodeRecord | null>;
+	createGrantWithTokens(
+		grant: GrantRecord,
+		accessToken: { tokenHash: string; expiresAt: number },
+		refreshToken: { tokenHash: string; expiresAt: number },
+		revokeScope: "none" | "same_client_all" | "same_client_and_redirect",
+	): Promise<void>;
+	listGrants(deviceId: string, now?: number): Promise<GrantRecord[]>;
+	revokeGrant(grantId: string, deviceId: string): Promise<boolean>;
+	revokeAllGrantsForDevice(deviceId: string): Promise<void>;
+	findToken(tokenHash: string, kind: "access" | "refresh", now?: number): Promise<TokenLookup | null>;
+	rotateRefreshToken(
+		matched: TokenLookup,
+		presentedHash: string,
+		newAccess: { tokenHash: string; expiresAt: number },
+		newRefresh: { tokenHash: string; expiresAt: number },
+		newGrantExpiresAt: number,
+	): Promise<void>;
+	recordAssertionJti(jtiHash: string, expiresAt: number, now?: number): Promise<boolean>;
+	purgeExpired(now?: number): Promise<void>;
+}
+
 export class RelayDb {
 	readonly sqlite: DatabaseSync;
 
@@ -328,6 +370,20 @@ export class RelayDb {
 			);
 	}
 
+	getConsentClientId(handle: string): string | null {
+		const row = this.sqlite
+			.prepare("SELECT client_id FROM oauth_consents WHERE handle = ?")
+			.get(handle) as { client_id: string } | undefined;
+		return row?.client_id ?? null;
+	}
+
+	verifyConsentCookie(handle: string, cookieTokenHash: string, now = Date.now()): boolean {
+		const row = this.sqlite
+			.prepare("SELECT cookie_token_hash, expires_at FROM oauth_consents WHERE handle = ?")
+			.get(handle) as { cookie_token_hash: string; expires_at: number } | undefined;
+		return row !== undefined && row.expires_at > now && safeEqualHex(row.cookie_token_hash, cookieTokenHash);
+	}
+
 	consumeConsent(handle: string, cookieTokenHash: string, now = Date.now()): ConsentRecord | null {
 		const row = this.sqlite
 			.prepare("SELECT * FROM oauth_consents WHERE handle = ? AND expires_at > ?")
@@ -572,6 +628,50 @@ function mapGrantRow(row: Record<string, unknown>): GrantRecord {
 		createdAt: Number(row.created_at),
 		expiresAt: Number(row.expires_at),
 	};
+}
+
+export class SqliteRelayStore implements RelayStore {
+	constructor(readonly db: RelayDb) {}
+
+	close(): void { this.db.close(); }
+	async registerDevice(deviceId: string, secretHash: string, now?: number): Promise<void> { this.db.registerDevice(deviceId, secretHash, now); }
+	async verifyDevice(deviceId: string, secretHash: string, now?: number): Promise<boolean> { return this.db.verifyDevice(deviceId, secretHash, now); }
+	async isDeviceStale(deviceId: string, now?: number): Promise<boolean> { return this.db.isDeviceStale(deviceId, now); }
+	async setDeviceLastSeen(deviceId: string, lastSeen: number): Promise<void> { this.db.setDeviceLastSeen(deviceId, lastSeen); }
+	async wipeDevice(deviceId: string): Promise<void> { this.db.wipeDevice(deviceId); }
+	async issuePairCode(deviceId: string, now?: number): Promise<string> { return this.db.issuePairCode(deviceId, now); }
+	async consumePairCode(code: string, now?: number): Promise<string | null> { return this.db.consumePairCode(code, now); }
+	async createClient(client: OAuthClientRecord): Promise<void> { this.db.createClient(client); }
+	async getClient(clientId: string, now?: number): Promise<OAuthClientRecord | null> { return this.db.getClient(clientId, now); }
+	async extendClientExpiry(clientId: string, newExpiresAt: number): Promise<void> { this.db.extendClientExpiry(clientId, newExpiresAt); }
+	async getCimdCache(clientId: string, now?: number): Promise<string | null> { return this.db.getCimdCache(clientId, now); }
+	async setCimdCache(clientId: string, documentJson: string, expiresAt: number): Promise<void> { this.db.setCimdCache(clientId, documentJson, expiresAt); }
+	async deleteCimdCache(clientId: string): Promise<void> { this.db.deleteCimdCache(clientId); }
+	async createConsent(c: ConsentRecord): Promise<void> { this.db.createConsent(c); }
+	async getConsentClientId(handle: string): Promise<string | null> { return this.db.getConsentClientId(handle); }
+	async verifyConsentCookie(handle: string, cookieTokenHash: string, now?: number): Promise<boolean> { return this.db.verifyConsentCookie(handle, cookieTokenHash, now); }
+	async consumeConsent(handle: string, cookieTokenHash: string, now?: number): Promise<ConsentRecord | null> { return this.db.consumeConsent(handle, cookieTokenHash, now); }
+	async createAuthCode(c: AuthCodeRecord): Promise<void> { this.db.createAuthCode(c); }
+	async consumeAuthCode(codeHash: string, now?: number): Promise<AuthCodeRecord | null> { return this.db.consumeAuthCode(codeHash, now); }
+	async createGrantWithTokens(
+		grant: GrantRecord,
+		accessToken: { tokenHash: string; expiresAt: number },
+		refreshToken: { tokenHash: string; expiresAt: number },
+		revokeScope: "none" | "same_client_all" | "same_client_and_redirect",
+	): Promise<void> { this.db.createGrantWithTokens(grant, accessToken, refreshToken, revokeScope); }
+	async listGrants(deviceId: string, now?: number): Promise<GrantRecord[]> { return this.db.listGrants(deviceId, now); }
+	async revokeGrant(grantId: string, deviceId: string): Promise<boolean> { return this.db.revokeGrant(grantId, deviceId); }
+	async revokeAllGrantsForDevice(deviceId: string): Promise<void> { this.db.revokeAllGrantsForDevice(deviceId); }
+	async findToken(tokenHash: string, kind: "access" | "refresh", now?: number): Promise<TokenLookup | null> { return this.db.findToken(tokenHash, kind, now); }
+	async rotateRefreshToken(
+		matched: TokenLookup,
+		presentedHash: string,
+		newAccess: { tokenHash: string; expiresAt: number },
+		newRefresh: { tokenHash: string; expiresAt: number },
+		newGrantExpiresAt: number,
+	): Promise<void> { this.db.rotateRefreshToken(matched, presentedHash, newAccess, newRefresh, newGrantExpiresAt); }
+	async recordAssertionJti(jtiHash: string, expiresAt: number, now?: number): Promise<boolean> { return this.db.recordAssertionJti(jtiHash, expiresAt, now); }
+	async purgeExpired(now?: number): Promise<void> { this.db.purgeExpired(now); }
 }
 
 export function safeEqualHex(a: string, b: string): boolean {

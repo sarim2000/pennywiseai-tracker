@@ -30,7 +30,7 @@ Whenever a user asks an AI agent to check, plan, or perform an upstream sync, **
      4. *UI / Refactorings* (flag anything touching fork-protected screens or compact layout conventions)
    - **D. Fork Invariant Check:** Verify impact on the standing invariants in §3.
 4. **Proactively ask numbered Decision Questions** (highlighting ambiguities, UX trade-offs, schema changes, or fork-vs-upstream behavior choices) and wait for the user's answers before executing.
-5. **Keep docs & state current:** Update relevant markdown docs (`AGENTS.md` rule) and all 14 `values*` string directories when behavior changes, and call `advance-base` only after verification passes.
+5. **Keep docs, upstream base version & state current:** Update relevant markdown docs (`AGENTS.md` rule) and all 14 `values*` string directories when behavior changes, and run `python scripts/upstream_sync.py advance-base <sha>` only after verification passes — it automatically updates `base_commit`, `upstream_version`, and `upstream_version_code` in `scripts/upstream_sync_state.json` (fed into `AboutScreen` via `BuildConfig`) and syncs the `<!-- UPSTREAM_BASE -->` marker in `README.md`.
 
 ### F. Rebranding & History-Preserving Fork Rules (Autocent)
 - **Never rename files, classes, or packages** (`com.pennywiseai.tracker`, `PennyWiseApplication`, `PennyWiseDatabase`, `PennyWiseBackup`, `ProViews.kt`, etc.) — keeping paths and symbols intact ensures 3-way merges from upstream work cleanly and `git log`/`git blame` never hit rename thresholds (`<50%` file diff rule).

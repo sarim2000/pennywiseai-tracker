@@ -1,5 +1,7 @@
 package com.pennywiseai.tracker.presentation.settings
 
+import android.content.Intent
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
@@ -17,7 +19,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Help
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Message
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,7 +57,9 @@ import kotlinx.coroutines.launch
 
 data class FAQItem(
     @StringRes val question: Int,
-    @StringRes val answer: Int
+    @StringRes val answer: Int,
+    val linkLabel: String? = null,
+    val linkUrl: String? = null
 )
 
 private data class GuideChapter(
@@ -141,8 +147,18 @@ fun FAQScreen(
                 items = listOf(
                     FAQItem(R.string.faq_ai_download_question, R.string.faq_ai_download_answer),
                     FAQItem(R.string.faq_ai_ask_question, R.string.faq_ai_ask_answer),
-                    FAQItem(R.string.faq_finbrain_overview_question, R.string.faq_finbrain_overview_answer),
-                    FAQItem(R.string.faq_finbrain_why_wait_question, R.string.faq_finbrain_why_wait_answer)
+                    FAQItem(
+                        R.string.faq_finbrain_overview_question,
+                        R.string.faq_finbrain_overview_answer,
+                        linkLabel = "Read the Financial Brain guide",
+                        linkUrl = com.pennywiseai.tracker.core.Constants.Links.FINANCIAL_BRAIN_GUIDE_DOC_URL
+                    ),
+                    FAQItem(
+                        R.string.faq_finbrain_why_wait_question,
+                        R.string.faq_finbrain_why_wait_answer,
+                        linkLabel = "Read the Financial Brain guide",
+                        linkUrl = com.pennywiseai.tracker.core.Constants.Links.FINANCIAL_BRAIN_GUIDE_DOC_URL
+                    )
                 )
             ),
             GuideChapter(
@@ -156,7 +172,12 @@ fun FAQScreen(
                     FAQItem(R.string.faq_multiple_accounts_question, R.string.faq_multiple_accounts_answer),
                     FAQItem(R.string.faq_ignored_vs_tracking_question, R.string.faq_ignored_vs_tracking_answer),
                     FAQItem(R.string.faq_analytics_trends_auto_question, R.string.faq_analytics_trends_auto_answer),
-                    FAQItem(R.string.faq_external_automation_question, R.string.faq_external_automation_answer)
+                    FAQItem(
+                        R.string.faq_external_automation_question,
+                        R.string.faq_external_automation_answer,
+                        linkLabel = "Read the Automation guide",
+                        linkUrl = com.pennywiseai.tracker.core.Constants.Links.AUTOMATION_GUIDE_DOC_URL
+                    )
                 )
             )
         )
@@ -321,6 +342,62 @@ fun FAQScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+
+                // ── Online Guide Button (at end of screen, spaced like chapters) ──
+                item("web_guide") {
+                    val context = LocalContext.current
+                    val cs = MaterialTheme.colorScheme
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Dimensions.Padding.content)
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse(com.pennywiseai.tracker.core.Constants.Links.WEB_SITE_URL)
+                                    )
+                                )
+                            },
+                        shape = RoundedCornerShape(18.dp),
+                        color = cs.primaryContainer.copy(alpha = 0.55f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Spacing.md, vertical = Spacing.smd),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.smd)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.faq_web_guide_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.faq_web_guide_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
@@ -536,6 +613,26 @@ private fun QuestionExpandableCard(
                         color = cs.onSurfaceVariant,
                         lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
                     )
+                    if (item.linkLabel != null && item.linkUrl != null) {
+                        val linkContext = LocalContext.current
+                        Spacer(modifier = Modifier.height(Spacing.smd))
+                        Text(
+                            text = item.linkLabel,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                            ),
+                            color = cs.primary,
+                            modifier = Modifier.clickable {
+                                linkContext.startActivity(
+                                    android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(item.linkUrl)
+                                    )
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }

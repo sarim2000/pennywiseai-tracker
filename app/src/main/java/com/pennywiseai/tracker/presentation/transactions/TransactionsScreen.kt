@@ -13,6 +13,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import com.pennywiseai.tracker.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -55,6 +56,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -496,35 +498,62 @@ fun TransactionsScreen(
             }
         },
         floatingActionButton = {
-            if (navDock == null) Column(
-                modifier = Modifier.padding(bottom = bottomBarClearance),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                // Export FAB (only show if transactions exist)
-                if (uiState.transactions.isNotEmpty()) {
-                    SmallFloatingActionButton(
-                        onClick = { showExportDialog = true },
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FileDownload,
-                            contentDescription = stringResource(R.string.txn_list_export_csv),
-                            modifier = Modifier.size(Dimensions.Icon.medium)
+            if (navDock == null) {
+                val toggleNavBarStyle = com.pennywiseai.tracker.ui.components.LocalToggleNavBarStyle.current
+                val fabSwipeThresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
+                val fabSwipeDownModifier = if (toggleNavBarStyle != null) {
+                    Modifier.pointerInput(toggleNavBarStyle) {
+                        var dragY = 0f
+                        var triggered = false
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                dragY = 0f
+                                triggered = false
+                            },
+                            onVerticalDrag = { _, dragAmount ->
+                                dragY += dragAmount
+                                if (!triggered && dragY > fabSwipeThresholdPx) {
+                                    triggered = true
+                                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                    toggleNavBarStyle()
+                                }
+                            }
                         )
                     }
-                }
-                
-                // Add Transaction FAB (consistent with Home screen)
-                SmallFloatingActionButton(
-                    onClick = onAddTransactionClick,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                } else Modifier
+
+                Column(
+                    modifier = Modifier.padding(bottom = bottomBarClearance),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = stringResource(R.string.txn_list_add_transaction)
-                    )
+                    // Export FAB (only show if transactions exist)
+                    if (uiState.transactions.isNotEmpty()) {
+                        SmallFloatingActionButton(
+                            onClick = { showExportDialog = true },
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = fabSwipeDownModifier
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FileDownload,
+                                contentDescription = stringResource(R.string.txn_list_export_csv),
+                                modifier = Modifier.size(Dimensions.Icon.medium)
+                            )
+                        }
+                    }
+
+                    // Add Transaction FAB (consistent with Home screen)
+                    SmallFloatingActionButton(
+                        onClick = onAddTransactionClick,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = fabSwipeDownModifier
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = stringResource(R.string.txn_list_add_transaction)
+                        )
+                    }
                 }
             }
         }

@@ -2,9 +2,12 @@ package com.pennywiseai.tracker.presentation.settings
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import com.pennywiseai.tracker.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -57,10 +60,12 @@ import com.pennywiseai.tracker.ui.components.PreferenceSwitch
 import com.pennywiseai.tracker.ui.components.SupportDevelopmentDialog
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
+import com.pennywiseai.tracker.ui.components.cards.HighlightableSettingRow
 import com.pennywiseai.tracker.ui.components.cards.IconTile
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import kotlinx.coroutines.delay
 import com.pennywiseai.tracker.ui.effects.TurningShape
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.effects.reveal
@@ -101,6 +106,7 @@ fun SettingsScreen(
     val themeUiState by themeViewModel.themeUiState.collectAsStateWithLifecycle()
     var showUpgradeSheet by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     val isFdroidBuild = BuildConfig.IS_FDROID_BUILD
 
     fun open(section: SettingsSection) = onNavigate(SettingsPage(section))
@@ -217,6 +223,124 @@ fun SettingsScreen(
             else -> Icons.Default.LightMode
         }
 
+        // ── Settings Search Bar ──
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.settings_search_placeholder),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(
+                            imageVector = Icons.Default.Clear,
+                            contentDescription = stringResource(R.string.settings_search_clear),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(20.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                unfocusedBorderColor = Color.Transparent
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = Spacing.xs)
+        )
+
+        val trimmedQuery = searchQuery.trim()
+        if (trimmedQuery.isNotEmpty()) {
+            val resolvedEntries = settingsSearchEntries.map { entry ->
+                Triple(
+                    entry,
+                    stringResource(entry.titleRes),
+                    stringResource(entry.sectionLabelRes)
+                )
+            }
+            val queryLower = trimmedQuery.lowercase()
+            val matches = resolvedEntries
+                .mapNotNull { (entry, title, sectionLabel) ->
+                    val titleLower = title.lowercase()
+                    val sectionLower = sectionLabel.lowercase()
+                    val keywordsLower = entry.keywords.lowercase()
+                    val rank = when {
+                        titleLower.startsWith(queryLower) -> 0
+                        titleLower.contains(queryLower) -> 1
+                        keywordsLower.split(' ').any { it.startsWith(queryLower) } -> 2
+                        sectionLower.contains(queryLower) || keywordsLower.contains(queryLower) -> 3
+                        else -> null
+                    }
+                    rank?.let { Triple(it, Triple(entry, title, sectionLabel), titleLower) }
+                }
+                .sortedWith(compareBy({ it.first }, { it.third }))
+                .map { it.second }
+
+            if (matches.isEmpty()) {
+                SettingsGroup {
+                    GroupedRow(position = ListItemPosition.Single) {
+                        IconTile(
+                            icon = Icons.Default.SearchOff,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        RowLabels(
+                            title = stringResource(R.string.settings_search_no_results),
+                            subtitle = trimmedQuery
+                        )
+                    }
+                }
+            } else {
+                SettingsGroup {
+                    matches.forEachIndexed { index, (entry, title, sectionLabel) ->
+                        val (bg, fg) = tonal(entry.color, isDarkEffective)
+                        val position = when {
+                            matches.size == 1 -> ListItemPosition.Single
+                            index == 0 -> ListItemPosition.Top
+                            index == matches.lastIndex -> ListItemPosition.Bottom
+                            else -> ListItemPosition.Middle
+                        }
+                        SettingsNavItem(
+                            icon = entry.icon,
+                            iconBgColor = bg,
+                            iconTint = fg,
+                            title = title,
+                            subtitle = sectionLabel,
+                            position = position,
+                            onClick = {
+                                when (val target = entry.target) {
+                                    is SearchTarget.Section -> {
+                                        val highlight = if (target.highlightByTitle) {
+                                            "$HIGHLIGHT_TITLE_PREFIX$title"
+                                        } else null
+                                        onNavigate(SettingsPage(target.section, highlightSetting = highlight))
+                                    }
+                                    is SearchTarget.Screen -> onNavigate(target.key)
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(Spacing.md))
+        } else {
+
         // ── Quick Toggles Bar ──
         SectionHeaderV2(
             title = stringResource(R.string.settings_quick_toggles),
@@ -248,7 +372,8 @@ fun SettingsScreen(
                             themeViewModel.updateAmoledMode(false)
                         }
                     }
-                }
+                },
+                onLongClick = { onNavigate(Appearance()) }
             )
             val activity = context as? androidx.fragment.app.FragmentActivity
             QuickToggleTile(
@@ -265,6 +390,9 @@ fun SettingsScreen(
                             settingsViewModel.disableIncomeLockWithAuth(act)
                         } ?: settingsViewModel.updateIsIncomeHiddenByDefault(false)
                     }
+                },
+                onLongClick = {
+                    onNavigate(SettingsPage(SettingsSection.SECURITY, highlightSetting = "income_lock"))
                 }
             )
         }
@@ -332,6 +460,7 @@ fun SettingsScreen(
             onClick = { onNavigate(About) }
         )
         Spacer(modifier = Modifier.height(Spacing.md))
+        }
     }
 
     if (showUpgradeSheet) {
@@ -436,21 +565,30 @@ private fun BentoCard(
 /**
  * Compact Quick Toggle tile with bouncy spring feedback.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun QuickToggleTile(
     label: String,
     icon: ImageVector,
     active: Boolean,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val bg = if (active) cs.primaryContainer else cs.surfaceContainerHigh
     val fg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
+    val clickModifier = if (onLongClick != null) {
+        Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier.springClick(shape = RoundedCornerShape(20.dp), onClick = onClick)
+    }
     Row(
         modifier = modifier
             .height(60.dp)
-            .springClick(shape = RoundedCornerShape(20.dp), onClick = onClick)
+            .then(clickModifier)
             .background(bg, RoundedCornerShape(20.dp))
             .padding(horizontal = Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
@@ -557,25 +695,44 @@ internal fun SettingsNavItem(
     trailingText: String? = null,
     trailingIcon: ImageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight
 ) {
-    GroupedRow(position = position, onClick = onClick) {
-        IconTile(icon = icon, containerColor = iconBgColor, contentColor = iconTint)
-        RowLabels(title = title, subtitle = subtitle)
-        if (trailingText != null) {
-            Text(
-                text = trailingText,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.MiddleEllipsis,
-                modifier = Modifier.widthIn(max = Dimensions.Component.rowValueMaxWidth)
+    val highlightedTitle = LocalHighlightedSettingTitle.current
+    val isSearchHighlighted = highlightedTitle != null && highlightedTitle == title
+    val rowContent: @Composable () -> Unit = {
+        GroupedRow(position = position, onClick = onClick) {
+            IconTile(icon = icon, containerColor = iconBgColor, contentColor = iconTint)
+            RowLabels(title = title, subtitle = subtitle)
+            if (trailingText != null) {
+                Text(
+                    text = trailingText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.MiddleEllipsis,
+                    modifier = Modifier.widthIn(max = Dimensions.Component.rowValueMaxWidth)
+                )
+            }
+            Icon(
+                imageVector = trailingIcon,
+                contentDescription = null,
+                modifier = Modifier.size(Dimensions.Icon.inline),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Icon(
-            imageVector = trailingIcon,
-            contentDescription = null,
-            modifier = Modifier.size(Dimensions.Icon.inline),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    }
+    if (isSearchHighlighted) {
+        var showHighlight by remember(title) { mutableStateOf(true) }
+        val requester = remember { BringIntoViewRequester() }
+        LaunchedEffect(title) {
+            showHighlight = true
+            requester.bringIntoView()
+            delay(3000)
+            showHighlight = false
+        }
+        HighlightableSettingRow(isHighlighted = showHighlight, bringIntoViewRequester = requester) {
+            rowContent()
+        }
+    } else {
+        rowContent()
     }
 }
 
@@ -592,24 +749,43 @@ internal fun SettingsSwitchRow(
     enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    GroupedRow(
-        position = position,
-        enabled = enabled,
-        modifier = modifier,
-        onClick = { onCheckedChange(!checked) }
-    ) {
-        IconTile(icon = icon, containerColor = iconBgColor, contentColor = iconTint)
-        RowLabels(
-            title = title,
-            subtitle = subtitle,
-            subtitleColor = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
-            else MaterialTheme.colorScheme.error
-        )
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled
-        )
+    val highlightedTitle = LocalHighlightedSettingTitle.current
+    val isSearchHighlighted = highlightedTitle != null && highlightedTitle == title
+    val rowContent: @Composable () -> Unit = {
+        GroupedRow(
+            position = position,
+            enabled = enabled,
+            modifier = modifier,
+            onClick = { onCheckedChange(!checked) }
+        ) {
+            IconTile(icon = icon, containerColor = iconBgColor, contentColor = iconTint)
+            RowLabels(
+                title = title,
+                subtitle = subtitle,
+                subtitleColor = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.error
+            )
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = enabled
+            )
+        }
+    }
+    if (isSearchHighlighted) {
+        var showHighlight by remember(title) { mutableStateOf(true) }
+        val requester = remember { BringIntoViewRequester() }
+        LaunchedEffect(title) {
+            showHighlight = true
+            requester.bringIntoView()
+            delay(3000)
+            showHighlight = false
+        }
+        HighlightableSettingRow(isHighlighted = showHighlight, bringIntoViewRequester = requester) {
+            rowContent()
+        }
+    } else {
+        rowContent()
     }
 }
 

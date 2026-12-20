@@ -228,6 +228,38 @@ class TransactionLinkRepository @Inject constructor(
     ): Flow<List<TransactionEntity>> {
         val isExpense = currentTransaction.transactionType == TransactionType.EXPENSE ||
             currentTransaction.transactionType == TransactionType.CREDIT
+        val dmm = demoModeManager
+        if (dmm != null && demoDataStore != null) {
+            return dmm.isDemoModeActive.flatMapLatest { isDemo ->
+                if (isDemo) {
+                    combine(demoDataStore.links, demoDataStore.transactions) { allLinks, allTxns ->
+                        filterLinkCandidates(
+                            currentTransaction = currentTransaction,
+                            isExpense = isExpense,
+                            existingLinks = allLinks.filter {
+                                if (isExpense) it.expenseId == currentTransaction.id
+                                else it.incomeId == currentTransaction.id
+                            },
+                            allTxns = allTxns.filter { it.duplicateOfId == null },
+                            allLinks = allLinks,
+                            showPast = showPast,
+                            query = query
+                        )
+                    }
+                } else {
+                    observeCandidatesFromDao(currentTransaction, isExpense, showPast, query)
+                }
+            }
+        }
+        return observeCandidatesFromDao(currentTransaction, isExpense, showPast, query)
+    }
+
+    private fun observeCandidatesFromDao(
+        currentTransaction: TransactionEntity,
+        isExpense: Boolean,
+        showPast: Boolean,
+        query: String
+    ): Flow<List<TransactionEntity>> {
         val rawLinksFlow = if (isExpense) {
             transactionLinkDao.getLinksForExpense(currentTransaction.id)
         } else {
@@ -240,60 +272,80 @@ class TransactionLinkRepository @Inject constructor(
             .flowOn(Dispatchers.IO)
 
         return combine(rawLinksFlow, allTxnsFlow, transactionLinkDao.getAllLinks()) { existingLinks, allTxns, allLinks ->
-            val alreadyLinkedIds = if (isExpense) {
-                existingLinks.mapTo(HashSet()) { it.incomeId }
+            filterLinkCandidates(
+                currentTransaction = currentTransaction,
+                isExpense = isExpense,
+                existingLinks = existingLinks,
+                allTxns = allTxns,
+                allLinks = allLinks,
+                showPast = showPast,
+                query = query
+            )
+        }
+    }
+
+    private fun filterLinkCandidates(
+        currentTransaction: TransactionEntity,
+        isExpense: Boolean,
+        existingLinks: List<TransactionLinkEntity>,
+        allTxns: List<TransactionEntity>,
+        allLinks: List<TransactionLinkEntity>,
+        showPast: Boolean,
+        query: String
+    ): List<TransactionEntity> {
+        val alreadyLinkedIds = if (isExpense) {
+            existingLinks.mapTo(HashSet()) { it.incomeId }
+        } else {
+            existingLinks.mapTo(HashSet()) { it.expenseId }
+        }
+        alreadyLinkedIds.add(currentTransaction.id)
+
+        val allocatedMap = mutableMapOf<Long, BigDecimal>()
+        for (l in allLinks) {
+            if (isExpense) {
+                val acc = allocatedMap.getOrDefault(l.incomeId, BigDecimal.ZERO)
+                allocatedMap[l.incomeId] = acc + l.incomeAmount
             } else {
-                existingLinks.mapTo(HashSet()) { it.expenseId }
+                val acc = allocatedMap.getOrDefault(l.expenseId, BigDecimal.ZERO)
+                allocatedMap[l.expenseId] = acc + l.expenseAmount
             }
-            alreadyLinkedIds.add(currentTransaction.id)
+        }
 
-            val allocatedMap = mutableMapOf<Long, BigDecimal>()
-            for (l in allLinks) {
-                if (isExpense) {
-                    val acc = allocatedMap.getOrDefault(l.incomeId, BigDecimal.ZERO)
-                    allocatedMap[l.incomeId] = acc + l.incomeAmount
-                } else {
-                    val acc = allocatedMap.getOrDefault(l.expenseId, BigDecimal.ZERO)
-                    allocatedMap[l.expenseId] = acc + l.expenseAmount
+        return allTxns.filter { candidate ->
+            if (candidate.isDeleted) return@filter false
+            if (candidate.id in alreadyLinkedIds) return@filter false
+
+            val typeMatches = if (isExpense) {
+                candidate.transactionType == TransactionType.INCOME
+            } else {
+                candidate.transactionType == TransactionType.EXPENSE ||
+                    candidate.transactionType == TransactionType.CREDIT
+            }
+            if (!typeMatches) return@filter false
+
+            val allocated = allocatedMap[candidate.id] ?: BigDecimal.ZERO
+            if (candidate.amount - allocated <= BigDecimal.ZERO) return@filter false
+
+            if (showPast) {
+                if (candidate.dateTime >= currentTransaction.dateTime) {
+                    return@filter false
+                }
+            } else {
+                if (candidate.dateTime < currentTransaction.dateTime) {
+                    return@filter false
                 }
             }
 
-            allTxns.filter { candidate ->
-                if (candidate.isDeleted) return@filter false
-                if (candidate.id in alreadyLinkedIds) return@filter false
-
-                val typeMatches = if (isExpense) {
-                    candidate.transactionType == TransactionType.INCOME
-                } else {
-                    candidate.transactionType == TransactionType.EXPENSE ||
-                        candidate.transactionType == TransactionType.CREDIT
-                }
-                if (!typeMatches) return@filter false
-
-                val allocated = allocatedMap[candidate.id] ?: BigDecimal.ZERO
-                if (candidate.amount - allocated <= BigDecimal.ZERO) return@filter false
-
-                if (showPast) {
-                    if (candidate.dateTime >= currentTransaction.dateTime) {
-                        return@filter false
-                    }
-                } else {
-                    if (candidate.dateTime < currentTransaction.dateTime) {
-                        return@filter false
-                    }
-                }
-
-                if (query.isNotBlank()) {
-                    val q = query.trim().lowercase()
-                    val matches = candidate.merchantName.lowercase().contains(q) ||
-                        (candidate.description?.lowercase()?.contains(q) == true) ||
-                        candidate.amount.toPlainString().contains(q) ||
-                        candidate.category.lowercase().contains(q)
-                    if (!matches) return@filter false
-                }
-
-                true
+            if (query.isNotBlank()) {
+                val q = query.trim().lowercase()
+                val matches = candidate.merchantName.lowercase().contains(q) ||
+                    (candidate.description?.lowercase()?.contains(q) == true) ||
+                    candidate.amount.toPlainString().contains(q) ||
+                    candidate.category.lowercase().contains(q)
+                if (!matches) return@filter false
             }
+
+            true
         }
     }
 
@@ -312,8 +364,11 @@ class TransactionLinkRepository @Inject constructor(
         val expenseTx = if (isCurrentExpense) currentTransaction else candidate
         val incomeTx = if (isCurrentExpense) candidate else currentTransaction
 
-        val expenseLinks = transactionLinkDao.getLinksForExpenseSync(expenseTx.id)
-        val incomeLinks = transactionLinkDao.getLinksForIncomeSync(incomeTx.id)
+        val isDemo = demoModeManager?.isDemoActive == true && demoDataStore != null
+        val expenseLinks = if (isDemo) demoDataStore!!.links.value.filter { it.expenseId == expenseTx.id }
+            else transactionLinkDao.getLinksForExpenseSync(expenseTx.id)
+        val incomeLinks = if (isDemo) demoDataStore!!.links.value.filter { it.incomeId == incomeTx.id }
+            else transactionLinkDao.getLinksForIncomeSync(incomeTx.id)
 
         val alreadyAllocatedExpense = expenseLinks.fold(BigDecimal.ZERO) { acc, l -> acc + l.expenseAmount }
         val alreadyAllocatedIncome = incomeLinks.fold(BigDecimal.ZERO) { acc, l -> acc + l.incomeAmount }
@@ -404,6 +459,35 @@ class TransactionLinkRepository @Inject constructor(
         expenseAmount: BigDecimal,
         incomeAmount: BigDecimal
     ) {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            val allTxns = demoDataStore.transactions.value
+            val expenseTx = allTxns.firstOrNull { it.id == expenseId } ?: return
+            val incomeTx = allTxns.firstOrNull { it.id == incomeId } ?: return
+            val alreadyExp = demoDataStore.links.value.filter { it.expenseId == expenseId }
+                .fold(BigDecimal.ZERO) { acc, l -> acc + l.expenseAmount }
+            val alreadyInc = demoDataStore.links.value.filter { it.incomeId == incomeId }
+                .fold(BigDecimal.ZERO) { acc, l -> acc + l.incomeAmount }
+            val remExp = (expenseTx.amount - alreadyExp).coerceAtLeast(BigDecimal.ZERO)
+            val remInc = (incomeTx.amount - alreadyInc).coerceAtLeast(BigDecimal.ZERO)
+            val (clampedExp, clampedInc) = if (expenseTx.currency.equals(incomeTx.currency, ignoreCase = true)) {
+                val c = expenseAmount.min(remExp.min(remInc)).coerceAtLeast(BigDecimal.ZERO)
+                c to c
+            } else {
+                expenseAmount.min(remExp).coerceAtLeast(BigDecimal.ZERO) to incomeAmount.min(remInc).coerceAtLeast(BigDecimal.ZERO)
+            }
+            if (clampedExp > BigDecimal.ZERO && clampedInc > BigDecimal.ZERO) {
+                demoDataStore.addLink(
+                    TransactionLinkEntity(
+                        expenseId = expenseId,
+                        incomeId = incomeId,
+                        expenseAmount = clampedExp,
+                        incomeAmount = clampedInc,
+                        createdAt = LocalDateTime.now()
+                    )
+                )
+            }
+            return
+        }
         val expenseTx = transactionDao.getTransactionById(expenseId) ?: return
         val incomeTx = transactionDao.getTransactionById(incomeId) ?: return
 
@@ -455,6 +539,10 @@ class TransactionLinkRepository @Inject constructor(
      * Unlinks by link ID and proportionally scales splits back up.
      */
     suspend fun unlink(linkId: Long) {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            demoDataStore.removeLink(linkId)
+            return
+        }
         val link = transactionLinkDao.getLinkByIdSync(linkId)
         if (link != null) {
             val expenseTx = transactionDao.getTransactionById(link.expenseId)
@@ -488,6 +576,11 @@ class TransactionLinkRepository @Inject constructor(
      * Unlinks by transaction pair and proportionally scales splits back up.
      */
     suspend fun unlinkPair(expenseId: Long, incomeId: Long) {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            val match = demoDataStore.links.value.firstOrNull { it.expenseId == expenseId && it.incomeId == incomeId }
+            if (match != null) demoDataStore.removeLink(match.id)
+            return
+        }
         val expenseLinks = transactionLinkDao.getLinksForExpenseSync(expenseId)
         val matchingLink = expenseLinks.firstOrNull { it.incomeId == incomeId }
         if (matchingLink != null) {

@@ -1,0 +1,27 @@
+services:
+  autocent-web:
+    build:
+      context: ..
+      dockerfile: pennywise-web/Dockerfile
+    container_name: autocent-web
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      BRAND_NAME: "Autocent"
+      SITE_ORIGIN: "https://autocent.paresh.is-cool.dev"
+      REPO_URL: "https://github.com/paresh996/autocent"
+      # Replace `postgres` with your existing Postgres container's name (or host IP).
+      DATABASE_URL: "jdbc:postgresql://postgres:5432/pennywise"
+      DATABASE_USER: "${DATABASE_USER:-postgres}"
+      DATABASE_PASSWORD: "${DATABASE_PASSWORD:-postgres}"
+    networks:
+      - postgres_net
+
+networks:
+  # Must match the Docker network your existing Postgres container is attached to.
+  # Check with: docker inspect <your-pg-container> --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}'
+  postgres_net:
+    external: true
+    name: "${POSTGRES_DOCKER_NETWORK:-postgres_default}"

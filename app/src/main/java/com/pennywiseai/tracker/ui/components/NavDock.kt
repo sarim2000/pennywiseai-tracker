@@ -5,7 +5,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -32,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.pennywiseai.tracker.ui.theme.Dimensions
+import kotlin.math.abs
 
 /**
  * The one primary action a tab docks beside the floating nav bar (Home's Sync,
@@ -77,6 +84,9 @@ class NavDockState {
  */
 val LocalNavDock = staticCompositionLocalOf<NavDockState?> { null }
 
+/** Toggle between Normal and Floating bottom navigation bar styles. */
+val LocalToggleNavBarStyle = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 /** Docks [action] beside the nav bar while this composable is on screen. */
 @Composable
 fun DockNavAction(action: NavDockAction) {
@@ -104,10 +114,35 @@ internal fun DockedActionButton(
         label = "dockedActionCorner"
     )
     val shape = RoundedCornerShape(cornerRadius)
+    val toggleNavBarStyle = LocalToggleNavBarStyle.current
+    val haptic = LocalHapticFeedback.current
+    val swipeThresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
     Box(
         modifier = modifier
             .then(action.onPositioned?.let { Modifier.spotlightTarget(it) } ?: Modifier)
             .size(Dimensions.Component.floatingNavHeight)
+            .then(
+                if (toggleNavBarStyle != null) {
+                    Modifier.pointerInput(toggleNavBarStyle) {
+                        var dragY = 0f
+                        var triggered = false
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                dragY = 0f
+                                triggered = false
+                            },
+                            onVerticalDrag = { _, dragAmount ->
+                                dragY += dragAmount
+                                if (!triggered && abs(dragY) > swipeThresholdPx) {
+                                    triggered = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    toggleNavBarStyle()
+                                }
+                            }
+                        )
+                    }
+                } else Modifier
+            )
             .shadow(
                 elevation = if (elevated) Dimensions.Elevation.bottomBar else Dimensions.Elevation.none,
                 shape = shape

@@ -9,7 +9,7 @@
     <string name="ai_access_pro_only">Доступ для AI — функция Pro.</string>
     <string name="ai_access_unlock">Открыть с Pro</string>
     <string name="ai_access_session_title">AI-сессия</string>
-    <string name="ai_access_session_off">Выключена. Выберите, на сколько подключить Autocent, или используйте плитку Autocent AI в быстрых настройках.</string>
+    <string name="ai_access_session_off">Выключена. Выберите, на сколько подключить Autocent, или используйте плитку Autocent в быстрых настройках.</string>
     <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">Включена · осталось %1$d:%2$02d</string>
     <string name="ai_access_session_connecting">Подключение… · осталось %1$d:%2$02d</string>
@@ -40,7 +40,7 @@
     <string name="ai_access_relay_save">Использовать этот</string>
     <string name="ai_access_relay_reset">Ретранслятор Autocent</string>
     <string name="ai_access_relay_busy">Остановите AI-сессию, прежде чем менять ретранслятор.</string>
-    <string name="ai_access_relay_invalid">Введите адрес https://, например https://relay.example.com</string>
+    <string name="ai_access_relay_invalid">Введите адрес http:// / https://, например https://relay.example.com</string>
     <string name="ai_access_relay_saved">Ретранслятор изменен. Подключите AI-приложения заново.</string>
     <string name="ai_access_disconnect_all">Отключить все AI-приложения</string>
     <string name="ai_access_disconnect_all_title">Отключить все AI-приложения?</string>
@@ -88,4 +88,7 @@
         <item quantity="one">%d change proposal waiting for your approval</item>
         <item quantity="other">%d change proposals waiting for your approval</item>
     </plurals>
+    <string name="ai_access_error_dialog_title">Ошибка запроса к реле</string>
+    <string name="ai_access_error_dialog_dismiss">ОК</string>
+    <string name="ai_access_error_dialog_copy">Копировать детали</string>
 </resources>

@@ -21,6 +21,8 @@ import com.example.ui.BankViews.respondBankPage
 import com.example.ui.BankViews.respondBanksIndex
 import com.example.ui.BankViews.respondCountryPage
 import com.example.ui.TermsViews.respondTermsPage
+import com.example.ui.WhyViews.respondWhyPage
+import com.example.ui.HomeViews.respondHomePage
 import com.example.ui.GuideViews.respondGuideHub
 import com.example.ui.GuideViews.respondGuidePage
 
@@ -71,9 +73,13 @@ fun Application.configureRouting() {
         // Serve static resources
         staticResources("/static", "static")
 
-        // Serve Guide hub at root; Parser lives at /tools/parse
-        get("/") { call.respondGuideHub() }
+        // Serve Landing page at root (keep ?app=1 opening the Guide hub for in-app links)
+        get("/") {
+            if (call.request.queryParameters["app"] == "1") call.respondGuideHub()
+            else call.respondHomePage()
+        }
         get("/terms") { call.respondTermsPage() }
+        get("/why-autocent") { call.respondWhyPage() }
         get("/guide") { call.respondGuideHub() }
         get("/guide/{slug}") {
             if (!call.respondGuidePage(call.parameters["slug"].orEmpty())) call.respond(HttpStatusCode.NotFound, "Unknown guide")

@@ -199,7 +199,7 @@
         <item quantity="one">%d एप ट्र्याक गरियो</item>
         <item quantity="other">%d एपहरू ट्र्याक गरिए</item>
     </plurals>
-    <string name="settings_tracked_apps_body">भुक्तानीको जानकारी दिने एपहरू छान्नुहोस्। तिनीहरूको सूचनाहरू नचिनिएका एसएमएसमा सुझावको रूपमा देखा पर्छन्, र तपाईंले थप्नुहोस् नथिचेसम्म केही थपिँदैन। समर्थित बैंक एपहरू पहिले नै पढिएका छन् र यहाँ सूचीकृत छैनन्।</string>
+    <string name="settings_tracked_apps_body">भुक्तानीको जानकारी दिने एपहरू छान्नुहोस्। तिनीहरूको सूचनाहरू SMS &amp; Email Tracking -&gt; Check-up -&gt; Reviewमा सुझावको रूपमा देखा पर्छन्, र तपाईंले थप्नुहोस् नथिचेसम्म केही थपिँदैन। समर्थित बैंक एपहरू पहिले नै पढिएका छन् र यहाँ सूचीकृत छैनन्।</string>
     <string name="settings_tracked_apps_enable_access">पहिले सूचना पहुँच सक्षम गर्नुहोस्</string>
     <string name="settings_tracked_apps_search">एपहरू खोज्नुहोस्</string>
     <string name="settings_tracked_apps_done">सकियो</string>
@@ -508,7 +508,7 @@
     <string name="settings_demo_mode_title">डेमो मोड</string>
     <string name="settings_demo_mode_subtitle">डेमो संख्या र नक्कली लेनदेनहरू देखाउनुहोस्</string>
     <string name="settings_show_ai_section_title">AI खण्ड देखाउनुहोस्</string>
-    <string name="settings_show_ai_section_subtitle">नेभिगेसन बारमा Autocent AI ट्याब देखाउनुहोस्</string>
+    <string name="settings_show_ai_section_subtitle">नेभिगेसन बारमा Autocent ट्याब देखाउनुहोस्</string>
     <string name="settings_hide_income_by_default_title">संवेदनशील जानकारी लक गर्नुहोस्</string>
     <string name="settings_hide_income_by_default_subtitle">आम्दानी, लगानी, खाता र मौज्दातहरू हेर्न उपकरण अनलक आवश्यक गर्नुहोस्</string>
     <string name="income_privacy_prompt_title">आम्दानी र लगानी अनलक गर्नुहोस्</string>
@@ -555,7 +555,7 @@
     <string name="settings_about_title">Autocent को बारेमा</string>
     <string name="settings_about_subtitle">परियोजना जानकारी, 3D गोपनीयता शिल्ड र लिङ्कहरू</string>
     <string name="about_hero_title">Autocent</string>
-    <string name="about_hero_subtitle">गोपनीयता-पहिलो, AI-संचालित व्यक्तिगत वित्त</string>
+    <string name="about_hero_subtitle">गोपनीयता-पहिलो व्यक्तिगत वित्त</string>
     <string name="about_pledge_badge">100%% उपकरणमा र निजी</string>
     <string name="about_flip_hint">सिक्का पल्टाउन ट्याप गर्नुहोस्</string>
     <string name="about_flip_back_hint">फेरि पल्टाउन फेरि ट्याप गर्नुहोस्</string>
@@ -641,7 +641,7 @@
     <string name="faq_email_security_answer">सबै इमेल पासवर्ड, इमेल ब्रिज बियरर टोकन र ntfy गोप्य कुञ्जीहरू Android Keystore AES-256-GCM प्रयोग गरेर इन्क्रिप्ट गरिन्छन्, ब्याकअपबाट अलग राखिन्छन्, र UI मा कहिल्यै पुन: प्राप्त गर्न वा हेर्न सकिँदैन।</string>
     <string name="location_play_unavailable_title">सुविधा उपलब्ध छैन</string>
     <string name="location_play_unavailable_desc">यो सुविधा यस एपको Google Play Store संस्करणमा उपलब्ध छैन। यो सुविधा प्रयोग गर्न कृपया यसलाई %1$s बाट डाउनलोड गर्नुहोस्।</string>
-    <string name="location_play_unavailable_link_text">Fdroid</string>
+    <string name="location_play_unavailable_link_text">GitHub Releases</string>
     <string name="settings_tags_review_section">ट्याग समीक्षा</string>
     <string name="settings_tags_review_info_cd">ट्यागहरू किन समीक्षा गर्ने?</string>
     <string name="settings_tags_review_toggle_title">ट्याग समीक्षा रिमाइन्डरहरू</string>
@@ -712,4 +712,20 @@
     <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
     <string name="appearance_motion_reveal_title">Circular theme reveal</string>
     <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
+    <string name="settings_search_placeholder">सेटिङहरू खोज्नुहोस्…</string>
+    <string name="settings_search_clear">खोज खाली गर्नुहोस्</string>
+    <string name="settings_search_no_results">मिल्ने सेटिङहरू फेला परेनन्</string>
+    <string name="about_diagnostics_upstream_base">मूल संस्करण (Upstream)</string>
+    <string name="app_journey_back">पछाडि</string>
+    <string name="app_journey_hero_title">%1$s को पछाडिको कथा</string>
+    <string name="app_journey_missing_title">के कमी थियो</string>
+    <string name="app_journey_missing_body">मैले वर्षौंसम्म एउटा क्लोज्ड-सोर्स SMS खर्च ट्र्याकर चलाएँ किनकि यसले सन्देश राम्रोसँग पढ्थ्यो, डुप्लिकेट पक्रन्थ्यो, रिफन्ड जोड्थ्यो र इन्टरफेस राम्रो थियो। तर यो क्लोज्ड सोर्स थियो र यसमा Beancount समर्थन, स्वचालित नियम र संवेदनशील संख्याको लक थिएन। भविष्यको भुक्तानीका लागि कसैले अग्रिम पैसा दिएमा पनि ठीकसँग जोड्न सकिँदैनथ्यो। GitHub का एपहरूमा यीमध्ये केही सुविधा थिए, तर सबै एकै ठाउँमा थिएनन्।</string>
+    <string name="app_journey_pennywise_title">PennyWise भेटियो</string>
+    <string name="app_journey_pennywise_body">त्यसपछि मैले PennyWise भेटें! यसमा पुरानो एपमा मन परेका अधिकांश कुराहरू पहिले नै थिए, जस्तै SMS पार्सिङ, बजेट, सब्सक्रिप्सन, ऋण र राम्रो UI। सबैभन्दा राम्रो कुरा यो ओपन सोर्स थियो! यही आधारले गर्दा %1$s सम्भव भयो।</string>
+    <string name="app_journey_name_title">नाम %1$s किन?</string>
+    <string name="app_journey_name_body">यो नाम पैसासम्बन्धी सकेसम्म धेरै काम स्वचालित बनाउने सोचबाट आएको हो। अब यसमा बैंक इमेल पढ्ने सुविधा पनि छ, किनकि केही बैंकले ठूलो रकममा मात्र SMS पठाउँछन् जबकि इमेल अलर्ट नि:शुल्क रहन्छन्। PennyWise माथि मैले Beancount आयात/निर्यात, संवेदनशील डेटा लक, कस्टम PIN, Shake Lock, रिफन्ड लिंक, डुप्लिकेट क्लस्टर, Freeze Periods, Financial Brain, निर्धारित ब्याकअप र अरू धेरै थपेको छु!</string>
+    <string name="app_journey_ai_title">AI को मद्दतले बनाइएको</string>
+    <string name="app_journey_ai_body">म एक कम्प्युटर इन्जिनियर हुँ जसले Kotlin आउनुभन्दा धेरै पहिले Android एप बनाएको थियो। म अझै Kotlin सिक्दै छु र मैले %1$s लाई AI को ठूलो मद्दतले बनाएँ। यो नि:शुल्क छ, Android का लागि मात्र हो र यसको कुनै Pro संस्करण छैन। यो फोर्क मूल प्रोजेक्टबाट धेरै टाढा गइसकेकोले मर्मत र अपस्ट्रिम मर्ज सधैं उही गतिमा नहुन सक्छन्। AI टोकनमा खर्च लाग्छ, र यो एपले तपाईंलाई मद्दत गर्यो भने दान गर्न विचार गर्नुहोस्। केवल १ रुपैयाँबाट सुरु!</string>
+    <string name="faq_web_guide_title">अनलाइन गाइड</string>
+    <string name="faq_web_guide_subtitle">autocent.paresh.is-cool.dev मा स्क्रिनसट र चरणबद्ध गाइड</string>
 </resources>

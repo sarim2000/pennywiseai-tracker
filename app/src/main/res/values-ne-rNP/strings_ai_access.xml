@@ -9,7 +9,7 @@
     <string name="ai_access_pro_only">AI पहुँच Pro सुविधा हो।</string>
     <string name="ai_access_unlock">Pro बाट अनलक गर्नुहोस्</string>
     <string name="ai_access_session_title">AI सत्र</string>
-    <string name="ai_access_session_off">बन्द छ। Autocent कति समय जोडिएर रहने छान्नुहोस्, वा Quick Settings मा Autocent AI टाइल प्रयोग गर्नुहोस्।</string>
+    <string name="ai_access_session_off">बन्द छ। Autocent कति समय जोडिएर रहने छान्नुहोस्, वा Quick Settings मा Autocent टाइल प्रयोग गर्नुहोस्।</string>
     <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">चालु · %1$d:%2$02d बाँकी</string>
     <string name="ai_access_session_connecting">जोडिँदै… · %1$d:%2$02d बाँकी</string>
@@ -40,7 +40,7 @@
     <string name="ai_access_relay_save">यो रिले प्रयोग गर्नुहोस्</string>
     <string name="ai_access_relay_reset">Autocent को रिले प्रयोग गर्नुहोस्</string>
     <string name="ai_access_relay_busy">रिले बदल्नुअघि AI सत्र रोक्नुहोस्।</string>
-    <string name="ai_access_relay_invalid">https:// ठेगाना हाल्नुहोस्, जस्तै https://relay.example.com</string>
+    <string name="ai_access_relay_invalid">http:// / https:// ठेगाना हाल्नुहोस्, जस्तै https://relay.example.com</string>
     <string name="ai_access_relay_saved">रिले बदलियो। आफ्ना AI app फेरि जोड्नुहोस्।</string>
     <string name="ai_access_disconnect_all">सबै AI app विच्छेद गर्नुहोस्</string>
     <string name="ai_access_disconnect_all_title">सबै AI app विच्छेद गर्ने?</string>
@@ -88,4 +88,7 @@
         <item quantity="one">%d change proposal waiting for your approval</item>
         <item quantity="other">%d change proposals waiting for your approval</item>
     </plurals>
+    <string name="ai_access_error_dialog_title">रिले अनुरोध असफल भयो</string>
+    <string name="ai_access_error_dialog_dismiss">ठीक छ</string>
+    <string name="ai_access_error_dialog_copy">विवरण प्रतिलिपि गर्नुहोस्</string>
 </resources>

@@ -992,6 +992,7 @@ class SettingsViewModel @Inject constructor(
                     text.contains("\"_encrypted\"") ||
                     text.contains("\"_format\"") ||
                     text.contains("\"format\"") ||
+                    text.contains("AutoCent") ||
                     text.contains("Autocent") ||
                     text.contains("PennyWise")
                 ) {

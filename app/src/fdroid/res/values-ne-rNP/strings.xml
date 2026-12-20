@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="support_dialog_body_web">भारतबाहिर हुनुहुन्छ, वा साटोमा केही चाहनुहुन्छ? वेबसाइटबाट प्रो की (Pro key) ले उही काममा सहयोग गर्छ — र यदि तपाईं कहिल्यै प्ले स्टोर बिल्डमा सर्नुभयो भने त्यसलाई पनि अनलक गर्छ।</string>
-    <string name="support_get_pro_web">वेबमा प्रो की लिनुहोस्</string>
     <string name="support_no_browser">कुनै ब्राउजर भेटिएन।</string>
     <string name="settings_record_location_subtitle_fdroid">SMS प्राप्त हुँदा वा लेनदेन थपिँदा डिभाइसको लोकेसन बचत गर्नुहोस्</string>
     <string name="location_permission_rationale_desc_fdroid">तपाईंले पहिले लोकेसन पहुँच अस्वीकार गर्नुभएको थियो। SMS वा इमेल आउँदा स्वतः लेनदेनको लोकेसन रेकर्ड गर्न, कृपया तल \'Settings\' मा थिच्नुहोस् र \'Allow all the time\' छान्नुहोस्। तपाईंको लोकेसन डेटा तपाईंको डिभाइसमै रहन्छ र एपबाहिर कहिल्यै पठाइँदैन।</string>

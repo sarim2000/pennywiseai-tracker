@@ -1492,6 +1492,17 @@ class DemoDataStore @Inject constructor() {
         return Pair(minAmt, minAmt)
     }
 
+    fun addLink(link: TransactionLinkEntity): TransactionLinkEntity {
+        val nextId = (_links.value.maxOfOrNull { it.id } ?: 6000L) + 1L
+        val stored = if (link.id == 0L) link.copy(id = nextId) else link
+        _links.value = _links.value + stored
+        return stored
+    }
+
+    fun removeLink(linkId: Long) {
+        _links.value = _links.value.filterNot { it.id == linkId }
+    }
+
     // ── Monthly Totals ──
 
     fun getCurrentMonthBreakdown(): Flow<TransactionRepository.MonthlyBreakdown> {

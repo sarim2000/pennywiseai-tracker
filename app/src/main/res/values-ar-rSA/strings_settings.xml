@@ -239,7 +239,7 @@
         <item quantity="many">%d تطبيقًا متتبَّعًا</item>
         <item quantity="other">%d تطبيق متتبَّع</item>
     </plurals>
-    <string name="settings_tracked_apps_body">اختر التطبيقات التي تنبهك بالدفعات. تظهر إشعاراتها في الرسائل غير المعترف بها كاقتراحات، ولا يُضاف شيء حتى تنقر على إضافة.</string>
+    <string name="settings_tracked_apps_body">اختر التطبيقات التي تنبهك بالدفعات. تظهر إشعاراتها في SMS &amp; Email Tracking -&gt; Check-up -&gt; Review كاقتراحات، ولا يُضاف شيء حتى تنقر على إضافة.</string>
     <string name="settings_tracked_apps_enable_access">فعّل إذن الوصول إلى الإشعارات أولاً</string>
     <string name="settings_tracked_apps_search">البحث في التطبيقات</string>
     <string name="settings_tracked_apps_done">تم</string>
@@ -518,7 +518,7 @@
     <string name="settings_demo_mode_title">الوضع التجريبي</string>
     <string name="settings_demo_mode_subtitle">إظهار أرقام تجريبية ومعاملات وهمية</string>
     <string name="settings_show_ai_section_title">إظهار قسم الذكاء الاصطناعي</string>
-    <string name="settings_show_ai_section_subtitle">عرض علامة تبويب Autocent AI في شريط التنقل</string>
+    <string name="settings_show_ai_section_subtitle">عرض علامة تبويب Autocent في شريط التنقل</string>
     <string name="settings_hide_income_by_default_title">قفل المعلومات الحساسة</string>
     <string name="settings_hide_income_by_default_subtitle">طلب إلغاء قفل الجهاز للكشف عن الدخل والاستثمار والحسابات والأرصدة</string>
     <string name="income_privacy_prompt_title">إلغاء قفل الدخل والاستثمارات</string>
@@ -565,7 +565,7 @@
     <string name="settings_about_title">حول Autocent</string>
     <string name="settings_about_subtitle">معلومات المشروع ودرع الخصوصية ثلاثي الأبعاد والروابط</string>
     <string name="about_hero_title">Autocent</string>
-    <string name="about_hero_subtitle">إدارة مالية شخصية تركز على الخصوصية ومدعومة بالذكاء الاصطناعي</string>
+    <string name="about_hero_subtitle">إدارة مالية شخصية تركز على الخصوصية</string>
     <string name="about_pledge_badge">100%% على الجهاز وخاص</string>
     <string name="about_flip_hint">انقر على العملة لقلبها</string>
     <string name="about_flip_back_hint">انقر مرة أخرى للقلب مجددًا</string>
@@ -689,7 +689,7 @@
     <string name="faq_email_security_answer">تُشفَّر جميع كلمات مرور البريد الإلكتروني ورموز Bearer لجسر البريد الإلكتروني وأسرار ntfy باستخدام Android Keystore AES-256-GCM، وتُستثنى من النسخ الاحتياطية، ولا يمكن استرجاعها أو عرضها مرة أخرى في الواجهة أبدًا.</string>
     <string name="location_play_unavailable_title">الميزة غير متاحة</string>
     <string name="location_play_unavailable_desc">هذه الميزة غير متاحة في نسخة متجر Google Play من هذا التطبيق. يُرجى تنزيله من %1$s لاستخدام هذه الميزة.</string>
-    <string name="location_play_unavailable_link_text">Fdroid</string>
+    <string name="location_play_unavailable_link_text">GitHub Releases</string>
     <string name="settings_tags_review_section">مراجعة الوسوم</string>
     <string name="settings_tags_review_info_cd">لماذا نراجع الوسوم؟</string>
     <string name="settings_tags_review_toggle_title">تذكيرات مراجعة الوسوم</string>
@@ -768,4 +768,20 @@
     <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
     <string name="appearance_motion_reveal_title">Circular theme reveal</string>
     <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
+    <string name="settings_search_placeholder">البحث في الإعدادات…</string>
+    <string name="settings_search_clear">مسح البحث</string>
+    <string name="settings_search_no_results">لا توجد إعدادات مطابقة</string>
+    <string name="about_diagnostics_upstream_base">الأساس الأصلي</string>
+    <string name="app_journey_back">رجوع</string>
+    <string name="app_journey_hero_title">قصة %1$s</string>
+    <string name="app_journey_missing_title">ما الذي كان ينقصني</string>
+    <string name="app_journey_missing_body">استخدمت تطبيق تتبع مصاريف SMS مغلق المصدر لسنوات لأنه كان يحلل الرسائل بدقة، ويكتشف المكررات، ويربط الاستردادات، ويقدم واجهة جيدة. لكنه كان مغلق المصدر وبدون دعم Beancount أو قواعد تلقائية أو قفل للأرقام الحساسة. كما لم يكن يدعم ربط المبالغ المقدمة لدفع مستقبلي بشكل صحيح. التطبيقات على GitHub كانت تحتوي على بعض هذه الميزات، لكن ليس جميعها معاً.</string>
+    <string name="app_journey_pennywise_title">اكتشاف PennyWise</string>
+    <string name="app_journey_pennywise_body">ثم وجدت PennyWise! كان يغطي بالفعل معظم ما أعجبني في التطبيق مغلق المصدر، بما في ذلك تحليل SMS والميزانيات والاشتراكات والقروض وواجهة قوية. والأفضل من ذلك أنه كان مفتوح المصدر! وُجد %1$s بفضل هذا الأساس.</string>
+    <string name="app_journey_name_title">لماذا اسم %1$s؟</string>
+    <string name="app_journey_name_body">جاء الاسم من أتمتة أكبر قدر ممكن حول المال. ويشمل ذلك الآن قراءة رسائل البريد البنكية أيضاً، لأن بعض البنوك ترسل SMS للمبالغ الكبيرة فقط بينما تبقى تنبيهات البريد مجانية. فوق PennyWise أضفت استيراد وتصدير Beancount، وأقفال البيانات الحساسة، ورمز PIN مخصص، وقفل الاهتزاز، وروابط الاسترداد، ومجموعات المكررات، وفترات التجميد، وFinancial Brain، والنسخ الاحتياطية المجدولة، والمزيد!</string>
+    <string name="app_journey_ai_title">مبني بمساعدة الذكاء الاصطناعي</string>
+    <string name="app_journey_ai_body">أنا مهندس حاسوب بنيت تطبيقات أندرويد قبل وجود Kotlin بوقت طويل. ما زلت أتعلم Kotlin، وقد بنيت %1$s بمساعدة كبيرة من الذكاء الاصطناعي. التطبيق مجاني، ولأندرويد فقط، ولا توجد نسخة Pro. لأن هذا الفرع ابتعد كثيراً عن المشروع الأصلي، قد لا تصل الإصلاحات وعمليات الدمج بنفس السرعة دائماً. رموز الذكاء الاصطناعي تكلف مالاً، وإذا ساعدك التطبيق فكر في التبرع. يبدأ من روبية واحدة فقط!</string>
+    <string name="faq_web_guide_title">الدليل عبر الإنترنت</string>
+    <string name="faq_web_guide_subtitle">لقطات شاشة وشروحات خطوة بخطوة على autocent.paresh.is-cool.dev</string>
 </resources>

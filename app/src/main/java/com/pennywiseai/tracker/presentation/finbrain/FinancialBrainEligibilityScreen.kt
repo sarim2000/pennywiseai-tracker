@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
@@ -215,6 +216,21 @@ fun FinancialBrainEligibilityScreen(
             }
         },
         actions = {
+            IconButton(
+                onClick = {
+                    context.startActivity(
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse(com.pennywiseai.tracker.core.Constants.Links.FINANCIAL_BRAIN_GUIDE_DOC_URL)
+                        )
+                    )
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = "How Financial Brain math works"
+                )
+            }
             if (onNavigateToConfig != null) {
                 IconButton(onClick = onNavigateToConfig) {
                     Icon(

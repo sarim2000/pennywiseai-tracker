@@ -340,7 +340,7 @@
     <string name="chat_done_added">Added %1$s (%2$s).</string>
     <string name="chat_done_deleted">Deleted %1$s.</string>
     <string name="chat_done_updated">Updated %1$s.</string>
-    <string name="chat_welcome">Hi! I\'m Autocent AI.\n\nTell me what you spent and I\'ll add it after you confirm — e.g. \"coffee 120 at Starbucks\" or \"got 50000 salary\". Ask \"how much on groceries this month?\" for a total.\n\nThis month so far: %1$d transactions, %2$s spent.\nNothing is saved without your tap.</string>
+    <string name="chat_welcome">Hi! I\'m Autocent.\n\nTell me what you spent and I\'ll add it after you confirm — e.g. \"coffee 120 at Starbucks\" or \"got 50000 salary\". Ask \"how much on groceries this month?\" for a total.\n\nThis month so far: %1$d transactions, %2$s spent.\nNothing is saved without your tap.</string>
 
     <!-- Chat errors -->
     <string name="chat_error_apply_failed">Couldn\'t apply that: %1$s</string>

@@ -8,8 +8,8 @@ package com.example.ui
 object BrandConfig {
     val APP_NAME: String = System.getenv("BRAND_NAME")?.takeIf { it.isNotBlank() } ?: "Autocent"
     val APP_DISPLAY_NAME: String = "$APP_NAME"
-    val SITE_ORIGIN: String = (System.getenv("SITE_ORIGIN")?.takeIf { it.isNotBlank() } ?: "https://autocent.example").trimEnd('/')
-    val REPO_URL: String = (System.getenv("REPO_URL")?.takeIf { it.isNotBlank() } ?: "https://github.com/paresh996/pennywiseai-tracker").trimEnd('/')
+    val SITE_ORIGIN: String = (System.getenv("SITE_ORIGIN")?.takeIf { it.isNotBlank() } ?: "https://autocent.paresh.is-cool.dev").trimEnd('/')
+    val REPO_URL: String = (System.getenv("REPO_URL")?.takeIf { it.isNotBlank() } ?: "https://github.com/paresh996/autocent").trimEnd('/')
     val ISSUES_URL: String = "$REPO_URL/issues"
     val PRIVACY_URL: String = "$REPO_URL/blob/main/PRIVACY.md"
     val LICENSE_URL: String = "$REPO_URL/blob/main/LICENSE"
@@ -18,6 +18,7 @@ object BrandConfig {
 
     const val UPSTREAM_NAME: String = "PennyWise"
     const val UPSTREAM_URL: String = "https://pennywise.zynth.dev"
+    const val UPSTREAM_REPO_URL: String = "https://github.com/sarim2000/pennywiseai-tracker"
     val ATTRIBUTION_NOTE: String = "$APP_NAME cannot be possible without its base, $UPSTREAM_NAME."
     const val ATTRIBUTION_CTA: String = "Visit PennyWise"
 }

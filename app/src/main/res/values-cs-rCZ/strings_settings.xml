@@ -219,7 +219,7 @@
         <item quantity="many">%d sledovaných aplikací</item>
         <item quantity="other">%d sledovaných aplikací</item>
     </plurals>
-    <string name="settings_tracked_apps_body">Vyberte aplikace, které vás upozorňují na platby. Jejich oznámení se zobrazí v nerozpoznaných SMS jako návrhy.</string>
+    <string name="settings_tracked_apps_body">Vyberte aplikace, které vás upozorňují na platby. Jejich oznámení se zobrazí v SMS &amp; Email Tracking -&gt; Check-up -&gt; Review jako návrhy.</string>
     <string name="settings_tracked_apps_enable_access">Nejprve povolte přístup k oznámením</string>
     <string name="settings_tracked_apps_search">Hledat aplikace</string>
     <string name="settings_tracked_apps_done">Hotovo</string>
@@ -532,7 +532,7 @@
     <string name="settings_demo_mode_title">Demo režim</string>
     <string name="settings_demo_mode_subtitle">Zobrazit ukázková čísla a fiktivní transakce</string>
     <string name="settings_show_ai_section_title">Zobrazit sekci AI</string>
-    <string name="settings_show_ai_section_subtitle">Zobrazit záložku Autocent AI v navigačním panelu</string>
+    <string name="settings_show_ai_section_subtitle">Zobrazit záložku Autocent v navigačním panelu</string>
     <string name="settings_hide_income_by_default_title">Uzamknout citlivé informace</string>
     <string name="settings_hide_income_by_default_subtitle">Vyžadovat odemknutí zařízení pro zobrazení příjmů, investic, účtů a zůstatků</string>
     <string name="income_privacy_prompt_title">Odemknout příjmy a investice</string>
@@ -579,7 +579,7 @@
     <string name="settings_about_title">O aplikaci Autocent</string>
     <string name="settings_about_subtitle">Informace o projektu, 3D štít soukromí a odkazy</string>
     <string name="about_hero_title">Autocent</string>
-    <string name="about_hero_subtitle">Osobní finance poháněné AI s důrazem na soukromí</string>
+    <string name="about_hero_subtitle">Osobní finance s důrazem na soukromí</string>
     <string name="about_pledge_badge">100%% na zařízení a soukromé</string>
     <string name="about_flip_hint">Klepnutím na minci ji otočíte</string>
     <string name="about_flip_back_hint">Dalším klepnutím ji otočíte zpět</string>
@@ -665,7 +665,7 @@
     <string name="faq_email_security_answer">Všechna e-mailová hesla, bearer tokeny Email Bridge a tajemství ntfy jsou šifrována pomocí Android Keystore AES-256-GCM, vyloučena ze záloh a v uživatelském rozhraní je nelze nikdy znovu zobrazit ani získat.</string>
     <string name="location_play_unavailable_title">Funkce není dostupná</string>
     <string name="location_play_unavailable_desc">Tato funkce není dostupná ve verzi této aplikace z Obchodu Google Play. Pro její použití si prosím stáhněte aplikaci z %1$s.</string>
-    <string name="location_play_unavailable_link_text">Fdroid</string>
+    <string name="location_play_unavailable_link_text">GitHub Releases</string>
     <string name="settings_tags_review_section">Kontrola štítků</string>
     <string name="settings_tags_review_info_cd">Proč kontrolovat štítky?</string>
     <string name="settings_tags_review_toggle_title">Připomenutí kontroly štítků</string>
@@ -740,4 +740,20 @@
     <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
     <string name="appearance_motion_reveal_title">Circular theme reveal</string>
     <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
+    <string name="settings_search_placeholder">Hledat v nastavení…</string>
+    <string name="settings_search_clear">Vymazat hledání</string>
+    <string name="settings_search_no_results">Žádné odpovídající nastavení</string>
+    <string name="about_diagnostics_upstream_base">Výchozí verze</string>
+    <string name="app_journey_back">Zpět</string>
+    <string name="app_journey_hero_title">Příběh aplikace %1$s</string>
+    <string name="app_journey_missing_title">Co mi chybělo</string>
+    <string name="app_journey_missing_body">Roky jsem používal uzavřenou aplikaci na sledování výdajů z SMS, protože skvěle analyzovala zprávy, chytala duplicity, propojovala vrácené platby a měla dobré rozhraní. Byla ale closed-source a neměla podporu Beancountu, automatická pravidla ani zámek citlivých čísel. Ani zálohy od někoho jiného na budoucí platbu nešlo dobře propojit. Aplikace na GitHubu měly vždy jen část z toho, nikdy vše pohromadě.</string>
+    <string name="app_journey_pennywise_title">Objevení PennyWise</string>
+    <string name="app_journey_pennywise_body">Pak jsem našel PennyWise! Už pokrýval většinu toho, co se mi líbilo na uzavřené aplikaci, včetně analýzy SMS, rozpočtů, předplatných, půjček a povedeného UI. A nejlepší bylo, že byl open source! %1$s existuje díky tomuto základu.</string>
+    <string name="app_journey_name_title">Proč název %1$s?</string>
+    <string name="app_journey_name_body">Název vychází ze snahy zautomatizovat kolem peněz co nejvíc věcí. Teď už to zahrnuje i čtení bankovních e-mailů, protože některé banky posílají SMS jen u vyšších částek, zatímco e-mailová upozornění zůstávají zdarma. Nad PennyWise jsem přidal import/export Beancountu, zámky citlivých dat, vlastní PIN, Shake Lock, propojení refundací, skupiny duplicit, období zmrazení, Financial Brain, plánované zálohy a další!</string>
+    <string name="app_journey_ai_title">Vytvořeno s pomocí AI</string>
+    <string name="app_journey_ai_body">Jsem počítačový inženýr, který psal aplikace pro Android dávno před vznikem Kotlinu. Kotlin se stále učím a %1$s jsem postavil s velkou pomocí AI. Aplikace je zdarma, jen pro Android a nemá verzi Pro. Protože se tento fork výrazně vzdálil od původního projektu, opravy a slučování z upstreamu nemusí být vždy tak rychlé. Tokeny pro AI něco stojí, takže pokud vám aplikace pomohla, zvažte prosím dar. Už od 1 rupie!</string>
+    <string name="faq_web_guide_title">Online průvodce</string>
+    <string name="faq_web_guide_subtitle">Snímky obrazovky a návody krok za krokem na autocent.paresh.is-cool.dev</string>
 </resources>

@@ -59,7 +59,7 @@ data class PennyWiseBackup(
         const val CURRENT_FORMAT = "Autocent Backup v2.0"
 
         /** Compatible format prefixes accepted on import (Autocent and legacy PennyWise backups). */
-        val COMPATIBLE_PREFIXES = listOf("Autocent Backup v2", "PennyWise Backup v1", "PennyWise AI Backup v2")
+        val COMPATIBLE_PREFIXES = listOf("AutoCent Backup v2", "Autocent Backup v2", "PennyWise Backup v1", "PennyWise AI Backup v2")
 
         fun isCompatibleFormat(format: String): Boolean =
             COMPATIBLE_PREFIXES.any { format.startsWith(it) }

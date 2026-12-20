@@ -199,7 +199,7 @@
         <item quantity="one">%d app rastreada</item>
         <item quantity="other">%d apps rastreadas</item>
     </plurals>
-    <string name="settings_tracked_apps_body">Elige las aplicaciones que te notifican sobre pagos. Sus notificaciones aparecerán en SMS no reconocidos como sugerencias, y no se agregará nada hasta que toques Agregar. Las aplicaciones bancarias compatibles ya se leen y no figuran aquí.</string>
+    <string name="settings_tracked_apps_body">Elige las aplicaciones que te notifican sobre pagos. Sus notificaciones aparecerán en SMS &amp; Email Tracking -&gt; Check-up -&gt; Review como sugerencias, y no se agregará nada hasta que toques Agregar. Las aplicaciones bancarias compatibles ya se leen y no figuran aquí.</string>
     <string name="settings_tracked_apps_enable_access">Activa primero el acceso a las notificaciones</string>
     <string name="settings_tracked_apps_search">Buscar aplicaciones</string>
     <string name="settings_tracked_apps_done">Listo</string>
@@ -508,7 +508,7 @@
     <string name="settings_demo_mode_title">Modo de demostración</string>
     <string name="settings_demo_mode_subtitle">Mostrar números de prueba y transacciones simuladas</string>
     <string name="settings_show_ai_section_title">Mostrar sección de IA</string>
-    <string name="settings_show_ai_section_subtitle">Mostrar la pestaña Autocent AI en la barra de navegación</string>
+    <string name="settings_show_ai_section_subtitle">Mostrar la pestaña Autocent en la barra de navegación</string>
     <string name="settings_hide_income_by_default_title">Bloquear información confidencial</string>
     <string name="settings_hide_income_by_default_subtitle">Requerir desbloqueo del dispositivo para revelar ingresos, inversiones, cuentas y saldos</string>
     <string name="income_privacy_prompt_title">Desbloquear ingresos e inversiones</string>
@@ -555,7 +555,7 @@
     <string name="settings_about_title">Acerca de Autocent</string>
     <string name="settings_about_subtitle">Info del proyecto, escudo de privacidad 3D y enlaces</string>
     <string name="about_hero_title">Autocent</string>
-    <string name="about_hero_subtitle">Finanzas personales con IA y privacidad ante todo</string>
+    <string name="about_hero_subtitle">Finanzas personales con privacidad ante todo</string>
     <string name="about_pledge_badge">100%% en el dispositivo y privado</string>
     <string name="about_flip_hint">Toca la moneda para voltearla</string>
     <string name="about_flip_back_hint">Toca de nuevo para volver a voltearla</string>
@@ -641,7 +641,7 @@
     <string name="faq_email_security_answer">Todas las contraseñas de correo, tokens Bearer de Email Bridge y secretos de ntfy se cifran con Android Keystore AES-256-GCM, se excluyen de las copias de seguridad y nunca son recuperables ni visibles nuevamente en la interfaz.</string>
     <string name="location_play_unavailable_title">Función no disponible</string>
     <string name="location_play_unavailable_desc">Esta función no está disponible en la versión de Google Play Store de esta app. Descárgala desde %1$s para usar esta función.</string>
-    <string name="location_play_unavailable_link_text">Fdroid</string>
+    <string name="location_play_unavailable_link_text">GitHub Releases</string>
     <string name="settings_tags_review_section">Revisión de etiquetas</string>
     <string name="settings_tags_review_info_cd">¿Por qué revisar etiquetas?</string>
     <string name="settings_tags_review_toggle_title">Recordatorios de revisión de etiquetas</string>
@@ -712,4 +712,20 @@
     <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
     <string name="appearance_motion_reveal_title">Circular theme reveal</string>
     <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
+    <string name="settings_search_placeholder">Buscar ajustes…</string>
+    <string name="settings_search_clear">Borrar búsqueda</string>
+    <string name="settings_search_no_results">No hay ajustes coincidentes</string>
+    <string name="about_diagnostics_upstream_base">Base original</string>
+    <string name="app_journey_back">Atrás</string>
+    <string name="app_journey_hero_title">La historia detrás de %1$s</string>
+    <string name="app_journey_missing_title">Qué faltaba</string>
+    <string name="app_journey_missing_body">Usé durante años una app cerrada de gastos por SMS porque leía bien los mensajes, detectaba duplicados, vinculaba reembolsos y tenía una buena interfaz. Pero era de código cerrado y no tenía soporte para Beancount, reglas automáticas ni bloqueo para cifras sensibles. Tampoco permitía vincular bien el dinero recibido por adelantado para un pago futuro. Las apps en GitHub tenían algunas de esas funciones, pero nunca todas juntas.</string>
+    <string name="app_journey_pennywise_title">Encontrar PennyWise</string>
+    <string name="app_journey_pennywise_body">¡Entonces encontré PennyWise! Ya cubría casi todo lo que me gustaba de la app cerrada, incluido el análisis de SMS, presupuestos, suscripciones, préstamos y una interfaz sólida. ¡Lo mejor de todo era que era de código abierto! %1$s existe gracias a esa base.</string>
+    <string name="app_journey_name_title">¿Por qué el nombre %1$s?</string>
+    <string name="app_journey_name_body">El nombre viene de automatizar todo lo posible alrededor del dinero. Ahora eso incluye leer correos bancarios también, ya que algunos bancos solo envían SMS para importes grandes mientras las alertas por correo siguen siendo gratuitas. Sobre PennyWise añadí importación y exportación de Beancount, bloqueos de datos sensibles, PIN personalizado, Shake Lock, enlaces de reembolsos, grupos de duplicados, periodos de congelación, Financial Brain, copias programadas y mucho más.</string>
+    <string name="app_journey_ai_title">Hecho con IA</string>
+    <string name="app_journey_ai_body">Soy ingeniero informático y desarrollé apps de Android mucho antes de que existiera Kotlin. Aún estoy aprendiendo Kotlin y construí %1$s con mucha ayuda de IA. Es gratis, solo para Android y no tiene versión Pro. Como este fork se ha alejado bastante del original, las correcciones y actualizaciones de upstream pueden no llegar siempre al mismo ritmo. Los tokens de IA cuestan dinero, así que si esta app te ayudó, considera hacer una donación. ¡Desde solo 1 rupia!</string>
+    <string name="faq_web_guide_title">Guía en línea</string>
+    <string name="faq_web_guide_subtitle">Capturas y guías paso a paso en autocent.paresh.is-cool.dev</string>
 </resources>

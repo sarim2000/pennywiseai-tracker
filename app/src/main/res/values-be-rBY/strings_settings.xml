@@ -219,7 +219,7 @@
         <item quantity="many">%d праграм адсочваецца</item>
         <item quantity="other">%d праграм адсочваецца</item>
     </plurals>
-    <string name="settings_tracked_apps_body">Абярыце праграмы, якія паведамляюць пра плацяжы. Іх апавяшчэнні з\'явяцца ў нераспазнаных SMS як прапановы.</string>
+    <string name="settings_tracked_apps_body">Абярыце праграмы, якія паведамляюць пра плацяжы. Іх апавяшчэнні з\'явяцца ў SMS &amp; Email Tracking -&gt; Check-up -&gt; Review як прапановы.</string>
     <string name="settings_tracked_apps_enable_access">Спачатку дайце доступ да апавяшчэнняў</string>
     <string name="settings_tracked_apps_search">Пошук праграм</string>
     <string name="settings_tracked_apps_done">Гатова</string>
@@ -532,7 +532,7 @@
     <string name="settings_demo_mode_title">Дэма-рэжым</string>
     <string name="settings_demo_mode_subtitle">Паказваць дэманстрацыйныя лічбы і тэставыя транзакцыі</string>
     <string name="settings_show_ai_section_title">Паказваць раздзел AI</string>
-    <string name="settings_show_ai_section_subtitle">Адлюстроўваць укладку Autocent AI на панэлі навігацыі</string>
+    <string name="settings_show_ai_section_subtitle">Адлюстроўваць укладку Autocent на панэлі навігацыі</string>
     <string name="settings_hide_income_by_default_title">Блакаваць канфідэнцыйную інфармацыю</string>
     <string name="settings_hide_income_by_default_subtitle">Патрабаваць разблакіроўку прылады для прагляду даходаў, інвестыцый, рахункаў і балансаў</string>
     <string name="income_privacy_prompt_title">Разблакіраваць даходы і інвестыцыі</string>
@@ -579,7 +579,7 @@
     <string name="settings_about_title">Пра Autocent</string>
     <string name="settings_about_subtitle">Інфармацыя пра праект, 3D-шчыт прыватнасці і спасылкі</string>
     <string name="about_hero_title">Autocent</string>
-    <string name="about_hero_subtitle">Асабістыя фінансы з акцэнтам на прыватнасць і падтрымкай AI</string>
+    <string name="about_hero_subtitle">Асабістыя фінансы з акцэнтам на прыватнасць</string>
     <string name="about_pledge_badge">100%% на прыладзе і канфідэнцыйна</string>
     <string name="about_flip_hint">Націсніце на манету, каб перавярнуць</string>
     <string name="about_flip_back_hint">Націсніце яшчэ раз, каб вярнуць назад</string>
@@ -665,7 +665,7 @@
     <string name="faq_email_security_answer">Усе паролі пошты, bearer-токены Email Bridge і сакрэты ntfy шыфруюцца з дапамогай Android Keystore AES-256-GCM, выключаюцца з рэзервовых копій і ніколі не могуць быць атрыманы або прагледжаны зноў у інтэрфейсе.</string>
     <string name="location_play_unavailable_title">Функцыя недаступная</string>
     <string name="location_play_unavailable_desc">Гэта функцыя недаступная ў версіі праграмы з Google Play Store. Калі ласка, спампуйце яе з %1$s, каб карыстацца гэтай функцыяй.</string>
-    <string name="location_play_unavailable_link_text">Fdroid</string>
+    <string name="location_play_unavailable_link_text">GitHub Releases</string>
     <string name="settings_tags_review_section">Праверка тэгаў</string>
     <string name="settings_tags_review_info_cd">Навошта правяраць тэгі?</string>
     <string name="settings_tags_review_toggle_title">Напаміны пра праверку тэгаў</string>
@@ -740,4 +740,20 @@
     <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
     <string name="appearance_motion_reveal_title">Circular theme reveal</string>
     <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
+    <string name="settings_search_placeholder">Пошук у наладах…</string>
+    <string name="settings_search_clear">Ачысціць пошук</string>
+    <string name="settings_search_no_results">Няма падыходных налад</string>
+    <string name="about_diagnostics_upstream_base">Асноўная версія</string>
+    <string name="app_journey_back">Назад</string>
+    <string name="app_journey_hero_title">Гісторыя %1$s</string>
+    <string name="app_journey_missing_title">Чаго не хапала</string>
+    <string name="app_journey_missing_body">Я гадамі карыстаўся закрытым трэкерам выдаткаў па SMS, бо ён добра разбіраў паведамленні, знаходзіў дублікаты, звязваў вяртанні і меў зручны інтэрфейс. Але ён быў закрытым і не меў падтрымкі Beancount, аўтаматычных правілаў і блакіроўкі адчувальных лічбаў. Сітуацыі, калі чалавек дае грошы наперад для будучага плацяжу, таксама нельга было карэктна звязаць. Праекты на GitHub мелі частку гэтых функцый, але не ўсе разам.</string>
+    <string name="app_journey_pennywise_title">Знаходка PennyWise</string>
+    <string name="app_journey_pennywise_body">Потым я знайшоў PennyWise! Ён ужо ўмеў амаль усё, што мне падабалася ў закрытым дадатку: разбор SMS, бюджэты, падпіскі, пазыкі і добры інтэрфейс. І галоўнае, ён быў з адкрытым зыходным кодам! %1$s існуе дзякуючы гэтай аснове.</string>
+    <string name="app_journey_name_title">Чаму назва %1$s?</string>
+    <string name="app_journey_name_body">Назва паходзіць ад жадання аўтаматызаваць як мага больш у фінансах. Цяпер гэта ўключае і чытанне банкаўскіх лістоў, бо некаторыя банкі дасылаюць SMS толькі на буйныя сумы, а email-абвесткі бясплатныя. Па-над PennyWise я дадаў імпарт/экспарт Beancount, блакіроўку адчувальных даных, уласны PIN, Shake Lock, сувязі вяртанняў, кластары дублікатаў, перыяды замарозкі, Financial Brain, запланаваныя рэзервовыя копіі і іншае!</string>
+    <string name="app_journey_ai_title">Створана з дапамогай ШІ</string>
+    <string name="app_journey_ai_body">Я інжынер-праграміст, які рабіў Android-праграмы яшчэ да з\'яўлення Kotlin. Я ўсё яшчэ вучу Kotlin і стварыў %1$s з вялікай дапамогай ШІ. Ён бясплатны, толькі для Android і без Pro-версіі. Паколькі форк моцна адышоў ад арыгінала, выпраўленні і абнаўленні з upstream могуць выходзіць павольней. Токены ШІ каштуюць грошай, таму калі дадатак вам дапамог, падтрымайце праект ахвяраваннем. Пачынаецца ад 1 рупіі!</string>
+    <string name="faq_web_guide_title">Інтэрнэт-даведнік</string>
+    <string name="faq_web_guide_subtitle">Скрыншоты і пакрокавыя інструкцыі на autocent.paresh.is-cool.dev</string>
 </resources>

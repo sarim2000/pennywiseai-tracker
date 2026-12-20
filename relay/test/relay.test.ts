@@ -4,7 +4,7 @@ import { serve } from "@hono/node-server";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { RelayDb } from "../src/db.js";
+import { RelayDb, SqliteRelayStore } from "../src/db.js";
 import { PhoneHub } from "../src/hub.js";
 import { createRelayApp } from "../src/index.js";
 import { isDisallowedIp, ssrfSafeFetch, type SafeFetcher } from "../src/ssrf.js";
@@ -35,7 +35,7 @@ beforeAll(async () => {
 			baseUrl = `http://127.0.0.1:${info.port}`;
 			relay = createRelayApp({
 				baseUrl,
-				db,
+				db: new SqliteRelayStore(db),
 				hub,
 				publicDir,
 				trustProxy: true,

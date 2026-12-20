@@ -112,10 +112,19 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
             // The relay-address error shows under its field instead.
             state.message?.takeIf { it != R.string.ai_access_relay_invalid }?.let { message ->
                 item {
-                    Text(
-                        stringResource(message),
-                        color = if (state.messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        Text(
+                            stringResource(message),
+                            color = if (state.messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        state.messageDetail?.let { detail ->
+                            Text(
+                                detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (state.messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
 
@@ -244,7 +253,7 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.ai_access_connected_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { viewModel.refreshConnections() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_refresh)) }
+                    TextButton(onClick = { viewModel.refreshConnections(showDialogOnError = true) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_refresh)) }
                 }
             }
             if (state.connections.isEmpty()) {
@@ -308,10 +317,16 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
                                 label = { Text(stringResource(R.string.ai_access_relay_label)) },
                                 singleLine = true,
                                 enabled = !locked,
-                                isError = state.message == R.string.ai_access_relay_invalid,
-                                supportingText = if (state.message == R.string.ai_access_relay_invalid) {
-                                    { Text(stringResource(R.string.ai_access_relay_invalid)) }
-                                } else null,
+                                isError = state.message == R.string.ai_access_relay_invalid || (state.messageIsError && state.messageDetail != null),
+                                supportingText = when {
+                                    state.message == R.string.ai_access_relay_invalid -> {
+                                        { Text(stringResource(R.string.ai_access_relay_invalid)) }
+                                    }
+                                    state.messageIsError && state.messageDetail != null -> {
+                                        { Text(state.messageDetail!!) }
+                                    }
+                                    else -> null
+                                },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -361,6 +376,47 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
             text = { Text(stringResource(R.string.ai_access_disconnect_all_body)) },
             confirmButton = { TextButton(onClick = { confirmReset = false; viewModel.disconnectEverything() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_disconnect_all_confirm)) } },
             dismissButton = { TextButton(onClick = { confirmReset = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(android.R.string.cancel)) } }
+        )
+    }
+    state.errorDialog?.let { dialog ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissErrorDialog,
+            title = { Text(stringResource(R.string.ai_access_error_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text(stringResource(dialog.messageRes))
+                    dialog.detail?.let { detail ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(Spacing.sm)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissErrorDialog, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.ai_access_error_dialog_dismiss))
+                }
+            },
+            dismissButton = dialog.detail?.let { detail ->
+                {
+                    TextButton(
+                        onClick = { clipboard.setText(AnnotatedString(detail)) },
+                        shapes = ButtonDefaults.shapes()
+                    ) {
+                        Text(stringResource(R.string.ai_access_error_dialog_copy))
+                    }
+                }
+            }
         )
     }
 }

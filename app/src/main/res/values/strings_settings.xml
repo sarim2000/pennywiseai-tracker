@@ -262,7 +262,7 @@
         <item quantity="one">%d app tracked</item>
         <item quantity="other">%d apps tracked</item>
     </plurals>
-    <string name="settings_tracked_apps_body">Pick the apps that notify you about payments. Their notifications show up in Unrecognized SMS as suggestions, and nothing is added until you tap Add. Supported bank apps are read already and aren\'t listed.</string>
+    <string name="settings_tracked_apps_body">Pick the apps that notify you about payments. Their notifications show up in SMS &amp; Email Tracking -&gt; Check-up -&gt; Review as suggestions, and nothing is added until you tap Add. Supported bank apps are read already and aren\'t listed.</string>
     <string name="settings_tracked_apps_enable_access">Turn on notification access first</string>
     <string name="settings_tracked_apps_search">Search apps</string>
     <string name="settings_tracked_apps_done">Done</string>
@@ -608,13 +608,13 @@
     <string name="faq_transfer_vs_expense_question">When should I use Transfer vs Expense?</string>
     <string name="faq_transfer_vs_expense_answer">Use Transfer when moving money between your own accounts (e.g., savings to checking). These don\'t affect your net worth. Use Expense for actual spending.</string>
     <string name="faq_quick_edit_undo_question">Where is the Edit button on a transaction?</string>
-    <string name="faq_quick_edit_undo_answer">The Transaction Details screen itself is the editor — just tap any field (merchant, amount, currency, category, date, account, tags, notes, or status) to update it in place. Changed your mind? Tap UNDO at the top before leaving to revert everything.</string>
+    <string name="faq_quick_edit_undo_answer">Transaction Details is the editor. Tap any field (merchant, amount, currency, category, date, account, tags, notes, or status) to change it right there. If you change your mind before leaving, tap UNDO at the top to revert your edits.</string>
     <string name="faq_needs_vs_wants_question">What are #Needs and #Wants tags, and why can\'t I pick both?</string>
     <string name="faq_needs_vs_wants_answer">Every Expense or Credit belongs strictly to either Needs (essentials) or Wants (lifestyle) so Financial Brain can track your budget accurately. New entries inherit the category\'s default tag, which you can flip anytime in the tag editor.</string>
     <string name="faq_linking_refunds_question">How do I link a refund or reimbursement to an expense?</string>
-    <string name="faq_linking_refunds_answer">Open the expense or income item and tap Link refund or Link expense to offset your true out-of-pocket cost. By default the picker shows dates on or after the transaction — tap the filter chip to view past items. Any surplus reimbursement automatically counts as green Reimbursement Earnings.</string>
+    <string name="faq_linking_refunds_answer">Open an expense or income item and tap Link refund or Link expense to offset your out-of-pocket cost. The picker shows dates on or after the transaction by default. Tap the filter chip to show older items. Any extra reimbursement counts as Reimbursement Earnings under Income.</string>
     <string name="faq_splits_and_exclude_question">Can I split any transaction, or hide one from stats?</string>
-    <string name="faq_splits_and_exclude_answer">Yes! All 5 transaction types can be split across categories (even from the swipe quick-picker), unless a linked refund already reduced its net amount to zero. Toggle Exclude from analytics to keep a row in history and balances while leaving it out of totals.</string>
+    <string name="faq_splits_and_exclude_answer">Yes. You can split all 5 transaction types across categories (including from the swipe quick-picker), unless a linked refund already reduced the net amount to zero. Turn on \'Exclude from analytics\' to keep a row in history and balances without counting it in totals.</string>
 
     <!-- SMS, Email, Rules & Location -->
     <string name="faq_sms_parsing_section">SMS, Email, Rules &amp; Location</string>
@@ -642,9 +642,9 @@
     <string name="faq_backup_question">Can I backup, sync to Google Drive, or export to Beancount?</string>
     <string name="faq_backup_answer">Yes! Export full AES-256 encrypted .autocent files (and restore .autocent or legacy .pennywisebackup backups) or plain-text Beancount ledgers (.bean / .bean.gpg), sync via Google Drive (in OAuth mode, no Play Services needed), or schedule Automated Backup Profiles (daily to custom cron). Note: Beancount exports with receipts create a .zip that can\'t be re-imported directly.</string>
     <string name="faq_data_access_question">What data does the app access?</string>
-    <string name="faq_data_access_answer">Only bank transaction SMS from known senders — never personal chats. Optional features access only what you explicitly enable: bank app notifications, Email Sync (Gmail API, IMAP, or your Email Bridge), location (if location/city detection is enabled), and app-created Google Drive backup files only.</string>
+    <string name="faq_data_access_answer">Only bank transaction SMS from known senders, never personal chats. Optional features only access what you turn on: bank app notifications, Email Sync (Gmail API, IMAP, or your Email Bridge), location (if you enable location or city detection), and backup files Autocent creates on Google Drive.</string>
     <string name="faq_privacy_lock_question">What does Lock Sensitive Data hide, and when does it relock?</string>
-    <string name="faq_privacy_lock_answer">It keeps day-to-day spending visible while masking Income, Investments, Account Balances, and Data &amp; Backup behind your fingerprint or PIN. It automatically re-locks 15 seconds after leaving the app — long-press any lock icon to jump straight to Security settings.</string>
+    <string name="faq_privacy_lock_answer">It keeps everyday spending visible while hiding Income, Investments, Account Balances, and Data &amp; Backup behind your fingerprint or PIN. It re-locks 15 seconds after you leave the app. Long-press any lock icon to open Security settings.</string>
     <string name="faq_anti_theft_shake_question">Why doesn\'t shaking my phone unlock amounts?</string>
     <string name="faq_anti_theft_shake_answer">Anti-Theft &amp; Shake Lock is intentionally a one-way emergency lock: if someone snatches your phone or you shake it, sensitive amounts lock instantly and only biometrics or your PIN can reveal them. Turn on Lock Sensitive Data in Security settings to configure it.</string>
     <string name="faq_custom_pin_question">How is the Custom App PIN different from my phone lock?</string>
@@ -655,11 +655,11 @@
     <!-- AI & Financial Brain -->
     <string name="faq_ai_section">AI &amp; Financial Brain</string>
     <string name="faq_ai_download_question">Why do I need to download the AI model?</string>
-    <string name="faq_ai_download_answer">Choose from Qwen2.5-1.5B-Instruct (1,524 MB), Qwen3-0.6B (585 MB), or Gemma 3 1B-IT (557 MB) — all run completely offline on your phone so chat questions never touch a server. Because local AI is still experimental and can make mistakes, you can hide the Chat tab anytime in Settings → Appearance → Bottom Bar.</string>
+    <string name="faq_ai_download_answer">Pick from Qwen2.5-1.5B-Instruct (1,524 MB), Qwen3-0.6B (585 MB), or Gemma 3 1B-IT (557 MB). All three run offline on your phone, so chat questions stay on the device. Local AI is experimental and can make mistakes, so you can hide the Chat tab anytime under Settings &gt; Appearance &gt; Bottom Bar.</string>
     <string name="faq_ai_ask_question">What can the AI assistant and Claude / ChatGPT access do?</string>
-    <string name="faq_ai_ask_answer">Ask on-device AI about spending, investments, categories, or to add/edit transactions offline. On Pro, Connect Claude / ChatGPT lets external AI apps and the Web Dashboard query masked summaries during timed, read-only sessions — never raw SMS or notes.</string>
+    <string name="faq_ai_ask_answer">Ask local AI about your spending, investments, and categories, or ask it to add and edit transactions offline. You can also connect Claude, ChatGPT, or the read-only web dashboard during timed sessions. Connected apps only see summaries, never raw SMS or notes.</string>
     <string name="faq_finbrain_overview_question">What is Financial Brain, and are Sinking Funds the same as Goals?</string>
-    <string name="faq_finbrain_overview_answer">Financial Brain tracks your Needs/Wants/Investments balance across 5 models, simulates a rolling Wants Wallet, and protects a 7-month Emergency Runway plus upcoming bills. Sinking Funds are monthly reserves inside Financial Brain for big irregular costs — separate from Budgets → Goals.</string>
+    <string name="faq_finbrain_overview_answer">Financial Brain tracks Needs, Wants, and Investments across 5 budgeting models, runs a rolling Wants Wallet, and protects a 7-month emergency runway plus upcoming bills. Sinking funds are monthly reserves for big irregular costs, kept separate from Budgets &gt; Goals.</string>
     <string name="faq_finbrain_why_wait_question">Why does \'Can I buy this?\' say Wait when I have cash in the bank?</string>
     <string name="faq_finbrain_why_wait_answer">Discretionary Wants must pass two gates: enough balance in your rolling Wants Wallet AND free cash above your 7-month Emergency Runway and unpaid monthly bills. Use the Compromises slider or 70/30 savings toggle below the check to see how to afford it sooner.</string>
 
@@ -671,10 +671,10 @@
     <string name="faq_multiple_accounts_answer">The app automatically detects different accounts based on the last 4 digits shown in SMS.</string>
     <string name="faq_ignored_vs_tracking_question">What\'s the difference between Ignored and Tracking-Only accounts?</string>
     <string name="faq_ignored_vs_tracking_answer">Ignored accounts are skipped completely and hidden everywhere. Tracking-Only accounts still save incoming SMS for auditing in Manage Accounts, while excluding those transactions from Home balances, Analytics, manual entry pickers, and AI totals.</string>
-    <string name="faq_analytics_trends_auto_question">Why do Analytics dates or chart bars change automatically — and can I save defaults?</string>
+    <string name="faq_analytics_trends_auto_question">Why do Analytics dates or chart bars change automatically, and can I save defaults?</string>
     <string name="faq_analytics_trends_auto_answer">To avoid useless single-bar charts, picking Monthly/Quarterly/Yearly Trends automatically widens short ranges (and picking This Month steps down to Weekly). Tap any bar to drill into its transactions, and tap Set as Default in the filter bar to save your preferred startup view.</string>
     <string name="faq_external_automation_question">Can I log transactions from Tasker or MacroDroid?</string>
-    <string name="faq_external_automation_answer">Yes! Enable External Automation in Settings → Data &amp; Backup (and optionally set a Secret Key) to send Create, Edit, or Delete broadcasts — see the built-in Automation Guide for examples. Tip: make sure the category and tags in your broadcast already exist in Autocent.</string>
+    <string name="faq_external_automation_answer">Yes. Turn on External Automation under Settings &gt; Data &amp; Backup (and set a Secret Key if you want to block other apps) to send Create, Edit, or Delete broadcasts. Make sure any category or tag you pass already exists in Autocent.</string>
 
     <!-- Still need help -->
     <string name="faq_still_need_help_section">Still Need Help?</string>
@@ -686,16 +686,16 @@
 
     <!-- App Improvements -->
     <string name="settings_show_ai_section_title">Show AI section</string>
-    <string name="settings_show_ai_section_subtitle">Display the Autocent AI tab in the navigation bar</string>
+    <string name="settings_show_ai_section_subtitle">Display the Autocent tab in the navigation bar</string>
     <string name="settings_hide_income_by_default_title">Lock Sensitive Data</string>
     <string name="settings_hide_income_by_default_subtitle">Require device unlock to reveal income, investment, accounts and balances</string>
     <string name="income_privacy_prompt_title">Unlock Income &amp; Investments</string>
     <string name="income_privacy_locked_tooltip">Unlock hidden balances</string>
     <string name="settings_record_location_title">Record Transaction Location</string>
-    <string name="settings_record_location_subtitle">Automatically save device location when an SMS is received (F-Droid only)</string>
+    <string name="settings_record_location_subtitle">Automatically save device location when an SMS is received</string>
     <string name="location_play_unavailable_title">Feature Not Available</string>
     <string name="location_play_unavailable_desc">This feature is not available in the Google Play Store version of this app. Please download it from %1$s to use this feature.</string>
-    <string name="location_play_unavailable_link_text">Fdroid</string>
+    <string name="location_play_unavailable_link_text">GitHub Releases</string>
     <string name="txn_detail_location_title">Location</string>
     <string name="txn_detail_location_view_map">View on Google Maps</string>
     <string name="txn_detail_location_add">Add Location</string>
@@ -744,7 +744,7 @@
     <string name="settings_about_title">About Autocent</string>
     <string name="settings_about_subtitle">Project info and links</string>
     <string name="about_hero_title">Autocent</string>
-    <string name="about_hero_subtitle">Privacy-first, AI-powered personal finance</string>
+    <string name="about_hero_subtitle">Privacy-first personal finance</string>
     <string name="about_pledge_badge">100%% Open Source &amp; Private</string>
     <string name="about_flip_hint">Tap the coin to flip it</string>
     <string name="about_flip_back_hint">Tap again to flip back</string>
@@ -767,7 +767,7 @@
     <string name="about_diagnostics_flavor">Build Variant</string>
     <string name="about_diagnostics_db">Database Schema</string>
     <string name="about_diagnostics_sdk">Android Version</string>
-    <string name="about_footer_made_with">Made with a lot of thought and plenty of AI tokens.\nWhether to donate — and how much — is up to you.</string>
+    <string name="about_footer_made_with">Built with care and a lot of AI tokens.\nDonations are optional, and the amount is up to you.</string>
 
     <!-- Field Guide -->
     <string name="guide_hero_kicker">FIELD GUIDE</string>
@@ -876,4 +876,20 @@
     <string name="learned_categories_intro">When you change a transaction\'s category, Autocent remembers it for that merchant and uses it for new transactions. Remove one to stop that. Past transactions keep their category.</string>
     <string name="learned_categories_empty">Nothing learned yet. Categories you pick for a merchant show up here.</string>
     <string name="learned_categories_remove">Remove learned category for %1$s</string>
+    <string name="settings_search_placeholder">Search settings…</string>
+    <string name="settings_search_clear">Clear search</string>
+    <string name="settings_search_no_results">No matching settings</string>
+    <string name="about_diagnostics_upstream_base">Upstream Base</string>
+    <string name="app_journey_back">Back</string>
+    <string name="app_journey_hero_title">The Story Behind %1$s</string>
+    <string name="app_journey_missing_title">What was missing</string>
+    <string name="app_journey_missing_body">I used a closed-source SMS expense tracker for years because it parsed messages well, caught duplicates, linked refunds, and had a good interface. But it was closed source and had no Beancount support, no automatic rules, and no lock for sensitive numbers. Other real-life situations where a person gives me some money in advance for a future payment also couldn\'t be properly linked in the app. Apps on GitHub had some of those features, but never all of them together.</string>
+    <string name="app_journey_pennywise_title">Finding PennyWise</string>
+    <string name="app_journey_pennywise_body">Then I found PennyWise! It already covered most of what I liked about the closed-source app, including SMS parsing, budgets, subscriptions, loans, and a solid UI. Best of all, it was open source! %1$s exists because of that base.</string>
+    <string name="app_journey_name_title">Why the name %1$s?</string>
+    <string name="app_journey_name_body">The name comes from automating as much as I could around money. That now includes reading bank emails too, since some banks only send SMS for larger amounts while email alerts stay free. On top of PennyWise, I\'ve added Beancount import/export, sensitive data locks, a custom PIN, Shake Lock, refund links, duplicate clusters, Freeze Periods, Financial Brain, scheduled backups, and maybe more!</string>
+    <string name="app_journey_ai_title">Built with AI</string>
+    <string name="app_journey_ai_body">I am a computer engineer who built Android apps long before Kotlin existed. I am still learning Kotlin, and I built %1$s with heavy help from AI. It is free, Android-only, and has no Pro version. Because this fork has drifted far from upstream, fixes and upstream merges may not always happen at the same pace. AI tokens cost money, and if this app helped you, do consider donating. Starts from as low as 1 rupee!</string>
+    <string name="faq_web_guide_title">Online Guide</string>
+    <string name="faq_web_guide_subtitle">Screenshots and step-by-step walkthroughs at autocent.paresh.is-cool.dev</string>
 </resources>

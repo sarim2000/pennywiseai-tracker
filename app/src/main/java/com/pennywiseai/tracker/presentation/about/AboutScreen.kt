@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import com.pennywiseai.tracker.ui.theme.isDarkTheme
@@ -30,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -127,7 +129,15 @@ fun AboutScreen(
                         .reveal(0),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    PrivacyCoin()
+                    PrivacyCoin(
+                        onClick = {
+                            val intent = Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse(com.pennywiseai.tracker.core.Constants.Links.WEB_SITE_URL)
+                            )
+                            context.startActivity(intent)
+                        }
+                    )
 
                     Spacer(modifier = Modifier.height(Spacing.md))
 
@@ -144,19 +154,6 @@ fun AboutScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
                     )
-
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.padding(top = Spacing.xs)
-                    ) {
-                        Text(
-                            text = "v${BuildConfig.VERSION_NAME} · ${if (isFdroid) "F-Droid" else "Standard"}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
-                        )
-                    }
                 }
             }
 
@@ -322,11 +319,18 @@ fun AboutScreen(
                         }
                         GroupedRow(position = ListItemPosition.Middle) {
                             IconTile(Icons.Default.Build, MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
-                            RowLabels(title = stringResource(R.string.about_diagnostics_flavor), subtitle = if (isFdroid) "F-Droid Libre" else "Google Play Standard")
+                            RowLabels(title = stringResource(R.string.about_diagnostics_flavor), subtitle = if (isFdroid) "Free - non Google" else "Google Play Standard")
                         }
-                        GroupedRow(position = ListItemPosition.Bottom) {
+                        GroupedRow(position = ListItemPosition.Middle) {
                             IconTile(Icons.Default.Android, MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
                             RowLabels(title = stringResource(R.string.about_diagnostics_sdk), subtitle = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                        }
+                        GroupedRow(position = ListItemPosition.Bottom) {
+                            IconTile(Icons.Default.Source, MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
+                            RowLabels(
+                                title = stringResource(R.string.about_diagnostics_upstream_base),
+                                subtitle = "PennyWise v${BuildConfig.UPSTREAM_BASE_VERSION} (${BuildConfig.UPSTREAM_BASE_COMMIT})"
+                            )
                         }
                     }
                 }
@@ -359,7 +363,7 @@ fun AboutScreen(
  * and a slowly rotating decorative halo.
  */
 @Composable
-private fun PrivacyCoin() {
+private fun PrivacyCoin(onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
 
     val spin by rememberInfiniteTransition(label = "halo_spin").animateFloat(
@@ -414,19 +418,19 @@ private fun PrivacyCoin() {
                 }
             }
 
-            // Static Privacy Shield Center Emblem
+            // Autocent Emblem — opens the guide website on tap
             Box(
                 modifier = Modifier
                     .size(118.dp)
                     .clip(CircleShape)
-                    .background(cs.primaryContainer),
+                    .clickable(onClick = onClick),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.Shield,
-                    contentDescription = "${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} Privacy Shield",
-                    tint = cs.onPrimaryContainer,
-                    modifier = Modifier.size(54.dp)
+                Image(
+                    painter = painterResource(id = R.drawable.autocent_logo),
+                    contentDescription = com.pennywiseai.tracker.core.Constants.Brand.APP_NAME,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }

@@ -9,7 +9,7 @@
     <string name="ai_access_pro_only">وصول الذكاء الاصطناعي ميزة في Pro.</string>
     <string name="ai_access_unlock">افتح مع Pro</string>
     <string name="ai_access_session_title">جلسة الذكاء الاصطناعي</string>
-    <string name="ai_access_session_off">متوقفة. اختر مدة بقاء Autocent متصلًا، أو استخدم مربع Autocent AI في الإعدادات السريعة.</string>
+    <string name="ai_access_session_off">متوقفة. اختر مدة بقاء Autocent متصلًا، أو استخدم مربع Autocent في الإعدادات السريعة.</string>
     <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">تعمل · متبقٍ %1$d:%2$02d</string>
     <string name="ai_access_session_connecting">جارٍ الاتصال… · متبقٍ %1$d:%2$02d</string>
@@ -40,7 +40,7 @@
     <string name="ai_access_relay_save">استخدام هذا الخادم</string>
     <string name="ai_access_relay_reset">استخدام خادم Autocent</string>
     <string name="ai_access_relay_busy">أوقف جلسة الذكاء الاصطناعي قبل تغيير خادم الترحيل.</string>
-    <string name="ai_access_relay_invalid">أدخل عنوانًا يبدأ بـ https://، مثل https://relay.example.com</string>
+    <string name="ai_access_relay_invalid">أدخل عنوانًا يبدأ بـ http:// / https://، مثل https://relay.example.com</string>
     <string name="ai_access_relay_saved">تم تغيير خادم الترحيل. اربط تطبيقات الذكاء الاصطناعي من جديد.</string>
     <string name="ai_access_disconnect_all">قطع اتصال كل تطبيقات الذكاء الاصطناعي</string>
     <string name="ai_access_disconnect_all_title">قطع اتصال كل تطبيقات الذكاء الاصطناعي؟</string>
@@ -88,4 +88,7 @@
         <item quantity="one">%d change proposal waiting for your approval</item>
         <item quantity="other">%d change proposals waiting for your approval</item>
     </plurals>
+    <string name="ai_access_error_dialog_title">فشل طلب المرحّل</string>
+    <string name="ai_access_error_dialog_dismiss">حسناً</string>
+    <string name="ai_access_error_dialog_copy">نسخ التفاصيل</string>
 </resources>

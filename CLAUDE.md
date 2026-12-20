@@ -13,6 +13,13 @@ Compose + Material 3); it contains the `app` module, a Kotlin Multiplatform
 file/class names, and `.pennywisebackup` import support remain unchanged so
 upstream merges stay clean; new exports use `.autocent`.
 
+- **Web & upstream-version rule:** Keep `scripts/upstream_sync_state.json`'s
+  `base_commit`, `upstream_version`, and `upstream_version_code` in sync with
+  every upstream pull via `python scripts/upstream_sync.py advance-base <sha>`.
+  `app/build.gradle.kts` reads them into `BuildConfig.UPSTREAM_BASE_VERSION` /
+  `UPSTREAM_BASE_COMMIT` (shown on **About**), and `advance-base` updates the
+  `<!-- UPSTREAM_BASE -->...<!-- /UPSTREAM_BASE -->` marker in `README.md`.
+
 **This file is a router, not a manual.** Read the linked topic doc when a task
 touches its area. Everything under **Hard Constraints** is non-negotiable.
 
@@ -84,6 +91,12 @@ complaint.
    `values-pt-rBR`, `values-pt-rPT`, `values-ru-rRU`, `values-sw-rKE`,
    `values-th-rTH`) in sync with matching keys, format placeholders
    (`%1$s`, `%1$d`, etc.), and locale-appropriate plural forms.
+12. **Never hardcode user-visible strings in Kotlin/Compose UI code.**
+   Always define user-facing text, titles, descriptions, dialog copy, and
+   `contentDescription` labels in `app/src/main/res/values/strings*.xml` and
+   reference them with `stringResource(...)` / `context.getString(...)`.
+   Immediately add matching translations across all 13 localized `values-*`
+   directories listed in constraint #11.
 
 ## Verification — Definition of Done
 Run **`./init.sh`** before claiming a change is done — it runs the same

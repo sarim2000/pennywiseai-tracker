@@ -26,6 +26,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import com.pennywiseai.tracker.ui.theme.isDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -1538,6 +1539,29 @@ fun HomeScreen(
             )
         } else {
             // FABs - Direct access (no speed dial)
+            val toggleNavBarStyle = com.pennywiseai.tracker.ui.components.LocalToggleNavBarStyle.current
+            val fabSwipeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }
+            val fabSwipeDownModifier = if (toggleNavBarStyle != null) {
+                Modifier.pointerInput(toggleNavBarStyle) {
+                    var dragY = 0f
+                    var triggered = false
+                    detectVerticalDragGestures(
+                        onDragStart = {
+                            dragY = 0f
+                            triggered = false
+                        },
+                        onVerticalDrag = { _, dragAmount ->
+                            dragY += dragAmount
+                            if (!triggered && dragY > fabSwipeThresholdPx) {
+                                triggered = true
+                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                toggleNavBarStyle()
+                            }
+                        }
+                    )
+                }
+            } else Modifier
+
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -1552,7 +1576,8 @@ fun HomeScreen(
                 SmallFloatingActionButton(
                     onClick = onNavigateToAddScreen,
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = fabSwipeDownModifier
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
@@ -1561,7 +1586,7 @@ fun HomeScreen(
                 }
             
                 // Sync FAB (bottom, primary)
-                // Single tap: incremental scan, Long press: full resync
+                // Single tap: incremental scan, Long press: full resync, Swipe down: toggle nav style
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -1570,6 +1595,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .spotlightTarget(onFabPositioned)
                             .size(Dimensions.Component.fab)
+                            .then(fabSwipeDownModifier)
                             .pointerInput(Unit) {
                                 detectTapGestures(
                                     onTap = { triggerHomeSync(latestIsEmpty) },

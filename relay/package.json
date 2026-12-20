@@ -17,10 +17,12 @@
     "@hono/node-server": "^2.1.11",
     "hono": "^4.13.23",
     "jose": "^6.3.0",
+    "pg": "^8.23.1",
     "ws": "^8.22.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"

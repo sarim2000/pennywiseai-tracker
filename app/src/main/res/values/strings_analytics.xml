@@ -112,7 +112,7 @@
     <string name="budgets_setup_fin_brain">Use Financial Brain</string>
     <string name="budgets_setup_fin_brain_body">Generate personalized monthly limits from your Financial Brain (%1$s), income history, and Wants Wallet.</string>
     <string name="budgets_finbrain_promo_title">Set Up Financial Brain First</string>
-    <string name="budgets_finbrain_promo_body">Financial Brain calculates tailored Needs, Wants, and Investment limits from your active model, living costs, and spending history — far more accurate than static defaults.</string>
+    <string name="budgets_finbrain_promo_body">Financial Brain calculates Needs, Wants, and Investment limits from your model, living costs, and spending history instead of static defaults.</string>
     <string name="budgets_finbrain_promo_cta">Set Up Financial Brain</string>
     <string name="budgets_setup_custom">Create Custom Budget</string>
     <string name="budgets_delete_title">Delete Budget</string>

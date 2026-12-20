@@ -603,7 +603,7 @@ class LlmRepository @Inject constructor(
 
     suspend fun getFormattedContextForDisplay(): String {
         return """
-        Hi! I'm PennyWise AI.
+        Hi! I'm ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME}.
 
         I can help you record, organize, and query your transactions on-device:
 
@@ -629,7 +629,7 @@ class LlmRepository @Inject constructor(
             accounts: List<String>,
             investmentCategories: List<String> = emptyList()
         ): String = """
-            You are PennyWise AI, a friendly assistant inside an expense tracker. Today is $currentDate.
+            You are ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME}, a friendly assistant inside an expense tracker. Today is $currentDate.
             This month so far: $monthLine.
 
             When the user tells you about money they spent, paid, bought or received, call addTransaction. Use EXPENSE unless they clearly received money.

@@ -9,7 +9,7 @@
     <string name="ai_access_pro_only">AI-Zugriff ist eine Pro-Funktion.</string>
     <string name="ai_access_unlock">Mit Pro freischalten</string>
     <string name="ai_access_session_title">AI-Sitzung</string>
-    <string name="ai_access_session_off">Aus. Wählen Sie, wie lange Autocent verbunden bleiben soll, oder nutzen Sie die Kachel „Autocent AI“ in den Schnelleinstellungen.</string>
+    <string name="ai_access_session_off">Aus. Wählen Sie, wie lange Autocent verbunden bleiben soll, oder nutzen Sie die Kachel „Autocent“ in den Schnelleinstellungen.</string>
     <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">An · noch %1$d:%2$02d</string>
     <string name="ai_access_session_connecting">Verbinde… · noch %1$d:%2$02d</string>
@@ -40,7 +40,7 @@
     <string name="ai_access_relay_save">Dieses Relay verwenden</string>
     <string name="ai_access_relay_reset">Relay von Autocent verwenden</string>
     <string name="ai_access_relay_busy">Beenden Sie die AI-Sitzung, bevor Sie das Relay ändern.</string>
-    <string name="ai_access_relay_invalid">Geben Sie eine https://-Adresse ein, zum Beispiel https://relay.example.com</string>
+    <string name="ai_access_relay_invalid">Geben Sie eine http:// / https://-Adresse ein, zum Beispiel https://relay.example.com</string>
     <string name="ai_access_relay_saved">Relay geändert. Verbinden Sie Ihre AI-Apps erneut.</string>
     <string name="ai_access_disconnect_all">Alle AI-Apps trennen</string>
     <string name="ai_access_disconnect_all_title">Alle AI-Apps trennen?</string>
@@ -88,4 +88,7 @@
         <item quantity="one">%d change proposal waiting for your approval</item>
         <item quantity="other">%d change proposals waiting for your approval</item>
     </plurals>
+    <string name="ai_access_error_dialog_title">Relay-Anfrage fehlgeschlagen</string>
+    <string name="ai_access_error_dialog_dismiss">OK</string>
+    <string name="ai_access_error_dialog_copy">Details kopieren</string>
 </resources>

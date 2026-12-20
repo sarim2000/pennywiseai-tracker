@@ -702,9 +702,15 @@ fun MainScreen(
     val shownEntries = decoratedTabs.getValue(BottomNavItem.Home) +
         if (currentTab == BottomNavItem.Home) emptyList() else decoratedTabs.getValue(currentTab)
 
+    val toggleNavBarStyle: () -> Unit = {
+        val next = if (themeState.navBarStyle == NavBarStyle.NORMAL) NavBarStyle.FLOATING else NavBarStyle.NORMAL
+        themeViewModel.updateNavBarStyle(next)
+    }
+
     CompositionLocalProvider(
         LocalMerchantDisplay provides merchantDisplay,
         LocalNavDock provides dockForTabs,
+        com.pennywiseai.tracker.ui.components.LocalToggleNavBarStyle provides toggleNavBarStyle,
     ) {
         Box(
             modifier = Modifier
@@ -765,6 +771,7 @@ fun MainScreen(
                     blurEffects = themeState.blurEffectsEnabled,
                     hazeState = hazeState,
                     dock = dockForTabs,
+                    onToggleNavBarStyle = toggleNavBarStyle,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }

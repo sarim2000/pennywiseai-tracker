@@ -1,114 +1,79 @@
-# PennyWise Web - SMS Parser Tool
+# Autocent web server
 
-A web-based tool for testing and reporting SMS parsing issues for the PennyWise AI app.
+Ktor server that serves the Autocent user guide, the live SMS and email parser tester, and the supported banks directory. Based on [PennyWise](https://pennywise.zynth.dev).
 
-## Features
+## What it serves
 
-- Test SMS parsing with instant feedback
-- Support for 30+ Indian banks
-- Report parsing issues to improve accuracy
-- Dark theme UI with responsive design
+- User guide hub at `/` and `/guide` with step-by-step walkthroughs and search
+- Live SMS and email parser tester at `/tools/parse` (powered by `parser-core`)
+- Supported banks directory for 185 banks across 27 countries at `/banks`
+- Dark UI with PennyWise attribution in the footer of every page
 
 ## Prerequisites
 
-- Java 17 or higher
-- PostgreSQL database (or Supabase account)
+- Java 21 or higher (not needed when running with Docker Compose)
+- PostgreSQL database
 
-## Setup
+## Local setup
 
-1. **Clone the repository**
+1. Clone the repository:
    ```bash
-   git clone https://github.com/sarim2000/pennywiseai-tracker.git
-   cd pennywiseai-tracker/pennywise-web/server
+   git clone https://github.com/paresh996/autocent.git
+   cd autocent/pennywise-web/server
    ```
 
-2. **Set up environment variables**
+2. Set environment variables:
    ```bash
    cp .env.example .env.local
    # Edit .env.local with your database password
    ```
 
-3. **Build the application**
+3. Build the jar:
    ```bash
    cd ../
    ./gradlew :server:shadowJar
    ```
 
-4. **Run the application**
+4. Run the server:
    ```bash
    DATABASE_PASSWORD=your_password java -jar server/build/libs/server-all.jar
    ```
 
-   The application will be available at `http://localhost:8080`
+   Open `http://localhost:8080`.
 
-## Database Configuration
+## Running with Docker Compose
 
-The application uses PostgreSQL for storing SMS parsing reports. Configure the database connection in `src/main/resources/application.yaml`:
+From `pennywise-web/`, build and start the container directly (`docker-compose.yml` uses the repository root as build context, so `parser-core` is copied automatically):
+
+```bash
+cd autocent/pennywise-web
+docker compose up -d --build
+```
+
+Set `POSTGRES_DOCKER_NETWORK`, `DATABASE_URL`, `DATABASE_USER`, and `DATABASE_PASSWORD` to match your existing Postgres container.
+
+## Database config
+
+`src/main/resources/application.yaml` reads PostgreSQL settings from environment variables:
 
 ```yaml
 postgres:
-  url: jdbc:postgresql://your-database-host:5432/your-database
-  user: your-database-user
-  password: ${DATABASE_PASSWORD}
+  url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/pennywise}
+  user: ${DATABASE_USER:postgres}
+  password: ${DATABASE_PASSWORD:postgres}
 ```
 
-The password is read from the `DATABASE_PASSWORD` environment variable for security.
+## Endpoints
 
-## Production Deployment
-
-### Using Docker
-
-```bash
-# Build the Docker image
-docker build -t pennywise-web .
-
-# Run the container
-docker run -p 8080:8080 -e DATABASE_PASSWORD=your_password pennywise-web
-```
-
-### Using systemd (Linux)
-
-1. Create a service file at `/etc/systemd/system/pennywise-web.service`:
-   ```ini
-   [Unit]
-   Description=PennyWise Web SMS Parser
-   After=network.target
-
-   [Service]
-   Type=simple
-   User=www-data
-   WorkingDirectory=/opt/pennywise-web
-   Environment="DATABASE_PASSWORD=your_password"
-   ExecStart=/usr/bin/java -jar /opt/pennywise-web/server-all.jar
-   Restart=always
-
-   [Install]
-   WantedBy=multi-user.target
-   ```
-
-2. Start the service:
-   ```bash
-   sudo systemctl enable pennywise-web
-   sudo systemctl start pennywise-web
-   ```
-
-## API Endpoints
-
-- `GET /` - Main web interface
-- `POST /htmx/parse` - Parse SMS (HTMX endpoint)
-- `POST /api/report` - Submit parsing issue report
-- `GET /static/*` - Static resources
-
-## Security Notes
-
-- Database credentials are stored in environment variables
-- Never commit `.env.local` or any file containing actual credentials
-- Use HTTPS in production with a reverse proxy (nginx/caddy)
-
-## Contributing
-
-Please report any issues or submit pull requests to improve the parser accuracy.
+- `GET /` and `GET /guide`: User guide hub
+- `GET /guide/{slug}`: Guide pages and troubleshooting
+- `GET /tools/parse`: SMS and email parser tool
+- `GET /banks`: Supported banks and country pages
+- `POST /htmx/parse`: Parse SMS (HTMX)
+- `POST /htmx/parse-email`: Parse email or `.eml` (HTMX)
+- `POST /api/report`: Submit parsing report
+- `GET /static/*`: Static assets
 
 ## License
 
-MIT License - see LICENSE file in the root directory
+AGPL-3.0, see `LICENSE` in the repository root.

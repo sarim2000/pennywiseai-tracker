@@ -11,6 +11,12 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlin.math.abs
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -77,11 +83,37 @@ fun PennyWiseBottomNavigation(
     hiddenTabs: Set<String> = emptySet(),
     hazeState: HazeState = remember { HazeState() },
     dock: NavDockState? = null,
+    onToggleNavBarStyle: (() -> Unit)? = null,
 ) {
     val navigationItems = BottomNavItem.visible(hiddenTabs)
     val containerColor = MaterialTheme.colorScheme.surface
+    val haptic = LocalHapticFeedback.current
+    val swipeThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
+    val swipeModifier = if (onToggleNavBarStyle != null) {
+        Modifier.pointerInput(onToggleNavBarStyle) {
+            var dragX = 0f
+            var dragY = 0f
+            var triggered = false
+            detectDragGestures(
+                onDragStart = {
+                    dragX = 0f
+                    dragY = 0f
+                    triggered = false
+                },
+                onDrag = { _, dragAmount ->
+                    dragX += dragAmount.x
+                    dragY += dragAmount.y
+                    if (!triggered && (abs(dragX) > swipeThresholdPx || dragY < -swipeThresholdPx)) {
+                        triggered = true
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onToggleNavBarStyle()
+                    }
+                }
+            )
+        }
+    } else Modifier
 
-    Box(modifier = modifier) {
+    Box(modifier = modifier.then(swipeModifier)) {
         // NORMAL style NavigationBar
         BlurredAnimatedVisibility(
             visible = visible && navBarStyle == NavBarStyle.NORMAL,

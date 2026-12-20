@@ -189,7 +189,7 @@
     <plurals name="settings_tracked_apps_subtitle_count">
         <item quantity="other">ติดตามแล้ว %d แอป</item>
     </plurals>
-    <string name="settings_tracked_apps_body">เลือกแอปที่แจ้งเตือนคุณเกี่ยวกับการชำระเงิน การแจ้งเตือนจะแสดงใน SMS ที่ไม่รู้จักเป็นคำแนะนำ และจะไม่มีอะไรถูกเพิ่มจนกว่าคุณจะแตะเพิ่ม แอปธนาคารที่รองรับจะถูกอ่านอยู่แล้วและไม่มีในรายการนี้</string>
+    <string name="settings_tracked_apps_body">เลือกแอปที่แจ้งเตือนคุณเกี่ยวกับการชำระเงิน การแจ้งเตือนจะแสดงใน SMS &amp; Email Tracking -&gt; Check-up -&gt; Reviewเป็นคำแนะนำ และจะไม่มีอะไรถูกเพิ่มจนกว่าคุณจะแตะเพิ่ม แอปธนาคารที่รองรับจะถูกอ่านอยู่แล้วและไม่มีในรายการนี้</string>
     <string name="settings_tracked_apps_enable_access">เปิดการเข้าถึงการแจ้งเตือนก่อน</string>
     <string name="settings_tracked_apps_search">ค้นหาแอป</string>
     <string name="settings_tracked_apps_done">เสร็จสิ้น</string>
@@ -496,7 +496,7 @@
     <string name="settings_demo_mode_title">โหมดสาธิต</string>
     <string name="settings_demo_mode_subtitle">แสดงตัวเลขสาธิตและธุรกรรมจำลอง</string>
     <string name="settings_show_ai_section_title">แสดงส่วน AI</string>
-    <string name="settings_show_ai_section_subtitle">แสดงแท็บ Autocent AI ในแถบนำทาง</string>
+    <string name="settings_show_ai_section_subtitle">แสดงแท็บ Autocent ในแถบนำทาง</string>
     <string name="settings_hide_income_by_default_title">ล็อคข้อมูลที่ละเอียดอ่อน</string>
     <string name="settings_hide_income_by_default_subtitle">ต้องปลดล็อคอุปกรณ์เพื่อแสดงรายได้ การลงทุน บัญชี และยอดคงเหลือ</string>
     <string name="income_privacy_prompt_title">ปลดล็อครายได้และการลงทุน</string>
@@ -543,7 +543,7 @@
     <string name="settings_about_title">เกี่ยวกับ Autocent</string>
     <string name="settings_about_subtitle">ข้อมูลโครงการ โล่ความเป็นส่วนตัว 3D และลิงก์</string>
     <string name="about_hero_title">Autocent</string>
-    <string name="about_hero_subtitle">การเงินส่วนบุคคลที่ขับเคลื่อนด้วย AI โดยเน้นความเป็นส่วนตัวเป็นอันดับแรก</string>
+    <string name="about_hero_subtitle">การเงินส่วนบุคคลที่เน้นความเป็นส่วนตัวเป็นอันดับแรก</string>
     <string name="about_pledge_badge">100%% บนอุปกรณ์และเป็นส่วนตัว</string>
     <string name="about_flip_hint">แตะเหรียญเพื่อพลิก</string>
     <string name="about_flip_back_hint">แตะอีกครั้งเพื่อพลิกกลับ</string>
@@ -629,7 +629,7 @@
     <string name="faq_email_security_answer">รหัสผ่านอีเมลทั้งหมด Bearer Token ของ Email Bridge และรหัสลับของ ntfy จะถูกเข้ารหัสด้วย Android Keystore AES-256-GCM ถูกแยกออกจากการสำรองข้อมูล และไม่สามารถดึงกลับหรือเปิดดูได้อีกในหน้าจอแอป</string>
     <string name="location_play_unavailable_title">ฟีเจอร์ไม่พร้อมใช้งาน</string>
     <string name="location_play_unavailable_desc">ฟีเจอร์นี้ไม่พร้อมใช้งานในเวอร์ชัน Google Play Store ของแอปนี้ โปรดดาวน์โหลดจาก %1$s เพื่อใช้งานฟีเจอร์นี้</string>
-    <string name="location_play_unavailable_link_text">Fdroid</string>
+    <string name="location_play_unavailable_link_text">GitHub Releases</string>
     <string name="settings_tags_review_section">ตรวจสอบแท็ก</string>
     <string name="settings_tags_review_info_cd">ทำไมต้องตรวจสอบแท็ก?</string>
     <string name="settings_tags_review_toggle_title">การแจ้งเตือนตรวจสอบแท็ก</string>
@@ -699,4 +699,20 @@
     <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
     <string name="appearance_motion_reveal_title">Circular theme reveal</string>
     <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
+    <string name="settings_search_placeholder">ค้นหาการตั้งค่า…</string>
+    <string name="settings_search_clear">ล้างการค้นหา</string>
+    <string name="settings_search_no_results">ไม่พบการตั้งค่าที่ตรงกัน</string>
+    <string name="about_diagnostics_upstream_base">ฐานต้นฉบับ</string>
+    <string name="app_journey_back">กลับ</string>
+    <string name="app_journey_hero_title">เรื่องราวเบื้องหลัง %1$s</string>
+    <string name="app_journey_missing_title">สิ่งที่ขาดหายไป</string>
+    <string name="app_journey_missing_body">ฉันใช้แอปติดตามรายจ่ายจาก SMS แบบปิดซอร์สมาหลายปี เพราะอ่านข้อความแม่น จับรายการซ้ำได้ เชื่อมโยงการคืนเงินได้ และมีหน้าตาที่ใช้งานง่าย แต่มันเป็นปิดซอร์ส ไม่มี Beancount ไม่มีกฎอัตโนมัติ และไม่มีตัวล็อกตัวเลขที่อ่อนไหว กรณีที่มีคนให้เงินล่วงหน้าสำหรับค่าใช้จ่ายในอนาคตก็เชื่อมโยงไม่ได้ดี แอปบน GitHub มีฟีเจอร์เหล่านี้อยู่บ้าง แต่ไม่เคยมีครบในแอปเดียว</string>
+    <string name="app_journey_pennywise_title">การพบกับ PennyWise</string>
+    <string name="app_journey_pennywise_body">แล้วฉันก็พบกับ PennyWise! มันครอบคลุมสิ่งที่ฉันชอบในแอปเดิมเกือบทั้งหมดแล้ว ทั้งการอ่าน SMS งบประมาณ การสมัครสมาชิก เงินกู้ และ UI ที่ยอดเยี่ยม ที่ดีที่สุดคือมันเป็นโอเพนซอร์ส! %1$s เกิดขึ้นได้ก็เพราะพื้นฐานนี้</string>
+    <string name="app_journey_name_title">ทำไมต้องชื่อ %1$s?</string>
+    <string name="app_journey_name_body">ชื่อนี้มาจากการทำให้เรื่องเงินเป็นอัตโนมัติให้มากที่สุด ตอนนี้รวมถึงการอ่านอีเมลธนาคารด้วย เพราะบางธนาคารส่ง SMS เฉพาะยอดเงินใหญ่ ขณะที่อีเมลแจ้งเตือนยังฟรี บนพื้นฐาน PennyWise ฉันได้เพิ่มการนำเข้า/ส่งออก Beancount การล็อกข้อมูลอ่อนไหว PIN แบบกำหนดเอง Shake Lock การเชื่อมโยงเงินคืน กลุ่มรายการซ้ำ ช่วงแช่แข็ง Financial Brain การสำรองข้อมูลตามกำหนด และอื่นๆ อีกมากมาย!</string>
+    <string name="app_journey_ai_title">สร้างด้วย AI</string>
+    <string name="app_journey_ai_body">ฉันเป็นวิศวกรคอมพิวเตอร์ที่เคยพัฒนาแอป Android มาก่อนจะมี Kotlin เสียอีก ฉันยังกำลังเรียนรู้ Kotlin อยู่ และสร้าง %1$s ด้วยความช่วยเหลืออย่างมากจาก AI แอปนี้ฟรี ใช้ได้เฉพาะ Android และไม่มีเวอร์ชัน Pro เนื่องจากฟอร์กนี้แยกห่างจากต้นฉบับมากแล้ว การแก้ไขและการรวมอัปเดตจาก upstream อาจไม่เร็วเท่าเดิมเสมอไป โทเคน AI มีค่าใช้จ่าย และหากแอปนี้ช่วยคุณได้ โปรดพิจารณาบริจาค เริ่มต้นเพียง 1 รูปี!</string>
+    <string name="faq_web_guide_title">คู่มือออนไลน์</string>
+    <string name="faq_web_guide_subtitle">ภาพหน้าจอและคู่มือทีละขั้นตอนที่ autocent.paresh.is-cool.dev</string>
 </resources>

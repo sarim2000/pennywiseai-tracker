@@ -89,6 +89,19 @@ fun AutomationGuideScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Spacer(modifier = Modifier.height(Spacing.sm))
+                    OutlinedButton(
+                        onClick = {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(com.pennywiseai.tracker.core.Constants.Links.AUTOMATION_GUIDE_DOC_URL)
+                                )
+                            )
+                        }
+                    ) {
+                        Text("Read full Automation Guide on GitHub")
+                    }
                 }
             }
 
@@ -106,12 +119,12 @@ fun AutomationGuideScreen(
                     Spacer(modifier = Modifier.height(Spacing.sm))
                     CodeSnippetBox(
                         label = "Package / Receiver Component",
-                        snippet = "com.pennywiseai.tracker/com.pennywiseai.tracker.receiver.AutomationBroadcastReceiver",
+                        snippet = "dev.autocent/com.pennywiseai.tracker.receiver.AutomationBroadcastReceiver",
                         context = context
                     )
                     Spacer(modifier = Modifier.height(Spacing.xs))
                     Text(
-                        text = "Note: If using the debug APK, the package name is 'com.pennywiseai.tracker.debug'.",
+                        text = "Note: If using the debug APK, the package name is 'dev.autocent.debug'.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -217,7 +230,7 @@ fun AutomationGuideScreen(
             item {
                 ExampleCard(
                     title = "1. Expense with Tags & Location (Termux / ADB)",
-                    snippet = "am broadcast -n com.pennywiseai.tracker/com.pennywiseai.tracker.receiver.AutomationBroadcastReceiver \\\n" +
+                    snippet = "am broadcast -n dev.autocent/com.pennywiseai.tracker.receiver.AutomationBroadcastReceiver \\\n" +
                             "  -a com.pennywiseai.tracker.automation.action.CREATE \\\n" +
                             "  --ed amount 140.0 \\\n" +
                             "  --es merchant \"Blue Tokai Coffee\" \\\n" +
@@ -233,7 +246,7 @@ fun AutomationGuideScreen(
             item {
                 ExampleCard(
                     title = "2. Bank to Cash Transfer (ATM Withdrawal)",
-                    snippet = "am broadcast -n com.pennywiseai.tracker/com.pennywiseai.tracker.receiver.AutomationBroadcastReceiver \\\n" +
+                    snippet = "am broadcast -n dev.autocent/com.pennywiseai.tracker.receiver.AutomationBroadcastReceiver \\\n" +
                             "  -a com.pennywiseai.tracker.automation.action.CREATE \\\n" +
                             "  --es type \"TRANSFER\" \\\n" +
                             "  --ed amount 2000.0 \\\n" +
@@ -246,7 +259,7 @@ fun AutomationGuideScreen(
             item {
                 ExampleCard(
                     title = "3. Edit Recent Transaction Description",
-                    snippet = "am broadcast -n com.pennywiseai.tracker/com.pennywiseai.tracker.receiver.AutomationBroadcastReceiver \\\n" +
+                    snippet = "am broadcast -n dev.autocent/com.pennywiseai.tracker.receiver.AutomationBroadcastReceiver \\\n" +
                             "  -a com.pennywiseai.tracker.automation.action.EDIT \\\n" +
                             "  --es filter_merchant \"Blue Tokai\" \\\n" +
                             "  --es new_notes \"Client project meeting coffee\"",
@@ -257,7 +270,7 @@ fun AutomationGuideScreen(
             item {
                 ExampleCard(
                     title = "4. Delete Cancelled Order by Merchant & Amount",
-                    snippet = "am broadcast -n com.pennywiseai.tracker/com.pennywiseai.tracker.receiver.AutomationBroadcastReceiver \\\n" +
+                    snippet = "am broadcast -n dev.autocent/com.pennywiseai.tracker.receiver.AutomationBroadcastReceiver \\\n" +
                             "  -a com.pennywiseai.tracker.automation.action.DELETE \\\n" +
                             "  --es filter_merchant \"Swiggy\" \\\n" +
                             "  --ed filter_amount 350.0",

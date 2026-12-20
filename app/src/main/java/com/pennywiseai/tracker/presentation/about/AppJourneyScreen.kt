@@ -20,8 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.core.Constants
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
@@ -49,13 +52,13 @@ fun AppJourneyScreen(
             CustomTitleTopAppBar(
                 scrollBehaviorSmall = scrollBehavior,
                 scrollBehaviorLarge = scrollBehavior,
-                title = "Who made this?",
+                title = stringResource(R.string.about_journey_title),
                 hasBackButton = true,
                 navigationContent = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = stringResource(R.string.app_journey_back),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -82,46 +85,43 @@ fun AppJourneyScreen(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs)
             ) {
                 Text(
-                    text = "The Story Behind ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME}",
+                    text = stringResource(R.string.app_journey_hero_title, Constants.Brand.APP_NAME),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                Text(
-                    text = "A personal mission to reclaim digital privacy in personal finance.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
 
-            // Chapter 1: The Origin
             JourneyChapterCard(
-                chapterNumber = "01",
-                title = "Why ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} Exists",
+                title = stringResource(R.string.app_journey_missing_title),
                 icon = Icons.Default.Lock,
                 accentColor = Color(0xFFEF4444),
-                content = "Most modern expense tracking apps require full access to your bank accounts, upload your transaction history to third-party servers, and often monetize your sensitive financial data with targeted advertisements. ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} was born out of a desire for something different: a 100% open-source, auditable tracker with zero ads, zero telemetry, and full user control over every network connection.",
+                content = stringResource(R.string.app_journey_missing_body),
                 modifier = Modifier.reveal(1)
             )
 
-            // Chapter 2: The Philosophy
             JourneyChapterCard(
-                chapterNumber = "02",
-                title = "Private by Architecture",
-                icon = Icons.Default.AutoAwesome,
-                accentColor = Color(0xFF3B82F6),
-                content = "${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} runs SMS parsing and optional local LiteRT-LM AI models directly on your device, while storing your ledger locally in SQLite. Optional network features — such as Email Sync, Google Drive backups, exchange rates, or AI Access — only run when you explicitly configure them, and every line of code is open source for anyone to verify.",
+                title = stringResource(R.string.app_journey_pennywise_title),
+                icon = Icons.Default.Explore,
+                accentColor = Color(0xFF10B981),
+                content = stringResource(R.string.app_journey_pennywise_body, Constants.Brand.APP_NAME),
                 modifier = Modifier.reveal(2)
             )
 
-            // Chapter 3: The Journey Ahead
             JourneyChapterCard(
-                chapterNumber = "03",
-                title = "Our Ongoing Journey",
-                icon = Icons.Default.Explore,
-                accentColor = Color(0xFF10B981),
-                content = "This project is continuously evolving with community contributions, expanding bank parsers across dozens of countries, and bringing delightful, fluid animations to personal finance tracking.",
+                title = stringResource(R.string.app_journey_name_title, Constants.Brand.APP_NAME),
+                icon = Icons.Default.AutoAwesome,
+                accentColor = Color(0xFF3B82F6),
+                content = stringResource(R.string.app_journey_name_body),
                 modifier = Modifier.reveal(3)
+            )
+
+            JourneyChapterCard(
+                title = stringResource(R.string.app_journey_ai_title),
+                icon = Icons.Default.Favorite,
+                accentColor = Color(0xFFF59E0B),
+                content = stringResource(R.string.app_journey_ai_body, Constants.Brand.APP_NAME),
+                modifier = Modifier.reveal(4)
             )
 
             Spacer(modifier = Modifier.height(Spacing.md))
@@ -131,7 +131,6 @@ fun AppJourneyScreen(
 
 @Composable
 private fun JourneyChapterCard(
-    chapterNumber: String,
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     accentColor: Color,
@@ -158,38 +157,19 @@ private fun JourneyChapterCard(
                 .padding(Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(iconBg),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(iconBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconFg,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh
-                ) {
-                    Text(
-                        text = "Part $chapterNumber",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 4.dp)
-                    )
-                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconFg,
+                    modifier = Modifier.size(20.dp)
+                )
             }
 
             Text(

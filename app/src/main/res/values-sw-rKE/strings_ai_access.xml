@@ -9,7 +9,7 @@
     <string name="ai_access_pro_only">Ufikiaji wa AI ni kipengele cha Pro.</string>
     <string name="ai_access_unlock">Fungua kwa Pro</string>
     <string name="ai_access_session_title">Kipindi cha AI</string>
-    <string name="ai_access_session_off">Kimezimwa. Chagua muda wa kuweka Autocent ikiwa imeunganishwa, au tumia kigae cha Autocent AI kwenye Mipangilio ya Haraka.</string>
+    <string name="ai_access_session_off">Kimezimwa. Chagua muda wa kuweka Autocent ikiwa imeunganishwa, au tumia kigae cha Autocent kwenye Mipangilio ya Haraka.</string>
     <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">Kimewashwa · zimebaki %1$d:%2$02d</string>
     <string name="ai_access_session_connecting">Inaunganisha… · zimebaki %1$d:%2$02d</string>
@@ -40,7 +40,7 @@
     <string name="ai_access_relay_save">Tumia relay hii</string>
     <string name="ai_access_relay_reset">Tumia relay ya Autocent</string>
     <string name="ai_access_relay_busy">Simamisha kipindi cha AI kabla ya kubadilisha relay.</string>
-    <string name="ai_access_relay_invalid">Weka anwani ya https://, kwa mfano https://relay.example.com</string>
+    <string name="ai_access_relay_invalid">Weka anwani ya http:// / https://, kwa mfano https://relay.example.com</string>
     <string name="ai_access_relay_saved">Relay imebadilishwa. Unganisha app zako za AI tena.</string>
     <string name="ai_access_disconnect_all">Tenganisha kila app ya AI</string>
     <string name="ai_access_disconnect_all_title">Tenganisha kila app ya AI?</string>
@@ -88,4 +88,7 @@
         <item quantity="one">%d change proposal waiting for your approval</item>
         <item quantity="other">%d change proposals waiting for your approval</item>
     </plurals>
+    <string name="ai_access_error_dialog_title">Ombi la relay limeshindwa</string>
+    <string name="ai_access_error_dialog_dismiss">Sawa</string>
+    <string name="ai_access_error_dialog_copy">Nakili maelezo</string>
 </resources>

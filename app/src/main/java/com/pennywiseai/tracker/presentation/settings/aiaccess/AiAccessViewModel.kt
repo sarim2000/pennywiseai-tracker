@@ -22,6 +22,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+data class RelayErrorDialog(
+    @StringRes val messageRes: Int,
+    val detail: String? = null,
+)
+
 data class AiAccessUiState(
     val pairingCode: String? = null,
     val pairingExpiresAtMillis: Long = 0,
@@ -29,7 +34,9 @@ data class AiAccessUiState(
     val loadingConnections: Boolean = false,
     val busy: Boolean = false,
     @StringRes val message: Int? = null,
+    val messageDetail: String? = null,
     val messageIsError: Boolean = false,
+    val errorDialog: RelayErrorDialog? = null,
 )
 
 @HiltViewModel
@@ -86,7 +93,7 @@ class AiAccessViewModel @Inject constructor(
         if (session.value == null) runCatching { startSession(30) }
     }
 
-    fun refreshConnections() = viewModelScope.launch {
+    fun refreshConnections(showDialogOnError: Boolean = false) = viewModelScope.launch {
         _state.update { it.copy(loadingConnections = true) }
         runCatching { relay.connections() }
             .onSuccess { list ->
@@ -96,7 +103,18 @@ class AiAccessViewModel @Inject constructor(
                     it.copy(connections = list, loadingConnections = false, pairingCode = if (used) null else it.pairingCode)
                 }
             }
-            .onFailure { _state.update { it.copy(loadingConnections = false, message = R.string.ai_access_offline, messageIsError = true) } }
+            .onFailure { err ->
+                val detail = formatError(err)
+                _state.update {
+                    it.copy(
+                        loadingConnections = false,
+                        message = R.string.ai_access_offline,
+                        messageDetail = detail,
+                        messageIsError = true,
+                        errorDialog = if (showDialogOnError) RelayErrorDialog(R.string.ai_access_offline, detail) else it.errorDialog,
+                    )
+                }
+            }
     }
 
     fun revoke(id: String) = work {
@@ -110,22 +128,71 @@ class AiAccessViewModel @Inject constructor(
         _state.value = AiAccessUiState(message = R.string.ai_access_all_disconnected)
     }
 
-    /** Switches to a self-hosted relay (or back). Returns false when the address isn't https. */
+    /** Switches to a self-hosted relay (or back) and tests /healthz to surface errors clearly. */
     fun setRelayUrl(url: String): Boolean {
-        if (AiRelayClient.normalizeRelayUrl(url) == null) {
-            _state.update { it.copy(message = R.string.ai_access_relay_invalid, messageIsError = true) }
+        val normalized = AiRelayClient.normalizeRelayUrl(url)
+        if (normalized == null) {
+            _state.update {
+                it.copy(
+                    message = R.string.ai_access_relay_invalid,
+                    messageDetail = null,
+                    messageIsError = true
+                )
+            }
             return false
         }
-        relay.setRelayUrl(url)
-        _state.value = AiAccessUiState(message = R.string.ai_access_relay_saved)
+        relay.setRelayUrl(normalized)
+        _state.value = AiAccessUiState(busy = true, message = R.string.ai_access_relay_saved)
+        viewModelScope.launch {
+            runCatching { relay.probeRelay(normalized) }
+                .onSuccess {
+                    _state.update { it.copy(busy = false, message = R.string.ai_access_relay_saved, messageDetail = null, messageIsError = false) }
+                    refreshConnections()
+                }
+                .onFailure { err ->
+                    val detail = formatError(err)
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            message = R.string.ai_access_offline,
+                            messageDetail = detail,
+                            messageIsError = true,
+                            errorDialog = RelayErrorDialog(R.string.ai_access_offline, detail),
+                        )
+                    }
+                }
+        }
         return true
     }
 
-    fun clearMessage() = _state.update { it.copy(message = null) }
+    fun clearMessage() = _state.update { it.copy(message = null, messageDetail = null) }
+
+    fun dismissErrorDialog() = _state.update { it.copy(errorDialog = null) }
 
     private fun work(block: suspend () -> Unit) = viewModelScope.launch {
-        _state.update { it.copy(busy = true, message = null) }
-        runCatching { block() }.onFailure { _state.update { it.copy(message = R.string.ai_access_offline, messageIsError = true) } }
+        _state.update { it.copy(busy = true, message = null, messageDetail = null, errorDialog = null) }
+        runCatching { block() }.onFailure { err ->
+            val detail = formatError(err)
+            _state.update {
+                it.copy(
+                    message = R.string.ai_access_offline,
+                    messageDetail = detail,
+                    messageIsError = true,
+                    errorDialog = RelayErrorDialog(R.string.ai_access_offline, detail),
+                )
+            }
+        }
         _state.update { it.copy(busy = false) }
+    }
+
+    private fun formatError(err: Throwable): String {
+        return when (err) {
+            is AiRelayClient.RelayException -> err.message ?: "HTTP ${err.statusCode ?: "error"}"
+            else -> {
+                val cls = err::class.simpleName ?: "Error"
+                val msg = err.message?.trim().orEmpty()
+                if (msg.isNotEmpty()) "$cls: $msg" else cls
+            }
+        }
     }
 }

@@ -706,17 +706,50 @@ def cmd_prune_ios(args: argparse.Namespace) -> int:
     return 0
 
 
+def extract_upstream_version(ref: str) -> tuple[str | None, int | None]:
+    """Read upstream versionName and versionCode from app/build.gradle.kts at ref."""
+    res = git("show", f"{ref}:app/build.gradle.kts", check=False)
+    if res.returncode != 0:
+        return None, None
+    m_name = re.search(r'versionName\s*=\s*"([^"]+)"', res.stdout)
+    m_code = re.search(r'versionCode\s*=\s*(\d+)', res.stdout)
+    return (m_name.group(1) if m_name else None), (int(m_code.group(1)) if m_code else None)
+
+
 def cmd_advance_base(args: argparse.Namespace) -> int:
     state = load_state()
     full_sha = git("rev-parse", args.commit).stdout.strip()
+    short_sha = full_sha[:9]
     is_anc = git("merge-base", "--is-ancestor", full_sha, state["upstream_branch"], check=False)
     if is_anc.returncode != 0:
         print(f"ERROR: {full_sha} is not an ancestor of {state['upstream_branch']}.", file=sys.stderr)
         return 1
+    up_ver, up_code = extract_upstream_version(full_sha)
     state["base_commit"] = full_sha
+    if up_ver:
+        state["upstream_version"] = up_ver
+    if up_code is not None:
+        state["upstream_version_code"] = up_code
     state["last_updated"] = datetime.now().astimezone().isoformat(timespec="seconds")
     save_state(state)
-    print(f"Updated base_commit to {full_sha} in {STATE_FILE.relative_to(ROOT)}")
+    print(f"Updated base_commit to {full_sha} (upstream v{up_ver or 'unknown'} / code {up_code}) in {STATE_FILE.relative_to(ROOT)}")
+
+    # Sync the <!-- UPSTREAM_BASE --> marker in README.md so README and AboutScreen stay aligned.
+    readme_path = ROOT / "README.md"
+    if readme_path.exists() and up_ver:
+        readme_text = readme_path.read_text(encoding="utf-8")
+        new_marker = f"<!-- UPSTREAM_BASE -->PennyWise AI v{up_ver} (`{short_sha}`)<!-- /UPSTREAM_BASE -->"
+        updated, count = re.subn(
+            r"<!-- UPSTREAM_BASE -->.*?<!-- /UPSTREAM_BASE -->",
+            new_marker,
+            readme_text,
+            flags=re.S,
+        )
+        if count:
+            readme_path.write_text(updated, encoding="utf-8")
+            print(f"Updated <!-- UPSTREAM_BASE --> marker in README.md to v{up_ver} ({short_sha}).")
+        else:
+            print("NOTE: No <!-- UPSTREAM_BASE --> marker found in README.md — please update the upstream base version there manually.")
     return 0
 
 
@@ -724,8 +757,12 @@ def cmd_check_rebrand(_args: argparse.Namespace) -> int:
     """Audit user-facing files for accidental PennyWise, Discord, or /pro regressions."""
     violations: list[str] = []
 
-    # 1. Android string XMLs: forbid "PennyWise" except backup-import strings and resource name attributes.
-    xml_allow_keys = ('name="settings_import_data_subtitle"', 'name="faq_backup_answer"')
+    # 1. Android string XMLs: forbid "PennyWise" except backup-import strings, origin-story credits, and resource name attributes.
+    xml_allow_keys = (
+        'name="settings_import_data_subtitle"',
+        'name="faq_backup_answer"',
+        'name="app_journey_',
+    )
     for p in sorted((ROOT / "app/src/main/res").glob("values*/strings*.xml")):
         for lineno, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
             s = line.strip()
@@ -755,11 +792,25 @@ def cmd_check_rebrand(_args: argparse.Namespace) -> int:
         if not d.exists():
             continue
         for p in sorted(d.rglob("*.kt")):
+            if p.name == "AppJourneyScreen.kt":
+                # Origin story screen explicitly credits PennyWise.
+                continue
             for lineno, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
                 s = line.strip()
                 if s.startswith(("package ", "import ", "//", "*", "/*")):
                     continue
                 for lit in re.findall(r'"([^"]*pennywise[^"]*)"', line, re.I):
+                    # Allow explicit legacy PennyWise backup detection in SettingsViewModel.
+                    if p.name == "SettingsViewModel.kt" and "DetectedBackupType" in "".join(
+                        p.read_text(encoding="utf-8").splitlines()[max(0, lineno - 1):lineno + 4]
+                    ):
+                        continue
+                    # Allow upstream base version display in AboutScreen.
+                    if p.name == "AboutScreen.kt" and lit.startswith("PennyWise v"):
+                        continue
+                    # Allow legacy migration/attribution search keywords in SettingsSearchIndex.
+                    if p.name == "SettingsSearchIndex.kt" and ("pennywisebackup" in lit or "upstream pennywise" in lit or "creator pennywise" in lit):
+                        continue
                     if not any(allow in lit for allow in kt_allow):
                         violations.append(f"{p.relative_to(ROOT)}:{lineno}: \"{lit}\"")
 
@@ -775,7 +826,14 @@ def cmd_check_rebrand(_args: argparse.Namespace) -> int:
             if "discord.gg" in s.lower() or 'get("/pro")' in s:
                 violations.append(f"{p.relative_to(ROOT)}:{lineno}: {s}")
             for lit in re.findall(r'"([^"]*pennywise[^"]*)"', line, re.I):
-                if "pennywise.zynth.dev" not in lit:
+                if (
+                    "pennywise.zynth.dev" not in lit
+                    and ".pennywisebackup" not in lit
+                    and "pennywisebackup" not in lit
+                    and "pennywise-duplicate-transaction" not in lit
+                    and "pennywise migrate" not in lit
+                    and lit != "pennywiseai-feedback-v1"
+                ):
                     violations.append(f"{p.relative_to(ROOT)}:{lineno}: \"{lit}\"")
 
     # 4. relay user-facing source (excluding brand.ts and protocol-compat headers).

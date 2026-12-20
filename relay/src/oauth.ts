@@ -3,7 +3,7 @@ import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
 import { isIP } from "node:net";
 import type { Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
-import { safeEqualHex, type GrantRecord, type OAuthClientRecord, type RelayDb } from "./db.js";
+import { safeEqualHex, type GrantRecord, type OAuthClientRecord, type RelayStore } from "./db.js";
 import type { ConsentDescription } from "./pages.js";
 import { SsrfFetchError, ssrfSafeFetch, type SafeFetcher } from "./ssrf.js";
 
@@ -87,7 +87,7 @@ export class OAuthService {
 
 	constructor(
 		baseUrl: string,
-		private readonly db: RelayDb,
+		private readonly db: RelayStore,
 		fetcher: SafeFetcher = ssrfSafeFetch,
 	) {
 		this.baseUrl = baseUrl.replace(/\/+$/, "");
@@ -174,7 +174,7 @@ export class OAuthService {
 			createdAt: now,
 			expiresAt,
 		};
-		this.db.createClient(record);
+		await this.db.createClient(record);
 
 		const response: Record<string, unknown> = {
 			client_id: clientId,
@@ -196,7 +196,7 @@ export class OAuthService {
 		if (isCimdClientId(clientId)) {
 			return this.resolveCimdClient(clientId);
 		}
-		const stored = this.db.getClient(clientId);
+		const stored = await this.db.getClient(clientId);
 		if (!stored) return null;
 		return {
 			clientId: stored.clientId,
@@ -269,10 +269,10 @@ export class OAuthService {
 		};
 	}
 
-	beginConsent(c: Context, req: ParsedAuthRequest): string {
+	async beginConsent(c: Context, req: ParsedAuthRequest): Promise<string> {
 		const handle = randomBase64Url(24);
 		const cookieToken = randomBase64Url(32);
-		this.db.createConsent({
+		await this.db.createConsent({
 			handle,
 			clientId: req.client.clientId,
 			redirectUri: req.redirectUri,
@@ -296,12 +296,12 @@ export class OAuthService {
 		return handle;
 	}
 
-	consumeConsentOrThrow(c: Context, handle: string) {
+	async consumeConsentOrThrow(c: Context, handle: string) {
 		const cookieToken = getCookie(c, this.cookieName);
 		if (!handle || !cookieToken) {
 			throw new AuthorizationError("invalid_request", "This sign-in page has expired. Start connecting again.");
 		}
-		const consent = this.db.consumeConsent(handle, sha256Hex(cookieToken));
+		const consent = await this.db.consumeConsent(handle, sha256Hex(cookieToken));
 		if (!consent) {
 			throw new AuthorizationError("invalid_request", "This sign-in page has expired or was already used. Start connecting again.");
 		}
@@ -309,17 +309,14 @@ export class OAuthService {
 	}
 
 	/** Validates the consent handle + cookie without consuming it (used before pairing code validation so retries work). */
-	verifyConsentBrowser(c: Context, handle: string): boolean {
+	async verifyConsentBrowser(c: Context, handle: string): Promise<boolean> {
 		const cookieToken = getCookie(c, this.cookieName);
 		if (!handle || !cookieToken) return false;
-		const row = this.db.sqlite
-			.prepare("SELECT cookie_token_hash, expires_at FROM oauth_consents WHERE handle = ?")
-			.get(handle) as { cookie_token_hash: string; expires_at: number } | undefined;
-		return row !== undefined && row.expires_at > Date.now() && safeEqualHex(row.cookie_token_hash, sha256Hex(cookieToken));
+		return this.db.verifyConsentCookie(handle, sha256Hex(cookieToken));
 	}
 
-	denyConsent(c: Context, handle: string): string {
-		const consent = this.consumeConsentOrThrow(c, handle);
+	async denyConsent(c: Context, handle: string): Promise<string> {
+		const consent = await this.consumeConsentOrThrow(c, handle);
 		return buildRedirect(consent.redirectUri, {
 			error: "access_denied",
 			...(consent.state && { state: consent.state }),
@@ -327,16 +324,16 @@ export class OAuthService {
 		});
 	}
 
-	completeAuthorization(
+	async completeAuthorization(
 		c: Context,
 		handle: string,
 		deviceId: string,
 		clientName: string,
 		revokeExisting: boolean,
-	): string {
-		const consent = this.consumeConsentOrThrow(c, handle);
+	): Promise<string> {
+		const consent = await this.consumeConsentOrThrow(c, handle);
 		const code = randomBase64Url(32);
-		this.db.createAuthCode({
+		await this.db.createAuthCode({
 			codeHash: sha256Hex(code),
 			clientId: consent.clientId,
 			deviceId,
@@ -381,7 +378,7 @@ export class OAuthService {
 		return this.exchangeRefreshToken(form, client);
 	}
 
-	private exchangeAuthCode(form: URLSearchParams, client: ResolvedClient): Response {
+	private async exchangeAuthCode(form: URLSearchParams, client: ResolvedClient): Promise<Response> {
 		const rawCode = form.get("code") ?? "";
 		const redirectUri = form.get("redirect_uri") ?? "";
 		const codeVerifier = form.get("code_verifier") ?? "";
@@ -397,7 +394,7 @@ export class OAuthService {
 			return oauthError("invalid_target", "Unknown resource.");
 		}
 
-		const authCode = this.db.consumeAuthCode(sha256Hex(rawCode));
+		const authCode = await this.db.consumeAuthCode(sha256Hex(rawCode));
 		if (!authCode) {
 			return oauthError("invalid_grant", "Authorization code is invalid or expired.");
 		}
@@ -427,7 +424,7 @@ export class OAuthService {
 			expiresAt: now + REFRESH_TOKEN_IDLE_TTL_MS,
 		};
 
-		this.db.createGrantWithTokens(
+		await this.db.createGrantWithTokens(
 			grant,
 			{ tokenHash: sha256Hex(accessToken), expiresAt: now + ACCESS_TOKEN_TTL_MS },
 			{ tokenHash: sha256Hex(refreshToken), expiresAt: now + REFRESH_TOKEN_IDLE_TTL_MS },
@@ -444,7 +441,7 @@ export class OAuthService {
 		});
 	}
 
-	private exchangeRefreshToken(form: URLSearchParams, client: ResolvedClient): Response {
+	private async exchangeRefreshToken(form: URLSearchParams, client: ResolvedClient): Promise<Response> {
 		const rawRefresh = form.get("refresh_token") ?? "";
 		const explicitResource = form.getAll("resource");
 		if (!rawRefresh) {
@@ -458,7 +455,7 @@ export class OAuthService {
 		}
 
 		const presentedHash = sha256Hex(rawRefresh);
-		const matched = this.db.findToken(presentedHash, "refresh");
+		const matched = await this.db.findToken(presentedHash, "refresh");
 		if (!matched || matched.grant.clientId !== client.clientId) {
 			return oauthError("invalid_grant", "Refresh token is invalid or expired.");
 		}
@@ -475,7 +472,7 @@ export class OAuthService {
 
 		const accessToken = randomBase64Url(32);
 		const newRefreshToken = randomBase64Url(32);
-		this.db.rotateRefreshToken(
+		await this.db.rotateRefreshToken(
 			matched,
 			presentedHash,
 			{ tokenHash: sha256Hex(accessToken), expiresAt: now + ACCESS_TOKEN_TTL_MS },
@@ -485,9 +482,9 @@ export class OAuthService {
 
 		// Renew active DCR client registrations once past half their TTL.
 		if (!client.isCimd) {
-			const stored = this.db.getClient(client.clientId, now);
+			const stored = await this.db.getClient(client.clientId, now);
 			if (stored && stored.expiresAt - now < CLIENT_REGISTRATION_TTL_MS / 2) {
-				this.db.extendClientExpiry(client.clientId, now + CLIENT_REGISTRATION_TTL_MS);
+				await this.db.extendClientExpiry(client.clientId, now + CLIENT_REGISTRATION_TTL_MS);
 			}
 		}
 
@@ -599,18 +596,18 @@ export class OAuthService {
 
 			if (typeof payload.jti !== "string" || !payload.jti) return false;
 			if (typeof payload.exp !== "number" || payload.exp - Math.floor(Date.now() / 1000) > 3660) return false;
-			return this.db.recordAssertionJti(sha256Hex(`${client.clientId}:${payload.jti}`), payload.exp * 1000);
+			return await this.db.recordAssertionJti(sha256Hex(`${client.clientId}:${payload.jti}`), payload.exp * 1000);
 		} catch {
 			return false;
 		}
 	}
 
-	authenticateBearer(c: Context): { deviceId: string; grant: GrantRecord } | null {
+	async authenticateBearer(c: Context): Promise<{ deviceId: string; grant: GrantRecord } | null> {
 		const auth = c.req.header("authorization") ?? "";
 		if (!auth.startsWith("Bearer ")) return null;
 		const token = auth.slice(7).trim();
 		if (!token) return null;
-		const lookup = this.db.findToken(sha256Hex(token), "access");
+		const lookup = await this.db.findToken(sha256Hex(token), "access");
 		if (!lookup || lookup.grant.resource !== this.resourceUrl) return null;
 		return { deviceId: lookup.grant.deviceId, grant: lookup.grant };
 	}
@@ -642,12 +639,12 @@ export class OAuthService {
 	}
 
 	private async resolveCimdClient(clientId: string): Promise<ResolvedClient> {
-		const cached = this.db.getCimdCache(clientId);
+		const cached = await this.db.getCimdCache(clientId);
 		if (cached) {
 			try {
 				return parseCimdDocument(clientId, JSON.parse(cached));
 			} catch {
-				this.db.deleteCimdCache(clientId);
+				await this.db.deleteCimdCache(clientId);
 			}
 		}
 
@@ -672,7 +669,7 @@ export class OAuthService {
 		const client = parseCimdDocument(clientId, raw);
 		const cacheMs = parseCacheControlMs(res.headers["cache-control"]);
 		if (cacheMs > 0) {
-			this.db.setCimdCache(clientId, JSON.stringify(raw), Date.now() + cacheMs);
+			await this.db.setCimdCache(clientId, JSON.stringify(raw), Date.now() + cacheMs);
 		}
 		return client;
 	}

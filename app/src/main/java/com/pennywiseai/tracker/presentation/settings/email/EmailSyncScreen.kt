@@ -99,9 +99,9 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 private const val EMAIL_BRIDGE_SETUP_DOCS_URL =
-    "https://github.com/paresh996/pennywiseai-tracker/blob/main/docs/email-bridge-setup.md"
+    "https://github.com/paresh996/autocent/blob/main/docs/email-bridge-setup.md"
 private const val NTFY_SETUP_DOCS_URL =
-    "https://github.com/paresh996/pennywiseai-tracker/blob/main/docs/email-ntfy-setup.md"
+    "https://github.com/paresh996/autocent/blob/main/docs/email-ntfy-setup.md"
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable

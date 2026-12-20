@@ -9,7 +9,7 @@
     <string name="ai_access_pro_only">L\'accès AI est une fonctionnalité Pro.</string>
     <string name="ai_access_unlock">Débloquer avec Pro</string>
     <string name="ai_access_session_title">Session AI</string>
-    <string name="ai_access_session_off">Désactivée. Choisissez combien de temps garder Autocent connecté, ou utilisez la vignette Autocent AI dans les Réglages rapides.</string>
+    <string name="ai_access_session_off">Désactivée. Choisissez combien de temps garder Autocent connecté, ou utilisez la vignette Autocent dans les Réglages rapides.</string>
     <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">Activée · %1$d:%2$02d restantes</string>
     <string name="ai_access_session_connecting">Connexion… · %1$d:%2$02d restantes</string>
@@ -40,7 +40,7 @@
     <string name="ai_access_relay_save">Utiliser ce relais</string>
     <string name="ai_access_relay_reset">Utiliser le relais de Autocent</string>
     <string name="ai_access_relay_busy">Arrêtez la session AI avant de changer de relais.</string>
-    <string name="ai_access_relay_invalid">Saisissez une adresse https://, par exemple https://relay.example.com</string>
+    <string name="ai_access_relay_invalid">Saisissez une adresse http:// / https://, par exemple https://relay.example.com</string>
     <string name="ai_access_relay_saved">Relais modifié. Reconnectez vos apps d\'AI.</string>
     <string name="ai_access_disconnect_all">Déconnecter toutes les apps d\'AI</string>
     <string name="ai_access_disconnect_all_title">Déconnecter toutes les apps d\'AI ?</string>
@@ -88,4 +88,7 @@
         <item quantity="one">%d change proposal waiting for your approval</item>
         <item quantity="other">%d change proposals waiting for your approval</item>
     </plurals>
+    <string name="ai_access_error_dialog_title">Échec de la requête au relais</string>
+    <string name="ai_access_error_dialog_dismiss">OK</string>
+    <string name="ai_access_error_dialog_copy">Copier les détails</string>
 </resources>

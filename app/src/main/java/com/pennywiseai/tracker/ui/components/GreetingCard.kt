@@ -123,6 +123,7 @@ fun GreetingCard(
                 // Clip to a circle before clickable so the tap ripple stays
                 // within the ring instead of rendering as a square.
                 .clip(CircleShape)
+                .clickable { onAvatarClick() }
                 .drawBehind {
                     val stroke = 2.dp.toPx()
                     val dash = if (!isProEntitled) {

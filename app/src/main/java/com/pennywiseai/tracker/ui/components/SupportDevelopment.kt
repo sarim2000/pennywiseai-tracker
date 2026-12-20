@@ -71,8 +71,6 @@ fun SupportDevelopmentDialog(onDismiss: () -> Unit) {
                     stringResource(R.string.support_dialog_body),
                     style = MaterialTheme.typography.bodyMedium
                 )
-                // F-Droid only: the real one lives in that source set.
-                SupportWebOption(onOpened = onDismiss)
                 // Show the VPA so a user without a UPI app (or who'd rather pay
                 // from their bank app) can copy it manually.
                 Row(

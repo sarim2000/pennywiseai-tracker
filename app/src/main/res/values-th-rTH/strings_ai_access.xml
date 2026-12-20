@@ -9,7 +9,7 @@
     <string name="ai_access_pro_only">การเข้าถึงของ AI เป็นฟีเจอร์ Pro</string>
     <string name="ai_access_unlock">ปลดล็อกด้วย Pro</string>
     <string name="ai_access_session_title">เซสชัน AI</string>
-    <string name="ai_access_session_off">ปิดอยู่ เลือกว่าจะให้ Autocent เชื่อมต่อนานแค่ไหน หรือใช้ไทล์ Autocent AI ในการตั้งค่าด่วน</string>
+    <string name="ai_access_session_off">ปิดอยู่ เลือกว่าจะให้ Autocent เชื่อมต่อนานแค่ไหน หรือใช้ไทล์ Autocent ในการตั้งค่าด่วน</string>
     <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">เปิดอยู่ · เหลือ %1$d:%2$02d</string>
     <string name="ai_access_session_connecting">กำลังเชื่อมต่อ… · เหลือ %1$d:%2$02d</string>
@@ -40,7 +40,7 @@
     <string name="ai_access_relay_save">ใช้รีเลย์นี้</string>
     <string name="ai_access_relay_reset">ใช้รีเลย์ของ Autocent</string>
     <string name="ai_access_relay_busy">หยุดเซสชัน AI ก่อนเปลี่ยนรีเลย์</string>
-    <string name="ai_access_relay_invalid">ใส่ที่อยู่ https:// เช่น https://relay.example.com</string>
+    <string name="ai_access_relay_invalid">ใส่ที่อยู่ http:// / https:// เช่น https://relay.example.com</string>
     <string name="ai_access_relay_saved">เปลี่ยนรีเลย์แล้ว เชื่อมต่อแอป AI ของคุณใหม่อีกครั้ง</string>
     <string name="ai_access_disconnect_all">ตัดการเชื่อมต่อแอป AI ทุกแอป</string>
     <string name="ai_access_disconnect_all_title">ตัดการเชื่อมต่อแอป AI ทุกแอปไหม?</string>
@@ -88,4 +88,7 @@
         <item quantity="one">%d change proposal waiting for your approval</item>
         <item quantity="other">%d change proposals waiting for your approval</item>
     </plurals>
+    <string name="ai_access_error_dialog_title">คำขอรีเลย์ล้มเหลว</string>
+    <string name="ai_access_error_dialog_dismiss">ตกลง</string>
+    <string name="ai_access_error_dialog_copy">คัดลอกรายละเอียด</string>
 </resources>

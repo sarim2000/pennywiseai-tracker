@@ -83,21 +83,12 @@ fun OpenSourceAndBeancountScreen(
                 .padding(Dimensions.Padding.content),
             verticalArrangement = Arrangement.spacedBy(Spacing.lg)
         ) {
-            // Header introduction
-            Text(
-                text = "Privacy & Accounting Standards",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.reveal(0)
-            )
-
-            // Section 1: What does Open Source mean?
+            // Section 1: What does open source mean?
             InfoSectionCard(
-                title = "What does Open Source mean?",
+                title = "What does open source mean?",
                 icon = Icons.Default.Code,
                 accentColor = Color(0xFFA855F7), // Purple
-                description = "Open source means the complete code of the application is public and transparent for anyone to inspect. In personal finance, open source is the only true way to guarantee 100% privacy — you don't have to take our word for it because anyone can audit the code to verify that no ads, trackers, or telemetry exist and that every network connection (such as optional Email Sync or Google Drive backup) is strictly user-controlled.",
+                description = "All of this app's code is public, so anyone can read it. For a finance app, that matters more than promises. You can check for yourself that there are no ads, trackers, or hidden uploads, and that optional features like Email Sync or Google Drive backup only run when you turn them on.",
                 linkText = "View ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} on GitHub",
                 linkUrl = GITHUB_REPO_URL,
                 onLinkClick = {
@@ -112,8 +103,8 @@ fun OpenSourceAndBeancountScreen(
                 title = "What is Beancount?",
                 icon = Icons.Default.AccountBalanceWallet,
                 accentColor = Color(0xFF10B981), // Emerald Green
-                description = "Beancount is a modern, plain-text double-entry bookkeeping system used by finance enthusiasts and engineers worldwide. It records financial events in human-readable plain text files that will remain accessible for decades, completely immune to proprietary app shutdowns or vendor lock-in. ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} lets you effortlessly export clean Beancount records, giving you lifelong freedom, total mathematical accuracy, and full ownership of your financial history.",
-                linkText = "Explore Beancount on GitHub",
+                description = "Beancount is a plain-text double-entry bookkeeping format. Your transactions live in readable text files that stay usable long after any single app disappears. ${com.pennywiseai.tracker.core.Constants.Brand.APP_NAME} exports and imports Beancount files so you can keep full ownership of your records and inspect them in tools like Fava.",
+                linkText = "View Beancount on GitHub",
                 linkUrl = BEANCOUNT_GITHUB_URL,
                 onLinkClick = {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(BEANCOUNT_GITHUB_URL))

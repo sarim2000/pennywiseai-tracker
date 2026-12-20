@@ -197,20 +197,26 @@ fun SettingsSectionScreen(
         onNavigateBack = onNavigateBack,
         modifier = modifier,
     ) {
-        when (section) {
-            SettingsSection.TRACKING -> TrackingPage(onNavigate)
-            SettingsSection.ACCOUNTS -> AccountsPage(onNavigate)
-            SettingsSection.PLANNING -> PlanningPage(onNavigate)
-            SettingsSection.CURRENCY -> CurrencyPage(onNavigate)
-            SettingsSection.FORMATS -> FormatsPage()
-            SettingsSection.NOTIFICATIONS -> NotificationsPage(onNavigate)
-            SettingsSection.SECURITY -> SecurityPage(
-                highlightLockSetting = highlightSetting != null,
-                highlightAppLock = highlightSetting == "app_lock"
-            )
-            SettingsSection.DATA -> DataPage(onNavigate)
-            SettingsSection.AI -> AiPage(onNavigate)
-            SettingsSection.DEVELOPER -> DeveloperPage(onNavigate)
+        val titleHighlight = highlightSetting
+            ?.takeIf { it.startsWith(HIGHLIGHT_TITLE_PREFIX) }
+            ?.removePrefix(HIGHLIGHT_TITLE_PREFIX)
+        val isLegacySecurityHighlight = highlightSetting != null && titleHighlight == null
+        CompositionLocalProvider(LocalHighlightedSettingTitle provides titleHighlight) {
+            when (section) {
+                SettingsSection.TRACKING -> TrackingPage(onNavigate)
+                SettingsSection.ACCOUNTS -> AccountsPage(onNavigate)
+                SettingsSection.PLANNING -> PlanningPage(onNavigate)
+                SettingsSection.CURRENCY -> CurrencyPage(onNavigate)
+                SettingsSection.FORMATS -> FormatsPage()
+                SettingsSection.NOTIFICATIONS -> NotificationsPage(onNavigate)
+                SettingsSection.SECURITY -> SecurityPage(
+                    highlightLockSetting = isLegacySecurityHighlight && highlightSetting != "app_lock",
+                    highlightAppLock = highlightSetting == "app_lock"
+                )
+                SettingsSection.DATA -> DataPage(onNavigate)
+                SettingsSection.AI -> AiPage(onNavigate)
+                SettingsSection.DEVELOPER -> DeveloperPage(onNavigate)
+            }
         }
     }
 }

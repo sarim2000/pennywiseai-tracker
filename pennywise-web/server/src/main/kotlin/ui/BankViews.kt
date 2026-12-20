@@ -250,16 +250,19 @@ object BankViews {
 
     private fun FlowContent.downloadCta() {
         div(classes = "cta-row") {
-            a(href = PLAY_STORE_URL, classes = "btn btn-primary") {
-                attributes["rel"] = "noopener"
-                +"Get ${BrandConfig.APP_NAME} on Google Play"
-            }
             a(
                 href = BrandConfig.REPO_URL,
+                classes = "btn btn-primary"
+            ) {
+                attributes["rel"] = "noopener"
+                +"View source on GitHub"
+            }
+            a(
+                href = "${BrandConfig.REPO_URL}/releases",
                 classes = "btn btn-secondary"
             ) {
                 attributes["rel"] = "noopener"
-                +"View the source"
+                +"Download releases"
             }
         }
     }
@@ -613,9 +616,11 @@ object BankViews {
 
     fun buildSitemap(): String {
         val urls = buildList {
-            // "/" serves the Guide hub (also accessible at "/guide"); list "/" canonically.
+            // "/" serves the Landing page; "/guide" serves the Guide hub.
             add("/" to "1.0")
+            add("/guide" to "0.9")
             add("/tools/parse" to "0.9")
+            add("/why-autocent" to "0.8")
             add("/terms" to "0.3")
             GuideViews.paths.filter { it != "/" && it != "/guide" }.forEach { add(it to "0.7") }
             add("/banks" to "0.9")

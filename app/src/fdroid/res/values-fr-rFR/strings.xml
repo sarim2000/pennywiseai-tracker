@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="support_dialog_body_web">En dehors de l\'Inde, ou vous souhaitez obtenir quelque chose en échange ? Une clé Pro depuis le site web soutient le même travail — et débloque la version Play Store si vous y passez un jour.</string>
-    <string name="support_get_pro_web">Obtenir une clé Pro sur le web</string>
     <string name="support_no_browser">Aucun navigateur trouvé.</string>
     <string name="settings_record_location_subtitle_fdroid">Enregistrer la position de l\'appareil à la réception d\'un SMS ou à l\'ajout d\'une transaction</string>
     <string name="location_permission_rationale_desc_fdroid">Vous avez précédemment refusé l\'accès à la localisation. Pour enregistrer automatiquement la position de la transaction lorsqu\'un SMS ou un e-mail arrive, appuyez sur \'Paramètres\' ci-dessous et sélectionnez \'Toujours autoriser\'. Vos données de localisation restent sur votre appareil et ne sont jamais envoyées hors de l\'application.</string>

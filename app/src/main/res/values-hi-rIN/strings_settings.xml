@@ -199,7 +199,7 @@
         <item quantity="one">%d ऐप ट्रैक किया गया</item>
         <item quantity="other">%d ऐप्स ट्रैक किए गए</item>
     </plurals>
-    <string name="settings_tracked_apps_body">उन ऐप्स को चुनें जो आपको भुगतान के बारे में सूचित करते हैं। उनकी सूचनाएं अनजाने एसएमएस में सुझावों के रूप में दिखाई देती हैं, और जब तक आप जोड़ें पर टैप नहीं करते, कुछ भी नहीं जोड़ा जाता है। समर्थित बैंक ऐप्स पहले से पढ़े जाते हैं और यहां सूचीबद्ध नहीं हैं।</string>
+    <string name="settings_tracked_apps_body">उन ऐप्स को चुनें जो आपको भुगतान के बारे में सूचित करते हैं। उनकी सूचनाएं SMS &amp; Email Tracking -&gt; Check-up -&gt; Review में सुझावों के रूप में दिखाई देती हैं, और जब तक आप जोड़ें पर टैप नहीं करते, कुछ भी नहीं जोड़ा जाता है। समर्थित बैंक ऐप्स पहले से पढ़े जाते हैं और यहां सूचीबद्ध नहीं हैं।</string>
     <string name="settings_tracked_apps_enable_access">पहले सूचना पहुंच चालू करें</string>
     <string name="settings_tracked_apps_search">ऐप्स खोजें</string>
     <string name="settings_tracked_apps_done">हो गया</string>
@@ -508,7 +508,7 @@
     <string name="settings_demo_mode_title">डेमो मोड</string>
     <string name="settings_demo_mode_subtitle">डेमो आँकड़े और काल्पनिक लेन-देन दिखाएँ</string>
     <string name="settings_show_ai_section_title">AI अनुभाग दिखाएँ</string>
-    <string name="settings_show_ai_section_subtitle">नेविगेशन बार में Autocent AI टैब प्रदर्शित करें</string>
+    <string name="settings_show_ai_section_subtitle">नेविगेशन बार में Autocent टैब प्रदर्शित करें</string>
     <string name="settings_hide_income_by_default_title">संवेदनशील जानकारी लॉक करें</string>
     <string name="settings_hide_income_by_default_subtitle">आय, निवेश, खाते और शेष राशि देखने के लिए डिवाइस अनलॉक आवश्यक करें</string>
     <string name="income_privacy_prompt_title">आय और निवेश अनलॉक करें</string>
@@ -555,7 +555,7 @@
     <string name="settings_about_title">Autocent के बारे में</string>
     <string name="settings_about_subtitle">प्रोजेक्ट जानकारी, 3D गोपनीयता शील्ड और लिंक</string>
     <string name="about_hero_title">Autocent</string>
-    <string name="about_hero_subtitle">गोपनीयता-प्रथम, AI-संचालित व्यक्तिगत वित्त</string>
+    <string name="about_hero_subtitle">गोपनीयता-प्रथम व्यक्तिगत वित्त</string>
     <string name="about_pledge_badge">100%% डिवाइस पर और निजी</string>
     <string name="about_flip_hint">सिक्का पलटने के लिए टैप करें</string>
     <string name="about_flip_back_hint">वापस पलटने के लिए फिर से टैप करें</string>
@@ -641,7 +641,7 @@
     <string name="faq_email_security_answer">सभी ईमेल पासवर्ड, ईमेल ब्रिज बियरर टोकन और ntfy सीक्रेट्स Android Keystore AES-256-GCM का उपयोग करके एन्क्रिप्ट किए जाते हैं, बैकअप से बाहर रखे जाते हैं, और UI में दोबारा कभी पुनः प्राप्त या देखे नहीं जा सकते।</string>
     <string name="location_play_unavailable_title">सुविधा उपलब्ध नहीं है</string>
     <string name="location_play_unavailable_desc">यह सुविधा इस ऐप के Google Play Store संस्करण में उपलब्ध नहीं है। इस सुविधा का उपयोग करने के लिए कृपया इसे %1$s से डाउनलोड करें।</string>
-    <string name="location_play_unavailable_link_text">Fdroid</string>
+    <string name="location_play_unavailable_link_text">GitHub Releases</string>
     <string name="settings_tags_review_section">टैग समीक्षा</string>
     <string name="settings_tags_review_info_cd">टैग की समीक्षा क्यों करें?</string>
     <string name="settings_tags_review_toggle_title">टैग समीक्षा रिमाइंडर</string>
@@ -712,4 +712,20 @@
     <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
     <string name="appearance_motion_reveal_title">Circular theme reveal</string>
     <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
+    <string name="settings_search_placeholder">सेटिंग्स खोजें…</string>
+    <string name="settings_search_clear">खोज साफ़ करें</string>
+    <string name="settings_search_no_results">कोई मेल खाने वाली सेटिंग नहीं मिली</string>
+    <string name="about_diagnostics_upstream_base">मूल संस्करण (Upstream)</string>
+    <string name="app_journey_back">वापस</string>
+    <string name="app_journey_hero_title">%1$s के पीछे की कहानी</string>
+    <string name="app_journey_missing_title">क्या कमी थी</string>
+    <string name="app_journey_missing_body">मैं कई सालों तक एक क्लोज्ड-सोर्स SMS खर्च ट्रैकर इस्तेमाल करता था क्योंकि वह मैसेज अच्छे से पढ़ता था, डुप्लीकेट पकड़ता था, रिफंड लिंक करता था और उसका इंटरफेस अच्छा था। लेकिन वह क्लोज्ड सोर्स था और उसमें Beancount सपोर्ट, ऑटोमैटिक रूल्स और संवेदनशील नंबर लॉक करने की सुविधा नहीं थी। जब कोई व्यक्ति किसी आने वाले खर्च के लिए पहले से पैसे दे देता था, तो उसे भी ठीक से लिंक नहीं किया जा सकता था। GitHub के ऐप्स में इनमें से कुछ फीचर थे, लेकिन सभी एक साथ नहीं।</string>
+    <string name="app_journey_pennywise_title">PennyWise मिलना</string>
+    <string name="app_journey_pennywise_body">फिर मुझे PennyWise मिला! इसमें मेरी पुरानी ऐप वाली ज़्यादातर चीज़ें पहले से थीं, जैसे SMS पार्सिंग, बजट, सब्सक्रिप्शन, लोन और एक बेहतरीन UI। सबसे अच्छी बात यह थी कि यह ओपन सोर्स था! %1$s इसी नींव की वजह से मौजूद है।</string>
+    <string name="app_journey_name_title">नाम %1$s क्यों?</string>
+    <string name="app_journey_name_body">यह नाम पैसे से जुड़ी ज़्यादा से ज़्यादा चीज़ें ऑटोमेट करने के विचार से आया। अब इसमें बैंक ईमेल पढ़ना भी शामिल है, क्योंकि कई बैंक सिर्फ़ बड़ी रकम के लिए SMS भेजते हैं जबकि ईमेल अलर्ट मुफ़्त रहते हैं। PennyWise के ऊपर मैंने Beancount इम्पोर्ट/एक्सपोर्ट, सेंसिटिव डेटा लॉक, कस्टम PIN, Shake Lock, रिफंड लिंक, डुप्लीकेट क्लस्टर, Freeze Periods, Financial Brain, शेड्यूल्ड बैकअप और भी बहुत कुछ जोड़ा है!</string>
+    <string name="app_journey_ai_title">AI की मदद से बनाया गया</string>
+    <string name="app_journey_ai_body">मैं एक कंप्यूटर इंजीनियर हूँ जिसने Kotlin आने से बहुत पहले Android ऐप्स बनाए थे। मैं अभी भी Kotlin सीख रहा हूँ और मैंने %1$s को AI की बड़ी मदद से बनाया है। यह मुफ़्त है, सिर्फ़ Android के लिए है और इसमें कोई Pro वर्ज़न नहीं है। क्योंकि यह फोर्क मूल प्रोजेक्ट से काफ़ी अलग हो चुका है, इसलिए फिक्स और अपस्ट्रीम मर्ज हमेशा एक जैसी रफ़्तार से नहीं हो सकते। AI टोकन में पैसे लगते हैं, और अगर यह ऐप आपके काम आया हो तो डोनेट करने पर विचार करें। सिर्फ़ 1 रुपये से शुरुआत!</string>
+    <string name="faq_web_guide_title">ऑनलाइन गाइड</string>
+    <string name="faq_web_guide_subtitle">autocent.paresh.is-cool.dev पर स्क्रीनशॉट और चरण-दर-चरण गाइड</string>
 </resources>

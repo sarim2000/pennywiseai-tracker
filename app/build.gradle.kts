@@ -18,7 +18,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.pennywiseai.tracker"
+        applicationId = "dev.autocent"
         minSdk = 26
         targetSdk = 36
         versionCode = 109
@@ -42,6 +42,16 @@ android {
         // OAuth Client ID for Google Drive Backup
         val driveClientId = localProperties.getProperty("GOOGLE_DRIVE_CLIENT_ID", "")
         buildConfigField("String", "GOOGLE_DRIVE_CLIENT_ID", "\"$driveClientId\"")
+
+        // Upstream PennyWise base version/commit (single source of truth in scripts/upstream_sync_state.json)
+        val syncStateFile = rootProject.file("scripts/upstream_sync_state.json")
+        val syncStateText = if (syncStateFile.exists()) syncStateFile.readText() else ""
+        val upstreamBaseCommit = Regex("\"base_commit\"\\s*:\\s*\"([0-9a-fA-F]+)\"")
+            .find(syncStateText)?.groupValues?.get(1)?.take(9) ?: "unknown"
+        val upstreamBaseVersion = Regex("\"upstream_version\"\\s*:\\s*\"([^\"]+)\"")
+            .find(syncStateText)?.groupValues?.get(1) ?: "unknown"
+        buildConfigField("String", "UPSTREAM_BASE_COMMIT", "\"$upstreamBaseCommit\"")
+        buildConfigField("String", "UPSTREAM_BASE_VERSION", "\"$upstreamBaseVersion\"")
     }
 
     signingConfigs {

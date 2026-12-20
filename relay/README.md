@@ -1,6 +1,6 @@
-# Autocent AI relay
+# Autocent relay
 
-Standalone Node.js + Hono + `ws` + SQLite (`node:sqlite`) relay that lets Claude, ChatGPT, and other MCP apps — and the big-screen dashboard at `/dashboard/` — ask a user's phone about their Autocent data (ADR 0002). It passes tool calls to the phone over the phone's WebSocket and stores or logs no money data. What it does store in SQLite: a random ID per phone, a hash of the phone's secret, short-lived pairing codes, and OAuth grants (hashed tokens, the AI app's name).
+Standalone Node.js + Hono + `ws` + SQLite (`node:sqlite`) or PostgreSQL (`DATABASE_URL`) relay that lets Claude, ChatGPT, and other MCP apps — and the big-screen dashboard at `/dashboard/` — ask a user's phone about their Autocent data (ADR 0002). It passes tool calls to the phone over the phone's WebSocket and stores or logs no money data. What it stores: a random ID per phone, a hash of the phone's secret, short-lived pairing codes, and OAuth grants (hashed tokens, the AI app's name).
 
 - `npm test` — builds the dashboard, then runs end-to-end tests with a fake phone (OAuth, pairing, WebSocket tool calls, refresh rotation, CIMD/SSRF checks, revoke, dashboard headers).
 - `npm run build` — builds the dashboard into `public/dashboard/` and compiles TypeScript into `dist/`.
@@ -40,15 +40,15 @@ If your VM already runs a reverse proxy that terminates TLS and forwards `X-Forw
 
 ```bash
 cd relay
-docker build -t pennywise-relay .
+docker build -t autocent-relay .
 docker run -d \
-  --name pennywise-relay \
+  --name autocent-relay \
   --restart unless-stopped \
   -p 127.0.0.1:8787:8787 \
-  -v pennywise_relay_data:/data \
+  -v autocent_relay_data:/data \
   -e BASE_URL=https://relay.example.com \
   -e TRUST_PROXY=true \
-  pennywise-relay
+  autocent-relay
 ```
 
 Then in Autocent: Settings → AI Features → Connect Claude / ChatGPT → **Custom relay server (Advanced)** (`Experts Only`), enter `https://relay.example.com`, and connect your AI apps again. They use `https://relay.example.com/mcp`; the dashboard is at `https://relay.example.com/dashboard/`.
@@ -60,8 +60,10 @@ Then in Autocent: Settings → AI Features → Connect Claude / ChatGPT → **Cu
 | `BASE_URL` | `http://localhost:8787` | Public `https://` origin (no trailing slash) used in OAuth metadata and `resource` checks |
 | `PORT` | `8787` | HTTP/WebSocket listen port |
 | `HOST` | `0.0.0.0` | Listen address |
-| `DB_PATH` | `./data/relay.db` | SQLite database file path (`/data/relay.db` in Docker) |
+| `DATABASE_URL` | *(unset)* | Optional PostgreSQL URI (`postgres://user:pass@host:5432/db`). When set, PostgreSQL is used instead of SQLite and `DB_PATH` is ignored |
+| `DB_PATH` | `./data/relay.db` | SQLite database file path (`/data/relay.db` in Docker), used when `DATABASE_URL` is not set |
 | `TRUST_PROXY` | `false` | Set `true` behind Caddy/Nginx so rate limits read the proxy-appended `X-Forwarded-For` IP |
+| `BRAND_NAME` | `Autocent` | Overrides the brand name shown on relay pages and responses |
 
 ## Phone API
 

@@ -614,7 +614,7 @@
     <string name="tags_review_empty_title">All caught up</string>
     <string name="tags_review_empty_subtitle">No auto-tagged transactions are waiting for review.</string>
     <string name="why_review_tags_title">Why Review Tags?</string>
-    <string name="why_review_tags_body">NEEDS vs. WANTS classification drives your spending breakdown and Financial Brain insights.\n\nBecause the same category can be a NEED one day and a WANT another, transactions that automatically received their category\'s default tag appear here for a quick check.\n\nIf reviewing many transactions feels tedious, you can set up Automatic Rules to automatically tag specific merchants or patterns with NEEDS or WANTS — those transactions will be skipped here, leaving only the ones still relying on default tags.</string>
+    <string name="why_review_tags_body">NEEDS and WANTS tags drive your spending breakdown and Financial Brain numbers.\n\nThe same category can be a NEED one day and a WANT the next. Transactions that picked up their category\'s default tag show up here for a quick check.\n\nIf there are too many to review, set up Automatic Rules to tag frequent merchants with NEEDS or WANTS. Rule-tagged rows are skipped here.</string>
     <string name="why_review_tags_got_it">Got it</string>
 
     <!-- Tags Review Notification -->

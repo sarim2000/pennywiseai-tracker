@@ -199,7 +199,7 @@
         <item quantity="one">%d App erfasst</item>
         <item quantity="other">%d Apps erfasst</item>
     </plurals>
-    <string name="settings_tracked_apps_body">Wählen Sie Apps aus, die Sie über Zahlungen benachrichtigen. Deren Benachrichtigungen erscheinen unter Nicht erkannte SMS als Vorschläge.</string>
+    <string name="settings_tracked_apps_body">Wählen Sie Apps aus, die Sie über Zahlungen benachrichtigen. Deren Benachrichtigungen erscheinen unter SMS &amp; Email Tracking -&gt; Check-up -&gt; Review als Vorschläge.</string>
     <string name="settings_tracked_apps_enable_access">Aktivieren Sie zuerst den Benachrichtigungszugriff</string>
     <string name="settings_tracked_apps_search">Apps suchen</string>
     <string name="settings_tracked_apps_done">Fertig</string>
@@ -508,7 +508,7 @@
     <string name="settings_demo_mode_title">Demo-Modus</string>
     <string name="settings_demo_mode_subtitle">Demo-Zahlen und Test-Transaktionen anzeigen</string>
     <string name="settings_show_ai_section_title">KI-Bereich anzeigen</string>
-    <string name="settings_show_ai_section_subtitle">Den Autocent AI-Tab in der Navigationsleiste anzeigen</string>
+    <string name="settings_show_ai_section_subtitle">Den Autocent-Tab in der Navigationsleiste anzeigen</string>
     <string name="settings_hide_income_by_default_title">Sensible Informationen sperren</string>
     <string name="settings_hide_income_by_default_subtitle">Geräteentsperrung anfordern, um Einnahmen, Investitionen, Konten und Salden anzuzeigen</string>
     <string name="income_privacy_prompt_title">Einnahmen &amp; Investitionen entsperren</string>
@@ -555,7 +555,7 @@
     <string name="settings_about_title">Über Autocent</string>
     <string name="settings_about_subtitle">Projektinfos, 3D-Privatsphärenschild &amp; Links</string>
     <string name="about_hero_title">Autocent</string>
-    <string name="about_hero_subtitle">Datenschutzorientierte, KI-gestützte persönliche Finanzen</string>
+    <string name="about_hero_subtitle">Datenschutzorientierte persönliche Finanzen</string>
     <string name="about_pledge_badge">100%% auf dem Gerät &amp; privat</string>
     <string name="about_flip_hint">Tippen Sie auf die Münze, um sie umzudrehen</string>
     <string name="about_flip_back_hint">Erneut tippen, um zurückzudrehen</string>
@@ -641,7 +641,7 @@
     <string name="faq_email_security_answer">Alle E-Mail-Passwörter, Bearer-Tokens der Email Bridge und ntfy-Secrets werden mit Android Keystore AES-256-GCM verschlüsselt, von Backups ausgeschlossen und sind in der Benutzeroberfläche niemals wieder abrufbar oder einsehbar.</string>
     <string name="location_play_unavailable_title">Funktion nicht verfügbar</string>
     <string name="location_play_unavailable_desc">Diese Funktion ist in der Google-Play-Store-Version dieser App nicht verfügbar. Bitte laden Sie die App von %1$s herunter, um diese Funktion zu nutzen.</string>
-    <string name="location_play_unavailable_link_text">Fdroid</string>
+    <string name="location_play_unavailable_link_text">GitHub Releases</string>
     <string name="settings_tags_review_section">Tag-Überprüfung</string>
     <string name="settings_tags_review_info_cd">Warum Tags überprüfen?</string>
     <string name="settings_tags_review_toggle_title">Erinnerungen zur Tag-Überprüfung</string>
@@ -712,4 +712,20 @@
     <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
     <string name="appearance_motion_reveal_title">Circular theme reveal</string>
     <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
+    <string name="settings_search_placeholder">Einstellungen suchen…</string>
+    <string name="settings_search_clear">Suche löschen</string>
+    <string name="settings_search_no_results">Keine passenden Einstellungen</string>
+    <string name="about_diagnostics_upstream_base">Upstream-Basis</string>
+    <string name="app_journey_back">Zurück</string>
+    <string name="app_journey_hero_title">Die Geschichte hinter %1$s</string>
+    <string name="app_journey_missing_title">Was gefehlt hat</string>
+    <string name="app_journey_missing_body">Ich habe jahrelang einen Closed-Source-SMS-Ausgabentracker genutzt, weil er Nachrichten gut auslas, Duplikate erkannte, Erstattungen verknüpfte und eine gute Oberfläche hatte. Aber er war nicht quelloffen und hatte weder Beancount-Unterstützung noch automatische Regeln oder eine Sperre für sensible Zahlen. Auch Vorauszahlungen von anderen für spätere Ausgaben ließen sich nicht sauber verknüpfen. Apps auf GitHub boten immer nur Teile davon, aber nie alles zusammen.</string>
+    <string name="app_journey_pennywise_title">PennyWise gefunden</string>
+    <string name="app_journey_pennywise_body">Dann habe ich PennyWise gefunden! Es deckte bereits das meiste ab, was ich an der Closed-Source-App mochte, darunter SMS-Auswertung, Budgets, Abos, Kredite und eine starke Oberfläche. Das Beste: Es war Open Source! %1$s existiert nur wegen dieser Basis.</string>
+    <string name="app_journey_name_title">Warum der Name %1$s?</string>
+    <string name="app_journey_name_body">Der Name steht dafür, rund um Geld so viel wie möglich zu automatisieren. Dazu gehört jetzt auch das Lesen von Bank-E-Mails, weil manche Banken SMS nur für größere Beträge schicken, während E-Mail-Hinweise kostenlos bleiben. Auf PennyWise aufbauend habe ich Beancount-Import/Export, Sperren für sensible Daten, eine eigene PIN, Shake Lock, Erstattungsverknüpfungen, Duplikat-Gruppen, Sperrzeiten, Financial Brain, geplante Backups und mehr ergänzt!</string>
+    <string name="app_journey_ai_title">Mit KI gebaut</string>
+    <string name="app_journey_ai_body">Ich bin Informatiker und habe Android-Apps gebaut, lange bevor es Kotlin gab. Ich lerne Kotlin noch und habe %1$s mit großer Hilfe von KI entwickelt. Es ist kostenlos, nur für Android und hat keine Pro-Version. Da sich dieser Fork weit vom Original entfernt hat, kommen Korrekturen und Upstream-Merges nicht immer im gleichen Tempo. KI-Tokens kosten Geld: Wenn dir diese App hilft, denke bitte über eine Spende nach. Schon ab 1 Rupie!</string>
+    <string name="faq_web_guide_title">Online-Anleitung</string>
+    <string name="faq_web_guide_subtitle">Screenshots und Schritt-für-Schritt-Guides auf autocent.paresh.is-cool.dev</string>
 </resources>

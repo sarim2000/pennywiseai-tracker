@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="support_dialog_body_web">¿Estás fuera de la India o quieres algo a cambio? Una clave Pro desde el sitio web apoya el mismo trabajo y desbloquea la versión de Play Store si alguna vez te cambias a ella.</string>
-    <string name="support_get_pro_web">Obtener una clave Pro en la web</string>
     <string name="support_no_browser">No se encontró ningún navegador.</string>
     <string name="settings_record_location_subtitle_fdroid">Guardar la ubicación del dispositivo al recibir un SMS o agregar una transacción</string>
     <string name="location_permission_rationale_desc_fdroid">Anteriormente denegaste el acceso a la ubicación. Para registrar la ubicación de la transacción automáticamente cuando llegue un SMS o correo electrónico, toca \'Ajustes\' abajo y selecciona \'Permitir todo el tiempo\'. Tus datos de ubicación permanecen en tu dispositivo y nunca se envían fuera de la aplicación.</string>

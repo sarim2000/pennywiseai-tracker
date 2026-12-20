@@ -199,7 +199,7 @@
         <item quantity="one">Programu %d inafuatiliwa</item>
         <item quantity="other">Programu %d zinafuatiliwa</item>
     </plurals>
-    <string name="settings_tracked_apps_body">Chagua programu zinazokuarifu kuhusu malipo. Arifa zao huonekana kwenye SMS Zisizotambuliwa kama mapendekezo, na hakuna kitu kinachoongezwa hadi uguse Ongeza. Programu za benki zinazotumika zinasomwa tayari na hazijaorodheshwa.</string>
+    <string name="settings_tracked_apps_body">Chagua programu zinazokuarifu kuhusu malipo. Arifa zao huonekana kwenye SMS &amp; Email Tracking -&gt; Check-up -&gt; Review kama mapendekezo, na hakuna kitu kinachoongezwa hadi uguse Ongeza. Programu za benki zinazotumika zinasomwa tayari na hazijaorodheshwa.</string>
     <string name="settings_tracked_apps_enable_access">Washa ufikiaji wa arifa kwanza</string>
     <string name="settings_tracked_apps_search">Tafuta programu</string>
     <string name="settings_tracked_apps_done">Imekamilika</string>
@@ -508,7 +508,7 @@
     <string name="settings_demo_mode_title">Hali ya Maonyesho (Demo)</string>
     <string name="settings_demo_mode_subtitle">Onyesha nambari za maonyesho na miamala ya mfano</string>
     <string name="settings_show_ai_section_title">Onyesha sehemu ya AI</string>
-    <string name="settings_show_ai_section_subtitle">Onyesha kichupo cha Autocent AI kwenye upau wa urambazaji</string>
+    <string name="settings_show_ai_section_subtitle">Onyesha kichupo cha Autocent kwenye upau wa urambazaji</string>
     <string name="settings_hide_income_by_default_title">Funga taarifa nyeti</string>
     <string name="settings_hide_income_by_default_subtitle">Hitaji kufungua kifaa ili kuonyesha mapato, uwekezaji, akaunti na salio</string>
     <string name="income_privacy_prompt_title">Fungua Mapato na Uwekezaji</string>
@@ -555,7 +555,7 @@
     <string name="settings_about_title">Kuhusu Autocent</string>
     <string name="settings_about_subtitle">Maelezo ya mradi, ngao ya faragha ya 3D na viungo</string>
     <string name="about_hero_title">Autocent</string>
-    <string name="about_hero_subtitle">Usimamizi wa fedha binafsi unaozingatia faragha ukiendeshwa na AI</string>
+    <string name="about_hero_subtitle">Usimamizi wa fedha binafsi unaozingatia faragha</string>
     <string name="about_pledge_badge">100%% Kwenye Kifaa na Faragha</string>
     <string name="about_flip_hint">Gusa sarafu ili kuigeuza</string>
     <string name="about_flip_back_hint">Gusa tena ili kuirudisha</string>
@@ -641,7 +641,7 @@
     <string name="faq_email_security_answer">Nenosiri zote za barua pepe, tokeni za Bearer za Email Bridge, na siri za ntfy husimbwa kwa njia fiche kwa kutumia Android Keystore AES-256-GCM, hutengwa kutoka kwenye nakala rudufu, na haziwezi kurejeshwa wala kuonekana tena katika kiolesura.</string>
     <string name="location_play_unavailable_title">Kipengele Hakipatikani</string>
     <string name="location_play_unavailable_desc">Kipengele hiki hakipatikani katika toleo la Google Play Store la programu hii. Tafadhali pakua kutoka %1$s ili kutumia kipengele hiki.</string>
-    <string name="location_play_unavailable_link_text">Fdroid</string>
+    <string name="location_play_unavailable_link_text">GitHub Releases</string>
     <string name="settings_tags_review_section">Ukaguzi wa Lebo</string>
     <string name="settings_tags_review_info_cd">Kwa nini kukagua lebo?</string>
     <string name="settings_tags_review_toggle_title">Vikumbusho vya Ukaguzi wa Lebo</string>
@@ -712,4 +712,20 @@
     <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
     <string name="appearance_motion_reveal_title">Circular theme reveal</string>
     <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
+    <string name="settings_search_placeholder">Tafuta mipangilio…</string>
+    <string name="settings_search_clear">Futa utafutaji</string>
+    <string name="settings_search_no_results">Hakuna mipangilio inayolingana</string>
+    <string name="about_diagnostics_upstream_base">Msingi wa awali</string>
+    <string name="app_journey_back">Rudi</string>
+    <string name="app_journey_hero_title">Hadithi ya %1$s</string>
+    <string name="app_journey_missing_title">Kilichokuwa kinakosekana</string>
+    <string name="app_journey_missing_body">Nilitumia programu isiyo wazi ya kufuatilia matumizi ya SMS kwa miaka mingi kwa sababu ilisoma ujumbe vizuri, ikatambua nakala, ikaunganisha marejesho na ilikuwa na kiolesura kizuri. Lakini haikuwa chanzo huria na haikuwa na Beancount, kanuni za kiotomatiki, wala kufuli la namba nyeti. Hata malipo ya awali kwa matumizi ya baadaye hayakuweza kuunganishwa vizuri. Programu kwenye GitHub zilikuwa na baadhi ya vipengele hivi, lakini si vyote pamoja.</string>
+    <string name="app_journey_pennywise_title">Kupata PennyWise</string>
+    <string name="app_journey_pennywise_body">Kisha nilipata PennyWise! Tayari ilikuwa na karibu kila kitu nilichopenda kwenye ile programu ya awali, ikiwemo kusoma SMS, bajeti, usajili, mikopo na UI imara. Bora zaidi, ilikuwa chanzo huria! %1$s ipo kwa sababu ya msingi huo.</string>
+    <string name="app_journey_name_title">Kwa nini jina %1$s?</string>
+    <string name="app_journey_name_body">Jina linatokana na kujiendesha kwa mambo mengi iwezekanavyo kuhusu pesa. Sasa hilo linajumuisha kusoma barua pepe za benki pia, kwa sababu baadhi ya benki hutuma SMS kwa kiasi kikubwa tu ilhali barua pepe zinabaki bure. Juu ya PennyWise, nimeongeza kuagiza/kuhamisha Beancount, kufuli la data nyeti, PIN maalum, Shake Lock, viungo vya marejesho, makundi ya nakala, Freeze Periods, Financial Brain, nakala rudufu za ratiba na zaidi!</string>
+    <string name="app_journey_ai_title">Imejengwa kwa AI</string>
+    <string name="app_journey_ai_body">Mimi ni mhandisi wa kompyuta aliyeunda programu za Android muda mrefu kabla ya Kotlin kuwepo. Bado ninajifunza Kotlin, na niliunda %1$s kwa msaada mkubwa wa AI. Ni bure, kwa Android pekee, na haina toleo la Pro. Kwa sababu fork hii imetoka mbali na msingi wa awali, marekebisho na masasisho ya upstream yanaweza yasije kwa kasi ile ile. Tokeni za AI zinagharimu pesa, na kama programu hii imekusaidia, fikiria kuchangia. Kuanzia rupia 1 tu!</string>
+    <string name="faq_web_guide_title">Mwongozo wa Mtandaoni</string>
+    <string name="faq_web_guide_subtitle">Picha za skrini na maelekezo hatua kwa hatua katika autocent.paresh.is-cool.dev</string>
 </resources>

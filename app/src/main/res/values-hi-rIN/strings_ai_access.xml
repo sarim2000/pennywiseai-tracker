@@ -9,7 +9,7 @@
     <string name="ai_access_pro_only">AI एक्सेस एक Pro सुविधा है।</string>
     <string name="ai_access_unlock">Pro से अनलॉक करें</string>
     <string name="ai_access_session_title">AI सेशन</string>
-    <string name="ai_access_session_off">बंद है। चुनें कि Autocent कितनी देर कनेक्ट रहे, या क्विक सेटिंग्स में Autocent AI टाइल इस्तेमाल करें।</string>
+    <string name="ai_access_session_off">बंद है। चुनें कि Autocent कितनी देर कनेक्ट रहे, या क्विक सेटिंग्स में Autocent टाइल इस्तेमाल करें।</string>
     <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">चालू · %1$d:%2$02d बाकी</string>
     <string name="ai_access_session_connecting">कनेक्ट हो रहा है… · %1$d:%2$02d बाकी</string>
@@ -40,7 +40,7 @@
     <string name="ai_access_relay_save">यह रिले इस्तेमाल करें</string>
     <string name="ai_access_relay_reset">Autocent का रिले इस्तेमाल करें</string>
     <string name="ai_access_relay_busy">रिले बदलने से पहले AI सेशन बंद करें।</string>
-    <string name="ai_access_relay_invalid">https:// वाला पता डालें, जैसे https://relay.example.com</string>
+    <string name="ai_access_relay_invalid">http:// / https:// वाला पता डालें, जैसे https://relay.example.com</string>
     <string name="ai_access_relay_saved">रिले बदल गया। अपने AI ऐप्स फिर से कनेक्ट करें।</string>
     <string name="ai_access_disconnect_all">हर AI ऐप डिस्कनेक्ट करें</string>
     <string name="ai_access_disconnect_all_title">हर AI ऐप डिस्कनेक्ट करें?</string>
@@ -88,4 +88,7 @@
         <item quantity="one">%d change proposal waiting for your approval</item>
         <item quantity="other">%d change proposals waiting for your approval</item>
     </plurals>
+    <string name="ai_access_error_dialog_title">रिले अनुरोध विफल रहा</string>
+    <string name="ai_access_error_dialog_dismiss">ठीक है</string>
+    <string name="ai_access_error_dialog_copy">विवरण कॉपी करें</string>
 </resources>

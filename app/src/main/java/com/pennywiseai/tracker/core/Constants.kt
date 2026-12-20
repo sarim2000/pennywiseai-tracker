@@ -144,7 +144,7 @@ object Constants {
      */
     object Brand {
         const val APP_NAME = "Autocent"
-        const val APP_TAG = "Autocent-AI"
+        const val APP_TAG = "Autocent"
         const val BACKUP_EXTENSION = "autocent"
         const val LEGACY_BACKUP_EXTENSION = "pennywisebackup"
         const val BACKUP_FILE_PREFIX = "Autocent_Backup"
@@ -162,16 +162,18 @@ object Constants {
      * External Links
      */
     object Links {
-        const val DISCORD_URL = "https://github.com/paresh996/pennywiseai-tracker/issues"
-        const val GITHUB_URL = "https://github.com/paresh996/pennywiseai-tracker"
-        const val WEB_SITE_URL = "https://autocent.example"
+        const val DISCORD_URL = "https://github.com/paresh996/autocent/issues"
+        const val GITHUB_URL = "https://github.com/paresh996/autocent"
+        const val WEB_SITE_URL = "https://autocent.paresh.is-cool.dev"
         const val WEB_PARSER_URL = "$WEB_SITE_URL/tools/parse"
         /** Where Pro is sold (unused in Autocent; kept for upstream compatibility). */
         const val PRO_PAGE_URL = WEB_SITE_URL
         /** `?app=1` serves the guide without external links. */
         const val USER_GUIDE_URL = "$WEB_SITE_URL/?app=1"
-        const val SHARE_DISPLAY_DOMAIN = "autocent.example"
-        const val DEFAULT_RELAY_URL = "https://ai.autocent.example"
-        const val FDROID_URL = "https://f-droid.org/packages/com.pennywiseai.tracker/"
+        const val SHARE_DISPLAY_DOMAIN = "autocent.paresh.is-cool.dev"
+        const val DEFAULT_RELAY_URL = "https://ai-autocent.paresh.is-cool.dev"
+        const val AUTOMATION_GUIDE_DOC_URL = "$GITHUB_URL/blob/main/docs/AUTOMATION_GUIDE.md"
+        const val FINANCIAL_BRAIN_GUIDE_DOC_URL = "$GITHUB_URL/blob/main/docs/FINANCIAL_BRAIN_GUIDE.md"
+        const val FDROID_URL = "https://f-droid.org/packages/dev.autocent/"
     }
 }

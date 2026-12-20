@@ -219,7 +219,7 @@
         <item quantity="many">%d отслеживаемых приложений</item>
         <item quantity="other">%d отслеживаемых приложений</item>
     </plurals>
-    <string name="settings_tracked_apps_body">Выберите приложения с уведомлениями об оплате. Они появятся как предложения в разделе «Нераспознанные SMS», и ничего не добавится без вашего подтверждения. Поддерживаемые банковские приложения уже считываются и не показаны в списке.</string>
+    <string name="settings_tracked_apps_body">Выберите приложения с уведомлениями об оплате. Они появятся как предложения в разделе «SMS &amp; Email Tracking -&gt; Check-up -&gt; Review», и ничего не добавится без вашего подтверждения. Поддерживаемые банковские приложения уже считываются и не показаны в списке.</string>
     <string name="settings_tracked_apps_enable_access">Сначала включите доступ к уведомлениям</string>
     <string name="settings_tracked_apps_search">Поиск приложений</string>
     <string name="settings_tracked_apps_done">Готово</string>
@@ -532,7 +532,7 @@
     <string name="settings_demo_mode_title">Демо-режим</string>
     <string name="settings_demo_mode_subtitle">Показывать демонстрационные данные и тестовые транзакции</string>
     <string name="settings_show_ai_section_title">Показывать раздел ИИ</string>
-    <string name="settings_show_ai_section_subtitle">Отображать вкладку Autocent AI на панели навигации</string>
+    <string name="settings_show_ai_section_subtitle">Отображать вкладку Autocent на панели навигации</string>
     <string name="settings_hide_income_by_default_title">Заблокировать конфиденциальную информацию</string>
     <string name="settings_hide_income_by_default_subtitle">Требовать разблокировку устройства для просмотра доходов, инвестиций, счетов и балансов</string>
     <string name="income_privacy_prompt_title">Разблокировать доходы и инвестиции</string>
@@ -579,7 +579,7 @@
     <string name="settings_about_title">О приложении Autocent</string>
     <string name="settings_about_subtitle">Информация о проекте, 3D-щит конфиденциальности и ссылки</string>
     <string name="about_hero_title">Autocent</string>
-    <string name="about_hero_subtitle">Личные финансы с акцентом на приватность и поддержкой ИИ</string>
+    <string name="about_hero_subtitle">Личные финансы с акцентом на приватность</string>
     <string name="about_pledge_badge">100%% на устройстве и конфиденциально</string>
     <string name="about_flip_hint">Нажмите на монетку, чтобы перевернуть</string>
     <string name="about_flip_back_hint">Нажмите еще раз, чтобы вернуть обратно</string>
@@ -665,7 +665,7 @@
     <string name="faq_email_security_answer">Все пароли почты, bearer-токены Email Bridge и секреты ntfy шифруются с помощью Android Keystore AES-256-GCM, исключаются из резервных копий и никогда не могут быть извлечены или повторно просмотрены в интерфейсе.</string>
     <string name="location_play_unavailable_title">Функция недоступна</string>
     <string name="location_play_unavailable_desc">Эта функция недоступна в версии приложения из Google Play Store. Пожалуйста, скачайте его из %1$s, чтобы использовать эту функцию.</string>
-    <string name="location_play_unavailable_link_text">Fdroid</string>
+    <string name="location_play_unavailable_link_text">GitHub Releases</string>
     <string name="settings_tags_review_section">Проверка тегов</string>
     <string name="settings_tags_review_info_cd">Зачем проверять теги?</string>
     <string name="settings_tags_review_toggle_title">Напоминания о проверке тегов</string>
@@ -740,4 +740,20 @@
     <string name="appearance_motion_odometer_subtitle">Smoothly roll digits when displayed amounts update</string>
     <string name="appearance_motion_reveal_title">Circular theme reveal</string>
     <string name="appearance_motion_reveal_subtitle">Expand theme, font, and density changes from where you tap</string>
+    <string name="settings_search_placeholder">Поиск по настройкам…</string>
+    <string name="settings_search_clear">Очистить поиск</string>
+    <string name="settings_search_no_results">Подходящих настроек не найдено</string>
+    <string name="about_diagnostics_upstream_base">Базовая версия</string>
+    <string name="app_journey_back">Назад</string>
+    <string name="app_journey_hero_title">История %1$s</string>
+    <string name="app_journey_missing_title">Чего не хватало</string>
+    <string name="app_journey_missing_body">Я годами пользовался закрытым трекером расходов по SMS, потому что он хорошо разбирал сообщения, находил дубликаты, связывал возвраты и имел удобный интерфейс. Но он был закрытым и не поддерживал Beancount, автоматические правила и блокировку чувствительных цифр. Авансы от других людей на будущие платежи тоже нельзя было нормально связать. Проекты на GitHub имели лишь часть этих возможностей, но никогда все сразу.</string>
+    <string name="app_journey_pennywise_title">Знакомство с PennyWise</string>
+    <string name="app_journey_pennywise_body">Потом я нашёл PennyWise! Он уже закрывал почти всё, что мне нравилось в закрытом приложении: разбор SMS, бюджеты, подписки, займы и отличный интерфейс. И главное, он был с открытым исходным кодом! %1$s существует благодаря этой базе.</string>
+    <string name="app_journey_name_title">Почему название %1$s?</string>
+    <string name="app_journey_name_body">Название связано с желанием автоматизировать как можно больше вокруг денег. Теперь сюда входит и чтение банковских писем, ведь некоторые банки шлют SMS только на крупные суммы, а email-оповещения остаются бесплатными. Поверх PennyWise я добавил импорт/экспорт Beancount, блокировку чувствительных данных, свой PIN, Shake Lock, связи возвратов, кластеры дубликатов, периоды заморозки, Financial Brain, резервное копирование по расписанию и многое другое!</string>
+    <string name="app_journey_ai_title">Создано с помощью ИИ</string>
+    <string name="app_journey_ai_body">Я инженер-программист и писал Android-приложения ещё до появления Kotlin. Я всё ещё учу Kotlin и создал %1$s с большой помощью ИИ. Приложение бесплатное, только для Android и без Pro-версии. Поскольку этот форк сильно ушёл от оригинала, исправления и обновления из upstream могут выходить не так быстро. Токены ИИ стоят денег, и если приложение вам помогло, подумайте о донате. Начинается всего с 1 рупии!</string>
+    <string name="faq_web_guide_title">Онлайн-руководство</string>
+    <string name="faq_web_guide_subtitle">Скриншоты и пошаговые инструкции на autocent.paresh.is-cool.dev</string>
 </resources>

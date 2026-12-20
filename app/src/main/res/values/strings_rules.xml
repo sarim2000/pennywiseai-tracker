@@ -268,6 +268,9 @@
     <string name="onboarding_pick_account_hint">Pick your main account to finish, or skip for now.</string>
     <string name="onboarding_back">Back</string>
     <string name="onboarding_get_started">Get Started</string>
+    <string name="onboarding_restore_backup">Restore a backup</string>
+    <string name="onboarding_restoring_backup">Restoring backup…</string>
+    <string name="onboarding_restore_failed">That file couldn\'t be restored. Pick a PennyWise backup file and try again.</string>
     <string name="onboarding_save_continue">Save &amp; Continue</string>
     <string name="onboarding_skip">Skip</string>
     <string name="onboarding_continue">Continue</string>

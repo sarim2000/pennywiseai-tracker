@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.telephony.TelephonyManager
+import android.util.Log
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
@@ -13,12 +15,17 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.Data
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.backup.BackupImporter
+import com.pennywiseai.tracker.data.backup.ImportResult
+import com.pennywiseai.tracker.data.backup.ImportStrategy
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.preferences.OnboardingProgress
 import com.pennywiseai.tracker.data.preferences.UserPreferences
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.presentation.settings.BackupPassphrasePrompt
 import com.pennywiseai.tracker.ui.components.AvatarHelper
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.CurrencyUtils
@@ -79,7 +86,14 @@ data class OnBoardingUiState(
     val scanFailed: Boolean = false,
     val accounts: List<AccountBalanceEntity> = emptyList(),
     val selectedAccountKey: String? = null,
-    val isCompleting: Boolean = false
+    val isCompleting: Boolean = false,
+    /** A backup picked on the first step is being restored. */
+    val isRestoring: Boolean = false,
+    /** Why the last restore failed, in plain words; the file can be picked again. */
+    @param:StringRes val restoreError: Int? = null,
+    val restorePassphrasePrompt: BackupPassphrasePrompt? = null,
+    /** The restore landed and onboarding is marked complete: go to Home. */
+    val restored: Boolean = false
 ) {
     /** Back (the on-screen arrow and system Back) returns a step; on the first step it leaves the app. */
     val canGoBack: Boolean get() = currentStep != OnBoardingStep.WELCOME && !isScanning
@@ -91,6 +105,7 @@ class OnBoardingViewModel @Inject constructor(
     private val smsScanManager: SmsScanManager,
     private val accountBalanceRepository: AccountBalanceRepository,
     private val transactionRepository: TransactionRepository,
+    private val backupImporter: BackupImporter,
     @param:ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -305,6 +320,67 @@ class OnBoardingViewModel @Inject constructor(
 
     fun selectAccount(accountKey: String) {
         _uiState.update { it.copy(selectedAccountKey = accountKey) }
+    }
+
+    /**
+     * Restores a backup instead of setting up from scratch, with the same import Settings runs.
+     * No "replaces your data" confirm: onboarding isn't done, so there is nothing to lose yet.
+     * On success onboarding is marked complete WITHOUT the Finish writes (name, avatar, base
+     * currency, main account): those would overwrite what the backup just restored.
+     */
+    fun restoreBackup(uri: Uri, passphrase: CharArray? = null) {
+        if (_uiState.value.isRestoring) {
+            passphrase?.fill('\u0000')
+            return
+        }
+        _uiState.update { it.copy(isRestoring = true, restoreError = null, restorePassphrasePrompt = null) }
+        viewModelScope.launch {
+            try {
+                when (val result = backupImporter.importBackup(uri, ImportStrategy.MERGE, passphrase)) {
+                    ImportResult.PassphraseRequired, ImportResult.WrongPassphrase -> _uiState.update {
+                        it.copy(
+                            isRestoring = false,
+                            restorePassphrasePrompt = BackupPassphrasePrompt(
+                                uri,
+                                wrongPassphrase = result == ImportResult.WrongPassphrase,
+                                attempt = (it.restorePassphrasePrompt?.attempt ?: 0) + 1
+                            )
+                        )
+                    }
+                    is ImportResult.Success -> {
+                        // As Settings' restore does: the restored switches only saved; schedule what they turn on, redraw widgets.
+                        // The data is in by now: a hiccup here must not read as a failed restore.
+                        runCatching {
+                            com.pennywiseai.tracker.worker.DailySummaryWorker.sync(context, userPreferencesRepository.dailySummaryEnabled.first())
+                            com.pennywiseai.tracker.worker.WeeklySummaryWorker.sync(context, userPreferencesRepository.weeklySummaryEnabled.first())
+                            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+                        }.onFailure {
+                            if (it is kotlinx.coroutines.CancellationException) throw it
+                            Log.e("OnBoardingViewModel", "Restore follow-up failed", it)
+                        }
+                        // Seeds Home's layout only if the backup had none; clears saved onboarding progress.
+                        userPreferencesRepository.updateHasCompletedOnboarding(true, freshInstall = true)
+                        _uiState.update { it.copy(isRestoring = false, restored = true) }
+                    }
+                    is ImportResult.Error -> {
+                        Log.e("OnBoardingViewModel", "Restore failed: ${result.message}")
+                        _uiState.update {
+                            it.copy(isRestoring = false, restoreError = result.userMessageRes ?: R.string.onboarding_restore_failed)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.e("OnBoardingViewModel", "Restore error", e)
+                _uiState.update { it.copy(isRestoring = false, restoreError = R.string.onboarding_restore_failed) }
+            } finally {
+                passphrase?.fill('\u0000')
+            }
+        }
+    }
+
+    fun cancelRestorePassphrase() {
+        _uiState.update { it.copy(restorePassphrasePrompt = null) }
     }
 
     fun completeOnboarding(onComplete: () -> Unit) {

@@ -13,7 +13,6 @@ import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.rule.RuleApplication
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -100,7 +99,7 @@ class ImportStatementUseCase @Inject constructor(
 
     /** What an account's amounts are tagged with — never the stored INR default for an SMS-tracked foreign account. */
     fun currencyOf(account: AccountBalanceEntity): String =
-        CurrencyFormatter.resolveAccountCurrency(account.sourceType, account.currency, account.bankName)
+        account.resolvedCurrency
 
     suspend fun baseCurrency(): String = preferences.baseCurrency.first()
 

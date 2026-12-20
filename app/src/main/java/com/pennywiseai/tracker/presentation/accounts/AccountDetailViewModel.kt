@@ -261,7 +261,8 @@ class AccountDetailViewModel @Inject constructor(
         return CurrencyFormatter.resolveAccountCurrency(
             sourceType = latestBalance?.sourceType,
             storedCurrency = latestBalance?.currency ?: "INR",
-            bankName = bankName
+            bankName = bankName,
+            currencyChosen = latestBalance?.currencyChosen == true
         )
     }
 }
@@ -360,7 +361,9 @@ data class AccountDetailUiState(
      * currency in unified mode, which only the converted income/expense totals are in.
      */
     val accountCurrency: String
-        get() = CurrencyFormatter.resolveAccountCurrency(currentBalance?.sourceType, currentBalance?.currency ?: "INR", bankName)
+        get() = CurrencyFormatter.resolveAccountCurrency(
+            currentBalance?.sourceType, currentBalance?.currency ?: "INR", bankName, currentBalance?.currencyChosen == true
+        )
 }
 
 enum class DateRange(@StringRes val labelRes: Int) {

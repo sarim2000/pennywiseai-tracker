@@ -11,7 +11,6 @@ import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.isTracked
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.math.BigDecimal
@@ -141,7 +140,7 @@ internal fun samePointCutoff(
  */
 internal fun withResolvedCurrency(accounts: List<AccountBalanceEntity>): List<AccountBalanceEntity> =
     accounts.map { account ->
-        val currency = CurrencyFormatter.resolveAccountCurrency(account.sourceType, account.currency, account.bankName)
+        val currency = account.resolvedCurrency
         if (currency == account.currency) account else account.copy(currency = currency)
     }
 

@@ -404,6 +404,15 @@ decode to no shares; older apps ignore them.
   backups lack it and restore with nothing to offer. It is kept only with the
   row's restored `loanId`, and cleared on a deleted-row record.
 
+## Chosen account currency (#1865)
+
+`currencyChosen` on each balance row (schema 81, default `false`) says the user
+picked the account's currency, so it is shown whatever the newest row's source
+type. A backup from before schema 81 lacks it: after the restore commits, the
+importer runs MIGRATION_80_81's backfill (`AccountBalanceDao.backfillCurrencyChosen`),
+which flags every account no SMS wrote a balance to. A merged row that lands on a
+local row keeps the local flag unless both are in the same currency.
+
 ## Reimbursable expenses (#1389)
 
 Two nullable columns on each transaction, no new table. Older backups lack

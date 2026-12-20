@@ -880,6 +880,31 @@ class BackupModelsTest {
         assertEquals(BigDecimal("500.00"), withThreshold.lowBalanceThreshold)
     }
 
+    /** A backup from before schema 81 has no currency_chosen: not chosen; the restore backfills it. */
+    @Test
+    fun oldBackupMissingCurrencyChosen_defaultsToFalse() {
+        val json = """
+        {
+          "database": {
+            "account_balances": [
+              {
+                "id": 1,
+                "bankName": "Test Bank",
+                "accountLast4": "1234",
+                "balance": "40.00",
+                "timestamp": "2024-01-01T10:00:00",
+                "currency": "USD"
+              }
+            ]
+          }
+        }
+        """.trimIndent()
+
+        val row = backupJson.decodeFromString<PennyWiseBackup>(json).database.accountBalances.single()
+        assertFalse(row.currencyChosen)
+        assertEquals("USD", row.currency)
+    }
+
     /** A backup from before schema 69 has no card bill: all unknown. */
     @Test
     fun oldBackupMissingCardBill_defaultsToNull() {

@@ -750,6 +750,36 @@ object PennyWiseMigrations {
         }
     }
 
+    /**
+     * Flags every row of an account no SMS ever wrote a balance to (no `sms_source`) as
+     * holding the currency the user chose: such an account was made by hand, so its stored
+     * currency is the one picked in Add Account, as AccountBalanceRepository.takesNewAmount
+     * already reads it. Key columns are NOT NULL, so `=` matches. Shared with the restore of
+     * an older backup. Plain correlated NOT EXISTS that SQLite 3.18 runs.
+     */
+    const val BACKFILL_CURRENCY_CHOSEN = """
+        UPDATE account_balances SET currency_chosen = 1
+        WHERE NOT EXISTS (SELECT 1 FROM account_balances s
+                          WHERE s.bank_name = account_balances.bank_name
+                            AND s.account_last4 = account_balances.account_last4
+                            AND s.sms_source IS NOT NULL)
+    """
+
+    /**
+     * A hand-made card or loan keeps the currency the user picked (#1865): adds
+     * `currency_chosen` and sets it on accounts no SMS ever wrote to. Rows an earlier
+     * build already re-tagged to the bank's currency are left as they are: an Edit
+     * Account currency change writes the same kind of row, so the two can't be told apart.
+     */
+    val MIGRATION_80_81 = object : Migration(80, 81) {
+        override suspend fun migrate(db: SQLiteConnection) {
+            if (!db.hasColumn("account_balances", "currency_chosen")) {
+                db.execSQL("ALTER TABLE account_balances ADD COLUMN currency_chosen INTEGER NOT NULL DEFAULT 0")
+            }
+            db.execSQL(BACKFILL_CURRENCY_CHOSEN.trimIndent())
+        }
+    }
+
     /** Live transaction rows matching [where], with the columns [signedAccountSum] reads. */
     internal fun SQLiteConnection.ledgerRows(where: String, vararg args: String): List<TransactionEntity> {
         val converters = Converters()
@@ -828,6 +858,7 @@ object PennyWiseMigrations {
         MIGRATION_73_74,
         MIGRATION_75_76,
         MIGRATION_77_78,
+        MIGRATION_80_81,
     )
 }
 

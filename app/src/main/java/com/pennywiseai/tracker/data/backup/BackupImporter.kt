@@ -88,6 +88,11 @@ class BackupImporter @Inject constructor(
                 findUnlinkedTransferPairs(dao.getUnlinkedTransfers()).forEach { (source, destination) ->
                     dao.linkTransferPair(UUID.randomUUID().toString(), listOf(source, destination))
                 }
+                // A backup from before currency_chosen: its hand-made accounts get the flag
+                // MIGRATION_80_81 gave them, or a card's currency is lost again (#1865).
+                if (backup.metadata.databaseVersion < CURRENCY_CHOSEN_SCHEMA) {
+                    database.accountBalanceDao().backfillCurrencyChosen()
+                }
                 // Restored goals and badges are history: the next visit records them without confetti.
                 userPreferencesRepository.forgetCelebrationSeeds()
             }
@@ -1538,6 +1543,9 @@ internal fun PennyWiseBackup.withCurrencyRebasedOpenings(): PennyWiseBackup {
     return copy(database = database.copy(accountBalances = balances))
 }
 
+/** The schema that records a currency the user chose (MIGRATION_80_81). */
+private const val CURRENCY_CHOSEN_SCHEMA = 81
+
 /** The schema whose manual balances count only rows in the account's currency (MIGRATION_73_74). */
 private const val CURRENCY_FILTERED_SCHEMA = 74
 
@@ -1561,6 +1569,8 @@ internal fun AccountBalanceEntity.keepingLedgerOf(local: AccountBalanceEntity?):
             // The backup's card bill is an amount too: only in its own currency.
             cardBillAmount = if (currency == local.currency) cardBillAmount else local.cardBillAmount,
             cardBillAsOf = if (currency == local.currency) cardBillAsOf else local.cardBillAsOf,
+            // A pick of another currency isn't a pick of the phone's.
+            currencyChosen = if (currency == local.currency) currencyChosen || local.currencyChosen else local.currencyChosen,
             transactionId = local.transactionId,
             smsSource = local.smsSource,
             sourceType = local.sourceType,

@@ -324,6 +324,7 @@ class ManageAccountsViewModel @Inject constructor(
                 isCreditCard = isCredit,
                 accountType = state.accountType.toDatabaseString(),
                 currency = state.currency,
+                currencyChosen = true,
                 sourceType = "MANUAL"
             )
             if (template.isLiability) {
@@ -371,7 +372,8 @@ class ManageAccountsViewModel @Inject constructor(
                     currency = CurrencyFormatter.resolveAccountCurrency(
                         sourceType = latestBalance?.sourceType,
                         storedCurrency = latestBalance?.currency ?: "INR",
-                        bankName = bankName
+                        bankName = bankName,
+                        currencyChosen = latestBalance?.currencyChosen == true
                     ),
                     accountType = latestBalance?.accountType,
                     profileId = latestBalance?.profileId ?: ProfileEntity.PERSONAL_ID,
@@ -894,11 +896,13 @@ class ManageAccountsViewModel @Inject constructor(
 
                     // Get existing balance to preserve profileId and other properties
                     val latestBalance = accountBalanceRepository.getLatestBalance(newBankName, accountLast4)
-                    val resolvedCurrency = newCurrency ?: CurrencyFormatter.resolveAccountCurrency(
+                    val shownCurrency = CurrencyFormatter.resolveAccountCurrency(
                         sourceType = latestBalance?.sourceType,
                         storedCurrency = latestBalance?.currency ?: "INR",
-                        bankName = newBankName
+                        bankName = newBankName,
+                        currencyChosen = latestBalance?.currencyChosen == true
                     )
+                    val resolvedCurrency = newCurrency ?: shownCurrency
 
                     if (latestBalance?.isLiability != true && accountBalanceRepository.isManualAccount(newBankName, accountLast4)) {
                         // Manual/cash account: balance is derived. Atomically update the
@@ -939,6 +943,10 @@ class ManageAccountsViewModel @Inject constructor(
                                 sourceType = "MANUAL"
                             ).withAccountFieldsOf(latestBalance)
                         )
+                    }
+                    // The form starts at the currency shown; a different one is the user's pick.
+                    if (resolvedCurrency != shownCurrency) {
+                        accountBalanceRepository.setCurrencyChosen(newBankName, accountLast4, resolvedCurrency)
                     }
                 }
 

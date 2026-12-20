@@ -85,6 +85,10 @@ internal fun isAccountFormValid(bankName: String, last4: String, balance: String
         balance.isNotBlank() &&
         balance.toDoubleOrNull() != null
 
+/** A card's limit: blank for none, else above zero. A limit of 0 would show as no credit left. */
+internal fun isCreditLimitValid(limit: String): Boolean =
+    limit.isBlank() || (limit.toBigDecimalOrNull()?.signum() ?: 0) > 0
+
 data class AccountFormState(
     val bankName: String = "",
     val accountLast4: String = "",
@@ -96,9 +100,10 @@ data class AccountFormState(
     val isValid: Boolean = false,
     val errorMessage: UiText? = null
 ) {
-    /** [isValid], and what was invested is a number when typed; left blank, it's the value (#1799). */
+    /** [isValid], what was invested is a number when typed (left blank, it's the value, #1799), and a card's limit is valid. */
     val canSave: Boolean
-        get() = isValid && (accountType != AccountType.INVESTMENT || invested.isBlank() || invested.toBigDecimalOrNull() != null)
+        get() = isValid && (accountType != AccountType.INVESTMENT || invested.isBlank() || invested.toBigDecimalOrNull() != null) &&
+            (accountType != AccountType.CREDIT || isCreditLimitValid(creditLimit))
 }
 
 data class PendingProfileReassign(
@@ -954,6 +959,7 @@ class ManageAccountsViewModel @Inject constructor(
     /** True when [this] row already holds these values, so an edit needs no new balance row. */
     private fun AccountBalanceEntity.matches(balance: BigDecimal, creditLimit: BigDecimal?, currency: String): Boolean {
         fun same(a: BigDecimal?, b: BigDecimal?) = if (a == null || b == null) a == b else a.compareTo(b) == 0
-        return same(this.balance, balance) && same(this.creditLimit, creditLimit) && this.currency == currency
+        // A stored limit of 0 or less is no limit (#1854): saving it blank changes nothing.
+        return same(this.balance, balance) && same(this.creditLimit?.takeIf { it.signum() > 0 }, creditLimit) && this.currency == currency
     }
 }

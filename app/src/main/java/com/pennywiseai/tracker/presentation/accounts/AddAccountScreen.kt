@@ -250,6 +250,8 @@ fun AddAccountScreen(
             val credit = formState.accountType == AccountType.CREDIT
             val investment = formState.accountType == AccountType.INVESTMENT
             val stackSize = if (credit || investment) 4 else 3
+            // Up here so Save can tell a sum that isn't an amount ("5÷0") from a blank limit.
+            val limit = if (credit) rememberAmountEntry(formState.creditLimit, viewModel::updateCreditLimit, formState.currency) else null
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(Spacing.Layout.groupedListGap)
@@ -329,16 +331,18 @@ fun AddAccountScreen(
                 }
 
                 // Credit Limit (only for credit cards)
-                if (credit) {
-                    val limit = rememberAmountEntry(formState.creditLimit, viewModel::updateCreditLimit, formState.currency)
+                if (limit != null) {
                     val limitSum = limit.sumHint
+                    val limitInvalid = !isCreditLimitValid(formState.creditLimit)
                     TextField(
                         state = limit.state,
                         inputTransformation = limit.inputTransformation,
                         label = { Text(stringResource(R.string.add_account_credit_limit_label), fontWeight = FontWeight.SemiBold) },
                         leadingIcon = { Icon(Icons.Default.CreditScore, contentDescription = null) },
-                        isError = limitSum?.isError == true,
-                        supportingText = limitSum.orSupporting { Text(stringResource(R.string.add_account_credit_limit_hint)) },
+                        isError = limitSum?.isError == true || limitInvalid,
+                        supportingText = limitSum.orSupporting {
+                            Text(stringResource(if (limitInvalid) R.string.add_account_credit_limit_invalid else R.string.add_account_credit_limit_hint))
+                        },
                         modifier = Modifier.fillMaxWidth().then(limit.modifier),
                         lineLimits = TextFieldLineLimits.SingleLine,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -353,7 +357,7 @@ fun AddAccountScreen(
                 onClick = withCommittedText {
                     viewModel.addAccount(onSaved = onNavigateBack)
                 },
-                enabled = formState.canSave,
+                enabled = formState.canSave && limit?.isNotAnAmount != true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),

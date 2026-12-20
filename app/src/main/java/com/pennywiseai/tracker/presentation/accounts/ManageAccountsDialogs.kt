@@ -436,7 +436,8 @@ internal fun EditAccountDialog(
     val bankNameState = rememberTextFieldState(account.bankName)
     val bankNameText = bankNameState.text.toString()
     var balanceText by remember { mutableStateOf(account.balance.toString()) }
-    var creditLimitText by remember { mutableStateOf(account.creditLimit?.toString() ?: "") }
+    // A limit of 0 or less is no limit (#1854): shown blank, not as a 0 that can't be saved.
+    var creditLimitText by remember { mutableStateOf(account.creditLimit?.takeIf { it.signum() > 0 }?.toString().orEmpty()) }
     // Pre-fill with the *resolved* currency (what the account actually displays), not
     // the raw stored value — an SMS-tracked non-INR account stores the INR default but
     // shows the parser currency. Seeding from the raw value would let an unrelated edit
@@ -455,15 +456,12 @@ internal fun EditAccountDialog(
     var selectedType by remember { mutableStateOf(account.getAccountType()) }
     var showTypeMenu by remember { mutableStateOf(false) }
     val isCreditForm = selectedType == AccountType.CREDIT
-    var isValid by remember { mutableStateOf(false) }
-
-    LaunchedEffect(bankNameText, balanceText, creditLimitText, isCreditForm) {
-        isValid = bankNameText.isNotBlank() &&
-            balanceText.isNotBlank() &&
-            balanceText.toDoubleOrNull() != null &&
-            // The limit is optional, as it is when adding a card.
-            (!isCreditForm || creditLimitText.isBlank() || creditLimitText.toDoubleOrNull() != null)
-    }
+    // A sum that isn't an amount ("5÷0") hands on blank: it mustn't save as "no limit".
+    var limitNotAnAmount by remember { mutableStateOf(false) }
+    val isValid = bankNameText.isNotBlank() &&
+        balanceText.toDoubleOrNull() != null &&
+        // The limit is optional, as it is when adding a card, but never 0.
+        (!isCreditForm || (isCreditLimitValid(creditLimitText) && !limitNotAnAmount))
 
     PennyWiseFormSheet(
         onDismissRequest = onDismiss,
@@ -685,10 +683,12 @@ internal fun EditAccountDialog(
                     currencyText
                 )
                 val creditLimitEntrySum = creditLimitEntry.sumHint
+                SideEffect { limitNotAnAmount = creditLimitEntry.isNotAnAmount }
+                val limitInvalid = !isCreditLimitValid(creditLimitText)
                 TextField(
                     state = creditLimitEntry.state,
                     inputTransformation = creditLimitEntry.inputTransformation,
-                    isError = creditLimitEntrySum?.isError == true,
+                    isError = creditLimitEntrySum?.isError == true || limitInvalid,
                     label = { Text(stringResource(R.string.manage_accounts_credit_limit)) },
                     placeholder = { Text("50000.00") },
                     leadingIcon = {
@@ -699,7 +699,7 @@ internal fun EditAccountDialog(
                         )
                     },
                     supportingText = creditLimitEntrySum.orSupporting {
-                        Text(stringResource(R.string.add_account_credit_limit_hint))
+                        Text(stringResource(if (limitInvalid) R.string.add_account_credit_limit_invalid else R.string.add_account_credit_limit_hint))
                     },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Decimal

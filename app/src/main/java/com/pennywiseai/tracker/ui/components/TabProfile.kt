@@ -6,8 +6,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,11 +38,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.bestInk
+import com.pennywiseai.tracker.ui.theme.isAppInDarkTheme
+import com.pennywiseai.tracker.ui.theme.yellow_accent_dark
+import com.pennywiseai.tracker.ui.theme.yellow_dark
 
 /** The user as a tab header's avatar shows them, and where tapping it goes. */
 @Immutable
@@ -45,6 +55,7 @@ data class TabProfile(
     val name: String,
     val imageUri: String?,
     val backgroundColor: Int,
+    val isPro: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -68,6 +79,7 @@ fun TabProfileButton(modifier: Modifier = Modifier) {
             size = Dimensions.Icon.avatar,
             shape = MaterialShapes.Cookie9Sided.toShape(),
             onClick = profile.onClick,
+            isPro = profile.isPro,
         )
     }
 }
@@ -84,6 +96,8 @@ fun ProfileAvatar(
     onClick: (() -> Unit)? = null,
     /** The initials' style when there is no picture; a big avatar passes a bigger one. */
     initialsStyle: TextStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+    /** A small gold badge on the corner: the Pro mark that stays when a header collapses. */
+    isPro: Boolean = false,
 ) {
     val fill = if (backgroundColor != 0) Color(backgroundColor) else MaterialTheme.colorScheme.primaryContainer
     // A picked colour has no on* role of its own.
@@ -97,6 +111,7 @@ fun ProfileAvatar(
             .clearAndSetSemantics { contentDescription = label }
     } else Modifier
     Box(target, contentAlignment = Alignment.Center) {
+        if (isPro) ProBadge(avatar = size, modifier = Modifier.align(Alignment.Center))
         Box(
             modifier = Modifier
                 .size(size)
@@ -136,5 +151,25 @@ fun ProfileAvatar(
                 }
             }
         }
+    }
+}
+
+/** Sits on the avatar's bottom-end corner, drawn over it, ringed in the page colour. */
+@Composable
+private fun ProBadge(avatar: Dp, modifier: Modifier = Modifier) {
+    val gold = if (isAppInDarkTheme()) yellow_accent_dark else yellow_dark
+    Box(modifier.size(avatar).zIndex(1f), contentAlignment = Alignment.BottomEnd) {
+        Icon(
+            Icons.Default.WorkspacePremium,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.background,
+            modifier = Modifier
+                .offset(x = avatar / 8, y = avatar / 8)
+                .size(avatar * 0.45f)
+                .background(MaterialTheme.colorScheme.background, CircleShape)
+                .padding(1.5.dp)
+                .background(gold, CircleShape)
+                .padding(1.5.dp),
+        )
     }
 }

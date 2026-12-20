@@ -128,6 +128,7 @@ fun GreetingCard(
                 size = Dimensions.Icon.avatar,
                 shape = cookie,
                 onClick = onAvatarClick,
+                isPro = isProEntitled,
                 modifier = Modifier
                     .drawWithContent {
                         drawContent()

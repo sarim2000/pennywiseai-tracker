@@ -164,7 +164,7 @@ data class AccountBalanceEntity(
                 cardBillAsOf = from.cardBillAsOf.takeIf { sameCurrency },
                 investedBase = from.investedBase.takeIf { sameCurrency },
                 // A row in another currency isn't the one the user chose.
-                currencyChosen = from.currencyChosen && sameCurrency,
+                currencyChosen = currencyChosen || (from.currencyChosen && sameCurrency),
             )
         }
 

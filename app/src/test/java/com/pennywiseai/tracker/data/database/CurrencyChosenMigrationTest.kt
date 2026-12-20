@@ -45,14 +45,18 @@ class CurrencyChosenMigrationTest {
         // An SMS account, one manual "Update balance" on top.
         row("HDFC Bank", "2222", "TRANSACTION", "INR", sms = "debited")
         row("HDFC Bank", "2222", "MANUAL", "INR", sms = null)
+        // A card rebuilt from SMS that stated a balance: no SMS text kept, nothing typed by hand.
+        row("IDFC Bank", "3333", "TRANSACTION", "EUR", sms = null)
 
         migrate()
+
+        assertEquals(listOf(0L), flags("3333"))
 
         assertEquals(listOf(1L, 1L), flags("1111"))
         assertEquals(listOf(0L, 0L), flags("2222"))
         // Same currencies and amounts as before.
-        assertEquals(listOf("USD", "USD", "INR", "INR"), column("currency"))
-        assertEquals(listOf("10", "10", "10", "10"), column("balance"))
+        assertEquals(listOf("USD", "USD", "INR", "INR", "EUR"), column("currency"))
+        assertEquals(listOf("10", "10", "10", "10", "10"), column("balance"))
     }
 
     @Test

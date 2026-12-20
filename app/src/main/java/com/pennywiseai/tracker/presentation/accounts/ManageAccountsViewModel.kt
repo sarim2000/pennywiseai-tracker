@@ -55,6 +55,10 @@ data class ManageAccountsUiState(
 internal val AccountType.identifierIsOptional: Boolean
     get() = this == AccountType.CASH || this == AccountType.WALLET || this == AccountType.INVESTMENT
 
+/** A bank account can be overdrawn, so its balance may be entered below zero; nothing else's can. */
+internal val AccountType.canBeOverdrawn: Boolean
+    get() = this == AccountType.SAVINGS || this == AccountType.CURRENT
+
 /**
  * The identifier an account is saved under: what was typed, else "CASH" for cash and the
  * marker SMS-parsed wallets already use ([AccountBalanceEntity.WALLET_ACCOUNT_MARKER]) so
@@ -84,7 +88,9 @@ internal fun isAccountFormValid(bankName: String, last4: String, balance: String
     bankName.isNotBlank() &&
         (type.identifierIsOptional || last4.length == 4) &&
         balance.isNotBlank() &&
-        balance.toDoubleOrNull() != null
+        balance.toDoubleOrNull() != null &&
+        // Switching to another type after typing an overdraft mustn't save it there.
+        (type.canBeOverdrawn || !balance.startsWith("-"))
 
 /** A card's limit: blank for none, else above zero. A limit of 0 would show as no credit left. */
 internal fun isCreditLimitValid(limit: String): Boolean =
@@ -250,8 +256,8 @@ class ManageAccountsViewModel @Inject constructor(
     }
 
     fun updateBalance(balance: String) {
-        // Only allow valid numeric input
-        if (balance.isEmpty() || balance.matches(Regex("^\\d*\\.?\\d*$"))) {
+        // Only allow valid numeric input; an overdraft's minus is checked in the form's validity.
+        if (balance.isEmpty() || balance.matches(Regex("^-?\\d*\\.?\\d*$"))) {
             _formState.update {
                 it.copy(
                     balance = balance,

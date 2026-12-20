@@ -39,6 +39,8 @@ internal fun UpdateBalanceDialog(
     accountLast4: String,
     /** The account's resolved currency, the one its row shows. */
     currency: String,
+    /** A bank account's balance can be overdrawn, so it may be entered below zero. */
+    allowNegative: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (BigDecimal) -> Unit
 ) {
@@ -65,12 +67,13 @@ internal fun UpdateBalanceDialog(
         val entry = rememberAmountEntry(
             balanceText,
             { text ->
-                if (text.isEmpty() || text.matches(Regex("^\\d*\\.?\\d*$"))) {
+                if (text.isEmpty() || text.matches(Regex("^-?\\d*\\.?\\d*$"))) {
                     balanceText = text
                     isValid = text.isNotBlank() && text.toDoubleOrNull() != null
                 }
             },
-            currency
+            currency,
+            allowNegative
         )
         val sum = entry.sumHint
         TextField(
@@ -463,8 +466,11 @@ internal fun EditAccountDialog(
     val isCreditForm = selectedType == AccountType.CREDIT
     // A sum that isn't an amount ("5÷0") hands on blank: it mustn't save as "no limit".
     var limitNotAnAmount by remember { mutableStateOf(false) }
+    // An overdraft already saved may stay as it is (a rename); a new one only on a bank account.
+    val keepsNegative = account.balance.signum() < 0 && balanceText == account.balance.toString()
     val isValid = bankNameText.isNotBlank() &&
         balanceText.toDoubleOrNull() != null &&
+        (selectedType.canBeOverdrawn || keepsNegative || !balanceText.startsWith("-")) &&
         // The limit is optional, as it is when adding a card, but never 0.
         (!isCreditForm || (isCreditLimitValid(creditLimitText) && !limitNotAnAmount))
 
@@ -649,7 +655,8 @@ internal fun EditAccountDialog(
                             balanceText = text
                         }
                     },
-                    currencyText
+                    currencyText,
+                    allowNegative = keepsNegative
                 )
                 val balanceEntrySum = balanceEntry.sumHint
                 TextField(
@@ -751,11 +758,12 @@ internal fun EditAccountDialog(
                 val balanceEntry = rememberAmountEntry(
                     balanceText,
                     { text ->
-                        if (text.isEmpty() || text.matches(Regex("^\\d*\\.?\\d*$"))) {
+                        if (text.isEmpty() || text.matches(Regex("^-?\\d*\\.?\\d*$"))) {
                             balanceText = text
                         }
                     },
-                    currencyText
+                    currencyText,
+                    allowNegative = selectedType.canBeOverdrawn || keepsNegative
                 )
                 val balanceEntrySum = balanceEntry.sumHint
                 TextField(

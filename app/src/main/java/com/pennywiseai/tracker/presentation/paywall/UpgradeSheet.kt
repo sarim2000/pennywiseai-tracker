@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -179,9 +181,22 @@ private fun UpgradeSheetContent(
             Spacer(Modifier.height(Spacing.md))
             ManageRow(
                 isLicensed = state.isLicensed,
+                isRemoving = state.isActivating,
                 onRestore = onRestore,
                 onRemoveLicense = onRemoveLicense,
             )
+            // A failed Remove keeps the key; the license dialog isn't open here.
+            if (!state.showLicenseDialog) state.licenseError?.let { message ->
+                Text(
+                    text = message.asString(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimensions.Padding.content),
+                )
+            }
         } else {
             if (limitReached != null) {
                 Text(
@@ -724,10 +739,31 @@ private fun MemberCard(licenseProductName: String?) {
 @Composable
 private fun ManageRow(
     isLicensed: Boolean,
+    isRemoving: Boolean,
     onRestore: () -> Unit,
     onRemoveLicense: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    var confirmRemove by rememberSaveable { mutableStateOf(false) }
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text(stringResource(R.string.upgrade_remove_license_title)) },
+            text = { Text(stringResource(R.string.upgrade_remove_license_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = { confirmRemove = false; onRemoveLicense() },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text(stringResource(R.string.upgrade_remove_license_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemove = false }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.upgrade_remove_license_keep))
+                }
+            },
+        )
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -737,7 +773,7 @@ private fun ManageRow(
         if (isLicensed) {
             // Frees the one allowed activation so the key can be used on
             // another phone. Play subscribers get the Play manage link instead.
-            TextButton(onClick = onRemoveLicense, shapes = ButtonDefaults.shapes()) {
+            TextButton(onClick = { confirmRemove = true }, enabled = !isRemoving, shapes = ButtonDefaults.shapes()) {
                 Text(
                     text = stringResource(R.string.upgrade_remove_license_key),
                     style = MaterialTheme.typography.bodyMedium,

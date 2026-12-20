@@ -248,6 +248,8 @@ class SettingsSearchTest {
             // Form sheets opened from a row (the row is indexed), not rows themselves.
             "settings_delete_all_dialog_title", "settings_backup_passphrase_export_title",
             "settings_backup_passphrase_restore_title",
+            // Confirm dialogs for the AI model's Delete / Cancel Download buttons.
+            "settings_ai_delete_title", "settings_ai_cancel_title",
         )
     }
 }

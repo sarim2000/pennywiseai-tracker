@@ -342,6 +342,13 @@
     <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_download_progress">%1$d MB / %2$d MB</string>
     <string name="settings_ai_cancel_download">Cancel Download</string>
+    <string name="settings_ai_delete_title">Delete the AI model?</string>
+    <!-- %1$d = model size in megabytes -->
+    <string name="settings_ai_delete_message">This frees %1$d MB. AI chat stops working until you download the model again.</string>
+    <string name="settings_ai_keep">Keep</string>
+    <string name="settings_ai_cancel_title">Cancel the download?</string>
+    <string name="settings_ai_cancel_message">The part already downloaded is deleted. Downloading again starts from the beginning.</string>
+    <string name="settings_ai_keep_downloading">Keep downloading</string>
     <string name="settings_ai_info">Chat with AI about your expenses and get financial insights. All conversations stay private on your device.</string>
 
     <!-- Developer -->

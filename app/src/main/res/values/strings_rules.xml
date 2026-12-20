@@ -278,6 +278,9 @@
     <string name="onboarding_bank_missing_action">Request your bank</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
     <string name="chat_title" translatable="false">PennyWise AI</string>
+    <!-- What TalkBack reads for a chat message, so it says who is speaking. %1$s is the message. -->
+    <string name="chat_said_by_you">You: %1$s</string>
+    <string name="chat_said_by_assistant">PennyWise AI: %1$s</string>
     <string name="chat_downloading_model">Downloading Model...</string>
     <string name="chat_model_required_title">AI Model Required</string>
     <string name="chat_model_required_body">Download the AI model to start chatting</string>

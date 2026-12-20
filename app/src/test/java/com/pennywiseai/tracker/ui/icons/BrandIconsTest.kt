@@ -22,4 +22,11 @@ class BrandIconsTest {
         assertEquals(null, BrandIcons.brandKey("Steamboat Cafe"))
         assertEquals("epic games", BrandIcons.brandKey("EPIC GAMES STORE"))
     }
+
+    @Test fun `LIC is found under the spellings banks use, and still not inside Slice`() {
+        for (name in listOf("LIC of India", "LICINDIA", "LICI PREMIUM", "Life Insurance Corporation of India")) {
+            assertEquals(name, R.drawable.ic_brand_lic, BrandIcons.getIconResource(name))
+        }
+        assertEquals("slice", BrandIcons.brandKey("Slice Credit"))
+    }
 }

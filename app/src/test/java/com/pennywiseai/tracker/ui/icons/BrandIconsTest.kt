@@ -15,4 +15,11 @@ class BrandIconsTest {
     @Test fun `National Bank of Egypt gets its logo`() {
         assertEquals(R.drawable.ic_brand_nbe, BrandIcons.getIconResource("National Bank of Egypt"))
     }
+
+    @Test fun `Steam matches as a word or as the card descriptor, not inside another word`() {
+        assertEquals("steam", BrandIcons.brandKey("Steam Games"))
+        assertEquals(R.drawable.ic_brand_steam, BrandIcons.getIconResource("STEAMGAMES.COM 4259522"))
+        assertEquals(null, BrandIcons.brandKey("Steamboat Cafe"))
+        assertEquals("epic games", BrandIcons.brandKey("EPIC GAMES STORE"))
+    }
 }

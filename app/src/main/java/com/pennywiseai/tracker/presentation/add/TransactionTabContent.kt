@@ -842,7 +842,7 @@ fun ReceiptPickerSection(
                     onClick = onReceiptRemoved,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(Spacing.xs)
+                        .minimumInteractiveComponentSize()
                         .size(28.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer

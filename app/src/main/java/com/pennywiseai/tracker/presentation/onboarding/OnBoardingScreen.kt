@@ -75,6 +75,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -572,15 +573,15 @@ private fun ProfileStep(
 
         Spacer(modifier = Modifier.height(Spacing.sm))
 
+        // No gap: each 40dp swatch reserves a 48dp touch slot, and the slots' margins are the gap.
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             modifier = Modifier.fillMaxWidth()
         ) {
             viewModel.backgroundColors.forEachIndexed { index, colorInt ->
                 val isSelected = uiState.selectedBackgroundColor == index
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(Dimensions.Icon.avatar)
                         .clip(CircleShape)
                         .background(Color(colorInt))

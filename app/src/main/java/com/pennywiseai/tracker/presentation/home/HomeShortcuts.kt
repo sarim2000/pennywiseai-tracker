@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.graphics.shapes.RoundedPolygon
@@ -149,7 +150,8 @@ private fun RowScope.Shortcut(
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            // Hyphenate a word too long for the tile (large font) instead of splitting it anywhere.
+            style = MaterialTheme.typography.labelLarge.copy(hyphens = Hyphens.Auto),
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             // Two lines, so a large font or a long translation wraps instead of cutting off.

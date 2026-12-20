@@ -83,7 +83,11 @@ class FolderBackupRunner @Inject constructor(
             passphrase?.fill('\u0000')
         }
         return when (exportResult) {
-            is ExportResult.Error -> Result.Failure(exportResult.message, exportResult.userMessageRes)
+            is ExportResult.Error -> Result.Failure(
+                exportResult.message,
+                // Making the backup failed, not the folder: another place wouldn't help.
+                exportResult.userMessageRes ?: com.pennywiseai.tracker.R.string.settings_export_failed_plain,
+            )
             is ExportResult.Success -> {
                 val writeResult = try {
                     folderBackupWriter.writeBackup(treeUri, exportResult.file)

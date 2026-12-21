@@ -539,12 +539,14 @@ private fun SettingsProfileHeader(state: SettingsHubState, isPro: Boolean, onEdi
             )
         }
         // No "never leaves this phone" claim until the sharing sources have reported.
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            if (isPro) ProPill()
-            state.isSharing?.let { PrivacyPill(isSharing = it) }
+        if (isPro || state.isSharing != null) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                if (isPro) ProPill()
+                state.isSharing?.let { PrivacyPill(isSharing = it) }
+            }
         }
     }
 }

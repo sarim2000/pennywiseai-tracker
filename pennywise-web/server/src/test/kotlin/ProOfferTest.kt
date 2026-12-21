@@ -45,5 +45,10 @@ class ProThanksTest {
         assertFalse(client.get("/pro/thanks?status=failed&license_key=lic_TESTKEY12345").bodyAsText().contains("data-key"))
         assertFalse(client.get("/pro/thanks?status=succeeded&license_key=%3Cscript%3Ealert(1)%3C/script%3E").bodyAsText().contains("data-key"))
         assertTrue(client.get("/pro/thanks?status=succeeded").bodyAsText().contains("arrives by email"))
+
+        // Only a confirmed failure says "not charged"; pending or a bare visit must not invite a second payment.
+        assertTrue(client.get("/pro/thanks?status=failed").bodyAsText().contains("Nothing was charged"))
+        assertFalse(client.get("/pro/thanks?status=processing").bodyAsText().contains("Nothing was charged"))
+        assertFalse(client.get("/pro/thanks").bodyAsText().contains("Nothing was charged"))
     }
 }

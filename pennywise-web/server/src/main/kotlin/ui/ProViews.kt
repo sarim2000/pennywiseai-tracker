@@ -67,7 +67,8 @@ object ProViews {
      * page is uncached, unindexed and sends no referrer.
      */
     suspend fun ApplicationCall.respondProThanksPage() {
-        val paid = request.queryParameters["status"] in setOf("succeeded", "active")
+        val status = request.queryParameters["status"]
+        val paid = status in setOf("succeeded", "active")
         val keys = if (paid) licenseKeys(request.queryParameters["license_key"]) else emptyList()
         response.headers.append(HttpHeaders.CacheControl, "no-store")
         response.headers.append("Referrer-Policy", "no-referrer")
@@ -92,10 +93,18 @@ object ProViews {
                                 h1 { +"Payment received." }
                                 p(classes = "lede") { +"Your license key arrives by email within a minute (check spam if not)." }
                             }
-                            else -> {
+                            status == "failed" -> {
                                 h1 { +"That payment didn't complete." }
                                 p(classes = "lede") { +"Nothing was charged for a failed payment. You can try again." }
                                 p { a(href = "/pro", classes = "btn btn-filled btn-lg") { +"Back to plans" } }
+                            }
+                            // Pending (UPI can take a while), an unknown status, or a direct visit:
+                            // we can't tell, so never say "not charged" or invite a second payment.
+                            else -> {
+                                h1 { +"Waiting on your payment." }
+                                p(classes = "lede") {
+                                    +"If it goes through, your license key arrives by email. Check your receipt before paying again."
+                                }
                             }
                         }
                     }
@@ -132,10 +141,14 @@ object ProViews {
     private const val thanksScript = """
         document.querySelectorAll('.key-copy').forEach(function (b) {
           b.addEventListener('click', function () {
+            var a = b.querySelector('.key-action');
+            // Denied or missing clipboard: the key is selectable (user-select: all), say so.
+            var manual = function () { a.textContent = 'Press and hold the key to copy'; };
+            if (!navigator.clipboard) return manual();
             navigator.clipboard.writeText(b.dataset.key).then(function () {
-              var a = b.querySelector('.key-action'); a.textContent = 'Copied';
+              a.textContent = 'Copied';
               setTimeout(function () { a.textContent = 'Copy key'; }, 2000);
-            });
+            }, manual);
           });
         });
     """

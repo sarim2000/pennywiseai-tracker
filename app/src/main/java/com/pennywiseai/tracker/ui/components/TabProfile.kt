@@ -162,15 +162,12 @@ fun ProfileAvatar(
 /** Sits on the avatar's bottom-end corner, drawn over it, ringed in the page colour. */
 @Composable
 private fun ProBadge(avatar: Dp, modifier: Modifier = Modifier) {
-    val dark = isAppInDarkTheme()
-    val gold = if (dark) yellow_accent_dark else yellow_dark
-    // The dark one of the pair in either theme: the light page colour is too faint on gold.
-    val glyph = with(MaterialTheme.colorScheme) { if (dark) background else onBackground }
+    val gold = if (isAppInDarkTheme()) yellow_accent_dark else yellow_dark
     Box(modifier.size(avatar), contentAlignment = Alignment.BottomEnd) {
         Icon(
             Icons.Default.WorkspacePremium,
-            contentDescription = null,
-            tint = glyph,
+            contentDescription = stringResource(R.string.settings_profile_pro_pill),
+            tint = gold.bestInk(),
             // Kept inside the avatar's bounds: a parent that clips (the collapsed Home bar) would crop it.
             modifier = Modifier
                 .size(avatar * 0.45f)

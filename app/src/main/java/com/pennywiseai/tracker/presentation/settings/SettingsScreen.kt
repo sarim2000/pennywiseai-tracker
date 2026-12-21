@@ -555,7 +555,7 @@ private fun SettingsProfileHeader(state: SettingsHubState, isPro: Boolean, onEdi
 @Composable
 private fun ProPill() {
     Surface(
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = CircleShape,
         color = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
     ) {

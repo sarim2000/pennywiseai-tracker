@@ -47,7 +47,98 @@ object ProViews {
             offerPrice = "₹1,500", offerCadence = "once"),
     )
 
-    fun checkoutUrl(plan: Plan) = "https://checkout.dodopayments.com/buy/${plan.productId}?quantity=1"
+    // Dodo sends the buyer back to redirect_url with `status` and `license_key`
+    // appended, so the key is on screen the moment they pay (see respondProThanksPage).
+    const val THANKS_URL = "https://pennywise.zynth.dev/pro/thanks"
+
+    fun checkoutUrl(plan: Plan) =
+        "https://checkout.dodopayments.com/buy/${plan.productId}?quantity=1" +
+            "&redirect_url=${THANKS_URL.encodeURLParameter()}"
+
+    private val KEY_SHAPE = Regex("[A-Za-z0-9_-]{8,128}")
+
+    /** The keys Dodo appended (comma-separated). Anything not shaped like a key is dropped: this is a query string anyone can write. */
+    fun licenseKeys(raw: String?): List<String> =
+        raw.orEmpty().split(',').map { it.trim() }.filter { KEY_SHAPE.matches(it) }.take(5)
+
+    /**
+     * /pro/thanks — where Dodo returns the buyer. Display only: it grants nothing,
+     * the app still activates the key against Dodo. The key is in the URL, so the
+     * page is uncached, unindexed and sends no referrer.
+     */
+    suspend fun ApplicationCall.respondProThanksPage() {
+        val paid = request.queryParameters["status"] in setOf("succeeded", "active")
+        val keys = if (paid) licenseKeys(request.queryParameters["license_key"]) else emptyList()
+        response.headers.append(HttpHeaders.CacheControl, "no-store")
+        response.headers.append("Referrer-Policy", "no-referrer")
+        response.headers.append("X-Robots-Tag", "noindex")
+        respondHtml(HttpStatusCode.OK) {
+            lang = "en"
+            head {
+                commonHead("PennyWise Pro — your license key", "Your PennyWise Pro license key.", "/pro/thanks")
+                meta(name = "robots", content = "noindex")
+                style { unsafe { +commonStyles; +proStyles; +thanksStyles } }
+            }
+            body {
+                siteHeader(currentPage = "pro")
+                div(classes = "container pro") {
+                    section(classes = "pro-hero") {
+                        when {
+                            keys.isNotEmpty() -> {
+                                h1 { +"You're Pro. Here's your key." }
+                                p(classes = "lede") { +"It's in your email too, so you can close this page safely." }
+                            }
+                            paid -> {
+                                h1 { +"Payment received." }
+                                p(classes = "lede") { +"Your license key arrives by email within a minute (check spam if not)." }
+                            }
+                            else -> {
+                                h1 { +"That payment didn't complete." }
+                                p(classes = "lede") { +"Nothing was charged for a failed payment. You can try again." }
+                                p { a(href = "/pro", classes = "btn btn-filled btn-lg") { +"Back to plans" } }
+                            }
+                        }
+                    }
+                    keys.forEach { key ->
+                        button(type = ButtonType.button, classes = "key-copy") {
+                            attributes["data-key"] = key
+                            span(classes = "key-value") { +key }
+                            span(classes = "key-action") {
+                                attributes["aria-live"] = "polite"
+                                +"Copy key"
+                            }
+                        }
+                    }
+                    if (paid) {
+                        p(classes = "fine") {
+                            +"In the app open "
+                            span(classes = "path") { +"Settings → PennyWise Pro → Enter license key" }
+                            +", paste the key, done."
+                        }
+                    }
+                }
+                siteFooter()
+                if (keys.isNotEmpty()) script { unsafe { +thanksScript } }
+            }
+        }
+    }
+
+    private const val thanksStyles = """
+        button.key-copy { display: flex; height: auto; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 20px; width: 100%; max-width: 640px; margin: 8px auto 20px; padding: 20px; border: 0; border-radius: var(--r-lg); background: var(--surface-low); color: var(--on-bg); cursor: pointer; font: inherit; }
+        .key-value { font-family: var(--mono); font-size: 17px; font-weight: 500; overflow-wrap: anywhere; user-select: all; }
+        .key-action { padding: 8px 16px; border-radius: var(--r-full); background: var(--primary-container); color: var(--on-primary-container); font-weight: 700; font-size: 14px; }
+    """
+
+    private const val thanksScript = """
+        document.querySelectorAll('.key-copy').forEach(function (b) {
+          b.addEventListener('click', function () {
+            navigator.clipboard.writeText(b.dataset.key).then(function () {
+              var a = b.querySelector('.key-action'); a.textContent = 'Copied';
+              setTimeout(function () { a.textContent = 'Copy key'; }, 2000);
+            });
+          });
+        });
+    """
 
     val includes = listOf(
         "Unlimited custom rules",

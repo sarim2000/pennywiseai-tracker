@@ -307,8 +307,10 @@ class SubscriptionsViewModel @Inject constructor(
                     UiText.Res(R.string.subscriptions_msg_not_found)
             }
             val paid = result is MarkSubscriptionPaidUseCase.Result.Created || result is MarkSubscriptionPaidUseCase.Result.Linked
+            // Read before the copy: a refresh during this wait would be overwritten by it.
+            val finished = if (paid) finishedPlan(subscriptionId) else null
             _uiState.value = _uiState.value.copy(
-                markPaidMessage = (if (paid) finishedPlan(subscriptionId) else null) ?: message,
+                markPaidMessage = finished ?: message,
                 settledSubscriptionId = subscriptionId.takeIf { paid } ?: _uiState.value.settledSubscriptionId,
             )
             announceBillPaid(subscriptionId, result)
@@ -472,8 +474,10 @@ class SubscriptionsViewModel @Inject constructor(
 
     private suspend fun showLinkResult(subscriptionId: Long, result: MarkSubscriptionPaidUseCase.Result, message: UiText) {
         val linked = result is MarkSubscriptionPaidUseCase.Result.Linked
+        // Read before the copy: a refresh during this wait would be overwritten by it.
+        val finished = if (linked) finishedPlan(subscriptionId) else null
         _uiState.value = _uiState.value.copy(
-            markPaidMessage = (if (linked) finishedPlan(subscriptionId) else null) ?: message,
+            markPaidMessage = finished ?: message,
             settledSubscriptionId = subscriptionId.takeIf { linked }
                 ?: _uiState.value.settledSubscriptionId,
         )

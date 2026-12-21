@@ -379,6 +379,7 @@
     <!-- Settings hub: the profile block and shortcut tiles -->
     <string name="settings_profile_privacy_pill">Your data never leaves this phone</string>
     <string name="settings_profile_privacy_pill_sharing">Shared only where you turned it on</string>
+    <string name="settings_profile_pro_pill">Pro</string>
     <string name="settings_profile_edit">Edit profile</string>
     <string name="settings_profile_picture">Picture</string>
     <!-- %1$d = position of the color in the picker, e.g. 3 -->

@@ -83,6 +83,7 @@ fun CustomTitleTopAppBar(
     userName: String = "",
     profileImageUri: String? = null,
     profileBackgroundColor: Int = 0,
+    isPro: Boolean = false,
     /** Home only: tapping the collapsed avatar and name (opens Settings). */
     onProfileClick: (() -> Unit)? = null,
     hazeState: HazeState = HazeState(),
@@ -129,6 +130,7 @@ fun CustomTitleTopAppBar(
         userName = userName,
         profileImageUri = profileImageUri,
         profileBackgroundColor = profileBackgroundColor,
+        isPro = isPro,
         onProfileClick = onProfileClick,
         collapsedFraction = if (scrollBehaviorLarge != scrollBehaviorSmall) collapsedFraction else FullyCollapsed,
         // A bar that never expands has nothing to morph from: plain titleLarge.
@@ -396,6 +398,7 @@ private fun RegularTopAppBar(
     userName: String = "",
     profileImageUri: String? = null,
     profileBackgroundColor: Int = 0,
+    isPro: Boolean = false,
     /** Home only: tapping the collapsed avatar and name (opens Settings). */
     onProfileClick: (() -> Unit)? = null,
     collapsedFraction: () -> Float,
@@ -440,6 +443,7 @@ private fun RegularTopAppBar(
                         userName = userName,
                         profileImageUri = profileImageUri,
                         profileBackgroundColor = profileBackgroundColor,
+                        isPro = isPro,
                         onClick = onProfileClick,
                     )
                 },
@@ -596,6 +600,7 @@ private fun HomeBarTitle(
     userName: String,
     profileImageUri: String?,
     profileBackgroundColor: Int,
+    isPro: Boolean,
     onClick: (() -> Unit)?,
 ) {
     val settingsLabel = androidx.compose.ui.res.stringResource(R.string.settings_title)
@@ -614,6 +619,7 @@ private fun HomeBarTitle(
             size = Dimensions.Icon.large,
             shape = CircleShape,
             initialsStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            isPro = isPro,
         )
         Spacer(modifier = Modifier.width(Spacing.smd))
         Text(

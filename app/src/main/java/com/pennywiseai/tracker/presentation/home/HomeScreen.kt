@@ -362,6 +362,7 @@ fun HomeScreen(
                 userName = uiState.userName,
                 profileImageUri = uiState.profileImageUri,
                 profileBackgroundColor = uiState.profileBackgroundColor,
+                isPro = isProEntitled,
                 onProfileClick = onNavigateToSettings,
                 hazeState = hazeState,
                 blurEffects = blurEffects,

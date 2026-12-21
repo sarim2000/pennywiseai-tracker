@@ -264,7 +264,52 @@ object BrandIcons {
         "pickme" to R.drawable.ic_brand_pickme,
         "glomark" to R.drawable.ic_brand_glomark,
         "keells" to R.drawable.ic_brand_keells,
+        // Egypt and MENA: payments, telecoms, shops and subscriptions
+        "instapay" to R.drawable.ic_brand_instapay,
+        "orange" to R.drawable.ic_brand_orange,
+        "orange - home" to R.drawable.ic_brand_orange,
+        "orange egypt" to R.drawable.ic_brand_orange,
+        "orange cash" to R.drawable.ic_brand_orange,
+        // Telecom Egypt's WE bills as "WE-Mobile-Post", "WE-FV-Pre" or "WE-FBB-Pre": a
+        // bare "we" key would also match the word in other merchants' names.
+        "we-mobile" to R.drawable.ic_brand_we,
+        "we-fv" to R.drawable.ic_brand_we,
+        "we-fbb" to R.drawable.ic_brand_we,
+        "telecom egypt" to R.drawable.ic_brand_we,
+        "etisalat" to R.drawable.ic_brand_etisalat,
+        "mbc" to R.drawable.ic_brand_mbc_shahid,
+        "shahid" to R.drawable.ic_brand_mbc_shahid,
+        "starzplay" to R.drawable.ic_brand_starzplay,
+        // Viu bills through PayPal as Vuclip, its owner, cut to "Vuclipm" by the bank.
+        "viu" to R.drawable.ic_brand_viu,
+        "vuclip" to R.drawable.ic_brand_viu,
+        "vuclipm" to R.drawable.ic_brand_viu,
+        "yango play" to R.drawable.ic_brand_yango_play,
+        "yango pl" to R.drawable.ic_brand_yango_play,
+        "carrefour" to R.drawable.ic_brand_carrefour,
+        "noon" to R.drawable.ic_brand_noon,
+        "noon.com" to R.drawable.ic_brand_noon,
+        "axa" to R.drawable.ic_brand_axa,
+        // Subscriptions and apps
+        "google one" to R.drawable.ic_brand_google_one,
+        // The bank cuts "GOOGLE *GOOGLE ONE" to this.
+        "google google o" to R.drawable.ic_brand_google_one,
+        "microsoft store" to R.drawable.ic_brand_microsoft_store,
+        "claude" to R.drawable.ic_brand_claude,
+        "claude.ai" to R.drawable.ic_brand_claude,
+        "google claude" to R.drawable.ic_brand_claude,
+        "anthropic" to R.drawable.ic_brand_claude,
+        "perplexity" to R.drawable.ic_brand_perplexity,
+        // PayPal's descriptor cuts it to "Perplex".
+        "perplex" to R.drawable.ic_brand_perplexity,
     )
+
+    /**
+     * Keys that are also everyday words or first names, so they match only when they are
+     * the whole merchant name: "Shahid" is the streaming service, but a transfer to a
+     * person whose first name it is must not get the logo.
+     */
+    private val wholeNameKeys = setOf("orange", "noon", "shahid", "claude")
 
     // Both lookups scan every brand key and depend only on the name, and a list runs them
     // for each row it composes. Sentinels stand for "no match": LruCache holds no nulls.
@@ -300,7 +345,13 @@ object BrandIcons {
         // logos, e.g. "Slice Credit" hit "lic" (inside s-LIC-e) and "South Indian
         // Bank" hit "indian bank". (#350, #355)
         return brandMappings.entries
-            .filter { (key, _) -> key != "cred" && normalized.containsWord(key) }
+            .filter { (key, _) ->
+                when (key) {
+                    "cred" -> false
+                    in wholeNameKeys -> normalized.trim() == key
+                    else -> normalized.containsWord(key)
+                }
+            }
             .maxByOrNull { (key, _) -> key.length }
             ?.key
     }

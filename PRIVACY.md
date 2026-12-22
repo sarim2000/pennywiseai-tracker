@@ -110,7 +110,8 @@ You can connect Claude, ChatGPT or another app that supports MCP so it can answe
 - **What the relay stores**: a random ID for your phone, a hash of its secret, and your connected AI apps (their names and hashed sign-in tokens). Nothing about your money.
 - **What an AI app can read**: transactions (date, merchant or payee name, category, type, amount and currency, bank with the last 4 digits of the account), account balances and credit card dues, and active subscriptions. It can search your whole history, across all profiles, up to 200 transactions per request. Payee names can include people's names for transfers.
 - **Budgets and goals**: it can read them (names, limits, targets, amounts saved, deadlines) and, only while you allow changes, add, change or delete them.
-- **What it never gets**: transactions read from your email (see [Gmail](#gmail-optional-in-testing)), SMS text, full account numbers, UPI or reference numbers, notes, receipts, loans or your settings. It cannot change anything unless you turn on Let AI apps make changes, and never deletes transactions.
+- **If email reading has ever been on**: it doesn't get account balances, credit card dues, subscriptions, budget spending or the amount saved in goals linked to transactions (see [Gmail](#gmail-optional-in-testing)).
+- **What it never gets**: transactions read from your email, SMS text, full account numbers, UPI or reference numbers, notes, receipts, loans or your settings. It cannot change anything unless you turn on Let AI apps make changes, and never deletes transactions.
 - **The AI provider** (for example Anthropic or OpenAI) receives the answers it reads, under its own privacy policy.
 - **Control**: stop the session any time from the notification, disconnect one app or all of them in Settings → Connect Claude / ChatGPT. Disconnecting all also deletes your phone's ID from the relay.
 

@@ -1,4 +1,4 @@
-package com.pennywiseai.tracker.presentation.subscriptions
+package com.pennywiseai.tracker.ui.components
 
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults

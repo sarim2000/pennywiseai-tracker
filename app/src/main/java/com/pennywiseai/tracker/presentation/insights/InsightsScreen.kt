@@ -89,6 +89,7 @@ import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
+import com.pennywiseai.tracker.ui.components.PriceUpdateDialog
 import com.pennywiseai.tracker.ui.components.ScopedChartDate
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
@@ -166,7 +167,7 @@ fun InsightsScreen(
     }
     if (pendingPriceUpdate != null && priceFact != null) {
         val action = pendingPriceUpdate!!
-        com.pennywiseai.tracker.presentation.subscriptions.PriceUpdateDialog(
+        PriceUpdateDialog(
             merchantName = priceFact.name,
             from = priceFact.tracked,
             to = priceFact.charged,

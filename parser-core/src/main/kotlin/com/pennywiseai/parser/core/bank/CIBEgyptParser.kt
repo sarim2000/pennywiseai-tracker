@@ -36,7 +36,10 @@ class CIBEgyptParser : BankParser() {
         // be a USD/EUR account, so only credit-card shapes may force the EGP account currency.
         val isCreditCard: Boolean = false,
         // Used when the message names no counterparty (or the shape doesn't capture one).
-        val label: String? = null
+        val label: String? = null,
+        // Cash taken out with the card: the merchant must read as an ATM withdrawal so the
+        // app can book it as a transfer to the user's Cash wallet instead of spending.
+        val isCashWithdrawal: Boolean = false
     )
 
     // Every regex defines "amt", "cur" and "acct"; "m" (counterparty) is optional.
@@ -72,7 +75,8 @@ class CIBEgyptParser : BankParser() {
             Regex("""${WORD_START}تم\s+سحب\s+مبلغ\s+(?<cur>[A-Z]{3})\s*$AMT\s+من\s+بطاقة\s+الخصم\s+المباشر\s+المنتهية\s+$ENDING\s*(?<acct>[*Xx\d]+)(?:\s+من\s+(?<m>.+?)\s+في\s+\d)?"""),
             TransactionType.EXPENSE,
             isFromCard = true,
-            label = "Card Withdrawal"
+            label = ATM_WITHDRAWAL,
+            isCashWithdrawal = true
         ),
     )
 
@@ -93,7 +97,7 @@ class CIBEgyptParser : BankParser() {
             return ParsedTransaction(
                 amount = amount,
                 type = shape.type,
-                merchant = counterparty ?: shape.label,
+                merchant = if (shape.isCashWithdrawal) atmMerchant(counterparty) else counterparty ?: shape.label,
                 reference = arabicReference.find(body)?.groupValues?.get(1),
                 accountLast4 = m.groups["acct"]!!.value.filter { it.isDigit() }.takeLast(4).ifEmpty { null },
                 balance = arabicBalance.find(body)?.groupValues?.get(1)?.replace(",", "")?.toBigDecimalOrNull(),
@@ -110,6 +114,14 @@ class CIBEgyptParser : BankParser() {
             )
         }
         return null
+    }
+
+    // CIB names the branch or machine the cash came from ("CIB <branch> BR"), which
+    // rarely says "ATM": prefix it so every withdrawal is recognisably ATM cash.
+    private fun atmMerchant(place: String?): String = when {
+        place == null -> ATM_WITHDRAWAL
+        ATM_WORD.containsMatchIn(place) -> place
+        else -> "ATM - $place"
     }
 
     override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
@@ -355,6 +367,8 @@ class CIBEgyptParser : BankParser() {
         const val ENDING = """بـ?"""
         val ISO_CODE = Regex("""[A-Z]{3}""")
         val OTP_WORD = Regex("""\botp\b""")
+        val ATM_WORD = Regex("""\bATM\b""", RegexOption.IGNORE_CASE)
+        const val ATM_WITHDRAWAL = "ATM Withdrawal"
         val NEGATED_PAST = Regex("""لم\s+يكن\s+(?:قد\s+)?تم""")
         val DIRECTION_MARKS = Regex("[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]")
     }

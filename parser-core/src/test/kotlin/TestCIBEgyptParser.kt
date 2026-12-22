@@ -402,15 +402,30 @@ class CIBEgyptParserTest {
             ),
             ParserTestCase(
                 name = "Debit card ATM withdrawal with available balance",
-                message = "تم سحب مبلغ  EGP 2000.00  من بطاقة الخصم المباشر المنتهية بـ **8765 من CIB NASR CITY BR في 08/01/26 20:49 ، الرصيد المتاح EGP 10500.50",
+                message = "تم سحب مبلغ  EGP 2000.00  من بطاقة الخصم المباشر المنتهية بـ **8765 من CIB SAMPLE BR في 08/01/26 20:49 ، الرصيد المتاح EGP 10500.50",
                 sender = "CIB",
                 expected = ExpectedTransaction(
                     amount = BigDecimal("2000.00"),
                     currency = "EGP",
                     type = TransactionType.EXPENSE,
-                    merchant = "CIB NASR CITY BR",
+                    merchant = "ATM - CIB SAMPLE BR",
                     accountLast4 = "8765",
                     balance = BigDecimal("10500.50"),
+                    isFromCard = true,
+                    expectNullAccountCurrency = true
+                )
+            ),
+            ParserTestCase(
+                name = "Debit card withdrawal naming no place is an ATM withdrawal",
+                message = "تم سحب مبلغ  EGP 500.00  من بطاقة الخصم المباشر المنتهية بـ **1111 في 10/01/26 09:00 ، الرصيد المتاح EGP 1000.00",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500.00"),
+                    currency = "EGP",
+                    type = TransactionType.EXPENSE,
+                    merchant = "ATM Withdrawal",
+                    accountLast4 = "1111",
+                    balance = BigDecimal("1000.00"),
                     isFromCard = true,
                     expectNullAccountCurrency = true
                 )
@@ -477,7 +492,7 @@ class CIBEgyptParserTest {
     fun `factory routes CIB Arabic messages to CIB Egypt and drops the rest`(): List<DynamicTest> {
         val routed = listOf(
             "يرجى العلم انه تم تنفيذ تحويل لحظي بمبلغ 1500.00 جم إلى حسابك المنتهي بـ ********5678 من JANE DOE برقم مرجعي a1b2c3d4 بتاريخ 05-01-2026 18:21",
-            "تم سحب مبلغ  EGP 2000.00  من بطاقة الخصم المباشر المنتهية بـ **8765 من CIB NASR CITY BR في 08/01/26 20:49 ، الرصيد المتاح EGP 10500.50",
+            "تم سحب مبلغ  EGP 2000.00  من بطاقة الخصم المباشر المنتهية بـ **8765 من CIB SAMPLE BR في 08/01/26 20:49 ، الرصيد المتاح EGP 10500.50",
         ).map { message ->
             SimpleTestCase(
                 bankName = "CIB Egypt",

@@ -109,7 +109,8 @@ object LandingViews {
                 ol(classes = "lp-steps") {
                     step("shape-clover", "1", "Let it read your bank SMS",
                         "On Android, PennyWise asks for read-only SMS access and never sends messages or changes your inbox. " +
-                            "iPhone apps can't read texts, so there a Shortcuts automation passes each bank SMS to PennyWise.")
+                            "iPhone apps can't read texts, so there a Shortcuts automation passes each bank SMS to PennyWise. " +
+                            "Bank alert emails from Gmail are in testing on Android: optional, read-only, and read on your phone.")
                     step("shape-cookie", "2", "Transactions appear instantly",
                         "Amount, merchant, account and date are pulled from each bank SMS as it arrives. " +
                             "On Android, the ones already in your inbox come in too.")

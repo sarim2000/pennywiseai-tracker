@@ -750,6 +750,39 @@ object PennyWiseMigrations {
         }
     }
 
+    /**
+     * Flags every row of an account no SMS ever wrote a balance to (no `sms_source`) as
+     * holding the currency the user chose: such an account was made by hand, so its stored
+     * currency is the one picked in Add Account, as AccountBalanceRepository.takesNewAmount
+     * already reads it. It must also hold a row written by hand (MANUAL or OPENING): a card
+     * rebuilt from SMS that stated a balance has no `sms_source` either, and its stored
+     * currency can be a foreign spend's. Key columns are NOT NULL, so the joined key
+     * (char(31) never appears in a name) matches. Each account is judged once, by a plain
+     * GROUP BY that SQLite 3.18 runs, not once per row (8,000 rows: 1.8 s → 3 ms).
+     */
+    const val BACKFILL_CURRENCY_CHOSEN = """
+        UPDATE account_balances SET currency_chosen = 1
+        WHERE bank_name || char(31) || account_last4 IN (
+            SELECT bank_name || char(31) || account_last4 FROM account_balances
+            GROUP BY bank_name, account_last4
+            HAVING SUM(sms_source IS NOT NULL) = 0 AND SUM(source_type IN ('MANUAL', 'OPENING')) > 0)
+    """
+
+    /**
+     * A hand-made card or loan keeps the currency the user picked (#1865): adds
+     * `currency_chosen` and sets it on accounts no SMS ever wrote to. Rows an earlier
+     * build already re-tagged to the bank's currency are left as they are: an Edit
+     * Account currency change writes the same kind of row, so the two can't be told apart.
+     */
+    val MIGRATION_80_81 = object : Migration(80, 81) {
+        override suspend fun migrate(db: SQLiteConnection) {
+            if (!db.hasColumn("account_balances", "currency_chosen")) {
+                db.execSQL("ALTER TABLE account_balances ADD COLUMN currency_chosen INTEGER NOT NULL DEFAULT 0")
+            }
+            db.execSQL(BACKFILL_CURRENCY_CHOSEN.trimIndent())
+        }
+    }
+
     /** Live transaction rows matching [where], with the columns [signedAccountSum] reads. */
     internal fun SQLiteConnection.ledgerRows(where: String, vararg args: String): List<TransactionEntity> {
         val converters = Converters()
@@ -828,6 +861,7 @@ object PennyWiseMigrations {
         MIGRATION_73_74,
         MIGRATION_75_76,
         MIGRATION_77_78,
+        MIGRATION_80_81,
     )
 }
 

@@ -248,6 +248,7 @@
     <string name="onboarding_bank_missing_body">Запытайце падтрымку вашага банка, і мы дадамо яго ў PennyWise.</string>
     <string name="onboarding_bank_missing_action">Запытаць банк</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
+    <!-- What TalkBack reads for a chat message, so it says who is speaking. %1$s is the message. -->
     <string name="chat_downloading_model">Спампоўка мадэлі...</string>
     <string name="chat_model_required_title">Патрэбна AI-мадэль</string>
     <string name="chat_model_required_body">Спампуйце AI-мадэль, каб пачаць размову</string>
@@ -362,7 +363,7 @@
         <item quantity="many">Экспартавана %1$d правілаў.</item>
         <item quantity="other">Экспартавана %1$d правіла.</item>
     </plurals>
-    <string name="rules_export_failed">Памылка экспарту: %1$s</string>
+    <!-- Name prefilled for a duplicated rule; %1$s is the original rule's name. -->
     <plurals name="rules_imported">
         <item quantity="one">Імпартавана %1$d правіла.</item>
         <item quantity="few">Імпартавана %1$d правілы.</item>
@@ -432,6 +433,9 @@
     <string name="rules_create_title">Стварыць правіла</string>
     <string name="rules_edit_title">Рэдагаваць правіла</string>
     <string name="rules_save">Захаваць</string>
+    <!-- Shown when Save is tapped on a rule that can't be saved yet: what's missing -->
+    <!-- %1$d = the condition's number, from the top -->
+    <!-- %1$d = the action's number, from the top -->
     <string name="rules_quick_templates">Хуткія шаблоны</string>
     <string name="rules_preset_block_otps">Блакіраваць OTP</string>
     <string name="rules_preset_block_small">Блакіраваць дробныя сумы</string>

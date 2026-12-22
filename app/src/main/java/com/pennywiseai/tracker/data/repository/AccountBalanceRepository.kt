@@ -445,6 +445,10 @@ open class AccountBalanceRepository @Inject constructor(
         return accountBalanceDao.setAccountProfile(bankName, accountLast4, profileId)
     }
 
+    /** The user picked [currency] for the account: its rows in it are trusted to be in it. */
+    suspend fun setCurrencyChosen(bankName: String, accountLast4: String, currency: String): Int =
+        accountBalanceDao.setCurrencyChosen(bankName, accountLast4, currency)
+
     suspend fun setAccountAlias(bankName: String, accountLast4: String, alias: String?): Int {
         return accountBalanceDao.setAccountAlias(bankName, accountLast4, alias)
     }
@@ -562,7 +566,8 @@ open class AccountBalanceRepository @Inject constructor(
             ?: CurrencyFormatter.resolveAccountCurrency(
                 sourceType = null,
                 storedCurrency = transactions.map { it.currency }.distinct().singleOrNull() ?: "INR",
-                bankName = bankName
+                bankName = bankName,
+                currencyChosen = false
             )
         // Rows the live path writes without an SMS, so a back-dated SMS shifts
         // them: one whose SMS stated a balance (the replay doesn't hold that
@@ -1259,14 +1264,20 @@ open class AccountBalanceRepository @Inject constructor(
 
     /** The currency [row]'s account holds: resolved, as an SMS account at a non-INR bank may still store the INR default. */
     private fun accountCurrency(row: AccountBalanceEntity): String =
-        CurrencyFormatter.resolveAccountCurrency(row.sourceType, row.currency, row.bankName)
+        row.resolvedCurrency
 
     /**
      * Whether a hand-entered amount in [currency] is in [row]'s account's currency: the
      * resolved one, or the stored one, which is what the form offered for the account.
+     * Resolved as before currency_chosen: a purchase booked on that reading comes back off
+     * when deleted or edited, while [takesNewAmount] keeps new bookings to the chosen one.
      */
     private fun holds(row: AccountBalanceEntity, currency: String): Boolean =
-        currency == row.currency || currency == accountCurrency(row)
+        currency == row.currency || currency == bookedCurrency(row)
+
+    /** [row]'s currency as resolved before the user's pick was recorded (#1865). */
+    private fun bookedCurrency(row: AccountBalanceEntity): String =
+        CurrencyFormatter.resolveAccountCurrency(row.sourceType, row.currency, row.bankName, currencyChosen = false)
 
     /**
      * Moves [row] and the derived rows after it by [delta], up to the next bank-stated
@@ -1324,9 +1335,8 @@ open class AccountBalanceRepository @Inject constructor(
             // resolved currency (SmsTransferLinker); a manual transfer when the stored one
             // matches, which on a non-INR bank's SMS account can still be the INR default.
             if (own.smsSource == null) {
-                val resolved = CurrencyFormatter.resolveAccountCurrency(own.sourceType, own.currency, own.bankName)
-                val booked = if (txn.smsBody != null) txn.currency == resolved
-                else txn.currency == own.currency || txn.currency == resolved
+                val booked = if (txn.smsBody != null) txn.currency == own.resolvedCurrency || txn.currency == bookedCurrency(own)
+                else holds(own, txn.currency)
                 if (!booked) return
             }
             var effect = effectOn(own, txn) { BalanceCalculator.transferLegEffect(own.isLiability, incoming, amount) }
@@ -1479,7 +1489,8 @@ open class AccountBalanceRepository @Inject constructor(
                 currency = CurrencyFormatter.resolveAccountCurrency(
                     sourceType = latestBalance?.sourceType,
                     storedCurrency = latestBalance?.currency ?: "INR",
-                    bankName = bankName
+                    bankName = bankName,
+                    currencyChosen = latestBalance?.currencyChosen == true
                 ),
                 accountType = latestBalance?.accountType,
                 profileId = latestBalance?.profileId ?: ProfileEntity.PERSONAL_ID,

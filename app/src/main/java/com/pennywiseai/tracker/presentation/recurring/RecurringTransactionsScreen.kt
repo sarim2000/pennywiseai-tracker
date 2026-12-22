@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -61,7 +63,8 @@ fun RecurringTransactionsScreen(
     onNavigateBack: () -> Unit = {},
     viewModel: RecurringTransactionsViewModel = hiltViewModel()
 ) {
-    val templates by viewModel.templates.collectAsStateWithLifecycle()
+    val loadedTemplates by viewModel.templates.collectAsStateWithLifecycle()
+    val templates = loadedTemplates.orEmpty()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val baseCurrency by viewModel.baseCurrency.collectAsStateWithLifecycle()
     val canAddMore by viewModel.canAddMore.collectAsStateWithLifecycle()
@@ -94,6 +97,8 @@ fun RecurringTransactionsScreen(
             }
         }
     ) { padding ->
+        // Nothing until the first emission: the empty state would flash on every open.
+        if (loadedTemplates == null) return@PennyWiseScaffold
         if (templates.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(padding)) {
                 PennyWiseEmptyState(
@@ -273,13 +278,6 @@ private fun RecurringItem(
     }
 }
 
-// A three-letter, upper-case currency code.
-private val CurrencyInput = InputTransformation {
-    val text = toString()
-    val code = text.uppercase().take(3)
-    if (code != text) replace(0, length, code)
-}
-
 // A day of the month, clamped to 1..31.
 private val DayOfMonthInput = InputTransformation {
     val text = toString()
@@ -357,15 +355,14 @@ private fun RecurringEditorDialog(
                     supportingText = amountSum.orSupporting(),
                     lineLimits = TextFieldLineLimits.SingleLine,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f).then(amount.modifier)
+                    modifier = Modifier.weight(0.6f).then(amount.modifier)
                 )
-                OutlinedTextField(
-                    shape = RoundedField.shape,
-                    state = rememberSyncedTextFieldState(state.currency) { state = state.copy(currency = it) },
-                    inputTransformation = CurrencyInput,
-                    label = { Text(stringResource(R.string.recurring_field_currency)) },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    modifier = Modifier.width(Dimensions.Component.tableCellWidth)
+                // A picker, not free text: a made-up code would book every generated transaction in it.
+                com.pennywiseai.tracker.presentation.goals.CurrencyField(
+                    currency = state.currency,
+                    enabled = true,
+                    onSelect = { state = state.copy(currency = it) },
+                    modifier = Modifier.weight(0.4f)
                 )
             }
 
@@ -518,14 +515,17 @@ private fun RecurringEditorDialog(
             )
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = state.isActive, role = Role.Switch, onValueChange = { state = state.copy(isActive = it) }),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(stringResource(R.string.recurring_field_active), style = MaterialTheme.typography.bodyLarge)
                 Switch(
                     checked = state.isActive,
-                    onCheckedChange = { state = state.copy(isActive = it) }
+                    onCheckedChange = null,
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 )
             }
         }

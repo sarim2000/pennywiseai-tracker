@@ -23,7 +23,7 @@ import com.pennywiseai.tracker.domain.usecase.MarkSubscriptionPaidUseCase
 import com.pennywiseai.tracker.domain.usecase.RecurringSuggestionsUseCase
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.utils.Money
-import com.pennywiseai.tracker.utils.sumByCurrency
+import com.pennywiseai.tracker.utils.sumConvertedByCurrency
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -119,32 +119,19 @@ class SubscriptionsViewModel @Inject constructor(
                 userPreferencesRepository.displayCurrency,
                 userPreferencesRepository.baseCurrency
             ) { subscriptions, endedSubscriptions, isUnified, displayCurrency, baseCurrency ->
-                // Unified mode collapses everything into displayCurrency, so a
-                // single figure is honest. Native mode keeps each currency apart —
-                // a ₹ + $ mix can't be one figure — so we expose a per-currency map
-                // the header renders as "₹399 · $30" (no sub silently dropped).
+                // Native mode keeps each currency apart — a ₹ + $ mix can't be one
+                // figure — so the header renders a per-currency map, one line each.
                 // The total is what you pay per month: expenses only (a salary
                 // isn't a cost), each normalized by its billing cycle. A shared
                 // bill counts only your share of it.
                 val monthlyCosts = subscriptions
                     .filter { it.direction == SubscriptionDirection.EXPENSE }
                     .map { it to SubscriptionCost.monthlyEquivalent(it.myShare(), it.billingCycle) }
-                val totalMonthlyAmount = if (isUnified) {
-                    var total = BigDecimal.ZERO
-                    for ((sub, monthly) in monthlyCosts) {
-                        total += currencyConversionService.convertAmountOrNull(
-                            monthly, sub.currency, displayCurrency
-                        ) ?: continue // never-rated pair — skip, don't face-value (#670)
-                    }
-                    total
-                } else {
-                    BigDecimal.ZERO
-                }
-                val totalByCurrency: Map<String, Money> = if (isUnified) {
-                    emptyMap()
-                } else {
-                    monthlyCosts.sumByCurrency({ it.first.currency }, { it.second })
-                }
+                // Unified mode converts into displayCurrency; a bill with no rate keeps its
+                // own currency beside it rather than silently dropping out (#670).
+                val totalByCurrency = monthlyCosts.sumConvertedByCurrency(
+                    displayCurrency.takeIf { isUnified }, { it.first.currency }, { it.second }
+                ) { amount, from, to -> currencyConversionService.convertAmountOrNull(amount, from, to) }
 
                 val convertedAmounts = if (isUnified) {
                     val map = mutableMapOf<Long, BigDecimal>()
@@ -190,7 +177,6 @@ class SubscriptionsViewModel @Inject constructor(
                     activeSubscriptions = ordered,
                     paidThisCycleIds = paidIds,
                     endedSubscriptions = endedSubscriptions,
-                    totalMonthlyAmount = totalMonthlyAmount,
                     totalByCurrency = totalByCurrency,
                     convertedAmounts = convertedAmounts,
                     displayCurrency = if (isUnified) displayCurrency else baseCurrency,
@@ -300,14 +286,14 @@ class SubscriptionsViewModel @Inject constructor(
                 com.pennywiseai.tracker.worker.MoneyAlertWorker.enqueue(appContext)
             }
             val merchant = _uiState.value.activeSubscriptions.find { it.id == subscriptionId }?.merchantName
-                ?: "Subscription"
+                ?: UiText.Res(R.string.calendar_kind_subscription)
             val message = when (result) {
                 is MarkSubscriptionPaidUseCase.Result.Created ->
-                    UiText.Res(R.string.subscriptions_msg_marked_paid, listOf(merchant, "${result.nextPaymentDate}"))
+                    UiText.Res(R.string.subscriptions_msg_marked_paid, listOf(merchant, result.nextPaymentDate.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())))
                 is MarkSubscriptionPaidUseCase.Result.Linked ->
-                    UiText.Res(R.string.subscriptions_msg_linked, listOf(merchant, "${result.nextPaymentDate}"))
+                    UiText.Res(R.string.subscriptions_msg_linked, listOf(merchant, result.nextPaymentDate.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())))
                 is MarkSubscriptionPaidUseCase.Result.AlreadyMarked ->
-                    UiText.Res(R.string.subscriptions_msg_already_marked, listOf(merchant, "${result.nextPaymentDate}"))
+                    UiText.Res(R.string.subscriptions_msg_already_marked, listOf(merchant, result.nextPaymentDate.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())))
                 MarkSubscriptionPaidUseCase.Result.NoScheduledDate ->
                     UiText.Res(R.string.subscriptions_msg_no_scheduled_date, listOf(merchant))
                 MarkSubscriptionPaidUseCase.Result.SubscriptionNotFound ->
@@ -384,10 +370,10 @@ class SubscriptionsViewModel @Inject constructor(
         viewModelScope.launch {
             val result = markSubscriptionPaidUseCase.linkExisting(subscriptionId, transactionId)
             val merchant = _uiState.value.activeSubscriptions.find { it.id == subscriptionId }?.merchantName
-                ?: "Subscription"
+                ?: UiText.Res(R.string.calendar_kind_subscription)
             val message = when (result) {
                 is MarkSubscriptionPaidUseCase.Result.Linked ->
-                    UiText.Res(R.string.subscriptions_msg_linked_existing, listOf(merchant, "${result.nextPaymentDate}"))
+                    UiText.Res(R.string.subscriptions_msg_linked_existing, listOf(merchant, result.nextPaymentDate.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())))
                 MarkSubscriptionPaidUseCase.Result.NoScheduledDate ->
                     UiText.Res(R.string.subscriptions_msg_no_scheduled_date, listOf(merchant))
                 MarkSubscriptionPaidUseCase.Result.SubscriptionNotFound ->
@@ -426,9 +412,7 @@ data class SubscriptionsUiState(
     /** IDs of subs in [activeSubscriptions] whose current cycle is paid — used to drive the row badge. */
     val paidThisCycleIds: Set<Long> = emptySet(),
     val endedSubscriptions: List<SubscriptionEntity> = emptyList(),
-    /** Unified-mode header total, already converted to [displayCurrency]. */
-    val totalMonthlyAmount: BigDecimal = BigDecimal.ZERO,
-    /** Native-mode header totals, kept per-currency so no sub is dropped. */
+    /** Header totals per currency (unified mode: [displayCurrency] plus any bill with no rate). */
     val totalByCurrency: Map<String, Money> = emptyMap(),
     val convertedAmounts: Map<Long, BigDecimal> = emptyMap(),
     val displayCurrency: String? = null,

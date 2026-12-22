@@ -28,12 +28,10 @@
     <string name="txn_export_action_close">बन्द गर्नुहोस्</string>
     <string name="txn_export_action_retry">पुन: प्रयास गर्नुहोस्</string>
     <!-- Transaction detail: errors -->
-    <string name="txn_detail_error_add_adjustment">समायोजन थप्न सकिएन: %1$s</string>
     <string name="txn_detail_error_amount_positive_number">रकम धनात्मक सङ्ख्या हुनुपर्छ</string>
     <string name="txn_detail_error_category_exists_income">\"%1$s\" नामको वर्ग आम्दानीमा पहिले नै छ</string>
     <string name="txn_detail_error_category_exists_expense">\"%1$s\" नामको वर्ग खर्चमा पहिले नै छ</string>
     <string name="txn_detail_error_category_exists_other_parent">\"%1$s\" नामको वर्ग अर्को मूल वर्गमुनि पहिले नै छ</string>
-    <string name="txn_detail_error_create_category">वर्ग बनाउन सकिएन: %1$s</string>
     <string name="txn_detail_error_splits_unavailable">बाँडफाँड खर्च र कार्ड खरिदका लागि मात्र उपलब्ध छ</string>
     <string name="txn_detail_error_splits_min">कम्तीमा 2 भाग चाहिन्छ</string>
     <string name="txn_detail_error_splits_positive">सबै भागको रकम धनात्मक हुनुपर्छ</string>
@@ -43,11 +41,7 @@
     <string name="txn_detail_error_same_accounts">पठाउने र पाउने खाता फरक हुनुपर्छ</string>
     <string name="txn_detail_error_loan_type_locked">यो लेनदेन एउटा ऋणको भाग हो। आम्दानी र खर्चबीच बदल्नुअघि यसलाई ऋणबाट हटाउनुहोस्।</string>
     <string name="txn_detail_error_loan_currency_locked">यो लेनदेन एउटा ऋणको भाग हो। मुद्रा बदल्नुअघि यसलाई ऋणबाट हटाउनुहोस्।</string>
-    <string name="txn_detail_error_tag_rule">सुरक्षित भयो, तर ट्याग नियम बनाउन सकिएन: %1$s</string>
-    <string name="txn_detail_error_save">परिवर्तनहरू सुरक्षित गर्न असफल: %1$s</string>
     <string name="txn_detail_error_delete">लेनदेन मेटाउन असफल</string>
-    <string name="txn_detail_error_create_loan">ऋण बनाउन असफल: %1$s</string>
-    <string name="txn_detail_error_unlink_loan">ऋणको लिङ्क हटाउन असफल: %1$s</string>
     <!-- Transaction types -->
     <string name="txn_type_income">आम्दानी</string>
     <string name="txn_type_expense">खर्च</string>

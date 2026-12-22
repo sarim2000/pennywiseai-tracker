@@ -386,11 +386,12 @@ fun MainScreen(
 
     // A tab's own first screen ends its header in the avatar, which opens Settings in that tab.
     val profile by mainViewModel.profile.collectAsStateWithLifecycle()
+    val isPro by mainViewModel.isProEntitled.collectAsStateWithLifecycle()
 
     @Composable
     fun TabRoot(tab: BottomNavItem, show: Boolean = true, content: @Composable () -> Unit) {
         val tabProfile = profile?.takeIf { show }?.let { look ->
-            TabProfile(look.name, look.imageUri, look.backgroundColor) { open(tab, Settings) }
+            TabProfile(look.name, look.imageUri, look.backgroundColor, isPro) { open(tab, Settings) }
         }
         CompositionLocalProvider(LocalTabProfile provides tabProfile, content = content)
     }

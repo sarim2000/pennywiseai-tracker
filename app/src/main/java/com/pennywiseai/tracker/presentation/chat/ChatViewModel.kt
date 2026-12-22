@@ -408,6 +408,17 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Stops the reply being written, keeping the question. A reply shows only once it's whole, so
+     * there's nothing partial to keep: cancelling closes the live conversation, and the next send
+     * rebuilds it from the saved chat, which never replays a question left without a reply.
+     */
+    fun stopReply() {
+        if (!_uiState.value.isLoading) return
+        // A card already on screen stays: it writes nothing until the user confirms it.
+        sendJob?.cancel()
+    }
+
     fun clearChat() {
         if (_isConfirming.value) return
         // Same thread as the send's own code, so it can't propose a card after this line.

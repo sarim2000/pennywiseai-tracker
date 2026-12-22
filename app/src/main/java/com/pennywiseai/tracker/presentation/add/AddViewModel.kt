@@ -40,7 +40,6 @@ import com.pennywiseai.tracker.presentation.subscriptions.billTrackedMoment
 import com.pennywiseai.tracker.presentation.transactions.normalizeReference
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.pickerDefault
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -216,7 +215,7 @@ class AddViewModel @Inject constructor(
             // Only accounts in the entry's currency, so no amount lands in another currency.
             val currency = _transactionUiState.value.currency
             val inCurrency = all.filter {
-                CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName) == currency
+                it.resolvedCurrency == currency
             }
             val matched = if (bankName != null) {
                 inCurrency.firstOrNull { it.bankName == bankName && it.accountLast4 == last4 }
@@ -381,7 +380,7 @@ class AddViewModel @Inject constructor(
             // we never sum across currencies); a To account in another currency is dropped.
             // Resolved like everywhere else: an old SMS account can still store the INR default.
             val currency = account?.let {
-                CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName)
+                it.resolvedCurrency
             } ?: currentState.currency
             currentState.withoutScannedAmountIn(currency).copy(
                 selectedAccount = account,
@@ -585,7 +584,8 @@ class AddViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                UiText.Res(R.string.txn_detail_error_create_category, listOf(e.message.toString()))
+                android.util.Log.e("AddViewModel", "Creating the category failed", e)
+                UiText.Res(R.string.txn_detail_error_create_category_failed)
             }
             onDone(error)
         }
@@ -1183,7 +1183,7 @@ private const val RULES_DEBOUNCE_MS = 300L
 /** What the form says when a save didn't land. */
 private fun SaveOutcome.message(failed: Int): UiText = when (this) {
     SaveOutcome.Refused -> UiText.Res(R.string.add_error_duplicate)
-    is SaveOutcome.Failed -> error.message?.let { UiText.Plain(it) } ?: UiText.Res(failed)
+    is SaveOutcome.Failed -> UiText.Res(failed).also { android.util.Log.e("AddViewModel", "Save failed", error) }
     else -> UiText.Res(failed)
 }
 

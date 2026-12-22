@@ -288,7 +288,7 @@ internal fun ConditionFieldSelector(
                     onDismissRequest = { showTimePicker = false },
                     confirmButton = {
                         TextButton(onClick = {
-                            val formatted = String.format("%02d:%02d", timePickerState.hour, timePickerState.minute)
+                            val formatted = ruleTimeValue(timePickerState.hour, timePickerState.minute)
                             onConditionChange(condition.copy(value = formatted))
                             showTimePicker = false
                         }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.rules_ok)) }
@@ -459,3 +459,6 @@ internal fun RuleAccountPicker(
         }
     }
 }
+
+/** A time-of-day condition's value, "HH:mm" in ASCII digits whatever the locale (Arabic or Persian would fail validation). */
+internal fun ruleTimeValue(hour: Int, minute: Int): String = String.format(java.util.Locale.ROOT, "%02d:%02d", hour, minute)

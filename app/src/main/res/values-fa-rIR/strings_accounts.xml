@@ -289,6 +289,8 @@
     <string name="loan_overflow_they_owe">%1$s به من بدهکار است</string>
     <!-- %1$s = person name -->
     <string name="loan_overflow_i_owe">من به %1$s بدهکارم</string>
+    <!-- #1757: a person's payment on a closed split bill was more than they owed. %1$s = person name, %2$s = formatted extra amount -->
+    <!-- %1$s = date of the payment -->
     <string name="loan_detail_delete_title">حذف وام</string>
     <string name="loan_detail_delete_message">این وام حذف شود؟ تراکنش‌های متصل قطع اتصال می‌شوند اما حذف نخواهند شد.</string>
     <string name="loan_detail_original_chip">اصلی</string>

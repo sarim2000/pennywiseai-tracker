@@ -84,12 +84,17 @@ class LicenseClient @Inject constructor() {
         ValidateResult.Error(e.message ?: "network")
     }
 
-    /** Best effort; a failed deactivate just leaves a stale instance that "Move" can clear later. */
+    /**
+     * False when trying again can help: Dodo couldn't be reached (no network, a 5xx) or
+     * asked us to slow down (429). Any other answer is final: deactivated now, already
+     * gone, or a key Dodo rejects.
+     */
     suspend fun deactivate(key: String, instanceId: String): Boolean = try {
-        client.post("$BASE_URL/licenses/deactivate") {
+        val status = client.post("$BASE_URL/licenses/deactivate") {
             contentType(ContentType.Application.Json)
             setBody(DeactivateRequest(key, instanceId))
-        }.status.isSuccess()
+        }.status
+        status.value < 500 && status != HttpStatusCode.TooManyRequests
     } catch (e: Exception) {
         false
     }

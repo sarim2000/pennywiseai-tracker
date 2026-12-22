@@ -100,7 +100,8 @@ internal fun BudgetStatusContent(
     }
 
     val amountText = when (budget.groupType) {
-        BudgetGroupType.LIMIT -> if (spending.hasLimit) {
+        // While hidden, "•••• over budget" / "•••• left" would still tell the status: say what was spent.
+        BudgetGroupType.LIMIT -> if (spending.hasLimit && !AmountPrivacy.hidden) {
             stringResource(
                 if (isOver) R.string.budget_card_over_budget else R.string.plan_budget_remaining,
                 CurrencyFormatter.formatCurrency(spending.remaining.abs(), currency)

@@ -97,9 +97,15 @@ class UpgradeViewModel @Inject constructor(
 
     fun onRemoveLicense() {
         viewModelScope.launch {
-            _state.update { it.copy(isActivating = true) }
-            licenseManager.remove()
-            _state.update { it.copy(isActivating = false) }
+            _state.update { it.copy(isActivating = true, licenseError = null) }
+            val removed = licenseManager.remove()
+            _state.update {
+                it.copy(
+                    isActivating = false,
+                    // The key stays on this phone; say why, so Remove can be tried again.
+                    licenseError = if (removed) null else UiText.Res(R.string.upgrade_license_error_offline),
+                )
+            }
         }
     }
 

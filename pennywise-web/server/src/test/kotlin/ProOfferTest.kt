@@ -27,3 +27,28 @@ class TermsRouteTest {
         assertTrue(client.get("/sitemap.xml").bodyAsText().contains("/terms</loc>"))
     }
 }
+
+class ProThanksTest {
+    @Test
+    fun `checkout sends the buyer back to the thanks page`() {
+        assertTrue(ProViews.checkoutUrl(ProViews.plans.first()).endsWith("&redirect_url=https%3A%2F%2Fpennywise.zynth.dev%2Fpro%2Fthanks"))
+    }
+
+    @Test
+    fun `thanks page shows a paid key and nothing that is not key-shaped`() = testApplication {
+        application { configureRouting() }
+        val paid = client.get("/pro/thanks?status=succeeded&license_key=lic_TESTKEY12345")
+        assertTrue(paid.bodyAsText().contains("data-key=\"lic_TESTKEY12345\""))
+        assertEquals("no-store", paid.headers[HttpHeaders.CacheControl])
+        assertEquals("no-referrer", paid.headers["Referrer-Policy"])
+
+        assertFalse(client.get("/pro/thanks?status=failed&license_key=lic_TESTKEY12345").bodyAsText().contains("data-key"))
+        assertFalse(client.get("/pro/thanks?status=succeeded&license_key=%3Cscript%3Ealert(1)%3C/script%3E").bodyAsText().contains("data-key"))
+        assertTrue(client.get("/pro/thanks?status=succeeded").bodyAsText().contains("arrives by email"))
+
+        // Only a confirmed failure says "not charged"; pending or a bare visit must not invite a second payment.
+        assertTrue(client.get("/pro/thanks?status=failed").bodyAsText().contains("Nothing was charged"))
+        assertFalse(client.get("/pro/thanks?status=processing").bodyAsText().contains("Nothing was charged"))
+        assertFalse(client.get("/pro/thanks").bodyAsText().contains("Nothing was charged"))
+    }
+}

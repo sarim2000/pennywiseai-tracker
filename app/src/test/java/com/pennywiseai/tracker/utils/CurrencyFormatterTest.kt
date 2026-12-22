@@ -30,7 +30,8 @@ class CurrencyFormatterTest {
             CurrencyFormatter.resolveAccountCurrency(
                 sourceType = "MANUAL",
                 storedCurrency = "NGN",
-                bankName = "Cash"
+                bankName = "Cash",
+                currencyChosen = false
             )
         )
     }
@@ -47,7 +48,8 @@ class CurrencyFormatterTest {
                 CurrencyFormatter.resolveAccountCurrency(
                     sourceType = sourceType,
                     storedCurrency = "INR",
-                    bankName = "Liv Bank"
+                    bankName = "Liv Bank",
+                    currencyChosen = false
                 )
             )
         }
@@ -60,7 +62,8 @@ class CurrencyFormatterTest {
             CurrencyFormatter.resolveAccountCurrency(
                 sourceType = null,
                 storedCurrency = "INR",
-                bankName = "Totally Unknown Bank"
+                bankName = "Totally Unknown Bank",
+                currencyChosen = false
             )
         )
     }
@@ -72,7 +75,8 @@ class CurrencyFormatterTest {
             CurrencyFormatter.resolveAccountCurrency(
                 sourceType = null,
                 storedCurrency = "USD",
-                bankName = "Totally Unknown Bank"
+                bankName = "Totally Unknown Bank",
+                currencyChosen = false
             )
         )
     }
@@ -80,15 +84,23 @@ class CurrencyFormatterTest {
     @Test
     fun `an account in a currency of one of its bank's markets keeps it`() {
         // Arab Bank's parser serves Egypt and Jordan and defaults to EGP: a Jordan account is JOD.
-        assertEquals("JOD", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "JOD", "Arab Bank"))
-        assertEquals("EGP", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "EGP", "Arab Bank"))
-        assertEquals("EGP", CurrencyFormatter.resolveAccountCurrency("SMS_BALANCE", "INR", "Arab Bank"))
+        assertEquals("JOD", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "JOD", "Arab Bank", false))
+        assertEquals("EGP", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "EGP", "Arab Bank", false))
+        assertEquals("EGP", CurrencyFormatter.resolveAccountCurrency("SMS_BALANCE", "INR", "Arab Bank", false))
+    }
+
+    @Test
+    fun `a currency the user chose is kept after a transaction row becomes the newest`() {
+        // A USD card added by hand under an Indian bank's name: its first spend writes a
+        // TRANSACTION row, which must not turn the card into INR (#1865).
+        assertEquals("USD", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "USD", "HDFC Bank", true))
+        assertEquals("INR", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "USD", "HDFC Bank", false))
     }
 
     @Test
     fun `an account stored in a foreign spend's currency is in its bank's`() {
         // A card whose first SMS was a EUR purchase stored EUR; the card is INR.
-        assertEquals("INR", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "EUR", "IDFC First Bank"))
+        assertEquals("INR", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "EUR", "IDFC First Bank", false))
     }
 
     // numberFormatStyle is a process-wide @Volatile field; reset after each test.

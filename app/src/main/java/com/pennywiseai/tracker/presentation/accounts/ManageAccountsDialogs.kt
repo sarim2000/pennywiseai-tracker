@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import com.pennywiseai.tracker.R
@@ -36,6 +37,10 @@ import java.math.BigDecimal
 internal fun UpdateBalanceDialog(
     bankName: String,
     accountLast4: String,
+    /** The account's resolved currency, the one its row shows. */
+    currency: String,
+    /** A bank account's balance can be overdrawn, so it may be entered below zero. */
+    allowNegative: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (BigDecimal) -> Unit
 ) {
@@ -62,12 +67,13 @@ internal fun UpdateBalanceDialog(
         val entry = rememberAmountEntry(
             balanceText,
             { text ->
-                if (text.isEmpty() || text.matches(Regex("^\\d*\\.?\\d*$"))) {
+                if (text.isEmpty() || text.matches(Regex("^-?\\d*\\.?\\d*$"))) {
                     balanceText = text
                     isValid = text.isNotBlank() && text.toDoubleOrNull() != null
                 }
             },
-            CurrencyFormatter.getBankBaseCurrency(bankName)
+            currency,
+            allowNegative
         )
         val sum = entry.sumHint
         TextField(
@@ -79,7 +85,7 @@ internal fun UpdateBalanceDialog(
             placeholder = { Text("0.00") },
             leadingIcon = {
                 Text(
-                    text = CurrencyFormatter.getCurrencySymbol(CurrencyFormatter.getBankBaseCurrency(bankName)),
+                    text = CurrencyFormatter.getCurrencySymbol(currency),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -177,6 +183,8 @@ private fun InvestmentAmountField(
 internal fun UpdateCreditCardDialog(
     bankName: String,
     accountLast4: String,
+    /** The account's resolved currency, the one its row shows. */
+    currency: String,
     currentOutstanding: BigDecimal,
     currentLimit: BigDecimal,
     onDismiss: () -> Unit,
@@ -214,7 +222,7 @@ internal fun UpdateCreditCardDialog(
                         outstandingText = text
                     }
                 },
-                CurrencyFormatter.getBankBaseCurrency(bankName)
+                currency
             )
             val outstandingEntrySum = outstandingEntry.sumHint
             TextField(
@@ -225,7 +233,7 @@ internal fun UpdateCreditCardDialog(
                 placeholder = { Text("0.00") },
                 leadingIcon = {
                     Text(
-                        text = CurrencyFormatter.getCurrencySymbol(CurrencyFormatter.getBankBaseCurrency(bankName)),
+                        text = CurrencyFormatter.getCurrencySymbol(currency),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -249,7 +257,7 @@ internal fun UpdateCreditCardDialog(
                         limitText = text
                     }
                 },
-                CurrencyFormatter.getBankBaseCurrency(bankName)
+                currency
             )
             val limitEntrySum = limitEntry.sumHint
             SideEffect { limitFieldEmpty = limitEntry.state.text.isBlank() }
@@ -261,7 +269,7 @@ internal fun UpdateCreditCardDialog(
                 placeholder = { Text("50000.00") },
                 leadingIcon = {
                     Text(
-                        text = CurrencyFormatter.getCurrencySymbol(CurrencyFormatter.getBankBaseCurrency(bankName)),
+                        text = CurrencyFormatter.getCurrencySymbol(currency),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -305,7 +313,7 @@ internal fun UpdateCreditCardDialog(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             Text(
-                                text = CurrencyFormatter.formatCurrency(available, CurrencyFormatter.getBankBaseCurrency(bankName)),
+                                text = CurrencyFormatter.formatCurrency(available, currency),
                                 style = MaterialTheme.typography.bodySmall.money(),
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -436,18 +444,15 @@ internal fun EditAccountDialog(
     val bankNameState = rememberTextFieldState(account.bankName)
     val bankNameText = bankNameState.text.toString()
     var balanceText by remember { mutableStateOf(account.balance.toString()) }
-    var creditLimitText by remember { mutableStateOf(account.creditLimit?.toString() ?: "") }
+    // A limit of 0 or less is no limit (#1854): shown blank, not as a 0 that can't be saved.
+    var creditLimitText by remember { mutableStateOf(account.creditLimit?.takeIf { it.signum() > 0 }?.toString().orEmpty()) }
     // Pre-fill with the *resolved* currency (what the account actually displays), not
     // the raw stored value — an SMS-tracked non-INR account stores the INR default but
     // shows the parser currency. Seeding from the raw value would let an unrelated edit
     // silently lock the account to INR.
     var currencyText by remember {
         mutableStateOf(
-            CurrencyFormatter.resolveAccountCurrency(
-                sourceType = account.sourceType,
-                storedCurrency = account.currency,
-                bankName = account.bankName
-            )
+            account.resolvedCurrency
         )
     }
     var showCurrencyMenu by remember { mutableStateOf(false) }
@@ -455,15 +460,15 @@ internal fun EditAccountDialog(
     var selectedType by remember { mutableStateOf(account.getAccountType()) }
     var showTypeMenu by remember { mutableStateOf(false) }
     val isCreditForm = selectedType == AccountType.CREDIT
-    var isValid by remember { mutableStateOf(false) }
-
-    LaunchedEffect(bankNameText, balanceText, creditLimitText, isCreditForm) {
-        isValid = bankNameText.isNotBlank() &&
-            balanceText.isNotBlank() &&
-            balanceText.toDoubleOrNull() != null &&
-            // The limit is optional, as it is when adding a card.
-            (!isCreditForm || creditLimitText.isBlank() || creditLimitText.toDoubleOrNull() != null)
-    }
+    // A sum that isn't an amount ("5÷0") hands on blank: it mustn't save as "no limit".
+    var limitNotAnAmount by remember { mutableStateOf(false) }
+    // An overdraft already saved may stay as it is (a rename); a new one only on a bank account.
+    val keepsNegative = account.balance.signum() < 0 && balanceText == account.balance.toString()
+    val isValid = bankNameText.isNotBlank() &&
+        balanceText.toDoubleOrNull() != null &&
+        (selectedType.canBeOverdrawn || keepsNegative || !balanceText.startsWith("-")) &&
+        // The limit is optional, as it is when adding a card, but never 0.
+        (!isCreditForm || (isCreditLimitValid(creditLimitText) && !limitNotAnAmount))
 
     PennyWiseFormSheet(
         onDismissRequest = onDismiss,
@@ -530,7 +535,7 @@ internal fun EditAccountDialog(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { showCurrencyMenu = true },
+                        .clickable(role = Role.DropdownList) { showCurrencyMenu = true },
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
@@ -577,7 +582,7 @@ internal fun EditAccountDialog(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { showTypeMenu = true },
+                        .clickable(role = Role.DropdownList) { showTypeMenu = true },
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
                     )
@@ -646,7 +651,8 @@ internal fun EditAccountDialog(
                             balanceText = text
                         }
                     },
-                    currencyText
+                    currencyText,
+                    allowNegative = keepsNegative
                 )
                 val balanceEntrySum = balanceEntry.sumHint
                 TextField(
@@ -657,7 +663,7 @@ internal fun EditAccountDialog(
                     placeholder = { Text("0.00") },
                     leadingIcon = {
                         Text(
-                            text = CurrencyFormatter.getCurrencySymbol(account.currency),
+                            text = CurrencyFormatter.getCurrencySymbol(currencyText),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -685,21 +691,23 @@ internal fun EditAccountDialog(
                     currencyText
                 )
                 val creditLimitEntrySum = creditLimitEntry.sumHint
+                SideEffect { limitNotAnAmount = creditLimitEntry.isNotAnAmount }
+                val limitInvalid = !isCreditLimitValid(creditLimitText)
                 TextField(
                     state = creditLimitEntry.state,
                     inputTransformation = creditLimitEntry.inputTransformation,
-                    isError = creditLimitEntrySum?.isError == true,
+                    isError = creditLimitEntrySum?.isError == true || limitInvalid,
                     label = { Text(stringResource(R.string.manage_accounts_credit_limit)) },
                     placeholder = { Text("50000.00") },
                     leadingIcon = {
                         Text(
-                            text = CurrencyFormatter.getCurrencySymbol(account.currency),
+                            text = CurrencyFormatter.getCurrencySymbol(currencyText),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
                     supportingText = creditLimitEntrySum.orSupporting {
-                        Text(stringResource(R.string.add_account_credit_limit_hint))
+                        Text(stringResource(if (limitInvalid) R.string.add_account_credit_limit_invalid else R.string.add_account_credit_limit_hint))
                     },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Decimal
@@ -733,7 +741,7 @@ internal fun EditAccountDialog(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             Text(
-                                text = CurrencyFormatter.formatCurrency(available, account.currency),
+                                text = CurrencyFormatter.formatCurrency(available, currencyText),
                                 style = MaterialTheme.typography.bodySmall.money(),
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -746,11 +754,12 @@ internal fun EditAccountDialog(
                 val balanceEntry = rememberAmountEntry(
                     balanceText,
                     { text ->
-                        if (text.isEmpty() || text.matches(Regex("^\\d*\\.?\\d*$"))) {
+                        if (text.isEmpty() || text.matches(Regex("^-?\\d*\\.?\\d*$"))) {
                             balanceText = text
                         }
                     },
-                    currencyText
+                    currencyText,
+                    allowNegative = selectedType.canBeOverdrawn || keepsNegative
                 )
                 val balanceEntrySum = balanceEntry.sumHint
                 TextField(
@@ -771,7 +780,7 @@ internal fun EditAccountDialog(
                     placeholder = { Text("0.00") },
                     leadingIcon = {
                         Text(
-                            text = CurrencyFormatter.getCurrencySymbol(account.currency),
+                            text = CurrencyFormatter.getCurrencySymbol(currencyText),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

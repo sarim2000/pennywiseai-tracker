@@ -28,12 +28,10 @@
     <string name="txn_export_action_close">बंद करें</string>
     <string name="txn_export_action_retry">पुनः प्रयास करें</string>
     <!-- Transaction detail: errors -->
-    <string name="txn_detail_error_add_adjustment">एडजस्टमेंट नहीं जोड़ा जा सका: %1$s</string>
     <string name="txn_detail_error_amount_positive_number">राशि 0 से ज़्यादा होनी चाहिए</string>
     <string name="txn_detail_error_category_exists_income">\"%1$s\" नाम की श्रेणी आय में पहले से है</string>
     <string name="txn_detail_error_category_exists_expense">\"%1$s\" नाम की श्रेणी खर्च में पहले से है</string>
     <string name="txn_detail_error_category_exists_other_parent">\"%1$s\" नाम की श्रेणी किसी दूसरी मुख्य श्रेणी में पहले से है</string>
-    <string name="txn_detail_error_create_category">श्रेणी नहीं बन पाई: %1$s</string>
     <string name="txn_detail_error_splits_unavailable">बँटवारा सिर्फ़ खर्च और कार्ड खरीदारी के लिए है</string>
     <string name="txn_detail_error_splits_min">कम से कम 2 हिस्से चाहिए</string>
     <string name="txn_detail_error_splits_positive">हर हिस्से की राशि 0 से ज़्यादा होनी चाहिए</string>
@@ -43,11 +41,7 @@
     <string name="txn_detail_error_same_accounts">भेजने और पाने वाले खाते अलग होने चाहिए</string>
     <string name="txn_detail_error_loan_type_locked">यह लेन-देन एक उधार का हिस्सा है। इसे आय और खर्च के बीच बदलने से पहले उधार से हटाएँ।</string>
     <string name="txn_detail_error_loan_currency_locked">यह लेन-देन एक उधार का हिस्सा है। इसकी मुद्रा बदलने से पहले इसे उधार से हटाएँ।</string>
-    <string name="txn_detail_error_tag_rule">सेव हो गया, पर टैग नियम नहीं बन पाया: %1$s</string>
-    <string name="txn_detail_error_save">बदलाव सेव नहीं हो पाए: %1$s</string>
     <string name="txn_detail_error_delete">लेन-देन हटाया नहीं जा सका</string>
-    <string name="txn_detail_error_create_loan">उधार नहीं बन पाया: %1$s</string>
-    <string name="txn_detail_error_unlink_loan">उधार से अलग नहीं हो पाया: %1$s</string>
     <!-- Transaction types -->
     <string name="txn_type_income">आय</string>
     <string name="txn_type_expense">व्यय</string>

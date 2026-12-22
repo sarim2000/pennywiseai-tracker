@@ -100,7 +100,7 @@ fun TransactionItem(
         TransactionType.INVESTMENT -> colorScheme.investment
     }
 
-    val dateTimeFormatter = if (showDate) AppDates.dayMonthTimeFormatter() else AppDates.pattern("h:mm a")
+    val dateTimeFormatter = if (showDate) AppDates.dayMonthTimeFormatter() else AppDates.timeFormatter()
     val dateTimeText = remember(transaction.dateTime, dateTimeFormatter) {
         transaction.dateTime.format(dateTimeFormatter)
     }

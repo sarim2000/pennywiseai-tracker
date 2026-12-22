@@ -169,6 +169,7 @@ class AmountEntry internal constructor(text: String) {
     // typing by a frame, and that's not an amount set from outside.
     private val pending = ArrayDeque<String>()
     private var handled = text
+    private var handledNegative = false
     private var focused = false
 
     // Set when the field is restored (rotation, theme switch): its saved text is the user's, so the
@@ -179,19 +180,24 @@ class AmountEntry internal constructor(text: String) {
     internal var onAmountChange: (String) -> Unit = {}
     internal var currency = ""
     internal var decimalComma = false
+    internal var allowNegative = false
 
     private val digits get() = MinorUnits.digits(currency)
 
     /** Turns away a keystroke that isn't an amount or a sum, or is finer than the currency counts. */
-    val inputTransformation: InputTransformation = amountInputTransformation({ digits }, { decimalComma })
+    val inputTransformation: InputTransformation = amountInputTransformation({ digits }, { decimalComma }, { allowNegative })
 
     /** A sum still being typed ("120+"): what it comes to isn't the amount yet. */
     val isUnfinished: Boolean
         get() = state.text.let { AmountInput.hasOperator(it.toString()) && AmountInput.value(it.toString(), digits) == null }
 
+    /** Something is typed but it isn't an amount ("5÷0"): the caller was handed empty, yet the field isn't. */
+    val isNotAnAmount: Boolean
+        get() = state.text.isNotBlank() && comesTo(state.text.toString()).isEmpty()
+
     /** "= ₹155.00" or why the sum isn't an amount yet; null for a plain amount. */
     val sumHint: AmountSumHint?
-        @Composable get() = amountSumHint(state.text.toString(), currency)
+        @Composable get() = amountSumHint(state.text.toString(), currency, allowNegative)
 
     /** For the field: tracks its focus, and finds the host where the field is, not where this was made. */
     val modifier: Modifier = Modifier.then(AmountFieldElement(this))
@@ -209,8 +215,10 @@ class AmountEntry internal constructor(text: String) {
 
     /** The field's text changed (typed, an operator, a fold): hand on what it comes to. */
     internal fun textChanged(text: String) {
-        if (text == handled) return
+        // The same text counts again once a minus is allowed or not (the account type changed).
+        if (text == handled && allowNegative == handledNegative) return
         handled = text
+        handledNegative = allowNegative
         val result = comesTo(text)
         pending.addLast(result)
         onAmountChange(result)
@@ -218,12 +226,7 @@ class AmountEntry internal constructor(text: String) {
 
     // "120+" counts as 120 meanwhile, as leaving the field would make it: an optional
     // amount saved mid-sum keeps what's typed rather than reading as cleared.
-    private fun comesTo(text: String): String = if (AmountInput.hasOperator(text)) {
-        val finished = text.trimEnd { it in AmountInput.OPERATORS }
-        AmountInput.value(finished, digits)?.takeIf { it.signum() > 0 }?.toPlainString().orEmpty()
-    } else {
-        text
-    }
+    private fun comesTo(text: String): String = AmountInput.comesTo(text, digits, allowNegative)
 
     /**
      * The caller's amount (also its first, and after a restore): unless it's one handed on from
@@ -255,7 +258,7 @@ class AmountEntry internal constructor(text: String) {
     }
 
     fun operator(op: Char) {
-        state.setTextAndPlaceCursorAtEnd(AmountInput.append(state.text.toString(), op))
+        state.setTextAndPlaceCursorAtEnd(AmountInput.append(state.text.toString(), op, allowNegative))
         commitText()
     }
 
@@ -263,7 +266,7 @@ class AmountEntry internal constructor(text: String) {
 
     /** A finished sum becomes its result; for a field's own Done action. */
     fun fold() {
-        AmountInput.fold(state.text.toString(), digits)?.let {
+        AmountInput.fold(state.text.toString(), digits, allowNegative)?.let {
             state.setTextAndPlaceCursorAtEnd(it)
             commitText()
         }
@@ -290,21 +293,26 @@ class AmountEntry internal constructor(text: String) {
 fun AmountSumHint?.orSupporting(otherwise: (@Composable () -> Unit)? = null): (@Composable () -> Unit)? =
     this?.let { hint -> { Text(hint.text) } } ?: otherwise
 
-/** An [AmountEntry] for an amount field holding [amount] in [currency]. */
+/**
+ * An [AmountEntry] for an amount field holding [amount] in [currency]. [allowNegative] takes a
+ * leading minus and a sum below zero, for a bank balance that can be overdrawn.
+ */
 @Composable
-fun rememberAmountEntry(amount: String, onAmountChange: (String) -> Unit, currency: String): AmountEntry {
+fun rememberAmountEntry(amount: String, onAmountChange: (String) -> Unit, currency: String, allowNegative: Boolean = false): AmountEntry {
     val entry = rememberSaveable(saver = AmountEntry.Saver) { AmountEntry(amount) }
     val locale = LocalConfiguration.current.locales[0]
     val decimalComma = remember(locale) { DecimalFormatSymbols.getInstance(locale).decimalSeparator == ',' }
     entry.onAmountChange = onAmountChange
     entry.currency = currency
     entry.decimalComma = decimalComma
+    entry.allowNegative = allowNegative
     RegisterTextFieldCommit(entry::commitText)
     SideEffect { entry.amount = amount }
     LaunchedEffect(entry) {
         launch { snapshotFlow { entry.amount }.collect(entry::amountChanged) }
         snapshotFlow { entry.state.text.toString() }.collect(entry::textChanged)
     }
+    LaunchedEffect(entry, allowNegative) { entry.commitText() }
     return entry
 }
 

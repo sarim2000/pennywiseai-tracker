@@ -106,7 +106,7 @@ class CategoriesViewModelTest {
         assertEquals(2, db.calls)
         assertEquals(1, db.maxRunning)
         assertFalse(db.row.isHidden)
-        assertEquals(UiText.Res(R.string.categories_msg_shown, listOf("Hobbies")), viewModel.snackbarMessage.value)
+        assertEquals(UiText.Res(R.string.categories_msg_shown, listOf(UiText.category("Hobbies"))), viewModel.snackbarMessage.value)
     }
 
     @Test

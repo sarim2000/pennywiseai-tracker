@@ -26,8 +26,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.zIndex
 import com.pennywiseai.tracker.R
@@ -292,9 +298,13 @@ internal fun EditHomeSectionsSheet(
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                             // On the label, the row's focusable node, since the Surface
                             // doesn't merge its children and the handle has no semantics.
+                            // It also carries the switch, so the row is one TalkBack stop.
                             modifier = Modifier
                                 .weight(1f)
                                 .semantics {
+                                    role = Role.Switch
+                                    toggleableState = ToggleableState(isVisible)
+                                    onClick { onSetSectionVisible(section, !isVisible); true }
                                     customActions = listOfNotNull(
                                         CustomAccessibilityAction(moveUp) { onMoveSection(section, -1); true }.takeIf { movable && i > 0 },
                                         CustomAccessibilityAction(moveDown) { onMoveSection(section, +1); true }.takeIf { movable && i < items.lastIndex }
@@ -303,7 +313,8 @@ internal fun EditHomeSectionsSheet(
                         )
                         Switch(
                             checked = isVisible,
-                            onCheckedChange = { on -> onSetSectionVisible(section, on) }
+                            onCheckedChange = { on -> onSetSectionVisible(section, on) },
+                            modifier = Modifier.clearAndSetSemantics { }
                         )
                     }
                 }

@@ -79,12 +79,14 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
     val allowChanges by viewModel.allowChanges.collectAsStateWithLifecycle()
     var showUpgrade by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmRevoke by remember { mutableStateOf<AiRelayClient.Connection?>(null) }
     var showRelay by rememberSaveable { mutableStateOf(relayUrl != AiRelayClient.DEFAULT_RELAY_URL) }
     var relayInput by rememberSaveable(relayUrl) { mutableStateOf(relayUrl) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1_000) } }
-    // Messages are momentary: clear them so a passing network blip doesn't stay on screen.
-    LaunchedEffect(state.message) { if (state.message != null) { delay(6_000); viewModel.clearMessage() } }
+    // Confirmations are momentary; errors stay until the next action replaces them, so one
+    // isn't gone before the user scrolls up to read it.
+    LaunchedEffect(state.message) { if (state.message != null && !state.messageIsError) { delay(6_000); viewModel.clearMessage() } }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val connectorUrl = AiRelayClient.connectorUrl(relayUrl)
@@ -222,7 +224,7 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
-                        TextButton(onClick = { viewModel.revoke(c.id) }, enabled = !state.busy, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_disconnect)) }
+                        TextButton(onClick = { confirmRevoke = c }, enabled = !state.busy, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_disconnect)) }
                     }
                 }
             }
@@ -243,7 +245,7 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
                         Text(stringResource(R.string.ai_access_relay_body), style = MaterialTheme.typography.bodySmall)
                         val locked = session != null
                         OutlinedTextField(
-                            state = rememberSyncedTextFieldState(relayInput) { relayInput = it },
+                            state = rememberSyncedTextFieldState(relayInput) { relayInput = it; viewModel.clearMessage() },
                             label = { Text(stringResource(R.string.ai_access_relay_label)) },
                             lineLimits = TextFieldLineLimits.SingleLine,
                             enabled = !locked,
@@ -276,6 +278,15 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
     }
 
     if (showUpgrade) UpgradeSheet(onDismiss = { showUpgrade = false })
+    confirmRevoke?.let { c ->
+        AlertDialog(
+            onDismissRequest = { confirmRevoke = null },
+            title = { Text(stringResource(R.string.ai_access_disconnect_title, c.clientName)) },
+            text = { Text(stringResource(R.string.ai_access_disconnect_body)) },
+            confirmButton = { TextButton(onClick = { confirmRevoke = null; viewModel.revoke(c.id) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error), shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_disconnect)) } },
+            dismissButton = { TextButton(onClick = { confirmRevoke = null }, shapes = ButtonDefaults.shapes()) { Text(stringResource(android.R.string.cancel)) } }
+        )
+    }
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },

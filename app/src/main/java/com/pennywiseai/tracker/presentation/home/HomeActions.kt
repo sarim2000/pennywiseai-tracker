@@ -17,13 +17,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.ui.components.ProfileFilterDropdown
+import com.pennywiseai.tracker.ui.components.RevealAmountsAction
 import com.pennywiseai.tracker.ui.components.profileFilterIcon
 import com.pennywiseai.tracker.ui.components.spotlightTarget
 import com.pennywiseai.tracker.ui.theme.*
@@ -71,6 +76,8 @@ internal fun HomeTopBarActions(
                 )
             }
         }
+        // The hero's eye scrolls away; this one stays in the collapsed bar.
+        RevealAmountsAction(colors = colors)
         FilledIconButton(onClick = onMoreClick, colors = colors, shapes = IconButtonDefaults.shapes()) {
             Icon(
                 imageVector = Icons.Default.MoreHoriz,
@@ -130,6 +137,7 @@ internal fun BoxScope.HomeFabStack(
 ) {
     val view = LocalView.current
     val context = LocalContext.current
+    val resyncLabel = stringResource(R.string.home_resync_title)
     Column(
         modifier = Modifier
             .align(Alignment.BottomEnd)
@@ -170,6 +178,13 @@ internal fun BoxScope.HomeFabStack(
                                 onRequestFullResync()
                             }
                         )
+                    }
+                    // The gestures above are invisible to TalkBack, switch access and
+                    // keyboards: expose the same tap and long-press as actions.
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        onClick { onSync(); true }
+                        onLongClick(label = resyncLabel) { onRequestFullResync(); true }
                     },
                 shape = FloatingActionButtonDefaults.shape,
                 color = MaterialTheme.colorScheme.primaryContainer,

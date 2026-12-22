@@ -54,6 +54,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -220,6 +222,7 @@ fun SettingsScreen(
         ) {
             SettingsProfileHeader(
                 state = hub,
+                isPro = isProEntitled,
                 onEdit = { showEditProfile = true },
                 modifier = Modifier.onSizeChanged { profileHeight = it.height },
             )
@@ -486,7 +489,7 @@ private fun SettingsGroupHeader(title: String) {
 
 /** The user, big and centred, with the app's one promise under their name. Tapping them edits them. */
 @Composable
-private fun SettingsProfileHeader(state: SettingsHubState, onEdit: () -> Unit, modifier: Modifier = Modifier) {
+private fun SettingsProfileHeader(state: SettingsHubState, isPro: Boolean, onEdit: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -536,7 +539,34 @@ private fun SettingsProfileHeader(state: SettingsHubState, onEdit: () -> Unit, m
             )
         }
         // No "never leaves this phone" claim until the sharing sources have reported.
-        state.isSharing?.let { PrivacyPill(isSharing = it) }
+        if (isPro || state.isSharing != null) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                if (isPro) ProPill()
+                state.isSharing?.let { PrivacyPill(isSharing = it) }
+            }
+        }
+    }
+}
+
+/** Pro as status beside the user's name: the Pro accent, no action. */
+@Composable
+private fun ProPill() {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Spacing.smd, vertical = Spacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Default.WorkspacePremium, contentDescription = null, modifier = Modifier.size(Dimensions.Icon.small))
+            Text(text = stringResource(R.string.settings_profile_pro_pill), style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 
@@ -850,7 +880,12 @@ internal fun SettingsSwitchRow(
     GroupedRow(
         position = position,
         enabled = enabled,
-        onClick = { onCheckedChange(!checked) }
+        onClick = { onCheckedChange(!checked) },
+        // One TalkBack stop: the row carries the switch state, the Switch has no callback.
+        modifier = Modifier.semantics {
+            role = Role.Switch
+            toggleableState = ToggleableState(checked)
+        },
     ) {
         IconTile(
             icon = icon,
@@ -867,7 +902,8 @@ internal fun SettingsSwitchRow(
         )
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
+            modifier = Modifier.minimumInteractiveComponentSize(),
             enabled = enabled
         )
     }

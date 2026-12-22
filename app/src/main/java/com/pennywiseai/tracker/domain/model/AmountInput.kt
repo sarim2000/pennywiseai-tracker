@@ -27,8 +27,10 @@ object AmountInput {
      * dropped; anything else (`12,75`, `1,2`, `12,` in en) is refused, never read as a
      * different amount. Where [decimalComma], a lone '.' (no ',') stays the point, so
      * `12.5` works and `1.234` stays 1.234 (ambiguous, kept as before).
+     *
+     * With [allowNegative] (an overdrawn bank balance), one leading `−` is the amount's sign.
      */
-    fun normalize(input: String, decimalComma: Boolean): String? {
+    fun normalize(input: String, decimalComma: Boolean, allowNegative: Boolean = false): String? {
         val d = if (decimalComma) ',' else '.'
         val g = if (decimalComma) '.' else ','
         val out = StringBuilder()
@@ -57,9 +59,10 @@ object AmountInput {
         }
         if (!flush()) return null
         val text = out.toString()
-        if (!hasOperator(text)) return text.takeIf { OPERAND.matches(it) }
-        if (text.length > AmountExpression.MAX_LENGTH || text.first() in OPERATORS) return null
-        val operands = text.split(*OPERATORS.toCharArray())
+        val body = if (allowNegative) text.removePrefix("−") else text
+        if (!hasOperator(body)) return text.takeIf { OPERAND.matches(body) }
+        if (text.length > AmountExpression.MAX_LENGTH || body.first() in OPERATORS) return null
+        val operands = body.split(*OPERATORS.toCharArray())
         // Only the last operand may still be empty: "12+" is being typed, "12++" isn't a sum.
         if (operands.dropLast(1).any { it.isEmpty() }) return null
         return text.takeIf { operands.all { OPERAND.matches(it) } }
@@ -85,10 +88,11 @@ object AmountInput {
 
     /**
      * [text] with [operator] added at the end, replacing an operator already there
-     * so a mistyped one is simply changed. Unchanged while empty: a sum starts with a number.
+     * so a mistyped one is simply changed. Unchanged while empty: a sum starts with a number,
+     * or with [allowNegative], `−` as the amount's sign.
      */
-    fun append(text: String, operator: Char): String = when {
-        text.isEmpty() -> text
+    fun append(text: String, operator: Char, allowNegative: Boolean = false): String = when {
+        text.isEmpty() || (allowNegative && text == "−") -> if (allowNegative && operator == '−') "−" else text
         text.last() in OPERATORS -> text.dropLast(1) + operator
         text.length >= AmountExpression.MAX_LENGTH -> text
         else -> text + operator
@@ -100,12 +104,25 @@ object AmountInput {
 
     /**
      * A sum folded into its result ("120+35" → "155"), leaving a trailing operator out;
-     * null when [text] isn't a sum, or doesn't come to an amount above zero.
+     * null when [text] isn't a sum, or doesn't come to an amount above zero (any amount with [allowNegative]).
      */
-    fun fold(text: String, fractionDigits: Int): String? {
+    fun fold(text: String, fractionDigits: Int, allowNegative: Boolean = false): String? {
         if (!hasOperator(text)) return null
         val finished = text.trimEnd { it in OPERATORS }
-        val result = value(finished, fractionDigits)?.takeIf { it.signum() > 0 } ?: return null
+        val result = value(finished, fractionDigits)?.takeIf { allowNegative || it.signum() > 0 } ?: return null
         return result.stripTrailingZeros().toPlainString()
+    }
+
+    /**
+     * The plain amount [text] hands on: itself, or what a sum comes to so far ("120+" is 120),
+     * or empty when that isn't an amount above zero (any amount with [allowNegative]).
+     */
+    fun comesTo(text: String, fractionDigits: Int, allowNegative: Boolean = false): String {
+        // "−500" is a signed amount, not a sum: handed on as typed, as "500" is (a lone "−" isn't one).
+        val unsigned = if (allowNegative) text.removePrefix("−") else text
+        if (unsigned != text && !hasOperator(unsigned)) return if (unsigned.isEmpty()) "" else "-$unsigned"
+        if (!hasOperator(text)) return text
+        val finished = text.trimEnd { it in OPERATORS }
+        return value(finished, fractionDigits)?.takeIf { allowNegative || it.signum() > 0 }?.toPlainString().orEmpty()
     }
 }

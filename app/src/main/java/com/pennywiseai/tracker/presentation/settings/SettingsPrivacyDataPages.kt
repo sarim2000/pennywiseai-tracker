@@ -43,9 +43,11 @@ import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import com.pennywiseai.tracker.ui.components.rememberSetAmountsHidden
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
 import com.pennywiseai.tracker.ui.text.withCommittedText
 import com.pennywiseai.tracker.ui.theme.Spacing
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -62,6 +64,7 @@ internal fun SecurityPage(
     val shakeToHideEnabled by shakeToHideViewModel.enabled.collectAsStateWithLifecycle()
     val hideWidgetAmounts by appLockViewModel.hideWidgetAmounts.collectAsStateWithLifecycle()
     var showTimeoutSheet by remember { mutableStateOf(false) }
+    val setAmountsHidden = rememberSetAmountsHidden()
 
     SettingsGroup {
         SettingsSwitchRow(
@@ -104,6 +107,15 @@ internal fun SecurityPage(
                 )
             }
         }
+        // The same saved choice as the eyes and the shake.
+        SettingsSwitchRow(
+            icon = Icons.Default.VisibilityOff,
+            title = stringResource(R.string.amounts_hide),
+            subtitle = stringResource(R.string.settings_hide_amounts_subtitle),
+            checked = AmountPrivacy.hidden,
+            onCheckedChange = setAmountsHidden,
+            position = ListItemPosition.Middle
+        )
         SettingsSwitchRow(
             icon = Icons.Default.Vibration,
             title = stringResource(R.string.settings_shake_to_hide_title),
@@ -160,6 +172,7 @@ internal fun DataPage(
     val requestFolderPicker by settingsViewModel.requestFolderPicker.collectAsStateWithLifecycle()
     var showUpgradeSheet by remember { mutableStateOf(false) }
     var showEncryptedExportDialog by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
     val folderBackupEncryption by settingsViewModel.folderBackupEncryption.collectAsStateWithLifecycle()
     val savingFolderBackupPassphrase by settingsViewModel.savingFolderBackupPassphrase.collectAsStateWithLifecycle()
     var showFolderPassphraseDialog by remember { mutableStateOf(false) }
@@ -262,7 +275,7 @@ internal fun DataPage(
             } else {
                 stringResource(R.string.settings_import_data_subtitle)
             },
-            onClick = { importLauncher.launch("*/*") },
+            onClick = { confirmRestore = true },
             position = ListItemPosition.Bottom,
             // One restore at a time: an older one finishing late would replace a newer pick's prompt.
             enabled = !isRestoringBackup
@@ -591,6 +604,25 @@ internal fun DataPage(
         UpgradeSheet(onDismiss = { showUpgradeSheet = false })
     }
 
+    // A restore adds the backup's data and replaces settings, the base currency included: say so first.
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            title = { Text(stringResource(R.string.settings_import_confirm_title)) },
+            text = { Text(stringResource(R.string.settings_import_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { confirmRestore = false; importLauncher.launch("*/*") }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.settings_import_confirm_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRestore = false }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.settings_action_cancel))
+                }
+            }
+        )
+    }
+
     if (showEncryptedExportDialog) {
         NewPassphraseDialog(
             heading = stringResource(R.string.settings_backup_passphrase_export_title),
@@ -708,7 +740,7 @@ private fun NewPassphraseDialog(
 
 /** Asks for an encrypted backup's passphrase before restoring it. Never stored. */
 @Composable
-private fun BackupPassphraseDialog(wrongPassphrase: Boolean, onRestore: (CharArray) -> Unit, onDismiss: () -> Unit) {
+internal fun BackupPassphraseDialog(wrongPassphrase: Boolean, onRestore: (CharArray) -> Unit, onDismiss: () -> Unit) {
     // Plain remember, not saveable: the passphrase must not land in saved instance state.
     val passphraseState = remember { TextFieldState() }
     ClearOnDispose(passphraseState)

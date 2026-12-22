@@ -333,7 +333,8 @@ class TransactionDetailViewModel @Inject constructor(
                 transactionRepository.updateCategory(txn.id, category)
             } catch (e: Exception) {
                 if (_transaction.value?.id == txn.id && _transaction.value?.category == category) _transaction.value = txn
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_update_category, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Changing the category failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_update_category_failed)
                 return@launch
             }
             // The write is in: a follow-up failing mustn't undo it on screen.
@@ -362,7 +363,8 @@ class TransactionDetailViewModel @Inject constructor(
                 _notice.value = UiText.Res(R.string.txn_detail_remember_saved)
             } catch (e: Exception) {
                 if (_transaction.value.matches(offer)) _ruleSuggestion.compareAndSet(null, offer)
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_update_category, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Changing the category failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_update_category_failed)
             }
         }
     }
@@ -457,6 +459,13 @@ class TransactionDetailViewModel @Inject constructor(
     fun loadTransaction(transactionId: Long) {
         viewModelScope.launch {
             val transaction = transactionRepository.getTransactionById(transactionId)
+            // Deleted meanwhile (elsewhere, or before the screen was restored): close as a
+            // delete does. An open edit stays: its save reports the row is gone (#1629).
+            if ((transaction == null || transaction.isDeleted) && !_isEditMode.value) {
+                // This screen's own delete closes it itself, once its follow-up work is done.
+                if (!_isDeleting.value) _deleteSuccess.value = true
+                return@launch
+            }
             if (_transaction.value?.id != transactionId) _hasSplits.value = null
             _transaction.value = transaction
             transaction?.let {
@@ -466,10 +475,12 @@ class TransactionDetailViewModel @Inject constructor(
                 splitsJob?.cancel()
                 splitsJob = viewModelScope.launch { loadSplits(transactionId) }
                 // Follow the row so changes made elsewhere show up (#1484). A deleted
-                // row emits null and is ignored, as before. An open edit has its own copy.
+                // row emits null and closes the screen. An open edit has its own copy, and
+                // this screen's own delete closes it itself once its follow-up work is done.
                 rowJob?.cancel()
                 rowJob = viewModelScope.launch {
                     transactionRepository.observeTransaction(transactionId).collect { row ->
+                        if (row == null && !_isEditMode.value && !_isDeleting.value) _deleteSuccess.value = true
                         if (row != null && row != _transaction.value) {
                             // Another account's discrepancy must not pair with this row while it recomputes.
                             val current = _transaction.value
@@ -545,7 +556,8 @@ class TransactionDetailViewModel @Inject constructor(
                     com.pennywiseai.tracker.receiver.SmsBroadcastReceiver.cancelBalanceDiscrepancyNotification(context, tx)
                 }
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_add_adjustment, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Adding the adjustment failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_add_adjustment_failed)
             } finally {
                 _isAddingAdjustment.value = false
             }
@@ -559,7 +571,7 @@ class TransactionDetailViewModel @Inject constructor(
         val balance = accountBalanceRepository.getLatestBalance(bankName, accountLast4)
         _accountProfileId.value = balance?.profileId
         _accountCurrency.value = balance?.let {
-            CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName)
+            it.resolvedCurrency
         }
     }
 
@@ -858,7 +870,8 @@ class TransactionDetailViewModel @Inject constructor(
                 updateCategory(trimmed)
                 onResult(true)
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_category, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Creating the category failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_category_failed)
                 onResult(false)
             }
         }
@@ -1277,7 +1290,8 @@ class TransactionDetailViewModel @Inject constructor(
                     try {
                         upsertMerchantTagRule(merchantKey, _editableTags.value)
                     } catch (e: Exception) {
-                        ruleError = UiText.Res(R.string.txn_detail_error_tag_rule, listOf(e.message.toString()))
+                        android.util.Log.e("TransactionDetailVM", "Saving the tag rule failed", e)
+                        ruleError = UiText.Res(R.string.txn_detail_error_tag_rule_failed)
                     }
                 }
 
@@ -1347,7 +1361,8 @@ class TransactionDetailViewModel @Inject constructor(
             } catch (e: SaveRefusedException) {
                 _errorMessage.value = e.error
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Saving the transaction failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save_failed)
             } finally {
                 _isSaving.value = false
             }
@@ -1426,7 +1441,8 @@ class TransactionDetailViewModel @Inject constructor(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Saving the transaction failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save_failed)
             }
         }
     }
@@ -1485,7 +1501,8 @@ class TransactionDetailViewModel @Inject constructor(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Saving the transaction failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save_failed)
             }
         }
     }
@@ -1682,7 +1699,8 @@ class TransactionDetailViewModel @Inject constructor(
             try {
                 recordRepaymentOn(pending.loanId, pending.transactionId, pending.contribution, pending.note, overflow)
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_loan, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Creating the loan failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_loan_failed)
             }
         }
     }
@@ -1762,7 +1780,8 @@ class TransactionDetailViewModel @Inject constructor(
                 }
                 lendOn(txn.id, personName, direction, note, contribution, null)
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_loan, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Creating the loan failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_loan_failed)
             }
         }
     }
@@ -1795,7 +1814,8 @@ class TransactionDetailViewModel @Inject constructor(
             try {
                 lendOn(pending.transactionId, pending.personName, pending.direction, pending.note, pending.amount, CreditChoice(credit.paymentId, use))
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_loan, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Creating the loan failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_loan_failed)
             }
         }
     }
@@ -1836,7 +1856,8 @@ class TransactionDetailViewModel @Inject constructor(
                 _transaction.value = transactionRepository.getTransactionById(txn.id)
                 _loan.value = null
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_unlink_loan, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Unlinking the loan failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_unlink_loan_failed)
             }
         }
     }

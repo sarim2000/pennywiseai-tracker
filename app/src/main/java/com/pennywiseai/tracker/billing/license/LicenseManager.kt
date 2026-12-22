@@ -93,11 +93,17 @@ class LicenseManager @Inject constructor(
         return activate(rawKey)
     }
 
-    /** Deactivates on Dodo (best effort) and forgets the key locally. */
-    suspend fun remove() = mutex.withLock {
-        val current = preferences.storedLicense.first() ?: return@withLock
-        current.instanceId?.let { client.deactivate(current.key, it) }
+    /**
+     * Deactivates on Dodo, then forgets the key locally. Returns false, keeping the
+     * key, when Dodo couldn't be reached: forgetting it then left Dodo counting this
+     * phone, so activating the key again failed with "active elsewhere".
+     */
+    suspend fun remove(): Boolean = mutex.withLock {
+        val current = preferences.storedLicense.first() ?: return@withLock true
+        val instanceId = current.instanceId
+        if (instanceId != null && !client.deactivate(current.key, instanceId)) return@withLock false
         preferences.setStoredLicense(null)
+        true
     }
 
     /**

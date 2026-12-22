@@ -328,6 +328,12 @@ interface AccountBalanceDao {
     @Query("UPDATE account_balances SET profile_id = :profileId WHERE bank_name = :bankName AND account_last4 = :accountLast4")
     suspend fun setAccountProfile(bankName: String, accountLast4: String, profileId: Long): Int
 
+    @Query("""
+        UPDATE account_balances SET currency_chosen = 1
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4 AND currency = :currency
+    """)
+    suspend fun setCurrencyChosen(bankName: String, accountLast4: String, currency: String): Int
+
     @Query("UPDATE account_balances SET alias = :alias WHERE bank_name = :bankName AND account_last4 = :accountLast4")
     suspend fun setAccountAlias(bankName: String, accountLast4: String, alias: String?): Int
 

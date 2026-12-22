@@ -128,7 +128,8 @@ class ImportCsvUseCase @Inject constructor(
             )
         } catch (e: Exception) {
             Log.e("ImportCsvUseCase", "CSV import failed", e)
-            Result.Error("Import failed: ${e.message}")
+            // The caller shows a plain message; an exception's text is not one.
+            throw e
         }
     }
 

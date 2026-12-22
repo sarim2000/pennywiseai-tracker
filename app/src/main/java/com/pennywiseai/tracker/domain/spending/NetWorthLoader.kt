@@ -5,7 +5,6 @@ import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -67,4 +66,4 @@ internal fun netWorthAccounts(
             (profileId == null || it.profileId == profileId)
     }
     // The currency Manage Accounts shows: an older SMS-tracked account can be stored as INR.
-    .map { it.copy(currency = CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName)) }
+    .map { it.copy(currency = it.resolvedCurrency) }

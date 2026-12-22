@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -61,6 +63,7 @@ import com.pennywiseai.tracker.ui.components.skeleton.TransactionItemSkeleton
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
 import com.pennywiseai.tracker.ui.theme.*
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.DateRangeUtils
 import dev.chrisbanes.haze.HazeState
@@ -465,6 +468,9 @@ fun TransactionsScreen(
                     scrollBehaviorSmall = scrollBehaviorSmall,
                     scrollBehaviorLarge = scrollBehaviorLarge,
                     title = stringResource(R.string.nav_transactions),
+                    // Only while hidden: with the overflow and the avatar, a third item
+                    // ellipsizes the big title on a narrow phone ("Transacciones").
+                    revealAmountsAction = AmountPrivacy.hidden,
                     // The period chip scrolls away with the list; this keeps the
                     // active period readable above the title.
                     overline = headerOverline,
@@ -718,6 +724,9 @@ fun TransactionsScreen(
                         EmptyTransactionsState(
                             searchQuery = searchQuery,
                             selectedPeriod = selectedPeriod,
+                            // Sort orders, the period has its own message: neither hides rows by itself.
+                            hasFilters = activeFilters.any { it.key != "period" && it.key != "sort" },
+                            onClearFilters = viewModel::resetFilters,
                             onAddClick = onAddTransactionClick
                         )
                     }
@@ -904,7 +913,8 @@ fun TransactionsScreen(
             val result = snackbarHostState.showSnackbar(
                 message = bulkSnackText.orEmpty(),
                 actionLabel = snack.undo?.let { undoLabel },
-                duration = SnackbarDuration.Short
+                // A bulk change can touch many rows; give its Undo time to be read and tapped.
+                duration = if (snack.undo != null) SnackbarDuration.Long else SnackbarDuration.Short
             )
             if (result == SnackbarResult.ActionPerformed) snack.undo?.invoke()
             viewModel.consumeBulkSnack()
@@ -959,7 +969,9 @@ private fun ActivityRow(
             // Long-press lives on the row's own gesture surface, which cooperates
             // with the swipe box around it (bulk-edit didn't fire when nested).
             onLongClick = onLongPress,
-            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else null
+            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else null,
+            // The fill alone shows selection; TalkBack needs the state too.
+            modifier = if (selectionMode) Modifier.semantics { selected = isSelected } else Modifier
         )
     }
     if (selectionMode) {

@@ -128,7 +128,7 @@ internal fun transactionsFor(rows: HomeFigureRows) = Transactions(
     profileId = rows.profileId,
 )
 
-/** The list behind a budget's category line: its category, its days, its currency, every profile. */
+/** The list behind a budget's category line: its category, its days, its currency, every profile or the accounts it's limited to. */
 internal fun transactionsFor(rows: BudgetCategoryRows) = TransactionsWithFilter(
     category = rows.category,
     period = TimePeriod.CUSTOM.name,
@@ -138,6 +138,7 @@ internal fun transactionsFor(rows: BudgetCategoryRows) = TransactionsWithFilter(
     currencyOnly = rows.currencyOnly,
     allProfiles = true,
     withoutCategories = rows.without,
+    budgetScope = rows.scope,
 )
 
 /** The full Add form, carrying what the quick sheet held so nothing is typed twice. */

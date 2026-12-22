@@ -133,6 +133,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
     private var skipped = 0
     private var omitted = 0
     private var unsupportedBudgetTypes = 0
+    private var limitedBudgets = 0
     private val handledSections = mutableSetOf<String>()
 
     fun convert(root: JsonObject): SharedAndroidBackupPreview {
@@ -224,6 +225,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val (receipts, rejectedReceipts) = receiptCandidates(root["receipts"], transactionRecords.values.toList())
         if (rejectedReceipts > 0) unsupported["receipts"] = rejectedReceipts
         if (unsupportedBudgetTypes > 0) unsupported["transaction_type_budget_buckets"] = unsupportedBudgetTypes
+        if (limitedBudgets > 0) unsupported["account_or_profile_budgets"] = limitedBudgets
         if (ruleRows.size > rules.size) unsupported["unsupported_smart_rules"] = ruleRows.size - rules.size
         if (rateRows.size > rates.size) unsupported["unsupported_or_market_exchange_rates"] = rateRows.size - rates.size
         val preferences = root["preferences"] as? JsonObject
@@ -459,6 +461,12 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
     }
 
     private fun budget(row: JsonObject, limits: List<JsonObject>, isPortableIPhone: Boolean): SharedBackupBudget? {
+        // iPhone budgets count every account: one limited to some accounts or a profile would silently widen.
+        if (row.hasValue("scopeProfileId") || row.hasValue("scopeAccounts")) {
+            limitedBudgets++
+            skipped++
+            return null
+        }
         val currency = row.currency()
         val period = row.required("periodType").lowercase()
         val group = row.string("groupType") ?: "LIMIT"

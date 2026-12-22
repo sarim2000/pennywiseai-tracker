@@ -90,6 +90,21 @@ interface BudgetDao {
     @Query("UPDATE budgets SET rollover_since = :since WHERE id = :budgetId")
     suspend fun updateRolloverSince(budgetId: Long, since: LocalDate?)
 
+    @Query("SELECT * FROM budgets WHERE scope_accounts IS NOT NULL")
+    suspend fun getAccountLimitedBudgets(): List<BudgetEntity>
+
+    /**
+     * Budgets limited to account [old] count [new] instead: it was renamed, merged or deleted.
+     * Leaves `updated_at` and rollover alone, since the spending counted stays the same.
+     */
+    @Transaction
+    suspend fun replaceScopeAccount(old: String, new: Set<String>) {
+        getAccountLimitedBudgets().forEach { budget ->
+            val keys = budget.scopeAccounts.orEmpty()
+            if (old in keys) updateBudget(budget.copy(scopeAccounts = keys - old + new))
+        }
+    }
+
     @Query("SELECT COUNT(*) FROM budgets WHERE is_active = 1")
     suspend fun getActiveGroupCount(): Int
 

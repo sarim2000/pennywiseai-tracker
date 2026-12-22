@@ -8,6 +8,7 @@ import com.pennywiseai.tracker.data.database.entity.BudgetWithCategories
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
+import com.pennywiseai.tracker.domain.model.BudgetScopeName
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -131,6 +132,7 @@ class BudgetSummaryProvider @Inject constructor(
                 displayCurrency = displayCurrency,
                 baseCurrency = baseCurrency,
                 parentOf = raw.parentOf,
+                scopeName = raw.scopes.name(group.budget.scope),
                 carry = raw.carryFor(group, displayCurrency, baseCurrency) { fromCurrency, amount ->
                     currencyConversionService.convertAmountOrNull(amount, fromCurrency, displayCurrency)
                 }
@@ -348,7 +350,8 @@ class BudgetSummaryProvider @Inject constructor(
         baseCurrency: String,
         // Sub-category → parent: a parent row counts its children, as in native mode (#374).
         parentOf: Map<String, String>,
-        carry: BudgetCarry = BudgetCarry.none(displayCurrency)
+        carry: BudgetCarry = BudgetCarry.none(displayCurrency),
+        scopeName: BudgetScopeName? = null
     ): BudgetGroupSpending {
         val budget = group.budget
         val displayedWindow = currentWindow
@@ -521,6 +524,7 @@ class BudgetSummaryProvider @Inject constructor(
             daysRemaining = daysRemaining,
             daysElapsed = daysElapsed,
             isTrackingAllExpenses = group.categories.isEmpty(),
+            scopeName = scopeName,
             dailyCumulativeSpending = cumSpending,
             dailyBudgetPace = budgetPace,
             windowStart = displayedWindow.start,

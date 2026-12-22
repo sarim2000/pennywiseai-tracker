@@ -26,9 +26,12 @@ import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
 import com.pennywiseai.tracker.data.repository.BudgetGroupSpending
 import com.pennywiseai.tracker.data.repository.CarryGap
+import com.pennywiseai.tracker.domain.model.BudgetAccount
+import com.pennywiseai.tracker.domain.model.BudgetScopeName
 import com.pennywiseai.tracker.domain.spending.BudgetRollover
 import com.pennywiseai.tracker.ui.components.HideableMeter
 import com.pennywiseai.tracker.ui.components.WavyMeter
+import com.pennywiseai.tracker.ui.components.displayName
 import com.pennywiseai.tracker.ui.components.toColorOr
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.PennyWiseText
@@ -149,6 +152,9 @@ internal fun BudgetStatusContent(
             if (compact) Text(amountText, style = PennyWiseText.amountRow, color = amountColor, maxLines = 1)
             headingAction()
         }
+        spending.scopeName?.let {
+            Text(it.text(), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        }
 
         if (!compact) {
             Text(
@@ -182,7 +188,7 @@ internal fun BudgetStatusContent(
 
         val summary = when {
             !spending.hasLimit && isLimit -> stringResource(
-                if (spending.isTrackingAllExpenses) R.string.budgets_tracking_all else R.string.plan_budget_tracking
+                if (spending.coversAllSpending) R.string.budgets_tracking_all else R.string.plan_budget_tracking
             )
             !spending.hasLimit -> null
             isLimit -> stringResource(R.string.budgets_spent_of, actual, limit)
@@ -208,6 +214,33 @@ internal fun BudgetStatusContent(
             BudgetStatusChip(stringResource(R.string.plan_budget_missing_rate), scheme.warning)
         }
     }
+}
+
+/** What a limited budget covers: "HDFC Bank ••1234", "2 accounts", or the profile's name. */
+@Composable
+internal fun BudgetScopeName.text(): String {
+    val accounts = accounts ?: return profile?.displayName() ?: stringResource(R.string.budget_scope_profile_missing)
+    val single = accounts.singleOrNull()
+    val deleted = accounts.count { it.deleted }
+    val ignored = accounts.count { it.ignored && !it.deleted }
+    return when {
+        accounts.isEmpty() -> stringResource(R.string.budget_scope_no_accounts)
+        single != null -> single.text()
+        else -> listOfNotNull(
+            pluralStringResource(R.plurals.budget_scope_accounts_count, accounts.size, accounts.size),
+            // Why it may read low: nothing new arrives on these.
+            deleted.takeIf { it > 0 }?.let { stringResource(R.string.budget_scope_count_deleted, it) },
+            ignored.takeIf { it > 0 }?.let { stringResource(R.string.budget_scope_count_ignored, it) }
+        ).joinToString(" · ")
+    }
+}
+
+/** An account's label, and why it adds nothing (more) to a budget. */
+@Composable
+internal fun BudgetAccount.text(): String = when {
+    deleted -> stringResource(R.string.budget_scope_account_deleted, label)
+    ignored -> stringResource(R.string.budget_scope_account_ignored, label)
+    else -> label
 }
 
 /** Small tinted pill naming a status: "On track", "Getting close", "Reached". */

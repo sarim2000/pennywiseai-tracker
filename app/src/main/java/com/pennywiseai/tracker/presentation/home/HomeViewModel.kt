@@ -1850,12 +1850,12 @@ internal fun countedInSafeToSpend(accounts: List<AccountBalanceEntity>, excluded
 
 /**
  * What's left in the overall budget for Safe to spend: a spending limit that tracks
- * all expenses and runs today, with its "remaining" exactly as the Home budget card
+ * all expenses (from every account) and runs today, with its "remaining" exactly as the Home budget card
  * shows it. Several such budgets (say weekly and monthly): the tightest one wins.
  */
 internal fun BudgetOverallSummary.safeToSpendCap(today: LocalDate): Money? =
     groups.filter {
-        it.isTrackingAllExpenses && it.group.budget.groupType == BudgetGroupType.LIMIT &&
+        it.coversAllSpending && it.group.budget.groupType == BudgetGroupType.LIMIT &&
             it.windowDays > 0 && !today.isBefore(it.windowStart) && !today.isAfter(it.windowEnd)
     }.minOfOrNull { it.remaining }?.let { Money(it, currency) }
 

@@ -17,6 +17,7 @@ import com.pennywiseai.tracker.data.repository.ProfileRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.domain.model.BudgetScope
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -186,6 +187,22 @@ class TransactionsViewModelPinTest {
         assertEquals(null, viewModel.selectedProfileId.value)
         homeProfile.value = ProfileEntity.PERSONAL_ID
         assertEquals(null, viewModel.selectedProfileId.value)
+    }
+
+    @Test
+    fun `a limited budget's list shows only what it counts until that filter is removed`() = runTest(dispatcher) {
+        viewModel.applyInitialFilters(null, null, "CUSTOM", "USD", october.first.toEpochDay(), october.second.toEpochDay())
+        // These rows name no account, so a profile budget on Personal counts them and one on accounts doesn't.
+        viewModel.limitToBudget(BudgetScope(accountKeys = setOf("Test Bank_0001")))
+        filtersSet.value = true
+        advanceUntilIdle()
+        assertTrue(!viewModel.uiState.value.isLoading && viewModel.uiState.value.transactions.isEmpty())
+
+        viewModel.clearBudgetScope()
+        // The screen limits it again on every return: only the first counts.
+        viewModel.limitToBudget(BudgetScope(accountKeys = setOf("Test Bank_0001")))
+        val shown = withTimeout(10_000) { viewModel.uiState.first { it.transactions.isNotEmpty() } }
+        assertTrue(shopping.id in shown.transactions.map { it.id })
     }
 
     @Test

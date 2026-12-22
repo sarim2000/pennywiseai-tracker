@@ -14,6 +14,7 @@ import com.pennywiseai.tracker.data.database.entity.WebhookDataType
 import com.pennywiseai.tracker.data.database.entity.WebhookLogStatus
 import com.pennywiseai.tracker.data.database.entity.WebhookRangePreset
 import com.pennywiseai.tracker.data.webhook.WebhookSyncReason
+import kotlinx.serialization.json.Json
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -52,6 +53,13 @@ class Converters {
             }
         }
     }
+
+    // A JSON array: a bank's name can hold a comma or an underscore.
+    @ColumnTypeConverter
+    fun fromStringSet(value: Set<String>?): String? = value?.let { Json.encodeToString(it) }
+
+    @ColumnTypeConverter
+    fun toStringSet(value: String?): Set<String>? = value?.let { Json.decodeFromString<Set<String>>(it) }
 
     @ColumnTypeConverter
     fun fromLocalDate(value: LocalDate?): String? {

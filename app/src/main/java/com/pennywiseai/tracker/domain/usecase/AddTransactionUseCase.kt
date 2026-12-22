@@ -43,6 +43,8 @@ class AddTransactionUseCase @Inject constructor(
         receiptPath: String? = null,
         budgetCategory: String? = null,
         budgetImpactType: BudgetImpactType? = null,
+        /** The email sender this was filled in from, so the row stays marked as email's; null for anything else. */
+        emailSender: String? = null,
         /** False when the caller shows the amount itself, where the Chat tab's chip would sit. */
         echoAmount: Boolean = true
     ): Long = insert(
@@ -60,7 +62,8 @@ class AddTransactionUseCase @Inject constructor(
         currency = currency,
         receiptPath = receiptPath,
         budgetCategory = budgetCategory,
-        budgetImpactType = budgetImpactType
+        budgetImpactType = budgetImpactType,
+        emailSender = emailSender
     ).also {
         if (it != -1L) transactionEvents.onSaved(type, TransactionOrigin.MANUAL, money = Money(amount, currency).takeIf { echoAmount })
     }
@@ -81,7 +84,8 @@ class AddTransactionUseCase @Inject constructor(
         currency: String = "INR",
         receiptPath: String? = null,
         budgetCategory: String? = null,
-        budgetImpactType: BudgetImpactType? = null
+        budgetImpactType: BudgetImpactType? = null,
+        emailSender: String? = null
     ): Long {
         // Generate a unique hash for manual transactions
         val transactionHash = generateManualTransactionHash(
@@ -101,7 +105,7 @@ class AddTransactionUseCase @Inject constructor(
             reference = reference,
             smsBody = null, // null indicates manual entry
             bankName = bankName ?: "Manual Entry",
-            smsSender = null, // null indicates manual entry
+            smsSender = emailSender, // null indicates manual entry
             accountNumber = accountLast4,
             balanceAfter = null,
             transactionHash = transactionHash,
@@ -204,7 +208,8 @@ class AddTransactionUseCase @Inject constructor(
         toBankName: String,
         toLast4: String,
         category: String = "Others",
-        merchant: String = "Transfer"
+        merchant: String = "Transfer",
+        emailSender: String? = null
     ): Long {
         // Unique hash incorporating both legs — with bank names, not just last4 —
         // so two distinct transfers (e.g. Kotak ••9999 vs HDFC ••9999 to the same
@@ -229,7 +234,7 @@ class AddTransactionUseCase @Inject constructor(
             reference = reference,
             smsBody = null, // null indicates manual entry
             bankName = fromBankName,
-            smsSender = null,
+            smsSender = emailSender,
             accountNumber = fromLast4,
             balanceAfter = null,
             transactionHash = transactionHash,

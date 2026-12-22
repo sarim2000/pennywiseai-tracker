@@ -55,6 +55,7 @@
     <string name="balance_history_current_badge">CURRENT</string>
     <string name="balance_history_source_transaction">Transaction</string>
     <string name="balance_history_source_sms">Balance SMS</string>
+    <string name="balance_history_source_email">Balance email</string>
     <string name="balance_history_source_card_link">Card Link</string>
     <string name="balance_history_source_manual">Manual</string>
     <string name="balance_history_edit_balance">Edit balance</string>

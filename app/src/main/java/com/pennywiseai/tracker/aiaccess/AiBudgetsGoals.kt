@@ -244,16 +244,17 @@ class AiBudgetsGoals @Inject constructor(
     // ---- goals ----
 
     suspend fun listGoals(): JsonObject {
-        val all = goals.observeGoals().first()
-            .sortedWith(compareBy<GoalProgress>({ it.status == GoalStatus.ARCHIVED }, { it.status == GoalStatus.REACHED }, { it.goal.dueDate }, { it.goal.id }))
-        // Goals a deposit from an email's transaction went into.
-        val email = emailDerived.guard()
-        val fromEmail = if (!email.active) emptySet() else goals.observeGoalDetails().first()
-            .filter { d -> d.contributions.any { email.isEmail(it.transactionId) } }.mapTo(HashSet()) { it.progress.goal.id }
+        val details = goals.observeGoalDetails().first()
+        // Once email was read, a deposit made from a transaction may be from one of its own; what was typed isn't.
+        val withheld = if (!emailDerived.guard().active) emptySet() else details
+            .filter { d -> d.contributions.any { it.transactionId != null } }.mapTo(HashSet()) { it.progress.goal.id }
+        // Reached goals go last, but not where that would give a withheld status away.
+        val all = details.map { it.progress }
+            .sortedWith(compareBy<GoalProgress>({ it.status == GoalStatus.ARCHIVED }, { withheld.isEmpty() && it.status == GoalStatus.REACHED }, { it.goal.dueDate }, { it.goal.id }))
         return buildJsonObject {
             putJsonArray("goals") {
                 all.forEach { p ->
-                    val withSaved = p.goal.id !in fromEmail
+                    val withSaved = p.goal.id !in withheld
                     add(buildJsonObject {
                         put("id", p.goal.id.toString())
                         put("name", p.goal.name)

@@ -1,4 +1,4 @@
-package com.pennywiseai.tracker.utils
+package com.pennywiseai.tracker.presentation.common
 
 import io.mockk.mockk
 import org.junit.Assert.assertEquals

@@ -626,6 +626,13 @@ exports only: its text names the bank and whatever a message always says). Field
 and enums travel by name. A template this version can't fully understand stays in
 the list, and in the next export, but reads nothing. Restore is additive by `id`.
 
+## Email reading (`email_used`)
+
+`email_used` (default `false`) is true once bank emails were ever read on the
+source phone. Balances and subscriptions those emails moved carry no mark of
+their own, so restoring such a backup turns on the same limits on AI access
+there. A restore only ever sets it, never clears it.
+
 ## Account order (#1395)
 
 `preferences.app.account_order` is a defaulted list of account keys

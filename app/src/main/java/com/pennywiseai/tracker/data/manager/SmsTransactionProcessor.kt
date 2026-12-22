@@ -174,7 +174,9 @@ class SmsTransactionProcessor @Inject constructor(
             val account = suffix ?: "XXXX"
             val latest = accountBalanceRepository.getLatestBalance(info.bankName, account)
             if (latest?.timestamp == at && latest.balance.compareTo(info.balance) == 0) return true
-            accountBalanceRepository.insertBalanceUpdate(info.bankName, account, info.balance, at, currency = currency)
+            accountBalanceRepository.insertBalanceUpdate(info.bankName, account, info.balance, at,
+                // Named, or a full SMS rescan wipes it as one it can read again.
+                sourceType = AccountBalanceEntity.SOURCE_EMAIL.takeIf { BankEmailSenders.isEmailSender(sender) }, currency = currency)
         }
         return true
     }

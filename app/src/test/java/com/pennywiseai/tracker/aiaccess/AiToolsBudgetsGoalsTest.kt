@@ -25,6 +25,7 @@ import com.pennywiseai.tracker.data.repository.BudgetGroupSpendingRaw
 import com.pennywiseai.tracker.data.repository.BudgetSummaryProvider
 import com.pennywiseai.tracker.data.repository.BudgetWindow
 import com.pennywiseai.tracker.data.repository.CategoryRepository
+import com.pennywiseai.tracker.data.repository.GoalDetail
 import com.pennywiseai.tracker.data.repository.GoalRepository
 import com.pennywiseai.tracker.data.repository.GoalRules
 import com.pennywiseai.tracker.data.repository.WindowSpending
@@ -146,6 +147,7 @@ class AiToolsBudgetsGoalsTest {
         every { categories.getExpenseCategories() } returns flowOf(listOf(CategoryEntity(name = "Food", color = "#fff"), CategoryEntity(name = "Travel", color = "#fff")))
         goalRows = listOf(tripFund, laptop, old)
         every { goals.observeGoals(any()) } answers { flowOf(goalRows.map { GoalRules.progress(it, emptyList(), today) }) }
+        every { goals.observeGoalDetails(any()) } answers { flowOf(goalRows.map { GoalDetail(GoalRules.progress(it, emptyList(), today), emptyList()) }) }
         coEvery { goals.getGoal(any()) } answers { goalRows.firstOrNull { it.id == firstArg<Long>() } }
         coEvery { budgets.getActiveGroup(any()) } answers { active.firstOrNull { it.budget.id == firstArg<Long>() } }
         coEvery { budgets.updateGroup(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {

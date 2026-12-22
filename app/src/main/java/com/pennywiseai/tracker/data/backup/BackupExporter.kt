@@ -7,6 +7,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.SCHEMA_VERSION
 import com.pennywiseai.tracker.data.database.entity.*
+import com.pennywiseai.tracker.data.email.wasEmailUsed
 import com.pennywiseai.tracker.data.preferences.AccountOrderStore
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
@@ -369,6 +370,7 @@ class BackupExporter @Inject constructor(
                 ),
                 settings = settings
             ),
+            emailUsed = context.wasEmailUsed(),
             receipts = exportedReceipts
         ) to collectedReceipts.skipped
     }

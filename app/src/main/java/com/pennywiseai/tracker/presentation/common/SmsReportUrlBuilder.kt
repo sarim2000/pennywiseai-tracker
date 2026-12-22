@@ -1,8 +1,9 @@
-package com.pennywiseai.tracker.utils
+package com.pennywiseai.tracker.presentation.common
 
 import android.content.Context
 import com.pennywiseai.tracker.core.Constants
 import com.pennywiseai.tracker.data.email.BankEmailSenders
+import com.pennywiseai.tracker.utils.DeviceEncryption
 import java.net.URLEncoder
 
 object SmsReportUrlBuilder {

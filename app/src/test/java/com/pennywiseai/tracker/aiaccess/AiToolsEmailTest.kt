@@ -165,11 +165,11 @@ class AiToolsEmailTest {
                 currentWindows = mapOf(1L to window), parentOf = emptyMap(),
             )
         )
-        val linked = GoalEntity(id = 1, name = "Linked", targetAmount = BigDecimal("9000"), dueDate = today.plusDays(9))
+        val linked = GoalEntity(id = 1, name = "Linked", targetAmount = BigDecimal("7000"), dueDate = today.plusDays(9))
         val own = GoalEntity(id = 2, name = "Own", targetAmount = BigDecimal("9000"), dueDate = today.plusDays(9))
         val deposits = mapOf(
             1L to listOf(GoalContributionEntity(goalId = 1, amount = BigDecimal("7777"), transactionId = 2)),
-            2L to listOf(GoalContributionEntity(goalId = 2, amount = BigDecimal("60"), transactionId = 1)),
+            2L to listOf(GoalContributionEntity(goalId = 2, amount = BigDecimal("60"))),
         )
         val details = listOf(linked, own).map { GoalDetail(GoalRules.progress(it, deposits.getValue(it.id), today), deposits.getValue(it.id)) }
         every { goals.observeGoals(any()) } returns flowOf(details.map { it.progress })
@@ -227,6 +227,8 @@ class AiToolsEmailTest {
         val (linked, own) = out("list_goals")["goals"]!!.jsonArray.map { it.jsonObject }.sortedBy { it["id"]!!.jsonPrimitive.content }
         for (k in listOf("saved", "status", "past_deadline")) assertFalse(k, k in linked)
         assertEquals("60.00", own["saved"]!!.jsonObject["amount"]!!.jsonPrimitive.content)
+        // "Linked" is reached, which would sort it last and so give its status away.
+        assertEquals(listOf("Linked", "Own"), out("list_goals")["goals"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content })
     }
 
     @Test

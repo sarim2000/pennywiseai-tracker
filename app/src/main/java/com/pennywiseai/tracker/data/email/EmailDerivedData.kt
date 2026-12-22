@@ -30,22 +30,24 @@ class EmailDerivedData @Inject constructor(
      * Email reading was turned on. Never cleared: balances, subscriptions and budget history it
      * changed outlive a disconnect and "delete all transactions", and nothing marks them.
      */
-    suspend fun markUsed() {
-        context.gmailSettings.edit { it[USED] = true }
-    }
+    suspend fun markUsed() = context.markEmailUsed()
 
     suspend fun guard(): EmailGuard {
         val rows = transactions.getAllFromSendersOrAddresses(BankEmailSenders.aliases)
         // Rows can also come from another phone's backup: remember them past a delete all.
         if (rows.isNotEmpty()) markUsed()
-        val used = context.gmailSettings.data.first()[USED] == true
-        return EmailGuard(used, rows, if (rows.isEmpty()) emptyList() else refundLinks.getAllLinks())
-    }
-
-    private companion object {
-        val USED = booleanPreferencesKey("ever_used")
+        return EmailGuard(context.wasEmailUsed(), rows, if (rows.isEmpty()) emptyList() else refundLinks.getAllLinks())
     }
 }
+
+private val USED = booleanPreferencesKey("ever_used")
+
+// Also written into a backup and read from one: it can carry balances email moved to another phone.
+internal suspend fun Context.markEmailUsed() {
+    gmailSettings.edit { it[USED] = true }
+}
+
+internal suspend fun Context.wasEmailUsed(): Boolean = gmailSettings.data.first()[USED] == true
 
 /** What to keep on the phone, given every row read from email ([emailRows], deleted ones included). */
 class EmailGuard(used: Boolean, emailRows: List<TransactionEntity>, refundLinks: List<RefundLinkEntity> = emptyList()) {
@@ -67,8 +69,6 @@ class EmailGuard(used: Boolean, emailRows: List<TransactionEntity>, refundLinks:
             .flatMap { listOf(it.purchaseId to it.amount, it.refundId to it.amount) }
             .groupingBy { it.first }.fold(BigDecimal.ZERO) { sum, link -> sum + link.second }
     }
-
-    fun isEmail(transactionId: Long?): Boolean = transactionId in ids
 
     /**
      * Whether [t] came from email: read from one, paired with one as a transfer, or, with no message

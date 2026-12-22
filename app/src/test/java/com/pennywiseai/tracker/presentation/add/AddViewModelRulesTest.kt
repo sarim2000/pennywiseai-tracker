@@ -14,7 +14,9 @@ import com.pennywiseai.tracker.domain.model.rule.TransactionField
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
 import com.pennywiseai.tracker.domain.repository.RuleRepository
 import com.pennywiseai.tracker.domain.service.RuleEngine
+import com.pennywiseai.tracker.domain.usecase.AddTransactionUseCase
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +45,8 @@ class AddViewModelRulesTest {
     private fun withForm(
         rules: List<TransactionRule>,
         draft: Map<String, Any> = emptyMap(),
+        sender: String = "TESTBK",
+        addTransaction: AddTransactionUseCase = mockk(relaxed = true),
         block: (AddViewModel, () -> Unit) -> Unit,
     ) {
         val dispatcher = UnconfinedTestDispatcher()
@@ -54,11 +58,11 @@ class AddViewModelRulesTest {
             coEvery { ruleRepository.getMerchantAliases() } returns emptyMap()
             val smsRepository = mockk<UnrecognizedSmsRepository>()
             coEvery { smsRepository.getById(7L) } returns UnrecognizedSmsEntity(
-                id = 7L, sender = "TESTBK", smsBody = "Paid 12 to TESTCAFE", receivedAt = LocalDateTime.now(),
+                id = 7L, sender = sender, smsBody = "Paid 12 to TESTCAFE", receivedAt = LocalDateTime.now(),
             )
             val viewModel = AddViewModel(
                 appContext = mockk(relaxed = true),
-                addTransactionUseCase = mockk(relaxed = true),
+                addTransactionUseCase = addTransaction,
                 addSubscriptionUseCase = mockk(relaxed = true),
                 categoryRepository = mockk(relaxed = true),
                 accountBalanceRepository = mockk(relaxed = true),
@@ -131,5 +135,25 @@ class AddViewModelRulesTest {
         vm.updateTransactionMerchant("Somewhere else")
         settle()
         assertEquals("Others", vm.transactionUiState.value.category)
+    }
+
+    // AI access leaves email's rows out by their sender, so one added by hand has to keep it.
+    @Test
+    fun `an email suggestion keeps its sender and an SMS one stays manual`() {
+        for ((sender, kept) in listOf("HDFC EMAIL" to "HDFC EMAIL", "TESTBK" to null)) {
+            val add = mockk<AddTransactionUseCase>(relaxed = true)
+            withForm(
+                emptyList(),
+                mapOf("type" to TransactionType.EXPENSE.name, "amount" to "12", "merchant" to "Cafe", "category" to "Others", "unrecognizedSmsId" to 7L),
+                sender, add,
+            ) { vm, settle ->
+                settle()
+                vm.saveTransaction {}
+                settle()
+            }
+            coVerify(exactly = 1) {
+                add.execute(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), kept, any())
+            }
+        }
     }
 }

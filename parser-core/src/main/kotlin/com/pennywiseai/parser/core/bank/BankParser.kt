@@ -59,6 +59,12 @@ abstract class BankParser {
         // report for an outgoing transfer already booked from its debit SMS.
         private val CREDITED_TO_BENEFICIARY = Regex("""\bcredited\s+to\s+(?:the\s+)?beneficiary\b""")
 
+        // No digit may come before it: a loan ad appended to a real transaction alert
+        // follows that alert's own amount, and the alert must still parse.
+        private val LOAN_AD = Regex("""^\D*\bloan\s+(?:of\s+)?up\s?to\s+(?:rs|inr|₹)""")
+
+        private val MONEY_MOVED = Regex("""\b(?:debited|credited|refund(?:ed)?|reversed)\b""")
+
         private val CURRENCY_BEFORE_AMOUNT = Regex("""([A-Z]{3})\s*[0-9,]+(?:\.\d{2})?""", RegexOption.IGNORE_CASE)
 
         /** A masked card number: "XXXX1234", "*1234", "1234". */
@@ -219,7 +225,18 @@ abstract class BankParser {
         if (lowerMessage.contains("offer") ||
             lowerMessage.contains("discount") ||
             lowerMessage.contains("cashback offer") ||
-            lowerMessage.contains("win ")
+            lowerMessage.contains("win ") ||
+            LOAN_AD.containsMatchIn(lowerMessage)
+        ) {
+            return true
+        }
+
+        // Skip auto-debits the bank dropped because the bill was settled another way:
+        // "Auto debit of … not processed as bill already paid". The "paid" there is
+        // the earlier payment, not this debit.
+        if (lowerMessage.contains("not processed") &&
+            lowerMessage.contains("already paid") &&
+            !MONEY_MOVED.containsMatchIn(lowerMessage)
         ) {
             return true
         }

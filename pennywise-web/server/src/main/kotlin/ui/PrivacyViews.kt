@@ -81,21 +81,26 @@ object PrivacyViews {
                     ul(classes = "terms-list") {
                         li { +"The transaction or balance, and the text of the alert email a transaction came from, so you can check it." }
                         li { +"The text of an email that looks like a payment but couldn't be read, so you can add it yourself." }
-                        li { +"Your Gmail address, the senders you added and the time of the last check." }
+                        li { +"Your Gmail address, the senders you added, the time of the last check and whether email reading has ever been on." }
                         li { +"All of this is only on your phone. Google Play services handles the sign-in, and PennyWise never sees your Google password." }
                     }
 
                     h3 { +"When it is shared" }
                     p {
                         +"PennyWise doesn't sell Google data, use it for ads, use it to judge creditworthiness, or use it to train AI models. "
+                        +"None of it is sent to our servers:"
+                    }
+                    ul(classes = "terms-list") {
+                        li {
+                            +"AI apps you connect, such as Claude or ChatGPT, don't get the transactions that came from email. "
+                            +"Once email reading has been on, they don't get account balances, subscriptions, budget spending or the amount saved in goals linked to transactions either, because email can change those."
+                        }
+                        li { +"If you report an email that was read wrongly, PennyWise opens an empty GitHub form. Nothing from the email is filled in; you choose what to paste, and the form is public." }
+                    }
+                    p {
                         +"It leaves your phone only if you do one of these yourself:"
                     }
                     ul(classes = "terms-list") {
-                        li { +"Report a message that was read wrongly. This opens our website with that message's text and an encrypted device ID filled in, and our server reads them to show a preview." }
-                        li {
-                            +"Connect an AI app such as Claude or ChatGPT and start a session. The transactions and account balances it asks for, including ones that came from email, pass through our relay to that app. "
-                            +"The email text is never included. The relay handles the answers to pass them on, but never stores or logs them."
-                        }
                         li { +"Set up a webhook, which sends the data you pick, such as transactions and account balances, to the address you enter." }
                         li { +"Save a backup or an export somewhere outside your phone, or share one." }
                     }

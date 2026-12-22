@@ -295,6 +295,8 @@ class CIBEgyptParser : BankParser() {
     private fun chargeMerchant(message: String): String? {
         val verb = CHARGE_VERB_ANY_CASE.find(message) ?: return null
         val at = AT_WORD.find(message, verb.range.last + 1) ?: return null
+        // The charge sentence ended before this "at": it belongs to a later sentence.
+        if (SENTENCE_BREAK.containsMatchIn(message.substring(verb.range.last + 1, at.range.first))) return null
         val name = CHARGE_MERCHANT.matchAt(message, at.range.last + 1)?.groupValues?.get(1)?.trim()
         return name?.takeUnless { SENTENCE_BREAK.containsMatchIn(it) }
     }

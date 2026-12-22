@@ -201,6 +201,20 @@ class CIBEgyptParserTest {
                 )
             ),
 
+            ParserTestCase(
+                name = "Credit Card Charge - a later sentence's merchant is not used when the charge has none",
+                message = "Your credit card #1234 was charged for EGP 50.00. Visit us at HELP.DESK on 01/01/30",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("50.00"),
+                    currency = "EGP",
+                    type = TransactionType.CREDIT,
+                    accountLast4 = "1234",
+                    isFromCard = true,
+                    expectNullMerchant = true
+                )
+            ),
+
             // A very long name must not overflow the regex engine's stack.
             ParserTestCase(
                 name = "Credit Card Charge - very long merchant name",

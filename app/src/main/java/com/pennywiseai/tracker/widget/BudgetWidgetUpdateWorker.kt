@@ -28,6 +28,7 @@ import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
 import com.pennywiseai.tracker.data.repository.aggregateBudgetCategorySpending
 import com.pennywiseai.tracker.data.repository.budgetPercentUsed
 import com.pennywiseai.tracker.data.repository.budgetSpend
+import com.pennywiseai.tracker.data.repository.countedBy
 import com.pennywiseai.tracker.data.repository.heroBudgetGroup
 import com.pennywiseai.tracker.data.repository.homeBudgetSummary
 import com.pennywiseai.tracker.data.repository.lineParents
@@ -170,8 +171,14 @@ class BudgetWidgetUpdateWorker @AssistedInject constructor(
                 var prevLimitSpent = BigDecimal.ZERO
                 for (group in raw.budgetsWithCategories) {
                     if (group.budget.groupType != BudgetGroupType.LIMIT) continue
+                    val prevTransactions = raw.prevCycleTransactions.countedBy(group.budget, raw.scopes)
+                    // One limited to some accounts, with no categories, has no lines to add up below.
+                    if (group.categories.isEmpty() && group.budget.scope.isLimited) {
+                        prevLimitSpent += budgetSpend(group, prevTransactions, raw.parentOf, convertSplit).amount
+                        continue
+                    }
                     val (prevCategoryAmounts, _, prevTypeAmounts) = aggregateBudgetCategorySpending(
-                        transactions = raw.prevCycleTransactions,
+                        transactions = prevTransactions,
                         convertSplit = convertSplit,
                         convertIncome = convertIncome,
                         parentOf = group.lineParents(raw.parentOf)
@@ -360,7 +367,7 @@ internal suspend fun unifiedGroupSpending(
         val isTrackingAll = group.categories.isEmpty()
         val window = raw.currentWindows[group.budget.id]
         val windowTransactions = raw.currentWindowTransactions(group.budget.id).orEmpty()
-        val counted = if (ownWindows) windowTransactions else raw.allTransactions
+        val counted = if (ownWindows) windowTransactions else raw.allTransactions.countedBy(group.budget, raw.scopes)
         val rolloverSpend = if (group.budget.rolloverEnabled) {
             budgetSpend(group, windowTransactions, raw.parentOf, convertSplit)
         } else null

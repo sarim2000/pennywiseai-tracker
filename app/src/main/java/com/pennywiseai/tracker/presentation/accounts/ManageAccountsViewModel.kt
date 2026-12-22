@@ -14,6 +14,7 @@ import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.CardRepository
+import com.pennywiseai.tracker.data.repository.moveScopedBudgets
 import com.pennywiseai.tracker.domain.model.AccountType
 import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.model.toDatabaseString
@@ -597,8 +598,11 @@ class ManageAccountsViewModel @Inject constructor(
     fun deleteAccount(bankName: String, accountLast4: String) {
         viewModelScope.launch {
             try {
-                // Unlink any cards linked to this account
-                val linkedCards = _uiState.value.linkedCards[accountLast4] ?: emptyList()
+                // Before the unlink: a budget limited to this account keeps counting its cards' rows.
+                database.moveScopedBudgets(bankName, accountLast4, to = null)
+
+                // Unlink any cards linked to this account, not to another bank's with the same last 4
+                val linkedCards = _uiState.value.linkedCards[accountLast4].orEmpty().filter { it.bankName == bankName }
                 linkedCards.forEach { card ->
                     cardRepository.unlinkCard(card.id)
                 }
@@ -702,6 +706,9 @@ class ManageAccountsViewModel @Inject constructor(
                 // exist after this block commits.
                 val moved = BankAccountMergeStore.mutationMutex.withLock {
                     val movedRows = database.withTransaction {
+                        database.moveScopedBudgets(
+                            source.bankName, source.accountLast4, to = target.bankName to target.accountLast4, merged = true
+                        )
                         // Self-transfer rows (#385) reference accounts via
                         // `fromAccount` / `toAccount`. Re-target any references
                         // to the source so the detail screen's From → To stays

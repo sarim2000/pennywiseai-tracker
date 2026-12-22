@@ -42,6 +42,7 @@ import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
 import com.pennywiseai.tracker.data.repository.BudgetGroupSpending
+import com.pennywiseai.tracker.domain.model.BudgetScope
 import com.pennywiseai.tracker.domain.spending.budgetPace
 import com.pennywiseai.tracker.presentation.home.heroBudget
 import com.pennywiseai.tracker.presentation.home.rememberToday
@@ -964,7 +965,7 @@ private fun BudgetGroupSpending.paceSelectionScope(currency: String, isUnified: 
 
 /**
  * The rows behind a budget's category line: [category] over the days its spend was counted, in
- * every profile, as a budget isn't kept per profile. With [currencyOnly] only rows written in
+ * every profile, or in the accounts or profile the budget is limited to ([scope]). With [currencyOnly] only rows written in
  * [currency], as a budget counts outside unified mode; without it every currency, converted.
  * [without]: the budget's other lines, left out of [category]'s sub-categories, as a
  * sub-category with its own line doesn't count toward its parent's (#1425).
@@ -976,6 +977,7 @@ data class BudgetCategoryRows(
     val currency: String,
     val currencyOnly: Boolean,
     val without: List<String> = emptyList(),
+    val scope: BudgetScope? = null,
 )
 
 /**
@@ -989,4 +991,5 @@ internal fun BudgetGroupSpending.categoryRows(category: String, currency: String
     currency = currency,
     currencyOnly = !unified,
     without = group.categories.filter { it.matchType == null && it.categoryName != category }.map { it.categoryName },
+    scope = group.budget.scope.takeIf { it.isLimited },
 )

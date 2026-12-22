@@ -25,7 +25,7 @@ class SmartDefaultsCurrencyTest {
     }
     private val categories = mockk<CategoryDao> { coEvery { getAllCategoriesList() } returns emptyList() }
     private val prefs = mockk<BudgetPreferences> { coEvery { getBudgetCycleStartDay() } returns 1 }
-    private val repository = BudgetGroupRepository(dao, mockk(), prefs, categories, mockk(), mockk(), mockk())
+    private val repository = BudgetGroupRepository(dao, mockk(), prefs, categories, mockk(), mockk(), mockk(), mockk())
 
     @Test
     fun `a yen user gets yen-sized defaults, once`() = runBlocking {

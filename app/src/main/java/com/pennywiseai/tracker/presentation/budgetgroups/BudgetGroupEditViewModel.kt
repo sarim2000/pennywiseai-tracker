@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.entity.BudgetEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.database.entity.parentNameOf
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.BudgetBucketInput
@@ -18,10 +19,13 @@ import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.resolveBudgetWindow
 import com.pennywiseai.tracker.domain.model.BudgetCycle
+import com.pennywiseai.tracker.domain.model.BudgetScope
+import com.pennywiseai.tracker.domain.model.BudgetScopes
 import com.pennywiseai.tracker.domain.spending.BudgetRollover
 import com.pennywiseai.tracker.utils.inAppLanguage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,6 +93,10 @@ data class BudgetGroupEditUiState(
     val saved: BudgetEntity? = null,
     /** [saved]'s categories and type buckets, as (name, match type). */
     val savedScope: Set<Pair<String, String?>> = emptySet(),
+    /** The accounts or profile it counts spending from. */
+    val scope: BudgetScope = BudgetScope(),
+    /** What [scope] can be, and is named from. */
+    val scopes: BudgetScopes = BudgetScopes(),
     /** The global budget cycle start day a monthly budget without its own anchor follows. */
     val globalStartDay: Int = BudgetCycle.DEFAULT_START_DAY,
     val isLoading: Boolean = true,
@@ -100,7 +108,7 @@ data class BudgetGroupEditUiState(
     /** What the user edits, without the spending hints and pickers loaded beside it. */
     private fun edits() = listOf(
         name, color, overallAmount, categories.map { Triple(it.categoryName, it.amount, it.matchType) },
-        periodType, weekStartDay, monthStartDay, startDate, endDate, rolloverEnabled
+        periodType, weekStartDay, monthStartDay, startDate, endDate, rolloverEnabled, scope
     )
 
     val hasUnsavedChanges: Boolean get() = opened != null && !saveComplete && edits() != opened.edits()
@@ -124,7 +132,7 @@ data class BudgetGroupEditUiState(
             monthStartDay = BudgetCycle.clampStartDay(monthStartDay).takeIf { periodType == BudgetPeriodType.MONTHLY },
             rolloverEnabled = true
         )
-        val sameScope = savedScope == categories.map { it.categoryName to it.matchType }.toSet()
+        val sameScope = scope == before.scope && savedScope == categories.map { it.categoryName to it.matchType }.toSet()
         val since = BudgetRollover.sinceAfterEdit(before, after, today, globalStartDay, sameScope) ?: return false
         return !since.isBefore(startDate)
     }
@@ -137,7 +145,7 @@ data class BudgetGroupEditUiState(
         val lineOf = parentOf - categories.filter { it.matchType == null }.map { it.categoryName }.toSet()
         return copy(
             categories = categories.map { item ->
-                if (item.matchType != null) item
+                if (item.matchType != null) item.copy(currentSpending = typeSpending[item.matchType] ?: BigDecimal.ZERO)
                 else item.copy(
                     currentSpending = categorySpending.entries.fold(BigDecimal.ZERO) { sum, (name, amount) ->
                         if (name == item.categoryName || lineOf[name] == item.categoryName) sum + amount else sum
@@ -160,6 +168,10 @@ class BudgetGroupEditViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val groupId: Long = savedStateHandle.get<Long>("groupId") ?: -1L
+
+    // This month's rows, every account's, for the "Spent" hints.
+    private var monthTransactions: List<TransactionWithSplits> = emptyList()
+    private var hintsJob: Job? = null
 
     private val _uiState = MutableStateFlow(BudgetGroupEditUiState())
     val uiState: StateFlow<BudgetGroupEditUiState> = _uiState.asStateFlow()
@@ -187,46 +199,23 @@ class BudgetGroupEditViewModel @Inject constructor(
             // shows, which honours the budget's own period window.
             // Unified mode counts every currency, as the budget does, converted into the
             // form's; spending with no rate is left out.
-            val transactions = if (unifiedMode) {
+            monthTransactions = if (unifiedMode) {
                 transactionRepository.getTransactionsWithSplitsFiltered(startDate, endDate).first()
             } else {
                 transactionRepository.getTransactionsWithSplitsFiltered(startDate, endDate, currency).first()
             }
-            suspend fun inFormCurrency(amount: BigDecimal, from: String): BigDecimal? =
-                if (from.equals(currency, ignoreCase = true)) amount
-                else currencyConversionService.convertAmountOrNull(amount, from, currency)
-            // Mirror the main budget screen's routing: type-bucket-eligible
-            // outflows (INVESTMENT) are summed per type, everything else per
-            // category. Keeps the edit screen's "current spending" hint accurate
-            // for a type bucket whose transactions aren't all tagged "Investments".
-            val categorySpending = mutableMapOf<String, BigDecimal>()
-            val typeSpending = mutableMapOf<String, BigDecimal>()
-            transactions.forEach { txWithSplits ->
-                val tx = txWithSplits.transaction
-                val type = tx.transactionType
-                if (type == TransactionType.INCOME || type == TransactionType.TRANSFER) return@forEach
-                if (type in BudgetGroupRepository.BUDGET_TYPE_BUCKETS) {
-                    val amount = inFormCurrency(tx.amount, tx.currency) ?: return@forEach
-                    typeSpending[type.name] = (typeSpending[type.name] ?: BigDecimal.ZERO) + amount
-                } else {
-                    txWithSplits.getAmountByCategory().forEach { (category, splitAmount) ->
-                        val amount = inFormCurrency(splitAmount, tx.currency) ?: return@forEach
-                        val categoryName = category.ifEmpty { "Others" }
-                        categorySpending[categoryName] = (categorySpending[categoryName] ?: BigDecimal.ZERO) + amount
-                    }
-                }
-            }
+            val scopes = budgetGroupRepository.scopes().first()
 
             if (groupId > 0) {
                 val groups = budgetGroupRepository.getActiveGroups().first()
                 val group = groups.find { it.budget.id == groupId }
                 if (group != null) {
-                    // A category row's hint is filled in by withSpentHints.
+                    val (categorySpending, typeSpending) = spentThisMonth(group.budget.scope, scopes, currency)
+                    // The rows' hints are filled in by withSpentHints.
                     val assignedCategories = group.categories.map {
                         CategoryBudgetItem(
                             categoryName = it.categoryName,
                             amount = it.budgetAmount,
-                            currentSpending = it.matchType?.let { type -> typeSpending[type] } ?: BigDecimal.ZERO,
                             matchType = it.matchType
                         )
                     }
@@ -259,6 +248,8 @@ class BudgetGroupEditViewModel @Inject constructor(
                         groupType = b.groupType,
                         saved = b,
                         savedScope = group.categories.map { it.categoryName to it.matchType }.toSet(),
+                        scope = b.scope,
+                        scopes = scopes,
                         globalStartDay = globalStartDay,
                         isLoading = false
                     ).withSpentHints().let { it.copy(opened = it) }
@@ -268,6 +259,7 @@ class BudgetGroupEditViewModel @Inject constructor(
                     return@launch
                 }
             } else {
+                val (categorySpending, typeSpending) = spentThisMonth(BudgetScope(), scopes, currency)
                 val cycleStartDay = userPreferencesRepository.getBudgetCycleStartDay()
                 val initialMonthStart = cycleStartDay
                 val (initialStart, initialEnd) = defaultMonthlyWindow(today, initialMonthStart)
@@ -284,11 +276,58 @@ class BudgetGroupEditViewModel @Inject constructor(
                     monthStartDay = initialMonthStart,
                     startDate = initialStart,
                     endDate = initialEnd,
+                    scopes = scopes,
                     isLoading = false
                 ).let { it.copy(opened = it) }
             }
 
             loadAvailableCategories()
+        }
+    }
+
+    /**
+     * This month's spending per category and per type bucket, from the accounts [scope] counts.
+     * Mirrors the main budget screen's routing: type-bucket-eligible outflows (INVESTMENT) are
+     * summed per type, everything else per category. Keeps the edit screen's "current spending"
+     * hint accurate for a type bucket whose transactions aren't all tagged "Investments".
+     */
+    private suspend fun spentThisMonth(
+        scope: BudgetScope,
+        scopes: BudgetScopes,
+        currency: String
+    ): Pair<Map<String, BigDecimal>, Map<String, BigDecimal>> {
+        suspend fun inFormCurrency(amount: BigDecimal, from: String): BigDecimal? =
+            if (from.equals(currency, ignoreCase = true)) amount
+            else currencyConversionService.convertAmountOrNull(amount, from, currency)
+        val counts = scopes.matcher(scope)
+        val categorySpending = mutableMapOf<String, BigDecimal>()
+        val typeSpending = mutableMapOf<String, BigDecimal>()
+        monthTransactions.forEach { txWithSplits ->
+            val tx = txWithSplits.transaction
+            val type = tx.transactionType
+            if (type == TransactionType.INCOME || type == TransactionType.TRANSFER || !counts(tx)) return@forEach
+            if (type in BudgetGroupRepository.BUDGET_TYPE_BUCKETS) {
+                val amount = inFormCurrency(tx.amount, tx.currency) ?: return@forEach
+                typeSpending[type.name] = (typeSpending[type.name] ?: BigDecimal.ZERO) + amount
+            } else {
+                txWithSplits.getAmountByCategory().forEach { (category, splitAmount) ->
+                    val amount = inFormCurrency(splitAmount, tx.currency) ?: return@forEach
+                    val categoryName = category.ifEmpty { "Others" }
+                    categorySpending[categoryName] = (categorySpending[categoryName] ?: BigDecimal.ZERO) + amount
+                }
+            }
+        }
+        return categorySpending to typeSpending
+    }
+
+    /** Counts spending from [scope] only, "Spent" hints included. */
+    fun updateScope(scope: BudgetScope) {
+        val state = _uiState.value.copy(scope = scope)
+        _uiState.value = state
+        hintsJob?.cancel()
+        hintsJob = viewModelScope.launch {
+            val (categorySpending, typeSpending) = spentThisMonth(scope, state.scopes, state.currency)
+            _uiState.value = _uiState.value.copy(categorySpending = categorySpending, typeSpending = typeSpending).withSpentHints()
         }
     }
 
@@ -486,7 +525,8 @@ class BudgetGroupEditViewModel @Inject constructor(
                     monthStartDay = state.monthStartDay.takeIf { state.periodType == BudgetPeriodType.MONTHLY },
                     startDate = state.startDate.takeIf { state.periodType == BudgetPeriodType.CUSTOM },
                     endDate = state.endDate.takeIf { state.periodType == BudgetPeriodType.CUSTOM },
-                    rollover = state.rolloverEnabled && state.rolloverAvailable
+                    rollover = state.rolloverEnabled && state.rolloverAvailable,
+                    scope = state.scope
                 )
             } else {
                 budgetGroupRepository.createGroup(
@@ -501,7 +541,8 @@ class BudgetGroupEditViewModel @Inject constructor(
                     monthStartDay = state.monthStartDay.takeIf { state.periodType == BudgetPeriodType.MONTHLY },
                     startDate = state.startDate.takeIf { state.periodType == BudgetPeriodType.CUSTOM },
                     endDate = state.endDate.takeIf { state.periodType == BudgetPeriodType.CUSTOM },
-                    rollover = state.rolloverEnabled && state.rolloverAvailable
+                    rollover = state.rolloverEnabled && state.rolloverAvailable,
+                    scope = state.scope
                 )
             }
 

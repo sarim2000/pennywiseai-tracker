@@ -83,7 +83,8 @@ internal suspend fun homeBudgetSummary(
         // (#1425). A type-bucket row (the Investments target) reads its bucket either
         // way, as on the Budgets screen and the widget.
         val rollover = group.budget.rolloverEnabled
-        val transactions = (if (rollover) raw.currentWindowTransactions(group.budget.id) else null) ?: inWindow(window)
+        val transactions = (if (rollover) raw.currentWindowTransactions(group.budget.id) else null)
+            ?: inWindow(window).countedBy(group.budget, raw.scopes)
         val (categoryAmounts, categoryLimitBoosts, typeAmounts) = aggregateBudgetCategorySpending(
             transactions = transactions,
             convertSplit = toDisplay,
@@ -158,7 +159,8 @@ internal suspend fun homeBudgetSummary(
             windowDays = window?.days ?: 0,
             periodType = group.budget.periodType,
             carry = carry.amount.amount,
-            carryGap = carry.gap
+            carryGap = carry.gap,
+            scopeName = raw.scopes.name(group.budget.scope)
         )
     }
 
@@ -200,9 +202,10 @@ internal suspend fun homeBudgetSummary(
 /**
  * The budget Home's hero leads with: a spending limit on all expenses whose window runs
  * today. A monthly one wins, since the hero speaks of the month; otherwise the longest
- * window. Null when there's none. The Budget widget shows the same budget (#1420).
+ * window. One limited to some accounts or a profile isn't all expenses. Null when there's
+ * none. The Budget widget shows the same budget (#1420).
  */
 internal fun BudgetOverallSummary.heroBudgetGroup(today: LocalDate): BudgetGroupSpending? = groups.filter {
-    it.isTrackingAllExpenses && it.group.budget.groupType == BudgetGroupType.LIMIT && it.hasLimit &&
+    it.coversAllSpending && it.group.budget.groupType == BudgetGroupType.LIMIT && it.hasLimit &&
         it.windowDays > 0 && !today.isBefore(it.windowStart) && !today.isAfter(it.windowEnd)
 }.maxWithOrNull(compareBy({ it.periodType == BudgetPeriodType.MONTHLY }, { it.windowDays }))

@@ -29,10 +29,10 @@
     <string name="price_update_confirm">Update</string>
     <string name="price_update_open_bill">Open subscription</string>
     <string name="price_update_cancel">Cancel</string>
-    <!-- The bill was paid, edited or ended since the new price was found. %1$s subscription -->
+    <!-- Saving the new price failed. %1$s subscription -->
     <string name="price_update_error">Couldn\'t update %1$s. Try again.</string>
+    <!-- The bill was paid, edited or ended since the new price was found. %1$s subscription -->
     <string name="price_update_failed">%1$s wasn\'t changed: it was paid or edited since</string>
-    <!-- Spoken for the dot on a bill's menu button when a new price waits there -->
     <!-- Mark-as-paid sheet: a charge at another price than the bill's -->
     <string name="mark_paid_new_price">New price</string>
     <!-- %1$s new amount -->

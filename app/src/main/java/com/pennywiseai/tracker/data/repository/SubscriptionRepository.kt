@@ -322,13 +322,15 @@ class SubscriptionRepository @Inject constructor(
      * charge, at between half and double the old amount. Only a suggestion: the
      * user confirms it from the alert before [recordPriceChange] runs.
      * Due is the cycle around the charge ([RecurringCharge.dueAround]), so a
-     * first new-price alert left unanswered doesn't stop later ones.
+     * first new-price alert left unanswered doesn't stop later ones. A charge at
+     * another bill's price is that one's payment ([RecurringCharge.paysAtItsPrice]).
      */
-    suspend fun priceChangedSubscriptionFor(charge: TransactionEntity): SubscriptionEntity? =
-        if (charge.transactionType !in RecurringCharge.SPEND_TYPES) null
-        else activeExpenseSubscriptionsFor(charge.merchantName, charge.currency).firstOrNull {
-            RecurringCharge.isNewPriceFor(it, charge)
-        }
+    suspend fun priceChangedSubscriptionFor(charge: TransactionEntity): SubscriptionEntity? {
+        if (charge.transactionType !in RecurringCharge.SPEND_TYPES) return null
+        val bills = activeExpenseSubscriptionsFor(charge.merchantName, charge.currency)
+        return bills.firstOrNull { RecurringCharge.isNewPriceFor(it, charge) }
+            ?.takeUnless { RecurringCharge.paysAtItsPrice(bills, charge) }
+    }
 
     /**
      * [recordCharge] for a charge at a new price: the subscription now bills

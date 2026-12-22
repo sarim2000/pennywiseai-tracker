@@ -333,8 +333,11 @@ class SubscriptionsViewModel @Inject constructor(
     /** "All 12 payments made" when that payment was a plan's last (#1061): its row has moved to Cancelled. */
     private suspend fun finishedPlan(subscriptionId: Long): UiText? =
         subscriptionRepository.getSubscriptionById(subscriptionId)
-            ?.takeIf { it.state == SubscriptionState.ENDED && it.totalPayments != null }
-            ?.let { UiText.Res(R.string.subscriptions_msg_plan_done, listOf(it.merchantName, it.paymentsMade)) }
+            ?.takeIf(RecurringCharge::isPlanDone)
+            ?.let(::planDoneMessage)
+
+    private fun planDoneMessage(sub: SubscriptionEntity): UiText =
+        UiText.Res(R.string.subscriptions_msg_plan_done, listOf(sub.merchantName, sub.paymentsMade))
 
     /** Ends the settled check on [subscriptionId]'s row, unless a newer one took over. */
     fun clearSettled(subscriptionId: Long) {
@@ -357,22 +360,24 @@ class SubscriptionsViewModel @Inject constructor(
      * Matching: case-insensitive merchant exact, in the bill's currency, over
      * the last 30 days and after the bill's last payment, EXPENSE only, excluding
      * phantoms we've created ourselves and charges already recorded against a
-     * bill. Charges at the bill's price come first; one at another price is
-     * offered too (a plan switch), and the sheet marks it as a new price.
+     * bill (or marked recurring by hand, which looks the same). Of those,
+     * [RecurringCharge.linkCandidates]: charges at the bill's price first, then any
+     * at another price around its due date, which the sheet marks as a new price.
+     * None for an income subscription, which an expense never pays.
      */
     suspend fun candidatesFor(
         sub: SubscriptionEntity,
     ): List<com.pennywiseai.tracker.data.database.entity.TransactionEntity> {
+        if (sub.direction == SubscriptionDirection.INCOME) return emptyList()
         // A charge on or before the last payment is that payment, or older than it.
         val cutoff = listOfNotNull(java.time.LocalDate.now().minusDays(30), sub.lastPaidAt?.plusDays(1))
             .max().atStartOfDay()
-        return transactionRepository.findRecentExpensesByMerchant(
+        val charges = transactionRepository.findRecentExpensesByMerchant(
             merchant = sub.merchantName,
             currency = sub.currency,
-            amount = sub.amount,
             since = cutoff,
-            limit = 5,
         )
+        return RecurringCharge.linkCandidates(sub, charges, limit = 5)
     }
 
     /**
@@ -408,7 +413,9 @@ class SubscriptionsViewModel @Inject constructor(
                 transactionRepository.getTransactionsBetweenDates(from, java.time.LocalDateTime.of(9999, 12, 31, 0, 0)),
             ) { subscriptions, transactions ->
                 val spends = transactions.filter { it.transactionType in RecurringCharge.SPEND_TYPES }
-                subscriptions.mapNotNull { sub -> RecurringCharge.pendingNewPrice(sub, spends)?.let { sub.id to it } }.toMap()
+                subscriptions.mapNotNull { sub ->
+                    RecurringCharge.pendingNewPrice(sub, spends, bills = subscriptions)?.let { sub.id to it }
+                }.toMap()
             }.flowOn(Dispatchers.Default).collect { pending ->
                 _uiState.value = _uiState.value.copy(newPrices = pending)
             }
@@ -436,14 +443,19 @@ class SubscriptionsViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(markPaidMessage = UiText.Res(R.string.price_update_error, listOf(merchant)))
     }
 
-    private fun priceUpdatedMessage(sub: SubscriptionEntity): UiText = UiText.Res(
-        R.string.recurring_alert_price_updated,
-        listOf(
-            sub.merchantName,
-            CurrencyFormatter.formatCurrency(sub.amount, sub.currency),
-            sub.nextPaymentDate?.format(AppDates.dayMonthFormatter()).orEmpty(),
-        )
-    )
+    private fun priceUpdatedMessage(sub: SubscriptionEntity): UiText =
+        if (RecurringCharge.isPlanDone(sub)) {
+            planDoneMessage(sub)
+        } else {
+            UiText.Res(
+                R.string.recurring_alert_price_updated,
+                listOf(
+                    sub.merchantName,
+                    CurrencyFormatter.formatCurrency(sub.amount, sub.currency),
+                    sub.nextPaymentDate?.let(AppDates::dayMonth).orEmpty(),
+                )
+            )
+        }
 
     /**
      * Link an existing bank-derived transaction as this subscription's

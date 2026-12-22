@@ -82,6 +82,21 @@ class LinkWithNewPriceTest {
     }
 
     @Test
+    fun `a new price in a cycle already paid is not a second payment`() = runBlocking {
+        val today = LocalDate.now()
+        val paid = bill.copy(lastPaidAt = today.minusDays(2), nextPaymentDate = today.minusDays(2).plusMonths(1))
+        coEvery { subscriptions.getSubscriptionById(4) } returns paid
+        coEvery { transactions.getTransactionById(9) } returns charge().copy(dateTime = today.atStartOfDay())
+
+        val refused = MarkSubscriptionPaidUseCase.Result.AlreadyMarked(paid.nextPaymentDate!!)
+        assertEquals(refused, useCase.linkWithNewPrice(4, 9, null))
+        // The bill's own cycle spelled out is no switch either.
+        assertEquals(refused, useCase.linkWithNewPrice(4, 9, "monthly"))
+        coVerify(exactly = 0) { subscriptions.recordPriceChange(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { transactions.updateTransaction(any()) }
+    }
+
+    @Test
     fun `a charge already paying a bill, deleted, or from before the last payment pays nothing`() = runBlocking {
         val paid = bill.copy(lastPaidAt = mar1)
         coEvery { subscriptions.getSubscriptionById(4) } returns paid

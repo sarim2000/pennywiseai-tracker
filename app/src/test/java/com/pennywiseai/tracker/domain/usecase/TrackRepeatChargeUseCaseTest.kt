@@ -136,6 +136,34 @@ class TrackRepeatChargeUseCaseTest {
     }
 
     @Test
+    fun `a leftover alert doesn't reprice another bill`() = runBlocking {
+        // The menu already moved the 10 bill to 15.49, so the alert's charge now looks like the 20 bill's.
+        val other = bill.copy(id = 6, amount = BigDecimal("20"))
+        coEvery { subscriptions.priceChangedSubscriptionFor(any()) } returns other
+        coEvery { transactions.getTransactionById(2) } returns charge(2, now).copy(isRecurring = true)
+
+        assertNull(useCase.applyPriceChange(2))
+        coVerify(exactly = 0) { subscriptions.recordPriceChange(any(), any(), any(), any()) }
+
+        // Unrecorded, it's that bill's new price.
+        coEvery { transactions.getTransactionById(2) } returns charge(2, now)
+        coEvery { subscriptions.getSubscriptionById(6) } returns other
+        useCase.applyPriceChange(2)
+        coVerify { subscriptions.recordPriceChange(other, BigDecimal("15.49"), now.toLocalDate()) }
+    }
+
+    @Test
+    fun `update price refuses another bill's own payment`() = runBlocking {
+        coEvery { transactions.getTransactionById(2) } returns charge(2, now)
+        coEvery { subscriptions.getSubscriptionById(5) } returns bill
+        coEvery { subscriptions.activeExpenseSubscriptionsFor(any(), any()) } returns
+            listOf(bill, bill.copy(id = 6, amount = BigDecimal("15.49")))
+
+        assertNull(useCase.applyPriceChangeTo(5, 2))
+        coVerify(exactly = 0) { subscriptions.recordPriceChange(any(), any(), any(), any()) }
+    }
+
+    @Test
     fun `a merchant marked not recurring is not offered`() = runBlocking {
         every { preferences.dismissedRecurringSuggestions } returns flowOf(setOf("USD|netflixcom"))
 

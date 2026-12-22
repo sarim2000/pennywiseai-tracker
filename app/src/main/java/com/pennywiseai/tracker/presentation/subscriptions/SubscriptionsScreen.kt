@@ -701,7 +701,7 @@ private fun SwipeableSubscriptionItem(
     onMarkAsEnded: () -> Unit = {},
     onEdit: (merchantName: String, amount: BigDecimal, nextDate: LocalDate?, category: String?, account: AccountBalanceEntity?, accountChanged: Boolean, totalPayments: Int?, paymentsMade: Int, share: BillShareInput) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
     onDelete: () -> Unit = {},
-    /** A charge at a new price nothing has settled yet: the menu offers "Update price", marked with a dot. */
+    /** A charge at a new price nothing has settled yet: the menu offers "Update price". */
     newPrice: TransactionEntity? = null,
     onUpdatePrice: (TransactionEntity) -> Unit = {},
 ) {

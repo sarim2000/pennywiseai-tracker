@@ -17,6 +17,7 @@ import com.pennywiseai.tracker.domain.review.CurrencyReview
 import com.pennywiseai.tracker.domain.review.CycleTotal
 import com.pennywiseai.tracker.domain.review.ReviewRange
 import com.pennywiseai.tracker.domain.spending.PaydayProjection
+import com.pennywiseai.tracker.domain.spending.RecurringCharge
 import com.pennywiseai.tracker.domain.spending.Runway
 import com.pennywiseai.tracker.domain.usecase.TrackRepeatChargeUseCase
 import com.pennywiseai.tracker.utils.Money
@@ -67,6 +68,9 @@ data class InsightsUiState(
 /** What the Insights card's "Update price" did. */
 sealed interface PriceUpdateOutcome {
     data class Updated(val name: String, val price: Money, val nextPayment: LocalDate?) : PriceUpdateOutcome
+
+    /** The charge was a plan's last payment, so there's no next one to name. */
+    data class PlanDone(val name: String, val payments: Int) : PriceUpdateOutcome
 
     /** Paid, edited or ended since the card was worked out: nothing changed. */
     data class Unchanged(val name: String) : PriceUpdateOutcome
@@ -205,10 +209,11 @@ class InsightsViewModel @Inject constructor(
             val updated = runCatching { trackRepeatChargeUseCase.applyPriceChangeTo(action.subscriptionId, action.transactionId) }
                 .onFailure { Log.w(TAG, "Couldn't update a subscription price", it) }
                 .getOrNull()
-            _priceUpdate.value = if (updated != null) {
-                PriceUpdateOutcome.Updated(updated.merchantName, Money(updated.amount, updated.currency), updated.nextPaymentDate)
-            } else {
-                PriceUpdateOutcome.Unchanged(merchantName)
+            _priceUpdate.value = when {
+                updated == null -> PriceUpdateOutcome.Unchanged(merchantName)
+                RecurringCharge.isPlanDone(updated) -> PriceUpdateOutcome.PlanDone(updated.merchantName, updated.paymentsMade)
+                else ->
+                    PriceUpdateOutcome.Updated(updated.merchantName, Money(updated.amount, updated.currency), updated.nextPaymentDate)
             }
         }
     }

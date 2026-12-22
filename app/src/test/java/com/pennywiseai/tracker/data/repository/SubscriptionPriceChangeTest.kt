@@ -47,6 +47,13 @@ class SubscriptionPriceChangeTest {
     }
 
     @Test
+    fun `a charge at another bill's price is not offered`() = runBlocking {
+        val sibling = subscription.copy(id = 4, amount = BigDecimal("300"))
+        coEvery { dao.getSubscriptionsByStateList(SubscriptionState.ACTIVE) } returns listOf(subscription, sibling)
+        assertNull(repository.priceChangedSubscriptionFor(charge(LocalDate.of(2027, 2, 10))))
+    }
+
+    @Test
     fun `confirming it bills the new price and moves past the charge's cycle`() = runBlocking {
         val feb10 = LocalDate.of(2027, 2, 10)
 

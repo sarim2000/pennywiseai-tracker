@@ -194,19 +194,21 @@ class MarkSubscriptionPaidUseCase @Inject constructor(
             ?: return Result.AlreadyMarked(nextPaymentDate = scheduled)
         val paidAt = linkedTxn.dateTime.toLocalDate()
 
-        // A new plan starts at a charge after the last payment, whatever the old
-        // cycle says: the re-tap guard below would refuse an Annual bill's switch.
-        if (newPlan != null && linkedTxn.currency.equals(sub.currency, ignoreCase = true)) {
+        val takesNewPrice = newPlan != null && linkedTxn.currency.equals(sub.currency, ignoreCase = true)
+        // A switch to another cycle starts at a charge after the last payment, whatever
+        // the old cycle says: the guard would refuse an Annual bill's switch.
+        val switchesCycle = takesNewPrice && newPlan.billingCycle?.equals(sub.billingCycle, ignoreCase = true) == false
+        // Same-cycle re-tap guard — see [execute] for the semantic.
+        if (!switchesCycle && isRetap(sub.lastPaidAt, scheduled, sub.billingCycle)) {
+            return Result.AlreadyMarked(nextPaymentDate = scheduled)
+        }
+
+        if (takesNewPrice) {
             subscriptionRepository.recordPriceChange(sub, linkedTxn.amount, paidAt, newPlan.billingCycle)
             transactionRepository.updateTransaction(linkedTxn.copy(isRecurring = true))
             val next = subscriptionRepository.getSubscriptionById(sub.id)?.nextPaymentDate ?: scheduled
             Log.i(TAG, "Linked txn=$transactionId to sub=${sub.id} at its new price → nextPaymentDate=$next")
             return Result.Linked(transactionId = transactionId, nextPaymentDate = next)
-        }
-
-        // Same-cycle re-tap guard — see [execute] for the semantic.
-        if (isRetap(sub.lastPaidAt, scheduled, sub.billingCycle)) {
-            return Result.AlreadyMarked(nextPaymentDate = scheduled)
         }
 
         val nextDate = subscriptionRepository.advance(scheduled, sub.billingCycle)

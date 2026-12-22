@@ -130,8 +130,58 @@ class RecurringChargeTest {
         // The newest unsettled one: not one already on a bill, nor one before the last payment.
         val jan10 = LocalDate.of(2027, 1, 10)
         val charges = listOf(charge(6, jan10), charge(7, feb10), charge(8, LocalDate.of(2027, 3, 11)).copy(isRecurring = true))
-        assertEquals(7L, RecurringCharge.pendingNewPrice(bill, charges)?.id)
-        assertNull(RecurringCharge.pendingNewPrice(bill.copy(lastPaidAt = feb10), charges))
+        assertEquals(7L, RecurringCharge.pendingNewPrice(bill, charges, listOf(bill))?.id)
+        assertNull(RecurringCharge.pendingNewPrice(bill.copy(lastPaidAt = feb10), charges, listOf(bill)))
+    }
+
+    private val mar10 = LocalDate.of(2027, 3, 10)
+    private fun bill(id: Long, amount: String, due: LocalDate? = mar10, cycle: String = "Monthly") = SubscriptionEntity(
+        id = id, merchantName = "Synthetic Telecom", amount = BigDecimal(amount), currency = "EGP",
+        nextPaymentDate = due, billingCycle = cycle,
+    )
+
+    private fun paid(id: Long, amount: String, on: LocalDate) = TransactionEntity(
+        id = id, amount = BigDecimal(amount), merchantName = "Synthetic Telecom", category = "Bills",
+        transactionType = TransactionType.EXPENSE, dateTime = on.atStartOfDay(), transactionHash = "p$id", currency = "EGP",
+    )
+
+    @Test
+    fun `another bill's own payment is not a new price`() {
+        val small = bill(1, "130")
+        val big = bill(2, "200")
+        val payment = listOf(paid(1, "200", mar10))
+        assertNull(RecurringCharge.pendingNewPrice(small, payment, listOf(small, big)))
+        // Also once that bill has moved on a cycle, as paying it does.
+        val moved = big.copy(nextPaymentDate = LocalDate.of(2027, 4, 10), lastPaidAt = mar10)
+        assertNull(RecurringCharge.pendingNewPrice(small, payment, listOf(small, moved)))
+        // Neither one's price: a new price for either. An annual bill due months away can't claim it.
+        assertEquals(1L, RecurringCharge.pendingNewPrice(small, listOf(paid(1, "160", mar10)), listOf(small, big))?.id)
+        val annual = bill(3, "200", LocalDate.of(2027, 9, 10), "Annual")
+        assertEquals(1L, RecurringCharge.pendingNewPrice(small, payment, listOf(small, annual))?.id)
+    }
+
+    @Test
+    fun `the sheet offers the bill's price on any day and another price only near its due date`() {
+        val sub = bill(1, "100")
+        val midCycle = LocalDate.of(2027, 2, 22)
+        val own = paid(1, "100", midCycle)
+        val annualSwitch = paid(2, "1000", LocalDate.of(2027, 3, 8))
+        // An ordinary purchase at the same shop, nowhere near the due date.
+        val purchase = paid(3, "80", midCycle)
+        assertEquals(listOf(own, annualSwitch), RecurringCharge.linkCandidates(sub, listOf(annualSwitch, purchase, own), 5))
+        // The window's edges, and a schedule left a cycle behind.
+        assertEquals(1, RecurringCharge.linkCandidates(sub, listOf(paid(4, "80", LocalDate.of(2027, 3, 15))), 5).size)
+        assertEquals(0, RecurringCharge.linkCandidates(sub, listOf(paid(4, "80", LocalDate.of(2027, 3, 16))), 5).size)
+        assertEquals(1, RecurringCharge.linkCandidates(sub, listOf(paid(4, "80", LocalDate.of(2027, 4, 9))), 5).size)
+        // Nothing scheduled: only the bill's own price.
+        assertEquals(listOf(own), RecurringCharge.linkCandidates(sub.copy(nextPaymentDate = null), listOf(annualSwitch, own), 5))
+        // Newer purchases near the due date don't push the bill's own payment out.
+        val busy = (10L..16L).map { paid(it, "50", mar10) }
+        assertEquals(own, RecurringCharge.linkCandidates(sub, busy + own, 5).first())
+        assertEquals(5, RecurringCharge.linkCandidates(sub, busy + own, 5).size)
+        // Income is never paid by an expense.
+        val salary = sub.copy(direction = com.pennywiseai.tracker.data.database.entity.SubscriptionDirection.INCOME)
+        assertEquals(emptyList<TransactionEntity>(), RecurringCharge.linkCandidates(salary, listOf(own), 5))
     }
 
     @Test

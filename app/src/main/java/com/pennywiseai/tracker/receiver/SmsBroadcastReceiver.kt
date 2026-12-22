@@ -447,8 +447,14 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             if (tracked == null) {
                 notificationManager.cancel(notificationId)
             } else {
-                val next = tracked.nextPaymentDate?.format(java.time.format.DateTimeFormatter.ofPattern("d MMM")).orEmpty()
-                val text = if (priceUpdated) {
+                val next = tracked.nextPaymentDate?.let { com.pennywiseai.tracker.utils.AppDates.dayMonth(it) }.orEmpty()
+                val text = if (priceUpdated && com.pennywiseai.tracker.domain.spending.RecurringCharge.isPlanDone(tracked)) {
+                    context.getString(
+                        R.string.subscriptions_msg_plan_done,
+                        context.bidiIsolate(tracked.merchantName),
+                        tracked.paymentsMade
+                    )
+                } else if (priceUpdated) {
                     context.getString(
                         R.string.recurring_alert_price_updated,
                         context.bidiIsolate(tracked.merchantName),

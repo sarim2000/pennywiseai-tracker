@@ -26,10 +26,10 @@
     <string name="price_update_confirm">تحديث</string>
     <string name="price_update_open_bill">فتح الاشتراك</string>
     <string name="price_update_cancel">إلغاء</string>
-    <!-- The bill was paid, edited or ended since the new price was found. %1$s subscription -->
+    <!-- Saving the new price failed. %1$s subscription -->
     <string name="price_update_error">تعذّر تحديث %1$s. حاول مرة أخرى.</string>
+    <!-- The bill was paid, edited or ended since the new price was found. %1$s subscription -->
     <string name="price_update_failed">لم يتغير %1$s: تم دفعه أو تعديله منذ ذلك الحين</string>
-    <!-- Spoken for the dot on a bill's menu button when a new price waits there -->
     <!-- Mark-as-paid sheet: a charge at another price than the bill's -->
     <string name="mark_paid_new_price">سعر جديد</string>
     <!-- %1$s new amount -->

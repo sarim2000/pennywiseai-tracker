@@ -152,8 +152,9 @@ fun InsightsScreen(
             R.string.recurring_alert_price_updated,
             outcome.name,
             outcome.price.format(),
-            outcome.nextPayment?.format(AppDates.dayMonthFormatter()).orEmpty(),
+            outcome.nextPayment?.let { AppDates.dayMonth(it) }.orEmpty(),
         )
+        is PriceUpdateOutcome.PlanDone -> stringResource(R.string.subscriptions_msg_plan_done, outcome.name, outcome.payments)
         is PriceUpdateOutcome.Unchanged -> stringResource(R.string.price_update_failed, outcome.name)
         null -> null
     }

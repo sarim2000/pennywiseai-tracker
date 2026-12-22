@@ -27,6 +27,13 @@ class AppDatesTest {
     }
 
     @Test
+    fun dayMonth_addsTheYearOnlyWhenItIsNotThisOne() {
+        AppDates.dateFormatStyle = DateFormatStyle.DAY_MONTH_YEAR
+        assertEquals(oct31.format(AppDates.dayMonthFormatter()), AppDates.dayMonth(oct31, today = LocalDate.of(2026, 1, 1)))
+        assertEquals(oct31.format(AppDates.dateFormatter()), AppDates.dayMonth(oct31, today = LocalDate.of(2025, 12, 31)))
+    }
+
+    @Test
     fun otherLanguages_keepTheirRegion() {
         val ptBR = Locale.forLanguageTag("pt-BR")
         assertEquals(ptBR, AppDates.locale(ptBR))

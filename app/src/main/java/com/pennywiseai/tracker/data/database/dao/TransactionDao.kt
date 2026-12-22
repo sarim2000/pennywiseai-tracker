@@ -764,16 +764,15 @@ interface TransactionDao {
     suspend fun getImportMatchRows(from: LocalDateTime, to: LocalDateTime): List<ImportMatchRow>
 
     /**
-     * Recent EXPENSE transactions at [merchant] in [currency], at any amount, newest first —
-     * the payments the mark-as-paid sheet offers to link (#412). Any amount, so
-     * a charge at a new price (a plan switch) can be linked too; the sheet
-     * marks those, and one at the bill's price reads as its plain payment.
+     * Recent EXPENSE transactions at [merchant] in [currency], at any amount, newest first:
+     * what the mark-as-paid sheet picks the payments it offers to link from (#412,
+     * [com.pennywiseai.tracker.domain.spending.RecurringCharge.linkCandidates]).
      *
      * Skips phantom rows we created ourselves (`subpay-...`, `autopay-...`
      * transaction hashes) so the user only sees real bank-derived
      * payments to link against, and charges already recorded against a bill.
-     * Charges within 5% of [amount] (the bill's price) come first, before the
-     * limit, so a busy merchant's other purchases can't push the payment out.
+     * Those are marked recurring, so a charge the user marked recurring by hand
+     * is skipped too: nothing tells the two apart.
      */
     @Transaction
     @Query("""
@@ -785,16 +784,12 @@ interface TransactionDao {
           AND is_recurring = 0
           AND date_time >= :since
           AND (transaction_hash NOT LIKE 'subpay-%' AND transaction_hash NOT LIKE 'autopay-%')
-        ORDER BY ABS(CAST(amount AS REAL) - CAST(:amount AS REAL)) <= CAST(:amount AS REAL) * 0.05 DESC,
-          date_time DESC
-        LIMIT :limit
+        ORDER BY date_time DESC
     """)
     suspend fun findRecentExpensesByMerchant(
         merchant: String,
         currency: String,
-        amount: BigDecimal,
         since: LocalDateTime,
-        limit: Int = 20,
     ): List<TransactionEntity>
 
     @Transaction

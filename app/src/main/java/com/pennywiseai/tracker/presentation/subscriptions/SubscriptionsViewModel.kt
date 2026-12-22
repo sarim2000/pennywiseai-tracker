@@ -242,7 +242,7 @@ class SubscriptionsViewModel @Inject constructor(
     ) {
         viewModelScope.launch {
             val existing = subscriptionRepository.getSubscriptionById(id) ?: return@launch
-            val (myShareAmount, shareSplitCount) = share.toColumns()
+            val (myShareAmount, shareSplitCount) = share.toColumns(existing, amount)
             subscriptionRepository.updateSubscription(
                 existing.copy(
                     merchantName = merchantName.trim(),

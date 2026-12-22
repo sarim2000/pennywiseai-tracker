@@ -219,6 +219,7 @@ internal fun settingsSearchIndex(sdkInt: Int = Build.VERSION.SDK_INT): List<Sett
                 R.string.settings_search_keywords_app_lock,
             ),
         ),
+        Row(R.string.amounts_hide, R.string.settings_hide_amounts_subtitle),
         Row(R.string.settings_shake_to_hide_title, R.string.settings_shake_to_hide_subtitle),
     )
     section(

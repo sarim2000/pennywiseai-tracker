@@ -84,7 +84,7 @@ class BackupImporterEncryptedTest {
         assertEquals(ImportResult.PassphraseRequired, importer.importBackup(uri))
         // The provider now serves plain JSON for the same file.
         fileBytes = plain
-        assertEquals(ImportResult.Error(NOT_ENCRYPTED), importer.importBackup(uri, passphrase = passphrase.toCharArray()))
+        assertEquals(ImportResult.Error(NOT_ENCRYPTED, R.string.settings_backup_restore_not_encrypted), importer.importBackup(uri, passphrase = passphrase.toCharArray()))
         confirmVerified(database)
     }
 
@@ -92,7 +92,7 @@ class BackupImporterEncryptedTest {
     fun unparsableDecryptedContentIsNotQuotedInTheError() = runBlocking {
         val secret = "synthetic-decrypted-content"
         fileBytes = seal("{\"created\": $secret".toByteArray())
-        assertEquals(ImportResult.Error(UNREADABLE), importer.importBackup(uri, passphrase = passphrase.toCharArray()))
+        assertEquals(ImportResult.Error(UNREADABLE, R.string.settings_backup_restore_unreadable), importer.importBackup(uri, passphrase = passphrase.toCharArray()))
         val error = assertThrows(BackupImporter.BackupReadException::class.java) {
             importer.decodeBackup(ByteArrayInputStream(fileBytes), passphrase.toCharArray(), temp.root)
         }

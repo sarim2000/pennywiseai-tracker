@@ -110,9 +110,13 @@ fun rememberAmountInputTransformation(currency: String): InputTransformation {
     return remember(currency, decimalComma) { amountInputTransformation({ MinorUnits.digits(currency) }, { decimalComma }) }
 }
 
-internal fun amountInputTransformation(fractionDigits: () -> Int, decimalComma: () -> Boolean) = InputTransformation {
+internal fun amountInputTransformation(
+    fractionDigits: () -> Int,
+    decimalComma: () -> Boolean,
+    allowNegative: () -> Boolean = { false }
+) = InputTransformation {
     val typed = asCharSequence().toString()
-    when (val text = normalizeAmount(typed, fractionDigits(), decimalComma(), before = originalText.toString())) {
+    when (val text = normalizeAmount(typed, fractionDigits(), decimalComma(), before = originalText.toString(), allowNegative())) {
         null -> revertAllChanges()
         typed -> Unit
         else -> replace(0, length, text)
@@ -124,10 +128,16 @@ internal fun amountInputTransformation(fractionDigits: () -> Int, decimalComma: 
  * than [fractionDigits] and more than [before] had: after a switch to a currency with fewer
  * decimals, deleting them still works.
  */
-internal fun normalizeAmount(typed: String, fractionDigits: Int, decimalComma: Boolean, before: String = ""): String? {
+internal fun normalizeAmount(
+    typed: String,
+    fractionDigits: Int,
+    decimalComma: Boolean,
+    before: String = "",
+    allowNegative: Boolean = false
+): String? {
     fun decimals(text: String) = text.split(*AmountInput.OPERATORS.toCharArray()).maxOf { it.substringAfter('.', "").length }
-    return AmountInput.normalize(typed, decimalComma)?.takeIf { text ->
-        decimals(text) <= fractionDigits || decimals(text) <= decimals(AmountInput.normalize(before, decimalComma).orEmpty())
+    return AmountInput.normalize(typed, decimalComma, allowNegative)?.takeIf { text ->
+        decimals(text) <= fractionDigits || decimals(text) <= decimals(AmountInput.normalize(before, decimalComma, allowNegative).orEmpty())
     }
 }
 
@@ -139,10 +149,15 @@ class AmountSumHint(val text: String, val isError: Boolean)
  * plain amount. Not masked while amounts are hidden: the sum being typed is on screen.
  */
 @Composable
-fun amountSumHint(text: String, currency: String): AmountSumHint? {
-    if (!AmountInput.hasOperator(text)) return null
+fun amountSumHint(text: String, currency: String, allowNegative: Boolean = false): AmountSumHint? {
+    // A negative left over from a field that allowed one (the account type changed): say why Save is off.
+    if (!allowNegative && (text.startsWith("−") || text.startsWith("-"))) {
+        return AmountSumHint(stringResource(R.string.calculator_must_be_positive), isError = true)
+    }
+    // "−500" where a sign is allowed is a plain amount, not a sum.
+    if (!AmountInput.hasOperator(if (allowNegative) text.removePrefix("−") else text)) return null
     return when (val outcome = AmountExpression.check(text, MinorUnits.digits(currency))) {
-        is AmountExpression.Outcome.Amount -> if (outcome.value.signum() > 0) {
+        is AmountExpression.Outcome.Amount -> if (allowNegative || outcome.value.signum() > 0) {
             AmountSumHint("= " + CurrencyFormatter.formatCurrency(outcome.value, currency, maskIfHidden = false, appFont = true), isError = false)
         } else {
             AmountSumHint(stringResource(R.string.calculator_must_be_positive), isError = true)

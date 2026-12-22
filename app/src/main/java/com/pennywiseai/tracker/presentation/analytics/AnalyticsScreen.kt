@@ -209,9 +209,6 @@ fun AnalyticsScreen(
                 title = stringResource(R.string.nav_analytics),
                 overline = stringResource(R.string.analytics_overline),
                 hazeState = hazeState,
-                // The summary card carries the eye; a fourth bar item truncates the title.
-                // The bar keeps it only for amounts shown without that card.
-                revealAmountsAction = hasData && !showHero,
                 actionContent = {
                     IconButton(onClick = onNavigateToInsights, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Default.Insights, contentDescription = stringResource(R.string.insights_title))
@@ -289,6 +286,12 @@ fun AnalyticsScreen(
                         },
                         onSeePeriod = { period -> drillDown(daysDrillDown(period.start, period.end)) }
                     )
+                }
+            }
+
+            if (uiState.unratedCount > 0) {
+                item(key = "unrated") {
+                    Footnote(pluralStringResource(R.plurals.analytics_unrated_note, uiState.unratedCount, uiState.unratedCount))
                 }
             }
 

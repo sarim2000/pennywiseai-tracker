@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
+import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.spending.CardBillStatus
 import com.pennywiseai.tracker.domain.spending.CardTotals
 import com.pennywiseai.tracker.ui.components.AmountByCurrency
@@ -74,6 +75,8 @@ fun ManageAccountsScreen(
     var selectedAccount by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedAccountEntity by remember { mutableStateOf<com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity?>(null) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var cardToUnlink by remember { mutableStateOf<Long?>(null) }
+    var cardToDelete by remember { mutableStateOf<Long?>(null) }
     var accountToDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showHiddenAccounts by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
@@ -196,7 +199,9 @@ fun ManageAccountsScreen(
             )
         }
     ) { paddingValues ->
-        if (uiState.accounts.isEmpty()) {
+        if (uiState.isLoading) {
+            // Nothing until the first emission: "No accounts" would flash on every open.
+        } else if (uiState.accounts.isEmpty()) {
             // Empty State
             Box(
                 modifier = Modifier
@@ -259,9 +264,7 @@ fun ManageAccountsScreen(
                     onViewHistory = {
                         onNavigateToBalanceHistory(account.bankName, account.accountLast4)
                     },
-                    onUnlinkCard = { cardId ->
-                        viewModel.unlinkCard(cardId)
-                    },
+                    onUnlinkCard = { cardId -> cardToUnlink = cardId },
                     onDeleteAccount = {
                         accountToDelete = account.bankName to account.accountLast4
                         showDeleteConfirmDialog = true
@@ -408,9 +411,7 @@ fun ManageAccountsScreen(
                                 onLinkToAccount = { accountLast4 ->
                                     viewModel.linkCardToAccount(card.id, accountLast4)
                                 },
-                                onDeleteCard = { cardId ->
-                                    viewModel.deleteCard(cardId)
-                                },
+                                onDeleteCard = { cardId -> cardToDelete = cardId },
                                 onUpdateCard = { bankName, cardType, nickname ->
                                     viewModel.updateCardDetails(card.id, bankName, cardType, nickname)
                                 }
@@ -526,6 +527,7 @@ fun ManageAccountsScreen(
             UpdateCreditCardDialog(
                 bankName = selectedAccount!!.first,
                 accountLast4 = selectedAccount!!.second,
+                currency = accountCurrency(selectedAccountEntity!!),
                 currentOutstanding = selectedAccountEntity!!.balance,
                 currentLimit = selectedAccountEntity!!.creditLimit ?: BigDecimal.ZERO,
                 onDismiss = {
@@ -550,6 +552,8 @@ fun ManageAccountsScreen(
             UpdateBalanceDialog(
                 bankName = selectedAccount!!.first,
                 accountLast4 = selectedAccount!!.second,
+                currency = accountCurrency(selectedAccountEntity!!),
+                allowNegative = selectedAccountEntity!!.getAccountType().canBeOverdrawn,
                 onDismiss = {
                     showUpdateDialog = false
                     selectedAccount = null
@@ -669,6 +673,42 @@ fun ManageAccountsScreen(
         SupportDevelopmentDialog(onDismiss = { showSupportDialog = false })
     }
 
+    cardToUnlink?.let { cardId ->
+        AlertDialog(
+            onDismissRequest = { cardToUnlink = null },
+            title = { Text(stringResource(R.string.manage_accounts_unlink_card_confirm_title)) },
+            text = { Text(stringResource(R.string.manage_accounts_unlink_card_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { cardToUnlink = null; viewModel.unlinkCard(cardId) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.manage_accounts_unlink_card))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { cardToUnlink = null }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.accounts_action_cancel))
+                }
+            }
+        )
+    }
+
+    cardToDelete?.let { cardId ->
+        AlertDialog(
+            onDismissRequest = { cardToDelete = null },
+            title = { Text(stringResource(R.string.manage_accounts_delete_card_confirm_title)) },
+            text = { Text(stringResource(R.string.manage_accounts_delete_card_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { cardToDelete = null; viewModel.deleteCard(cardId) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.accounts_action_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { cardToDelete = null }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.accounts_action_cancel))
+                }
+            }
+        )
+    }
+
     // Offer to move existing transactions that carry an explicit, mismatched
     // profile after the account's profile changes (#420).
     pendingProfileReassign?.let { pending ->
@@ -782,11 +822,7 @@ private fun AccountsSummaryCards(
 
 /** The currency an account's totals on this screen are kept in. */
 private fun accountCurrency(account: AccountBalanceEntity): String =
-    CurrencyFormatter.resolveAccountCurrency(
-        sourceType = account.sourceType,
-        storedCurrency = account.currency,
-        bankName = account.bankName
-    )
+    account.resolvedCurrency
 
 /**
  * Totals across the visible credit cards: the limit they leave unused and what's

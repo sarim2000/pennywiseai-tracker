@@ -26,6 +26,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +38,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
@@ -279,6 +286,12 @@ fun SafeToSpendSheet(
                     GroupedRow(
                         position = ListItemPosition.from(i, state.accounts.size),
                         onClick = if (choosing && !negative) ({ onSetIncluded(account, !included) }) else null,
+                        // One TalkBack stop: the row carries the checkbox state, the Checkbox has no callback.
+                        modifier = if (choosing) Modifier.semantics {
+                            role = Role.Checkbox
+                            toggleableState = ToggleableState(included)
+                            if (negative) disabled()
+                        } else Modifier,
                         containerColor = MaterialTheme.colorScheme.surface,
                         contentPadding = PaddingValues(vertical = Dimensions.Padding.listRowVertical)
                     ) {
@@ -294,7 +307,8 @@ fun SafeToSpendSheet(
                         if (choosing) {
                             Checkbox(
                                 checked = included,
-                                onCheckedChange = { onSetIncluded(account, it) },
+                                onCheckedChange = null,
+                                modifier = Modifier.minimumInteractiveComponentSize(),
                                 enabled = !negative
                             )
                         } else {

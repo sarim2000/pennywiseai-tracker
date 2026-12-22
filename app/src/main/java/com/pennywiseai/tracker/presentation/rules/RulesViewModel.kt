@@ -248,7 +248,8 @@ class RulesViewModel @Inject constructor(
                 }
                 _sharingMessage.value = listOf(UiText.Plural(R.plurals.rules_exported, exportable.size))
             } catch (e: Exception) {
-                _sharingMessage.value = listOf(UiText.Res(R.string.rules_export_failed, listOf(e.message.orEmpty())))
+                android.util.Log.e("RulesViewModel", "Exporting rules failed", e)
+                _sharingMessage.value = listOf(UiText.Res(R.string.rules_export_error))
             }
         }
     }
@@ -299,7 +300,11 @@ class RulesViewModel @Inject constructor(
                     }
                 }
             } catch (e: Exception) {
-                _sharingMessage.value = listOf(e.message?.let { UiText.Plain(it) } ?: UiText.Res(R.string.rules_import_failed))
+                android.util.Log.e("RulesViewModel", "Importing rules failed", e)
+                // Our own checks (file too large, not a rules file, newer version) say what's wrong;
+                // anything else (I/O, database) is not for the user to read.
+                val ours = e is IllegalArgumentException || e is IllegalStateException
+                _sharingMessage.value = listOf(e.message?.takeIf { ours }?.let { UiText.Plain(it) } ?: UiText.Res(R.string.rules_import_failed))
             } finally {
                 _isLoading.value = false
             }

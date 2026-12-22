@@ -86,6 +86,7 @@
     <string name="add_account_invested_hint">Optional: what you put in, to show your gain. Blank means the same as the current value.</string>
     <string name="add_account_credit_limit_label">Credit Limit</string>
     <string name="add_account_credit_limit_hint">Optional: Set credit limit for utilization tracking</string>
+    <string name="add_account_credit_limit_invalid">Enter a limit above 0, or leave it blank for no limit</string>
 
     <!-- ══ Merge accounts sheet ══ -->
     <string name="merge_accounts_title">Merge accounts</string>

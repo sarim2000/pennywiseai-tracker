@@ -117,4 +117,15 @@ class TransactionSearchTest {
         assertEquals(rows, filterBySearch(rows, "", emptyMap(), emptyMap()))
         assertEquals(rows, filterBySearch(rows, "   ", emptyMap(), emptyMap()))
     }
+
+    @Test
+    fun `while amounts are hidden a number matches no amount or sms text`() {
+        val row = tx(amount = "210.00", reference = "SYN-REF", smsBody = "Synthetic Rs 210 debited")
+        fun found(query: String) = filterBySearch(listOf(row), query, emptyMap(), emptyMap(), amountsHidden = true).isNotEmpty()
+        assertTrue(filterBySearch(listOf(row), "210", emptyMap(), emptyMap()).isNotEmpty())
+        assertFalse(found("210"))
+        assertFalse(found("210.00"))
+        assertTrue(found("syn-ref"))
+        assertTrue(found("debited"))
+    }
 }

@@ -29,7 +29,8 @@ import com.pennywiseai.tracker.ui.theme.Spacing
 fun AddScreen(
     viewModel: AddViewModel = hiltViewModel(),
     initialForm: AddForm = AddForm.TRANSACTION,
-    onNavigateBack: () -> Unit = {}
+    onNavigateBack: () -> Unit = {},
+    onAddAccount: () -> Unit = {}
 ) {
     var form by rememberSaveable { mutableStateOf(initialForm) }
     val hasUnsavedChanges by viewModel.hasUnsavedChanges.collectAsStateWithLifecycle()
@@ -49,7 +50,7 @@ fun AddScreen(
                     .padding(top = Spacing.sm)
             )
             when (form) {
-                AddForm.TRANSACTION -> TransactionTabContent(viewModel = viewModel, onSave = onNavigateBack)
+                AddForm.TRANSACTION -> TransactionTabContent(viewModel = viewModel, onSave = onNavigateBack, onAddAccount = onAddAccount)
                 AddForm.SUBSCRIPTION -> SubscriptionTabContent(viewModel = viewModel, onSave = onNavigateBack)
             }
         }

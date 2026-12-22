@@ -268,7 +268,8 @@ class ImportStatementViewModel @Inject constructor(
                 _uiState.value = ImportStatementUiState.Success(result, check)
                 statementImportedMoment(result)?.let(mascotMoments::announce)
             } catch (e: Exception) {
-                _uiState.value = ImportStatementUiState.Error(e.message?.let { UiText.Plain(it) } ?: UiText.Res(R.string.import_statement_error_failed))
+                android.util.Log.e("ImportStatementVM", "Saving the imported statement failed", e)
+                _uiState.value = ImportStatementUiState.Error(UiText.Res(R.string.import_statement_error_failed))
             }
         }
     }

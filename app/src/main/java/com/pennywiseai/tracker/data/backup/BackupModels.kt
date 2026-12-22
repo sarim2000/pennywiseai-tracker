@@ -537,7 +537,8 @@ sealed class ImportResult {
 sealed class ExportResult {
     /** [skippedReceipts] PDFs were too large to include, so the backup holds the rest. */
     data class Success(val file: java.io.File, val skippedReceipts: Int = 0) : ExportResult()
-    data class Error(val message: String) : ExportResult()
+    /** [userMessageRes], when set, is shown instead of [message] (which stays for the log). */
+    data class Error(val message: String, @StringRes val userMessageRes: Int? = null) : ExportResult()
 }
 
 /**

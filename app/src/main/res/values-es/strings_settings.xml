@@ -164,25 +164,18 @@
     <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">Llegaron transacciones nuevas mientras confirmabas, así que no se eliminó nada. Ahora hay %1$d. Revisa el número e inténtalo de nuevo.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_delete_all_result_error">No se pudieron eliminar las transacciones: %1$s</string>
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">Estado de la copia de seguridad</string>
     <string name="settings_backup_created_choose">¡Copia de seguridad creada! Elige dónde guardarla.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_export_failed">Error al exportar: %1$s</string>
-    <string name="settings_export_error">Error de exportación: %1$s</string>
     <string name="settings_backup_saved">¡Copia de seguridad guardada!</string>
-    <string name="settings_backup_save_failed">No se pudo guardar la copia de seguridad: %1$s</string>
     <string name="settings_importing_backup">Importando copia de seguridad…</string>
     <string name="settings_import_backup_success">¡Importación completada! Se importaron %1$d transacciones y %2$d categorías. Se omitieron %3$d duplicados.</string>
     <string name="settings_import_backup_success_with_skipped_rows">¡Importación completada! Se importaron %1$d transacciones y %2$d categorías. Se omitieron %3$d duplicados. No se pudieron importar %4$d filas.</string>
-    <string name="settings_import_failed">Error al importar: %1$s</string>
-    <string name="settings_import_error">Error de importación: %1$s</string>
     <string name="settings_importing_transactions">Importando transacciones…</string>
     <string name="settings_import_csv_success">Se importaron %1$d transacciones y se omitieron %2$d duplicados</string>
     <string name="settings_import_csv_success_with_failed_rows">Se importaron %1$d transacciones, se omitieron %2$d duplicados y no se pudieron leer %3$d filas</string>
     <string name="settings_folder_backup_disabled">Copia de seguridad automática en carpeta desactivada</string>
-    <string name="settings_folder_access_failed">No se pudo acceder a la carpeta seleccionada: %1$s</string>
     <string name="settings_folder_select_first">Primero elige una carpeta para las copias</string>
     <string name="settings_folder_not_writable">No se puede escribir en la carpeta de copias seleccionada</string>
     <string name="settings_folder_backup_saved">Copia de seguridad guardada en la carpeta</string>
@@ -224,6 +217,7 @@
     <string name="settings_ai_delete">Eliminar</string>
     <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_cancel_download">Cancelar descarga</string>
+    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_info">Chatea con la AI sobre tus gastos y obtén ideas financieras. Todas las conversaciones se quedan en privado en tu dispositivo.</string>
     <!-- Developer -->
     <string name="settings_developer_section">Desarrollador</string>

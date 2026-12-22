@@ -181,11 +181,7 @@ internal fun AccountItem(
     val name = alias ?: account.bankName
     // Resolve so the list matches Account Detail — SMS-tracked non-INR accounts
     // show their parser currency, not stored INR.
-    val currency = CurrencyFormatter.resolveAccountCurrency(
-        sourceType = account.sourceType,
-        storedCurrency = account.currency,
-        bankName = account.bankName
-    )
+    val currency = account.resolvedCurrency
 
     Box {
         AccountRowFrame(

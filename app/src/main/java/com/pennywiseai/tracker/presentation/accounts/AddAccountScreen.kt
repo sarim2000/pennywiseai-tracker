@@ -30,6 +30,7 @@ import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.toShape
+import com.pennywiseai.tracker.ui.components.discardChangesGuard
 import com.pennywiseai.tracker.ui.components.orSupporting
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
@@ -61,6 +62,11 @@ fun AddAccountScreen(
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val hazeState = remember { HazeState() }
+    // Anything typed or picked (the currency follows the base currency on its own, so it's left out).
+    val dirty = with(formState) {
+        listOf(bankName, accountLast4, balance, creditLimit, invested).any { it.isNotBlank() } || accountType != AccountType.SAVINGS
+    }
+    val back = discardChangesGuard(dirty, onNavigateBack)
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehaviorLarge.nestedScrollConnection),
@@ -73,7 +79,7 @@ fun AddAccountScreen(
                 title = stringResource(R.string.add_account_title),
                 hasBackButton = true,
                 navigationContent = {
-                    IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = back, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.accounts_back))
                     }
                 },
@@ -250,6 +256,8 @@ fun AddAccountScreen(
             val credit = formState.accountType == AccountType.CREDIT
             val investment = formState.accountType == AccountType.INVESTMENT
             val stackSize = if (credit || investment) 4 else 3
+            // Up here so Save can tell a sum that isn't an amount ("5÷0") from a blank limit.
+            val limit = if (credit) rememberAmountEntry(formState.creditLimit, viewModel::updateCreditLimit, formState.currency) else null
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(Spacing.Layout.groupedListGap)
@@ -282,7 +290,12 @@ fun AddAccountScreen(
                     colors = acctColors
                 )
 
-                val balance = rememberAmountEntry(formState.balance, viewModel::updateBalance, formState.currency)
+                val balance = rememberAmountEntry(
+                    formState.balance,
+                    viewModel::updateBalance,
+                    formState.currency,
+                    allowNegative = formState.accountType.canBeOverdrawn
+                )
                 val balanceSum = balance.sumHint
                 TextField(
                     state = balance.state,
@@ -329,16 +342,18 @@ fun AddAccountScreen(
                 }
 
                 // Credit Limit (only for credit cards)
-                if (credit) {
-                    val limit = rememberAmountEntry(formState.creditLimit, viewModel::updateCreditLimit, formState.currency)
+                if (limit != null) {
                     val limitSum = limit.sumHint
+                    val limitInvalid = !isCreditLimitValid(formState.creditLimit)
                     TextField(
                         state = limit.state,
                         inputTransformation = limit.inputTransformation,
                         label = { Text(stringResource(R.string.add_account_credit_limit_label), fontWeight = FontWeight.SemiBold) },
                         leadingIcon = { Icon(Icons.Default.CreditScore, contentDescription = null) },
-                        isError = limitSum?.isError == true,
-                        supportingText = limitSum.orSupporting { Text(stringResource(R.string.add_account_credit_limit_hint)) },
+                        isError = limitSum?.isError == true || limitInvalid,
+                        supportingText = limitSum.orSupporting {
+                            Text(stringResource(if (limitInvalid) R.string.add_account_credit_limit_invalid else R.string.add_account_credit_limit_hint))
+                        },
                         modifier = Modifier.fillMaxWidth().then(limit.modifier),
                         lineLimits = TextFieldLineLimits.SingleLine,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -353,7 +368,7 @@ fun AddAccountScreen(
                 onClick = withCommittedText {
                     viewModel.addAccount(onSaved = onNavigateBack)
                 },
-                enabled = formState.canSave,
+                enabled = formState.canSave && limit?.isNotAnAmount != true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),

@@ -50,7 +50,8 @@ fun BalanceHistoryScreen(
     onNavigateBack: () -> Unit,
     viewModel: BalanceHistoryViewModel = hiltViewModel()
 ) {
-    val balanceHistory by viewModel.history.collectAsStateWithLifecycle()
+    val loadedHistory by viewModel.history.collectAsStateWithLifecycle()
+    val balanceHistory = loadedHistory.orEmpty()
     val bankName = viewModel.bankName
     val accountLast4 = viewModel.accountLast4
     var editingId by remember { mutableStateOf<Long?>(null) }
@@ -93,7 +94,9 @@ fun BalanceHistoryScreen(
 
             Spacer(modifier = Modifier.height(Spacing.md))
 
-            if (balanceHistory.isEmpty()) {
+            if (loadedHistory == null) {
+                // Nothing until the first read: the empty state would flash on every open.
+            } else if (balanceHistory.isEmpty()) {
                 PennyWiseEmptyState(
                     icon = Icons.Default.History,
                     headline = stringResource(R.string.balance_history_empty_title),
@@ -116,7 +119,8 @@ fun BalanceHistoryScreen(
                         val rowCurrency = CurrencyFormatter.resolveAccountCurrency(
                             sourceType = balance.sourceType,
                             storedCurrency = balance.currency,
-                            bankName = bankName
+                            bankName = bankName,
+                            currencyChosen = balance.currencyChosen
                         )
 
                         BalanceHistoryItem(
@@ -496,7 +500,9 @@ private fun BalanceHistoryItem(
                                 Spacer(modifier = Modifier.height(Spacing.xs))
 
                                 Text(
-                                    text = if (isExpanded) smsSource else stringResource(R.string.balance_history_sms_truncated, smsSource.take(80)),
+                                    text = CurrencyFormatter.maskAmountsIn(smsSource).let { sms ->
+                                        if (isExpanded) sms else stringResource(R.string.balance_history_sms_truncated, sms.take(80))
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = if (isExpanded) Int.MAX_VALUE else 2,

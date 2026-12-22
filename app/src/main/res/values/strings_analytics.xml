@@ -11,6 +11,10 @@
     <string name="analytics_top_categories">Top Categories</string>
     <string name="analytics_toggle_view">Toggle View</string>
     <!-- %1$s = formatted refund amount -->
+    <plurals name="analytics_unrated_note">
+        <item quantity="one">%d transaction in another currency isn\'t counted: it has no exchange rate yet. Add or refresh it in Settings › Currency › Exchange Rates.</item>
+        <item quantity="other">%d transactions in other currencies aren\'t counted: they have no exchange rate yet. Add or refresh them in Settings › Currency › Exchange Rates.</item>
+    </plurals>
     <string name="analytics_refund_note">Total is net of %1$s in refunds. Category bars can\'t go below zero, so they may add up to more than the total shown.</string>
     <string name="analytics_category_rounding_note">Converted category amounts can round differently from the spending total.</string>
     <string name="analytics_top_tags">Top Tags</string>
@@ -18,6 +22,7 @@
     <string name="analytics_by_account">By Account</string>
     <string name="analytics_by_day_of_week">By day of week</string>
     <string name="analytics_no_tag">No tag</string>
+    <string name="analytics_unknown_account">Unknown account</string>
     <string name="analytics_tag_overlap_note">A transaction with several tags counts under each one, so tag totals can add up to more than the total.</string>
     <string name="analytics_tag_refund_note">The spending total includes refunds. Tag amounts are shown before refunds.</string>
 
@@ -261,15 +266,14 @@
     <!-- %1$s = category name -->
     <string name="categories_msg_already_exists">Category \'%1$s\' already exists</string>
     <string name="categories_msg_created">Category created successfully</string>
-    <!-- %1$s = error detail -->
-    <string name="categories_msg_save_error">Error saving category: %1$s</string>
+    <string name="categories_msg_save_failed">Couldn\'t save the category. Try again.</string>
     <string name="categories_msg_system_not_deletable">System categories cannot be deleted</string>
     <string name="categories_msg_deleted">Category deleted successfully</string>
     <string name="categories_msg_cannot_delete">Cannot delete this category</string>
-    <string name="categories_msg_delete_error">Error deleting category: %1$s</string>
+    <string name="categories_msg_delete_failed">Couldn\'t delete the category. Try again.</string>
     <string name="categories_msg_hidden">%1$s hidden</string>
     <string name="categories_msg_shown">%1$s shown</string>
-    <string name="categories_msg_update_error">Error updating category: %1$s</string>
+    <string name="categories_msg_update_failed">Couldn\'t update the category. Try again.</string>
 
     <!-- Category edit dialog -->
     <string name="category_edit_title_add">Add Category</string>
@@ -290,6 +294,7 @@
     <string name="category_edit_delete">Delete category</string>
     <string name="category_edit_delete_title">Delete category?</string>
     <string name="category_edit_delete_message">\"%1$s\" will be removed. Existing transactions keep their current label. This can\'t be undone.</string>
+    <string name="category_edit_delete_children">Its sub-categories will become top-level categories.</string>
 
     <!-- ══ Subscriptions screen ══ -->
     <string name="subscriptions_title">Subscriptions</string>

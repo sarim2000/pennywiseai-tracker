@@ -28,12 +28,10 @@
     <string name="txn_export_action_close">Fermer</string>
     <string name="txn_export_action_retry">Réessayer</string>
     <!-- Transaction detail: errors -->
-    <string name="txn_detail_error_add_adjustment">Impossible d\'ajouter l\'ajustement : %1$s</string>
     <string name="txn_detail_error_amount_positive_number">Le montant doit être un nombre positif</string>
     <string name="txn_detail_error_category_exists_income">Une catégorie nommée \"%1$s\" existe déjà en tant que revenu</string>
     <string name="txn_detail_error_category_exists_expense">Une catégorie nommée \"%1$s\" existe déjà en tant que dépense</string>
     <string name="txn_detail_error_category_exists_other_parent">Une catégorie nommée « %1$s » existe déjà sous un autre parent</string>
-    <string name="txn_detail_error_create_category">Impossible de créer la catégorie: %1$s</string>
     <string name="txn_detail_error_splits_unavailable">Les fractions ne sont disponibles que pour les dépenses et les achats par carte</string>
     <string name="txn_detail_error_splits_min">Au moins 2 fractions sont requises</string>
     <string name="txn_detail_error_splits_positive">Tous les montants divisés doivent être positifs</string>
@@ -43,11 +41,7 @@
     <string name="txn_detail_error_same_accounts">Les comptes source et destination doivent être différents</string>
     <string name="txn_detail_error_loan_type_locked">Cette transaction fait partie d\'un prêt. Retirez-la du prêt avant de la faire passer de revenu à dépense, ou inversement.</string>
     <string name="txn_detail_error_loan_currency_locked">Cette transaction fait partie d\'un prêt. Retirez-la du prêt avant de changer sa devise.</string>
-    <string name="txn_detail_error_tag_rule">Sauvegardé, mais impossible de créer la règle d\'étiquette : %1$s</string>
-    <string name="txn_detail_error_save">Échec de l\'enregistrement des modifications : %1$s</string>
     <string name="txn_detail_error_delete">Échec de la suppression de la transaction</string>
-    <string name="txn_detail_error_create_loan">Échec de la création du prêt: %1$s</string>
-    <string name="txn_detail_error_unlink_loan">Échec de la dissociation du prêt: %1$s</string>
     <!-- Transaction types -->
     <string name="txn_type_income">Revenu</string>
     <string name="txn_type_expense">Dépenses</string>

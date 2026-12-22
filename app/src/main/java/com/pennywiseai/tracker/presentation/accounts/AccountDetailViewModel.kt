@@ -175,10 +175,11 @@ class AccountDetailViewModel @Inject constructor(
                 }
 
                 // Compute billed/unbilled outstanding for credit cards with a statement day
-                val statementDay = _uiState.value.currentBalance?.statementDay
-                val billedUnbilled = if (statementDay != null) {
-                    computeBilledUnbilled(allTransactions, statementDay)
-                } else null
+                val billedUnbilled = latestBalance?.let { card ->
+                    card.statementDay?.let { day ->
+                        billedUnbilled(allTransactions, day, card.balance, primaryCurrencyForAccount(card), LocalDate.now())
+                    }
+                }
 
                 _uiState.update { state ->
                     state.copy(
@@ -254,49 +255,14 @@ class AccountDetailViewModel @Inject constructor(
         return startDate to endDate
     }
 
-    /**
-     * Splits CREDIT transactions into billed and unbilled based on [statementDay].
-     * Returns (billed, unbilled) where:
-     *   - billed = CREDIT transactions from the previous statement close to the most recent close
-     *   - unbilled = CREDIT transactions from the most recent close to today
-     */
-    private fun computeBilledUnbilled(
-        allTransactions: List<TransactionEntity>,
-        statementDay: Int
-    ): Pair<BigDecimal, BigDecimal> {
-        val today = LocalDate.now()
-        val day = statementDay.coerceIn(1, 28)
-
-        // Most recent statement close date
-        val lastClose = if (today.dayOfMonth > day) {
-            today.withDayOfMonth(day)
-        } else {
-            today.minusMonths(1).withDayOfMonth(day)
-        }
-        val prevClose = lastClose.minusMonths(1)
-
-        val creditTxs = allTransactions.filter {
-            it.transactionType == com.pennywiseai.tracker.data.database.entity.TransactionType.CREDIT
-        }
-
-        val billed = creditTxs
-            .filter { it.dateTime.toLocalDate().isAfter(prevClose) && !it.dateTime.toLocalDate().isAfter(lastClose) }
-            .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.amount }
-
-        val unbilled = creditTxs
-            .filter { it.dateTime.toLocalDate().isAfter(lastClose) }
-            .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.amount }
-
-        return billed to unbilled
-    }
-
     // Derives the account's display currency from its latest balance row. Pure function
     // of the flowed balance so the caller stays reactive to currency edits.
     private fun primaryCurrencyForAccount(latestBalance: AccountBalanceEntity?): String {
         return CurrencyFormatter.resolveAccountCurrency(
             sourceType = latestBalance?.sourceType,
             storedCurrency = latestBalance?.currency ?: "INR",
-            bankName = bankName
+            bankName = bankName,
+            currencyChosen = latestBalance?.currencyChosen == true
         )
     }
 }
@@ -325,7 +291,7 @@ internal fun balanceChartPoints(
     }
 
     fun statedCurrency(row: AccountBalanceEntity): String? = row.currency.takeIf { currency ->
-        parser == null || currency in bankCurrencies || anchorOf(row)?.currency == currency
+        parser == null || row.currencyChosen || currency in bankCurrencies || anchorOf(row)?.currency == currency
     }
 
     // An edit supplies evidence for later snapshots. It cannot relabel earlier balances.
@@ -342,6 +308,33 @@ internal fun balanceChartPoints(
     return chartHistory.filter { currencyOf(it) == accountCurrency }.map { row ->
         BalancePoint(timestamp = row.timestamp, balance = row.balance, currency = accountCurrency)
     }
+}
+
+/**
+ * Splits a card's [outstanding] into (billed, unbilled) for a statement closing on
+ * [statementDay]. Unbilled is what was charged in [currency] since the last close;
+ * payments clear the oldest debt first, so it only drops once nothing billed is left
+ * (capped at [outstanding]). Billed is the rest, so the two always add up to it.
+ * Charges in another currency are left out, as they are of the outstanding (#888).
+ */
+internal fun billedUnbilled(
+    transactions: List<TransactionEntity>,
+    statementDay: Int,
+    outstanding: BigDecimal,
+    currency: String,
+    today: LocalDate
+): Pair<BigDecimal, BigDecimal> {
+    val day = statementDay.coerceIn(1, 28)
+    val lastClose = if (today.dayOfMonth > day) today.withDayOfMonth(day) else today.minusMonths(1).withDayOfMonth(day)
+    val owed = outstanding.max(BigDecimal.ZERO)
+    val charged = transactions
+        .filter {
+            it.transactionType == com.pennywiseai.tracker.data.database.entity.TransactionType.CREDIT &&
+                it.currency == currency && it.dateTime.toLocalDate().isAfter(lastClose)
+        }
+        .fold(BigDecimal.ZERO) { acc, tx -> acc + tx.amount }
+    val unbilled = charged.min(owed)
+    return (owed - unbilled) to unbilled
 }
 
 data class AccountDetailUiState(
@@ -368,7 +361,9 @@ data class AccountDetailUiState(
      * currency in unified mode, which only the converted income/expense totals are in.
      */
     val accountCurrency: String
-        get() = CurrencyFormatter.resolveAccountCurrency(currentBalance?.sourceType, currentBalance?.currency ?: "INR", bankName)
+        get() = CurrencyFormatter.resolveAccountCurrency(
+            currentBalance?.sourceType, currentBalance?.currency ?: "INR", bankName, currentBalance?.currencyChosen == true
+        )
 }
 
 enum class DateRange(@StringRes val labelRes: Int) {

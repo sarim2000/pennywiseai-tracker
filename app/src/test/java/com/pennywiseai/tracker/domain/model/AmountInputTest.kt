@@ -94,4 +94,29 @@ class AmountInputTest {
         assertNull(AmountInput.fold("5÷0", 2))
         assertNull(AmountInput.fold("12", 2))
     }
+
+    @Test
+    fun `an overdrawn balance can be negative only where allowed`() {
+        fun typed(text: String) = AmountInput.normalize(text, decimalComma = false, allowNegative = true)
+        fun result(text: String) = AmountInput.comesTo(text, 2, allowNegative = true)
+
+        assertEquals("−", typed("-"))
+        assertEquals("−500", typed("-500"))
+        assertEquals("-500", result(typed("-500")!!))
+        // A plain signed amount isn't a sum, so it's handed on as the same amount unsigned would be.
+        assertEquals("-1000000000000000", result("−1000000000000000"))
+        assertEquals("1000000000000000", result("1000000000000000"))
+        assertEquals("-500.00", result(typed("200-700")!!))
+        assertEquals("-500", AmountInput.fold("200−700", 2, allowNegative = true))
+        assertEquals("5", result(typed("5-")!!))
+        assertNull(typed("--5"))
+        assertEquals("", result("−"))
+        assertEquals("−", AmountInput.append("", '−', allowNegative = true))
+        assertEquals("", AmountInput.append("", '−'))
+
+        // Off (every other amount field): no leading minus, and a sum below zero is no amount.
+        assertNull(AmountInput.normalize("-500", decimalComma = false))
+        assertEquals("", AmountInput.comesTo("200−700", 2))
+        assertNull(AmountInput.fold("200−700", 2))
+    }
 }

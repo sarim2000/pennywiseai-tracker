@@ -32,12 +32,10 @@
     <string name="txn_export_action_close">Закрыць</string>
     <string name="txn_export_action_retry">Паўтарыць</string>
     <!-- Transaction detail: errors -->
-    <string name="txn_detail_error_add_adjustment">Не ўдалося дадаць карэкціроўку: %1$s</string>
     <string name="txn_detail_error_amount_positive_number">Сума павінна быць дадатным лікам</string>
     <string name="txn_detail_error_category_exists_income">Катэгорыя «%1$s» ужо існуе як даход</string>
     <string name="txn_detail_error_category_exists_expense">Катэгорыя «%1$s» ужо існуе як выдатак</string>
     <string name="txn_detail_error_category_exists_other_parent">Катэгорыя «%1$s» ужо існуе ў іншай бацькоўскай катэгорыі</string>
-    <string name="txn_detail_error_create_category">Не ўдалося стварыць катэгорыю: %1$s</string>
     <string name="txn_detail_error_splits_unavailable">Падзел даступны толькі для выдаткаў і пакупак картай</string>
     <string name="txn_detail_error_splits_min">Патрэбна прынамсі 2 часткі</string>
     <string name="txn_detail_error_splits_positive">Усе сумы частак павінны быць дадатнымі</string>
@@ -47,11 +45,7 @@
     <string name="txn_detail_error_same_accounts">Рахункі адпраўкі і атрымання павінны адрознівацца</string>
     <string name="txn_detail_error_loan_type_locked">Гэтая транзакцыя ўваходзіць у пазыку. Выдаліце яе з пазыкі, перш чым мяняць даход на выдатак ці наадварот.</string>
     <string name="txn_detail_error_loan_currency_locked">Гэтая транзакцыя ўваходзіць у пазыку. Выдаліце яе з пазыкі, перш чым мяняць валюту.</string>
-    <string name="txn_detail_error_tag_rule">Захавана, але не ўдалося стварыць правіла для тэгаў: %1$s</string>
-    <string name="txn_detail_error_save">Не ўдалося захаваць змены: %1$s</string>
     <string name="txn_detail_error_delete">Не ўдалося выдаліць транзакцыю</string>
-    <string name="txn_detail_error_create_loan">Не ўдалося стварыць пазыку: %1$s</string>
-    <string name="txn_detail_error_unlink_loan">Не ўдалося адвязаць пазыку: %1$s</string>
     <!-- Transaction types -->
     <string name="txn_type_income">Даход</string>
     <string name="txn_type_expense">Выдатак</string>

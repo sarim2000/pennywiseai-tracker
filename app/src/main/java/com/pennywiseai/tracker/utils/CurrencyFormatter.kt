@@ -464,14 +464,16 @@ object CurrencyFormatter {
      * (their stored value may be the INR default even for a non-INR bank, or a foreign
      * spend's). With no parser for the bank, the stored value is all we know: a USD
      * account must not become INR. Shared by Account Detail, onboarding, and Settings
-     * so the rule stays consistent everywhere.
+     * so the rule stays consistent everywhere. A currency the user picked ([currencyChosen])
+     * is trusted too: a hand-made card's newest row is a TRANSACTION row once it has one.
      */
     fun resolveAccountCurrency(
         sourceType: String?,
         storedCurrency: String,
-        bankName: String?
+        bankName: String?,
+        currencyChosen: Boolean
     ): String {
-        return if (sourceType == "MANUAL") {
+        return if (sourceType == "MANUAL" || currencyChosen) {
             storedCurrency
         } else {
             val parser = bankName?.let { BankParserFactory.getParserByName(it) } ?: return storedCurrency

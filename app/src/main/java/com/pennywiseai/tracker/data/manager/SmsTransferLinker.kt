@@ -10,7 +10,6 @@ import com.pennywiseai.tracker.data.ledger.MATCH_WINDOW
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.withLock
@@ -268,9 +267,9 @@ class SmsTransferLinker internal constructor(
         val bank = target.bank
         val own = txn.accountNumber ?: return false
         val ownRow = balances.getOwnBalanceRow(bank, own, txn.id) ?: return false
-        if (accountCurrency(ownRow.sourceType, ownRow.currency, bank) != txn.currency) return false
+        if (ownRow.resolvedCurrency != txn.currency) return false
         val farLatest = balances.getLatestBalance(bank, target.acct) ?: return false
-        if (accountCurrency(farLatest.sourceType, farLatest.currency, bank) != txn.currency) return false
+        if (farLatest.resolvedCurrency != txn.currency) return false
         if (!balances.hasSmsBalance(bank, target.acct) && !transactionDao.hasSmsRowsOn(bank, target.acct)) return false
         if (balances.isManualAccount(bank, target.acct) || ignoredAccounts.isIgnored(bank, target.acct)) return false
         if (!balances.canWriteTransferLeg(bank, target.acct, txn.dateTime)) return false
@@ -290,9 +289,6 @@ class SmsTransferLinker internal constructor(
             transactionDao.setTransferFromSide(txn.id, target.bank, target.acct, now)
         }
     }
-
-    private fun accountCurrency(sourceType: String?, currency: String, bank: String): String =
-        CurrencyFormatter.resolveAccountCurrency(sourceType, currency, bank)
 
     internal companion object {
         private const val TAG = "SmsTransferLinker"

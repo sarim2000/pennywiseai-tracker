@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.ui.components.CategoryAvatar
+import com.pennywiseai.tracker.ui.components.CategoryDeleteConfirmDialog
 import com.pennywiseai.tracker.ui.components.CategoryEditDialog
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
@@ -51,6 +52,8 @@ fun CategoriesScreen(
     val saveError by viewModel.saveError.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    // A swiped row asks first, like the edit sheet's Delete.
+    var pendingDelete by remember { mutableStateOf<CategoryEntity?>(null) }
     val scope = rememberCoroutineScope()
 
     // Show snackbar messages
@@ -137,7 +140,7 @@ fun CategoriesScreen(
                         SwipeableCategoryItem(
                             category = category,
                             onEdit = { viewModel.showEditDialog(category) },
-                            onDelete = { viewModel.deleteCategory(category) },
+                            onDelete = { pendingDelete = category },
                             onToggleHidden = { viewModel.toggleCategoryHidden(category.id) }
                         )
                     }
@@ -158,13 +161,25 @@ fun CategoriesScreen(
                         SwipeableCategoryItem(
                             category = category,
                             onEdit = { viewModel.showEditDialog(category) },
-                            onDelete = { viewModel.deleteCategory(category) },
+                            onDelete = { pendingDelete = category },
                             onToggleHidden = { viewModel.toggleCategoryHidden(category.id) }
                         )
                     }
                 }
             }
         }
+    }
+
+    pendingDelete?.let { cat ->
+        CategoryDeleteConfirmDialog(
+            category = cat,
+            hasSubCategories = categories.any { it.parentId == cat.id },
+            onConfirm = {
+                viewModel.deleteCategory(cat)
+                pendingDelete = null
+            },
+            onDismiss = { pendingDelete = null }
+        )
     }
 
     // Add/Edit Dialog
@@ -201,9 +216,17 @@ private fun SwipeableCategoryItem(
     // Not rememberSaveable: a restored row (e.g. after Undo) must start at rest, or onDismiss re-fires.
     val threshold = SwipeToDismissBoxDefaults.positionalThreshold
     val dismissState = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, threshold) }
+    val scope = rememberCoroutineScope()
     // M3 re-runs onDismiss whenever the lambda changes while dismissed, so keep it stable.
+    // The row slides back while the confirm asks; a confirmed delete removes it.
     val currentOnDelete by rememberUpdatedState(onDelete)
-    val onDismiss = remember { { _: SwipeToDismissBoxValue -> currentOnDelete() } }
+    val onDismiss = remember {
+        { _: SwipeToDismissBoxValue ->
+            currentOnDelete()
+            scope.launch { dismissState.reset() }
+            Unit
+        }
+    }
 
     SwipeToDismissBox(
         state = dismissState,

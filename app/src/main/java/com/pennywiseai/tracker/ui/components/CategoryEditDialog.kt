@@ -274,27 +274,14 @@ fun CategoryEditDialog(
     }
 
     if (showDeleteConfirm && category != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text(stringResource(R.string.category_edit_delete_title)) },
-            text = {
-                Text(stringResource(R.string.category_edit_delete_message, categoryLabel(category.name)))
+        CategoryDeleteConfirmDialog(
+            category = category,
+            hasSubCategories = hasChildren,
+            onConfirm = {
+                showDeleteConfirm = false
+                onDelete?.invoke()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDelete?.invoke()
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    ),
-                    shapes = ButtonDefaults.shapes()
-                ) { Text(stringResource(R.string.categories_action_delete)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.categories_action_cancel)) }
-            }
+            onDismiss = { showDeleteConfirm = false }
         )
     }
 }
@@ -377,4 +364,37 @@ private fun IconField(
             )
         }
     }
+}
+
+/** Asks before deleting [category]; shared by the edit sheet and the Categories swipe. */
+@Composable
+fun CategoryDeleteConfirmDialog(
+    category: CategoryEntity,
+    hasSubCategories: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.category_edit_delete_title)) },
+        text = {
+            val message = stringResource(R.string.category_edit_delete_message, categoryLabel(category.name))
+            Text(
+                if (hasSubCategories) message + "\n\n" + stringResource(R.string.category_edit_delete_children)
+                else message
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error
+                ),
+                shapes = ButtonDefaults.shapes()
+            ) { Text(stringResource(R.string.categories_action_delete)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.categories_action_cancel)) }
+        }
+    )
 }

@@ -31,9 +31,10 @@ class RecurringTransactionsViewModel @Inject constructor(
     entitlementGate: EntitlementGate
 ) : ViewModel() {
 
-    val templates: StateFlow<List<RecurringTransactionEntity>> =
+    /** Null until the first emission, so the empty state doesn't flash. */
+    val templates: StateFlow<List<RecurringTransactionEntity>?> =
         repository.getAll()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val isProEntitled: StateFlow<Boolean> = entitlementGate.isProEntitled
 
@@ -45,7 +46,7 @@ class RecurringTransactionsViewModel @Inject constructor(
      */
     val canAddMore: StateFlow<Boolean> =
         combine(templates, isProEntitled) { list, pro ->
-            pro || list.size < FreeTierLimits.MAX_RECURRING_TEMPLATES
+            pro || list.orEmpty().size < FreeTierLimits.MAX_RECURRING_TEMPLATES
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
     val categories: StateFlow<List<CategoryEntity>> =

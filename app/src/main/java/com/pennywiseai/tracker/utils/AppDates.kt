@@ -17,6 +17,12 @@ object AppDates {
      */
     var dateFormatStyle: DateFormatStyle by mutableStateOf(DateFormatStyle.AUTO)
 
+    /** The phone's 24-hour clock setting, pushed by PennyWiseApplication and MainActivity.onResume. */
+    var use24Hour: Boolean by mutableStateOf(false)
+
+    /** A time alone ("3:45 PM", or "15:45" on a 24-hour phone). */
+    fun timeFormatter(base: Locale = Locale.getDefault()): DateTimeFormatter = pattern(timePattern(), base)
+
     /**
      * The locale to format dates in: the app language, except that Arabic always uses
      * يناير، فبراير… ديسمبر. Android's locale data gives ar-JO/LB/SY/IQ/PS the Levantine
@@ -51,13 +57,13 @@ object AppDates {
 
     /** [dateFormatter] then the time ("31 Oct 2026 · 3:45 PM"), optionally led by the weekday. */
     fun dateTimeFormatter(weekday: Boolean = false, base: Locale = Locale.getDefault()): DateTimeFormatter =
-        pattern((if (weekday) "EEE, " else "") + fullPattern(base, dateFormatStyle) + TIME, base)
+        pattern((if (weekday) "EEE, " else "") + fullPattern(base, dateFormatStyle) + " · " + timePattern(), base)
 
     /** [dayMonthFormatter] then the time ("31 Oct · 3:45 PM"). */
     fun dayMonthTimeFormatter(base: Locale = Locale.getDefault()): DateTimeFormatter =
-        pattern(shortPattern(base, dateFormatStyle) + TIME, base)
+        pattern(shortPattern(base, dateFormatStyle) + " · " + timePattern(), base)
 
-    private const val TIME = " · h:mm a"
+    private fun timePattern() = if (use24Hour) "H:mm" else "h:mm a"
 
     private fun fullPattern(base: Locale, style: DateFormatStyle) = style.full ?: bestPattern(base, "yMMMd", "d MMM yyyy")
     private fun shortPattern(base: Locale, style: DateFormatStyle) = style.short ?: bestPattern(base, "MMMd", "d MMM")

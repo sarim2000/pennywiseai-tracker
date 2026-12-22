@@ -33,12 +33,10 @@
     <string name="txn_export_action_close">Zavřít</string>
     <string name="txn_export_action_retry">Opakovat</string>
     <!-- Transaction detail: errors -->
-    <string name="txn_detail_error_add_adjustment">Nelze přidat úpravu: %1$s</string>
     <string name="txn_detail_error_amount_positive_number">Částka musí být kladné číslo</string>
     <string name="txn_detail_error_category_exists_income">Kategorie s názvem \"%1$s\" už existuje jako příjem</string>
     <string name="txn_detail_error_category_exists_expense">Kategorie s názvem \"%1$s\" už existuje jako výdaj</string>
     <string name="txn_detail_error_category_exists_other_parent">Kategorie s názvem \"%1$s\" už existuje pod jinou nadřazenou kategorií</string>
-    <string name="txn_detail_error_create_category">Nelze vytvořit kategorii: %1$s</string>
     <string name="txn_detail_error_splits_unavailable">Rozdělené položky jsou k dispozici pouze pro výdaje a nákupy karet</string>
     <string name="txn_detail_error_splits_min">Vyžadují se alespoň 2 štěpky</string>
     <string name="txn_detail_error_splits_positive">Všechny rozdělené částky musí být kladné.</string>
@@ -48,11 +46,7 @@
     <string name="txn_detail_error_same_accounts">Zdrojové a cílové účty se musí lišit</string>
     <string name="txn_detail_error_loan_type_locked">Tato transakce je součástí půjčky. Než ji přepnete mezi příjmem a výdajem, odeberte ji z půjčky.</string>
     <string name="txn_detail_error_loan_currency_locked">Tato transakce je součástí půjčky. Než změníte její měnu, odeberte ji z půjčky.</string>
-    <string name="txn_detail_error_tag_rule">Uloženo, ale nelze vytvořit pravidlo štítku: %1$s</string>
-    <string name="txn_detail_error_save">Nepodařilo se uložit změny: %1$s</string>
     <string name="txn_detail_error_delete">Odstranění transakce se nezdařilo</string>
-    <string name="txn_detail_error_create_loan">Nepodařilo se vytvořit půjčku: %1$s</string>
-    <string name="txn_detail_error_unlink_loan">Nepodařilo se odpojit půjčku: %1$s</string>
     <!-- Transaction types -->
     <string name="txn_type_income">Výnosy</string>
     <string name="txn_type_expense">Výdaje</string>

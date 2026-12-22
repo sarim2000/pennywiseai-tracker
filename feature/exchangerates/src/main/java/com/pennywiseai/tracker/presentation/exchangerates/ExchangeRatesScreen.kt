@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ fun ExchangeRatesScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     var editingRate by remember { mutableStateOf<ExchangeRateSnapshot?>(null) }
+    var confirmResetAll by remember { mutableStateOf(false) }
 
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -198,7 +200,7 @@ fun ExchangeRatesScreen(
                         if (hasCustomRates) {
                             Spacer(modifier = Modifier.height(Spacing.md))
                             OutlinedButton(
-                                onClick = { viewModel.clearAllCustomRates() },
+                                onClick = { confirmResetAll = true },
                                 modifier = Modifier.fillMaxWidth(),
                                 shapes = ButtonDefaults.shapes()
                             ) {
@@ -211,6 +213,22 @@ fun ExchangeRatesScreen(
                 }
             }
         }
+    }
+
+    if (confirmResetAll) {
+        AlertDialog(
+            onDismissRequest = { confirmResetAll = false },
+            title = { Text(stringResource(R.string.exchange_rates_reset_all_confirm_title)) },
+            text = { Text(stringResource(R.string.exchange_rates_reset_all_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { confirmResetAll = false; viewModel.clearAllCustomRates() }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.exchange_rates_reset_all), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmResetAll = false }, shapes = ButtonDefaults.shapes()) { Text(cancelLabel) }
+            }
+        )
     }
 
     // Edit rate dialog
@@ -241,7 +259,7 @@ private fun ExchangeRateCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )

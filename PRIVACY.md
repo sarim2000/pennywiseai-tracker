@@ -31,7 +31,7 @@ PennyWise AI is built with privacy as the core principle. We believe your financ
 
 ### Data Deletion
 - Uninstalling the app completely removes all data
-- You can delete individual transactions at any time. A deleted transaction is hidden and its record stays on your phone, so the same message can't add it again; Delete All Transactions removes them completely
+- You can delete individual transactions at any time. A deleted transaction is hidden and its record stays on your phone, so the same message can't add it again; Delete All Transactions removes every transaction, but message text saved with a balance, a subscription or in Unrecognized can remain. Uninstalling removes everything
 - Export your data before uninstalling if you want to keep records
 
 ## Permissions
@@ -77,7 +77,7 @@ Reading bank alert emails is off until you turn it on, and isn't in the public a
 - **Access**: read-only (`gmail.readonly`). Google has no narrower permission for reading alert text, but PennyWise searches for and downloads only mail from the bank addresses listed in the app and any you add
 - **Use**: only to add payments and balances to your records. Your phone talks to Google directly; email doesn't pass through a PennyWise server
 - **Storage**: the transaction with its alert text, unread payment-like emails, your Gmail address and your senders, on your phone only
-- **Sharing**: none, unless you report a message, connect an AI app (transactions, never email text), set up a webhook, or share a backup or export
+- **Sharing**: none, unless you report a message, connect an AI app (transactions and account balances, never email text; our relay passes them on without storing or logging them), set up a webhook (the data you pick, including balances), or share a backup or export
 - **Stopping**: turning it off also removes PennyWise's access at Google
 - PennyWise's use and transfer of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements
 

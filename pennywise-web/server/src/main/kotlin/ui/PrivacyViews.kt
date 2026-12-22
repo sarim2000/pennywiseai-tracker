@@ -87,16 +87,16 @@ object PrivacyViews {
 
                     h3 { +"When it is shared" }
                     p {
-                        +"PennyWise doesn't sell Google data, use it for ads, use it to judge creditworthiness, or use it to train AI models. Nobody at PennyWise can see it unless you send us a report. "
+                        +"PennyWise doesn't sell Google data, use it for ads, use it to judge creditworthiness, or use it to train AI models. "
                         +"It leaves your phone only if you do one of these yourself:"
                     }
                     ul(classes = "terms-list") {
                         li { +"Report a message that was read wrongly. This opens our website with that message's text and an encrypted device ID filled in, and our server reads them to show a preview." }
                         li {
-                            +"Connect an AI app such as Claude or ChatGPT and start a session. The transactions it asks for, including ones that came from email, pass through our relay to that app. "
-                            +"The email text is never included, and the relay doesn't store or log the answers."
+                            +"Connect an AI app such as Claude or ChatGPT and start a session. The transactions and account balances it asks for, including ones that came from email, pass through our relay to that app. "
+                            +"The email text is never included. The relay handles the answers to pass them on, but never stores or logs them."
                         }
-                        li { +"Set up a webhook, which sends your transactions to the address you enter." }
+                        li { +"Set up a webhook, which sends the data you pick, such as transactions and account balances, to the address you enter." }
                         li { +"Save a backup or an export somewhere outside your phone, or share one." }
                     }
 
@@ -109,7 +109,7 @@ object PrivacyViews {
                         }
                         li {
                             +"Transactions already added stay in the app. Deleting one hides it and keeps its record on your phone, so the same message can't add it again. "
-                            +"Delete All Transactions removes every transaction with its message text, and uninstalling the app removes everything."
+                            +"Delete All Transactions removes every transaction, but message text saved with a balance, a subscription or in Unrecognized can remain. Uninstalling the app removes everything."
                         }
                     }
 

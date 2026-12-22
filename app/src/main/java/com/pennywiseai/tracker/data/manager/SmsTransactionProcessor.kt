@@ -84,14 +84,6 @@ class SmsTransactionProcessor @Inject constructor(
     private val bankAccountMerges = BankAccountMergeStore(appContext)
     companion object {
         private const val TAG = "SmsTransactionProcessor"
-
-        /** Non-SMS channels a bank's charge can also arrive by: (banks, channel aliases, ± minutes). */
-        private val otherChannels by lazy {
-            listOf(
-                Triple(BankNotificationConfig.notificationBankNames, BankNotificationConfig.notificationAliases, 2L),
-                Triple(BankEmailSenders.bankNames, BankEmailSenders.aliases, 15L),
-            )
-        }
     }
 
     /**
@@ -176,7 +168,9 @@ class SmsTransactionProcessor @Inject constructor(
             if (latest?.timestamp == at && latest.balance.compareTo(info.balance) == 0) return true
             accountBalanceRepository.insertBalanceUpdate(info.bankName, account, info.balance, at,
                 // Named, or a full SMS rescan wipes it as one it can read again.
-                sourceType = AccountBalanceEntity.SOURCE_EMAIL.takeIf { BankEmailSenders.isEmailSender(sender) }, currency = currency)
+                sourceType = AccountBalanceEntity.SOURCE_EMAIL.takeIf { BankEmailSenders.isEmailSender(sender) }, currency = currency,
+                // It can come after payments made since, whose balances were worked out without it.
+                rebaseLater = true)
         }
         return true
     }
@@ -258,23 +252,9 @@ class SmsTransactionProcessor @Inject constructor(
             // notification, SMS vs alert email). Runs under saveLock, together with
             // the insert below. Email lags the SMS by minutes, so its window is wider;
             // a row with the same reference number is the same charge up to a day apart.
-            for ((bankNames, aliases, minutes) in otherChannels) {
-                if (entity.bankName !in bankNames) continue
-                val window = if (entity.reference.isNullOrBlank()) minutes else 24 * 60L
-                val nearby = transactionRepository.getTransactionByAmountAndDateIncludingDeleted(
-                    entity.amount,
-                    entity.dateTime.minusMinutes(window),
-                    entity.dateTime.plusMinutes(window)
-                ).filter {
-                    it.reference == entity.reference ||
-                        Duration.between(it.dateTime, entity.dateTime).abs().toMinutes() <= minutes
-                }
-                if (nearby.isNotEmpty() &&
-                    TransactionDeduplication.isBookedByOtherChannel(entity, nearby, aliases, bankAccountMerges::resolve)
-                ) {
-                    Log.d(TAG, "Already booked from the other channel: ${entity.transactionHash}")
-                    return ProcessingResult(false, reason = "Duplicate transaction", intentionallySkipped = true)
-                }
+            if (transactionRepository.isBookedByOtherChannel(entity, bankAccountMerges::resolve)) {
+                Log.d(TAG, "Already booked from the other channel: ${entity.transactionHash}")
+                return ProcessingResult(false, reason = "Duplicate transaction", intentionallySkipped = true)
             }
 
             // Check for custom merchant mapping

@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.data.email
 
 import android.content.Context
+import android.database.SQLException
 import android.util.Log
 import androidx.core.text.HtmlCompat
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -47,6 +48,7 @@ class GmailSync @Inject constructor(
 ) {
     private val enabledKey = booleanPreferencesKey("enabled")
     private val lastSyncKey = longPreferencesKey("last_sync_ms")
+    private val notBeforeKey = longPreferencesKey("not_before_ms")
     private val customSendersKey = stringSetPreferencesKey("custom_senders")
     private val accountKey = stringPreferencesKey("account")
     private val checkedAtKey = longPreferencesKey("checked_at_ms")
@@ -94,9 +96,11 @@ class GmailSync @Inject constructor(
     /** Turns reading on; the first check looks back [backDays] days (0: only mail from now on). */
     suspend fun start(backDays: Int) {
         emailDerived.markUsed()
+        val from = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(backDays.toLong())
         context.gmailSettings.edit {
             it[enabledKey] = true
-            it[lastSyncKey] = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(backDays.toLong())
+            it[lastSyncKey] = from
+            it[notBeforeKey] = from
         }
     }
 
@@ -106,7 +110,7 @@ class GmailSync @Inject constructor(
             runCatching { auth.forget(token.value) }
         }
         context.gmailSettings.edit {
-            listOf(enabledKey, lastSyncKey, accountKey, checkedAtKey, errorKey, pendingSendersKey).forEach { key -> it.remove(key) }
+            listOf(enabledKey, lastSyncKey, notBeforeKey, accountKey, checkedAtKey, errorKey, pendingSendersKey).forEach { key -> it.remove(key) }
         }
     }
 
@@ -119,7 +123,7 @@ class GmailSync @Inject constructor(
             try {
                 run(token)
             } catch (e: ClientRequestException) {
-                if (e.response.status != HttpStatusCode.Unauthorized) throw e
+                if (!e.isUnauthorized()) throw e
                 // A cached token that Google no longer takes (revoked, or expired early): drop it, get a new one, try once more.
                 auth.forget(token)
                 run((auth.authorize() as? GmailAuthResult.Token)?.value ?: throw e)
@@ -130,7 +134,7 @@ class GmailSync @Inject constructor(
             context.gmailSettings.edit {
                 it[checkedAtKey] = System.currentTimeMillis()
                 it[errorKey] = when {
-                    e is ClientRequestException && e.response.status == HttpStatusCode.Unauthorized ->
+                    e.isUnauthorized() ->
                         "Gmail refused access. Turn this off and on to reconnect"
                     else -> describe(e)
                 }
@@ -147,7 +151,8 @@ class GmailSync @Inject constructor(
         val lastSync = settings[lastSyncKey]
         val custom = settings[customSendersKey].orEmpty()
         // Overlap the last run: Gmail can index a mail late. Re-reads are dropped as duplicates.
-        val since = lastSync?.minus(OVERLAP_MS) ?: (startedAt - BACKFILL_MS)
+        // Never past the start the user chose: "Only new emails" means none from before.
+        val since = lastSync?.minus(OVERLAP_MS)?.coerceAtLeast(settings[notBeforeKey] ?: 0) ?: (startedAt - BACKFILL_MS)
 
         // Senders added since the last run: their past mail too, without re-reading everyone else's.
         val pending = settings[pendingSendersKey].orEmpty().intersect(custom)
@@ -158,27 +163,31 @@ class GmailSync @Inject constructor(
         var done = 0
         var unfetched = 0
         var whyUnfetched: String? = null
-        var intact = true // every email so far fetched; past a failed fetch the resume point stays put, so it's tried again
+        var unsaved = 0
+        var intact = true // every email so far fetched and saved; past a failure the resume point stays put, so it's tried again
         _progress.value = Progress(0, ids.size)
         // Fetched a batch at a time in parallel, booked one by one in order. Each batch moves the
         // resume point on, so a run Android stops part way (10 minutes at most) picks up from there.
         for (batch in ids.chunked(BATCH)) {
             val mails = coroutineScope { batch.map { id -> async { runCatching { client.message(token, id) } } }.awaitAll() }
             for (fetched in mails) {
-                val mail = fetched.getOrElse { if (it is CancellationException) throw it; Log.w(TAG, "Fetch failed", it); unfetched++; whyUnfetched = whyUnfetched ?: describe(it); null }
+                val mail = fetched.getOrElse { if (it is CancellationException || it.isUnauthorized()) throw it; Log.w(TAG, "Fetch failed", it); unfetched++; whyUnfetched = whyUnfetched ?: describe(it); null }
                 // One bad email is skipped, not the whole run.
                 if (mail != null) {
                     try {
-                        book(mail, custom)
+                        if (!book(mail, custom)) unsaved++
                     } catch (e: CancellationException) {
                         throw e
+                    } catch (e: SQLException) {
+                        Log.w(TAG, "Email not saved", e)
+                        unsaved++
                     } catch (e: Exception) {
                         Log.w(TAG, "Email failed", e)
                     }
                 }
                 _progress.value = Progress(++done, ids.size)
             }
-            intact = intact && mails.all { it.isSuccess }
+            intact = intact && unsaved == 0 && mails.all { it.isSuccess }
             if (intact) mails.last().getOrNull()?.receivedAtMillis?.let { at -> context.gmailSettings.edit { it[lastSyncKey] = at } }
         }
         context.gmailSettings.edit {
@@ -186,28 +195,36 @@ class GmailSync @Inject constructor(
             it[accountKey] = account
             it[checkedAtKey] = System.currentTimeMillis()
             if (intact) it[pendingSendersKey] = it[pendingSendersKey].orEmpty() - pending
-            if (unfetched > 0) it[errorKey] = "$unfetched of ${ids.size} emails didn't download ($whyUnfetched); trying again next check" else it.remove(errorKey)
+            when {
+                unfetched > 0 -> it[errorKey] = "$unfetched of ${ids.size} emails didn't download ($whyUnfetched); trying again next check"
+                unsaved > 0 -> it[errorKey] = "$unsaved of ${ids.size} emails couldn't be saved; trying again next check"
+                else -> it.remove(errorKey)
+            }
         }
     }
+
+    private fun Throwable.isUnauthorized() = this is ClientRequestException && response.status == HttpStatusCode.Unauthorized
 
     private fun describe(e: Throwable): String =
         (e as? ResponseException)?.let { "Gmail answered ${it.response.status.value}" } ?: e.javaClass.simpleName
 
-    /** Books [mail] as a transaction, or offers it in Unrecognized. */
-    private suspend fun book(mail: GmailMessage, custom: Set<String>) {
-        val alias = BankEmailSenders.aliasFor(mail.from, custom) ?: return
-        val body = mail.text(::htmlToText) ?: return
+    /** Books [mail] as a transaction, or offers it in Unrecognized. False when it couldn't be saved and has to be read again. */
+    private suspend fun book(mail: GmailMessage, custom: Set<String>): Boolean {
+        val alias = BankEmailSenders.aliasFor(mail.from, custom) ?: return true
+        val body = mail.text(::htmlToText) ?: return true
         if (BuildConfig.DEBUG) Log.d(TAG, "[$alias] $body") // debug builds only: collecting formats
         val result = processor.processAndSaveTransaction(alias, body, mail.receivedAtMillis)
-        if (result.success) return
-        if (processor.saveBalanceAlert(alias, body, mail.receivedAtMillis)) return // a balance-only alert: the account's balance moves, nothing to book
+        if (result.success) return true
+        if (result.failed) return false
+        if (processor.saveBalanceAlert(alias, body, mail.receivedAtMillis)) return true // a balance-only alert: the account's balance moves, nothing to book
         Log.d(TAG, "Email skipped: ${result.reason}")
         // No parser read it: offer it like a tracked app's message, in Unrecognized, where the
         // user can add it or teach its shape. Built-in banks too: an email format the parser
         // hasn't seen would otherwise vanish. Only mail that reads as a payment is listed.
-        if (!result.intentionallySkipped && !result.blockedByRule && !result.failed) {
+        if (!result.intentionallySkipped && !result.blockedByRule) {
             suggestions.offer(alias, body, mail.receivedAtMillis, tracked = true)
         }
+        return true
     }
 
     private fun htmlToText(html: String): String =

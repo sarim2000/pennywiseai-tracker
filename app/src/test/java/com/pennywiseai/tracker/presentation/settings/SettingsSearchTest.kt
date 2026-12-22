@@ -240,6 +240,8 @@ class SettingsSearchTest {
             "settings_group_email", "settings_group_sms", "settings_group_app_notifications", "settings_contacts_section",
             "settings_group_backup", "settings_group_auto_backup", "settings_group_import", "settings_group_danger",
             "appearance_accessibility_section",
+            // The sheet that opens after connecting, not a row.
+            "gmail_range_title",
             // The Appearance screen's own bar title; the page is indexed under its hub name.
             "appearance_title",
             // Need something outside their page: an account, a hidden Plan tab, the app

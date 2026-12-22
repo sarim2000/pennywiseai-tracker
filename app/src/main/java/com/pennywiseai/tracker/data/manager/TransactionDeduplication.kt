@@ -9,6 +9,7 @@ import com.pennywiseai.tracker.data.ledger.ledgerType
 import com.pennywiseai.tracker.data.mapper.toEntity
 import java.time.Duration
 import java.time.ZoneId
+import com.pennywiseai.tracker.data.database.entity.TransactionType as SavedType
 
 object TransactionDeduplication {
     /** A credit-limit figure in the SMS: "Avl Limit: INR 57888.3", "Available Limit: INR 3,30,022.99". */
@@ -100,12 +101,25 @@ object TransactionDeduplication {
         val incomingIsNotification = incoming.smsSender in notificationAliases
         return nearby.any { saved ->
             if ((saved.smsSender in notificationAliases) == incomingIsNotification) return@any false
-            // Both channels quote the bank's reference, while their merchant wording differs.
-            val sameReference = !incoming.reference.isNullOrBlank() && saved.reference == incoming.reference &&
-                saved.amount.compareTo(incoming.amount) == 0 && saved.currency == incoming.currency &&
-                accountsMatch(saved.accountNumber, incoming.accountNumber)
-            sameReference || isSameSourceCharge(saved, incoming, resolveAccount)
+            isSameReference(saved, incoming, resolveAccount) || isSameSourceCharge(saved, incoming, resolveAccount)
         }
+    }
+
+    /**
+     * Both channels quote the bank's reference, while their merchant wording differs. The two
+     * sides of a transfer share a reference and amount too, so the bank and the direction must agree.
+     */
+    private fun isSameReference(
+        saved: TransactionEntity,
+        incoming: TransactionEntity,
+        resolveAccount: (ParsedTransaction) -> ParsedTransaction
+    ): Boolean {
+        if (incoming.reference.isNullOrBlank() || saved.reference != incoming.reference) return false
+        val source = sourceTransaction(saved)?.let(resolveAccount)?.toEntity() ?: saved
+        return source.amount.compareTo(incoming.amount) == 0 && source.currency == incoming.currency &&
+            source.bankName == incoming.bankName &&
+            (source.transactionType == SavedType.INCOME) == (incoming.transactionType == SavedType.INCOME) &&
+            accountsMatch(source.accountNumber, incoming.accountNumber)
     }
 
     /**

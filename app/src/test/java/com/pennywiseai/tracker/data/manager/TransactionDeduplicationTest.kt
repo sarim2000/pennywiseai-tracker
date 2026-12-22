@@ -253,6 +253,20 @@ class TransactionDeduplicationTest {
     }
 
     @Test
+    fun `the other side of a transfer shares the reference but is kept`() {
+        val aliases = com.pennywiseai.tracker.data.email.BankEmailSenders.aliases
+        val debitSms = transaction(id = 1, smsSender = "AD-HDFCBK-S", merchantName = "Self").copy(accountNumber = null, transactionType = TransactionType.EXPENSE)
+        val creditEmail = transaction(id = 2, smsSender = "HDFC EMAIL", merchantName = "Own").copy(transactionType = TransactionType.INCOME)
+
+        assertFalse(TransactionDeduplication.isBookedByOtherChannel(creditEmail, listOf(debitSms), aliases))
+        assertFalse(
+            TransactionDeduplication.isBookedByOtherChannel(
+                creditEmail.copy(transactionType = TransactionType.EXPENSE, bankName = "ICICI Bank"), listOf(debitSms), aliases
+            )
+        )
+    }
+
+    @Test
     fun `two identical sms charges are both kept`() {
         // Two real purchases a minute apart — only a row from the other channel counts.
         val aliases = setOf("Huntington")

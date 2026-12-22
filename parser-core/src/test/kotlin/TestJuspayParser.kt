@@ -142,6 +142,38 @@ class JuspayParserTest {
                     type = TransactionType.EXPENSE,
                     merchant = "D'Mart Store"
                 )
+            ),
+            // #1889 — incoming money is INCOME, never CREDIT (card spend). No real sample
+            // exists for these phrases: the wording is synthetic and only pins the type.
+            ParserTestCase(
+                name = "Wallet credit is income",
+                message = "Your Apay Wallet is credited with INR 100.00",
+                sender = "JUSPAY",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("100.00"),
+                    currency = "INR",
+                    type = TransactionType.INCOME
+                )
+            ),
+            ParserTestCase(
+                name = "Refund is income",
+                message = "INR 100.00 refunded to your Apay Wallet. Updated Balance is INR 500.00",
+                sender = "JUSPAY",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("100.00"),
+                    currency = "INR",
+                    type = TransactionType.INCOME
+                )
+            ),
+            ParserTestCase(
+                name = "Money received is income",
+                message = "INR 100.00 received in your Apay Wallet",
+                sender = "APAY",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("100.00"),
+                    currency = "INR",
+                    type = TransactionType.INCOME
+                )
             )
         )
 
@@ -161,8 +193,6 @@ class JuspayParserTest {
             handleCases = handleChecks,
             suiteName = "Juspay (Amazon Pay) Parser"
         )
-
-
     }
 
     @TestFactory
@@ -198,6 +228,5 @@ class JuspayParserTest {
         )
 
         return ParserTestUtils.runFactoryTestSuite(cases, "Juspay Factory Tests")
-
     }
 }

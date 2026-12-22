@@ -45,7 +45,7 @@
     <string name="ai_access_privacy">Your data stays on your phone. During an AI session, the AI app\'s questions pass through the relay to your phone and the answers go back the same way. The relay never stores or logs them. The AI app\'s provider (for example Anthropic or OpenAI) sees the answers it receives.\n\nConnected apps can search your whole history across all profiles, including payee names on transfers. They never get SMS text, full account numbers or reference numbers. They can only change data while Let AI apps make changes is on.</string>
 
     <!-- Shown only when email reading has been used -->
-    <string name="ai_access_email">Not shared, because you\'ve used email reading: transactions that came from email, account balances, subscriptions and what you\'ve spent from budgets.</string>
+    <string name="ai_access_email">Not shared, because you\'ve used email reading: transactions that came from email, account balances, subscriptions, what you\'ve spent from budgets and how much you\'ve saved in goals linked to transactions.</string>
 
     <string name="ai_access_relay_title">Use your own relay</string>
     <string name="ai_access_relay_body">For full control, deploy the open-source relay (relay/ in PennyWise\'s GitHub repository) to your own Cloudflare account and enter its address. Switching relays disconnects every AI app.</string>

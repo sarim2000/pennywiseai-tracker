@@ -266,6 +266,6 @@
     <string name="unrecognized_report_confirm_title">Report this message?</string>
     <string name="unrecognized_report_confirm_message">Your browser opens the PennyWise report page with this message\'s full text and sender filled in.</string>
     <string name="unrecognized_report_confirm_action">Open report page</string>
-    <string name="unrecognized_report_email_message">PennyWise never sends your email anywhere. Your browser opens an empty GitHub form, where you can paste the email yourself after hiding names, account numbers and amounts. Reports there are public.</string>
+    <string name="unrecognized_report_email_message">Your browser opens an empty GitHub form. Nothing from this email is filled in: you can paste it yourself after hiding names, account numbers and amounts. Reports there are public.</string>
     <string name="unrecognized_report_email_action">Open GitHub form</string>
 </resources>

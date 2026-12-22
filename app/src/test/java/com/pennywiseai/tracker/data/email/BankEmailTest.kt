@@ -67,17 +67,18 @@ class BankEmailTest {
     }
 
     @Test
-    fun `latin-1 part decodes by its charset, hidden marks drop out`() {
-        val latin = "Rs.10 paid to Shop".toByteArray(Charsets.ISO_8859_1)
-        val mail = GmailMessage(
-            id = "1",
-            payload = GmailMessage.Part(
-                mimeType = "text/plain",
-                headers = listOf(GmailMessage.Header("Content-Type", "text/plain; charset=\"ISO-8859-1\"")),
-                body = GmailMessage.Body(Base64.getUrlEncoder().encodeToString(latin)),
-            ),
-        )
-        assertEquals("Rs.10 paid to Shop", mail.text { it })
+    fun `text decodes whether Gmail kept the header's charset or converted to utf-8, hidden marks drop out`() {
+        for (sent in listOf(Charsets.ISO_8859_1, Charsets.UTF_8)) {
+            val mail = GmailMessage(
+                id = "1",
+                payload = GmailMessage.Part(
+                    mimeType = "text/plain",
+                    headers = listOf(GmailMessage.Header("Content-Type", "text/plain; charset=\"ISO-8859-1\"")),
+                    body = GmailMessage.Body(Base64.getUrlEncoder().encodeToString("account ending\u00A05678 at Caf\u00E9".toByteArray(sent))),
+                ),
+            )
+            assertEquals("account ending 5678 at Caf\u00E9", mail.text { it })
+        }
         assertEquals("Rs.10 paid to Shop", GmailMessage(id = "2", payload = part("text/plain", "Rs.10 paid\u00A0to Shop\u200B\u034F")).text { it })
     }
 

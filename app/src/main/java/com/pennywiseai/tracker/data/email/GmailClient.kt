@@ -111,13 +111,18 @@ data class GmailMessage(val id: String, val internalDate: String = "0", val payl
         return text.replace(INVISIBLE, "").replace(WHITESPACE, " ").trim().ifEmpty { null }
     }
 
-    /** Gmail hands back the part's bytes in the charset the bank sent, often not UTF-8. */
+    /**
+     * Gmail converts text to UTF-8 but leaves the bank's own charset in the header, so the header
+     * is only used for bytes that aren't valid UTF-8.
+     */
     private fun decode(part: Part): String {
-        val charset = part.headers.firstOrNull { it.name.equals("Content-Type", ignoreCase = true) }?.value
-            ?.let { CHARSET.find(it)?.groupValues?.get(1) }
-            ?.let { runCatching { charset(it) }.getOrNull() }
-            ?: Charsets.UTF_8
-        return String(Base64.getUrlDecoder().decode(part.body.data), charset)
+        val bytes = Base64.getUrlDecoder().decode(part.body.data)
+        return runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrElse {
+            val declared = part.headers.firstOrNull { it.name.equals("Content-Type", ignoreCase = true) }?.value
+                ?.let { CHARSET.find(it)?.groupValues?.get(1) }
+                ?.let { runCatching { charset(it) }.getOrNull() }
+            String(bytes, declared ?: Charsets.UTF_8)
+        }
     }
 
     private companion object {

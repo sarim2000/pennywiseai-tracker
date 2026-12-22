@@ -82,8 +82,8 @@ class NavyFederalParser : BankParser() {
             lowerMessage.contains("was approved") -> TransactionType.EXPENSE
             lowerMessage.contains("was withdrawn") -> TransactionType.EXPENSE
             lowerMessage.contains("was declined") -> null // Don't track declined transactions
-            lowerMessage.contains("payment received") -> TransactionType.CREDIT
-            lowerMessage.contains("deposit") -> TransactionType.CREDIT
+            lowerMessage.contains("payment received") -> TransactionType.INCOME
+            lowerMessage.contains("deposit") -> TransactionType.INCOME
             else -> null
         }
     }

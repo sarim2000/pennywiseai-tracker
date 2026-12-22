@@ -47,7 +47,7 @@ object PrivacyViews {
 
                     h2 { +"What stays on your phone" }
                     p {
-                        +"Your transactions, balances, budgets and settings, the bank messages they came from, and your chats with the on-device AI are stored in the app's private storage. "
+                        +"Your transactions, balances, budgets and settings, the bank messages they came from, messages from businesses that the app couldn't read, and your chats with the on-device AI are stored in the app's private storage. "
                         +"Uninstalling the app deletes them. Backups and exports are files you make, and they go only where you save them."
                     }
 

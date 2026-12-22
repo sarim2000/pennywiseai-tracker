@@ -20,7 +20,7 @@ PennyWise AI is built with privacy as the core principle. We believe your financ
 
 ### What We Store (Locally Only)
 - Transaction details extracted from SMS (amount, merchant, date, category)
-- The bank message each transaction came from, so you can check it, and bank messages the app couldn't read
+- The bank message each transaction came from, so you can check it, and messages from businesses that the app couldn't read (listed in Unrecognized)
 - Your custom categories and notes
 - App preferences and settings
 
@@ -40,7 +40,7 @@ PennyWise AI is built with privacy as the core principle. We believe your financ
 - **`READ_SMS` / `RECEIVE_SMS`**: to read bank transaction SMS as they arrive
 - **Scope**: Read-only access, we cannot send or modify messages
 - **Processing**: SMS parsing happens entirely on-device
-- **Storage**: The extracted transaction is stored with the text of its bank message, on your phone only. Other SMS are not stored
+- **Storage**: The extracted transaction is stored with the text of its bank message, on your phone only. An SMS from a business sender that the app can't read may be kept in Unrecognized, also on your phone only, so you can add or report it. Texts from phone numbers are not kept there unless you taught the app to read that sender
 
 ### Notifications (`POST_NOTIFICATIONS`)
 - Subscription due-date reminders and budget alerts

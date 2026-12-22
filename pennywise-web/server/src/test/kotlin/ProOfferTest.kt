@@ -25,6 +25,11 @@ class TermsRouteTest {
         assertEquals(HttpStatusCode.OK, client.get("/terms").status)
         assertTrue(client.get("/pro").bodyAsText().contains("href=\"/terms\""))
         assertTrue(client.get("/sitemap.xml").bodyAsText().contains("/terms</loc>"))
+        // Google's Gmail review needs this page up, linked from the home page, with the Limited Use statement.
+        val privacy = client.get("/privacy")
+        assertEquals(HttpStatusCode.OK, privacy.status)
+        assertTrue(privacy.bodyAsText().contains("including the Limited Use requirements"))
+        assertTrue(client.get("/").bodyAsText().contains("href=\"/privacy\""))
     }
 }
 

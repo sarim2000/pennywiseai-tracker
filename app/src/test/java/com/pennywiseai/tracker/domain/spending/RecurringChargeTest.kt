@@ -168,20 +168,61 @@ class RecurringChargeTest {
         val annualSwitch = paid(2, "1000", LocalDate.of(2027, 3, 8))
         // An ordinary purchase at the same shop, nowhere near the due date.
         val purchase = paid(3, "80", midCycle)
-        assertEquals(listOf(own, annualSwitch), RecurringCharge.linkCandidates(sub, listOf(annualSwitch, purchase, own), 5))
+        assertEquals(listOf(own, annualSwitch), RecurringCharge.linkCandidates(sub, listOf(annualSwitch, purchase, own), listOf(sub), 5))
         // The window's edges, and a schedule left a cycle behind.
-        assertEquals(1, RecurringCharge.linkCandidates(sub, listOf(paid(4, "80", LocalDate.of(2027, 3, 15))), 5).size)
-        assertEquals(0, RecurringCharge.linkCandidates(sub, listOf(paid(4, "80", LocalDate.of(2027, 3, 16))), 5).size)
-        assertEquals(1, RecurringCharge.linkCandidates(sub, listOf(paid(4, "80", LocalDate.of(2027, 4, 9))), 5).size)
+        assertEquals(1, RecurringCharge.linkCandidates(sub, listOf(paid(4, "80", LocalDate.of(2027, 3, 15))), listOf(sub), 5).size)
+        assertEquals(0, RecurringCharge.linkCandidates(sub, listOf(paid(4, "80", LocalDate.of(2027, 3, 16))), listOf(sub), 5).size)
+        assertEquals(1, RecurringCharge.linkCandidates(sub, listOf(paid(4, "80", LocalDate.of(2027, 4, 9))), listOf(sub), 5).size)
         // Nothing scheduled: only the bill's own price.
-        assertEquals(listOf(own), RecurringCharge.linkCandidates(sub.copy(nextPaymentDate = null), listOf(annualSwitch, own), 5))
+        assertEquals(listOf(own), RecurringCharge.linkCandidates(sub.copy(nextPaymentDate = null), listOf(annualSwitch, own), listOf(sub), 5))
         // Newer purchases near the due date don't push the bill's own payment out.
         val busy = (10L..16L).map { paid(it, "50", mar10) }
-        assertEquals(own, RecurringCharge.linkCandidates(sub, busy + own, 5).first())
-        assertEquals(5, RecurringCharge.linkCandidates(sub, busy + own, 5).size)
+        assertEquals(own, RecurringCharge.linkCandidates(sub, busy + own, listOf(sub), 5).first())
+        assertEquals(5, RecurringCharge.linkCandidates(sub, busy + own, listOf(sub), 5).size)
         // Income is never paid by an expense.
         val salary = sub.copy(direction = com.pennywiseai.tracker.data.database.entity.SubscriptionDirection.INCOME)
-        assertEquals(emptyList<TransactionEntity>(), RecurringCharge.linkCandidates(salary, listOf(own), 5))
+        assertEquals(emptyList<TransactionEntity>(), RecurringCharge.linkCandidates(salary, listOf(own), listOf(sub), 5))
+    }
+
+    @Test
+    fun `a sibling with no account, or a charge without a number, still claims its payment`() {
+        val small = bill(1, "130")
+        val moved = bill(2, "200", LocalDate.of(2027, 4, 10)).copy(lastPaidAt = mar10)
+        val charge = paid(1, "200", mar10).copy(bankName = "Synthetic Bank", accountNumber = "1234")
+        fun offered(sibling: SubscriptionEntity, payment: TransactionEntity = charge) =
+            RecurringCharge.pendingNewPrice(small, listOf(payment), listOf(small, sibling))
+
+        assertNull(offered(moved.copy(bankName = "Manual Entry")))
+        assertNull(offered(moved.copy(bankName = "Synthetic Bank", accountLast4 = "1234")))
+        assertNull(offered(moved.copy(bankName = "Synthetic Bank", accountLast4 = "1234"), charge.copy(accountNumber = null)))
+        // Another bank, or another number: not that bill's payment.
+        assertEquals(charge, offered(moved.copy(bankName = "Other Synthetic Bank")))
+        assertEquals(charge, offered(moved.copy(bankName = "Synthetic Bank", accountLast4 = "9876")))
+        // Only here: paying a bill without asking still needs its account.
+        assertFalse(RecurringCharge.couldBePaidFrom(moved.copy(bankName = "Manual Entry"), charge))
+    }
+
+    @Test
+    fun `the sheet leaves out another bill's payment but keeps a new price`() {
+        val small = bill(1, "130")
+        val big = bill(2, "200")
+        val bigPayment = paid(1, "200", mar10)
+        val newPrice = paid(2, "160", mar10)
+        val offered = RecurringCharge.linkCandidates(small, listOf(bigPayment, newPrice), listOf(small, big), 5)
+        assertEquals(listOf(newPrice), offered)
+        // Two bills at one price: either can take the charge.
+        val twin = bill(3, "130")
+        val own = paid(3, "130", mar10)
+        assertEquals(listOf(own), RecurringCharge.linkCandidates(small, listOf(own), listOf(small, twin), 5))
+    }
+
+    @Test
+    fun `charges at the bill's price don't push a plan switch off the sheet`() {
+        val sub = bill(1, "100")
+        val own = (10L..15L).map { paid(it, "100", mar10) }
+        val annual = paid(1, "1000", mar10)
+        assertEquals(own.take(4) + annual, RecurringCharge.linkCandidates(sub, own + annual, listOf(sub), 5))
+        assertEquals(own.take(5), RecurringCharge.linkCandidates(sub, own, listOf(sub), 5))
     }
 
     @Test

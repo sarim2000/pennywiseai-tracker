@@ -170,16 +170,39 @@ object RecurringCharge {
      * even a second one, and never another's new price: one due months away (an annual plan)
      * can't claim it. A real new price at a sibling's amount is missed, rather than a bill
      * paid twice reading as another's new price (or settling it while it's still due).
+     * Looser about the account than [couldBePaidFrom]: only a different one rules a bill
+     * out ([namesAnotherAccount]).
      */
     fun paysAtItsPrice(bills: Collection<SubscriptionEntity>, charge: TransactionEntity): Boolean =
         bills.any {
             it.direction == SubscriptionDirection.EXPENSE &&
                 it.currency.equals(charge.currency, ignoreCase = true) &&
                 sameMerchant(it.merchantName, charge.merchantName) &&
-                couldBePaidFrom(it, charge) &&
+                !namesAnotherAccount(it, charge) &&
                 sameAmount(it.amount, charge.amount) &&
                 dueNear(it, charge.dateTime.toLocalDate())
         }
+
+    /**
+     * [charge] is another of [bills]' payment ([paysAtItsPrice]), so not [sub]'s at a new
+     * price. One at [sub]'s own price can still be its own.
+     */
+    fun paysAnother(sub: SubscriptionEntity, charge: TransactionEntity, bills: Collection<SubscriptionEntity>): Boolean =
+        !sameAmount(sub.amount, charge.amount) && paysAtItsPrice(bills, charge)
+
+    /**
+     * Both name a bank, or both an account number, and they differ. A bill added with
+     * "No account" ([UNLINKED_BANK]) or a charge without a number names none.
+     */
+    private fun namesAnotherAccount(sub: SubscriptionEntity, charge: TransactionEntity): Boolean {
+        fun named(value: String?) = value?.trim()?.takeUnless { it.isEmpty() || it.equals(UNLINKED_BANK, ignoreCase = true) }
+        fun differ(a: String?, b: String?): Boolean {
+            val one = named(a) ?: return false
+            val other = named(b) ?: return false
+            return !one.equals(other, ignoreCase = true)
+        }
+        return differ(sub.bankName, charge.bankName) || differ(sub.accountLast4, charge.accountNumber)
+    }
 
     /**
      * Whether a payment of [sub] falls within [DUE_WINDOW_DAYS] of [date]: the
@@ -217,16 +240,24 @@ object RecurringCharge {
      * is offered whatever its date, and comes first. One at another price is offered
      * only within [DUE_WINDOW_DAYS] of the payment around it ([dueAround]), so an
      * ordinary purchase there isn't, but at any amount, so a monthly plan's switch to
-     * an annual one is. An income subscription is never paid by an expense.
+     * an annual one is, unless it's the payment of another of [bills] ([paysAnother]).
+     * The newest of those always gets a place, however many are at the bill's own price.
+     * An income subscription is never paid by an expense.
      */
-    fun linkCandidates(sub: SubscriptionEntity, charges: List<TransactionEntity>, limit: Int): List<TransactionEntity> {
+    fun linkCandidates(
+        sub: SubscriptionEntity,
+        charges: List<TransactionEntity>,
+        bills: Collection<SubscriptionEntity>,
+        limit: Int,
+    ): List<TransactionEntity> {
         if (sub.direction == SubscriptionDirection.INCOME) return emptyList()
         val (atItsPrice, atAnother) = charges.sortedByDescending { it.dateTime }.partition { sameAmount(sub.amount, it.amount) }
         val nearDue = atAnother.filter {
             val date = it.dateTime.toLocalDate()
             dueAround(sub.nextPaymentDate, sub.billingCycle, date)?.let { due -> inDueWindow(due, date) } ?: false
-        }
-        return (atItsPrice + nearDue).take(limit)
+        }.filterNot { paysAnother(sub, it, bills) }
+        val ownPlaces = if (nearDue.isEmpty()) limit else limit - 1
+        return (atItsPrice.take(ownPlaces) + nearDue).take(limit)
     }
 
     /**
@@ -267,4 +298,7 @@ object RecurringCharge {
 
     const val EARLY_PAY_DAYS = 3L
     const val DUE_WINDOW_DAYS = 5L
+
+    /** The bank name saved for "No account". */
+    private const val UNLINKED_BANK = "Manual Entry"
 }

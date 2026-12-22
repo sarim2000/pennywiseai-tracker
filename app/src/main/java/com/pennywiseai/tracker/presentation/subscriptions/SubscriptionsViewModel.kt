@@ -305,6 +305,8 @@ class SubscriptionsViewModel @Inject constructor(
                     UiText.Res(R.string.subscriptions_msg_no_scheduled_date, listOf(merchant))
                 MarkSubscriptionPaidUseCase.Result.SubscriptionNotFound ->
                     UiText.Res(R.string.subscriptions_msg_not_found)
+                MarkSubscriptionPaidUseCase.Result.PaysAnotherBill ->
+                    UiText.Res(R.string.price_update_failed, listOf(merchant))
             }
             val paid = result is MarkSubscriptionPaidUseCase.Result.Created || result is MarkSubscriptionPaidUseCase.Result.Linked
             // Read before the copy: a refresh during this wait would be overwritten by it.
@@ -362,7 +364,8 @@ class SubscriptionsViewModel @Inject constructor(
      * phantoms we've created ourselves and charges already recorded against a
      * bill (or marked recurring by hand, which looks the same). Of those,
      * [RecurringCharge.linkCandidates]: charges at the bill's price first, then any
-     * at another price around its due date, which the sheet marks as a new price.
+     * at another price around its due date, which the sheet marks as a new price,
+     * unless it's another bill's payment.
      * None for an income subscription, which an expense never pays.
      */
     suspend fun candidatesFor(
@@ -377,7 +380,8 @@ class SubscriptionsViewModel @Inject constructor(
             currency = sub.currency,
             since = cutoff,
         )
-        return RecurringCharge.linkCandidates(sub, charges, limit = 5)
+        val bills = subscriptionRepository.activeExpenseSubscriptionsFor(sub.merchantName, sub.currency)
+        return RecurringCharge.linkCandidates(sub, charges, bills, limit = 5)
     }
 
     /**
@@ -480,6 +484,8 @@ class SubscriptionsViewModel @Inject constructor(
                 UiText.Res(R.string.subscriptions_msg_no_scheduled_date, listOf(merchant))
             MarkSubscriptionPaidUseCase.Result.SubscriptionNotFound ->
                 UiText.Res(R.string.subscriptions_msg_not_found)
+            MarkSubscriptionPaidUseCase.Result.PaysAnotherBill ->
+                UiText.Res(R.string.price_update_failed, listOf(merchant))
             else -> UiText.Res(R.string.subscriptions_msg_linked_generic)
         }
     }

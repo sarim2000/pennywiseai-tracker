@@ -67,6 +67,9 @@ class MarkSubscriptionPaidUseCase @Inject constructor(
         data class AlreadyMarked(val nextPaymentDate: LocalDate) : Result()
         data object SubscriptionNotFound : Result()
         data object NoScheduledDate : Result()
+
+        /** The charge meant as this bill's new price is another bill's payment. Nothing changed. */
+        data object PaysAnotherBill : Result()
     }
 
     /**
@@ -204,6 +207,9 @@ class MarkSubscriptionPaidUseCase @Inject constructor(
         }
 
         if (takesNewPrice) {
+            // Another bill's payment, like the sheet's list: it may have been added or edited since.
+            val bills = subscriptionRepository.activeExpenseSubscriptionsFor(linkedTxn.merchantName, linkedTxn.currency)
+            if (RecurringCharge.paysAnother(sub, linkedTxn, bills)) return Result.PaysAnotherBill
             subscriptionRepository.recordPriceChange(sub, linkedTxn.amount, paidAt, newPlan.billingCycle)
             transactionRepository.updateTransaction(linkedTxn.copy(isRecurring = true))
             val next = subscriptionRepository.getSubscriptionById(sub.id)?.nextPaymentDate ?: scheduled

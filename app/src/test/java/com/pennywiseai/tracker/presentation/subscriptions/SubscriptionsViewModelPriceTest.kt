@@ -57,6 +57,7 @@ class SubscriptionsViewModelPriceTest {
 
     private fun viewModel(charges: List<TransactionEntity> = emptyList()): SubscriptionsViewModel {
         every { subscriptions.getActiveSubscriptions() } returns flowOf(listOf(small, big, stream))
+        coEvery { subscriptions.activeExpenseSubscriptionsFor("Synthetic Telecom", "EGP") } returns listOf(small, big)
         every { subscriptions.getEndedSubscriptions() } returns flowOf(emptyList())
         every { transactions.getTransactionsBetweenDates(any<java.time.LocalDateTime>(), any()) } returns flowOf(charges)
         val currencies = mockk<CurrencyPreferences> {
@@ -92,6 +93,14 @@ class SubscriptionsViewModelPriceTest {
         coVerify { transactions.findRecentExpensesByMerchant("Synthetic Telecom", "EGP", today.minusDays(19).atStartOfDay()) }
         model.candidatesFor(small)
         coVerify { transactions.findRecentExpensesByMerchant("Synthetic Telecom", "EGP", today.minusDays(30).atStartOfDay()) }
+    }
+
+    @Test
+    fun `the sheet leaves another bill's payment out`() = runBlocking {
+        val newPrice = charge(23, "160")
+        coEvery { transactions.findRecentExpensesByMerchant(any(), any(), any()) } returns listOf(charge(24, "200"), newPrice)
+
+        assertEquals(listOf(newPrice), viewModel().candidatesFor(small))
     }
 
     @Test

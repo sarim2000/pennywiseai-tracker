@@ -49,6 +49,7 @@ class LinkWithNewPriceTest {
         }
         every { subscriptions.advance(any(), any()) } answers { firstArg<LocalDate>().plusMonths(1) }
         coEvery { transactions.updateTransaction(any()) } just runs
+        coEvery { subscriptions.activeExpenseSubscriptionsFor(any(), any()) } returns listOf(bill)
     }
 
     @After
@@ -107,6 +108,18 @@ class LinkWithNewPriceTest {
         }
         coVerify(exactly = 0) { subscriptions.recordPriceChange(any(), any(), any(), any()) }
         coVerify(exactly = 0) { subscriptions.markPaid(any(), any(), any()) }
+        coVerify(exactly = 0) { transactions.updateTransaction(any()) }
+    }
+
+    @Test
+    fun `another bill's payment is not taken as this one's new price`() = runBlocking {
+        val sibling = bill.copy(id = 5, amount = BigDecimal("1000"), bankName = "Manual Entry")
+        coEvery { subscriptions.getSubscriptionById(4) } returns bill
+        coEvery { subscriptions.activeExpenseSubscriptionsFor("Synthetic Music", "EGP") } returns listOf(bill, sibling)
+        coEvery { transactions.getTransactionById(9) } returns charge()
+
+        assertEquals(MarkSubscriptionPaidUseCase.Result.PaysAnotherBill, useCase.linkWithNewPrice(4, 9, null))
+        coVerify(exactly = 0) { subscriptions.recordPriceChange(any(), any(), any(), any()) }
         coVerify(exactly = 0) { transactions.updateTransaction(any()) }
     }
 

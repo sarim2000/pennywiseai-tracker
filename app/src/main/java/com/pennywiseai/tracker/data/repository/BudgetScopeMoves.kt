@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.data.repository
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import kotlinx.coroutines.flow.first
+import java.time.LocalDate
 
 /**
  * Budgets limited to an account follow it when it's renamed or merged [to] another (bank, last 4),
@@ -19,9 +20,16 @@ internal suspend fun PennyWiseDatabase.moveScopedBudgets(
 ) {
     val old = IgnoredAccountsStore.keyFor(bankName, accountLast4)
     val linkSurvives = to?.first == bankName
+    val balances = accountBalanceDao().getAllLatestBalancesOnce()
     val cardKeys = if (linkSurvives) emptySet() else IgnoredAccountsStore.withLinkedCards(
-        setOf(old), cardDao().getAllCards().first(), accountBalanceDao().getAllLatestBalancesOnce()
+        setOf(old), cardDao().getAllCards().first(), balances
     ) - old
     val target = to?.let { IgnoredAccountsStore.keyFor(it.first, it.second) }
     budgetDao().replaceScopeAccount(old, cardKeys + (target ?: old), mergedInto = target.takeIf { merged })
+    // Merged across profiles, past spending leaves one profile's budgets for the other's.
+    if (merged) {
+        val profiles = balances.filter { IgnoredAccountsStore.keyFor(it.bankName, it.accountLast4) in setOf(old, target) }
+            .map { it.profileId }.toSet()
+        if (profiles.size > 1) budgetDao().restartProfileRollover(profiles, LocalDate.now())
+    }
 }

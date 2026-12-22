@@ -41,7 +41,8 @@ class BackupBudgetScopeTest {
         startDate = LocalDate.of(2026, 12, 1), endDate = LocalDate.of(2026, 12, 31)
     ).withScope(scope)
 
-    // This phone has its own profile 3; the backup's 3 is another one, and its 9 was never exported.
+    // This phone has its own profile 3; the backup's 3 is another one, and its 9 was never exported
+    // (this phone's 9 is unrelated).
     private val accounts = BudgetScope(accountKeys = setOf("Test, Bank_One_0001", "Test Wallet_WALLET"))
     private val backup = PennyWiseBackup(
         created = "2026-12-02T10:15:30",
@@ -72,7 +73,7 @@ class BackupBudgetScopeTest {
     }
 
     private fun assertScopesRemapped(strategy: ImportStrategy) {
-        runBlocking { db.profileDao().insert(ProfileEntity(3, "Family", "#000000")) }
+        runBlocking { db.profileDao().insert(ProfileEntity(3, "Family", "#000000")); db.profileDao().insert(ProfileEntity(9, "Unrelated", "#000000")) }
         val restored = restore(backupJson.encodeToString(backup), strategy)
         val sideWork = runBlocking { db.profileDao().getAllProfiles() }.single { it.name == "Side work" }.id
         assertTrue(sideWork != 3L)

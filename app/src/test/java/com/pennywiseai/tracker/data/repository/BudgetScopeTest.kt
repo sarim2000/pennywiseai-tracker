@@ -360,6 +360,19 @@ class BudgetScopeTest {
         assertEquals(longAgo, merged(accounts("${BANK}_0001", "${WALLET}_WALLET"), to = WALLET to "WALLET"))
     }
 
+    @Test
+    fun `merging accounts of two profiles restarts both profiles' rollover, and of one leaves it`() = runBlocking<Unit> {
+        val longAgo = today.minusMonths(3)
+        val ids = listOf(BudgetScope(profileId = 1), BudgetScope(profileId = 2), BudgetScope()).map { create(it, rollover = true) }
+        ids.forEach { db.budgetDao().updateRolloverSince(it, longAgo) }
+        suspend fun since() = ids.map { repo.getGroupById(it)!!.rolloverSince }
+
+        db.moveScopedBudgets(WALLET, AccountBalanceEntity.WALLET_ACCOUNT_MARKER, to = BANK to "0002", merged = true)
+        assertEquals(listOf(longAgo, longAgo, longAgo), since())
+        db.moveScopedBudgets(BANK, "0001", to = BANK to "0002", merged = true)
+        assertEquals(listOf(today, today, longAgo), since())
+    }
+
     private fun accounts(vararg keys: String) = BudgetScope(accountKeys = keys.toSet())
 
     private companion object {

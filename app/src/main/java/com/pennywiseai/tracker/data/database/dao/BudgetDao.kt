@@ -90,6 +90,9 @@ interface BudgetDao {
     @Query("UPDATE budgets SET rollover_since = :since WHERE id = :budgetId")
     suspend fun updateRolloverSince(budgetId: Long, since: LocalDate?)
 
+    @Query("UPDATE budgets SET rollover_since = :since WHERE rollover_enabled = 1 AND scope_profile_id IN (:profileIds)")
+    suspend fun restartProfileRollover(profileIds: Set<Long>, since: LocalDate)
+
     @Query("SELECT * FROM budgets WHERE scope_accounts IS NOT NULL")
     suspend fun getAccountLimitedBudgets(): List<BudgetEntity>
 

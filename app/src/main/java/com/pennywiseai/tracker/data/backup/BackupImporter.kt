@@ -397,7 +397,8 @@ class BackupImporter @Inject constructor(
             }
             val restoredBudgetIds = HashSet<Long>()
             backup.database.budgets.insertEachCounting({ skippedRows++ }) { budget ->
-                database.budgetDao().insertBudget(budget.withScope(budget.scope.remapped(::resolveProfileId)))
+                // Only through the map: an id the backup has no profile for may be another profile's here.
+                database.budgetDao().insertBudget(budget.withScope(budget.scope.remapped { profileIdMap[it] }))
                 restoredBudgetIds += budget.id
             }
             backup.database.budgetCategories.insertEachCounting({ skippedRows++ }) { category ->
@@ -766,7 +767,7 @@ class BackupImporter @Inject constructor(
                     database.exchangeRateDao().insertExchangeRate(rate)
                 }
             }
-            importBudgetsWithMerge(backup.database.budgets, backup.database.budgetCategories, ::resolveProfileId) { skippedRows++ }
+            importBudgetsWithMerge(backup.database.budgets, backup.database.budgetCategories, { profileIdMap[it] }) { skippedRows++ }
 
             // Get existing split keys to avoid duplicates on repeat MERGE
             // A split is unique by (transaction_id, category, amount)

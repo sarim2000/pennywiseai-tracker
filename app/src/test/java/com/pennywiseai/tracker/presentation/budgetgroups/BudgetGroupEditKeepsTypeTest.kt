@@ -31,6 +31,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -95,6 +96,12 @@ class BudgetGroupEditKeepsTypeTest {
             mockk(relaxed = true), SavedStateHandle(mapOf("groupId" to 5L)), budgets,
             mockk(relaxed = true), prefs, transactions, mockk(relaxed = true)
         )
+        assertFalse(vm.uiState.value.hasUnsavedChanges)
+        vm.updateScope(BudgetScope(profileId = 2))
+        assertTrue(vm.uiState.value.hasUnsavedChanges)
+        vm.updateScope(BudgetScope())
+        assertFalse(vm.uiState.value.hasUnsavedChanges)
+
         vm.addCategory("Food")
         fun spent() = vm.uiState.value.categories.single().currentSpending
         assertEquals(BigDecimal("530"), spent())
@@ -102,7 +109,6 @@ class BudgetGroupEditKeepsTypeTest {
         val scope = BudgetScope(accountKeys = setOf("Test Bank_0001"))
         vm.updateScope(scope)
         assertEquals(BigDecimal("30"), spent())
-        assertTrue(vm.uiState.value.hasUnsavedChanges)
         vm.save()
 
         coVerify {

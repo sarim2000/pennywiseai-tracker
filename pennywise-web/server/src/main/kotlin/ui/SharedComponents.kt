@@ -146,7 +146,7 @@ object SharedComponents {
                 footerCol("Get the app", listOf("Google Play" to PLAY_STORE_URL, "App Store" to APP_STORE_URL, "F-Droid" to FDROID_URL, "GitHub releases" to RELEASES_URL))
                 footerCol("Learn", listOf("Guide" to "/guide", "Supported banks" to "/banks", "SMS parser" to "/tools/parse"))
                 footerCol("Community", listOf("GitHub" to GITHUB_URL, "Discord" to DISCORD_URL))
-                footerCol("PennyWise Pro", listOf("Get Pro" to "/pro", "Terms" to "/terms"))
+                footerCol("PennyWise Pro", listOf("Get Pro" to "/pro", "Terms" to "/terms", "Privacy" to "/privacy"))
             }
         }
     }

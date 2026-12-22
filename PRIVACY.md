@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last Updated: November 2026**
+**Last Updated: December 2026**
 
 ## Our Commitment to Privacy
 
@@ -20,6 +20,7 @@ PennyWise AI is built with privacy as the core principle. We believe your financ
 
 ### What We Store (Locally Only)
 - Transaction details extracted from SMS (amount, merchant, date, category)
+- The bank message each transaction came from, so you can check it, and messages from businesses that the app couldn't read (listed in Unrecognized)
 - Your custom categories and notes
 - App preferences and settings
 
@@ -30,7 +31,7 @@ PennyWise AI is built with privacy as the core principle. We believe your financ
 
 ### Data Deletion
 - Uninstalling the app completely removes all data
-- You can delete individual transactions at any time
+- You can delete individual transactions at any time. A deleted transaction is hidden and its record stays on your phone, so the same message can't add it again; Delete All Transactions removes every transaction, but message text saved with a balance, a subscription or in Unrecognized can remain. Uninstalling removes everything
 - Export your data before uninstalling if you want to keep records
 
 ## Permissions
@@ -39,7 +40,7 @@ PennyWise AI is built with privacy as the core principle. We believe your financ
 - **`READ_SMS` / `RECEIVE_SMS`**: to read bank transaction SMS as they arrive
 - **Scope**: Read-only access, we cannot send or modify messages
 - **Processing**: SMS parsing happens entirely on-device
-- **Storage**: Only extracted transaction fields are stored, not full messages
+- **Storage**: The extracted transaction is stored with the text of its bank message, on your phone only. An SMS from a business sender that the app can't read may be kept in Unrecognized, also on your phone only, so you can add or report it. Texts from phone numbers are not kept there unless you taught the app to read that sender
 
 ### Notifications (`POST_NOTIFICATIONS`)
 - Subscription due-date reminders and budget alerts
@@ -63,10 +64,22 @@ PennyWise AI is built with privacy as the core principle. We believe your financ
 - **Parse Reports**: The "report a parsing problem" action opens pennywise.zynth.dev with the SMS text and sender ID pre-filled. The link also carries an encrypted device identifier — your Android device ID plus a timestamp, RSA-encrypted on-device before it leaves. Opening the page sends these details to the server right away to generate a parsed preview; submitting the report itself remains a separate user action
 - **AI Access (optional, off by default)**: Only while you have started an AI session, answers to a connected AI app's questions travel from your phone through PennyWise's relay (see "Connected AI Apps" below)
 - **Online voice (optional)**: Only for voice languages marked online, and only after you agreed for that speech service, your speech goes to your phone's default speech service (see Microphone above). PennyWise itself receives nothing
+- **Webhooks (optional)**: Only if you set one up, your transactions, budgets, accounts and subscriptions (whichever you pick) are sent to the address you enter. Message text is not included
 - **App Updates**: Google Play Store variant uses Play Services for app updates (F-Droid variant does not)
 - **After Model Download**: AI works completely offline, no internet required for core features
 
 No location or camera permission is requested.
+
+## Gmail (optional, in testing)
+
+Reading bank alert emails is off until you turn it on, and isn't in the public app yet. [The privacy page](https://pennywise.zynth.dev/privacy#gmail) covers it in full:
+
+- **Access**: read-only (`gmail.readonly`). Google has no narrower permission for reading alert text, but PennyWise searches for and downloads only mail from the bank addresses listed in the app and any you add
+- **Use**: only to add payments and balances to your records. Your phone talks to Google directly; email doesn't pass through a PennyWise server
+- **Storage**: the transaction with its alert text, unread payment-like emails, your Gmail address and your senders, on your phone only
+- **Sharing**: none, unless you report a message, connect an AI app (transactions and account balances, never email text; our relay passes them on without storing or logging them), set up a webhook (the data you pick, including balances), or share a backup or export
+- **Stopping**: turning it off also removes PennyWise's access at Google
+- PennyWise's use and transfer of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements
 
 ## Third-Party Services
 

@@ -22,5 +22,6 @@ internal suspend fun PennyWiseDatabase.moveScopedBudgets(
     val cardKeys = if (linkSurvives) emptySet() else IgnoredAccountsStore.withLinkedCards(
         setOf(old), cardDao().getAllCards().first(), accountBalanceDao().getAllLatestBalancesOnce()
     ) - old
-    budgetDao().replaceScopeAccount(old, cardKeys + (to?.let { IgnoredAccountsStore.keyFor(it.first, it.second) } ?: old), merged)
+    val target = to?.let { IgnoredAccountsStore.keyFor(it.first, it.second) }
+    budgetDao().replaceScopeAccount(old, cardKeys + (target ?: old), mergedInto = target.takeIf { merged })
 }

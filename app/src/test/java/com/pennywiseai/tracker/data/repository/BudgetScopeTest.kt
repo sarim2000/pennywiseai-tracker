@@ -346,14 +346,18 @@ class BudgetScopeTest {
     @Test
     fun `merging in an account the budget didn't count restarts rollover, and one it did doesn't`() = runBlocking<Unit> {
         val longAgo = today.minusMonths(3)
-        suspend fun merged(scope: BudgetScope): LocalDate? {
+        suspend fun merged(scope: BudgetScope, to: Pair<String, String> = BANK to "0002"): LocalDate? {
             val id = create(scope, rollover = true)
             db.budgetDao().updateRolloverSince(id, longAgo)
-            db.moveScopedBudgets(BANK, "0001", to = BANK to "0002", merged = true)
+            db.moveScopedBudgets(BANK, "0001", to = to, merged = true)
             return repo.getGroupById(id)!!.rolloverSince
         }
         assertEquals(today, merged(accounts("${BANK}_0001")))
+        assertEquals(today, merged(accounts("${BANK}_0002")))
         assertEquals(longAgo, merged(accounts("${BANK}_0001", "${BANK}_0002")))
+        assertEquals(longAgo, merged(accounts("${BANK}_0003")))
+        // Across banks the source's linked card is named too; the budget already counted it.
+        assertEquals(longAgo, merged(accounts("${BANK}_0001", "${WALLET}_WALLET"), to = WALLET to "WALLET"))
     }
 
     private fun accounts(vararg keys: String) = BudgetScope(accountKeys = keys.toSet())

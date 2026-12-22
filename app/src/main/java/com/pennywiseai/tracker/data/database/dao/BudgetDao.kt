@@ -95,18 +95,19 @@ interface BudgetDao {
 
     /**
      * Budgets limited to account [old] count [new] instead: it was renamed, merged or deleted.
-     * Leaves `updated_at` and rollover alone while the spending counted stays the same. [merged]:
-     * an account the budget didn't count brings its own past spending, so rollover restarts today.
+     * Leaves `updated_at` and rollover alone while the spending counted stays the same. When it's
+     * merged into [mergedInto], a budget that counted only one of the two gains the other's past
+     * spending, so its rollover restarts today.
      */
     @Transaction
-    suspend fun replaceScopeAccount(old: String, new: Set<String>, merged: Boolean) {
+    suspend fun replaceScopeAccount(old: String, new: Set<String>, mergedInto: String?) {
         getAccountLimitedBudgets().forEach { budget ->
             val keys = budget.scopeAccounts.orEmpty()
-            if (old !in keys) return@forEach
-            val restart = merged && budget.rolloverEnabled && !keys.containsAll(new)
+            val restart = mergedInto != null && budget.rolloverEnabled && (old in keys) != (mergedInto in keys)
+            if (old !in keys && !restart) return@forEach
             updateBudget(
                 budget.copy(
-                    scopeAccounts = keys - old + new,
+                    scopeAccounts = if (old in keys) keys - old + new else keys,
                     rolloverSince = if (restart) LocalDate.now() else budget.rolloverSince
                 )
             )

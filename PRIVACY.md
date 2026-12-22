@@ -76,8 +76,8 @@ Reading bank alert emails is off until you turn it on, and isn't in the public a
 
 - **Access**: read-only (`gmail.readonly`). Google has no narrower permission for reading alert text, but PennyWise searches for and downloads only mail from the bank addresses listed in the app and any you add
 - **Use**: only to add payments and balances to your records. Your phone talks to Google directly; email doesn't pass through a PennyWise server
-- **Storage**: the transaction with its alert text, unread payment-like emails, your Gmail address and your senders, on your phone only
-- **Sharing**: none, unless you report a message, connect an AI app (transactions and account balances, never email text; our relay passes them on without storing or logging them), set up a webhook (the data you pick, including balances), or share a backup or export
+- **Storage**: the transaction with its alert text, unread payment-like emails, your Gmail address, your senders and whether email reading has ever been on, on your phone only
+- **Sharing**: nothing goes to our servers. Connected AI apps don't get transactions that came from email and, once email reading has been on, don't get account balances, subscriptions, budget spending or the amount saved in goals linked to transactions either. Reporting an email opens an empty GitHub form. It leaves your phone only if you set up a webhook (the data you pick, including balances) or share a backup or export
 - **Stopping**: turning it off also removes PennyWise's access at Google
 - PennyWise's use and transfer of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements
 
@@ -110,7 +110,8 @@ You can connect Claude, ChatGPT or another app that supports MCP so it can answe
 - **What the relay stores**: a random ID for your phone, a hash of its secret, and your connected AI apps (their names and hashed sign-in tokens). Nothing about your money.
 - **What an AI app can read**: transactions (date, merchant or payee name, category, type, amount and currency, bank with the last 4 digits of the account), account balances and credit card dues, and active subscriptions. It can search your whole history, across all profiles, up to 200 transactions per request. Payee names can include people's names for transfers.
 - **Budgets and goals**: it can read them (names, limits, targets, amounts saved, deadlines) and, only while you allow changes, add, change or delete them.
-- **What it never gets**: SMS text, full account numbers, UPI or reference numbers, notes, receipts, loans or your settings. It cannot change anything unless you turn on Let AI apps make changes, and never deletes transactions.
+- **If email reading has ever been on**: it doesn't get account balances, credit card dues, subscriptions, budget spending or the amount saved in goals linked to transactions (see [Gmail](#gmail-optional-in-testing)).
+- **What it never gets**: transactions read from your email, SMS text, full account numbers, UPI or reference numbers, notes, receipts, loans or your settings. It cannot change anything unless you turn on Let AI apps make changes, and never deletes transactions.
 - **The AI provider** (for example Anthropic or OpenAI) receives the answers it reads, under its own privacy policy.
 - **Control**: stop the session any time from the notification, disconnect one app or all of them in Settings → Connect Claude / ChatGPT. Disconnecting all also deletes your phone's ID from the relay.
 

@@ -60,6 +60,8 @@ object Constants {
      */
     object Links {
         const val DISCORD_URL = "https://discord.gg/H3xWeMWjKQ"
+        const val BANK_REQUEST_URL = "https://github.com/sarim2000/pennywiseai-tracker/issues/new?template=bank_support_request.yml"
+        const val NEW_ISSUE_URL = "https://github.com/sarim2000/pennywiseai-tracker/issues/new/choose"
         const val WEB_PARSER_URL = "https://pennywise.zynth.dev"
         /** Where Pro is sold. The Play upgrade sheet shows it as plain text only — never a link. */
         const val PRO_PAGE_URL = "$WEB_PARSER_URL/pro"

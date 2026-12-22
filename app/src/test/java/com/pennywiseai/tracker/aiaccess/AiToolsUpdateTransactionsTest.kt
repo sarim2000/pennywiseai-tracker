@@ -7,6 +7,8 @@ import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.email.EmailDerivedData
+import com.pennywiseai.tracker.data.email.EmailGuard
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
@@ -44,6 +46,7 @@ class AiToolsUpdateTransactionsTest {
     private val database = mockk<PennyWiseDatabase>()
     private val widgets = mockk<TransactionWidgets>(relaxed = true)
     private val writeAllowed = MutableStateFlow(true)
+    private val email = mockk<EmailDerivedData> { coEvery { guard() } returns EmailGuard(false, emptyList()) }
     private val tools: AiTools
 
     private val coffee = TransactionEntity(
@@ -59,7 +62,7 @@ class AiToolsUpdateTransactionsTest {
         val access = mockk<AiWriteAccess> { every { allowed } returns writeAllowed }
         tools = AiTools(
             transactions, mockk(relaxed = true), mockk(relaxed = true), gate, categories, mockk(relaxed = true),
-            mockk(relaxed = true), tags, mockk(relaxed = true), mockk(relaxed = true), database, access, widgets, mockk(relaxed = true),
+            mockk(relaxed = true), tags, mockk(relaxed = true), mockk(relaxed = true), database, access, widgets, mockk(relaxed = true), email,
         )
     }
 

@@ -5,6 +5,8 @@ import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.email.EmailDerivedData
+import com.pennywiseai.tracker.data.email.EmailGuard
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.rule.ActionType
@@ -52,6 +54,7 @@ class AiToolsRulesTest {
     private val tags = mockk<TagRepository>(relaxed = true)
     private val database = mockk<PennyWiseDatabase>()
     private val writeAllowed = MutableStateFlow(true)
+    private val email = mockk<EmailDerivedData> { coEvery { guard() } returns EmailGuard(false, emptyList()) }
     private val tools: AiTools
 
     private val stored = TransactionRule(
@@ -81,7 +84,7 @@ class AiToolsRulesTest {
         val useCase = ApplyRulesToPastTransactionsUseCase(transactions, rules, RuleEngine(), tags, mockk(relaxed = true), database)
         tools = AiTools(
             transactions, mockk(relaxed = true), mockk(relaxed = true), gate, mockk(relaxed = true), mockk(relaxed = true),
-            mockk(relaxed = true), tags, rules, useCase, database, access, mockk(relaxed = true), mockk(relaxed = true),
+            mockk(relaxed = true), tags, rules, useCase, database, access, mockk(relaxed = true), mockk(relaxed = true), email,
         )
     }
 

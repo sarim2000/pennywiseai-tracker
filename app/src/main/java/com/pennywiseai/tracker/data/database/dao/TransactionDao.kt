@@ -471,6 +471,10 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0 AND (sms_sender IN (:senders) OR sms_sender LIKE '%@%')")
     fun observeCountFromSendersOrAddresses(senders: Set<String>): Flow<Int>
 
+    /** Every row [observeCountFromSendersOrAddresses] can count, deleted ones included. */
+    @Query("SELECT * FROM transactions WHERE sms_sender IN (:senders) OR sms_sender LIKE '%@%'")
+    suspend fun getAllFromSendersOrAddresses(senders: Set<String>): List<TransactionEntity>
+
     /**
      * One-shot row count, read *inside* the delete-all transaction to check that
      * the table still holds exactly what the user confirmed before anything is

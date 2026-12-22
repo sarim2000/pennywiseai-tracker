@@ -570,6 +570,9 @@ open class TransactionRepository @Inject constructor(
     suspend fun getMovableMerchantRowIds(merchantName: String, category: String, types: Collection<TransactionType>): List<Long> =
         transactionDao.getMovableMerchantRowIds(merchantName, category, types.map { it.name })
 
+    /** The rows with [ids], in chunks under SQLite's variable limit. */
+    suspend fun getByIds(ids: List<Long>): List<TransactionEntity> = ids.chunked(500).flatMap { transactionDao.getTransactionsByIds(it) }
+
     /** Moves the rows of [ids] still in [from] to [to], in chunks under SQLite's variable limit; returns the count. */
     suspend fun moveCategory(ids: List<Long>, from: String, to: String): Int =
         ids.chunked(500).sumOf { transactionDao.moveCategory(it, from, to) }

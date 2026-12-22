@@ -1532,9 +1532,8 @@ class TransactionDetailViewModel @Inject constructor(
 
     fun getReportUrl(): String {
         val txn = _transaction.value ?: return ""
-        val smsBody = txn.smsBody ?: "Transaction: ${txn.merchantName} - ${txn.amount}"
         android.util.Log.d("TransactionDetailVM", "Generating report URL for transaction")
-        val url = SmsReportUrlBuilder.buildUrl(context, smsBody, txn.smsSender)
+        val url = SmsReportUrlBuilder.buildUrl(context, txn.smsBody, txn.smsSender)
         android.util.Log.d("TransactionDetailVM", "Report URL: ${url.take(200)}...")
         return url
     }

@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.gmailSettings by preferencesDataStore(name = "gmail_sync")
+internal val Context.gmailSettings by preferencesDataStore(name = "gmail_sync")
 
 /**
  * Reads bank alert emails from Gmail on the phone and books them like SMS.
@@ -43,6 +43,7 @@ class GmailSync @Inject constructor(
     private val client: GmailClient,
     private val processor: SmsTransactionProcessor,
     private val suggestions: EmailSuggestions,
+    private val emailDerived: EmailDerivedData,
 ) {
     private val enabledKey = booleanPreferencesKey("enabled")
     private val lastSyncKey = longPreferencesKey("last_sync_ms")
@@ -92,6 +93,7 @@ class GmailSync @Inject constructor(
 
     /** Turns reading on; the first check looks back [backDays] days (0: only mail from now on). */
     suspend fun start(backDays: Int) {
+        emailDerived.markUsed()
         context.gmailSettings.edit {
             it[enabledKey] = true
             it[lastSyncKey] = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(backDays.toLong())
@@ -110,6 +112,7 @@ class GmailSync @Inject constructor(
 
     suspend fun sync() = running.withLock {
         if (!enabled.first()) return@withLock
+        emailDerived.markUsed() // turned on by a build that didn't mark it yet
         // Consent withdrawn at Google: stay quiet until the user reconnects in Settings.
         val token = (auth.authorize() as? GmailAuthResult.Token)?.value ?: return@withLock
         try {

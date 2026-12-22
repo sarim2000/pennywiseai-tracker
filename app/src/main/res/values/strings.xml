@@ -216,7 +216,7 @@
     <string name="settings_gmail_alerts_title">Read bank alert emails</string>
     <string name="settings_gmail_alerts_subtitle">Gmail, read-only. Only bank alerts, read on this phone</string>
     <string name="gmail_connect_title">Read bank alerts from Gmail?</string>
-    <string name="gmail_connect_body">Banks are cutting SMS alerts for small payments but still email every one. PennyWise can read those alert emails to track them.\n\n• Only mail from your banks\' alert addresses is fetched.\n• It is read on this phone. Nothing is sent to us or anyone else.\n• Only the alert text is kept, with its transaction.\n\nGoogle\'s screen will say PennyWise can read all your email: that is the narrowest Gmail access Google offers. PennyWise still only fetches your banks\' alerts. You can disconnect here any time.</string>
+    <string name="gmail_connect_body">Banks are cutting SMS alerts for small payments but still email every one. PennyWise can read those alert emails to track them.\n\n• Only mail from your banks\' alert addresses is fetched.\n• It is read on this phone. Nothing from it is sent to us or to anyone else.\n• Apps you connect through AI access don\'t get these transactions, or balances, budget spending and subscriptions once email reading has been on.\n• Only the alert text is kept, with its transaction.\n\nGoogle\'s screen will say PennyWise can read all your email: that is the narrowest Gmail access Google offers. PennyWise still only fetches your banks\' alerts. You can disconnect here any time.</string>
     <string name="gmail_senders_title">Senders</string>
     <string name="gmail_senders_subtitle">Whose mail is read. Add your own</string>
     <string name="gmail_senders_body">Only mail from these addresses is read. Add a bank or app that emails you payments. An email that looks like a payment but that PennyWise can\'t read waits in Unrecognized, where you can teach it.</string>
@@ -266,4 +266,6 @@
     <string name="unrecognized_report_confirm_title">Report this message?</string>
     <string name="unrecognized_report_confirm_message">Your browser opens the PennyWise report page with this message\'s full text and sender filled in.</string>
     <string name="unrecognized_report_confirm_action">Open report page</string>
+    <string name="unrecognized_report_email_message">PennyWise never sends your email anywhere. Your browser opens an empty GitHub form, where you can paste the email yourself after hiding names, account numbers and amounts. Reports there are public.</string>
+    <string name="unrecognized_report_email_action">Open GitHub form</string>
 </resources>

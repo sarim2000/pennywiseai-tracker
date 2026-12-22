@@ -16,6 +16,8 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.email.EmailDerivedData
+import com.pennywiseai.tracker.data.email.EmailGuard
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.repository.BudgetBucketInput
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
@@ -63,6 +65,7 @@ class AiToolsBudgetsGoalsTest {
     private val database = mockk<PennyWiseDatabase>()
     private val widgets = mockk<TransactionWidgets>(relaxed = true)
     private val writeAllowed = MutableStateFlow(true)
+    private val email = mockk<EmailDerivedData> { coEvery { guard() } returns EmailGuard(false, emptyList()) }
     private val tools: AiTools
 
     private val food = BudgetWithCategories(
@@ -127,10 +130,10 @@ class AiToolsBudgetsGoalsTest {
         val gate = mockk<EntitlementGate> { every { isProEntitled } returns MutableStateFlow(true) }
         val access = mockk<AiWriteAccess> { every { allowed } returns writeAllowed }
         val provider = BudgetSummaryProvider(budgets, prefs, conversion)
-        val aiBudgetsGoals = AiBudgetsGoals(provider, budgets, goals, categories, prefs, gate, database, widgets)
+        val aiBudgetsGoals = AiBudgetsGoals(provider, budgets, goals, categories, prefs, gate, database, widgets, email)
         tools = AiTools(
             mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), gate, mockk(relaxed = true), mockk(relaxed = true),
-            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), database, access, widgets, aiBudgetsGoals,
+            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), database, access, widgets, aiBudgetsGoals, email,
         )
     }
 

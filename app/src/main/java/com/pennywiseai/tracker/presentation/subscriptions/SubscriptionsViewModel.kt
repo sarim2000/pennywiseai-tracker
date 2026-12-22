@@ -84,10 +84,11 @@ class SubscriptionsViewModel @Inject constructor(
     /**
      * The transactions behind [suggestion]'s payments, by id, for its review sheet:
      * read only when the sheet opens, so the suggestion lists (here and on Home)
-     * don't carry every payment's SMS.
+     * don't carry every payment's SMS. A deleted one is left out, as if it were gone.
      */
     suspend fun suggestionPayments(suggestion: RecurringSuggestion): Map<Long, TransactionEntity> =
         transactionRepository.getTransactionsByIds(suggestion.payments.map { it.transactionId })
+            .filterNot { it.isDeleted }
             .associateBy { it.id }
 
     /** "Not recurring": never suggested again (undoable from the snackbar). */

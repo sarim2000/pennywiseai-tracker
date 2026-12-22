@@ -405,13 +405,13 @@ private fun CandidateCard(
         }
         if (isNewPrice) {
             androidx.compose.material3.Surface(
-                color = MaterialTheme.colorScheme.tertiaryContainer,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 shape = CircleShape,
             ) {
                 Text(
                     text = stringResource(R.string.mark_paid_new_price),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
                 )
             }

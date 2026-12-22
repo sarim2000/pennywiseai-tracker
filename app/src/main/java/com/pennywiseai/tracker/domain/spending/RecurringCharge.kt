@@ -6,7 +6,9 @@ import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.domain.loan.SplitRules
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -259,6 +261,27 @@ object RecurringCharge {
         val ownPlaces = if (nearDue.isEmpty()) limit else limit - 1
         return (atItsPrice.take(ownPlaces) + nearDue).take(limit)
     }
+
+    /**
+     * [sub] moved to another plan: [newAmount] every [billingCycle]. The old plan's
+     * payment count goes, so the new one doesn't end on it, and a fixed share keeps its
+     * part of the bill: 65 of 130 a month is 650 of 1,300 a year. An equal split
+     * follows the amount by itself.
+     */
+    fun onNewPlan(sub: SubscriptionEntity, newAmount: BigDecimal, billingCycle: String): SubscriptionEntity = sub.copy(
+        amount = newAmount,
+        billingCycle = billingCycle,
+        totalPayments = null,
+        paymentsMade = 0,
+        myShareAmount = sub.myShareAmount?.let { share ->
+            if (sub.amount.signum() <= 0) {
+                share
+            } else {
+                share.min(sub.amount).multiply(newAmount)
+                    .divide(sub.amount, SplitRules.fractionDigits(sub.currency), RoundingMode.HALF_UP)
+            }
+        },
+    )
 
     /**
      * A template's next run as bills and incomes count it: its [RecurringTransactionEntity.nextDueDate],

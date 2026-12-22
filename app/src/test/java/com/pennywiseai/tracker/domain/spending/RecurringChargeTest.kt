@@ -226,6 +226,26 @@ class RecurringChargeTest {
     }
 
     @Test
+    fun `a new plan drops the old payment count and scales a fixed share`() {
+        val old = bill(1, "130").copy(totalPayments = 12, paymentsMade = 11, myShareAmount = BigDecimal("65"))
+        val annual = RecurringCharge.onNewPlan(old, BigDecimal("1300"), "Annual")
+        assertNull(annual.totalPayments)
+        assertEquals(0, annual.paymentsMade)
+        assertEquals(BigDecimal("650.00"), annual.myShareAmount)
+        // Its first payment doesn't end it.
+        assertEquals(SubscriptionState.ACTIVE, RecurringCharge.afterPayment(annual, mar10, mar10.plusYears(1)).state)
+
+        // Rounded to the currency's own decimals.
+        val thirds = bill(1, "3").copy(currency = "JOD", myShareAmount = BigDecimal("1"))
+        assertEquals(BigDecimal("6.667"), RecurringCharge.onNewPlan(thirds, BigDecimal("20"), "Annual").myShareAmount)
+        // A share left above the bill counts as the whole bill; no share stays none; a free plan can't be scaled.
+        assertEquals(BigDecimal("1300.00"), RecurringCharge.onNewPlan(old.copy(myShareAmount = BigDecimal("150")), BigDecimal("1300"), "Annual").myShareAmount)
+        assertNull(RecurringCharge.onNewPlan(old.copy(myShareAmount = null), BigDecimal("1300"), "Annual").myShareAmount)
+        val free = old.copy(amount = BigDecimal.ZERO)
+        assertEquals(BigDecimal("65"), RecurringCharge.onNewPlan(free, BigDecimal("1300"), "Annual").myShareAmount)
+    }
+
+    @Test
     fun `re-tap guard refuses a second payment but not the next cycle`() {
         val mar10 = LocalDate.of(2026, 3, 10)
         val mar15 = LocalDate.of(2026, 3, 15)

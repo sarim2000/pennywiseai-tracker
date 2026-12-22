@@ -89,6 +89,28 @@ class SubscriptionPriceChangeTest {
     }
 
     @Test
+    fun `a plan switch starts a new count and share, a new price alone keeps them`() = runBlocking {
+        val charged = LocalDate.now().minusDays(3)
+        var saved = subscription.copy(
+            amount = BigDecimal("130"), nextPaymentDate = charged, totalPayments = 12, paymentsMade = 10, myShareAmount = BigDecimal("65"),
+        )
+        coEvery { dao.getSubscriptionById(3) } answers { saved }
+        coEvery { dao.updateSubscription(any()) } answers { saved = firstArg() }
+
+        // The bill's own cycle spelled out is no switch.
+        repository.recordPriceChange(saved, BigDecimal("160"), charged, billingCycle = "monthly")
+        assertEquals(listOf(12, BigDecimal("65")), listOf(saved.totalPayments, saved.myShareAmount))
+        coVerify { dao.markPaid(3, charged, charged.plusMonths(1), 11, SubscriptionState.ACTIVE) }
+
+        saved = saved.copy(amount = BigDecimal("130"), paymentsMade = 11)
+        repository.recordPriceChange(saved, BigDecimal("1300"), charged, billingCycle = "Annual")
+        assertNull(saved.totalPayments)
+        assertEquals(BigDecimal("650.00"), saved.myShareAmount)
+        // Not the old plan's 12th payment, which would have ended it.
+        coVerify { dao.markPaid(3, charged, charged.plusYears(1), 0, SubscriptionState.ACTIVE) }
+    }
+
+    @Test
     fun `a switch to a shorter cycle pulls the next payment in`() = runBlocking {
         val charged = LocalDate.now().minusDays(3)
         val yearly = subscription.copy(billingCycle = "Annual", nextPaymentDate = charged.plusYears(1))

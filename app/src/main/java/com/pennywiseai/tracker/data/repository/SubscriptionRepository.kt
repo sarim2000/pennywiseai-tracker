@@ -335,7 +335,8 @@ class SubscriptionRepository @Inject constructor(
     /**
      * [recordCharge] for a charge at a new price: the subscription now bills
      * [newAmount], every [billingCycle] when that changed too (a monthly plan
-     * switched to an annual one), so the next payment is a new cycle on.
+     * switched to an annual one), so the next payment is a new cycle on and the
+     * old plan's count and share don't carry over ([RecurringCharge.onNewPlan]).
      */
     suspend fun recordPriceChange(
         subscription: SubscriptionEntity,
@@ -344,20 +345,16 @@ class SubscriptionRepository @Inject constructor(
         billingCycle: String? = null,
     ) {
         val current = subscriptionDao.getSubscriptionById(subscription.id) ?: return
-        subscriptionDao.updateSubscription(
-            current.copy(
-                amount = newAmount,
-                billingCycle = billingCycle ?: current.billingCycle,
-                updatedAt = java.time.LocalDateTime.now(),
-            )
-        )
-        if (billingCycle != null && !billingCycle.equals(current.billingCycle, ignoreCase = true)) {
+        val newCycle = billingCycle?.takeUnless { it.equals(current.billingCycle, ignoreCase = true) }
+        val repriced = newCycle?.let { RecurringCharge.onNewPlan(current, newAmount, it) } ?: current.copy(amount = newAmount)
+        subscriptionDao.updateSubscription(repriced.copy(updatedAt = java.time.LocalDateTime.now()))
+        if (newCycle != null) {
             // A new plan's schedule starts at this charge: a switch to a shorter
             // cycle must pull the next payment in, which recordCharge never does.
             // Its first payment from today on, so an older charge can't leave it overdue.
             val updated = subscriptionDao.getSubscriptionById(current.id) ?: return
             val paidAt = current.lastPaidAt?.takeIf { it.isAfter(chargeDate) } ?: chargeDate
-            val next = RecurringCharge.firstCycleFrom(chargeDate, billingCycle, LocalDate.now())
+            val next = RecurringCharge.firstCycleFrom(chargeDate, newCycle, LocalDate.now())
             writePayment(updated, paidAt, next)
         } else {
             recordCharge(current, chargeDate)

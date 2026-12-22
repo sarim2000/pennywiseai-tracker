@@ -34,6 +34,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -78,9 +80,6 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -147,6 +146,17 @@ fun ChatScreen(
                 )
             }
         }
+    }
+
+    // TalkBack hears each reply as it lands: it comes in as a new row, which no live region covers.
+    val view = androidx.compose.ui.platform.LocalView.current
+    var lastSeenId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(messages.lastOrNull()?.id) {
+        replyToAnnounce(messages, lastSeenId)?.let {
+            @Suppress("DEPRECATION") // still delivered; no live region fits a row that's new
+            view.announceForAccessibility(com.pennywiseai.tracker.utils.CurrencyFormatter.maskAmountsIn(it.message))
+        }
+        lastSeenId = messages.lastOrNull()?.id ?: lastSeenId
     }
 
     // "Receipt settled": only an Add that was saved gets the check + Confirm haptic.
@@ -275,6 +285,17 @@ fun ChatScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = Dimensions.Padding.content, vertical = Spacing.sm)
+                            )
+                        }
+                        // A failed download says why; the Download button above retries.
+                        AnimatedVisibility(
+                            visible = uiState.error != null,
+                            enter = pwExpand(),
+                            exit = pwCollapse()
+                        ) {
+                            ChatErrorCard(
+                                message = uiState.error?.asString().orEmpty(),
+                                onDismiss = viewModel::clearError
                             )
                         }
                         // These need no model, so they stay usable while there's none.
@@ -483,11 +504,11 @@ fun ChatScreen(
                                 ChatComposer(
                                     text = inputText,
                                     onTextChange = { inputText = it },
-                                    enabled = !uiState.isLoading,
                                     // Words land here as they're heard; editable once the mic stops.
                                     readOnly = voice.active,
                                     canSend = inputText.isNotBlank() && !uiState.isLoading && !isConfirming && !voice.active,
                                     isSending = uiState.isLoading,
+                                    onStop = viewModel::stopReply,
                                     onSend = {
                                         viewModel.sendMessage(inputText)
                                         inputText = ""
@@ -798,10 +819,10 @@ private fun ChatErrorCard(message: String, onDismiss: () -> Unit) {
 private fun ChatComposer(
     text: String,
     onTextChange: (String) -> Unit,
-    enabled: Boolean,
     readOnly: Boolean,
     canSend: Boolean,
     isSending: Boolean,
+    onStop: () -> Unit,
     onSend: () -> Unit,
     focusRequester: FocusRequester,
     trailing: (@Composable () -> Unit)?,
@@ -827,7 +848,6 @@ private fun ChatComposer(
                     .weight(1f)
                     .focusRequester(focusRequester),
                 placeholder = { Text(stringResource(R.string.chat_input_placeholder)) },
-                enabled = enabled,
                 readOnly = readOnly,
                 trailingIcon = trailing,
                 interactionSource = interactionSource,
@@ -844,18 +864,20 @@ private fun ChatComposer(
                     disabledIndicatorColor = clear
                 )
             )
+            // While a reply is being written, the send button stops it; the next message can be typed meanwhile.
+            val send = withCommittedText(onSend)
             FilledIconButton(
-                onClick = withCommittedText(onSend),
-                enabled = canSend,
+                onClick = if (isSending) onStop else send,
+                enabled = isSending || canSend,
                 modifier = Modifier
                     .padding(vertical = Spacing.xs)
                     .size(Dimensions.Component.minTouchTarget),
                 shapes = IconButtonDefaults.shapes()
             ) {
                 if (isSending) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(Dimensions.Icon.medium),
-                        strokeWidth = Spacing.xxs
+                    Icon(
+                        Icons.Default.Stop,
+                        contentDescription = stringResource(R.string.chat_stop_reply)
                     )
                 } else {
                     Icon(
@@ -1005,6 +1027,20 @@ internal fun showsHero(messages: List<com.pennywiseai.tracker.data.database.enti
     !isLoading && messages.isNotEmpty() && messages.none { it.isUser }
 
 /**
+ * The reply to read out: a new last row that answers the user's question. Nothing on the first
+ * list seen ([lastSeenId] null: history, a rotation), and not the welcome after a clear or a
+ * card's own "Added" line.
+ */
+internal fun replyToAnnounce(
+    messages: List<com.pennywiseai.tracker.data.database.entity.ChatMessage>,
+    lastSeenId: String?
+): com.pennywiseai.tracker.data.database.entity.ChatMessage? {
+    val last = messages.lastOrNull() ?: return null
+    if (lastSeenId == null || last.id == lastSeenId || last.isUser) return null
+    return last.takeIf { messages.getOrNull(messages.size - 2)?.isUser == true }
+}
+
+/**
  * The empty chat's owl, large, over the privacy promise: a tap pokes it, a drag has it
  * look around, and while the user types it watches the input below. The owl is
  * decorative: TalkBack skips it and reads the note.
@@ -1140,7 +1176,6 @@ fun ChatMessageItem(
     links: List<ReplyLink> = emptyList(),
     onOpenLink: (ReplyLink) -> Unit = {}
 ) {
-    val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     val isUser = message.isUser
 
     Row(
@@ -1156,10 +1191,14 @@ fun ChatMessageItem(
             ReplyAvatar(topic = topic, celebrating = celebrating)
             Spacer(modifier = Modifier.width(Spacing.sm))
         }
+        // Amounts are baked into the stored text; mask them on screen only.
+        val shown = com.pennywiseai.tracker.utils.CurrencyFormatter.maskAmountsIn(message.message)
+        // Colour and side show the speaker on screen; TalkBack needs it said.
+        val spoken = stringResource(if (isUser) R.string.chat_said_by_you else R.string.chat_said_by_assistant, shown)
         ChatBubble(isUser = isUser, modifier = Modifier.weight(1f, fill = false)) {
             Text(
-                // Amounts are baked into the stored text; mask them on screen only.
-                text = com.pennywiseai.tracker.utils.CurrencyFormatter.maskAmountsIn(message.message),
+                text = shown,
+                modifier = Modifier.semantics { contentDescription = spoken },
                 // Direction from the text itself: an English reply in the Arabic UI was laid
                 // out right to left, so ".Hi! I'm PennyWise AI" put the full stop first (#1057).
                 style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content)
@@ -1184,7 +1223,7 @@ fun ChatMessageItem(
                     )
                 }
                 Text(
-                    text = timeFormat.format(Date(message.timestamp)),
+                    text = java.time.Instant.ofEpochMilli(message.timestamp).atZone(java.time.ZoneId.systemDefault()).format(com.pennywiseai.tracker.utils.AppDates.timeFormatter()),
                     style = MaterialTheme.typography.labelSmall,
                     // Full-opacity ink: dimming onPrimary drops a small label below 4.5:1 on some accents.
                     color = if (isUser)
@@ -1286,7 +1325,7 @@ private fun PendingActionCard(
             listOf(
                 stringResource(R.string.chat_action_delete_title),
                 "${own(t)} · ${t.merchantName}",
-                "${categoryLabel(t.category)} · ${t.dateTime.toLocalDate()}",
+                "${categoryLabel(t.category)} · ${t.dateTime.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())}",
                 stringResource(R.string.chat_action_delete)
             )
         }
@@ -1299,7 +1338,7 @@ private fun PendingActionCard(
             listOf(
                 stringResource(R.string.chat_action_update_title),
                 "${own(t)} · ${t.merchantName}",
-                "${categoryLabel(t.category)} · ${t.dateTime.toLocalDate()}\n$changes",
+                "${categoryLabel(t.category)} · ${t.dateTime.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())}\n$changes",
                 stringResource(R.string.chat_action_update)
             )
         }

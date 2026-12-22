@@ -36,7 +36,10 @@ class CIBEgyptParser : BankParser() {
         // be a USD/EUR account, so only credit-card shapes may force the EGP account currency.
         val isCreditCard: Boolean = false,
         // Used when the message names no counterparty (or the shape doesn't capture one).
-        val label: String? = null
+        val label: String? = null,
+        // Cash taken out with the card: the merchant must read as an ATM withdrawal so the
+        // app can book it as a transfer to the user's Cash wallet instead of spending.
+        val isCashWithdrawal: Boolean = false
     )
 
     // Every regex defines "amt", "cur" and "acct"; "m" (counterparty) is optional.
@@ -72,7 +75,8 @@ class CIBEgyptParser : BankParser() {
             Regex("""${WORD_START}تم\s+سحب\s+مبلغ\s+(?<cur>[A-Z]{3})\s*$AMT\s+من\s+بطاقة\s+الخصم\s+المباشر\s+المنتهية\s+$ENDING\s*(?<acct>[*Xx\d]+)(?:\s+من\s+(?<m>.+?)\s+في\s+\d)?"""),
             TransactionType.EXPENSE,
             isFromCard = true,
-            label = "Card Withdrawal"
+            label = ATM_WITHDRAWAL,
+            isCashWithdrawal = true
         ),
     )
 
@@ -93,7 +97,7 @@ class CIBEgyptParser : BankParser() {
             return ParsedTransaction(
                 amount = amount,
                 type = shape.type,
-                merchant = counterparty ?: shape.label,
+                merchant = if (shape.isCashWithdrawal) atmMerchant(counterparty) else counterparty ?: shape.label,
                 reference = arabicReference.find(body)?.groupValues?.get(1),
                 accountLast4 = m.groups["acct"]!!.value.filter { it.isDigit() }.takeLast(4).ifEmpty { null },
                 balance = arabicBalance.find(body)?.groupValues?.get(1)?.replace(",", "")?.toBigDecimalOrNull(),
@@ -110,6 +114,14 @@ class CIBEgyptParser : BankParser() {
             )
         }
         return null
+    }
+
+    // CIB names the branch or machine the cash came from ("CIB <branch> BR"), which
+    // rarely says "ATM": prefix it so every withdrawal is recognisably ATM cash.
+    private fun atmMerchant(place: String?): String = when {
+        place == null -> ATM_WITHDRAWAL
+        ATM_WORD.containsMatchIn(place) -> place
+        else -> "ATM - $place"
     }
 
     override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
@@ -262,18 +274,10 @@ class CIBEgyptParser : BankParser() {
         val lowerMessage = message.lowercase()
 
         // Pattern 1: Charge transaction - "at SAOOD MARKET on"
-        if (lowerMessage.contains("was charged") || lowerMessage.contains("was debited") ||
-            lowerMessage.contains("was spent")
-        ) {
-            val atMerchantPattern = Regex(
-                """at\s+([A-Z0-9\s\/&\-]+?)\s+on\s+\d""",
-                RegexOption.IGNORE_CASE
-            )
-            atMerchantPattern.find(message)?.let { match ->
-                val merchant = cleanMerchantName(match.groupValues[1].trim())
-                if (isValidMerchantName(merchant)) {
-                    return merchant
-                }
+        chargeMerchant(message)?.let { name ->
+            val merchant = cleanMerchantName(name)
+            if (isValidMerchantName(merchant)) {
+                return merchant
             }
         }
 
@@ -292,6 +296,21 @@ class CIBEgyptParser : BankParser() {
         }
 
         return super.extractMerchant(message, sender)
+    }
+
+    /**
+     * The name after the first "at" that follows the charge verb, up to "on <date>".
+     * Only that "at" is tried, so a later sentence can never supply the merchant.
+     * Dots belong to a name ("NETFLIX.COM", "C.I.B <BRANCH> BR."), a trailing one
+     * is dropped, and a dot before a space ends the sentence: no name then.
+     */
+    private fun chargeMerchant(message: String): String? {
+        val verb = CHARGE_VERB_ANY_CASE.find(message) ?: return null
+        val at = AT_WORD.find(message, verb.range.last + 1) ?: return null
+        // The charge sentence ended before this "at": it belongs to a later sentence.
+        if (SENTENCE_BREAK.containsMatchIn(message.substring(verb.range.last + 1, at.range.first))) return null
+        val name = CHARGE_MERCHANT.matchAt(message, at.range.last + 1)?.groupValues?.get(1)?.trim()
+        return name?.takeUnless { SENTENCE_BREAK.containsMatchIn(it) }
     }
 
     override fun extractAvailableLimit(message: String): BigDecimal? {
@@ -324,6 +343,13 @@ class CIBEgyptParser : BankParser() {
 
     private companion object {
         val CHARGE_VERB = Regex("""\bwas\s+(?:charged|debited|spent)\b""")
+        val CHARGE_VERB_ANY_CASE = Regex(CHARGE_VERB.pattern, RegexOption.IGNORE_CASE)
+        val AT_WORD = Regex("""\bat\s+""", RegexOption.IGNORE_CASE)
+
+        // One character class, not an alternation: Java matches it without a stack
+        // frame per character, so a long name can't overflow.
+        val CHARGE_MERCHANT = Regex("""([A-Z0-9\s/&\-.]+?)\.?\s+on\s+\d""", RegexOption.IGNORE_CASE)
+        val SENTENCE_BREAK = Regex("""\.\s""")
         val CREDIT_CARD = Regex("""\bcredit\s+card\b""")
         val ENGLISH_CARD_CHARGE = Regex(
             """^\s*Your\s+credit\s+card\s+ending\s+with\s*#\s*([0-9]{4})\s+was\s+charged\s+for\b""",
@@ -341,6 +367,8 @@ class CIBEgyptParser : BankParser() {
         const val ENDING = """بـ?"""
         val ISO_CODE = Regex("""[A-Z]{3}""")
         val OTP_WORD = Regex("""\botp\b""")
+        val ATM_WORD = Regex("""\bATM\b""", RegexOption.IGNORE_CASE)
+        const val ATM_WITHDRAWAL = "ATM Withdrawal"
         val NEGATED_PAST = Regex("""لم\s+يكن\s+(?:قد\s+)?تم""")
         val DIRECTION_MARKS = Regex("[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]")
     }

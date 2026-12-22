@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,6 +29,7 @@ import com.pennywiseai.tracker.data.webhook.WebhookHeader
 import com.pennywiseai.tracker.data.webhook.WebhookSyncReason
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.RoundedField
+import com.pennywiseai.tracker.ui.components.discardChangesGuard
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
 import com.pennywiseai.tracker.ui.text.withCommittedText
 import com.pennywiseai.tracker.ui.theme.Spacing
@@ -38,9 +41,10 @@ fun WebhooksScreen(onNavigateBack: () -> Unit, viewModel: WebhooksViewModel = hi
     var showUpgrade by remember { mutableStateOf(false) }
     val listState = remember(state.editor != null, state.editor?.id, state.historyId) { LazyListState() }
     var deleteProfile by remember { mutableStateOf<WebhookProfileEntity?>(null) }
+    val closeEditor = discardChangesGuard(state.hasUnsavedChanges, viewModel::closeEditor)
     val back: () -> Unit = {
         when {
-            state.editor != null -> viewModel.closeEditor()
+            state.editor != null -> closeEditor()
             state.historyId != null -> viewModel.closeHistory()
             else -> onNavigateBack()
         }
@@ -90,7 +94,7 @@ fun WebhooksScreen(onNavigateBack: () -> Unit, viewModel: WebhooksViewModel = hi
                                     color = if (log.status == WebhookLogStatus.SUCCESS) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.titleSmall)
                                 Text(log.message)
-                                Text(stringResource(R.string.webhooks_history_meta, log.syncReason.label(), "${log.createdAt.toLocalDate()} ${log.createdAt.toLocalTime().withNano(0)}"),
+                                Text(stringResource(R.string.webhooks_history_meta, log.syncReason.label(), log.createdAt.format(com.pennywiseai.tracker.utils.AppDates.dateTimeFormatter())),
                                     style = MaterialTheme.typography.bodySmall)
                                 if (log.batchCount > 1) Text(pluralStringResource(R.plurals.webhooks_history_batches, log.batchCount, log.batchCount), style = MaterialTheme.typography.bodySmall)
                             }
@@ -158,8 +162,8 @@ private fun WebhookProfileCard(
             }
             Text(stringResource(if (profile.enabled) R.string.webhooks_auto_sync_on else R.string.webhooks_auto_sync_off), style = MaterialTheme.typography.bodySmall)
             profile.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            profile.lastSyncedAt?.let { Text(stringResource(R.string.webhooks_last_sync, "${it.toLocalDate()} ${it.toLocalTime().withNano(0)}"), style = MaterialTheme.typography.bodySmall) }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            profile.lastSyncedAt?.let { Text(stringResource(R.string.webhooks_last_sync, it.format(com.pennywiseai.tracker.utils.AppDates.dateTimeFormatter())), style = MaterialTheme.typography.bodySmall) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 TextButton(onClick = onEdit, enabled = enabled, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.webhooks_action_edit)) }
                 TextButton(onClick = onTest, enabled = enabled, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.webhooks_action_test)) }
                 TextButton(onClick = onSync, enabled = enabled && profile.enabled, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.webhooks_action_sync)) }
@@ -191,9 +195,12 @@ private fun WebhookEditor(editor: WebhookEditorState, interval: Int, update: ((W
             label = { Text(stringResource(R.string.webhooks_editor_currency)) }, lineLimits = TextFieldLineLimits.SingleLine,
             inputTransformation = UppercaseInput,
             shape = RoundedField.shape)
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.toggleable(value = editor.enabled, role = Role.Switch, onValueChange = { value -> update { it.copy(enabled = value) } }),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(stringResource(R.string.webhooks_editor_enable_auto), Modifier.weight(1f))
-            Switch(editor.enabled, { value -> update { it.copy(enabled = value) } })
+            Switch(editor.enabled, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())
         }
         Text(stringResource(R.string.webhooks_editor_data_section), style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {

@@ -16,9 +16,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.navigation.AddForm
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
+import com.pennywiseai.tracker.ui.components.discardChangesGuard
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 
@@ -27,10 +29,14 @@ import com.pennywiseai.tracker.ui.theme.Spacing
 fun AddScreen(
     viewModel: AddViewModel = hiltViewModel(),
     initialForm: AddForm = AddForm.TRANSACTION,
-    onNavigateBack: () -> Unit = {}
+    onNavigateBack: () -> Unit = {},
+    onAddAccount: () -> Unit = {}
 ) {
     var form by rememberSaveable { mutableStateOf(initialForm) }
-    PennyWiseScaffoldForAdd(onNavigateBack) { modifier ->
+    val hasUnsavedChanges by viewModel.hasUnsavedChanges.collectAsStateWithLifecycle()
+    // Saving leaves through onSave below, so only Back and the arrow ask.
+    val back = discardChangesGuard(hasUnsavedChanges, onNavigateBack)
+    PennyWiseScaffoldForAdd(back) { modifier ->
         Column(modifier) {
             ConnectedChoiceRow(
                 options = AddForm.entries,
@@ -44,7 +50,7 @@ fun AddScreen(
                     .padding(top = Spacing.sm)
             )
             when (form) {
-                AddForm.TRANSACTION -> TransactionTabContent(viewModel = viewModel, onSave = onNavigateBack)
+                AddForm.TRANSACTION -> TransactionTabContent(viewModel = viewModel, onSave = onNavigateBack, onAddAccount = onAddAccount)
                 AddForm.SUBSCRIPTION -> SubscriptionTabContent(viewModel = viewModel, onSave = onNavigateBack)
             }
         }

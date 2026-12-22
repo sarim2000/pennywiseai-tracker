@@ -248,6 +248,8 @@ class SettingsSearchTest {
             "mascot_playground_title", "settings_notifications_permission_title",
             // Only while the automatic backup passphrase couldn't be unlocked.
             "settings_folder_backup_passphrase_locked_title",
+            // Only while SMS access is off; SMS check-up (indexed) covers it the rest of the time.
+            "sms_checkup_sms_title",
             // On the hub itself, above the search results' starting point; differs by flavor.
             "support_title",
             // Help links leave the app.
@@ -255,6 +257,8 @@ class SettingsSearchTest {
             // Form sheets opened from a row (the row is indexed), not rows themselves.
             "settings_delete_all_dialog_title", "settings_backup_passphrase_export_title",
             "settings_backup_passphrase_restore_title",
+            // Confirm dialogs for the AI model's Delete / Cancel Download buttons.
+            "settings_ai_delete_title", "settings_ai_cancel_title",
         )
     }
 }

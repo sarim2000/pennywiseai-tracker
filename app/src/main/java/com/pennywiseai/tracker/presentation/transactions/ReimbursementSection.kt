@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -136,10 +137,28 @@ fun ReimbursementSection(
             )
             TextButton(onClick = onOpenAll, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.reimburse_see_all)) }
         }
+        var unlinkId by remember { mutableStateOf<Long?>(null) }
         if (isIncome) {
-            PaysBackRows(viewModel, transaction, paysBack, oldPaidBack, offerPurchase, onOpenTransaction, onPickPurchase)
+            PaysBackRows(viewModel, transaction, paysBack, oldPaidBack, offerPurchase, onOpenTransaction, onPickPurchase) { unlinkId = it }
         } else {
-            PurchaseRows(viewModel, transaction, moneyBack, canLink, oldPayment, onOpenTransaction, onPickPayment)
+            PurchaseRows(viewModel, transaction, moneyBack, canLink, oldPayment, onOpenTransaction, onPickPayment) { unlinkId = it }
+        }
+        unlinkId?.let { id ->
+            AlertDialog(
+                onDismissRequest = { unlinkId = null },
+                title = { Text(stringResource(R.string.money_back_unlink_confirm_title)) },
+                text = { Text(stringResource(R.string.money_back_unlink_confirm_message)) },
+                confirmButton = {
+                    TextButton(onClick = { unlinkId = null; viewModel.unlink(id) }, shapes = ButtonDefaults.shapes()) {
+                        Text(stringResource(R.string.money_back_unlink_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { unlinkId = null }, shapes = ButtonDefaults.shapes()) {
+                        Text(stringResource(R.string.txn_detail_action_cancel))
+                    }
+                },
+            )
         }
     }
 }
@@ -153,6 +172,7 @@ private fun PurchaseRows(
     oldPayment: TransactionEntity?,
     onOpenTransaction: (Long) -> Unit,
     onPickPayment: () -> Unit,
+    onUnlink: (Long) -> Unit,
 ) {
     GroupedList {
         if (moneyBack.isNotEmpty()) {
@@ -166,7 +186,7 @@ private fun PurchaseRows(
                         style = PennyWiseText.amountRow,
                         color = MaterialTheme.colorScheme.income,
                     )
-                    IconButton(onClick = { viewModel.unlink(payment.id) }, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { onUnlink(payment.id) }, shapes = IconButtonDefaults.shapes()) {
                         Icon(
                             Icons.Default.Close,
                             contentDescription = stringResource(R.string.money_back_unlink, payment.merchantName),
@@ -265,6 +285,7 @@ private fun PaysBackRows(
     offerPurchase: Boolean,
     onOpenTransaction: (Long) -> Unit,
     onPickPurchase: () -> Unit,
+    onUnlink: (Long) -> Unit,
 ) {
     val free = MoneyBack.freeOn(transaction)
     // Money excluded from analytics counts as nothing, so its unlinked part isn't income either.
@@ -285,7 +306,7 @@ private fun PaysBackRows(
                         style = PennyWiseText.amountRow,
                         color = MaterialTheme.colorScheme.spending,
                     )
-                    IconButton(onClick = { viewModel.unlink(purchase.id) }, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { onUnlink(purchase.id) }, shapes = IconButtonDefaults.shapes()) {
                         Icon(
                             Icons.Default.Close,
                             contentDescription = stringResource(R.string.money_back_unlink, purchase.merchantName),

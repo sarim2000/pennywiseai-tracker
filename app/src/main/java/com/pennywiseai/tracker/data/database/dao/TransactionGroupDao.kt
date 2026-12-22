@@ -57,13 +57,14 @@ interface TransactionGroupDao {
     @Query("UPDATE transactions SET group_id = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE group_id = :groupId")
     suspend fun unlinkAllTransactions(groupId: Long)
 
+    /** The latest ungrouped rows in the [profileId] profile (null for all); filtered before the limit. */
     @Query("""
-        SELECT * FROM transactions
-        WHERE group_id IS NULL AND is_deleted = 0
-        ORDER BY date_time DESC
+        SELECT * FROM transactions t
+        WHERE t.group_id IS NULL AND t.is_deleted = 0 AND $IN_PROFILE_SQL
+        ORDER BY t.date_time DESC
         LIMIT :limit
     """)
-    fun getRecentUngroupedTransactions(limit: Int = 50): Flow<List<TransactionEntity>>
+    fun getRecentUngroupedTransactions(profileId: Long?, limit: Int = 50): Flow<List<TransactionEntity>>
 
     @Query("""
         SELECT * FROM transactions

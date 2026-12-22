@@ -42,7 +42,8 @@ data class ManageAccountsUiState(
     val orphanedCards: List<CardEntity> = emptyList(),
     /** Where each credit card stands with its bill, for the cards' totals. */
     val cardBills: List<CardBillStatus> = emptyList(),
-    val isLoading: Boolean = false,
+    /** True until the accounts' first emission, so the empty state doesn't flash. */
+    val isLoading: Boolean = true,
     val errorMessage: UiText? = null,
     val successMessage: UiText? = null,
     // F-Droid-only contextual support nudge after a merge (a Pro-equivalent
@@ -53,6 +54,10 @@ data class ManageAccountsUiState(
 /** Cash, wallets and investments have no card or account number, so their identifier is optional. */
 internal val AccountType.identifierIsOptional: Boolean
     get() = this == AccountType.CASH || this == AccountType.WALLET || this == AccountType.INVESTMENT
+
+/** A bank account can be overdrawn, so its balance may be entered below zero; nothing else's can. */
+internal val AccountType.canBeOverdrawn: Boolean
+    get() = this == AccountType.SAVINGS || this == AccountType.CURRENT
 
 /**
  * The identifier an account is saved under: what was typed, else "CASH" for cash and the
@@ -83,7 +88,13 @@ internal fun isAccountFormValid(bankName: String, last4: String, balance: String
     bankName.isNotBlank() &&
         (type.identifierIsOptional || last4.length == 4) &&
         balance.isNotBlank() &&
-        balance.toDoubleOrNull() != null
+        balance.toDoubleOrNull() != null &&
+        // Switching to another type after typing an overdraft mustn't save it there.
+        (type.canBeOverdrawn || !balance.startsWith("-"))
+
+/** A card's limit: blank for none, else above zero. A limit of 0 would show as no credit left. */
+internal fun isCreditLimitValid(limit: String): Boolean =
+    limit.isBlank() || (limit.toBigDecimalOrNull()?.signum() ?: 0) > 0
 
 data class AccountFormState(
     val bankName: String = "",
@@ -96,9 +107,10 @@ data class AccountFormState(
     val isValid: Boolean = false,
     val errorMessage: UiText? = null
 ) {
-    /** [isValid], and what was invested is a number when typed; left blank, it's the value (#1799). */
+    /** [isValid], what was invested is a number when typed (left blank, it's the value, #1799), and a card's limit is valid. */
     val canSave: Boolean
-        get() = isValid && (accountType != AccountType.INVESTMENT || invested.isBlank() || invested.toBigDecimalOrNull() != null)
+        get() = isValid && (accountType != AccountType.INVESTMENT || invested.isBlank() || invested.toBigDecimalOrNull() != null) &&
+            (accountType != AccountType.CREDIT || isCreditLimitValid(creditLimit))
 }
 
 data class PendingProfileReassign(
@@ -161,7 +173,7 @@ class ManageAccountsViewModel @Inject constructor(
         viewModelScope.launch {
             combine(accountBalanceRepository.getAllLatestBalances(), accountOrder, AccountOrderStore::sorted)
                 .collect { accounts ->
-                    _uiState.update { it.copy(accounts = accounts) }
+                    _uiState.update { it.copy(accounts = accounts, isLoading = false) }
                 }
         }
         loadHiddenAccounts()
@@ -222,6 +234,7 @@ class ManageAccountsViewModel @Inject constructor(
         _formState.update {
             it.copy(
                 bankName = name,
+                errorMessage = null,
                 isValid = validateForm(name, it.accountLast4, it.balance, it.accountType)
             )
         }
@@ -235,6 +248,7 @@ class ManageAccountsViewModel @Inject constructor(
                 val id = accountIdentifier(type, last4)
                 it.copy(
                     accountLast4 = id,
+                    errorMessage = null,
                     isValid = validateForm(it.bankName, id, it.balance, it.accountType)
                 )
             }
@@ -242,8 +256,8 @@ class ManageAccountsViewModel @Inject constructor(
     }
 
     fun updateBalance(balance: String) {
-        // Only allow valid numeric input
-        if (balance.isEmpty() || balance.matches(Regex("^\\d*\\.?\\d*$"))) {
+        // Only allow valid numeric input; an overdraft's minus is checked in the form's validity.
+        if (balance.isEmpty() || balance.matches(Regex("^-?\\d*\\.?\\d*$"))) {
             _formState.update {
                 it.copy(
                     balance = balance,
@@ -272,6 +286,7 @@ class ManageAccountsViewModel @Inject constructor(
             it.copy(
                 accountType = type,
                 accountLast4 = id,
+                errorMessage = null,
                 isValid = validateForm(it.bankName, id, it.balance, type)
             )
         }
@@ -281,9 +296,11 @@ class ManageAccountsViewModel @Inject constructor(
         return isAccountFormValid(bankName, last4, balance, accountType)
     }
 
-    fun addAccount() {
+    /** Calls [onSaved] once the account is written; a duplicate shows the form's error instead. */
+    fun addAccount(onSaved: () -> Unit) {
         val state = _formState.value
         if (!state.canSave) return
+        _formState.update { it.copy(errorMessage = null) }
 
         viewModelScope.launch {
             // Check for duplicates
@@ -313,6 +330,7 @@ class ManageAccountsViewModel @Inject constructor(
                 isCreditCard = isCredit,
                 accountType = state.accountType.toDatabaseString(),
                 currency = state.currency,
+                currencyChosen = true,
                 sourceType = "MANUAL"
             )
             if (template.isLiability) {
@@ -332,6 +350,7 @@ class ManageAccountsViewModel @Inject constructor(
 
             // Clear form (keep the base currency as the next default)
             _formState.value = AccountFormState(currency = baseCurrency)
+            onSaved()
         }
     }
 
@@ -350,7 +369,8 @@ class ManageAccountsViewModel @Inject constructor(
                     bankName = bankName,
                     accountLast4 = accountLast4,
                     balance = newBalance,
-                    creditLimit = newLimit,
+                    // A blank or zero limit is no limit, not one the whole balance is over.
+                    creditLimit = newLimit.takeIf { it.signum() > 0 },
                     timestamp = LocalDateTime.now(),
                     isCreditCard = true,
                     // Keep the resolved currency (see updateAccountBalance) so stamping
@@ -358,7 +378,8 @@ class ManageAccountsViewModel @Inject constructor(
                     currency = CurrencyFormatter.resolveAccountCurrency(
                         sourceType = latestBalance?.sourceType,
                         storedCurrency = latestBalance?.currency ?: "INR",
-                        bankName = bankName
+                        bankName = bankName,
+                        currencyChosen = latestBalance?.currencyChosen == true
                     ),
                     accountType = latestBalance?.accountType,
                     profileId = latestBalance?.profileId ?: ProfileEntity.PERSONAL_ID,
@@ -881,11 +902,13 @@ class ManageAccountsViewModel @Inject constructor(
 
                     // Get existing balance to preserve profileId and other properties
                     val latestBalance = accountBalanceRepository.getLatestBalance(newBankName, accountLast4)
-                    val resolvedCurrency = newCurrency ?: CurrencyFormatter.resolveAccountCurrency(
+                    val shownCurrency = CurrencyFormatter.resolveAccountCurrency(
                         sourceType = latestBalance?.sourceType,
                         storedCurrency = latestBalance?.currency ?: "INR",
-                        bankName = newBankName
+                        bankName = newBankName,
+                        currencyChosen = latestBalance?.currencyChosen == true
                     )
+                    val resolvedCurrency = newCurrency ?: shownCurrency
 
                     if (latestBalance?.isLiability != true && accountBalanceRepository.isManualAccount(newBankName, accountLast4)) {
                         // Manual/cash account: balance is derived. Atomically update the
@@ -927,6 +950,10 @@ class ManageAccountsViewModel @Inject constructor(
                             ).withAccountFieldsOf(latestBalance)
                         )
                     }
+                    // The form starts at the currency shown; a different one is the user's pick.
+                    if (resolvedCurrency != shownCurrency) {
+                        accountBalanceRepository.setCurrencyChosen(newBankName, accountLast4, resolvedCurrency)
+                    }
                 }
 
                 _uiState.update {
@@ -947,6 +974,7 @@ class ManageAccountsViewModel @Inject constructor(
     /** True when [this] row already holds these values, so an edit needs no new balance row. */
     private fun AccountBalanceEntity.matches(balance: BigDecimal, creditLimit: BigDecimal?, currency: String): Boolean {
         fun same(a: BigDecimal?, b: BigDecimal?) = if (a == null || b == null) a == b else a.compareTo(b) == 0
-        return same(this.balance, balance) && same(this.creditLimit, creditLimit) && this.currency == currency
+        // A stored limit of 0 or less is no limit (#1854): saving it blank changes nothing.
+        return same(this.balance, balance) && same(this.creditLimit?.takeIf { it.signum() > 0 }, creditLimit) && this.currency == currency
     }
 }

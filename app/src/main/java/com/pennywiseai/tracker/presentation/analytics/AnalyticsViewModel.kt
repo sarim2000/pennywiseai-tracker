@@ -238,6 +238,11 @@ class AnalyticsViewModel @Inject constructor(
     private val _availableCurrencies = MutableStateFlow<List<String>>(emptyList())
     val availableCurrencies: StateFlow<List<String>> = _availableCurrencies.asStateFlow()
 
+    /** Whether the user has any transaction at all, so an empty period isn't mistaken for a new user. */
+    val hasAnyTransactions: StateFlow<Boolean> = transactionRepository.observeActiveTransactionCount()
+        .map { it > 0 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
     // Reactive UI state that automatically updates when any filter changes
     // Uses flatMapLatest to cancel previous data loads when filters change (prevents race conditions)
     val uiState: StateFlow<AnalyticsUiState> = combine(
@@ -459,6 +464,7 @@ class AnalyticsViewModel @Inject constructor(
 
                 // Group by account. Labels prefer the alias, as the account filter does.
                 val accountLabels = accountOptions(balances).associate { it.key to it.label }
+                val unknownAccount = context.getString(R.string.analytics_unknown_account)
                 val accountBreakdown = groupTotals(counted) { listOf(accountKeyOf(it)) }
                     .map { (accountKey, group) ->
                         // Net refunds credited back to this account (floored at zero) so
@@ -466,7 +472,7 @@ class AnalyticsViewModel @Inject constructor(
                         val accountAmount = netOf(group.amountIn(displayCurrency), refunds.byAccount[accountKey])
                         AccountBreakdownData(
                             key = accountKey,
-                            label = accountLabelFor(accountKey, group.rows.first().tx, accountLabels),
+                            label = accountLabelFor(accountKey, group.rows.first().tx, accountLabels, unknownAccount),
                             amount = accountAmount,
                             percentage = shareOf(accountAmount, totalSpending),
                             transactionCount = group.rows.size
@@ -599,6 +605,7 @@ class AnalyticsViewModel @Inject constructor(
                     dailyTrend = trend.daily,
                     availableCategories = allCategoryNames,
                     refundNettedFromTotal = refundNettedFromTotal,
+                    unratedCount = filteredTransactions.size - counted.size,
                     accountBreakdown = accountBreakdown,
                     tagBreakdown = tagBreakdown,
                     tagsOverlap = tagsOverlap,
@@ -805,6 +812,8 @@ data class AnalyticsUiState(
     // "Spending by category" bars sum above the headline total (#704). Zero when
     // the bars reconcile; the UI shows an explainer only when this is positive.
     val refundNettedFromTotal: BigDecimal = BigDecimal.ZERO,
+    /** Unified mode: transactions left out of every figure because their currency has no rate (#670). */
+    val unratedCount: Int = 0,
     val accountBreakdown: List<AccountBreakdownData> = emptyList(),
     val tagBreakdown: List<TagData> = emptyList(),
     // A counted row carries several tags, so the tag totals can add up to more

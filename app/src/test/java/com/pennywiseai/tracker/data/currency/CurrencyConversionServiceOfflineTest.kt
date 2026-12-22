@@ -12,6 +12,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,6 +39,18 @@ class CurrencyConversionServiceOfflineTest {
         assertNull(service.getExchangeRate("EUR", "INR"))
         assertNull(service.getExchangeRate("USD", "INR"))
 
+        coVerify(exactly = 1) { provider.fetchAllExchangeRatesWithMetadata(any()) }
+    }
+
+    @Test
+    fun `an offline refresh reports that it fetched nothing`() = runBlocking {
+        val dao = mockk<ExchangeRateDao>(relaxed = true) // no stored rates: everything is stale
+        val provider = mockk<ExchangeRateProvider>()
+        coEvery { provider.fetchAllExchangeRatesWithMetadata(any()) } returns null // offline
+        val service = CurrencyConversionService(dao, provider, mockk<UserPreferencesRepository>(relaxed = true))
+
+        assertFalse(service.refreshExchangeRates(listOf("USD", "INR")))
+        assertFalse(service.refreshExchangeRates(listOf("USD", "INR"))) // cooldown: still not refreshed
         coVerify(exactly = 1) { provider.fetchAllExchangeRatesWithMetadata(any()) }
     }
 

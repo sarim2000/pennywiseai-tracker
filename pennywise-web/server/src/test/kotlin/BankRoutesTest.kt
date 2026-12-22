@@ -83,8 +83,8 @@ class BankRoutesTest {
     @Test
     fun `sitemap advertises every page and nothing that 404s`() = routingOnly {
         val sitemap = client.get("/sitemap.xml").bodyAsText()
-        // "/" (landing) + "/tools/parse" + "/pro" + "/terms" + "/banks", one page per country and per bank, then the guide pages.
-        val expected = 5 + SupportedBanks.countries.size + SupportedBanks.banks.size + com.example.ui.GuideViews.paths.size
+        // "/" (landing) + "/tools/parse" + "/pro" + "/terms" + "/privacy" + "/banks", one page per country and per bank, then the guide pages.
+        val expected = 6 + SupportedBanks.countries.size + SupportedBanks.banks.size + com.example.ui.GuideViews.paths.size
         assertEquals(expected, Regex("<loc>").findAll(sitemap).count(), "sitemap URL count")
 
         val paths = Regex("<loc>https://pennywise\\.zynth\\.dev(.*?)</loc>")

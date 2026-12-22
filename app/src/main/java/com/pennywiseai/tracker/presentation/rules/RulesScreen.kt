@@ -225,7 +225,7 @@ fun RulesScreen(
             AlertDialog(
                 onDismissRequest = { showResetDialog = false },
                 title = { Text(stringResource(R.string.rules_reset_title)) },
-                text = { Text(stringResource(R.string.rules_reset_body)) },
+                text = { Text(stringResource(R.string.rules_reset_deletes_body)) },
                 confirmButton = {
                     TextButton(
                         onClick = {
@@ -762,12 +762,19 @@ private fun BatchApplyDialog(
                     )
                     if (dryRunResult.totalWouldBlock > 0) {
                         Text(
-                            text = stringResource(R.string.rules_batch_would_block, dryRunResult.totalWouldBlock),
+                            text = stringResource(R.string.rules_batch_would_delete, dryRunResult.totalWouldBlock),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                             fontWeight = FontWeight.Medium
                         )
                     }
+
+                    // Neither button can be undone; say what each one overwrites.
+                    Text(
+                        text = stringResource(R.string.rules_batch_overwrite_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
                     if (dryRunResult.samples.isNotEmpty()) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.xs))
@@ -803,7 +810,7 @@ private fun BatchApplyDialog(
                                     )
                                     if (diff.isBlock) {
                                         Text(
-                                            text = stringResource(R.string.rules_batch_sample_blocked),
+                                            text = stringResource(R.string.rules_batch_sample_deleted),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.error.readableOn(listOf(blockFill))
                                         )
@@ -928,7 +935,7 @@ private fun BatchApplyDialog(
                     )
                     if (result.totalDeleted > 0) {
                         Text(
-                            text = stringResource(R.string.rules_batch_result_blocked, result.totalDeleted),
+                            text = stringResource(R.string.rules_batch_result_deleted, result.totalDeleted),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Medium

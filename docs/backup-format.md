@@ -399,6 +399,20 @@ decode to no shares; older apps ignore them.
   with incomplete evidence can retain its recorded settlement without partial
   loan or share links. The iPhone portable preview reports those omissions.
 - `upi_id` fills in a missing one and never replaces one set on this device.
+- `loanCredit` (#1757, schema 80) is the part of a repayment the app capped off a
+  split bill's balance, offered to a later bill for that person. Nullable; older
+  backups lack it and restore with nothing to offer. It is kept only with the
+  row's restored `loanId`, and cleared on a deleted-row record.
+
+## Chosen account currency (#1865)
+
+`currencyChosen` on each balance row (schema 81, default `false`) says the user
+picked the account's currency, so it is shown whatever the newest row's source
+type. A backup from before schema 81 lacks it: before writing anything, the
+importer applies MIGRATION_80_81's rule to the backup's own rows
+(`withCurrencyChosenBackfilled`), flagging each backed-up account no SMS wrote a
+balance to that has a MANUAL or OPENING row. Local accounts are not touched. A merged row that lands on a
+local row keeps the local flag unless both are in the same currency.
 
 ## Reimbursable expenses (#1389)
 

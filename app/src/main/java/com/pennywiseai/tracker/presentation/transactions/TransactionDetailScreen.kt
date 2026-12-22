@@ -61,12 +61,14 @@ import com.pennywiseai.tracker.presentation.split.SplitSection
 import com.pennywiseai.tracker.presentation.split.canSplit
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
+import com.pennywiseai.tracker.ui.components.LoanCreditDialog
 import com.pennywiseai.tracker.ui.components.LoanOverflowDialog
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.RevealAmountsAction
 import com.pennywiseai.tracker.ui.components.SETTLED_HOLD_MILLIS
 import com.pennywiseai.tracker.ui.components.SplitItem
 import com.pennywiseai.tracker.ui.components.cards.isUnsortedCategory
+import com.pennywiseai.tracker.ui.components.discardChangesGuard
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.text.withCommittedText
@@ -100,8 +102,13 @@ fun TransactionDetailScreen(
     val transaction by viewModel.transaction.collectAsStateWithLifecycle()
     val hasMoneyBack by viewModel.hasMoneyBack.collectAsStateWithLifecycle()
     val isEditMode by viewModel.isEditMode.collectAsStateWithLifecycle()
+    val hasUnsavedEdits by viewModel.hasUnsavedEdits.collectAsStateWithLifecycle()
+    val cancelEdit = discardChangesGuard(hasUnsavedEdits) { viewModel.cancelEdit() }
     val editableTransaction by viewModel.editableTransaction.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+    // Back from an untouched edit returns to the detail view, as the ✕ does, not to the list.
+    // A save in flight still reads the edit state, so Back waits for it.
+    androidx.activity.compose.BackHandler(enabled = isEditMode && !hasUnsavedEdits) { if (!isSaving) viewModel.cancelEdit() }
     val checkingReceipt by viewModel.checkingReceipt.collectAsStateWithLifecycle()
     val saveSuccess by viewModel.saveSuccess.collectAsStateWithLifecycle()
     val errorMessage by viewModel.errorMessage.collectAsStateWithLifecycle()
@@ -123,6 +130,7 @@ fun TransactionDetailScreen(
     val loan by viewModel.loan.collectAsStateWithLifecycle()
     val showMarkAsLoanSheet by viewModel.showMarkAsLoanSheet.collectAsStateWithLifecycle()
     val loanOverflowPrompt by viewModel.loanOverflowPrompt.collectAsStateWithLifecycle()
+    val loanCreditPrompt by viewModel.loanCreditPrompt.collectAsStateWithLifecycle()
     val unlinkReversal by viewModel.unlinkReversal.collectAsStateWithLifecycle()
     var showUnmarkLoanConfirm by remember { mutableStateOf(false) }
     val recentPersonNames by viewModel.recentPersonNames.collectAsStateWithLifecycle()
@@ -261,7 +269,7 @@ fun TransactionDetailScreen(
                     title = stringResource(R.string.txn_detail_title_edit),
                     hasBackButton = true,
                     navigationContent = {
-                        IconButton(onClick = { viewModel.cancelEdit() }, shapes = IconButtonDefaults.shapes()) {
+                        IconButton(onClick = cancelEdit, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Default.Close, contentDescription = stringResource(R.string.txn_detail_action_cancel))
                         }
                     },
@@ -641,6 +649,16 @@ fun TransactionDetailScreen(
             onCountAsOwn = { viewModel.resolveLoanOverflow(LoanOverflow.COUNT_AS_OWN) },
             onFlipDebt = { viewModel.resolveLoanOverflow(LoanOverflow.FLIP_DEBT) },
             onDismiss = { viewModel.dismissLoanOverflow() }
+        )
+    }
+
+    // "Mark as loan" for someone who paid extra on a closed split bill: use that extra? (#1757)
+    loanCreditPrompt?.let { credit ->
+        LoanCreditDialog(
+            credit = credit,
+            onUse = { viewModel.resolveLoanCredit(use = true) },
+            onKeepSeparate = { viewModel.resolveLoanCredit(use = false) },
+            onDismiss = { viewModel.dismissLoanCredit() }
         )
     }
 

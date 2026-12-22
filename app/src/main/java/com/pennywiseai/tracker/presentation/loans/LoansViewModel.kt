@@ -9,6 +9,8 @@ import com.pennywiseai.tracker.data.database.entity.LoanEntity
 import com.pennywiseai.tracker.data.database.entity.LoanStatus
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.repository.LoanRepository
+import com.pennywiseai.tracker.utils.Money
+import com.pennywiseai.tracker.utils.sumConvertedByCurrency
 import com.pennywiseai.tracker.widget.WidgetRefresher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -24,8 +26,8 @@ import javax.inject.Inject
 data class LoansUiState(
     /** All loans grouped by person — what the list renders. */
     val people: List<LoanPerson> = emptyList(),
-    val totalLentRemaining: BigDecimal = BigDecimal.ZERO,
-    val totalBorrowedRemaining: BigDecimal = BigDecimal.ZERO,
+    val totalLentRemaining: Map<String, Money> = emptyMap(),
+    val totalBorrowedRemaining: Map<String, Money> = emptyMap(),
     val summaryCurrency: String = "INR",
     val isLoading: Boolean = true,
     val showSettledLoans: Boolean = false
@@ -64,16 +66,9 @@ class LoansViewModel @Inject constructor(
                     currencyConversionService.refreshExchangeRatesForAccount((loanCurrencies + summaryCurrency).distinct())
                 }
 
-                val loansForTotals = if (isUnified) {
-                    active
-                } else {
-                    active.filter { it.currency.equals(summaryCurrency, ignoreCase = true) }
-                }
-
-                val (lent, borrowed) = if (isUnified) {
-                    computeUnifiedTotals(loansForTotals, summaryCurrency)
-                } else {
-                    computeNativeTotals(loansForTotals)
+                // Native mode has no currency switcher here, so every currency shows its own figure.
+                val (lent, borrowed) = loanTotals(active, summaryCurrency.takeIf { isUnified }) { amount, from, to ->
+                    currencyConversionService.convertAmountOrNull(amount = amount, fromCurrency = from, toCurrency = to)
                 }
 
                 _uiState.value = LoansUiState(
@@ -88,37 +83,6 @@ class LoansViewModel @Inject constructor(
         }
     }
 
-    private suspend fun computeUnifiedTotals(
-        loans: List<LoanEntity>,
-        targetCurrency: String
-    ): Pair<BigDecimal, BigDecimal> {
-        var lent = BigDecimal.ZERO
-        var borrowed = BigDecimal.ZERO
-        for (loan in loans) {
-            // Skip unconvertible loans rather than counting face value (#670).
-            val converted = currencyConversionService.convertAmountOrNull(
-                amount = loan.remainingAmount,
-                fromCurrency = loan.currency,
-                toCurrency = targetCurrency
-            ) ?: continue
-            when (loan.direction) {
-                LoanDirection.LENT -> lent += converted
-                LoanDirection.BORROWED -> borrowed += converted
-            }
-        }
-        return lent to borrowed
-    }
-
-    private fun computeNativeTotals(loans: List<LoanEntity>): Pair<BigDecimal, BigDecimal> {
-        val lent = loans
-            .filter { it.direction == LoanDirection.LENT }
-            .fold(BigDecimal.ZERO) { acc, l -> acc + l.remainingAmount }
-        val borrowed = loans
-            .filter { it.direction == LoanDirection.BORROWED }
-            .fold(BigDecimal.ZERO) { acc, l -> acc + l.remainingAmount }
-        return lent to borrowed
-    }
-
     /** Settles every open loan with [person]; unpaid balances are forgiven, as with a single loan. */
     fun settleUp(person: LoanPerson) {
         viewModelScope.launch {
@@ -131,4 +95,18 @@ class LoansViewModel @Inject constructor(
     fun toggleShowSettled() {
         _uiState.value = _uiState.value.copy(showSettledLoans = !_uiState.value.showSettledLoans)
     }
+}
+
+/**
+ * What [loans] still owe, as (owed to you, you owe), each per currency. With
+ * [targetCurrency] every loan converts into it; one with no rate keeps its own currency.
+ */
+inline fun loanTotals(
+    loans: List<LoanEntity>,
+    targetCurrency: String?,
+    convert: (amount: BigDecimal, from: String, to: String) -> BigDecimal?
+): Pair<Map<String, Money>, Map<String, Money>> {
+    val (lent, borrowed) = loans.partition { it.direction == LoanDirection.LENT }
+    return lent.sumConvertedByCurrency(targetCurrency, { it.currency }, { it.remainingAmount }, convert) to
+        borrowed.sumConvertedByCurrency(targetCurrency, { it.currency }, { it.remainingAmount }, convert)
 }

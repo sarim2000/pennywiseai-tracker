@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.TransferRows
+import com.pennywiseai.tracker.data.ledger.isManualLedger
 import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
 import com.pennywiseai.tracker.data.ledger.ledgerType
 import com.pennywiseai.tracker.data.ledger.netTransfersInto
@@ -277,6 +278,9 @@ open class AccountBalanceRepository @Inject constructor(
         return accountBalanceDao.getAllLatestBalances()
     }
 
+    /** Every balance row of every account, newest first. */
+    fun getAllBalances(): Flow<List<AccountBalanceEntity>> = accountBalanceDao.getAllBalances()
+
     /** (bankName, last4) of accounts with no real balance yet; see [BalanceCalculator.unanchoredAccounts]. */
     fun getUnanchoredAccounts(): Flow<Set<Pair<String, String>>> =
         accountBalanceDao.getBalanceSourceRows().map(BalanceCalculator::unanchoredAccounts)
@@ -441,6 +445,10 @@ open class AccountBalanceRepository @Inject constructor(
         return accountBalanceDao.setAccountProfile(bankName, accountLast4, profileId)
     }
 
+    /** The user picked [currency] for the account: its rows in it are trusted to be in it. */
+    suspend fun setCurrencyChosen(bankName: String, accountLast4: String, currency: String): Int =
+        accountBalanceDao.setCurrencyChosen(bankName, accountLast4, currency)
+
     suspend fun setAccountAlias(bankName: String, accountLast4: String, alias: String?): Int {
         return accountBalanceDao.setAccountAlias(bankName, accountLast4, alias)
     }
@@ -558,7 +566,8 @@ open class AccountBalanceRepository @Inject constructor(
             ?: CurrencyFormatter.resolveAccountCurrency(
                 sourceType = null,
                 storedCurrency = transactions.map { it.currency }.distinct().singleOrNull() ?: "INR",
-                bankName = bankName
+                bankName = bankName,
+                currencyChosen = false
             )
         // Rows the live path writes without an SMS, so a back-dated SMS shifts
         // them: one whose SMS stated a balance (the replay doesn't hold that
@@ -1255,14 +1264,20 @@ open class AccountBalanceRepository @Inject constructor(
 
     /** The currency [row]'s account holds: resolved, as an SMS account at a non-INR bank may still store the INR default. */
     private fun accountCurrency(row: AccountBalanceEntity): String =
-        CurrencyFormatter.resolveAccountCurrency(row.sourceType, row.currency, row.bankName)
+        row.resolvedCurrency
 
     /**
      * Whether a hand-entered amount in [currency] is in [row]'s account's currency: the
      * resolved one, or the stored one, which is what the form offered for the account.
+     * Resolved as before currency_chosen: a purchase booked on that reading comes back off
+     * when deleted or edited, while [takesNewAmount] keeps new bookings to the chosen one.
      */
     private fun holds(row: AccountBalanceEntity, currency: String): Boolean =
-        currency == row.currency || currency == accountCurrency(row)
+        currency == row.currency || currency == bookedCurrency(row)
+
+    /** [row]'s currency as resolved before the user's pick was recorded (#1865). */
+    private fun bookedCurrency(row: AccountBalanceEntity): String =
+        CurrencyFormatter.resolveAccountCurrency(row.sourceType, row.currency, row.bankName, currencyChosen = false)
 
     /**
      * Moves [row] and the derived rows after it by [delta], up to the next bank-stated
@@ -1320,9 +1335,8 @@ open class AccountBalanceRepository @Inject constructor(
             // resolved currency (SmsTransferLinker); a manual transfer when the stored one
             // matches, which on a non-INR bank's SMS account can still be the INR default.
             if (own.smsSource == null) {
-                val resolved = CurrencyFormatter.resolveAccountCurrency(own.sourceType, own.currency, own.bankName)
-                val booked = if (txn.smsBody != null) txn.currency == resolved
-                else txn.currency == own.currency || txn.currency == resolved
+                val booked = if (txn.smsBody != null) txn.currency == own.resolvedCurrency || txn.currency == bookedCurrency(own)
+                else holds(own, txn.currency)
                 if (!booked) return
             }
             var effect = effectOn(own, txn) { BalanceCalculator.transferLegEffect(own.isLiability, incoming, amount) }
@@ -1399,16 +1413,10 @@ open class AccountBalanceRepository @Inject constructor(
      * SMS-tracked accounts never match.
      */
     suspend fun isManualAccount(bankName: String, accountLast4: String): Boolean {
-        // Credit cards and loans are excluded — their balance is outstanding owed (spending
-        // increases it), which the income-positive recompute would get backwards.
-        accountBalanceDao.getOpeningRow(bankName, accountLast4)?.let { return !it.isLiability }
-        val latest = accountBalanceDao.getLatestBalance(bankName, accountLast4) ?: return false
-        if (latest.sourceType != SOURCE_MANUAL || latest.isLiability) return false
-        // Legacy bridge for accounts created before the OPENING model: only treat them
-        // as manual if they have no SMS-sourced history. Without this, an SMS-tracked
-        // account that merely had a one-off "Update balance" override (latest row MANUAL)
-        // would be permanently reclassified as manual on its first write. (Greptile #487)
-        return accountBalanceDao.countSmsSourcedBalances(bankName, accountLast4) == 0
+        val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4)
+        return isManualLedger(opening, opening ?: accountBalanceDao.getLatestBalance(bankName, accountLast4)) {
+            accountBalanceDao.countSmsSourcedBalances(bankName, accountLast4) > 0
+        }
     }
 
     /**
@@ -1481,7 +1489,8 @@ open class AccountBalanceRepository @Inject constructor(
                 currency = CurrencyFormatter.resolveAccountCurrency(
                     sourceType = latestBalance?.sourceType,
                     storedCurrency = latestBalance?.currency ?: "INR",
-                    bankName = bankName
+                    bankName = bankName,
+                    currencyChosen = latestBalance?.currencyChosen == true
                 ),
                 accountType = latestBalance?.accountType,
                 profileId = latestBalance?.profileId ?: ProfileEntity.PERSONAL_ID,

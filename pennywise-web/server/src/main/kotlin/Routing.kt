@@ -19,6 +19,8 @@ import com.example.ui.BankViews.respondBankPage
 import com.example.ui.BankViews.respondBanksIndex
 import com.example.ui.BankViews.respondCountryPage
 import com.example.ui.ProViews.respondProPage
+import com.example.ui.ProViews.respondProThanksPage
+import com.example.ui.PrivacyViews.respondPrivacyPage
 import com.example.ui.TermsViews.respondTermsPage
 import com.example.ui.GuideViews.respondGuideHub
 import com.example.ui.GuideViews.respondGuidePage
@@ -95,7 +97,9 @@ fun Application.configureRouting() {
 
         get("/") { call.respondLandingPage() }
         get("/pro") { call.respondProPage() }
+        get("/pro/thanks") { call.respondProThanksPage() }
         get("/terms") { call.respondTermsPage() }
+        get("/privacy") { call.respondPrivacyPage() }
         get("/guide") { call.respondGuideHub() }
         get("/guide/{slug}") {
             if (!call.respondGuidePage(call.parameters["slug"].orEmpty())) call.respond(HttpStatusCode.NotFound, "Unknown guide")

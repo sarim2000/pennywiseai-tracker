@@ -129,6 +129,7 @@ fun GoalDetailScreen(
     val celebrate by viewModel.celebrate.collectAsStateWithLifecycle()
     var mode by remember { mutableStateOf<MoneySheetMode?>(null) }
     var showDelete by rememberSaveable { mutableStateOf(false) }
+    var deleteContributionId by remember { mutableStateOf<Long?>(null) }
     var showUpgrade by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state) { if (state is GoalDetailState.Gone) onNavigateBack() }
@@ -225,7 +226,21 @@ fun GoalDetailScreen(
                     is MoneySheetMode.Edit -> viewModel.saveContributionEdit(m.contribution, amount, date, note)
                 }
             },
-            onDelete = (m as? MoneySheetMode.Edit)?.let { e -> { viewModel.deleteContribution(e.contribution.id); mode = null } },
+            onDelete = (m as? MoneySheetMode.Edit)?.let { e -> { deleteContributionId = e.contribution.id } },
+        )
+    }
+
+    deleteContributionId?.let { id ->
+        AlertDialog(
+            onDismissRequest = { deleteContributionId = null },
+            title = { Text(stringResource(R.string.goal_contribution_delete_title)) },
+            text = { Text(stringResource(R.string.goal_contribution_delete_message)) },
+            confirmButton = {
+                TextButton(onClick = { deleteContributionId = null; mode = null; viewModel.deleteContribution(id) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.goal_contribution_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { deleteContributionId = null }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.goal_action_cancel)) } },
         )
     }
 

@@ -99,7 +99,7 @@ class CategoryPieWidget : GlanceAppWidget() {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(GlanceTheme.colors.widgetBackground)
+                .widgetSurface()
                 .padding(WidgetDefaults.padding)
                 .clickable(if (data.slices.isEmpty()) actionStartActivity<MainActivity>() else openSpending(context, data))
         ) {
@@ -182,7 +182,7 @@ class CategoryPieWidget : GlanceAppWidget() {
                             )
                         }
                         if (totalLabel != null && totalSize != null) {
-                            Text(
+                            WidgetText(
                                 text = totalLabel,
                                 maxLines = 1,
                                 style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = totalSize, fontWeight = FontWeight.Bold)

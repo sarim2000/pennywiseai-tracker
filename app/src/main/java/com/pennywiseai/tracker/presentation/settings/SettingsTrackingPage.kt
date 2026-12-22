@@ -32,8 +32,11 @@ import com.pennywiseai.tracker.presentation.permission.PermissionViewModel
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.utils.AppDates
+import com.pennywiseai.tracker.utils.toUtcMillis
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 // ── Automatic tracking ──
 
@@ -46,6 +49,7 @@ internal fun TrackingPage(
     trackedAppsViewModel: TrackedAppsViewModel = hiltViewModel(),
     backgroundAccessViewModel: BackgroundAccessViewModel = hiltViewModel(),
     gmailViewModel: GmailViewModel = hiltViewModel(),
+    smsCheckupViewModel: SmsCheckupViewModel = hiltViewModel(),
 ) {
     val smsScanMonths by settingsViewModel.smsScanMonths.collectAsStateWithLifecycle(initialValue = 3)
     val smsScanAllTime by settingsViewModel.smsScanAllTime.collectAsStateWithLifecycle(initialValue = false)
@@ -76,6 +80,27 @@ internal fun TrackingPage(
     // at the bottom so the SMS and bank groups stay in reading order.
     if (backgroundStepsLeft != null) {
         BackgroundAccessRow(backgroundStepsLeft) { onNavigate(BackgroundAccess) }
+    }
+
+    // Without SMS access nothing on this page works, so say so first and offer the fix.
+    val smsAccess = com.pennywiseai.tracker.ui.components.rememberSmsAccess(onGranted = {
+        smsCheckupViewModel.onSmsAccessGranted()
+        permissionViewModel.refreshNotificationAccess()
+    })
+    if (!smsAccess.granted) {
+        SettingsGroup {
+            SettingsNavItem(
+                icon = Icons.Default.Sms,
+                title = stringResource(R.string.sms_checkup_sms_title),
+                subtitle = stringResource(R.string.sms_checkup_sms_why),
+                onClick = smsAccess.request,
+                position = ListItemPosition.Single,
+                trailingText = stringResource(
+                    if (smsAccess.blocked) R.string.background_access_open_settings else R.string.background_access_allow
+                ),
+                problem = true,
+            )
+        }
     }
 
     SectionHeaderV2(title = stringResource(R.string.settings_group_sms))
@@ -217,7 +242,9 @@ internal fun TrackingPage(
             .atStartOfDay(java.time.ZoneOffset.UTC)
             .toInstant()
             .toEpochMilli()
+        // The stored date is local midnight; the picker wants UTC midnight of that day.
         val initialSelectedDateMillis = smsScanCustomDate
+            ?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toUtcMillis() }
             ?: LocalDate.now()
                 .minusMonths(3)
                 .atStartOfDay(java.time.ZoneOffset.UTC)

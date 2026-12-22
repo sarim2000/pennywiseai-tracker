@@ -13,14 +13,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.domain.model.rule.*
+import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.RoundedField
+import com.pennywiseai.tracker.ui.components.discardChangesGuard
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
 import com.pennywiseai.tracker.ui.text.withCommittedText
@@ -28,6 +31,7 @@ import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**
@@ -80,29 +84,36 @@ fun CreateRuleScreen(
     var description by remember(existingRule) { mutableStateOf(existingRule?.description ?: "") }
 
     // Initialize conditions list from existing rule or use single default condition
-    var conditions by remember(existingRule) {
-        mutableStateOf(existingRule?.conditions?.toMutableList() ?: mutableListOf(
+    val openedConditions = remember(existingRule) {
+        existingRule?.conditions?.toMutableList() ?: mutableListOf(
             RuleCondition(
                 field = TransactionField.AMOUNT,
                 operator = ConditionOperator.LESS_THAN,
                 value = ""
             )
-        ))
-    }
-
-    // Initialize actions list from existing rule or use a single default action
-    var actions by remember(existingRule) {
-        mutableStateOf(
-            existingRule?.actions?.takeIf { it.isNotEmpty() }
-                ?: listOf(
-                    RuleAction(
-                        field = TransactionField.CATEGORY,
-                        actionType = ActionType.SET,
-                        value = ""
-                    )
-                )
         )
     }
+    var conditions by remember(existingRule) { mutableStateOf(openedConditions) }
+
+    // Initialize actions list from existing rule or use a single default action
+    val openedActions = remember(existingRule) {
+        existingRule?.actions?.takeIf { it.isNotEmpty() }
+            ?: listOf(
+                RuleAction(
+                    field = TransactionField.CATEGORY,
+                    actionType = ActionType.SET,
+                    value = ""
+                )
+            )
+    }
+    var actions by remember(existingRule) { mutableStateOf(openedActions) }
+
+    // Saving pops this screen itself; only Back and the close button come through here.
+    val close = discardChangesGuard(
+        dirty = ruleName != (existingRule?.name ?: "") || description != (existingRule?.description ?: "") ||
+            conditions != openedConditions || actions != openedActions,
+        onDiscard = onNavigateBack
+    )
 
     // Holds a pending switch-to-BLOCK while we confirm discarding the other actions.
     var pendingBlockAction by remember { mutableStateOf<RuleAction?>(null) }
@@ -227,10 +238,15 @@ fun CreateRuleScreen(
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val hazeState = remember { HazeState() }
+    val blocker = ruleSaveBlocker(ruleName, conditions, actions)
+    val resources = LocalResources.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehaviorLarge.nestedScrollConnection),
         containerColor = Color.Transparent,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             CustomTitleTopAppBar(
                 revealAmountsAction = false, // shows no amounts
@@ -239,20 +255,20 @@ fun CreateRuleScreen(
                 title = stringResource(if (isEditing) R.string.rules_edit_title else R.string.rules_create_title),
                 hasBackButton = true,
                 navigationContent = {
-                    IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = close, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Default.Close, contentDescription = stringResource(R.string.rules_close))
                     }
                 },
                 actionContent = {
                     TextButton(
                         onClick = withCommittedText {
-                            // Validate: rule name + all conditions have values + all actions are valid
-                            val areConditionsValid = conditions.isNotEmpty() &&
-                                conditions.all { it.validate() }
-                            val isActionValid = actions.isNotEmpty() && actions.all { it.validate() }
-                            val isValid = ruleName.isNotBlank() && areConditionsValid && isActionValid
-
-                            if (isValid) {
+                            // Read now, not from the composition: committing the text may just have changed it.
+                            val blocked = ruleSaveBlocker(ruleName, conditions, actions)
+                            if (blocked != null) {
+                                // Save stays tappable so the tap can say which field is missing.
+                                val message = resources.getString(blocked.id, *blocked.args.toTypedArray())
+                                scope.launch { snackbarHostState.showSnackbar(message) }
+                            } else {
                                 val rule = TransactionRule(
                                     id = existingRule?.id ?: UUID.randomUUID().toString(),
                                     name = ruleName,
@@ -268,11 +284,6 @@ fun CreateRuleScreen(
                                 onSaveRule(rule)
                             }
                         },
-                        enabled = ruleName.isNotBlank() &&
-                            conditions.isNotEmpty() &&
-                            conditions.all { it.validate() } &&
-                            actions.isNotEmpty() &&
-                            actions.all { it.validate() },
                         shapes = ButtonDefaults.shapes()
                     ) {
                         Text(stringResource(R.string.rules_save))
@@ -566,12 +577,7 @@ fun CreateRuleScreen(
             }
 
             // Preview
-            val showPreview = ruleName.isNotBlank() &&
-                conditions.isNotEmpty() &&
-                conditions.all { it.validate() } &&
-                actions.isNotEmpty() &&
-                actions.all { it.validate() }
-            if (showPreview) {
+            if (blocker == null) {
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer
@@ -620,6 +626,16 @@ fun CreateRuleScreen(
             }
         )
     }
+}
+
+/** The first thing keeping the rule from saving, as the message to show; null when it can save. */
+internal fun ruleSaveBlocker(name: String, conditions: List<RuleCondition>, actions: List<RuleAction>): UiText.Res? {
+    if (name.isBlank()) return UiText.Res(R.string.rules_save_blocked_name)
+    val condition = if (conditions.isEmpty()) 0 else conditions.indexOfFirst { !it.validate() }
+    if (condition >= 0) return UiText.Res(R.string.rules_save_blocked_condition, listOf(condition + 1))
+    val action = if (actions.isEmpty()) 0 else actions.indexOfFirst { !it.validate() }
+    if (action >= 0) return UiText.Res(R.string.rules_save_blocked_action, listOf(action + 1))
+    return null
 }
 
 @Composable

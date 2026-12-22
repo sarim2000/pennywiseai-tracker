@@ -154,6 +154,7 @@
     <string name="upgrade_feature_statements">นำเข้า Statement ไม่จำกัด</string>
     <string name="upgrade_feature_csv">ส่งออก CSV ไม่จำกัด</string>
     <string name="upgrade_feature_merge_accounts">รวมบัญชีที่ซ้ำกัน</string>
+    <!-- Shown at the top of the sheet when a free limit opened it. -->
     <string name="upgrade_restoring">กำลังเรียกคืน…</string>
     <string name="upgrade_restore">เรียกคืน</string>
     <string name="upgrade_get_help">ขอความช่วยเหลือ</string>
@@ -226,6 +227,7 @@
     <string name="onboarding_bank_missing_body">ขอให้รองรับธนาคารของคุณ แล้วเราจะเพิ่มลงใน PennyWise</string>
     <string name="onboarding_bank_missing_action">ขอธนาคารของคุณ</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
+    <!-- What TalkBack reads for a chat message, so it says who is speaking. %1$s is the message. -->
     <string name="chat_downloading_model">กำลังดาวน์โหลดโมเดล...</string>
     <string name="chat_model_required_title">ต้องใช้โมเดล AI</string>
     <string name="chat_model_required_body">ดาวน์โหลดโมเดล AI เพื่อเริ่มแชท</string>
@@ -334,7 +336,7 @@
     <plurals name="rules_exported">
         <item quantity="other">ส่งออก %1$d กฎแล้ว</item>
     </plurals>
-    <string name="rules_export_failed">ส่งออกไม่สำเร็จ: %1$s</string>
+    <!-- Name prefilled for a duplicated rule; %1$s is the original rule's name. -->
     <plurals name="rules_imported">
         <item quantity="other">นำเข้า %1$d กฎแล้ว</item>
     </plurals>
@@ -386,6 +388,9 @@
     <string name="rules_create_title">สร้างกฎ</string>
     <string name="rules_edit_title">แก้ไขกฎ</string>
     <string name="rules_save">บันทึก</string>
+    <!-- Shown when Save is tapped on a rule that can't be saved yet: what's missing -->
+    <!-- %1$d = the condition's number, from the top -->
+    <!-- %1$d = the action's number, from the top -->
     <string name="rules_quick_templates">แม่แบบด่วน</string>
     <string name="rules_preset_block_otps">บล็อก OTP</string>
     <string name="rules_preset_block_small">บล็อกจำนวนเงินเล็กน้อย</string>

@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.data.backup
 import android.content.Context
 import android.os.Build
 import com.pennywiseai.tracker.BuildConfig
+import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.SCHEMA_VERSION
 import com.pennywiseai.tracker.data.database.entity.*
@@ -44,6 +45,7 @@ internal fun TransactionEntity.asDeletedRecord(): TransactionEntity = copy(
     isDeleted = true,
     loanId = null,
     loanContribution = null,
+    loanCredit = null,
     lentSharesTotal = null,
     receiptPath = null,
     groupId = null,
@@ -99,7 +101,8 @@ class BackupExporter @Inject constructor(
         } catch (e: Exception) {
             ExportResult.Error("Export failed: ${e.message}")
         } catch (e: OutOfMemoryError) {
-            ExportResult.Error(TOO_LARGE)
+            // Turning receipts off is only advice when they were on.
+            ExportResult.Error(TOO_LARGE, R.string.settings_export_too_large.takeIf { includeReceipts })
         }
     }
 

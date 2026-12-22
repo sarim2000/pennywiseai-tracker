@@ -40,7 +40,6 @@ import com.pennywiseai.tracker.presentation.subscriptions.billTrackedMoment
 import com.pennywiseai.tracker.presentation.transactions.normalizeReference
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.pickerDefault
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -120,6 +119,14 @@ class AddViewModel @Inject constructor(
     // Subscription Tab State
     private val _subscriptionUiState = MutableStateFlow(SubscriptionUiState())
     val subscriptionUiState: StateFlow<SubscriptionUiState> = _subscriptionUiState.asStateFlow()
+
+    // What was typed or attached in either form, as init left it (prefills included).
+    private val opened = MutableStateFlow<List<Any?>?>(null)
+
+    /** Either form holds typing it didn't open with: Back asks before throwing it away. */
+    val hasUnsavedChanges: StateFlow<Boolean> = combine(_transactionUiState, _subscriptionUiState, opened) { t, s, start ->
+        start != null && typed(t, s) != start
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     // Per-type default category placeholders (see [updateTransactionType]) — treated
     // as "unset" so a learned merchant→category mapping can fill in without
@@ -208,7 +215,7 @@ class AddViewModel @Inject constructor(
             // Only accounts in the entry's currency, so no amount lands in another currency.
             val currency = _transactionUiState.value.currency
             val inCurrency = all.filter {
-                CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName) == currency
+                it.resolvedCurrency == currency
             }
             val matched = if (bankName != null) {
                 inCurrency.firstOrNull { it.bankName == bankName && it.accountLast4 == last4 }
@@ -362,6 +369,7 @@ class AddViewModel @Inject constructor(
                 (draftCategory != null && draftCategory !in DEFAULT_CATEGORY_PLACEHOLDERS)
             selectAccount(draftBankName, draftAccountLast4)
             refreshCategory()
+            opened.value = typed(_transactionUiState.value, _subscriptionUiState.value)
         }
     }
 
@@ -372,7 +380,7 @@ class AddViewModel @Inject constructor(
             // we never sum across currencies); a To account in another currency is dropped.
             // Resolved like everywhere else: an old SMS account can still store the INR default.
             val currency = account?.let {
-                CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName)
+                it.resolvedCurrency
             } ?: currentState.currency
             currentState.withoutScannedAmountIn(currency).copy(
                 selectedAccount = account,
@@ -576,7 +584,8 @@ class AddViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                UiText.Res(R.string.txn_detail_error_create_category, listOf(e.message.toString()))
+                android.util.Log.e("AddViewModel", "Creating the category failed", e)
+                UiText.Res(R.string.txn_detail_error_create_category_failed)
             }
             onDone(error)
         }
@@ -1174,7 +1183,7 @@ private const val RULES_DEBOUNCE_MS = 300L
 /** What the form says when a save didn't land. */
 private fun SaveOutcome.message(failed: Int): UiText = when (this) {
     SaveOutcome.Refused -> UiText.Res(R.string.add_error_duplicate)
-    is SaveOutcome.Failed -> error.message?.let { UiText.Plain(it) } ?: UiText.Res(failed)
+    is SaveOutcome.Failed -> UiText.Res(failed).also { android.util.Log.e("AddViewModel", "Save failed", error) }
     else -> UiText.Res(failed)
 }
 
@@ -1294,6 +1303,12 @@ data class SubscriptionUiState(
             categoryError == null &&
             !paymentsMadeError
 }
+
+/** The fields that hold the user's typing (or a receipt), not the ones a form fills by itself. */
+private fun typed(t: TransactionUiState, s: SubscriptionUiState): List<Any?> = listOf(
+    t.amount, t.merchant, t.notes, t.reference, t.tags, t.receiptUri,
+    s.serviceName, s.amount, s.notes, s.totalPayments, s.paymentsMade
+)
 
 /** A form field "Scan receipt" can fill. */
 enum class ScanField { AMOUNT, MERCHANT, CURRENCY, DATE, CATEGORY }

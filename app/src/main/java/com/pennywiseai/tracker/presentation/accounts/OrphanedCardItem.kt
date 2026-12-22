@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,7 +53,14 @@ internal fun OrphanedCardItem(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .clickable { expandedSource = !expandedSource },
+            .clickable(
+                // Nothing to expand without an SMS source.
+                enabled = card.lastBalanceSource != null,
+                role = Role.Button,
+                onClickLabel = stringResource(
+                    if (expandedSource) R.string.balance_history_collapse_sms else R.string.balance_history_expand_sms
+                )
+            ) { expandedSource = !expandedSource },
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
@@ -96,9 +104,9 @@ internal fun OrphanedCardItem(
             if (card.lastBalanceSource != null) {
                 Text(
                     text = if (expandedSource) {
-                        stringResource(R.string.manage_accounts_card_sms, card.lastBalanceSource)
+                        stringResource(R.string.manage_accounts_card_sms, CurrencyFormatter.maskAmountsIn(card.lastBalanceSource))
                     } else {
-                        stringResource(R.string.manage_accounts_card_sms_truncated, card.lastBalanceSource.take(80))
+                        stringResource(R.string.manage_accounts_card_sms_truncated, CurrencyFormatter.maskAmountsIn(card.lastBalanceSource).take(80))
                     },
                     style = PennyWiseText.metadata,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

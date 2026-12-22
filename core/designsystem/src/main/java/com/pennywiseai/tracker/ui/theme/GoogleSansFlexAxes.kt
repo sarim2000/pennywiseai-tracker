@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.ui.theme
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.fonts.Font
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.AndroidFont
@@ -254,9 +255,10 @@ internal class GoogleSansFlexFont(val key: FlexKey) :
 }
 
 /**
- * Builds each variant's `Typeface` once and keeps it. Compose's per-font cache
- * holds 16; the type scale alone uses more variants than that, and a miss
- * through a plain resource font would build a fresh native typeface each time.
+ * Builds each variant's `Typeface` once and keeps it, from API 29 with the
+ * currency signs behind it ([CurrencySigns]). Compose's per-font cache holds
+ * 16; the type scale alone uses more variants than that, and a miss through
+ * a plain resource font would build a fresh native typeface each time.
  */
 private object GoogleSansFlexTypefaceLoader : AndroidFont.TypefaceLoader {
     private val typefaces = BoundedCache<FlexKey, Typeface>(GoogleSansFlexAxes.MAX_TYPEFACES)
@@ -264,14 +266,20 @@ private object GoogleSansFlexTypefaceLoader : AndroidFont.TypefaceLoader {
     override fun loadBlocking(context: Context, font: AndroidFont): Typeface {
         val key = (font as GoogleSansFlexFont).key
         return typefaces.getOrPut(key) {
+            val settings = "'wght' ${key.weight}, 'ROND' ${key.roundness}, 'opsz' ${key.opticalSize}, 'GRAD' ${key.grade}"
+            if (CurrencySigns.inTheme) {
+                // The weight is named so the instance isn't emboldened again on top of its own wght.
+                val main = Font.Builder(context.resources, R.font.google_sans_flex)
+                    .setFontVariationSettings(settings).setWeight(key.weight).build()
+                return@getOrPut CurrencySigns.typeface(context, main, key.weight, italic = false)
+            }
             val base = checkNotNull(ResourcesCompat.getFont(context, R.font.google_sans_flex)) {
                 "Google Sans Flex failed to load"
             }
             // The same route Compose takes for a variable resource font.
             Paint().apply {
                 typeface = base
-                fontVariationSettings = "'wght' ${key.weight}, 'ROND' ${key.roundness}, " +
-                    "'opsz' ${key.opticalSize}, 'GRAD' ${key.grade}"
+                fontVariationSettings = settings
             }.typeface
         }
     }

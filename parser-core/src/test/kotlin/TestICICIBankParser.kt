@@ -99,6 +99,42 @@ class ICICIBankParserTest {
                 )
             ),
             ParserTestCase(
+                name = "Auto debit skipped because the bill was already paid",
+                message = "Auto debit of SAMPLEFIBER bill of Rs 1234.50 for 100000000001 not processed as bill already paid via ICICI Bank on 01-Jan-30",
+                sender = "BP-ICICIT-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Actual debit that also mentions a skipped duplicate",
+                message = "Your account has been debited with Rs 649.00 towards Netflix Entertainment Ser for AutoPay MERCHANTMANDATE. RRN 421723106963. Duplicate request not processed as bill already paid.",
+                sender = "AX-ICICIT-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("649.00"),
+                    currency = "INR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "Netflix Entertainment Ser",
+                    reference = "421723106963"
+                )
+            ),
+            ParserTestCase(
+                name = "Personal loan advert",
+                message = "Get a Personal Loan up to Rs 10 lakh credited to your Savings Account through your ICICI Bank Credit Card. Give a missed call to 08000000000. T&Cs apply.",
+                sender = "JM-ICICIS-P",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Actual debit with a loan advert appended",
+                message = "Your account has been debited with Rs 649.00 towards Netflix Entertainment Ser for AutoPay MERCHANTMANDATE. RRN 421723106963. Get a Personal Loan up to Rs 10 lakh.",
+                sender = "AX-ICICIT-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("649.00"),
+                    currency = "INR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "Netflix Entertainment Ser",
+                    reference = "421723106963"
+                )
+            ),
+            ParserTestCase(
                 name = "Future debit variation 1",
                 message = "Rs. 500.00 will be debited from your account on 05-Oct-25 for EMI payment",
                 sender = "AX-ICICIT-S",

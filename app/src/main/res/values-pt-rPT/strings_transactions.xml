@@ -29,12 +29,10 @@
     <string name="txn_export_action_close">FECHAR</string>
     <string name="txn_export_action_retry">Repetir</string>
     <!-- Transaction detail: errors -->
-    <string name="txn_detail_error_add_adjustment">Não foi possível adicionar o ajustamento: %1$s</string>
     <string name="txn_detail_error_amount_positive_number">O valor deve ser um número positivo</string>
     <string name="txn_detail_error_category_exists_income">Uma categoria chamada \"%1$s\" já existe como renda</string>
     <string name="txn_detail_error_category_exists_expense">Uma categoria chamada \"%1$s\" já existe como despesa</string>
     <string name="txn_detail_error_category_exists_other_parent">Já existe uma categoria chamada \"%1$s\" noutra categoria principal</string>
-    <string name="txn_detail_error_create_category">Não foi possível criar categoria: %1$s</string>
     <string name="txn_detail_error_splits_unavailable">Divisões estão disponíveis apenas para despesas e compras de cartão</string>
     <string name="txn_detail_error_splits_min">Pelo menos 2 divisões são obrigatórias</string>
     <string name="txn_detail_error_splits_positive">Todos os valores divididos devem ser positivos</string>
@@ -44,11 +42,7 @@
     <string name="txn_detail_error_same_accounts">Contas de origem e destino devem ser diferentes</string>
     <string name="txn_detail_error_loan_type_locked">Esta transação faz parte de um empréstimo. Retire-a do empréstimo antes de a mudar entre rendimento e despesa.</string>
     <string name="txn_detail_error_loan_currency_locked">Esta transação faz parte de um empréstimo. Retire-a do empréstimo antes de alterar a moeda.</string>
-    <string name="txn_detail_error_tag_rule">Salvo, mas não foi possível criar a regra de tag: %1$s</string>
-    <string name="txn_detail_error_save">Falha ao salvar as alterações: %1$s</string>
     <string name="txn_detail_error_delete">Falha ao excluir transação</string>
-    <string name="txn_detail_error_create_loan">Falha ao criar empréstimo: %1$s</string>
-    <string name="txn_detail_error_unlink_loan">Falha ao desvincular empréstimo: %1$s</string>
     <!-- Transaction types -->
     <string name="txn_type_income">Rendimento</string>
     <string name="txn_type_expense">Despesa</string>
@@ -388,6 +382,7 @@
     <string name="quick_add_where_hint">Onde? (opcional)</string>
     <!-- %1$s amount with currency, %2$s category -->
     <string name="quick_add_saved">Guardado: %1$s · %2$s</string>
+    <!-- The quick add number pad's backspace key: deletes the last character of the amount -->
     <!-- Amount sums: the operator row above the keyboard while an amount field has focus -->
     <!-- The sum is unfinished or doesn't make sense yet, e.g. "12+" or "1..2" -->
     <string name="date_range_title">Selecione Intervalo de Datas</string>

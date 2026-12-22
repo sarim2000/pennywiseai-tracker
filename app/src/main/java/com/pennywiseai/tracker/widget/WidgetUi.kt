@@ -2,10 +2,14 @@ package com.pennywiseai.tracker.widget
 
 import android.app.LocaleManager
 import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
 import android.text.TextUtils
+import android.util.LruCache
 import android.util.TypedValue
 import android.view.View
 import androidx.annotation.StringRes
@@ -16,18 +20,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.createBitmap
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.LinearProgressIndicator
+import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
+import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -48,6 +57,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.core.SmsScanRunning
 import com.pennywiseai.tracker.data.preferences.PrivacyPreferences
 import com.pennywiseai.tracker.data.preferences.ScanPreferences
+import com.pennywiseai.tracker.ui.theme.CurrencySigns
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.Typography
@@ -69,6 +79,7 @@ import kotlinx.coroutines.flow.flowOf
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
+import kotlin.math.ceil
 
 /*
  * What every widget shares, so the eight read as one family: the app's own
@@ -215,6 +226,39 @@ fun WidgetRoot(privacy: WidgetPrivacy, content: @Composable () -> Unit) {
     }
 }
 
+/**
+ * A widget root's fill. On Samsung's One UI 7+ home screen it is see-through, and the launcher
+ * draws its own blurred wallpaper behind it (#1763): One UI Home does that for a "colorful"
+ * widget (the provider XML's app:widgetStyle / app:widgetSize) whose android.R.id.background
+ * view has a fill that is neither clear nor solid. Undocumented by Samsung; everywhere else
+ * the fill is solid as before.
+ */
+@Composable
+fun GlanceModifier.widgetSurface(): GlanceModifier {
+    val fill = GlanceTheme.colors.widgetBackground
+    if (!oneUiBlur) return background(fill)
+    val context = LocalContext.current
+    // Both themes' fills go to the launcher, so a light/dark switch swaps the fill with the text.
+    fun tint(nightMode: Int) = fill.getColor(
+        context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightMode
+            }
+        )
+    ).copy(alpha = ONE_UI_BLUR_TINT)
+    return appWidgetBackground().background(
+        ColorProvider(day = tint(Configuration.UI_MODE_NIGHT_NO), night = tint(Configuration.UI_MODE_NIGHT_YES))
+    )
+}
+
+private val oneUiBlur = Build.MANUFACTURER.equals("samsung", ignoreCase = true) && Build.VERSION.SDK_INT >= 35
+
+/**
+ * How much of the widget's own colour sits on the blur: readable text first, blur second. At 0.9
+ * the status colours keep the design system's 4.5:1 on the fill even over a pure black wallpaper.
+ */
+private const val ONE_UI_BLUR_TINT = 0.9f
+
 /** The app's start edge, as the launcher lays it out. */
 @Composable
 fun startAlignment(): Alignment.Horizontal = if (LocalMirrored.current) Alignment.End else Alignment.Start
@@ -313,12 +357,77 @@ fun exactText(amount: BigDecimal, currency: String): String =
  */
 fun widgetMoney(context: Context, amount: BigDecimal, currency: String): String {
     val symbol = CurrencyFormatter.getCurrencySymbol(currency)
-    var text = CurrencyFormatter.formatCurrency(amount.abs(), currency, maskIfHidden = false).trim('⁦', '⁩')
+    var text = CurrencyFormatter.formatCurrency(amount.abs(), currency, maskIfHidden = false, appFont = true).trim('⁦', '⁩')
     if (symbol.lastOrNull()?.isLetter() == true && text.startsWith(symbol) && text.length > symbol.length) {
         text = "$symbol ${text.removePrefix(symbol)}"
     }
     if (amount.signum() < 0) text = "-$text"
     return if (context.isRtlLayout) "⁦$text⁩" else text
+}
+
+/**
+ * [Text], unless [text] holds a currency sign the launcher's fonts can't draw (#1764): then
+ * one line of it drawn here, in the system font with the app's sign font behind it, white,
+ * and shown tinted [style]'s colour as the category glyphs are. TalkBack reads it in letters.
+ */
+@Composable
+fun WidgetText(text: String, style: TextStyle, modifier: GlanceModifier = GlanceModifier, maxLines: Int = 1) {
+    val context = LocalContext.current
+    val spoken = CurrencyFormatter.plainSigns(text)
+    val density = context.resources.displayMetrics.density
+    // An image can't wrap or ellipsize, so a line wider than the widget keeps the letters.
+    val bitmap = if (spoken == text) null else SignedTextBitmaps.get(context, text, style, LocalSize.current.width.value * density)
+    if (bitmap == null) {
+        Text(text = spoken, modifier = modifier, style = style, maxLines = maxLines)
+        return
+    }
+    // Text aligns to its absolute side (startTextAlign); a Box aligns by the launcher's direction.
+    val launcherRtl = context.isRtlLayout != LocalMirrored.current
+    val horizontal = when (style.textAlign) {
+        TextAlign.Center -> Alignment.CenterHorizontally
+        TextAlign.End -> Alignment.End
+        TextAlign.Left -> if (launcherRtl) Alignment.End else Alignment.Start
+        TextAlign.Right -> if (launcherRtl) Alignment.Start else Alignment.End
+        else -> Alignment.Start
+    }
+    Box(modifier, contentAlignment = Alignment(horizontal, Alignment.CenterVertically)) {
+        Image(
+            provider = ImageProvider(bitmap),
+            contentDescription = spoken,
+            colorFilter = ColorFilter.tint(style.color)
+            // No size: at its own size where it fits, scaled down whole in a narrower cell.
+        )
+    }
+}
+
+/** [WidgetText]'s images, white, kept across redraws like [GlyphBitmaps]. */
+private object SignedTextBitmaps {
+    private val cache = object : LruCache<String, Bitmap>(1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    /** [text] at [style]'s size (sp, at the user's font scale, as [fitFontSize] measures) and weight; null below API 29 or when wider than [maxWidth] px. */
+    fun get(context: Context, text: String, style: TextStyle, maxWidth: Float): Bitmap? {
+        val metrics = context.resources.displayMetrics
+        val size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, (style.fontSize ?: 14.sp).value, metrics)
+        val weight = style.fontWeight?.value ?: 400
+        val key = "$text:$size:$weight"
+        cache.get(key)?.let { return it.takeIf { cached -> cached.width <= maxWidth } }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = CurrencySigns.systemTypeface(context, weight) ?: return null
+            textSize = size
+            color = android.graphics.Color.WHITE
+        }
+        val font = paint.fontMetrics
+        val width = ceil(paint.measureText(text)).toInt().coerceAtLeast(1)
+        if (width > maxWidth) return null
+        val bitmap = createBitmap(
+            width,
+            ceil(font.descent - font.ascent).toInt().coerceAtLeast(1)
+        )
+        Canvas(bitmap).drawText(text, 0f, -font.ascent, paint)
+        return bitmap.also { cache.put(key, it) }
+    }
 }
 
 object WidgetDefaults {
@@ -367,7 +476,7 @@ fun fitFontSizeOrNull(text: String, width: Dp, max: TextUnit): TextUnit? {
 /** Section title: the widget's name, as in its header. */
 @Composable
 fun WidgetTitle(text: String, modifier: GlanceModifier = GlanceModifier, maxLines: Int = 1) {
-    Text(
+    WidgetText(
         text = inAppDirection(text),
         maxLines = maxLines,
         modifier = modifier,
@@ -388,7 +497,7 @@ fun WidgetLabel(
     color: ColorProvider? = null,
     maxLines: Int = 1
 ) {
-    Text(
+    WidgetText(
         text = inAppDirection(text),
         maxLines = maxLines,
         modifier = modifier,

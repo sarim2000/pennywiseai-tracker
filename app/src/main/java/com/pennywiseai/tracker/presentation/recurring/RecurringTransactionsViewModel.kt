@@ -31,9 +31,10 @@ class RecurringTransactionsViewModel @Inject constructor(
     entitlementGate: EntitlementGate
 ) : ViewModel() {
 
-    val templates: StateFlow<List<RecurringTransactionEntity>> =
+    /** Null until the first emission, so the empty state doesn't flash. */
+    val templates: StateFlow<List<RecurringTransactionEntity>?> =
         repository.getAll()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val isProEntitled: StateFlow<Boolean> = entitlementGate.isProEntitled
 
@@ -45,7 +46,7 @@ class RecurringTransactionsViewModel @Inject constructor(
      */
     val canAddMore: StateFlow<Boolean> =
         combine(templates, isProEntitled) { list, pro ->
-            pro || list.size < FreeTierLimits.MAX_RECURRING_TEMPLATES
+            pro || list.orEmpty().size < FreeTierLimits.MAX_RECURRING_TEMPLATES
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
     val categories: StateFlow<List<CategoryEntity>> =
@@ -88,7 +89,12 @@ class RecurringTransactionsViewModel @Inject constructor(
                 val scheduleChanged = existing.frequency != form.frequency ||
                     existing.dayOfMonth != form.dayOfMonth ||
                     existing.dayOfWeek != form.dayOfWeek
-                val nextDue = if (scheduleChanged) resolveNextDueDate(form) else existing.nextDueDate
+                val nextDue = when {
+                    scheduleChanged -> resolveNextDueDate(form)
+                    // Resuming: skip the paused periods rather than book the stale due date.
+                    form.isActive && !existing.isActive -> existing.nextDueOnOrAfter(LocalDate.now())
+                    else -> existing.nextDueDate
+                }
                 repository.update(
                     existing.copy(
                         merchantName = form.merchantName.trim(),
@@ -111,7 +117,8 @@ class RecurringTransactionsViewModel @Inject constructor(
 
     fun setActive(template: RecurringTransactionEntity, active: Boolean) {
         viewModelScope.launch {
-            repository.update(template.copy(isActive = active))
+            val nextDue = if (active && !template.isActive) template.nextDueOnOrAfter(LocalDate.now()) else template.nextDueDate
+            repository.update(template.copy(isActive = active, nextDueDate = nextDue))
         }
     }
 

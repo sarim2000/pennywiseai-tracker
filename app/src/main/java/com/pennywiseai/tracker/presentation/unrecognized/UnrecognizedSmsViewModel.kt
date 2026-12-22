@@ -63,7 +63,8 @@ class UnrecognizedSmsViewModel @Inject constructor(
     private val allMessages = unrecognizedSmsRepository.getAllVisible()
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
 
-    val unrecognizedMessages: StateFlow<List<UnrecognizedSmsEntity>> =
+    /** Null until the first emission, so the empty state doesn't flash. */
+    val unrecognizedMessages: StateFlow<List<UnrecognizedSmsEntity>?> =
         combine(allMessages, _showReported) { messages, showReported ->
             if (showReported) {
                 messages
@@ -73,7 +74,7 @@ class UnrecognizedSmsViewModel @Inject constructor(
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
+            initialValue = null
         )
 
     /**

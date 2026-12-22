@@ -28,14 +28,15 @@
     <string name="txn_export_action_share">Share</string>
     <string name="txn_export_action_close">Close</string>
     <string name="txn_export_action_retry">Retry</string>
+    <string name="txn_export_error_message">Couldn\'t create the CSV file. Try again.</string>
 
     <!-- Transaction detail: errors -->
-    <string name="txn_detail_error_add_adjustment">Couldn\'t add the adjustment: %1$s</string>
+    <string name="txn_detail_error_add_adjustment_failed">Couldn\'t add the adjustment. Try again.</string>
     <string name="txn_detail_error_amount_positive_number">Amount must be a positive number</string>
     <string name="txn_detail_error_category_exists_income">A category named \"%1$s\" already exists as income</string>
     <string name="txn_detail_error_category_exists_expense">A category named \"%1$s\" already exists as expense</string>
     <string name="txn_detail_error_category_exists_other_parent">A category named \"%1$s\" already exists under a different parent</string>
-    <string name="txn_detail_error_create_category">Couldn\'t create category: %1$s</string>
+    <string name="txn_detail_error_create_category_failed">Couldn\'t create the category. Try again.</string>
     <string name="txn_detail_error_splits_unavailable">Splits are only available for expenses and card purchases</string>
     <string name="txn_detail_error_splits_min">At least 2 splits are required</string>
     <string name="txn_detail_error_splits_positive">All split amounts must be positive</string>
@@ -46,12 +47,12 @@
     <string name="txn_detail_error_transfer_accounts">Pick the accounts the money moved between</string>
     <string name="txn_detail_error_loan_type_locked">This transaction is part of a loan. Remove it from the loan before switching it between income and spending.</string>
     <string name="txn_detail_error_loan_currency_locked">This transaction is part of a loan. Remove it from the loan before changing its currency.</string>
-    <string name="txn_detail_error_tag_rule">Saved, but couldn\'t create the tag rule: %1$s</string>
+    <string name="txn_detail_error_tag_rule_failed">Saved, but couldn\'t create the tag rule. Try again.</string>
     <string name="txn_detail_error_gone">This transaction no longer exists, so nothing was saved.</string>
-    <string name="txn_detail_error_save">Failed to save changes: %1$s</string>
+    <string name="txn_detail_error_save_failed">Couldn\'t save the changes. Try again.</string>
     <string name="txn_detail_error_delete">Failed to delete transaction</string>
-    <string name="txn_detail_error_create_loan">Failed to create loan: %1$s</string>
-    <string name="txn_detail_error_unlink_loan">Failed to unlink loan: %1$s</string>
+    <string name="txn_detail_error_create_loan_failed">Couldn\'t create the loan. Try again.</string>
+    <string name="txn_detail_error_unlink_loan_failed">Couldn\'t remove the loan link. Try again.</string>
 
     <!-- Transaction types -->
     <string name="txn_type_income">Income</string>
@@ -156,7 +157,7 @@
     <string name="txn_detail_remember">Remember</string>
     <string name="txn_detail_remember_not_now">Not now</string>
     <string name="txn_detail_remember_saved">Got it, I\'ll remember</string>
-    <string name="txn_detail_error_update_category">Couldn\'t change the category: %1$s</string>
+    <string name="txn_detail_error_update_category_failed">Couldn\'t change the category. Try again.</string>
     <string name="txn_detail_currency_not_in_balance">In %1$s, so it won\'t change this account\'s %2$s balance.</string>
     <string name="txn_detail_field_amount">Amount</string>
     <string name="txn_detail_field_merchant">Merchant</string>
@@ -286,6 +287,8 @@
     <string name="txn_list_empty_title">No transactions yet</string>
     <string name="txn_list_empty_search_hint">Try a different search term or clear your filters</string>
     <string name="txn_list_empty_period_hint">Try selecting a different time period</string>
+    <string name="txn_list_empty_filtered">No matching transactions</string>
+    <string name="txn_list_empty_filtered_hint">Your filters hide every transaction in this period</string>
     <string name="txn_list_empty_hint">Add your first transaction manually, or scan SMS from the home screen</string>
     <plurals name="txn_list_bulk_category_updated">
         <item quantity="one">%1$d updated to \"%2$s\"</item>
@@ -550,6 +553,8 @@
     <string name="quick_add_voice_unclear">Couldn\'t find one amount in that. Try again, or type it.</string>
     <string name="quick_add_voice_chat_hidden">Questions go to Chat, which is hidden. Show it in Appearance settings, or say a spend.</string>
     <string name="quick_add_voice_type">Type instead</string>
+    <!-- The quick add number pad's backspace key: deletes the last character of the amount -->
+    <string name="quick_add_pad_delete">Delete</string>
     <!-- Amount sums: the operator row above the keyboard while an amount field has focus -->
     <string name="amount_bar_done">Done</string>
     <string name="calculator_must_be_positive">The amount must be more than zero</string>

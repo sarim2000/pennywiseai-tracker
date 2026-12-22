@@ -6,9 +6,11 @@
     <!-- ══ Unrecognized SMS ══ -->
     <!-- ══ Import statement ══ -->
     <!-- ══ Upgrade sheet (Pro) — wording is Play-policy reviewed (#802); keep as-is ══ -->
+    <!-- Shown at the top of the sheet when a free limit opened it. -->
     <!-- License key dialog -->
     <!-- ══ Onboarding ══ -->
     <!-- ══ Chat (PennyWise AI) ══ -->
+    <!-- What TalkBack reads for a chat message, so it says who is speaking. %1$s is the message. -->
     <!-- Example prompts: tapping one sends it to the on-device model as the user's message. -->
     <!-- Chat confirm card for an AI-proposed action -->
     <!-- Chat replies written by the app, not the model. %1$s in chat_line_* is a formatted amount -->
@@ -22,8 +24,12 @@
     <!-- ══ Smart Rules list ══ -->
     <!-- Tags in front of a rule's two lines: when it matches, then what it does -->
     <!-- Rule sharing (export / import) results -->
+    <!-- Name prefilled for a duplicated rule; %1$s is the original rule's name. -->
     <!-- Apply rule to past transactions -->
     <!-- ══ Create / edit rule ══ -->
+    <!-- Shown when Save is tapped on a rule that can't be saved yet: what's missing -->
+    <!-- %1$d = the condition's number, from the top -->
+    <!-- %1$d = the action's number, from the top -->
     <!-- Rule fields (pickers) -->
     <!-- Rule operators (condition chips) -->
     <!-- Transaction type labels (stored value stays the enum name) -->

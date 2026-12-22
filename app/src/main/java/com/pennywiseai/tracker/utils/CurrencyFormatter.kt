@@ -81,6 +81,44 @@ object CurrencyFormatter {
         DecimalFormatSymbols.getInstance(groupingLocale(currencyCode)).decimalSeparator
 
     /**
+     * The riyal, dirham and Omani rial signs (#1764), each with the letters shown where it can't
+     * be drawn. They are new to Unicode and no shipping Android font has them yet.
+     */
+    internal val NEW_SIGNS = mapOf("\u20C1" to "SR", "\u20C3" to "AED", "\u20C4" to "RO")
+
+    /** Whether the phone's own fonts draw [sign]. False off a device (unit tests). */
+    private fun systemDraws(sign: String): Boolean =
+        runCatching { android.graphics.Paint().hasGlyph(sign) }.getOrDefault(false)
+
+    /** New signs drawn anywhere: by the phone's fonts, as notifications and other apps use them. */
+    private val systemSigns: Set<String> = NEW_SIGNS.keys.filterTo(HashSet(), ::systemDraws)
+
+    /**
+     * The signs the theme's bundled font draws from API 29 (`CurrencySigns.SIGNS` in the design
+     * system, which utils may not import; CurrencyFormatterTest keeps the two equal).
+     */
+    internal val FONT_SIGNS = setOf("\u20C1", "\u20C3")
+
+    /** New signs the app's own text draws: the phone's, plus those its theme font brings. */
+    private val appSigns: Set<String> = systemSigns +
+        (if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) FONT_SIGNS else emptySet())
+
+    /** [sign] if it is in [drawable], else its letters. */
+    internal fun signOrLetters(sign: String, drawable: Set<String>): String =
+        if (sign in drawable) sign else NEW_SIGNS.getValue(sign)
+
+    /** [text] with each new sign not in [drawable] spelled in letters. */
+    internal fun plainSigns(text: String, drawable: Set<String>): String =
+        NEW_SIGNS.entries.fold(text) { t, (sign, letters) -> if (sign in drawable) t else t.replace(sign, letters) }
+
+    /**
+     * [text] for a surface drawn with the phone's own fonts, not the app's: each new sign the
+     * phone can't draw is spelled in letters ("⃃ 12" → "AED 12"), so it never shows as a box.
+     * [formatCurrency] does this for every unmasked amount; this is for text built otherwise.
+     */
+    fun plainSigns(text: String): String = plainSigns(text, systemSigns)
+
+    /**
      * Currency symbol mapping for display
      */
     private val CURRENCY_SYMBOLS = mapOf(
@@ -89,7 +127,7 @@ object CurrencyFormatter {
         "USD" to "$",
         "EUR" to "€",
         "GBP" to "£",
-        "AED" to "AED",
+        "AED" to signOrLetters("\u20C3", appSigns),
         "SGD" to "S$",
         "CAD" to "C$",
         "MXN" to "MX$",
@@ -110,7 +148,7 @@ object CurrencyFormatter {
         "EGP" to "E£",
         "JOD" to "JD",
         "BHD" to "BD",
-        "OMR" to "RO",
+        "OMR" to signOrLetters("\u20C4", appSigns),
         "LKR" to "රු",
         "BDT" to "৳",
         "CZK" to "Kč",
@@ -118,7 +156,7 @@ object CurrencyFormatter {
         "TRY" to "₺",
         "MZN" to "MT",
         "KES" to "KSh",
-        "SAR" to "SR",
+        "SAR" to signOrLetters("\u20C1", appSigns),
         "BYN" to "Br",
         "COP" to "COL$",
         // South American pesos (#654) — prefixed like MX$/COL$ so a peso figure
@@ -188,10 +226,19 @@ object CurrencyFormatter {
      * - exports, backups, webhook payloads and shared text or images
      * - logs
      * - widgets, which apply their own rule
+     *
+     * Those also leave the app's font behind (or the phone), so unmasked text spells a new
+     * sign the phone can't draw in letters ([plainSigns]). [appFont] = true keeps the signs
+     * for text still drawn with the app's font (a widget draws its amounts itself).
      */
-    fun formatCurrency(amount: BigDecimal, currencyCode: String, maskIfHidden: Boolean = true): String =
+    fun formatCurrency(
+        amount: BigDecimal,
+        currencyCode: String,
+        maskIfHidden: Boolean = true,
+        appFont: Boolean = maskIfHidden
+    ): String =
         if (maskIfHidden && AmountPrivacy.hidden) AmountPrivacy.MASK
-        else ltr(formatCurrencyRaw(amount, currencyCode))
+        else ltr(formatCurrencyRaw(amount, currencyCode)).let { if (appFont) it else plainSigns(it) }
 
     /**
      * [formatted] with a leading [signPrefix] ("-" / "+") that stays on the left in
@@ -330,13 +377,13 @@ object CurrencyFormatter {
             // Keep the symbol right for an all-cancelling single-currency set
             // (e.g. a $300 charge + $300 refund) instead of defaulting to ₹0.
             val currency = totalsByCurrency.keys.firstOrNull() ?: fallbackCurrency
-            return Money.zero(currency).format(signPrefix, maskIfHidden = false)
+            return Money.zero(currency).format(signPrefix, maskIfHidden = false, appFont = maskIfHidden)
         }
         return nonZero
             .sortedByDescending { it.amount.abs() }
             .joinToString(" · ") {
                 val prefix = if (keepSign && it.amount.signum() < 0) "-" else signPrefix
-                Money(it.amount.abs(), it.currency).format(prefix, maskIfHidden = false)
+                Money(it.amount.abs(), it.currency).format(prefix, maskIfHidden = false, appFont = maskIfHidden)
             }
     }
 
@@ -352,7 +399,7 @@ object CurrencyFormatter {
         if (AmountPrivacy.hidden) numberInText.replace(text, AmountPrivacy.MASK) else text
 
     private val numberInText: Regex by lazy {
-        val currency = (CURRENCY_SYMBOLS.keys + CURRENCY_SYMBOLS.values)
+        val currency = (CURRENCY_SYMBOLS.keys + CURRENCY_SYMBOLS.values + NEW_SIGNS.keys + NEW_SIGNS.values)
             .distinct().sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
         // Any script's digits; ends on a digit, so a full stop after it stays.
         val number = """\p{Nd}(?:[\p{Nd},.\u066B\u066C]*\p{Nd})?"""
@@ -417,14 +464,16 @@ object CurrencyFormatter {
      * (their stored value may be the INR default even for a non-INR bank, or a foreign
      * spend's). With no parser for the bank, the stored value is all we know: a USD
      * account must not become INR. Shared by Account Detail, onboarding, and Settings
-     * so the rule stays consistent everywhere.
+     * so the rule stays consistent everywhere. A currency the user picked ([currencyChosen])
+     * is trusted too: a hand-made card's newest row is a TRANSACTION row once it has one.
      */
     fun resolveAccountCurrency(
         sourceType: String?,
         storedCurrency: String,
-        bankName: String?
+        bankName: String?,
+        currencyChosen: Boolean
     ): String {
-        return if (sourceType == "MANUAL") {
+        return if (sourceType == "MANUAL" || currencyChosen) {
             storedCurrency
         } else {
             val parser = bankName?.let { BankParserFactory.getParserByName(it) } ?: return storedCurrency

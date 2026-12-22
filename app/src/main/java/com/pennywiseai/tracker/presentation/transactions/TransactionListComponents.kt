@@ -309,21 +309,29 @@ internal fun dayTitle(day: LocalDate, today: LocalDate = LocalDate.now()): Strin
 internal fun EmptyTransactionsState(
     searchQuery: String,
     selectedPeriod: TimePeriod,
+    /** A filter other than the period narrows the list. */
+    hasFilters: Boolean = false,
+    onClearFilters: () -> Unit = {},
     onAddClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val headline = when {
         searchQuery.isNotEmpty() -> stringResource(R.string.txn_list_empty_no_results, searchQuery)
+        hasFilters -> stringResource(R.string.txn_list_empty_filtered)
         selectedPeriod != TimePeriod.ALL -> stringResource(R.string.txn_list_empty_period, selectedPeriod.label.lowercase())
         else -> stringResource(R.string.txn_list_empty_title)
     }
     val description = when {
         searchQuery.isNotEmpty() -> stringResource(R.string.txn_list_empty_search_hint)
+        hasFilters -> stringResource(R.string.txn_list_empty_filtered_hint)
         selectedPeriod != TimePeriod.ALL -> stringResource(R.string.txn_list_empty_period_hint)
         else -> stringResource(R.string.txn_list_empty_hint)
     }
-    val actionLabel = if (searchQuery.isEmpty() && selectedPeriod == TimePeriod.ALL) stringResource(R.string.txn_list_add_transaction) else null
-    val onAction = if (actionLabel != null) onAddClick else null
+    val (actionLabel, onAction) = when {
+        searchQuery.isNotEmpty() || hasFilters -> stringResource(R.string.txn_list_clear_filters) to onClearFilters
+        selectedPeriod == TimePeriod.ALL -> stringResource(R.string.txn_list_add_transaction) to onAddClick
+        else -> null to null
+    }
 
     Box(
         modifier = modifier

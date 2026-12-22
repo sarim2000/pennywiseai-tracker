@@ -27,6 +27,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import java.math.BigDecimal
 
 /** Editing an unlinked card's details: refusal, failed save, and the read under the SMS lock (#1697). */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -100,6 +101,31 @@ class ManageAccountsCardDetailsTest {
         BankAccountMergeStore.mutationMutex.unlock()
 
         coVerify { cards.updateCard(updatedBySms.copy(nickname = "Renamed")) }
+    }
+
+    @Test
+    fun `a card updated with no limit keeps no limit, not a zero one`() = runTest {
+        coEvery { balances.getLatestBalance("Test Bank", "0000") } returns null
+
+        viewModel.updateCreditCard("Test Bank", "0000", BigDecimal("500"), BigDecimal.ZERO)
+
+        coVerify { balances.insertBalance(match { it.creditLimit == null }) }
+    }
+
+    @Test
+    fun `adding a duplicate account stays on the form with the error until the next edit`() = runTest {
+        coEvery { balances.getLatestBalance("Test Bank", "1234") } returns mockk()
+        viewModel.updateBankName("Test Bank")
+        viewModel.updateAccountLast4("1234")
+        viewModel.updateBalance("100")
+        var saved = false
+
+        viewModel.addAccount(onSaved = { saved = true })
+
+        assertEquals(false, saved)
+        assertEquals(UiText.Res(R.string.manage_accounts_msg_account_exists), viewModel.formState.value.errorMessage)
+        viewModel.updateAccountLast4("5678")
+        assertEquals(null, viewModel.formState.value.errorMessage)
     }
 
     private companion object {

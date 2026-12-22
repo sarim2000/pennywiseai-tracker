@@ -48,6 +48,24 @@ class BackupOpeningRebaseTest {
         assertSame(current, current.withCurrencyRebasedOpenings())
     }
 
+    @Test
+    fun `a backup from before 81 flags only its own hand-made accounts`() {
+        val sms = balance("TRANSACTION", "10", day).copy(bankName = "Bank", smsSource = "synthetic")
+        val smsManual = balance("MANUAL", "20", day.plusDays(1)).copy(bankName = "Bank")
+        val rebuilt = balance("TRANSACTION", "30", day).copy(bankName = "Other")
+        val old = PennyWiseBackup(
+            metadata = BackupMetadata(databaseVersion = 80),
+            database = DatabaseSnapshot(accountBalances = listOf(opening, manual, sms, smsManual, rebuilt)),
+        )
+
+        assertEquals(
+            listOf(true, true, false, false, false),
+            old.withCurrencyChosenBackfilled().database.accountBalances.map { it.currencyChosen }
+        )
+        val current = old.copy(metadata = BackupMetadata(databaseVersion = 81))
+        assertSame(current, current.withCurrencyChosenBackfilled())
+    }
+
     private fun backup(databaseVersion: Int) = PennyWiseBackup(
         metadata = BackupMetadata(databaseVersion = databaseVersion),
         database = DatabaseSnapshot(transactions = transactions, accountBalances = listOf(opening, later, manual)),

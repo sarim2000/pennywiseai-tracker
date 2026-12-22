@@ -91,6 +91,22 @@ class BackupModelsTest {
         assertFalse(backupJson.decodeFromString<TransactionEntity>(oldShape).countsAsSpending)
     }
 
+    /** #1757: a repayment's unused part; a backup before schema 80 has none, so nothing is offered. */
+    @Test
+    fun loanCreditSurvivesBackupRoundtrip_andIsNullWhenMissing() {
+        val oldShape = """
+            {"amount":"6000","merchantName":"Example payment","category":"Income",
+             "transactionType":"INCOME","dateTime":"2026-01-01T00:00:00",
+             "transactionHash":"synthetic-old-repayment","loanId":5,"loanContribution":"5000"}
+        """.trimIndent()
+        val old = backupJson.decodeFromString<TransactionEntity>(oldShape)
+        assertNull(old.loanCredit)
+        assertEquals(BigDecimal("5000"), old.loanContribution)
+
+        val capped = old.copy(loanCredit = BigDecimal("1000"))
+        assertEquals(BigDecimal("1000"), backupJson.decodeFromString<TransactionEntity>(backupJson.encodeToString(capped)).loanCredit)
+    }
+
     @Test
     fun countsAsSpendingSurvivesBackupRoundtrip() {
         val emi = TransactionEntity(amount = BigDecimal("5000"), merchantName = "Example EMI", category = "Others",
@@ -862,6 +878,31 @@ class BackupModelsTest {
         // Newer row carrying the key round-trips its BigDecimal value.
         val withThreshold = balances.first { it.id == 2L }
         assertEquals(BigDecimal("500.00"), withThreshold.lowBalanceThreshold)
+    }
+
+    /** A backup from before schema 81 has no currency_chosen: not chosen; the restore backfills it. */
+    @Test
+    fun oldBackupMissingCurrencyChosen_defaultsToFalse() {
+        val json = """
+        {
+          "database": {
+            "account_balances": [
+              {
+                "id": 1,
+                "bankName": "Test Bank",
+                "accountLast4": "1234",
+                "balance": "40.00",
+                "timestamp": "2024-01-01T10:00:00",
+                "currency": "USD"
+              }
+            ]
+          }
+        }
+        """.trimIndent()
+
+        val row = backupJson.decodeFromString<PennyWiseBackup>(json).database.accountBalances.single()
+        assertFalse(row.currencyChosen)
+        assertEquals("USD", row.currency)
     }
 
     /** A backup from before schema 69 has no card bill: all unknown. */

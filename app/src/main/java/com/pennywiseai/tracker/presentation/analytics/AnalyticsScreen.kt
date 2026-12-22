@@ -104,6 +104,7 @@ fun AnalyticsScreen(
     val chartType by viewModel.selectedChartType.collectAsStateWithLifecycle()
     val isProEntitled by viewModel.isProEntitled.collectAsStateWithLifecycle()
     val groupBy by viewModel.groupBy.collectAsStateWithLifecycle()
+    val hasAnyTransactions by viewModel.hasAnyTransactions.collectAsStateWithLifecycle()
     var showUpgradeSheet by remember { mutableStateOf(false) }
     var showDateRangePicker by rememberSaveable { mutableStateOf(false) }
     var categoryViewType by rememberSaveable { mutableStateOf(CategoryViewType.LIST) }
@@ -208,9 +209,6 @@ fun AnalyticsScreen(
                 title = stringResource(R.string.nav_analytics),
                 overline = stringResource(R.string.analytics_overline),
                 hazeState = hazeState,
-                // The summary card carries the eye; a fourth bar item truncates the title.
-                // The bar keeps it only for amounts shown without that card.
-                revealAmountsAction = hasData && !showHero,
                 actionContent = {
                     IconButton(onClick = onNavigateToInsights, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Default.Insights, contentDescription = stringResource(R.string.insights_title))
@@ -291,6 +289,12 @@ fun AnalyticsScreen(
                 }
             }
 
+            if (uiState.unratedCount > 0) {
+                item(key = "unrated") {
+                    Footnote(pluralStringResource(R.plurals.analytics_unrated_note, uiState.unratedCount, uiState.unratedCount))
+                }
+            }
+
             // Where it went: the grouping picked in the header (#422)
             if (hasData) {
                 item(key = "breakdown") {
@@ -365,7 +369,7 @@ fun AnalyticsScreen(
             // Empty state
             if (!hasData && !uiState.isLoading) {
                 item(key = "empty") {
-                    EmptyAnalyticsState(onScanSmsClick = onNavigateToHome)
+                    EmptyAnalyticsState(hasHistory = hasAnyTransactions, onScanSmsClick = onNavigateToHome)
                 }
             }
         }
@@ -957,6 +961,7 @@ private fun AnalyticsGroupBy.icon() = when (this) {
 
 @Composable
 private fun EmptyAnalyticsState(
+    hasHistory: Boolean,
     onScanSmsClick: () -> Unit = {}
 ) {
     Box(
@@ -965,12 +970,21 @@ private fun EmptyAnalyticsState(
             .padding(Dimensions.Padding.content),
         contentAlignment = Alignment.Center
     ) {
-        PennyWiseEmptyState(
-            icon = Icons.AutoMirrored.Filled.ShowChart,
-            headline = stringResource(R.string.analytics_empty_headline),
-            description = stringResource(R.string.analytics_empty_description),
-            actionLabel = stringResource(R.string.analytics_empty_action),
-            onAction = onScanSmsClick
-        )
+        if (hasHistory) {
+            // Older transactions exist; this period or filter just has none.
+            PennyWiseEmptyState(
+                icon = Icons.AutoMirrored.Filled.ShowChart,
+                headline = stringResource(R.string.analytics_empty_period_headline),
+                description = stringResource(R.string.analytics_empty_period_description)
+            )
+        } else {
+            PennyWiseEmptyState(
+                icon = Icons.AutoMirrored.Filled.ShowChart,
+                headline = stringResource(R.string.analytics_empty_headline),
+                description = stringResource(R.string.analytics_empty_description),
+                actionLabel = stringResource(R.string.analytics_empty_action),
+                onAction = onScanSmsClick
+            )
+        }
     }
 }

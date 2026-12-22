@@ -31,12 +31,14 @@ import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.AddForPick
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
+import com.pennywiseai.tracker.data.repository.CreditChoice
 import com.pennywiseai.tracker.data.repository.LoanRepository
 import com.pennywiseai.tracker.data.repository.MerchantAliasRepository
 import com.pennywiseai.tracker.data.repository.MerchantMappingRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.data.repository.UnusedCredit
 import com.pennywiseai.tracker.data.repository.keepReimbursement
 import com.pennywiseai.tracker.data.repository.mappingFits
 import com.pennywiseai.tracker.domain.loan.LoanCurrencyRules
@@ -331,7 +333,8 @@ class TransactionDetailViewModel @Inject constructor(
                 transactionRepository.updateCategory(txn.id, category)
             } catch (e: Exception) {
                 if (_transaction.value?.id == txn.id && _transaction.value?.category == category) _transaction.value = txn
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_update_category, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Changing the category failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_update_category_failed)
                 return@launch
             }
             // The write is in: a follow-up failing mustn't undo it on screen.
@@ -360,7 +363,8 @@ class TransactionDetailViewModel @Inject constructor(
                 _notice.value = UiText.Res(R.string.txn_detail_remember_saved)
             } catch (e: Exception) {
                 if (_transaction.value.matches(offer)) _ruleSuggestion.compareAndSet(null, offer)
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_update_category, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Changing the category failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_update_category_failed)
             }
         }
     }
@@ -455,6 +459,13 @@ class TransactionDetailViewModel @Inject constructor(
     fun loadTransaction(transactionId: Long) {
         viewModelScope.launch {
             val transaction = transactionRepository.getTransactionById(transactionId)
+            // Deleted meanwhile (elsewhere, or before the screen was restored): close as a
+            // delete does. An open edit stays: its save reports the row is gone (#1629).
+            if ((transaction == null || transaction.isDeleted) && !_isEditMode.value) {
+                // This screen's own delete closes it itself, once its follow-up work is done.
+                if (!_isDeleting.value) _deleteSuccess.value = true
+                return@launch
+            }
             if (_transaction.value?.id != transactionId) _hasSplits.value = null
             _transaction.value = transaction
             transaction?.let {
@@ -464,10 +475,12 @@ class TransactionDetailViewModel @Inject constructor(
                 splitsJob?.cancel()
                 splitsJob = viewModelScope.launch { loadSplits(transactionId) }
                 // Follow the row so changes made elsewhere show up (#1484). A deleted
-                // row emits null and is ignored, as before. An open edit has its own copy.
+                // row emits null and closes the screen. An open edit has its own copy, and
+                // this screen's own delete closes it itself once its follow-up work is done.
                 rowJob?.cancel()
                 rowJob = viewModelScope.launch {
                     transactionRepository.observeTransaction(transactionId).collect { row ->
+                        if (row == null && !_isEditMode.value && !_isDeleting.value) _deleteSuccess.value = true
                         if (row != null && row != _transaction.value) {
                             // Another account's discrepancy must not pair with this row while it recomputes.
                             val current = _transaction.value
@@ -543,7 +556,8 @@ class TransactionDetailViewModel @Inject constructor(
                     com.pennywiseai.tracker.receiver.SmsBroadcastReceiver.cancelBalanceDiscrepancyNotification(context, tx)
                 }
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_add_adjustment, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Adding the adjustment failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_add_adjustment_failed)
             } finally {
                 _isAddingAdjustment.value = false
             }
@@ -557,7 +571,7 @@ class TransactionDetailViewModel @Inject constructor(
         val balance = accountBalanceRepository.getLatestBalance(bankName, accountLast4)
         _accountProfileId.value = balance?.profileId
         _accountCurrency.value = balance?.let {
-            CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName)
+            it.resolvedCurrency
         }
     }
 
@@ -626,8 +640,8 @@ class TransactionDetailViewModel @Inject constructor(
     private var editStartTags: List<String>? = null
 
     fun enterEditMode() {
-        _editableTransaction.value = _transaction.value?.copy()
         editStart = _transaction.value
+        _editableTransaction.value = _transaction.value?.copy()
         amountTextInvalid = false
         _amountRefusals.value = 0
         editStartTags = null
@@ -856,7 +870,8 @@ class TransactionDetailViewModel @Inject constructor(
                 updateCategory(trimmed)
                 onResult(true)
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_category, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Creating the category failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_category_failed)
                 onResult(false)
             }
         }
@@ -1169,6 +1184,7 @@ class TransactionDetailViewModel @Inject constructor(
                         receiptPath = if (receiptChanged || fresh == null) newReceiptPath else fresh.receiptPath,
                         loanId = if (currentPersisted != null) currentPersisted.loanId else toSave.loanId,
                         loanContribution = if (currentPersisted != null) currentPersisted.loanContribution else toSave.loanContribution,
+                        loanCredit = if (currentPersisted != null) currentPersisted.loanCredit else toSave.loanCredit,
                         lentSharesTotal = if (fresh != null) fresh.lentSharesTotal else toSave.lentSharesTotal
                     )
                 }
@@ -1274,7 +1290,8 @@ class TransactionDetailViewModel @Inject constructor(
                     try {
                         upsertMerchantTagRule(merchantKey, _editableTags.value)
                     } catch (e: Exception) {
-                        ruleError = UiText.Res(R.string.txn_detail_error_tag_rule, listOf(e.message.toString()))
+                        android.util.Log.e("TransactionDetailVM", "Saving the tag rule failed", e)
+                        ruleError = UiText.Res(R.string.txn_detail_error_tag_rule_failed)
                     }
                 }
 
@@ -1344,7 +1361,8 @@ class TransactionDetailViewModel @Inject constructor(
             } catch (e: SaveRefusedException) {
                 _errorMessage.value = e.error
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Saving the transaction failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save_failed)
             } finally {
                 _isSaving.value = false
             }
@@ -1423,7 +1441,8 @@ class TransactionDetailViewModel @Inject constructor(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Saving the transaction failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save_failed)
             }
         }
     }
@@ -1482,7 +1501,8 @@ class TransactionDetailViewModel @Inject constructor(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Saving the transaction failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save_failed)
             }
         }
     }
@@ -1557,6 +1577,15 @@ class TransactionDetailViewModel @Inject constructor(
 
     private val _receiptRemoved = MutableStateFlow(false)
     val receiptRemoved: StateFlow<Boolean> = _receiptRemoved.asStateFlow()
+
+    /** An open edit that differs from how it opened: Back asks before throwing it away. */
+    val hasUnsavedEdits: StateFlow<Boolean> = combine(
+        _editableTransaction, _editableTags, _merchantAlias, _splits,
+        combine(_pendingReceiptUri, _receiptRemoved) { picked, removed -> picked != null || removed }
+    ) { edited, tags, alias, splits, receiptChanged ->
+        edited != null && (edited != editStart || (editStartTags != null && tags != editStartTags) ||
+            alias != _originalMerchantAlias || splits != _originalSplits.value || receiptChanged)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val _showFullScreenReceipt = MutableStateFlow(false)
     val showFullScreenReceipt: StateFlow<Boolean> = _showFullScreenReceipt.asStateFlow()
@@ -1670,7 +1699,8 @@ class TransactionDetailViewModel @Inject constructor(
             try {
                 recordRepaymentOn(pending.loanId, pending.transactionId, pending.contribution, pending.note, overflow)
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_loan, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Creating the loan failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_loan_failed)
             }
         }
     }
@@ -1740,30 +1770,60 @@ class TransactionDetailViewModel @Inject constructor(
                     return@launch
                 }
 
-                // Check if an active loan already exists for this person + same direction
-                val existingLoan = loanRepository.findActiveLoanForPerson(personName, direction, txn.currency)
-                val loanId = if (existingLoan != null) {
-                    // Merge into existing loan with the user-chosen contribution.
-                    loanRepository.addToExistingLoan(existingLoan.id, contribution, txn.id, note)
-                    existingLoan.id
-                } else {
-                    // Create new loan; principal = user-chosen contribution.
-                    loanRepository.createLoan(
-                        personName = personName,
-                        direction = direction,
-                        amount = contribution,
-                        currency = txn.currency,
-                        note = note,
-                        sourceTransactionId = txn.id
-                    )
+                // No open loan, but they paid extra on a closed split bill: ask before using it (#1757).
+                val credit = if (direction == LoanDirection.LENT) loanRepository.unusedCreditFor(personName, txn.currency, txn.id) else null
+                if (credit != null) {
+                    // The sheet stays open under the prompt: dismissing it keeps what was typed.
+                    pendingLoan = PendingLoan(txn.id, personName, direction, note, contribution)
+                    _loanCreditPrompt.value = credit
+                    return@launch
                 }
-                _transaction.value = transactionRepository.getTransactionById(txn.id)
-                _loan.value = loanRepository.getLoanById(loanId)
-                _showMarkAsLoanSheet.value = false
+                lendOn(txn.id, personName, direction, note, contribution, null)
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_loan, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Creating the loan failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_loan_failed)
             }
         }
+    }
+
+    /** Joins the person's open loan, or the one [credit] accepted, else starts one: one write in the repository. */
+    private suspend fun lendOn(transactionId: Long, personName: String, direction: LoanDirection, note: String?, amount: BigDecimal, credit: CreditChoice?) {
+        val txn = transactionRepository.getTransactionById(transactionId) ?: return
+        val loanId = loanRepository.lendToPerson(personName, direction, amount, txn.currency, note, transactionId, credit)
+        _transaction.value = transactionRepository.getTransactionById(transactionId)
+        _loan.value = loanRepository.getLoanById(loanId)
+        _showMarkAsLoanSheet.value = false
+    }
+
+    private data class PendingLoan(val transactionId: Long, val personName: String, val direction: LoanDirection, val note: String?, val amount: BigDecimal)
+
+    private var pendingLoan: PendingLoan? = null
+
+    private val _loanCreditPrompt = MutableStateFlow<UnusedCredit?>(null)
+
+    /** "Mark as loan" found an unused part of the person's earlier payment (#1757): use it, or keep separate? */
+    val loanCreditPrompt: StateFlow<UnusedCredit?> = _loanCreditPrompt.asStateFlow()
+
+    /** Marks the waiting loan with the user's answer to [loanCreditPrompt]. */
+    fun resolveLoanCredit(use: Boolean) {
+        val pending = pendingLoan ?: return
+        val credit = _loanCreditPrompt.value ?: return
+        pendingLoan = null
+        _loanCreditPrompt.value = null
+        viewModelScope.launch {
+            try {
+                lendOn(pending.transactionId, pending.personName, pending.direction, pending.note, pending.amount, CreditChoice(credit.paymentId, use))
+            } catch (e: Exception) {
+                android.util.Log.e("TransactionDetailVM", "Creating the loan failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_create_loan_failed)
+            }
+        }
+    }
+
+    /** Drops the waiting loan: nothing is marked, and the sheet is still open with its input. */
+    fun dismissLoanCredit() {
+        pendingLoan = null
+        _loanCreditPrompt.value = null
     }
 
     private val _unlinkReversal = MutableStateFlow<BigDecimal?>(null)
@@ -1796,7 +1856,8 @@ class TransactionDetailViewModel @Inject constructor(
                 _transaction.value = transactionRepository.getTransactionById(txn.id)
                 _loan.value = null
             } catch (e: Exception) {
-                _errorMessage.value = UiText.Res(R.string.txn_detail_error_unlink_loan, listOf(e.message.toString()))
+                android.util.Log.e("TransactionDetailVM", "Unlinking the loan failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_unlink_loan_failed)
             }
         }
     }

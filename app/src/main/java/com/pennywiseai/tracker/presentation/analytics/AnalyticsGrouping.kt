@@ -79,9 +79,9 @@ internal fun weekdayOrder(locale: Locale): List<DayOfWeek> {
 /** The account filter's key for a row: "bankName_accountNumber". */
 internal fun accountKeyOf(tx: TransactionEntity): String = "${tx.bankName}_${tx.accountNumber}"
 
-/** The account filter's alias-preferred label for [key], else "Bank ••1234" from [tx]. */
-internal fun accountLabelFor(key: String, tx: TransactionEntity, labels: Map<String, String>): String =
-    labels[key] ?: AccountBalanceEntity.accountLabel(tx.bankName ?: "Unknown", tx.accountNumber ?: "----")
+/** The account filter's alias-preferred label for [key], else "Bank ••1234" from [tx], else [unknown]. */
+internal fun accountLabelFor(key: String, tx: TransactionEntity, labels: Map<String, String>, unknown: String): String =
+    labels[key] ?: AccountBalanceEntity.accountLabel(tx.bankName ?: unknown, tx.accountNumber)
 
 /** [amount] as a percent of [total], capped at 100 (an over-refund can shrink the total). */
 internal fun shareOf(amount: BigDecimal, total: BigDecimal): Float =

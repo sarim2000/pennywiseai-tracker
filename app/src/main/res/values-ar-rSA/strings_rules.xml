@@ -183,6 +183,7 @@
     <string name="upgrade_feature_statements">استيراد غير محدود لكشوف الحساب</string>
     <string name="upgrade_feature_csv">تصدير CSV غير محدود</string>
     <string name="upgrade_feature_merge_accounts">دمج الحسابات المكررة</string>
+    <!-- Shown at the top of the sheet when a free limit opened it. -->
     <string name="upgrade_restoring">جارٍ الاستعادة…</string>
     <string name="upgrade_restore">استعادة</string>
     <string name="upgrade_get_help">الحصول على المساعدة</string>
@@ -275,6 +276,7 @@
     <string name="onboarding_bank_missing_body">اطلب دعم بنكك وسنضيفه إلى PennyWise.</string>
     <string name="onboarding_bank_missing_action">اطلب دعم بنكك</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
+    <!-- What TalkBack reads for a chat message, so it says who is speaking. %1$s is the message. -->
     <string name="chat_downloading_model">جارٍ تنزيل النموذج...</string>
     <string name="chat_model_required_title">يلزم نموذج الذكاء الاصطناعي</string>
     <string name="chat_model_required_body">نزّل نموذج الذكاء الاصطناعي لبدء الدردشة</string>
@@ -541,7 +543,7 @@
         <item quantity="many">تم تصدير %1$d قاعدة.</item>
         <item quantity="other">تم تصدير %1$d قاعدة.</item>
     </plurals>
-    <string name="rules_export_failed">فشل التصدير: %1$s</string>
+    <!-- Name prefilled for a duplicated rule; %1$s is the original rule's name. -->
     <plurals name="rules_imported">
         <item quantity="zero">تم استيراد %1$d قاعدة.</item>
         <item quantity="one">تم استيراد %1$d قاعدة.</item>
@@ -623,6 +625,9 @@
     <string name="rules_create_title">إنشاء قاعدة</string>
     <string name="rules_edit_title">تعديل القاعدة</string>
     <string name="rules_save">حفظ</string>
+    <!-- Shown when Save is tapped on a rule that can't be saved yet: what's missing -->
+    <!-- %1$d = the condition's number, from the top -->
+    <!-- %1$d = the action's number, from the top -->
     <string name="rules_quick_templates">القوالب السريعة</string>
     <string name="rules_preset_block_otps">حظر رسائل التحقق</string>
     <string name="rules_preset_block_small">حظر المبالغ الصغيرة</string>

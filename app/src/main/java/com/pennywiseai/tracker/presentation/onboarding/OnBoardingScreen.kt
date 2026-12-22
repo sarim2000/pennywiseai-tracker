@@ -21,7 +21,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -75,9 +75,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -93,6 +95,12 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -106,6 +114,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.presentation.settings.BackgroundAccessChecklist
+import com.pennywiseai.tracker.presentation.settings.BackupPassphraseDialog
+import com.pennywiseai.tracker.ui.components.ErrorState
 import com.pennywiseai.tracker.ui.components.readableProgressColors
 import com.pennywiseai.tracker.ui.components.rememberSmsAccess
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
@@ -133,8 +143,8 @@ fun OnBoardingScreen(
     val stepOrder = remember {
         OnBoardingStep.entries.toList()
     }
-    // Notifications are asked once, after the first scan has shown what PennyWise does,
-    // not bundled with the SMS prompt. Whatever the answer, onboarding moves on.
+    // Notifications are asked once, on leaving the scan step (scanned or skipped), not
+    // bundled with the SMS prompt. Whatever the answer, onboarding moves on.
     val context = LocalContext.current
     var notificationsAsked by rememberSaveable { mutableStateOf(false) }
     val notificationLauncher = rememberLauncherForActivityResult(
@@ -144,12 +154,38 @@ fun OnBoardingScreen(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
+    val leaveScanStep = {
+        if (askNotifications) {
+            notificationsAsked = true
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.goToNextStep()
+        }
+    }
     // Onboarding is a single back-stack entry, so without this system Back on any step
     // finished the activity instead of returning to the previous step.
     // A running scan is a WorkManager job that Start would REPLACE if the user came back to it,
-    // so Back is swallowed (not forwarded) until it finishes.
-    BackHandler(enabled = uiState.canGoBack || uiState.isScanning) {
+    // so Back is swallowed (not forwarded) until it finishes. So is a restore: leaving would cancel it.
+    BackHandler(enabled = uiState.canGoBack || uiState.isScanning || uiState.isRestoring) {
         if (uiState.canGoBack) viewModel.goToPreviousStep()
+    }
+    // The same picker Settings → Restore uses. A restored user goes straight to Home.
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let { viewModel.restoreBackup(it) }
+    }
+    // From state, not a callback: a restored app language recreates the activity mid-restore.
+    LaunchedEffect(uiState.restored) {
+        if (uiState.restored) onOnboardingComplete()
+    }
+    uiState.restorePassphrasePrompt?.let { prompt ->
+        // A fresh dialog per attempt: a second wrong passphrase shows its error again.
+        key(prompt.attempt) {
+            BackupPassphraseDialog(
+                wrongPassphrase = prompt.wrongPassphrase,
+                onRestore = { passphrase -> viewModel.restoreBackup(prompt.uri, passphrase) },
+                onDismiss = { viewModel.cancelRestorePassphrase() }
+            )
+        }
     }
     // Hoisted past the step transitions so the wordmark plays once per onboarding,
     // not again on coming back to the first step.
@@ -165,12 +201,7 @@ fun OnBoardingScreen(
                         OnBoardingStep.PROFILE -> viewModel.goToNextStep()
                         OnBoardingStep.PERMISSIONS -> viewModel.goToNextStep()
                         OnBoardingStep.BACKGROUND_ACCESS -> viewModel.goToNextStep()
-                        OnBoardingStep.SMS_SCAN -> if (askNotifications) {
-                            notificationsAsked = true
-                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            viewModel.goToNextStep()
-                        }
+                        OnBoardingStep.SMS_SCAN -> leaveScanStep()
                         OnBoardingStep.ACCOUNT_SETUP -> {
                             viewModel.completeOnboarding(onOnboardingComplete)
                         }
@@ -179,14 +210,15 @@ fun OnBoardingScreen(
                 onSkip = withCommittedText {
                     when (uiState.currentStep) {
                         OnBoardingStep.PERMISSIONS -> viewModel.goToNextStep()
-                        OnBoardingStep.SMS_SCAN -> viewModel.goToNextStep()
+                        OnBoardingStep.SMS_SCAN -> leaveScanStep()
                         OnBoardingStep.ACCOUNT_SETUP -> {
                             viewModel.completeOnboarding(onOnboardingComplete)
                         }
                         else -> viewModel.goToNextStep()
                     }
                 },
-                onStartScan = { viewModel.startSmsScan() }
+                onStartScan = { viewModel.startSmsScan() },
+                onRestore = { restoreLauncher.launch("*/*") }
             )
         }
     ) { innerPadding ->
@@ -506,7 +538,7 @@ private fun ProfileStep(
                                 CircleShape
                             ) else Modifier
                         )
-                        .clickable { viewModel.selectAvatar(index) },
+                        .selectable(selected = isSelected, role = Role.RadioButton) { viewModel.selectAvatar(index) },
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
@@ -523,6 +555,7 @@ private fun ProfileStep(
 
             item {
                 // Gallery picker option
+                val photoLabel = stringResource(R.string.settings_profile_photo)
                 Box(
                     modifier = Modifier
                         .size(OPTION_TILE_SIZE)
@@ -538,7 +571,8 @@ private fun ProfileStep(
                                 CircleShape
                             ) else Modifier
                         )
-                        .clickable { imagePicker.launch("image/*") },
+                        .selectable(selected = uiState.profileImageUri != null, role = Role.RadioButton) { imagePicker.launch("image/*") }
+                        .semantics { contentDescription = photoLabel },
                     contentAlignment = Alignment.Center
                 ) {
                     if (uiState.profileImageUri != null) {
@@ -552,7 +586,9 @@ private fun ProfileStep(
                         Text(
                             text = "+",
                             style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            // The tile's label says it; TalkBack would read "plus".
+                            modifier = Modifier.clearAndSetSemantics { }
                         )
                     }
                 }
@@ -568,15 +604,16 @@ private fun ProfileStep(
 
         Spacer(modifier = Modifier.height(Spacing.sm))
 
+        // No gap: each 40dp swatch reserves a 48dp touch slot, and the slots' margins are the gap.
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             modifier = Modifier.fillMaxWidth()
         ) {
             viewModel.backgroundColors.forEachIndexed { index, colorInt ->
                 val isSelected = uiState.selectedBackgroundColor == index
+                val colorLabel = stringResource(R.string.settings_profile_color_cd, index + 1)
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(Dimensions.Icon.avatar)
                         .clip(CircleShape)
                         .background(Color(colorInt))
@@ -587,13 +624,15 @@ private fun ProfileStep(
                                 CircleShape
                             ) else Modifier
                         )
-                        .clickable { viewModel.selectBackgroundColor(index) },
+                        .selectable(selected = isSelected, role = Role.RadioButton) { viewModel.selectBackgroundColor(index) }
+                        .semantics { contentDescription = colorLabel },
                     contentAlignment = Alignment.Center
                 ) {
                     if (isSelected) {
                         Icon(
                             imageVector = Icons.Default.Check,
-                            contentDescription = stringResource(R.string.onboarding_selected_cd),
+                            // The swatch already reads as selected.
+                            contentDescription = null,
                             tint = Color(colorInt).bestInk(),
                             modifier = Modifier.size(Dimensions.Icon.medium)
                         )
@@ -855,16 +894,9 @@ private fun SmsScanStep(uiState: OnBoardingUiState, showNotificationReason: Bool
                 Spacer(modifier = Modifier.height(Spacing.lg))
                 MissingBankCard()
             }
-
-            if (showNotificationReason) {
-                Spacer(modifier = Modifier.height(Spacing.lg))
-                Text(
-                    text = stringResource(R.string.onboarding_notifications_reason),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+        } else if (uiState.scanFailed) {
+            // Retried from the bottom bar's button.
+            ErrorState(message = stringResource(R.string.sms_scan_failed))
         } else {
             // Not started yet
             Icon(
@@ -890,6 +922,17 @@ private fun SmsScanStep(uiState: OnBoardingUiState, showNotificationReason: Bool
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // Leaving this step, scanned or skipped, asks for notifications: say why first.
+        if (showNotificationReason) {
+            Spacer(modifier = Modifier.height(Spacing.lg))
+            Text(
+                text = stringResource(R.string.onboarding_notifications_reason),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.primary
             )
         }
     }
@@ -966,7 +1009,10 @@ private fun AccountSetupStep(
             Spacer(modifier = Modifier.height(Spacing.md))
 
             Text(
-                text = stringResource(R.string.onboarding_no_accounts),
+                // Skipped mid-scan: it goes on in the background, and what it finds lands here.
+                text = stringResource(
+                    if (uiState.isScanning) R.string.onboarding_no_accounts_scanning else R.string.onboarding_no_accounts
+                ),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1105,7 +1151,8 @@ private fun OnBoardingBottomBar(
     onBack: () -> Unit,
     onNext: () -> Unit,
     onSkip: () -> Unit,
-    onStartScan: () -> Unit
+    onStartScan: () -> Unit,
+    onRestore: () -> Unit
 ) {
     // Keep the controls above the system navigation bar under edge-to-edge (#563):
     // the Scaffold's bottomBar slot doesn't apply navigation-bar insets on its own,
@@ -1132,6 +1179,19 @@ private fun OnBoardingBottomBar(
             )
         }
 
+        if (uiState.currentStep == OnBoardingStep.WELCOME && uiState.restoreError != null) {
+            Text(
+                text = stringResource(uiState.restoreError),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.lg)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1147,6 +1207,25 @@ private fun OnBoardingBottomBar(
                         contentDescription = stringResource(R.string.onboarding_back)
                     )
                 }
+            } else if (uiState.currentStep == OnBoardingStep.WELCOME) {
+                // Quiet next to Get Started: for people reinstalling with a backup file.
+                TextButton(onClick = onRestore, enabled = !uiState.isRestoring, shapes = ButtonDefaults.shapes()) {
+                    if (uiState.isRestoring) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(Dimensions.Icon.small),
+                            color = LocalContentColor.current.copy(alpha = 1f),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(Spacing.sm))
+                    }
+                    Text(
+                        text = stringResource(
+                            if (uiState.isRestoring) R.string.onboarding_restoring_backup
+                            else R.string.onboarding_restore_backup
+                        ),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
             } else {
                 Spacer(modifier = Modifier.width(48.dp))
             }
@@ -1158,7 +1237,7 @@ private fun OnBoardingBottomBar(
             ) {
                 when (uiState.currentStep) {
                     OnBoardingStep.WELCOME -> {
-                        Button(onClick = onNext, shapes = ButtonDefaults.shapes()) {
+                        Button(onClick = onNext, enabled = !uiState.isRestoring, shapes = ButtonDefaults.shapes()) {
                             Text(stringResource(R.string.onboarding_get_started))
                         }
                     }
@@ -1198,7 +1277,12 @@ private fun OnBoardingBottomBar(
                                 Text(stringResource(R.string.onboarding_skip))
                             }
                             Button(onClick = onStartScan, shapes = ButtonDefaults.shapes()) {
-                                Text(stringResource(R.string.onboarding_start_scanning))
+                                Text(
+                                    stringResource(
+                                        if (uiState.scanFailed) R.string.error_state_retry
+                                        else R.string.onboarding_start_scanning
+                                    )
+                                )
                             }
                         } else if (uiState.isScanning) {
                             TextButton(onClick = onSkip, shapes = ButtonDefaults.shapes()) {

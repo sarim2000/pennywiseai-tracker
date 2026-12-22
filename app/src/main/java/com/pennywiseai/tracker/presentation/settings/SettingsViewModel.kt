@@ -36,7 +36,6 @@ import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.usecase.DeleteAllTransactionsUseCase
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.utils.AppDates
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.CurrencyUtils
 import com.pennywiseai.tracker.worker.FolderBackupRunner
 import com.pennywiseai.tracker.worker.ScheduledFolderBackupScheduler
@@ -286,6 +285,11 @@ class SettingsViewModel @Inject constructor(
     // Count credit-card spend toward the "Spent this month" total (#705)
     val countCreditCardAsExpense = userPreferencesRepository.countCreditCardAsExpense
 
+    val showUnusedCardLimit = userPreferencesRepository.showUnusedCardLimit
+    fun setShowUnusedCardLimit(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesRepository.setShowUnusedCardLimit(enabled) }
+    }
+
     val atmCashToWallet = userPreferencesRepository.atmCashToWallet
     fun setAtmCashToWallet(enabled: Boolean) {
         viewModelScope.launch { userPreferencesRepository.setAtmCashToWallet(enabled) }
@@ -526,7 +530,7 @@ class SettingsViewModel @Inject constructor(
             } catch (e: Exception) {
                 Log.e("SettingsViewModel", "Delete all transactions failed", e)
                 _deleteAllTransactionsResult.value = listOf(
-                    UiText.Res(R.string.settings_delete_all_result_error, listOf("${e.message}"))
+                    UiText.Res(R.string.settings_delete_all_failed)
                 )
             } finally {
                 _isDeletingAllTransactions.value = false
@@ -644,7 +648,8 @@ class SettingsViewModel @Inject constructor(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        _importExportMessage.value = UiText.Res(R.string.settings_export_error, listOf("${e.message}"))
+        Log.e("SettingsViewModel", "Reading transactions for CSV failed", e)
+        _importExportMessage.value = UiText.Res(R.string.settings_export_failed_plain)
         null
     }
 
@@ -676,12 +681,12 @@ class SettingsViewModel @Inject constructor(
                         _exportChoicePending.value = true
                     }
                     is ExportResult.Error -> {
-                        _importExportMessage.value = UiText.Res(R.string.settings_export_failed, listOf("${result.message}"))
+                        _importExportMessage.value = UiText.Res(result.userMessageRes ?: R.string.settings_export_failed_plain)
                         Log.e("SettingsViewModel", "Export failed: ${result.message}")
                     }
                 }
             } catch (e: Exception) {
-                _importExportMessage.value = UiText.Res(R.string.settings_export_error, listOf("${e.message}"))
+                _importExportMessage.value = UiText.Res(R.string.settings_export_failed_plain)
                 Log.e("SettingsViewModel", "Export error", e)
             }
         }
@@ -710,10 +715,11 @@ class SettingsViewModel @Inject constructor(
         // Copying a backup with receipts can take a while; keep it off the main thread.
         viewModelScope.launch(Dispatchers.IO) {
             var opened = false
+            var gone = false
             try {
                 // Gone when the app was killed while the picker was open, or replaced by a newer export.
-                val file = _exportedBackupFile.value?.takeIf { it.path == exportedPath }
-                    ?: throw IOException("The backup is no longer available. Export it again")
+                val file = _exportedBackupFile.value?.takeIf { it.path == exportedPath && it.exists() }
+                    ?: run { gone = true; throw IOException("The backup is no longer available") }
                 // A provider can hand back no stream at all: nothing was written then.
                 val outputStream = context.contentResolver.openOutputStream(uri)
                     ?: throw IOException("Couldn't open the chosen file")
@@ -734,7 +740,7 @@ class SettingsViewModel @Inject constructor(
                 if (opened || isEmptyDocument(uri)) {
                     runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
                 }
-                report(UiText.Res(R.string.settings_backup_save_failed, listOf("${e.message}")))
+                report(UiText.Res(if (gone) R.string.settings_backup_gone else R.string.settings_backup_save_failed_plain))
                 Log.e("SettingsViewModel", "Error saving backup", e)
             }
         }
@@ -836,12 +842,12 @@ class SettingsViewModel @Inject constructor(
                     }
                     is ImportResult.Error -> {
                         _importExportMessage.value = result.userMessageRes?.let { UiText.Res(it) }
-                            ?: UiText.Res(R.string.settings_import_failed, listOf("${result.message}"))
+                            ?: UiText.Res(R.string.settings_import_failed_plain)
                         Log.e("SettingsViewModel", "Import failed: ${result.message}")
                     }
                 }
             } catch (e: Exception) {
-                _importExportMessage.value = UiText.Res(R.string.settings_import_error, listOf("${e.message}"))
+                _importExportMessage.value = UiText.Res(R.string.settings_import_failed_plain)
                 Log.e("SettingsViewModel", "Import error", e)
             }
         }
@@ -892,7 +898,7 @@ class SettingsViewModel @Inject constructor(
                     }
                 }
             } catch (e: Exception) {
-                _importExportMessage.value = UiText.Res(R.string.settings_import_error, listOf("${e.message}"))
+                _importExportMessage.value = UiText.Res(R.string.settings_import_failed_plain)
                 Log.e("SettingsViewModel", "CSV import error", e)
             }
         }
@@ -949,7 +955,7 @@ class SettingsViewModel @Inject constructor(
                     }
                 }
             } catch (e: Exception) {
-                _importExportMessage.value = UiText.Res(R.string.settings_folder_access_failed, listOf("${e.message}"))
+                _importExportMessage.value = UiText.Res(R.string.settings_folder_access_failed_plain)
                 Log.e("SettingsViewModel", "Failed to persist backup folder", e)
             }
         }
@@ -1007,7 +1013,8 @@ class SettingsViewModel @Inject constructor(
                 null
             }
             is FolderBackupRunner.Result.Failure -> {
-                _importExportMessage.value = UiText.Plain(result.message)
+                _importExportMessage.value = UiText.Res(result.userMessageRes ?: R.string.settings_backup_save_failed_plain)
+                Log.e("SettingsViewModel", "Folder backup failed: ${result.message}")
                 null
             }
         }
@@ -1128,11 +1135,7 @@ class SettingsViewModel @Inject constructor(
                 "${account.bankName}_${account.accountLast4}"
             )
         }
-        val currency = CurrencyFormatter.resolveAccountCurrency(
-            sourceType = account.sourceType,
-            storedCurrency = account.currency,
-            bankName = account.bankName
-        )
+        val currency = account.resolvedCurrency
         changeBaseCurrency { userPreferencesRepository.applyMainAccountCurrency(currency) }
     }
 }

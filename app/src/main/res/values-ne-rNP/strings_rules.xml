@@ -158,6 +158,7 @@
     <string name="upgrade_feature_statements">असीमित स्टेटमेन्ट आयात</string>
     <string name="upgrade_feature_csv">असीमित CSV निर्यात</string>
     <string name="upgrade_feature_merge_accounts">दोहोरिएका खाता गाभ्नुहोस्</string>
+    <!-- Shown at the top of the sheet when a free limit opened it. -->
     <string name="upgrade_restoring">पुनःस्थापना गर्दै…</string>
     <string name="upgrade_restore">पुनःस्थापना गर्नुहोस्</string>
     <string name="upgrade_get_help">मद्दत लिनुहोस्</string>
@@ -233,6 +234,7 @@
     <string name="onboarding_bank_missing_body">आफ्नो बैंकको समर्थन अनुरोध गर्नुहोस्, हामी यसलाई PennyWise मा थप्नेछौं।</string>
     <string name="onboarding_bank_missing_action">बैंक अनुरोध गर्नुहोस्</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
+    <!-- What TalkBack reads for a chat message, so it says who is speaking. %1$s is the message. -->
     <string name="chat_downloading_model">मोडेल डाउनलोड हुँदै...</string>
     <string name="chat_model_required_title">AI मोडेल आवश्यक छ</string>
     <string name="chat_model_required_body">च्याट सुरु गर्न AI मोडेल डाउनलोड गर्नुहोस्</string>
@@ -343,7 +345,7 @@
         <item quantity="one">%1$d नियम निर्यात भयो।</item>
         <item quantity="other">%1$d नियम निर्यात भए।</item>
     </plurals>
-    <string name="rules_export_failed">निर्यात असफल: %1$s</string>
+    <!-- Name prefilled for a duplicated rule; %1$s is the original rule's name. -->
     <plurals name="rules_imported">
         <item quantity="one">%1$d नियम आयात भयो।</item>
         <item quantity="other">%1$d नियम आयात भए।</item>
@@ -401,6 +403,9 @@
     <string name="rules_create_title">नियम सिर्जना गर्नुहोस्</string>
     <string name="rules_edit_title">नियम सम्पादन गर्नुहोस्</string>
     <string name="rules_save">सुरक्षित गर्नुहोस्</string>
+    <!-- Shown when Save is tapped on a rule that can't be saved yet: what's missing -->
+    <!-- %1$d = the condition's number, from the top -->
+    <!-- %1$d = the action's number, from the top -->
     <string name="rules_quick_templates">छिटो टेम्पलेटहरू</string>
     <string name="rules_preset_block_otps">ओटीपीहरू अवरोध गर्नुहोस्</string>
     <string name="rules_preset_block_small">साना रकमहरू अवरोध गर्नुहोस्</string>

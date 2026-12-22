@@ -136,6 +136,18 @@ class SmsTransactionProcessorMoneyAlertsTest {
     }
 
     @Test
+    fun `a charge at a bill's new price says which bill, for the alert's button`() = runBlocking {
+        coEvery { subscriptions.priceChangedSubscriptionFor(any()) } returns
+            com.pennywiseai.tracker.data.database.entity.SubscriptionEntity(
+                id = 7, merchantName = "Synthetic Stream", amount = BigDecimal("130"), nextPaymentDate = null,
+            )
+
+        val result = processor.saveParsedTransaction(parsed(balance = null, accountLast4 = null), BODY)
+
+        assertEquals(SmsTransactionProcessor.PriceChange(7, "Synthetic Stream", BigDecimal("130")), result.priceChange)
+    }
+
+    @Test
     fun `a saved transaction refreshes the widgets once`() = runBlocking {
         val result = processor.saveParsedTransaction(parsed(balance = null, accountLast4 = null), BODY)
 

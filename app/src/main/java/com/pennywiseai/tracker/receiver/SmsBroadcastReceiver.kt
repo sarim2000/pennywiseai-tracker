@@ -893,7 +893,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             }.onFailure { Log.e(TAG, "Couldn't read the trip for the alert", it) }.getOrNull()
             val posted = showTransactionNotification(
                 context, saved, repository, entryPoint.categoryRepository(),
-                priceLine, trackCycle, offerPriceUpdate = priceChange != null, trip = trip
+                priceLine, trackCycle, repricedBillId = priceChange?.subscriptionId, trip = trip
             )
             if (trackCycle != null && !posted) {
                 runCatching { entryPoint.recurringSuggestionPreferences().releaseRecurringOffer(offerKey, today) }
@@ -928,7 +928,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
         categoryRepository: CategoryRepository,
         priceLine: String? = null,
         trackCycle: String? = null,
-        offerPriceUpdate: Boolean = false,
+        repricedBillId: Long? = null,
         trip: TransactionGroupEntity? = null
     ): Boolean {
         try {
@@ -985,11 +985,11 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             // A repeat charge's "Track as … bill", or a repriced bill's "Update price",
             // goes first. They never both apply: a price change needs a subscription,
             // and Track needs there to be none.
-            val billAction = offerPriceUpdate || trackCycle != null
+            val billAction = repricedBillId != null || trackCycle != null
             if (billAction) {
                 notificationBuilder.addExtras(android.os.Bundle().apply { putBoolean(EXTRA_BILL_ACTION, true) })
             }
-            if (offerPriceUpdate) {
+            if (repricedBillId != null) {
                 notificationBuilder.addAction(
                     0,
                     context.getString(R.string.recurring_alert_update_price),
@@ -997,7 +997,8 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                         context,
                         categoryRequestCode(transactionId, TRACK_SLOT),
                         transactionId,
-                        notificationId
+                        notificationId,
+                        repricedBillId
                     )
                 )
             } else if (trackCycle != null) {

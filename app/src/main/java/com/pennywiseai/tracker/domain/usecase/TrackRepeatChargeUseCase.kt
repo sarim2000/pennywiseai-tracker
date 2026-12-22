@@ -93,40 +93,23 @@ class TrackRepeatChargeUseCase @Inject constructor(
     }
 
     /**
-     * The alert's "Update price": [transactionId] paid its subscription's cycle
-     * at a new price. The bill is found and re-checked at tap time, so one paid,
-     * edited or ended since is left alone, and an alert whose charge was already
-     * recorded can't reprice another bill. Null when nothing changed.
-     */
-    suspend fun applyPriceChange(transactionId: Long): SubscriptionEntity? = database.withTransaction {
-        val transaction = transactionRepository.getTransactionById(transactionId) ?: return@withTransaction null
-        subscriptionRepository.priceChangedSubscriptionFor(transaction)?.let { repriceIfUnsettled(it, transaction) }
-    }
-
-    /**
-     * "Update price" from the bill's menu or the Insights card: [transactionId] paid
-     * [subscriptionId]'s cycle at a new price. Re-checked at tap time, like
-     * [applyPriceChange], so a bill paid, edited or ended since is left alone.
-     * Null when nothing changed.
+     * "Update price" from the SMS alert, the bill's menu or the Insights card:
+     * [transactionId] paid [subscriptionId]'s cycle at a new price. Re-checked at tap
+     * time ([RecurringCharge.pendingNewPrice]), so a bill paid, edited or ended since is
+     * left alone, and never any bill but the one the user was shown. Null when nothing
+     * changed.
      */
     suspend fun applyPriceChangeTo(subscriptionId: Long, transactionId: Long): SubscriptionEntity? =
         database.withTransaction {
             val transaction = transactionRepository.getTransactionById(transactionId) ?: return@withTransaction null
-            subscriptionRepository.getSubscriptionById(subscriptionId)?.let { repriceIfUnsettled(it, transaction) }
+            val subscription = subscriptionRepository.getSubscriptionById(subscriptionId)
+                ?.takeIf { it.state == SubscriptionState.ACTIVE } ?: return@withTransaction null
+            val bills = subscriptionRepository.activeExpenseSubscriptionsFor(transaction.merchantName, transaction.currency)
+            RecurringCharge.pendingNewPrice(subscription, listOf(transaction), bills) ?: return@withTransaction null
+            subscriptionRepository.recordPriceChange(subscription, transaction.amount, transaction.dateTime.toLocalDate())
+            transactionRepository.updateTransaction(transaction.copy(isRecurring = true))
+            subscriptionRepository.getSubscriptionById(subscription.id)
         }
-
-    /**
-     * Bills [transaction]'s amount on [subscription], if it's still that bill's unsettled
-     * new price ([RecurringCharge.pendingNewPrice]). Call inside a transaction.
-     */
-    private suspend fun repriceIfUnsettled(subscription: SubscriptionEntity, transaction: TransactionEntity): SubscriptionEntity? {
-        if (subscription.state != SubscriptionState.ACTIVE) return null
-        val bills = subscriptionRepository.activeExpenseSubscriptionsFor(transaction.merchantName, transaction.currency)
-        RecurringCharge.pendingNewPrice(subscription, listOf(transaction), bills) ?: return null
-        subscriptionRepository.recordPriceChange(subscription, transaction.amount, transaction.dateTime.toLocalDate())
-        transactionRepository.updateTransaction(transaction.copy(isRecurring = true))
-        return subscriptionRepository.getSubscriptionById(subscription.id)
-    }
 
     private suspend fun isEverydaySpending(category: String): Boolean {
         val row = categoryDao.getAllCategoriesList().firstOrNull { it.name == category }

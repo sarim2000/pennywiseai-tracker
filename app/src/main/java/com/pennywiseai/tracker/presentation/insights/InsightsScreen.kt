@@ -157,6 +157,7 @@ fun InsightsScreen(
         )
         is PriceUpdateOutcome.PlanDone -> stringResource(R.string.subscriptions_msg_plan_done, outcome.name, outcome.payments)
         is PriceUpdateOutcome.Unchanged -> stringResource(R.string.price_update_failed, outcome.name)
+        is PriceUpdateOutcome.Failed -> stringResource(R.string.price_update_error, outcome.name)
         null -> null
     }
     LaunchedEffect(priceUpdateText) {

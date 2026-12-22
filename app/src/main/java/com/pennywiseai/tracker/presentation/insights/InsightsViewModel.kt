@@ -74,6 +74,9 @@ sealed interface PriceUpdateOutcome {
 
     /** Paid, edited or ended since the card was worked out: nothing changed. */
     data class Unchanged(val name: String) : PriceUpdateOutcome
+
+    /** Saving it failed: worth another try. */
+    data class Failed(val name: String) : PriceUpdateOutcome
 }
 
 /**
@@ -208,7 +211,10 @@ class InsightsViewModel @Inject constructor(
         viewModelScope.launch {
             val updated = runCatching { trackRepeatChargeUseCase.applyPriceChangeTo(action.subscriptionId, action.transactionId) }
                 .onFailure { Log.w(TAG, "Couldn't update a subscription price", it) }
-                .getOrNull()
+                .getOrElse {
+                    _priceUpdate.value = PriceUpdateOutcome.Failed(merchantName)
+                    return@launch
+                }
             _priceUpdate.value = when {
                 updated == null -> PriceUpdateOutcome.Unchanged(merchantName)
                 RecurringCharge.isPlanDone(updated) -> PriceUpdateOutcome.PlanDone(updated.merchantName, updated.paymentsMade)

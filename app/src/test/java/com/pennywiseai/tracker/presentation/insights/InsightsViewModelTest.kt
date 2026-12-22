@@ -83,4 +83,22 @@ class InsightsViewModelTest {
             viewModel.priceUpdate.value,
         )
     }
+
+    @Test
+    fun `a price that failed to save says so, not that the bill changed`() = runTest {
+        val useCase = mockk<TrackRepeatChargeUseCase>()
+        val viewModel = InsightsViewModel(
+            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), SavedStateHandle(),
+            StandardTestDispatcher(testScheduler), useCase,
+        )
+        coEvery { useCase.applyPriceChangeTo(1, 2) } throws IllegalStateException("disk full")
+        viewModel.updatePrice(InsightAction.UpdatePrice(1, 2), "Synthetic Plan")
+        advanceUntilIdle()
+        assertEquals(PriceUpdateOutcome.Failed("Synthetic Plan"), viewModel.priceUpdate.value)
+
+        coEvery { useCase.applyPriceChangeTo(1, 2) } returns null
+        viewModel.updatePrice(InsightAction.UpdatePrice(1, 2), "Synthetic Plan")
+        advanceUntilIdle()
+        assertEquals(PriceUpdateOutcome.Unchanged("Synthetic Plan"), viewModel.priceUpdate.value)
+    }
 }

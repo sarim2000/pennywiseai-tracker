@@ -60,6 +60,7 @@ class SharedAndroidBackupReaderTest {
         assertNull(preview.error)
         assertEquals(listOf("Test All"), assertNotNull(preview.snapshot).budgets.map { it.name })
         assertEquals(2, preview.unsupportedSections["account_or_profile_budgets"])
+        assertEquals(0, preview.skippedRows, "the restore summary adds the two counts")
     }
 
     @Test

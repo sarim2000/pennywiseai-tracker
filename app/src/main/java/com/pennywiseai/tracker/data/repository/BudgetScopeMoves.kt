@@ -9,12 +9,18 @@ import kotlinx.coroutines.flow.first
  * and keep it when it's deleted ([to] null), as its transactions stay filed under it. Call it
  * before the account changes: a debit card is found through its bank's account, so a delete or a
  * change of bank would drop its rows from the budget. Those cards are then named themselves.
+ * [merged]: [to] is an account of its own, with its own past spending.
  */
-internal suspend fun PennyWiseDatabase.moveScopedBudgets(bankName: String, accountLast4: String, to: Pair<String, String>?) {
+internal suspend fun PennyWiseDatabase.moveScopedBudgets(
+    bankName: String,
+    accountLast4: String,
+    to: Pair<String, String>?,
+    merged: Boolean = false
+) {
     val old = IgnoredAccountsStore.keyFor(bankName, accountLast4)
     val linkSurvives = to?.first == bankName
     val cardKeys = if (linkSurvives) emptySet() else IgnoredAccountsStore.withLinkedCards(
         setOf(old), cardDao().getAllCards().first(), accountBalanceDao().getAllLatestBalancesOnce()
     ) - old
-    budgetDao().replaceScopeAccount(old, cardKeys + (to?.let { IgnoredAccountsStore.keyFor(it.first, it.second) } ?: old))
+    budgetDao().replaceScopeAccount(old, cardKeys + (to?.let { IgnoredAccountsStore.keyFor(it.first, it.second) } ?: old), merged)
 }

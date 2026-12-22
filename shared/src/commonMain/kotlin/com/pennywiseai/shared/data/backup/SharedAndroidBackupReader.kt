@@ -464,7 +464,6 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         // iPhone budgets count every account: one limited to some accounts or a profile would silently widen.
         if (row.hasValue("scopeProfileId") || row.hasValue("scopeAccounts")) {
             limitedBudgets++
-            skipped++
             return null
         }
         val currency = row.currency()

@@ -337,6 +337,23 @@ class BudgetScopeTest {
             .updateAccountBankName(BANK, "0001", "New Bank")
         assertEquals(setOf("New Bank_0001", "${BANK}_1111"), repo.getGroupById(renamed)!!.scopeAccounts)
         assertEquals("11", spentEverywhere(renamed))
+
+        // The new bank name no longer finds the card, so a new budget is offered it by itself.
+        assertTrue("${BANK}_1111" in repo.scopes().first().accounts(emptySet()).map { it.key })
+        assertFalse("${BANK}_2222" in repo.scopes().first().accounts(emptySet()).map { it.key })
+    }
+
+    @Test
+    fun `merging in an account the budget didn't count restarts rollover, and one it did doesn't`() = runBlocking<Unit> {
+        val longAgo = today.minusMonths(3)
+        suspend fun merged(scope: BudgetScope): LocalDate? {
+            val id = create(scope, rollover = true)
+            db.budgetDao().updateRolloverSince(id, longAgo)
+            db.moveScopedBudgets(BANK, "0001", to = BANK to "0002", merged = true)
+            return repo.getGroupById(id)!!.rolloverSince
+        }
+        assertEquals(today, merged(accounts("${BANK}_0001")))
+        assertEquals(longAgo, merged(accounts("${BANK}_0001", "${BANK}_0002")))
     }
 
     private fun accounts(vararg keys: String) = BudgetScope(accountKeys = keys.toSet())

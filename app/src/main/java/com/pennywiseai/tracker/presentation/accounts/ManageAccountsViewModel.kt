@@ -601,8 +601,8 @@ class ManageAccountsViewModel @Inject constructor(
                 // Before the unlink: a budget limited to this account keeps counting its cards' rows.
                 database.moveScopedBudgets(bankName, accountLast4, to = null)
 
-                // Unlink any cards linked to this account
-                val linkedCards = _uiState.value.linkedCards[accountLast4] ?: emptyList()
+                // Unlink any cards linked to this account, not to another bank's with the same last 4
+                val linkedCards = _uiState.value.linkedCards[accountLast4].orEmpty().filter { it.bankName == bankName }
                 linkedCards.forEach { card ->
                     cardRepository.unlinkCard(card.id)
                 }
@@ -707,7 +707,7 @@ class ManageAccountsViewModel @Inject constructor(
                 val moved = BankAccountMergeStore.mutationMutex.withLock {
                     val movedRows = database.withTransaction {
                         database.moveScopedBudgets(
-                            source.bankName, source.accountLast4, to = target.bankName to target.accountLast4
+                            source.bankName, source.accountLast4, to = target.bankName to target.accountLast4, merged = true
                         )
                         // Self-transfer rows (#385) reference accounts via
                         // `fromAccount` / `toAccount`. Re-target any references

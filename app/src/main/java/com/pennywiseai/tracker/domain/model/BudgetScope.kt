@@ -72,13 +72,16 @@ class BudgetScopes(
     }
 
     /**
-     * What the budget editor offers: every account, and the debit cards linked to none of them.
+     * What the budget editor offers: every account, and the debit cards no account here covers: a
+     * card linked to none, or whose account now has another bank name, which no longer finds it.
      * An ignored or deleted one is offered only while [chosen], so it can be taken off.
      */
     fun accounts(chosen: Set<String>): List<BudgetAccount> {
-        val offered = balances.map { IgnoredAccountsStore.keyFor(it.bankName, it.accountLast4) } +
-            cards.filter { it.isActive && it.accountLast4 == null }.map { IgnoredAccountsStore.keyFor(it.bankName, it.cardLast4) }
-        return (offered + chosen).distinct().map(::account)
+        val accountKeys = balances.map { IgnoredAccountsStore.keyFor(it.bankName, it.accountLast4) }.toSet()
+        val uncoveredCards = cards.filter { card ->
+            card.isActive && card.accountLast4?.let { IgnoredAccountsStore.keyFor(card.bankName, it) in accountKeys } != true
+        }
+        return (accountKeys + uncoveredCards.map { IgnoredAccountsStore.keyFor(it.bankName, it.cardLast4) } + chosen).distinct().map(::account)
             .filter { it.key in chosen || !it.ignored }
             .sortedBy { it.label.lowercase() }
     }

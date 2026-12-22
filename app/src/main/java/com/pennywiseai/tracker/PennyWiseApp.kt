@@ -53,6 +53,7 @@ fun PennyWiseApp(
     themeViewModel: ThemeViewModel? = null,
     appLockViewModel: AppLockViewModel? = null,
     editTransactionId: Long? = null,
+    editTransactionOpenReimbursable: Boolean = false,
     openAddTransaction: com.pennywiseai.tracker.navigation.AddTransaction? = null,
     onEditComplete: (() -> Unit)? = null,
     onAddTransactionShortcutHandled: (() -> Unit)? = null,
@@ -150,7 +151,12 @@ fun PennyWiseApp(
         refreshLock = actualAppLockViewModel::refreshLockState,
         showLockScreen = showLockScreen,
     ) { transactionId ->
-        backStack.navigate(com.pennywiseai.tracker.navigation.TransactionDetail(transactionId))
+        backStack.navigate(
+            com.pennywiseai.tracker.navigation.TransactionDetail(
+                transactionId = transactionId,
+                openReimbursable = editTransactionOpenReimbursable
+            )
+        )
         // Consume now, or leaving the detail screen would re-run this and reopen it.
         onEditComplete?.invoke()
     }

@@ -3,6 +3,7 @@ package com.example.ui
 import com.example.ui.SharedComponents.commonHead
 import com.example.ui.SharedComponents.commonStyles
 import com.example.ui.SharedComponents.siteHeader
+import com.example.ui.SharedComponents.siteLegal
 import io.ktor.server.application.*
 import io.ktor.server.html.*
 import kotlinx.html.*
@@ -30,15 +31,19 @@ object HomeViews {
         ),
         FeatureItem(
             "Can I buy this? purchase checks",
-            "Checks any purchase (including 20-4-10 vehicle and 30-30-3 home rules) against your runway and Wants Wallet, showing work-days cost and a 24-month habit check."
+            "Checks any purchase you wish to make, against your runway and Wants Wallet, showing work-days cost and a 24-month habit check."
         ),
         FeatureItem(
             "Sinking funds & proactive alerts",
-            "Plan irregular big expenses as monthly reserves separate from Goals, with optional runway, pacing, idle-cash, milestone, and monthly scorecard alerts."
+            "Plan irregular big expenses as monthly reserves for better planning and monthly scorecard alerts."
+        ),
+        FeatureItem(
+            "Analytics with Trends and Cumulative Graphs",
+            "Shows graphs with Trends of all transaction types by week, month, quarter or year, with a quick 'Show transactions' button that shows the transactions that made up that bar in your bar graph."
         ),
         FeatureItem(
             "Beancount import & export",
-            "Exports clean double-entry .bean, OpenPGP .bean.gpg, or receipt-bundled .zip ledgers and imports them back with expandable field-level diff previews."
+            "Exports clean double-entry .bean, OpenPGP .bean.gpg, or receipt-bundled .zip ledgers and imports them back."
         ),
         FeatureItem(
             "Sensitive data lock & custom PIN",
@@ -49,40 +54,16 @@ object HomeViews {
             "Locks sensitive figures instantly on a sharp shake or snatch with a haptic pulse. Motion can never unlock them again."
         ),
         FeatureItem(
-            "Freeze Periods (immutable history)",
-            "Lock reconciled date ranges so SMS/email rescans, rules, imports, Force Resync, and accidental taps cannot edit or delete past records."
+            "Refund links & reimbursable reminders",
+            "Link expenses or credits to one or more income entries (even across currencies) so totals reflect true net cost. Mark pending expenses as reimbursable for custom-time daily reminders with a one-tap Postpone action."
         ),
         FeatureItem(
-            "Refund & reimbursement links",
-            "Link expenses or credits to one or more income entries (even across currencies) so totals reflect true net cost. Surplus counts cleanly as Reimbursement Earnings."
-        ),
-        FeatureItem(
-            "Duplicate clusters",
-            "Groups matching SMS, Email, Notification, and UPI alerts behind one main row with a +N badge, letting you Promote as Main or Mark as Non-Duplicate anytime."
-        ),
-        FeatureItem(
-            "Automated backup profiles & Drive OAuth2",
+            "Automated backup profiles",
             "Schedule daily, weekly, monthly, quarterly, or custom cron backups to local folders or Google Drive without Google Play Services, with AES-256 encryption and pruning."
-        ),
-        FeatureItem(
-            "Tags Review for Needs vs Wants",
-            "Review auto-inherited #Needs and #Wants classifications in one place with quick-flip rows and optional daily, weekly, or monthly midnight reminders."
-        ),
-        FeatureItem(
-            "Purchase locations & map-radius rules",
-            "Optionally capture GPS coordinates, pick pins on OpenStreetMap, and trigger Automatic Rules within 50 m to 1 km. Coordinates stay strictly local."
         ),
         FeatureItem(
             "External automation for Tasker & MacroDroid",
             "Create, edit, or delete transactions via broadcast intents protected by an optional Secret Key."
-        ),
-        FeatureItem(
-            "Safe Demo Mode",
-            "Explore every feature with 12 months of mock transactions, loans, refunds, duplicates, and Financial Brain data without touching your real database."
-        ),
-        FeatureItem(
-            "Settings search & quick gestures",
-            "Search every setting in one bar, long-press Quick Toggles to jump to Appearance or Security, and swipe the bottom bar or action buttons to toggle Normal and Floating mode."
         ),
         FeatureItem(
             "Self-hosted AI relay with PostgreSQL",
@@ -120,10 +101,6 @@ object HomeViews {
             "Fix a merchant once and let priority-ordered rules categorize, tag, mark recurring, or apply changes to past transactions automatically."
         ),
         FeatureItem(
-            "Split categories, groups & receipts",
-            "Split any of the 5 transaction types, collect trips or events into Transaction Groups, and attach image or PDF receipts."
-        ),
-        FeatureItem(
             "On-device local AI chat",
             "Run Qwen2.5-1.5B, Qwen3-0.6B, or Gemma 3 1B right on your phone to ask spending questions or log entries offline."
         ),
@@ -134,10 +111,6 @@ object HomeViews {
         FeatureItem(
             "PDF, Excel & CSV import/export",
             "Import statements from Google Pay, PhonePe, Paytm, slice, ICICI, Excel, or CSV, and export filtered 19-column CSVs anytime."
-        ),
-        FeatureItem(
-            "Widgets, tiles, notifications & contacts",
-            "Nine home-screen widgets, Quick Settings tiles, interactive transaction alerts, optional bank app notification listening, and contact name matching for UPI IDs."
         ),
         FeatureItem(
             "100% private, ad-free & open source",
@@ -152,7 +125,7 @@ object HomeViews {
             lang = "en"
             head {
                 commonHead(
-                    pageTitle = "$appName — Private, automated finance tracker for Android",
+                    pageTitle = "$appName - Private, automated finance tracker for Android",
                     description = "$appName builds on $upstreamName with Email Sync, Financial Brain, Beancount accounting, sensitive data locks, refund links, Freeze Periods, and scheduled backups.",
                     canonicalPath = "/",
                 )
@@ -167,7 +140,7 @@ object HomeViews {
                             span(classes = "lp-eyebrow") { +"Open source · Android · Completely free" }
                             h1 { +appName }
                             p(classes = "lp-lead") {
-                                +"More than a finance tracker. $appName reads your bank SMS and emails on-device, thinks ahead with an offline Financial Brain, exports clean Beancount ledgers, locks down sensitive numbers, and packs every automation tool into one private app."
+                                +"$appName is more than a finance tracker. It reads your bank SMS and emails on-device, thinks ahead with an offline Financial Brain, exports clean Beancount ledgers, locks down sensitive numbers, and packs every automation tool into one private app."
                             }
                             div(classes = "lp-cta") {
                                 a(
@@ -201,7 +174,6 @@ object HomeViews {
                         }
 
                         div(classes = "lp-list-group") {
-                            p(classes = "lp-group-label") { +"Added in $appName" }
                             ul(classes = "lp-checklist") {
                                 autocentFeatures.forEach { f ->
                                     li {
@@ -243,7 +215,7 @@ object HomeViews {
                             span(classes = "lp-thanks-kicker") { +"Built on open source" }
                             h2 { +"Thank you, $upstreamName" }
                             p {
-                                +"$appName would not exist without $upstreamName. It was the rare open-source GitHub project that already got the hardest parts right: reliable SMS parsing for 185+ banks across 27 countries, a thoughtful Material 3 interface, budgets, subscriptions, loans, analytics, rules, and local AI. Starting from that foundation made it possible to focus on every extra feature power users asked for."
+                                +"$appName would not exist without $upstreamName. It was the rare open-source GitHub project that already got the hardest parts right: reliable SMS parsing for 185+ banks across 27 countries, a thoughtful Material 3 interface, budgets, subscriptions, loans, analytics, rules, and local AI. Starting from that foundation made it possible to focus on every extra feature I wanted."
                             }
                             p(classes = "lp-thanks-sub") {
                                 +"If you want the original upstream experience, or want to see where $appName began, please check out $upstreamName and support its creator."
@@ -268,13 +240,17 @@ object HomeViews {
                             }
                         }
                     }
+                    footer(classes = "lp-footer") {
+                        siteLegal()
+                    }
                 }
             }
         }
     }
 
     private val landingStyles = """
-        .lp-wrap { max-width: 1180px; margin: 0 auto; padding: 14px 24px 88px; }
+        .lp-wrap { max-width: 1180px; margin: 0 auto; padding: 14px 24px 40px; }
+        .lp-footer { margin-top: 28px; }
 
         /* ── Hero ── */
         .lp-hero {
@@ -383,7 +359,7 @@ object HomeViews {
 
         @media (max-width: 900px) {
           .lp-hero { grid-template-columns: 1fr; padding: 36px 28px; text-align: left; }
-          .lp-hero-art { order: -1; justify-content: flex-start; }
+          .lp-hero-art { order: -1; justify-content: center; }
           .lp-logo-frame { width: 140px; border-radius: 32px; padding: 10px; }
           .lp-logo-frame img { border-radius: 24px; }
           .lp-checklist { grid-template-columns: minmax(0, 1fr); }

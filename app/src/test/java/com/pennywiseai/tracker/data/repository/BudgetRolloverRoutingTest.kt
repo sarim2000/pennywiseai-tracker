@@ -258,7 +258,7 @@ class BudgetRolloverRoutingTest {
             val collecting = launch { carries.collect { seen.send(it) } }
             assertEquals(0, BigDecimal("40").compareTo(withTimeout(5_000) { seen.receive() }))
             transactions.value = transactions.value + spend("25", at = lastWeek)
-            withTimeout(5_000) { while (BigDecimal("15").compareTo(seen.receive()) != 0) Unit }
+            withTimeout(5_000) { while (BigDecimal("15").compareTo(seen.receive()) != 0) { /* drain */ } }
             collecting.cancel()
         }
     }
@@ -369,7 +369,7 @@ class BudgetRolloverRoutingTest {
         val thisWeek = repo.getBudgetHistoryForMonth(group.budget, today.year, today.monthValue, "JOD")
             .single { it.window.start == today }
         assertEquals(0, BigDecimal("40").compareTo(thisWeek.carry!!.amount.amount))
-        assertFalse(thisWeek.carry!!.incomplete)
+        assertFalse(thisWeek.carry.incomplete)
         val breakdown = repo.getBudgetWindowBreakdown(group.budget, resolveBudgetWindow(group.budget, today, 1), "JOD")
         assertEquals(0, BigDecimal("140").compareTo(breakdown.totalBudget))
     }
@@ -381,7 +381,7 @@ class BudgetRolloverRoutingTest {
         val history = repo.getBudgetHistoryForMonth(group.budget, today.year, today.monthValue, "JOD")
         val thisWeek = history.single { it.window.start == today }
         assertEquals(0, BigDecimal("40").compareTo(thisWeek.carry!!.amount.amount))
-        assertFalse(thisWeek.carry!!.incomplete)
+        assertFalse(thisWeek.carry.incomplete)
         val breakdown = repo.getBudgetWindowBreakdown(group.budget, resolveBudgetWindow(group.budget, today, 1), "JOD")
         assertEquals(0, BigDecimal("140").compareTo(breakdown.totalBudget))
         // The sheet shows the base and the carry behind that figure.
@@ -407,7 +407,7 @@ class BudgetRolloverRoutingTest {
         val history = repo.getBudgetHistoryForMonth(group.budget, today.year, today.monthValue, "JOD", convert)
         val thisWeek = history.single { it.window.start == today }
         assertEquals(0, BigDecimal("30").compareTo(thisWeek.carry!!.amount.amount))
-        assertFalse(thisWeek.carry!!.incomplete)
+        assertFalse(thisWeek.carry.incomplete)
         val breakdown = repo.getBudgetWindowBreakdown(group.budget, resolveBudgetWindow(group.budget, today, 1), "JOD", convert)
         assertEquals(0, BigDecimal("130").compareTo(breakdown.totalBudget))
         assertFigures(summary(repo, unified = true), carry = "30", limit = "130", remaining = "100")

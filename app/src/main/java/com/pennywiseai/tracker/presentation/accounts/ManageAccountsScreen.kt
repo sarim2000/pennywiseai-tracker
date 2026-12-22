@@ -89,6 +89,7 @@ fun ManageAccountsScreen(
     // Account merge (#368) — single screen-level entry point; the sheet handles
     // source + target selection + confirmation in one self-contained flow.
     var showMergeSheet by remember { mutableStateOf(false) }
+    var showReorderSheet by remember { mutableStateOf(false) }
     val isProEntitled by viewModel.isProEntitled.collectAsState()
     var showUpgradeSheet by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
@@ -193,10 +194,17 @@ fun ManageAccountsScreen(
                     }
                 },
                 actionContent = {
-                    // Show Merge only when there are at least 2 accounts to choose between.
-                    // Pro-only feature — free users see the icon (so the feature is
-                    // discoverable) but the tap routes to the paywall instead.
+                    // Reorder accounts by dragging (#1823) and Merge (#368) when there are 2+ accounts.
                     if (uiState.accounts.size >= 2) {
+                        IconButton(
+                            onClick = { showReorderSheet = true },
+                            shapes = IconButtonDefaults.shapes()
+                        ) {
+                            Icon(
+                                Icons.Default.SwapVert,
+                                contentDescription = stringResource(R.string.manage_accounts_reorder_title)
+                            )
+                        }
                         IconButton(onClick = {
                             if (isProEntitled) showMergeSheet = true
                             else showUpgradeSheet = true
@@ -647,6 +655,23 @@ fun ManageAccountsScreen(
     }
     
     // Delete Account Confirmation Dialog
+    if (showReorderSheet) {
+        val visibleAccounts = uiState.accounts.filterNot { viewModel.isAccountHidden(it.bankName, it.accountLast4) }
+        val bankLabel = stringResource(R.string.manage_accounts_section_bank)
+        val cardLabel = stringResource(R.string.manage_accounts_section_credit_cards)
+        val loanLabel = stringResource(R.string.manage_accounts_section_loan_accounts)
+        val groups = buildList {
+            visibleAccounts.filter { !it.isCreditCard && !it.isLoan }.takeIf { it.isNotEmpty() }?.let { add(bankLabel to it) }
+            visibleAccounts.filter { it.isCreditCard }.takeIf { it.isNotEmpty() }?.let { add(cardLabel to it) }
+            visibleAccounts.filter { it.isLoan }.takeIf { it.isNotEmpty() }?.let { add(loanLabel to it) }
+        }
+        ReorderAccountsSheet(
+            groups = groups,
+            onReorder = viewModel::reorderAccounts,
+            onDismiss = { showReorderSheet = false }
+        )
+    }
+
     if (showDeleteConfirmDialog && accountToDelete != null) {
         DeleteAccountConfirmDialog(
             bankName = accountToDelete!!.first,
@@ -2079,10 +2104,12 @@ private fun OrphanedCardItem(
                     // Show source SMS that triggered card detection
                     if (card.lastBalanceSource != null) {
                         Text(
-                            text = if (expandedSource) {
-                                stringResource(R.string.manage_accounts_card_sms, card.lastBalanceSource)
-                            } else {
-                                stringResource(R.string.manage_accounts_card_sms_truncated, card.lastBalanceSource.take(80))
+                            text = CurrencyFormatter.maskAmountsIn(card.lastBalanceSource).let { sms ->
+                                if (expandedSource) {
+                                    stringResource(R.string.manage_accounts_card_sms, sms)
+                                } else {
+                                    stringResource(R.string.manage_accounts_card_sms_truncated, sms.take(80))
+                                }
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

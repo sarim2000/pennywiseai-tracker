@@ -92,7 +92,15 @@ data class AccountBalanceEntity(
     /** Timestamp when [cardBillAmount] was recorded. */
     @ColumnInfo(name = "card_bill_as_of", defaultValue = "NULL")
     @Contextual
-    val cardBillAsOf: LocalDateTime? = null
+    val cardBillAsOf: LocalDateTime? = null,
+
+    /**
+     * The user picked [currency] (Add Account, or a new one in Edit Account), so it is the
+     * account's currency whatever the newest row's source type. Account-level like alias;
+     * false for accounts SMS made, whose stored currency may be a stale default.
+     */
+    @ColumnInfo(name = "currency_chosen", defaultValue = "0")
+    val currencyChosen: Boolean = false
 ) {
     /**
      * Label to show wherever the user picks or reads this account: the user-set
@@ -102,6 +110,10 @@ data class AccountBalanceEntity(
      */
     val displayLabel: String
         get() = alias?.takeIf { it.isNotBlank() } ?: accountLabel(bankName, accountLast4)
+
+    /** The account's currency, read from this (newest) row: see [com.pennywiseai.tracker.utils.CurrencyFormatter.resolveAccountCurrency]. */
+    val resolvedCurrency: String
+        get() = com.pennywiseai.tracker.utils.CurrencyFormatter.resolveAccountCurrency(sourceType, currency, bankName, currencyChosen)
 
     /** A bank loan account (home, car, personal loan) — not the person-to-person Loans feature. (#792) */
     val isLoan: Boolean
@@ -130,7 +142,9 @@ data class AccountBalanceEntity(
                 cardDueDay = from.cardDueDay,
                 cardBillAmount = from.cardBillAmount.takeIf { sameCurrency },
                 cardBillAsOf = from.cardBillAsOf.takeIf { sameCurrency },
-                lowBalanceThreshold = from.lowBalanceThreshold
+                lowBalanceThreshold = from.lowBalanceThreshold,
+                // A row in another currency isn't the one the user chose.
+                currencyChosen = currencyChosen || (from.currencyChosen && sameCurrency)
             )
         }
 

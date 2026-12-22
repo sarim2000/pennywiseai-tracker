@@ -71,8 +71,9 @@ internal fun analyticsRowsFor(
     }
     val allowedTypes = typesFilter.flatMap { it.transactionTypes ?: emptySet() }.toSet()
     val includesIncome = TransactionTypeFilter.INCOME in typesFilter
-    return rows.filter { it.transaction.transactionType in allowedTypes }
-        .forTotals()
+    // Typed after forTotals: a loan EMI (#1830) is a transfer stored, an expense counted.
+    return rows.forTotals()
+        .filter { it.transaction.transactionType in allowedTypes }
         .filter {
             !(includesIncome && typesFilter.size == 1 &&
                 it.transaction.budgetImpactType == BudgetImpactType.DEDUCT_SPENT)

@@ -105,7 +105,7 @@
     <string name="manage_accounts_msg_link_card_failed">Failed to link card: %1$s</string>
     <string name="manage_accounts_msg_card_deleted">Card deleted successfully</string>
     <string name="manage_accounts_msg_delete_card_failed">Failed to delete card: %1$s</string>
-    <string name="manage_accounts_msg_card_missing">Card no longer exists — it may have been deleted.</string>
+    <string name="manage_accounts_msg_card_missing">Card no longer exists. It may have been deleted.</string>
     <string name="manage_accounts_msg_card_updated">Card updated</string>
     <string name="manage_accounts_msg_update_card_failed">Failed to update card: %1$s</string>
     <plurals name="manage_accounts_msg_account_deleted">
@@ -140,6 +140,10 @@
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
     <string name="manage_accounts_section_loan_accounts">Loan Accounts</string>
     <string name="manage_accounts_hidden_header">Ignored Accounts (%1$d)</string>
+    <string name="manage_accounts_reorder_title">Reorder accounts</string>
+    <string name="manage_accounts_reorder_description">Drag accounts into the order you want. Home and Accounts list them this way.</string>
+    <!-- Content description of a row's drag handle; %1$s is the account's name -->
+    <string name="manage_accounts_reorder_handle">Drag to reorder %1$s</string>
     <string name="manage_accounts_reassign_title">Move existing transactions?</string>
     <plurals name="manage_accounts_reassign_message">
         <item quantity="one">%1$d transaction from this account is set to a different profile. Move it to the new profile too?</item>

@@ -106,6 +106,7 @@ fun TransactionHeroSection(
     onAmountClick: () -> Unit,
     onCategoryClick: () -> Unit,
     onSeeDuplicates: () -> Unit,
+    onReimbursableClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isDark = com.pennywiseai.tracker.ui.theme.isDarkTheme()
@@ -407,6 +408,53 @@ fun TransactionHeroSection(
                             modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xxs)
                         )
                     }
+                }
+
+                // Reimbursable expected indicator (clickable to edit/postpone without auto-focus)
+                if (isExp && transaction.reimbursableAmount != null) {
+                    val expected = transaction.reimbursableAmount
+                    val linked = linkedSummary?.totalExpenseOffset ?: BigDecimal.ZERO
+                    val remaining = (expected - linked).coerceAtLeast(BigDecimal.ZERO)
+                    val isSettled = remaining.signum() == 0
+                    val dateText = transaction.reimbursableDueAt
+                        ?.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())
+                        .orEmpty()
+                    Spacer(modifier = Modifier.height(Spacing.md))
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = if (isSettled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier
+                            .padding(top = Spacing.xxs)
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable(role = Role.Button, onClick = onReimbursableClick)
+                    ) {
+                        Text(
+                            text = when {
+                                isIncomeMasked -> AmountPrivacy.MASK
+                                isSettled -> stringResource(R.string.reimbursable_hero_settled)
+                                else -> stringResource(
+                                    R.string.reimbursable_hero_expected,
+                                    CurrencyFormatter.formatCurrency(remaining, transaction.currency, maskIfHidden = false),
+                                    dateText
+                                )
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isSettled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xxs)
+                        )
+                    }
+                } else if (isExp && transaction.reimbursableAmount == null && !isIncomeMasked) {
+                    Spacer(modifier = Modifier.height(Spacing.md))
+                    Text(
+                        text = stringResource(R.string.reimbursable_hero_mark_chip),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable(role = Role.Button, onClick = onReimbursableClick)
+                            .padding(horizontal = Spacing.sm, vertical = Spacing.xxs)
+                    )
                 }
 
                 if (transaction.currency.isNotEmpty() &&

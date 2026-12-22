@@ -481,7 +481,9 @@ private fun BalanceHistoryItem(
                                 Spacer(modifier = Modifier.height(Spacing.xs))
 
                                 Text(
-                                    text = if (isExpanded) smsSource else stringResource(R.string.balance_history_sms_truncated, smsSource.take(80)),
+                                    text = CurrencyFormatter.maskAmountsIn(smsSource).let { sms ->
+                                        if (isExpanded) sms else stringResource(R.string.balance_history_sms_truncated, sms.take(80))
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = if (isExpanded) Int.MAX_VALUE else 2,

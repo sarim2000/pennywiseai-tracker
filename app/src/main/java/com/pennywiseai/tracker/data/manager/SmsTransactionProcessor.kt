@@ -546,7 +546,7 @@ class SmsTransactionProcessor @Inject constructor(
                 database.withTransaction {
                     val id = transactionRepository.insertTransaction(finalEntity)
                     if (id != -1L) {
-                        subscriptionRepository.recordCharge(matchedSubscription!!, finalEntity.dateTime.toLocalDate())
+                        subscriptionRepository.recordCharge(matchedSubscription, finalEntity.dateTime.toLocalDate())
                     }
                     id
                 }

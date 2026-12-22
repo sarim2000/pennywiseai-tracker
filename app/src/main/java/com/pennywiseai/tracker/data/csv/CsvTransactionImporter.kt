@@ -58,6 +58,44 @@ class CsvTransactionImporter @Inject constructor() {
 
         private const val DEFAULT_BANK = "Imported"
         private const val DEFAULT_CATEGORY = "Others"
+
+        /**
+         * What makes two entries the same one for an import (#1804): the second, merchant,
+         * amount, type, currency, bank and account.
+         */
+        fun contentKey(
+            dateTime: LocalDateTime,
+            merchant: String,
+            amount: BigDecimal,
+            type: TransactionType,
+            currency: String,
+            bank: String?,
+            account: String?
+        ): String = listOf(
+            dateTime.truncatedTo(java.time.temporal.ChronoUnit.SECONDS),
+            merchant.trim(),
+            amount.stripTrailingZeros().toPlainString(),
+            type,
+            currency.trim().uppercase(),
+            bankKey(bank),
+            account?.trim().orEmpty()
+        ).joinToString("\u0001")
+
+        /** [bank] as a parsed row carries it: none reads as [DEFAULT_BANK]. */
+        fun bankKey(bank: String?): String = bank?.trim().orEmpty().ifEmpty { DEFAULT_BANK }
+
+        /** Legacy hash stored until #1804 (no bank included). */
+        fun legacyHash(row: TransactionEntity): String = with(row) {
+            md5("CSV_v1_${dateTime.toLocalDate()}T${dateTime.toLocalTime()}_${merchantName}_${amount}_${transactionType}_${currency}_${accountNumber ?: ""}")
+        }
+
+        private fun md5(data: String): String = MessageDigest.getInstance("MD5")
+            .digest(data.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+
+        fun contentKey(row: TransactionEntity): String = with(row) {
+            contentKey(dateTime, merchantName, amount, transactionType, currency, bankName, accountNumber)
+        }
     }
 
     /**
@@ -80,6 +118,8 @@ class CsvTransactionImporter @Inject constructor() {
         val transactions = mutableListOf<TransactionEntity>()
         val failureReasons = mutableListOf<String>()
         var failedCount = 0
+        // Repeated identical rows inside the same file are separate entries (#1804).
+        val timesSeen = HashMap<String, Int>()
 
         CSVReader(reader).use { csvReader ->
             val header = csvReader.readNext()
@@ -136,7 +176,7 @@ class CsvTransactionImporter @Inject constructor() {
                 }
 
                 try {
-                    transactions.add(parseRow(
+                    val parsed = parseRow(
                         row = row,
                         dateIdx = dateIdx,
                         timeIdx = timeIdx,
@@ -153,7 +193,9 @@ class CsvTransactionImporter @Inject constructor() {
                         descriptionIdx = descriptionIdx,
                         smsBodyIdx = smsBodyIdx,
                         defaultCurrency = defaultCurrency
-                    ))
+                    )
+                    val nth = timesSeen.merge(parsed.transactionHash, 1, Int::plus) ?: 1
+                    transactions.add(if (nth == 1) parsed else parsed.copy(transactionHash = md5("${parsed.transactionHash}#$nth")))
                 } catch (e: Exception) {
                     failedCount++
                     failureReasons.add("Row $rowNumber: ${e.message}")
@@ -274,6 +316,7 @@ class CsvTransactionImporter @Inject constructor() {
                 amount = amount,
                 type = type,
                 currency = currency,
+                bank = bank,
                 account = account
             ),
             currency = currency,
@@ -310,14 +353,12 @@ class CsvTransactionImporter @Inject constructor() {
         amount: BigDecimal,
         type: TransactionType,
         currency: String,
+        bank: String?,
         account: String?
     ): String {
         val date = dateTime.toLocalDate()
         val time = dateTime.toLocalTime()
-        val data = "CSV_v1_${date}T${time}_${merchant}_${amount}_${type}_${currency}_${account ?: ""}"
-        return MessageDigest.getInstance("MD5")
-            .digest(data.toByteArray())
-            .joinToString("") { "%02x".format(it) }
+        return md5("CSV_v2_${date}T${time}_${merchant}_${amount}_${type}_${currency}_${bankKey(bank)}_${account ?: ""}")
     }
 
     private fun Array<String>.cell(index: Int?): String? {

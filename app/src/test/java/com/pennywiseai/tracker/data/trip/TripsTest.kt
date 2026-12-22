@@ -61,9 +61,9 @@ class TripsTest {
         val (s, e) = tripWindowOf(stopped.tripStart!!.toLocalDate(), stoppedAt.toLocalDate(), stopped.tripStart, stopped.tripEnd)
         assertEquals(stopped.tripStart, s)
         assertEquals(stoppedAt, e)
-        val (_, moved) = tripWindowOf(stopped.tripStart!!.toLocalDate(), LocalDate.of(2026, 12, 6), stopped.tripStart, stopped.tripEnd)
+        val (_, moved) = tripWindowOf(stopped.tripStart.toLocalDate(), LocalDate.of(2026, 12, 6), stopped.tripStart, stopped.tripEnd)
         assertEquals(LocalDateTime.of(2026, 12, 6, 23, 59, 59, 999_999_999), moved)
-        assertNull(tripWindowOf(stopped.tripStart!!.toLocalDate(), null, stopped.tripStart, stopped.tripEnd).second)
+        assertNull(tripWindowOf(stopped.tripStart.toLocalDate(), null, stopped.tripStart, stopped.tripEnd).second)
     }
 
     @Test

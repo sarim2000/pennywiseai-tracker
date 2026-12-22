@@ -78,11 +78,13 @@ class TaughtSenderAutoAddStore @Inject constructor(
     /** "Not now": never offered again for this sender; the switch stays available. */
     fun dismissOffer(senderKey: String) = update(senderKey) { it.copy(offerAnswered = true) }
 
-    private fun update(key: String, change: (State) -> State) = synchronized(LOCK) {
-        if (key.isBlank()) return
-        val map = all()
-        val next = map + (key to change(map[key] ?: State()))
-        prefs.edit().putString(KEY, JSON.encodeToString(SERIALIZER, next)).apply()
+    private fun update(key: String, change: (State) -> State) {
+        synchronized(LOCK) {
+            if (key.isBlank()) return
+            val map = all()
+            val next = map + (key to change(map[key] ?: State()))
+            prefs.edit().putString(KEY, JSON.encodeToString(SERIALIZER, next)).apply()
+        }
     }
 
     companion object {

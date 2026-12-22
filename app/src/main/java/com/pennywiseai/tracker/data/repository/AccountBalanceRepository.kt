@@ -567,9 +567,9 @@ open class AccountBalanceRepository @Inject constructor(
                     // A bankless side that is the row's own account is at the row's own bank.
                     fun at(t: TransactionEntity, acct: String?, bank: String?) =
                         acct to (bank ?: t.bankName?.takeIf { t.accountNumber == acct })
-                    val newFrom = !wasTransfer || at(effectiveOriginal!!, effectiveOriginal.fromAccount, effectiveOriginal.fromBankName) !=
+                    val newFrom = !wasTransfer || at(effectiveOriginal, effectiveOriginal.fromAccount, effectiveOriginal.fromBankName) !=
                         at(effectiveUpdated, effectiveUpdated.fromAccount, effectiveUpdated.fromBankName)
-                    val newTo = !wasTransfer || at(effectiveOriginal!!, effectiveOriginal.toAccount, effectiveOriginal.toBankName) !=
+                    val newTo = !wasTransfer || at(effectiveOriginal, effectiveOriginal.toAccount, effectiveOriginal.toBankName) !=
                         at(effectiveUpdated, effectiveUpdated.toAccount, effectiveUpdated.toBankName)
                     shiftTransferLeg(effectiveUpdated.fromAccount, incoming = false, revert = false,
                         effectiveUpdated.amount, effectiveUpdated.id, effectiveUpdated.fromBankName, effectiveUpdated, effectiveOriginal != null && newFrom)
@@ -990,9 +990,9 @@ open class AccountBalanceRepository @Inject constructor(
         // An amount in another currency than the account's never moves it (never sum
         // across currencies). With no row of its own there, a later undo moves nothing too.
         // Resolved, as an SMS account at a non-INR bank may still store the INR default.
-        val accountCurrency =
-            CurrencyFormatter.resolveAccountCurrency(latest.sourceType, latest.currency, latest.bankName)
-        if (txn.currency != accountCurrency) return
+        val accountCurrency = latest.resolvedCurrency
+        val bookedCurrency = CurrencyFormatter.resolveAccountCurrency(latest.sourceType, latest.currency, latest.bankName, currencyChosen = false)
+        if (txn.currency != accountCurrency && txn.currency != bookedCurrency) return
         var effect = BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return
@@ -1134,7 +1134,8 @@ open class AccountBalanceRepository @Inject constructor(
                 currency = CurrencyFormatter.resolveAccountCurrency(
                     sourceType = latestBalance?.sourceType,
                     storedCurrency = latestBalance?.currency ?: "INR",
-                    bankName = bankName
+                    bankName = bankName,
+                    currencyChosen = latestBalance?.currencyChosen == true
                 ),
                 accountType = latestBalance?.accountType,
                 profileId = latestBalance?.profileId ?: ProfileEntity.PERSONAL_ID,

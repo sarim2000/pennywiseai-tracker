@@ -49,7 +49,7 @@ class BudgetConversionPromptTest {
         coEvery { budgets.hasActiveBudgets() } returns true
         coEvery { conversion.getExchangeRate("JOD", "INR", any()) } coAnswers { rate.await() }
         val mockContext = mockk<android.content.Context>(relaxed = true) {
-            every { getExternalFilesDir(any()) } returns java.io.File(System.getProperty("java.io.tmpdir"))
+            every { getExternalFilesDir(any()) } returns java.io.File(System.getProperty("java.io.tmpdir") ?: ".")
         }
         val modelRepo = com.pennywiseai.tracker.data.repository.ModelRepository(mockContext, mockk(relaxed = true))
         viewModel = SettingsViewModel(

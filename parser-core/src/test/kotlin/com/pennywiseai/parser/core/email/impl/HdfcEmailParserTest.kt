@@ -2,8 +2,9 @@ package com.pennywiseai.parser.core.email.impl
 
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.email.EmailParserFactory
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -49,8 +50,8 @@ class HdfcEmailParserTest {
         assertTrue(fallbackOnly.usedBodyDateOnly)
         val local = Instant.fromEpochMilliseconds(fallbackOnly.transaction!!.timestamp).toLocalDateTime(TimeZone.currentSystemDefault())
         assertEquals(2023, local.year)
-        assertEquals(12, local.monthNumber)
-        assertEquals(3, local.dayOfMonth)
+        assertEquals(12, local.month.number)
+        assertEquals(3, local.day)
     }
 
     @Test
@@ -154,16 +155,17 @@ class HdfcEmailParserTest {
         )
         assertNotNull(resultA.transaction)
         assertFalse(resultA.usedBodyDateOnly)
-        assertTrue(resultA.transaction!!.isFromCard)
-        assertEquals("0987", resultA.transaction!!.accountLast4)
-        assertEquals("CAFE HUB", resultA.transaction!!.merchant)
-        assertEquals(TransactionType.EXPENSE, resultA.transaction!!.type)
+        val txA = resultA.transaction!!
+        assertTrue(txA.isFromCard)
+        assertEquals("0987", txA.accountLast4)
+        assertEquals("CAFE HUB", txA.merchant)
+        assertEquals(TransactionType.EXPENSE, txA.type)
 
-        val localA = Instant.fromEpochMilliseconds(resultA.transaction!!.timestamp)
+        val localA = Instant.fromEpochMilliseconds(txA.timestamp)
             .toLocalDateTime(TimeZone.currentSystemDefault())
         assertEquals(2021, localA.year)
-        assertEquals(6, localA.monthNumber)
-        assertEquals(15, localA.dayOfMonth)
+        assertEquals(6, localA.month.number)
+        assertEquals(15, localA.day)
         assertEquals(5, localA.hour)
         assertEquals(3, localA.minute)
         assertEquals(24, localA.second)

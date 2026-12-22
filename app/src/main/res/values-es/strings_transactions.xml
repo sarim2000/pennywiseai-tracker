@@ -77,8 +77,8 @@
     <string name="txn_detail_loan_borrowed_from">Pedido a %1$s</string>
     <string name="txn_detail_receipt_full_screen">Recibo en pantalla completa</string>
     <string name="txn_detail_close">Cerrar</string>
-    <string name="txn_detail_exclude_analytics_title">Excluir de los análisis</string>
-    <string name="txn_detail_exclude_analytics_subtitle">Se mantiene en el historial y el saldo, pero no cuenta en las estadísticas de gastos</string>
+    <string name="txn_detail_exclude_analytics_title">Ignorar transacción</string>
+    <string name="txn_detail_exclude_analytics_subtitle">Se conserva en el historial para auditoría y solo lectura, no se cuenta en ningún lado</string>
     <string name="txn_detail_label_date_time">Fecha y hora</string>
     <string name="txn_detail_split_label">Dividir</string>
     <plurals name="txn_detail_split_categories">

@@ -12,8 +12,8 @@ class RelayUrlTest {
     }
 
     @Test
-    fun `rejects anything that isn't https`() {
-        assertNull(AiRelayClient.normalizeRelayUrl("http://relay.example.com"))
+    fun `accepts http and https self-hosted relays and rejects malformed URLs`() {
+        assertEquals("http://relay.example.com", AiRelayClient.normalizeRelayUrl("http://relay.example.com"))
         assertNull(AiRelayClient.normalizeRelayUrl("relay.example.com"))
         assertNull(AiRelayClient.normalizeRelayUrl("https://"))
     }

@@ -53,8 +53,11 @@ complaint.
    `docs/backup-format.md` or the **backup-maintainer** subagent before touching
    entities or `data/backup/`.
 4. **Never put PII in code, comments, tests, or anywhere.**
-5. **Never hand-edit the version or changelogs.** `scripts/release.sh` owns
-   `versionCode` / `versionName` and `fastlane/.../changelogs/*` (see Releasing).
+5. **Never hand-edit `versionCode` / `versionName`; keep changelogs current.**
+   `scripts/release.sh` owns `versionCode` / `versionName` (see Releasing).
+   Whenever you ship significant user-visible changes, update
+   `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` and
+   `default.txt` concisely (stay under 500 characters for store limits, no em dashes).
 6. **Parser tests use the shared `ParserTestUtils` helpers** — see
    `docs/parser-test-standards.md`.
 7. **New bank parsers** extend the correct base class (`BaseIndianBankParser` /
@@ -68,12 +71,14 @@ complaint.
    `GROUP BY` (3.39+) crashed every launch on Android ≤13. Before merging or
    releasing a migration, run the update path on the `Api26_Migration` AVD —
    see `docs/database-migrations.md`.
-9. **Always update project documentation for feature or behavior changes.**
+9. **Always update ALL docs, FAQ, and website for feature or behavior changes.**
    Purely technical refactors or internal code cleanup do not require doc
    updates, but any feature addition, modification, removal, settings change,
-   or user-visible behavior change **must** update all affected markdown files
-   (e.g., `README.md`, `PRIVACY.md`, `docs/ai-access.md`,
-   `docs/FORK_FEATURES.md`, `docs/AI_DEVELOPER_GUIDE.md`, and `CLAUDE.md`).
+   or user-visible behavior change **must** update every affected surface:
+   - Markdown docs (`README.md`, `docs/FORK_FEATURES.md`, `docs/AI_DEVELOPER_GUIDE.md`, `PRIVACY.md`, `docs/backup-format.md`, `CLAUDE.md`).
+   - In-app FAQ (`FAQScreen.kt` + `app/src/main/res/values/strings_settings.xml`, keeping all 13 `values-*` locales in sync).
+   - `pennywise-web` landing page features (`HomeViews.kt`, if significant), help guide (`GuideViews.kt`), and web FAQ (`GuideViews.kt`).
+   - **Screenshots:** For any new screen-based or visually distinct feature, **ask the user for the required screenshots** and add appropriate screenshot slots in `pennywise-web/server/src/main/kotlin/ui/GuideViews.kt` (referencing `static/guide/`).
 10. **Keep Demo Mode (`DemoDataStore` & repository demo branches) in sync.**
    Whenever you add, modify, or expand any user-facing or demo-able feature
    (transaction types, categories, duplicates, reimbursement/transfer links,

@@ -165,7 +165,7 @@ class CategoryMappingTest {
 
             val emoji = IconProvider.getTransactionIcon("Unknown Shop", "Pets")
             assertTrue(emoji is IconResource.Emoji, "Expected Emoji but got $emoji")
-            assertEquals("\uD83D\uDC36", (emoji as IconResource.Emoji).emoji)
+            assertEquals("\uD83D\uDC36", emoji.emoji)
 
             // An explicit emoji category outranks a recognised brand logo.
             val branded = IconProvider.getTransactionIcon("Starbucks", "Pets")

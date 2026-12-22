@@ -78,7 +78,7 @@ object BudgetCycle {
 
     /** The locale whose country decides the weekend: [weekendCountry], else the device's. */
     fun weekendLocale(): Locale =
-        weekendCountry?.takeIf { it.isNotBlank() }?.let { Locale("", it.uppercase()) } ?: Locale.getDefault()
+        weekendCountry?.takeIf { it.isNotBlank() }?.let { Locale.Builder().setRegion(it.uppercase()).build() } ?: Locale.getDefault()
 
     /**
      * Checks if the given start day represents the dynamic "last working day of the month".

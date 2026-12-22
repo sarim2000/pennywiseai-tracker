@@ -14,7 +14,7 @@
     <string name="shortcut_add_transaction_long">Agregar transacción</string>
     <string name="support_title">Apoya el desarrollo</string>
     <string name="support_subtitle">Hecha por un solo desarrollador: una pequeña propina la mantiene viva 🦉</string>
-    <string name="support_dialog_body">Autocent es gratis y de código abierto, hecha por un solo desarrollador. En esta versión ya está todo desbloqueado. Si te resulta útil, una propina la mantiene viva 🦉</string>
+    <string name="support_dialog_body">Autocent es completamente gratis, de código abierto y no tiene versión Pro ni funciones de pago. Si te ahorra tiempo y quieres ayudar a cubrir los tokens de IA o el alojamiento, ¡una pequeña propina por UPI se agradece mucho!</string>
     <string name="support_pay_via_upi">Pagar con UPI</string>
     <string name="support_close">Cerrar</string>
     <string name="support_copy_upi_id">Copiar ID de UPI</string>

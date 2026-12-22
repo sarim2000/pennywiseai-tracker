@@ -366,6 +366,35 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun countAllTransactions(): Int
 
+    /**
+     * Refreshes `counts_as_spending` (#1830) for all live transfers into a LOAN account.
+     * Excludes loan-to-loan transfers and linked duplicates; preserves flags on transfers
+     * whose destination loan account was deleted so past months' spending never changes.
+     */
+    @Query(
+        """
+        UPDATE transactions SET counts_as_spending = (transaction_type = 'TRANSFER'
+          AND duplicate_of_id IS NULL
+          AND IFNULL((
+            SELECT UPPER(ab.account_type) FROM account_balances ab
+            WHERE ab.bank_name = IFNULL(transactions.from_bank_name,
+                CASE WHEN transactions.account_number = transactions.from_account THEN transactions.bank_name END)
+              AND ab.account_last4 = transactions.from_account
+              AND ab.account_type IS NOT NULL
+            ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') != 'LOAN'
+          AND (
+            IFNULL((
+                SELECT UPPER(ab.account_type) FROM account_balances ab
+                WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account
+                  AND ab.account_type IS NOT NULL
+                ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') = 'LOAN'
+            OR (counts_as_spending = 1 AND to_bank_name IS NOT NULL AND to_account IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM account_balances ab
+                WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account))))
+        """
+    )
+    suspend fun refreshAllCountsAsSpending(): Int
+
 
     /**
      * The "rebuild from scratch" resync: deletes only rows the SMS inbox can
@@ -573,8 +602,8 @@ interface TransactionDao {
     """)
     suspend fun getDuplicatesForTransaction(winnerId: Long): List<TransactionEntity>
 
-    @Query("SELECT sms_sender FROM transactions WHERE duplicate_of_id = :winnerId AND is_deleted = 0")
-    suspend fun getDuplicateSendersForWinner(winnerId: Long): List<String?>
+    @Query("SELECT sms_sender FROM transactions WHERE duplicate_of_id = :winnerId AND is_deleted = 0 AND sms_sender IS NOT NULL")
+    suspend fun getDuplicateSendersForWinner(winnerId: Long): List<String>
 
     @Query("""
         UPDATE transactions SET updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime'), is_deleted = 1, transaction_hash = 'DELETED_' || id || '_' || transaction_hash
@@ -778,8 +807,12 @@ interface TransactionDao {
      * without issuing a per-row lookup.
      */
     @Transaction
-    @Query("SELECT transaction_hash FROM transactions WHERE transaction_hash IN (:hashes)")
-    suspend fun getExistingHashes(hashes: List<String>): List<String>
+    @Query("SELECT transaction_hash, bank_name FROM transactions WHERE transaction_hash IN (:hashes)")
+    suspend fun getExistingHashes(hashes: List<String>): List<StoredHash>
+
+    /** The fields a CSV import matches entries on (#1804), for every row dated from [from] to [to]. */
+    @Query("SELECT date_time, merchant_name, amount, transaction_type, currency, bank_name, account_number FROM transactions WHERE date_time >= :from AND date_time <= :to")
+    suspend fun getImportMatchRows(from: LocalDateTime, to: LocalDateTime): List<ImportMatchRow>
 
     /**
      * Find recent EXPENSE transactions whose merchant AND amount match —
@@ -1174,4 +1207,57 @@ interface TransactionDao {
         start: LocalDateTime,
         endExclusive: LocalDateTime
     )
+
+    /**
+     * Updates reimbursable tracking & reminder fields on a transaction. Intentionally allowed
+     * even on frozen transactions (per user preference — tracking metadata does not alter
+     * balances or accounting totals).
+     */
+    @Query(
+        """
+        UPDATE transactions
+        SET reimbursable_amount = :amount,
+            reimbursable_due_at = :dueAt,
+            reimbursable_remind = :remind,
+            updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime')
+        WHERE id = :id
+        """
+    )
+    suspend fun updateReimbursable(
+        id: Long,
+        amount: java.math.BigDecimal?,
+        dueAt: LocalDateTime?,
+        remind: Boolean
+    )
+
+    /** Active non-duplicate EXPENSE/CREDIT transactions with reimbursable reminders enabled. */
+    @Query(
+        """
+        SELECT * FROM transactions
+        WHERE is_deleted = 0
+          AND duplicate_of_id IS NULL
+          AND transaction_type IN ('EXPENSE', 'CREDIT')
+          AND reimbursable_amount IS NOT NULL
+          AND reimbursable_due_at IS NOT NULL
+          AND reimbursable_remind = 1
+        """
+    )
+    suspend fun getReimbursableWithReminders(): List<TransactionEntity>
 }
+
+/** A stored row's hash and bank. See [TransactionDao.getExistingHashes]. */
+data class StoredHash(
+    @androidx.room3.ColumnInfo(name = "transaction_hash") val hash: String,
+    @androidx.room3.ColumnInfo(name = "bank_name") val bankName: String?,
+)
+
+/** See [TransactionDao.getImportMatchRows]. */
+data class ImportMatchRow(
+    @androidx.room3.ColumnInfo(name = "date_time") val dateTime: LocalDateTime,
+    @androidx.room3.ColumnInfo(name = "merchant_name") val merchantName: String,
+    val amount: java.math.BigDecimal,
+    @androidx.room3.ColumnInfo(name = "transaction_type") val transactionType: com.pennywiseai.tracker.data.database.entity.TransactionType,
+    val currency: String,
+    @androidx.room3.ColumnInfo(name = "bank_name") val bankName: String?,
+    @androidx.room3.ColumnInfo(name = "account_number") val accountNumber: String?,
+)

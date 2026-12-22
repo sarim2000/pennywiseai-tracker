@@ -104,6 +104,32 @@ object SharedComponents {
         }
     }
 
+    fun FlowContent.siteLegal() {
+        div(classes = "site-legal") {
+            p(classes = "site-legal-links") {
+                a(href = "/terms") { +"Terms" }
+                +" · "
+                a(href = "/privacy") { +"Privacy Policy" }
+            }
+            p(classes = "site-legal-copy") {
+                +"Copyright © 2026 "
+                a(href = "https://github.com/paresh996", target = "_blank") {
+                    attributes["rel"] = "noopener noreferrer"
+                    +"Paresh Kalinani"
+                }
+                +"."
+            }
+            p(classes = "site-legal-copy") {
+                +"Licensed under the "
+                a(href = "https://www.gnu.org/licenses/agpl-3.0.en.html", target = "_blank") {
+                    attributes["rel"] = "noopener noreferrer"
+                    +"GNU AGPLv3"
+                }
+                +"."
+            }
+        }
+    }
+
     /**
      * Attribution footer shown on every web page, crediting the upstream PennyWise base.
      */
@@ -120,6 +146,7 @@ object SharedComponents {
                     +BrandConfig.ATTRIBUTION_CTA
                 }
             }
+            siteLegal()
         }
     }
 
@@ -260,7 +287,7 @@ object SharedComponents {
         .path { font-family: var(--mono); font-size: 13px; color: #A7F3D0; background: rgba(52,211,153,.08); border: 1px solid var(--line); border-radius: 7px; padding: 2px 8px; }
         .footnote { margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 13px; }
         .footnote a { color: var(--blue); }
-        .site-credit { margin: 56px auto 40px; max-width: 1280px; padding: 0 24px; }
+        .site-credit { margin: 24px auto 40px; max-width: 1280px; padding: 0 24px; }
         .site-credit-inner {
           display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
           padding: 22px 26px; border-radius: 20px;
@@ -268,6 +295,10 @@ object SharedComponents {
         }
         .site-credit-note { margin: 0; color: var(--muted); font-size: 15px; }
         a.site-credit-btn { padding: 10px 20px; font-size: 14.5px; }
+        .site-legal { margin-top: 18px; text-align: center; color: var(--muted); font-size: 13.5px; }
+        .site-legal p { margin: 6px 0; }
+        .site-legal a { color: var(--blue); text-decoration: none; }
+        .site-legal a:hover { text-decoration: underline; }
 
         /* ---------------------------------------------------------------------
            The parse strip — this page's signature.

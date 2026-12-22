@@ -100,6 +100,14 @@ class TransactionDetailViewModel @Inject constructor(
     private val _transaction = MutableStateFlow<TransactionEntity?>(null)
     val transaction: StateFlow<TransactionEntity?> = _transaction.asStateFlow()
 
+    /** Names of the rules that ran on this transaction (#1816). */
+    val appliedRules: StateFlow<List<String>> = _transaction
+        .flatMapLatest { tx ->
+            if (tx == null) flowOf(emptyList())
+            else ruleRepository.observeRuleNamesForTransaction(tx.id)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _initialTransaction = MutableStateFlow<TransactionEntity?>(null)
     val initialTransaction: StateFlow<TransactionEntity?> = _initialTransaction.asStateFlow()
 
@@ -1746,7 +1754,14 @@ class TransactionDetailViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val txn = ensureMutable() ?: return@launch
-            val updated = txn.copy(amount = newAmount, currency = newCurrency)
+            val clampedReimbursable = txn.reimbursableAmount?.let { existing ->
+                if (existing > newAmount) newAmount else existing
+            }
+            val updated = txn.copy(
+                amount = newAmount,
+                currency = newCurrency,
+                reimbursableAmount = clampedReimbursable
+            )
             transactionRepository.updateTransaction(updated)
             accountBalanceRepository.applyTransactionBalanceShift(original = txn, updated = updated)
             txn.bankName?.let { b ->
@@ -2553,6 +2568,34 @@ class TransactionDetailViewModel @Inject constructor(
             val updated = txn.copy(isRecurring = isRecurring)
             transactionRepository.updateTransaction(updated)
             _transaction.value = updated
+        }
+    }
+
+    /** Saves or updates reimbursable tracking metadata (allowed on frozen transactions). */
+    fun saveReimbursable(amount: BigDecimal, dueAt: LocalDateTime, remind: Boolean) {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            transactionRepository.updateReimbursable(txn.id, amount, dueAt, remind)
+            com.pennywiseai.tracker.worker.ReimbursableReminderWorker.schedule(context, txn.id, dueAt, remind)
+            _transaction.value = txn.copy(
+                reimbursableAmount = amount,
+                reimbursableDueAt = dueAt,
+                reimbursableRemind = remind
+            )
+        }
+    }
+
+    /** Clears reimbursable tracking metadata from the transaction. */
+    fun removeReimbursable() {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            transactionRepository.updateReimbursable(txn.id, null, null, false)
+            com.pennywiseai.tracker.worker.ReimbursableReminderWorker.cancel(context, txn.id)
+            _transaction.value = txn.copy(
+                reimbursableAmount = null,
+                reimbursableDueAt = null,
+                reimbursableRemind = false
+            )
         }
     }
 

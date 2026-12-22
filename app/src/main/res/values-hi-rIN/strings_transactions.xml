@@ -77,8 +77,8 @@
     <string name="txn_detail_loan_borrowed_from">%1$s से उधार लिया</string>
     <string name="txn_detail_receipt_full_screen">रसीद फ़ुल स्क्रीन</string>
     <string name="txn_detail_close">बंद करें</string>
-    <string name="txn_detail_exclude_analytics_title">विश्लेषण से बाहर रखें</string>
-    <string name="txn_detail_exclude_analytics_subtitle">हिस्ट्री और बाकी राशि में रहेगा, खर्च के आँकड़ों में नहीं गिना जाएगा</string>
+    <string name="txn_detail_exclude_analytics_title">लेन-देन अनदेखा करें</string>
+    <string name="txn_detail_exclude_analytics_subtitle">ऑडिट और केवल देखने के लिए इतिहास में रखी जाती है, कहीं भी गिनी नहीं जाती</string>
     <string name="txn_detail_label_date_time">तारीख और समय</string>
     <string name="txn_detail_split_label">विभाजन</string>
     <plurals name="txn_detail_split_categories">

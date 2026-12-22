@@ -106,8 +106,8 @@
     <string name="txn_detail_loan_borrowed_from">Borrowed from %1$s</string>
     <string name="txn_detail_receipt_full_screen">Receipt full screen</string>
     <string name="txn_detail_close">Close</string>
-    <string name="txn_detail_exclude_analytics_title">Exclude from analytics</string>
-    <string name="txn_detail_exclude_analytics_subtitle">Kept in history &amp; balance, ignored in spending stats</string>
+    <string name="txn_detail_exclude_analytics_title">Ignore transaction</string>
+    <string name="txn_detail_exclude_analytics_subtitle">Kept in history for audit and view-only, not counted anywhere</string>
     <string name="txn_detail_label_date_time">Date &amp; Time</string>
     <string name="txn_detail_split_label">Split</string>
     <plurals name="txn_detail_split_categories">
@@ -122,6 +122,11 @@
         <item quantity="other">Tags</item>
     </plurals>
     <string name="txn_detail_label_status">Status</string>
+    <!-- Label of a transaction detail row that names the user&apos;s rule(s) that ran on this transaction -->
+    <plurals name="txn_detail_label_rules">
+        <item quantity="one">Rule applied</item>
+        <item quantity="other">Rules applied</item>
+    </plurals>
     <string name="txn_detail_status_recurring">Recurring</string>
     <string name="txn_detail_status_one_time">One-time</string>
     <string name="txn_detail_add_tag_hint">+ Add tags</string>
@@ -332,6 +337,38 @@
     <string name="add_receipt_check_cancel">Cancel</string>
     <string name="add_receipt_no_app">No app on this phone can do this. Try another option.</string>
     <string name="add_receipt_save_failed">Couldn\'t attach this receipt. Try another file.</string>
+    <string name="add_receipt_scan">Scan receipt</string>
+    <string name="add_receipt_scanning">Reading the receipt…</string>
+    <string name="add_receipt_scan_filled">Filled in from the receipt. Check it before you save.</string>
+    <string name="add_receipt_scan_kept">Receipt attached. Your entries were kept.</string>
+    <string name="add_receipt_scan_other_currency">The receipt\'s total may be in another currency, so it was left for you to fill in.</string>
+    <string name="add_receipt_scan_failed">Couldn\'t read this receipt. It\'s attached; fill in the details yourself.</string>
+    <!-- Reimbursable tracking & reminders -->
+    <string name="reimbursable_menu_mark">Mark as reimbursable</string>
+    <string name="reimbursable_menu_edit">Edit reimbursable</string>
+    <string name="reimbursable_dialog_title_mark">Mark as reimbursable</string>
+    <string name="reimbursable_dialog_title_edit">Reimbursement details</string>
+    <string name="reimbursable_field_amount">Reimbursable amount</string>
+    <string name="reimbursable_field_expected_by">Expected settlement date &amp; time</string>
+    <string name="reimbursable_checkbox_remind">Send daily %1$s reminders (from 3 days before)</string>
+    <string name="reimbursable_action_remove">Remove</string>
+    <string name="reimbursable_error_amount_invalid">Enter a valid amount</string>
+    <string name="reimbursable_error_amount_zero">Amount must be greater than 0</string>
+    <string name="reimbursable_error_amount_max">Cannot exceed %1$s</string>
+    <string name="reimbursable_error_past_date">Expected date &amp; time cannot be in the past</string>
+    <string name="reimbursable_hero_expected">%1$s expected by %2$s</string>
+    <string name="reimbursable_hero_settled">Fully reimbursed</string>
+    <string name="reimbursable_hero_mark_chip">+ Mark as reimbursable</string>
+    <string name="reimbursable_reminder_title_days">%1$s · %2$d days left for reimbursement</string>
+    <string name="reimbursable_reminder_title_tomorrow">%1$s · Due tomorrow for reimbursement</string>
+    <string name="reimbursable_reminder_title_today">%1$s · Reimbursement due today</string>
+    <string name="reimbursable_reminder_title_overdue">%1$s · Reimbursement overdue by %2$d days</string>
+    <string name="reimbursable_reminder_title_overdue_one">%1$s · Reimbursement overdue by 1 day</string>
+    <string name="reimbursable_reminder_text">%1$s remaining to be reimbursed</string>
+    <string name="reimbursable_reminder_action_postpone">Postpone</string>
+    <string name="reimbursable_enter_amount_first">Enter amount of transaction first</string>
+    <string name="reimbursable_reminder_channel_name">Reimbursement reminders</string>
+    <string name="reimbursable_reminder_channel_description">Daily reminders at the expected settlement time for pending reimbursements</string>
     <string name="txn_detail_receipt_no_pdf_app">No app on this phone can open PDFs</string>
     <string name="txn_detail_receipt_no_pdf_viewer">No app on this phone can open PDFs. Install a PDF viewer to see the whole bill.</string>
     <string name="add_sub_direction_expense">Expense</string>
@@ -459,7 +496,7 @@
     <string name="recurring_back">Back</string>
     <string name="recurring_add">Add recurring transaction</string>
     <string name="recurring_empty_title">No recurring transactions</string>
-    <string name="recurring_empty_hint">Schedule cash or manual spend to be added automatically — rent, an allowance, a weekly cleaner.</string>
+    <string name="recurring_empty_hint">Schedule cash or manual spend to be added automatically, like rent, an allowance, or a weekly cleaner.</string>
     <string name="recurring_section_active">Active</string>
     <string name="recurring_section_paused">Paused</string>
     <string name="recurring_frequency_daily">Daily</string>
@@ -507,7 +544,7 @@
     <string name="share_sheet_show">Show</string>
     <string name="share_sheet_transactions">Transactions</string>
     <string name="share_sheet_subscriptions">Subscriptions</string>
-    <string name="share_sheet_no_subscriptions">No subscriptions detected yet — Autocent finds these from recurring payments in your SMS.</string>
+    <string name="share_sheet_no_subscriptions">No subscriptions detected yet. Autocent finds these from recurring payments in your SMS.</string>
     <string name="share_sheet_period">Period</string>
     <string name="share_sheet_this_month">This month</string>
     <string name="share_sheet_last_month">Last month</string>

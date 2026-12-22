@@ -62,6 +62,8 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_OPEN_BILLS = "com.pennywiseai.tracker.OPEN_BILLS"
         const val ACTION_OPEN_AI_FEATURES = "com.pennywiseai.tracker.ACTION_OPEN_AI_FEATURES"
         const val ACTION_OPEN_AI_ACCESS = "com.pennywiseai.tracker.ACTION_OPEN_AI_ACCESS"
+        const val ACTION_OPEN_REIMBURSABLE = "com.pennywiseai.tracker.ACTION_OPEN_REIMBURSABLE"
+        const val EXTRA_OPEN_REIMBURSABLE = "com.pennywiseai.tracker.OPEN_REIMBURSABLE"
 
         /**
          * Deep link that jumps straight to Add Transaction: `pennywise://add`.
@@ -79,6 +81,8 @@ class MainActivity : FragmentActivity() {
 
     // Transaction ID to edit when launched from notification
     var editTransactionId by mutableStateOf<Long?>(null)
+        private set
+    var editTransactionOpenReimbursable by mutableStateOf(false)
         private set
 
     // Add Transaction to open when launched from a shortcut/widget, with any draft to fill in
@@ -140,7 +144,10 @@ class MainActivity : FragmentActivity() {
         }
         handleOAuthIntent(intent)
 
-        val editCompleteCallback = { editTransactionId = null }
+        val editCompleteCallback = {
+            editTransactionId = null
+            editTransactionOpenReimbursable = false
+        }
         val addShortcutCallback = { openAddTransaction = null }
         val sharedTextCallback = { sharedText = null }
 
@@ -162,6 +169,7 @@ class MainActivity : FragmentActivity() {
             ) {
                 PennyWiseApp(
                     editTransactionId = editTransactionId,
+                    editTransactionOpenReimbursable = editTransactionOpenReimbursable,
                     openAddTransaction = openAddTransaction,
                     onEditComplete = editCompleteCallback,
                     onAddTransactionShortcutHandled = addShortcutCallback,
@@ -319,8 +327,16 @@ class MainActivity : FragmentActivity() {
             val transactionId = intent.getLongExtra(SmsBroadcastReceiver.EXTRA_TRANSACTION_ID, -1)
             if (transactionId != -1L) {
                 editTransactionId = transactionId
+                editTransactionOpenReimbursable = false
                 // A tapped alert auto-cancels without a callback; recount the stack's header.
                 SmsBroadcastReceiver.updateAlertGroup(this)
+            }
+        }
+        if (intent?.action == ACTION_OPEN_REIMBURSABLE) {
+            val transactionId = intent.getLongExtra(SmsBroadcastReceiver.EXTRA_TRANSACTION_ID, -1)
+            if (transactionId != -1L) {
+                editTransactionId = transactionId
+                editTransactionOpenReimbursable = intent.getBooleanExtra(EXTRA_OPEN_REIMBURSABLE, true)
             }
         }
         if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {

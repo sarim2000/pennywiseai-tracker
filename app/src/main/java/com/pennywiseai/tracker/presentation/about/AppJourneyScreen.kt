@@ -107,6 +107,13 @@ fun AppJourneyScreen(
                 content = stringResource(R.string.app_journey_pennywise_body, Constants.Brand.APP_NAME),
                 modifier = Modifier.reveal(2)
             )
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+            TextButton(
+                onClick = { uriHandler.openUri("https://github.com/sarim2000/pennywiseai-tracker") },
+                modifier = Modifier.align(Alignment.Start)
+            ) {
+                Text("Check out PennyWise on GitHub ↗")
+            }
 
             JourneyChapterCard(
                 title = stringResource(R.string.app_journey_name_title, Constants.Brand.APP_NAME),

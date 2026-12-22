@@ -2,7 +2,10 @@ package com.pennywiseai.tracker.presentation.settings
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.Help
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AcUnit
@@ -20,7 +23,6 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.FolderZip
@@ -148,7 +150,7 @@ internal val settingsSearchEntries: List<SettingsSearchEntry> = listOf(
     ),
     SettingsSearchEntry(
         R.string.settings_smart_rules_title, R.string.settings_accounts_categories_title,
-        Icons.Default.Rule, Color(0xFFEF4444), SearchTarget.Section(SettingsSection.ACCOUNTS),
+        Icons.AutoMirrored.Filled.Rule, Color(0xFFEF4444), SearchTarget.Section(SettingsSection.ACCOUNTS),
         "rules automatic categorize block merchant utr location radius sender"
     ),
     SettingsSearchEntry(
@@ -163,7 +165,7 @@ internal val settingsSearchEntries: List<SettingsSearchEntry> = listOf(
     ),
     SettingsSearchEntry(
         R.string.settings_tags_review_toggle_title, R.string.settings_accounts_categories_title,
-        Icons.Default.Label, Color(0xFFEF4444), SearchTarget.Section(SettingsSection.ACCOUNTS),
+        Icons.AutoMirrored.Filled.Label, Color(0xFFEF4444), SearchTarget.Section(SettingsSection.ACCOUNTS),
         "tags review reminder notification 12am needs wants"
     ),
     SettingsSearchEntry(
@@ -173,7 +175,7 @@ internal val settingsSearchEntries: List<SettingsSearchEntry> = listOf(
     ),
     SettingsSearchEntry(
         R.string.settings_transaction_tags_review_title, R.string.settings_accounts_categories_title,
-        Icons.Default.FactCheck, Color(0xFFEF4444), SearchTarget.Section(SettingsSection.ACCOUNTS),
+        Icons.AutoMirrored.Filled.FactCheck, Color(0xFFEF4444), SearchTarget.Section(SettingsSection.ACCOUNTS),
         "transaction tags review needs wants flip verify"
     ),
     SettingsSearchEntry(

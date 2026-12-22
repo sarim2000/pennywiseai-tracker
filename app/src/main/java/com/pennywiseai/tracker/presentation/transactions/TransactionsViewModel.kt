@@ -1964,26 +1964,27 @@ class TransactionsViewModel @Inject constructor(
                     val matchesAlias = merchantAliases.value[transaction.merchantName]
                         ?.contains(searchQuery, ignoreCase = true) == true
 
+                    // When amounts are hidden, numeric queries must not match SMS text or amounts (#1870).
+                    val cleanedQuery = searchQuery.replace(",", "").replace(" ", "").trim()
+                    val isNumericQuery = cleanedQuery.isNotEmpty() && cleanedQuery.all { it.isDigit() || it == '.' }
+                    val hideNumbers = com.pennywiseai.tracker.utils.AmountPrivacy.hidden && isNumericQuery
+
                     // Check SMS body (full text search)
-                    val matchesSmsBody = transaction.smsBody?.contains(searchQuery, ignoreCase = true) == true
+                    val matchesSmsBody = !hideNumbers && transaction.smsBody?.contains(searchQuery, ignoreCase = true) == true
                     
                     // Check if search query matches amount
-                    val matchesAmount = try {
-                        // Remove commas and spaces from search query for number parsing
-                        val cleanedQuery = searchQuery.replace(",", "").replace(" ", "").trim()
-                        
-                        // Check if it's a valid number and matches the amount
-                        if (cleanedQuery.isNotEmpty() && cleanedQuery.all { it.isDigit() || it == '.' }) {
+                    val matchesAmount = if (hideNumbers || !isNumericQuery) {
+                        false
+                    } else {
+                        try {
                             val amountString = transaction.amount.toPlainString()
                             // Support both exact and partial matches
-                            amountString.contains(cleanedQuery) || 
+                            amountString.contains(cleanedQuery) ||
                             // Also match formatted amount (e.g., "1,000" matches "1000")
                             amountString.replace(",", "").contains(cleanedQuery)
-                        } else {
+                        } catch (e: Exception) {
                             false
                         }
-                    } catch (e: Exception) {
-                        false
                     }
                     
                     matchesMerchant || matchesDescription || matchesReference || matchesTag || matchesAlias || matchesSmsBody || matchesAmount

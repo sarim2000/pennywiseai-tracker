@@ -713,6 +713,86 @@ object PennyWiseMigrations {
     }
 
     /**
+     * Flags every row of an account no SMS ever wrote a balance to (no `sms_source`) as
+     * holding the currency the user chose: such an account was made by hand, so its stored
+     * currency is the one picked in Add Account. Plain GROUP BY that SQLite 3.18 runs.
+     */
+    const val BACKFILL_CURRENCY_CHOSEN = """
+        UPDATE account_balances SET currency_chosen = 1
+        WHERE bank_name || char(31) || account_last4 IN (
+            SELECT bank_name || char(31) || account_last4 FROM account_balances
+            GROUP BY bank_name, account_last4
+            HAVING SUM(sms_source IS NOT NULL) = 0 AND SUM(source_type IN ('MANUAL', 'OPENING')) > 0)
+    """
+
+    /**
+     * Consolidated upstream schema additions (upstream v76->v81, excluding #1835 investment accounts):
+     * - #1821: subscriptions.my_share_amount, subscriptions.share_split_count
+     * - #1831: transactions.counts_as_spending + EMI backfill (derived account-type flag
+     *          matching live transfers into LOAN accounts; excludes duplicates & loan-to-loan).
+     * - #1757/#1841: transactions.loan_credit
+     * - #1883: account_balances.currency_chosen + BACKFILL_CURRENCY_CHOSEN
+     */
+    val MIGRATION_77_78 = object : Migration(77, 78) {
+        override suspend fun migrate(db: SQLiteConnection) {
+            if (!db.hasColumn("subscriptions", "my_share_amount")) {
+                db.execSQL("ALTER TABLE subscriptions ADD COLUMN my_share_amount TEXT DEFAULT NULL")
+            }
+            if (!db.hasColumn("subscriptions", "share_split_count")) {
+                db.execSQL("ALTER TABLE subscriptions ADD COLUMN share_split_count INTEGER DEFAULT NULL")
+            }
+            if (!db.hasColumn("transactions", "counts_as_spending")) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN counts_as_spending INTEGER NOT NULL DEFAULT 0")
+            }
+            if (!db.hasColumn("transactions", "loan_credit")) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN loan_credit TEXT DEFAULT NULL")
+            }
+            if (!db.hasColumn("account_balances", "currency_chosen")) {
+                db.execSQL("ALTER TABLE account_balances ADD COLUMN currency_chosen INTEGER NOT NULL DEFAULT 0")
+            }
+            db.execSQL(
+                """
+                UPDATE transactions SET counts_as_spending = 1
+                WHERE is_deleted = 0 AND transaction_type = 'TRANSFER'
+                  AND duplicate_of_id IS NULL
+                  AND IFNULL((SELECT UPPER(ab.account_type) FROM account_balances ab
+                              WHERE ab.bank_name = transactions.to_bank_name
+                                AND ab.account_last4 = transactions.to_account
+                                AND ab.account_type IS NOT NULL
+                              ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') = 'LOAN'
+                  AND IFNULL((SELECT UPPER(ab.account_type) FROM account_balances ab
+                              WHERE ab.bank_name = IFNULL(transactions.from_bank_name,
+                                  CASE WHEN transactions.account_number = transactions.from_account THEN transactions.bank_name END)
+                                AND ab.account_last4 = transactions.from_account
+                                AND ab.account_type IS NOT NULL
+                              ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') != 'LOAN'
+                """.trimIndent()
+            )
+            db.execSQL(BACKFILL_CURRENCY_CHOSEN.trimIndent())
+        }
+    }
+
+    /**
+     * Adds user-managed reimbursable tracking & reminder columns to `transactions`:
+     * - reimbursable_amount: expected reimbursement amount (nullable; null = not marked)
+     * - reimbursable_due_at: expected settlement date/time
+     * - reimbursable_remind: whether daily 9 AM reminders are enabled
+     */
+    val MIGRATION_78_79 = object : Migration(78, 79) {
+        override suspend fun migrate(db: SQLiteConnection) {
+            if (!db.hasColumn("transactions", "reimbursable_amount")) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN reimbursable_amount TEXT DEFAULT NULL")
+            }
+            if (!db.hasColumn("transactions", "reimbursable_due_at")) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN reimbursable_due_at TEXT DEFAULT NULL")
+            }
+            if (!db.hasColumn("transactions", "reimbursable_remind")) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN reimbursable_remind INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+    }
+
+    /**
      * Single source of truth for the migration list. Both the Hilt-built
      * database (DatabaseModule.providePennyWiseDatabase) and the
      * BroadcastReceiver fallback path (PennyWiseDatabase.getInstance) reference this.
@@ -751,6 +831,8 @@ object PennyWiseMigrations {
         MIGRATION_74_75,
         MIGRATION_75_76,
         MIGRATION_76_77,
+        MIGRATION_77_78,
+        MIGRATION_78_79,
     )
 }
 

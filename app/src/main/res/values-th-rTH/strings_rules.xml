@@ -235,7 +235,7 @@
     <string name="onboarding_start_scanning">เริ่มสแกน</string>
     <string name="onboarding_finish">เสร็จสิ้น</string>
     <string name="onboarding_bank_missing_title">ไม่พบธนาคารของคุณ?</string>
-    <string name="onboarding_bank_missing_body">ขอให้รองรับธนาคารของคุณ แล้วเราจะเพิ่มลงใน Autocent</string>
+    <string name="onboarding_bank_missing_body">ตรวจสอบธนาคารที่รองรับหรือรายงานบั๊กบน GitHub</string>
     <string name="onboarding_bank_missing_action">ขอธนาคารของคุณ</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
     <string name="chat_downloading_model">กำลังดาวน์โหลดโมเดล...</string>
@@ -387,7 +387,7 @@
     <string name="rules_batch_change_account">บัญชี: %1$s → %2$s</string>
     <string name="rules_batch_change_reference">ข้อมูลอ้างอิง: %1$s → %2$s</string>
     <string name="rules_batch_change_recurring">ที่เกิดซ้ำ: %1$s → %2$s</string>
-    <string name="rules_batch_change_excluded">แยกออกจากการวิเคราะห์: %1$s → %2$s</string>
+    <string name="rules_batch_change_excluded">ไม่นับรายการนี้: %1$s → %2$s</string>
     <string name="rules_batch_change_currency">สกุลเงิน: %1$s → %2$s</string>
     <string name="rules_batch_change_location">ตำแหน่ง: %1$s</string>
     <string name="rules_batch_none">(ไม่มี)</string>
@@ -456,7 +456,7 @@
     <string name="rules_field_location">ตำแหน่ง</string>
     <string name="rules_field_reference">ข้อมูลอ้างอิง / UTR</string>
     <string name="rules_field_is_recurring">ที่เกิดซ้ำ</string>
-    <string name="rules_field_excluded_from_analytics">แยกออกจากการวิเคราะห์</string>
+    <string name="rules_field_excluded_from_analytics">ไม่นับรายการนี้</string>
     <string name="rules_field_currency">สกุลเงิน</string>
     <string name="rules_field_sms_sender">ผู้ส่ง SMS</string>
     <!-- Rule operators (condition chips) -->
@@ -567,7 +567,7 @@
     <string name="rules_preview_field_location">ตำแหน่ง</string>
     <string name="rules_preview_field_reference">ข้อมูลอ้างอิง</string>
     <string name="rules_preview_field_is_recurring">ที่เกิดซ้ำ</string>
-    <string name="rules_preview_field_excluded_from_analytics">แยกออกจากการวิเคราะห์</string>
+    <string name="rules_preview_field_excluded_from_analytics">ไม่นับ (ดูอย่างเดียว)</string>
     <string name="rules_preview_field_currency">สกุลเงิน</string>
     <string name="rules_preview_field_sms_sender">ผู้ส่ง SMS</string>
     <string name="rules_preview_field_generic">ฟิลด์</string>

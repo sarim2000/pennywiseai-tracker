@@ -14,7 +14,7 @@
     <string name="shortcut_add_transaction_long">Adicionar transação</string>
     <string name="support_title">Apoie o desenvolvimento</string>
     <string name="support_subtitle">Feito por um dev solo — uma pequena gorjeta ajuda a continuar 🦉</string>
-    <string name="support_dialog_body">O Autocent é gratuito e de código aberto, feito por um único desenvolvedor. Tudo já está liberado nesta versão. Se o app for útil para você, uma gorjeta ajuda a manter o projeto 🦉</string>
+    <string name="support_dialog_body">O Autocent é totalmente gratuito, de código aberto e não tem plano Pro nem recursos pagos. Se ele economiza seu tempo e você quiser ajudar a cobrir tokens de IA ou hospedagem, uma pequena gorjeta via UPI é muito bem-vinda!</string>
     <string name="support_pay_via_upi">Pagar via UPI</string>
     <string name="support_close">Fechar</string>
     <string name="support_copy_upi_id">Copiar ID UPI</string>

@@ -547,7 +547,7 @@ object BankViews {
         val cat = SupportedBanks.catalogue
         val path = "/banks"
         val pageTitle =
-            "Supported banks — ${cat.totalBanks} banks, ${cat.totalCountries} countries"
+            "Supported banks - ${cat.totalBanks} banks, ${cat.totalCountries} countries"
         val description = clampDescription(
             "Every bank and payment service ${BrandConfig.APP_NAME} reads SMS from: ${cat.totalBanks} across " +
                 "${cat.totalCountries} countries, with automatic, offline expense tracking."
@@ -571,8 +571,6 @@ object BankViews {
                             +"${cat.totalBanks} banks and payment services across "
                             +"${cat.totalCountries} countries — all parsed on your own device."
                         }
-
-                        downloadCta()
 
                         cat.countries.forEach { country ->
                             div(classes = "country-head") {
@@ -598,11 +596,17 @@ object BankViews {
                             +"Parsers are written from real message formats, so a missing bank usually "
                             +"just needs a couple of sample messages. Paste one into the "
                             a(href = "/tools/parse") { +"parser tool" }
-                            +" and report it, or open an issue on "
-                            a(href = BrandConfig.ISSUES_URL) {
-                                +"GitHub"
+                            +" and report it, or open an issue on GitHub: use "
+                            a(href = BrandConfig.UPSTREAM_ISSUES_URL, target = "_blank") {
+                                attributes["rel"] = "noopener noreferrer"
+                                +"${BrandConfig.UPSTREAM_NAME} (${BrandConfig.UPSTREAM_REPO_URL.removePrefix("https://github.com/")})"
                             }
-                            +"."
+                            +" for SMS parser issues, and "
+                            a(href = BrandConfig.ISSUES_URL, target = "_blank") {
+                                attributes["rel"] = "noopener noreferrer"
+                                +"${BrandConfig.APP_NAME} (${BrandConfig.REPO_URL.removePrefix("https://github.com/")})"
+                            }
+                            +" for Email parser issues."
                         }
 
                         pageFooter()

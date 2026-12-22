@@ -19,6 +19,7 @@ COPY pennywise-web/gradle ./gradle
 COPY pennywise-web/gradlew pennywise-web/gradlew.bat ./
 COPY pennywise-web/server/build.gradle.kts ./server/
 COPY pennywise-web/server/src ./server/src
+COPY docs/upstream_overlap.json ./server/src/main/resources/upstream-overlap.json
 
 RUN gradle :server:shadowJar --no-daemon
 

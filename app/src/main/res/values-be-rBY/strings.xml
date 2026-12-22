@@ -14,7 +14,7 @@
     <string name="shortcut_add_transaction_long">Дадаць транзакцыю</string>
     <string name="support_title">Падтрымаць распрацоўку</string>
     <string name="support_subtitle">Робіць адзін распрацоўшчык — невялікі донат дапамагае працягваць 🦉</string>
-    <string name="support_dialog_body">Autocent бясплатны і з адкрытым кодам, яго робіць адзін распрацоўшчык. У гэтай зборцы ўжо ўсё адкрыта. Калі праграма вам карысная, невялікі донат дапаможа яе развіваць 🦉</string>
+    <string name="support_dialog_body">Autocent цалкам бясплатны і з адкрытым зыходным кодам, без версіі Pro ці платных функцый. Калі ён эканоміць ваш час і вы хочаце дапамагчы пакрыць выдаткі на токены ШІ або хостынг, невялікі UPI-данат будзе вельмі дарэчы!</string>
     <string name="support_pay_via_upi">Аплаціць праз UPI</string>
     <string name="support_close">Закрыць</string>
     <string name="support_copy_upi_id">Скапіяваць UPI ID</string>

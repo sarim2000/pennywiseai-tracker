@@ -22,7 +22,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 109
-        versionName = "2.25.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
@@ -54,11 +54,22 @@ android {
         buildConfigField("String", "UPSTREAM_BASE_VERSION", "\"$upstreamBaseVersion\"")
     }
 
+    val fdroidSplitApks = providers.gradleProperty("fdroidSplitApks").orNull.toBoolean()
+    val hasReleaseSigningEnv = !System.getenv("RELEASE_STORE_FILE").isNullOrBlank()
+
     signingConfigs {
-        // Only create signing config for non-F-Droid builds
-        if (!gradle.startParameter.taskNames.any { it.contains("fdroid", ignoreCase = true) }) {
+        // Only create signing config for non-F-Droid builds, OR when CI explicitly passes env secrets
+        // (keeps upstream F-Droid reproducible builds untouched).
+        if (!gradle.startParameter.taskNames.any { it.contains("fdroid", ignoreCase = true) } || hasReleaseSigningEnv) {
             val localPropertiesFile = rootProject.file("local.properties")
-            if (localPropertiesFile.exists()) {
+            if (hasReleaseSigningEnv) {
+                create("release") {
+                    storeFile = file(System.getenv("RELEASE_STORE_FILE"))
+                    storePassword = System.getenv("RELEASE_STORE_PASSWORD") ?: ""
+                    keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: ""
+                    keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: ""
+                }
+            } else if (localPropertiesFile.exists()) {
                 create("release") {
                     val localProperties = Properties()
                     localProperties.load(localPropertiesFile.inputStream())
@@ -81,9 +92,11 @@ android {
             dimension = "version"
             isDefault = true // <--- Add this here
             // F-Droid builds will use their own signing
-            // Only include ARM architectures for F-Droid (no x86 emulator support)
-            ndk {
-                abiFilters += setOf("arm64-v8a", "armeabi-v7a")
+            // Only restrict F-Droid to ARM architectures when not building CI split APKs for all ABIs.
+            if (!fdroidSplitApks) {
+                ndk {
+                    abiFilters += setOf("arm64-v8a", "armeabi-v7a")
+                }
             }
             // Type-safe flavor check for code that adapts to F-Droid (everything
             // unlocked, tip-jar instead of Pro). Beats matching BuildConfig.FLAVOR
@@ -100,7 +113,7 @@ android {
 
     splits {
         abi {
-            // Disable splits for F-Droid builds and bundle builds
+            // Disable splits for F-Droid builds and bundle builds unless CI requests -PfdroidSplitApks=true.
             //noinspection WrongGradleMethod
             val runTasks = gradle.startParameter.taskNames.map { it.lowercase() }
             //noinspection WrongGradleMethod
@@ -108,7 +121,7 @@ android {
             //noinspection WrongGradleMethod
             val isFdroidBuild = runTasks.any { it.contains("fdroid") }
 
-            isEnable = !(isBundleBuild || isFdroidBuild)
+            isEnable = !isBundleBuild && (!isFdroidBuild || fdroidSplitApks)
 
             reset()
             include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
@@ -368,10 +381,14 @@ dependencies {
     // FdroidBillingGateway stub and does not need the dep.
     "standardImplementation"(libs.billing.ktx)
 
+    // Receipt scan OCR — enabled for BOTH standard and fdroid flavors. Tesseract (Apache-2.0)
+    // runs fully on-device with the English model in src/main/assets/tessdata.
+    implementation(libs.tesseract4android)
+
     testImplementation(kotlin("test"))
 }
 
-android.sourceSets["androidTest"].assets.srcDir("$projectDir/schemas")
+android.sourceSets["androidTest"].assets.directories.add("$projectDir/schemas")
 // androidx.test asks for concurrent-futures 1.2.0, but AGP holds test classpaths to
 // the app's runtime version (1.1.0, via Glance), so no androidTest resolves without
 // this. Test-only: the app stays on 1.1.0.

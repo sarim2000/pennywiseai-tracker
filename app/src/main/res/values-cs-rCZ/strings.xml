@@ -14,7 +14,7 @@
     <string name="shortcut_add_transaction_long">Přidat transakci</string>
     <string name="support_title">Podpořit vývoj</string>
     <string name="support_subtitle">Vyvíjí jeden vývojář – malé spropitné pomáhá 🦉</string>
-    <string name="support_dialog_body">Autocent je zdarma a open source a vyvíjí ho jeden vývojář. V této verzi je už vše odemčené. Pokud vám aplikace pomáhá, malé spropitné ji udrží v chodu 🦉</string>
+    <string name="support_dialog_body">Autocent je zcela zdarma, open source a nemá žádnou verzi Pro ani placené funkce. Pokud vám šetří čas a chcete pomoci pokrýt náklady na AI tokeny nebo hosting, malé UPI spropitné velmi potěší!</string>
     <string name="support_pay_via_upi">Zaplatit přes UPI</string>
     <string name="support_close">Zavřít</string>
     <string name="support_copy_upi_id">Kopírovat UPI ID</string>

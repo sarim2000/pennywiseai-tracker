@@ -253,7 +253,7 @@
     <string name="onboarding_start_scanning">Začít skenovat</string>
     <string name="onboarding_finish">Dokončit</string>
     <string name="onboarding_bank_missing_title">Nenašli jsme vaši banku?</string>
-    <string name="onboarding_bank_missing_body">Požádejte o podporu své banky a přidáme ji do Autocent.</string>
+    <string name="onboarding_bank_missing_body">Zkontrolujte podporované banky nebo nahlaste chyby na GitHub.</string>
     <string name="onboarding_bank_missing_action">Požádat o banku</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
     <string name="chat_downloading_model">Stahování modelu...</string>
@@ -426,7 +426,7 @@
     <string name="rules_batch_change_account">Účet: %1$s → %2$s</string>
     <string name="rules_batch_change_reference">Reference: %1$s → %2$s</string>
     <string name="rules_batch_change_recurring">Opakující se: %1$s → %2$s</string>
-    <string name="rules_batch_change_excluded">Vyloučit z analýzy: %1$s → %2$s</string>
+    <string name="rules_batch_change_excluded">Ignorovat transakci: %1$s → %2$s</string>
     <string name="rules_batch_change_currency">Měna: %1$s → %2$s</string>
     <string name="rules_batch_change_location">Poloha: %1$s</string>
     <string name="rules_batch_none">(nic)</string>
@@ -498,7 +498,7 @@
     <string name="rules_field_location">Poloha</string>
     <string name="rules_field_reference">Reference / UTR</string>
     <string name="rules_field_is_recurring">Opakující se</string>
-    <string name="rules_field_excluded_from_analytics">Vyloučit z analýzy</string>
+    <string name="rules_field_excluded_from_analytics">Ignorovat transakci</string>
     <string name="rules_field_currency">Měna</string>
     <string name="rules_field_sms_sender">Odesílatel SMS</string>
     <!-- Rule operators (condition chips) -->
@@ -609,7 +609,7 @@
     <string name="rules_preview_field_location">poloha</string>
     <string name="rules_preview_field_reference">reference</string>
     <string name="rules_preview_field_is_recurring">opakující se</string>
-    <string name="rules_preview_field_excluded_from_analytics">vyloučeno z analýzy</string>
+    <string name="rules_preview_field_excluded_from_analytics">ignorováno (jen k zobrazení)</string>
     <string name="rules_preview_field_currency">měna</string>
     <string name="rules_preview_field_sms_sender">odesílatel SMS</string>
     <string name="rules_preview_field_generic">pole</string>

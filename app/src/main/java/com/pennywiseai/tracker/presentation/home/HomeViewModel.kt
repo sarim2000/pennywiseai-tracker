@@ -897,8 +897,11 @@ class HomeViewModel @Inject constructor(
                 // Cache the raw (unfiltered) balances for refreshAccountBalances/refreshHiddenAccounts
                 _cachedAccountBalances.value = allBalances
 
-                // Filter out hidden accounts and apply business filter
-                val balances = filterVisibleBalances(allBalances, hiddenAccounts)
+                // Filter out hidden accounts, apply business filter, and honour dragged order (#1823).
+                val balances = com.pennywiseai.tracker.data.preferences.AccountOrderStore.sorted(
+                    filterVisibleBalances(allBalances, hiddenAccounts),
+                    com.pennywiseai.tracker.data.preferences.AccountOrderStore(context).keys()
+                )
                 // Separate credit cards from regular accounts (hide zero balance accounts).
                 // Loan accounts land in neither: they are owed, not spendable (#792).
                 val rawRegularAccounts = spendableAccounts(balances)

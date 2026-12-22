@@ -514,7 +514,7 @@
     <string name="faq_external_automation_answer">نعم! فعّل الأتمتة الخارجية من الإعدادات ← البيانات والنسخ الاحتياطي (مع مفتاح سري اختياري) لإرسال أوامر الإنشاء والتعديل والحذف — راجع دليل الأتمتة داخل التطبيق. تنبيه: يجب أن تكون الفئة والوسوم موجودة مسبقًا في التطبيق.</string>
     <string name="faq_still_need_help_section">لا تزال بحاجة إلى مساعدة؟</string>
     <string name="faq_report_issue_title">الإبلاغ عن مشكلة</string>
-    <string name="faq_report_issue_subtitle">تقديم تقارير الأخطاء، طلبات البنك، أو تحسينات الميزات على GitHub</string>
+    <string name="faq_report_issue_subtitle">تقديم تقارير الأخطاء على GitHub</string>
     <string name="settings_demo_mode_title">الوضع التجريبي</string>
     <string name="settings_demo_mode_subtitle">إظهار أرقام تجريبية ومعاملات وهمية</string>
     <string name="settings_show_ai_section_title">إظهار قسم الذكاء الاصطناعي</string>
@@ -575,9 +575,9 @@
     <string name="about_tag_open_source">مفتوح المصدر</string>
     <string name="about_community_section">المجتمع والمصدر</string>
     <string name="about_github">مستودع GitHub</string>
-    <string name="about_github_desc">الرمز المصدري والإصدارات والمساهمات</string>
+    <string name="about_github_desc">الرمز المصدري والإصدارات</string>
     <string name="about_issues">الإبلاغ عن مشكلة</string>
-    <string name="about_issues_desc">تقارير الأخطاء واقتراحات الميزات</string>
+    <string name="about_issues_desc">تقارير الأخطاء</string>
     <string name="about_releases">ما الجديد</string>
     <string name="about_releases_desc">ملاحظات الإصدار وسجل التغييرات</string>
     <string name="about_support_section">دعم Autocent</string>
@@ -777,11 +777,11 @@
     <string name="app_journey_missing_title">ما الذي كان ينقصني</string>
     <string name="app_journey_missing_body">استخدمت تطبيق تتبع مصاريف SMS مغلق المصدر لسنوات لأنه كان يحلل الرسائل بدقة، ويكتشف المكررات، ويربط الاستردادات، ويقدم واجهة جيدة. لكنه كان مغلق المصدر وبدون دعم Beancount أو قواعد تلقائية أو قفل للأرقام الحساسة. كما لم يكن يدعم ربط المبالغ المقدمة لدفع مستقبلي بشكل صحيح. التطبيقات على GitHub كانت تحتوي على بعض هذه الميزات، لكن ليس جميعها معاً.</string>
     <string name="app_journey_pennywise_title">اكتشاف PennyWise</string>
-    <string name="app_journey_pennywise_body">ثم وجدت PennyWise! كان يغطي بالفعل معظم ما أعجبني في التطبيق مغلق المصدر، بما في ذلك تحليل SMS والميزانيات والاشتراكات والقروض وواجهة قوية. والأفضل من ذلك أنه كان مفتوح المصدر! وُجد %1$s بفضل هذا الأساس.</string>
+    <string name="app_journey_pennywise_body">ثم وجدت PennyWise. كان يحتوي بالفعل على تحليل SMS والميزانيات والاشتراكات والقروض وواجهة نظيفة، وكان مفتوح المصدر. أعجبني تصميم PennyWise القديم حقاً، لذلك يحافظ %1$s على ذلك الأسلوب بدلاً من ملاحقة كل إعادة تصميم. تغيرت واجهة PennyWise الأصلية كثيراً وتحصل على تحديثات متكررة، لذا تستحق التجربة أيضاً.</string>
     <string name="app_journey_name_title">لماذا اسم %1$s؟</string>
-    <string name="app_journey_name_body">جاء الاسم من أتمتة أكبر قدر ممكن حول المال. ويشمل ذلك الآن قراءة رسائل البريد البنكية أيضاً، لأن بعض البنوك ترسل SMS للمبالغ الكبيرة فقط بينما تبقى تنبيهات البريد مجانية. فوق PennyWise أضفت استيراد وتصدير Beancount، وأقفال البيانات الحساسة، ورمز PIN مخصص، وقفل الاهتزاز، وروابط الاسترداد، ومجموعات المكررات، وفترات التجميد، وFinancial Brain، والنسخ الاحتياطية المجدولة، والمزيد!</string>
+    <string name="app_journey_name_body">فوق PennyWise، يضيف %1$s تحليل بريد البنوك (Gmail OAuth وIMAP وEmail Bridge وتنبيهات ntfy)، واستيراد وتصدير Beancount، وأقفال البيانات الحساسة، ورمز PIN مخصص، وShake Lock، وتجميع المكررات بأولوية SMS على البريد، وفترات التجميد، وFinancial Brain، والنسخ الاحتياطية المجدولة. كما يدعم PennyWise الرسمي الآن روابط الاسترداد والتعويض، ومسح الإيصالات، وإعادة ترتيب الحسابات، وحساب أقساط القروض ضمن الإنفاق، وتذكيرات فواتير البطاقات، مع التخطيط لدعم تحليل البريد رسمياً هناك أيضاً.</string>
     <string name="app_journey_ai_title">مبني بمساعدة الذكاء الاصطناعي</string>
-    <string name="app_journey_ai_body">أنا مهندس حاسوب بنيت تطبيقات أندرويد قبل وجود Kotlin بوقت طويل. ما زلت أتعلم Kotlin، وقد بنيت %1$s بمساعدة كبيرة من الذكاء الاصطناعي. التطبيق مجاني، ولأندرويد فقط، ولا توجد نسخة Pro. لأن هذا الفرع ابتعد كثيراً عن المشروع الأصلي، قد لا تصل الإصلاحات وعمليات الدمج بنفس السرعة دائماً. رموز الذكاء الاصطناعي تكلف مالاً، وإذا ساعدك التطبيق فكر في التبرع. يبدأ من روبية واحدة فقط!</string>
+    <string name="app_journey_ai_body">أنا مهندس حاسوب كتبت تطبيقات أندرويد قبل وجود Kotlin. ما زلت أتعلم Kotlin، لذا بنيت %1$s بمساعدة كبيرة من الذكاء الاصطناعي. التطبيق مجاني، ولأندرويد فقط، وبدون نسخة Pro. لأن هذا الفرع ابتعد كثيراً عن المشروع الأصلي، فإن الإصلاحات وعمليات الدمج تتم ببطء عندما يتوفر لي الوقت. رموز الذكاء الاصطناعي تكلف مالاً، فإذا وفر عليك التطبيق الوقت فإن مساهمة بسيطة تساعد في تغطيتها.</string>
     <string name="faq_web_guide_title">الدليل عبر الإنترنت</string>
-    <string name="faq_web_guide_subtitle">لقطات شاشة وشروحات خطوة بخطوة على autocent.paresh.is-cool.dev</string>
+    <string name="faq_web_guide_subtitle">لقطات شاشة وشروحات خطوة بخطوة</string>
 </resources>

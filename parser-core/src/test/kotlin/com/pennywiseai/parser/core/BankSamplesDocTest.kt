@@ -212,7 +212,7 @@ class BankSamplesDocTest {
                     bank = parser.getBankName(),
                     sender = sender,
                     message = message,
-                    currency = parsed.currency ?: parser.getCurrency(),
+                    currency = parsed.currency,
                     amount = parsed.amount.toPlainString(),
                     type = parsed.type.name,
                     merchant = parsed.merchant,

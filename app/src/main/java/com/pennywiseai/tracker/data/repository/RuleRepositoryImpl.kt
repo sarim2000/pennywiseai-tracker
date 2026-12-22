@@ -119,6 +119,9 @@ class RuleRepositoryImpl @Inject constructor(
         return ruleApplicationDao.getApplicationCountForRule(ruleId)
     }
 
+    override fun observeRuleNamesForTransaction(transactionId: Long) =
+        ruleApplicationDao.observeRuleNamesForTransaction(transactionId.toString())
+
     override suspend fun deleteRuleApplicationsForTransaction(transactionId: String) {
         ruleApplicationDao.deleteApplicationsByTransaction(transactionId)
     }

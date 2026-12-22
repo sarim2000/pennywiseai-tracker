@@ -241,7 +241,7 @@
     <string name="onboarding_start_scanning">Anza Kusoma</string>
     <string name="onboarding_finish">Maliza</string>
     <string name="onboarding_bank_missing_title">Hukupata benki yako?</string>
-    <string name="onboarding_bank_missing_body">Omba usaidizi wa benki yako na tutaiongeza kwenye Autocent.</string>
+    <string name="onboarding_bank_missing_body">Angalia benki zinazotumika au ripoti hitilafu kwenye GitHub.</string>
     <string name="onboarding_bank_missing_action">Omba benki yako</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
     <string name="chat_downloading_model">Inapakua Modeli...</string>
@@ -400,7 +400,7 @@
     <string name="rules_batch_change_account">Akaunti: %1$s → %2$s</string>
     <string name="rules_batch_change_reference">Rejeleo: %1$s → %2$s</string>
     <string name="rules_batch_change_recurring">Inayojirudia: %1$s → %2$s</string>
-    <string name="rules_batch_change_excluded">Ondoa kwenye Uchanganuzi: %1$s → %2$s</string>
+    <string name="rules_batch_change_excluded">Puuza muamala: %1$s → %2$s</string>
     <string name="rules_batch_change_currency">Sarafu: %1$s → %2$s</string>
     <string name="rules_batch_change_location">Mahali: %1$s</string>
     <string name="rules_batch_none">(hakuna)</string>
@@ -470,7 +470,7 @@
     <string name="rules_field_location">Mahali</string>
     <string name="rules_field_reference">Rejeleo / UTR</string>
     <string name="rules_field_is_recurring">Inayojirudia</string>
-    <string name="rules_field_excluded_from_analytics">Ondoa kwenye Uchanganuzi</string>
+    <string name="rules_field_excluded_from_analytics">Puuza muamala</string>
     <string name="rules_field_currency">Sarafu</string>
     <string name="rules_field_sms_sender">Mtumaji wa SMS</string>
     <!-- Rule operators (condition chips) -->
@@ -581,7 +581,7 @@
     <string name="rules_preview_field_location">mahali</string>
     <string name="rules_preview_field_reference">rejeleo</string>
     <string name="rules_preview_field_is_recurring">inayojirudia</string>
-    <string name="rules_preview_field_excluded_from_analytics">imeondolewa kwenye uchanganuzi</string>
+    <string name="rules_preview_field_excluded_from_analytics">imepuuzwa (ya kutazamwa tu)</string>
     <string name="rules_preview_field_currency">sarafu</string>
     <string name="rules_preview_field_sms_sender">mtumaji wa SMS</string>
     <string name="rules_preview_field_generic">sehemu</string>

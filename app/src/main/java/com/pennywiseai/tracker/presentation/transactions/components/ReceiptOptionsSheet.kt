@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Visibility
@@ -27,6 +28,7 @@ fun ReceiptOptionsSheet(
     onTakePhoto: () -> Unit,
     onChooseFromGallery: () -> Unit,
     onChoosePdf: () -> Unit = {},
+    onScanReceipt: (() -> Unit)? = null,
     onRemoveReceipt: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -91,6 +93,18 @@ fun ReceiptOptionsSheet(
                     onChoosePdf()
                 }
             )
+
+            if (onScanReceipt != null) {
+                @Suppress("DEPRECATION")
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.add_receipt_scan)) },
+                    leadingContent = { Icon(Icons.Default.DocumentScanner, contentDescription = null) },
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                        onDismiss()
+                        onScanReceipt()
+                    }
+                )
+            }
 
             @Suppress("DEPRECATION")
             if (hasReceipt) {

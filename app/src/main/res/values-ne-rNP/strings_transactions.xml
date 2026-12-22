@@ -77,8 +77,8 @@
     <string name="txn_detail_loan_borrowed_from">%1$s बाट सापटी लिइयो</string>
     <string name="txn_detail_receipt_full_screen">रसिद पूरा स्क्रिनमा</string>
     <string name="txn_detail_close">बन्द गर्नुहोस्</string>
-    <string name="txn_detail_exclude_analytics_title">विश्लेषणबाट हटाउनुहोस्</string>
-    <string name="txn_detail_exclude_analytics_subtitle">इतिहास र बालान्समा रहन्छ, खर्चको तथ्याङ्कमा गनिँदैन</string>
+    <string name="txn_detail_exclude_analytics_title">कारोबार बेवास्ता गर्नुहोस्</string>
+    <string name="txn_detail_exclude_analytics_subtitle">अडिट र हेर्नका लागि मात्र इतिहासमा राखिन्छ, कतै गणना गरिँदैन</string>
     <string name="txn_detail_label_date_time">मिति र समय</string>
     <string name="txn_detail_split_label">विभाजन</string>
     <plurals name="txn_detail_split_categories">

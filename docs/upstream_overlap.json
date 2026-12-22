@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "upstream_repo": "https://github.com/sarim2000/pennywiseai-tracker",
+  "upstream_site": "https://pennywise.zynth.dev",
+  "last_checked_commit": "ba58d9ba8",
+  "last_checked_version": "2.28.0",
+  "last_updated": "2026-12-22",
+  "note": "Deterministic catalog of features Autocent originally built (or maintains independently) that upstream PennyWise now offers officially or has announced. Update this JSON during upstream syncs — both the website (/why-autocent) and app docs read from it without requiring AI rewriting.",
+  "overlapping_features": [
+    {
+      "id": "refund_reimbursement_links",
+      "name": "Refund & reimbursement links",
+      "status": "available",
+      "upstream_ref": "#1793",
+      "upstream_url": "https://github.com/sarim2000/pennywiseai-tracker/pull/1793",
+      "since_upstream_version": "2.28.0",
+      "summary": "Link incoming refunds or reimbursements back to the purchases they offset. Autocent uses its own transaction_links model and translates upstream refund_links during backup import."
+    },
+    {
+      "id": "email_parsing",
+      "name": "Email transaction parsing",
+      "status": "planned",
+      "upstream_ref": "privacy-policy",
+      "upstream_url": "https://pennywise.zynth.dev/privacy",
+      "since_upstream_version": null,
+      "summary": "Upstream PennyWise's privacy policy indicates official email parsing support is coming. Autocent already supports Gmail OAuth, IMAP + App Password, Email Bridge, and ntfy wake-up."
+    },
+    {
+      "id": "receipt_ocr",
+      "name": "On-device receipt scan OCR",
+      "status": "available",
+      "upstream_ref": "#1492",
+      "upstream_url": "https://github.com/sarim2000/pennywiseai-tracker/pull/1492",
+      "since_upstream_version": "2.28.0",
+      "summary": "Scan a receipt photo on-device with Tesseract to fill transaction details. Upstream enables this on Standard builds only; Autocent enables it on all builds."
+    },
+    {
+      "id": "account_reorder",
+      "name": "Drag-to-reorder accounts",
+      "status": "available",
+      "upstream_ref": "#1823",
+      "upstream_url": "https://github.com/sarim2000/pennywiseai-tracker/pull/1823",
+      "since_upstream_version": "2.28.0",
+      "summary": "Reorder bank accounts, credit cards, and loan accounts by dragging. Synced into Autocent."
+    },
+    {
+      "id": "loan_emi_spending",
+      "name": "Loan EMI transfers counted as spending",
+      "status": "available",
+      "upstream_ref": "#1831",
+      "upstream_url": "https://github.com/sarim2000/pennywiseai-tracker/pull/1831",
+      "since_upstream_version": "2.28.0",
+      "summary": "Transfers into Loan accounts count toward spending totals while remaining transfers for balances. Synced into Autocent."
+    },
+    {
+      "id": "credit_card_bill_reminders",
+      "name": "Credit card bill due reminders",
+      "status": "available",
+      "upstream_ref": "#1828",
+      "upstream_url": "https://github.com/sarim2000/pennywiseai-tracker/pull/1828",
+      "since_upstream_version": "2.28.0",
+      "summary": "Notifications 3 days and 1 day before an unpaid credit card bill is due. Synced into Autocent."
+    }
+  ]
+}

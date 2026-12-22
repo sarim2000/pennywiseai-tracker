@@ -504,7 +504,7 @@
     <string name="faq_external_automation_answer">Ndiyo! Washa Uendeshaji wa nje katika Mipangilio → Data na Nakala (na ufunguo wa siri ukipenda) kutuma amri za Kuunda, Kuhariri au Kufuta — ona Mwongozo ndani ya app. Kidokezo: kategoria na lebo unazotuma lazima ziwe tayari zipo ndani ya Autocent.</string>
     <string name="faq_still_need_help_section">Bado Unahitaji Msaada?</string>
     <string name="faq_report_issue_title">Ripoti Tatizo</string>
-    <string name="faq_report_issue_subtitle">Tuma ripoti za hitilafu, maombi ya benki, au mapendekezo ya vipengele kwenye GitHub</string>
+    <string name="faq_report_issue_subtitle">Tuma ripoti za hitilafu kwenye GitHub</string>
     <string name="settings_demo_mode_title">Hali ya Maonyesho (Demo)</string>
     <string name="settings_demo_mode_subtitle">Onyesha nambari za maonyesho na miamala ya mfano</string>
     <string name="settings_show_ai_section_title">Onyesha sehemu ya AI</string>
@@ -565,9 +565,9 @@
     <string name="about_tag_open_source">Chanzo Huria</string>
     <string name="about_community_section">Jumuiya na Chanzo</string>
     <string name="about_github">Hifadhi ya GitHub</string>
-    <string name="about_github_desc">Msimbo wa chanzo, matoleo na michango</string>
+    <string name="about_github_desc">Msimbo wa chanzo na matoleo</string>
     <string name="about_issues">Ripoti Tatizo</string>
-    <string name="about_issues_desc">Ripoti za hitilafu na mapendekezo ya vipengele</string>
+    <string name="about_issues_desc">Ripoti za hitilafu</string>
     <string name="about_releases">Nini Kipya</string>
     <string name="about_releases_desc">Maelezo ya toleo na mabadiliko</string>
     <string name="about_support_section">Saidia Autocent</string>
@@ -721,11 +721,11 @@
     <string name="app_journey_missing_title">Kilichokuwa kinakosekana</string>
     <string name="app_journey_missing_body">Nilitumia programu isiyo wazi ya kufuatilia matumizi ya SMS kwa miaka mingi kwa sababu ilisoma ujumbe vizuri, ikatambua nakala, ikaunganisha marejesho na ilikuwa na kiolesura kizuri. Lakini haikuwa chanzo huria na haikuwa na Beancount, kanuni za kiotomatiki, wala kufuli la namba nyeti. Hata malipo ya awali kwa matumizi ya baadaye hayakuweza kuunganishwa vizuri. Programu kwenye GitHub zilikuwa na baadhi ya vipengele hivi, lakini si vyote pamoja.</string>
     <string name="app_journey_pennywise_title">Kupata PennyWise</string>
-    <string name="app_journey_pennywise_body">Kisha nilipata PennyWise! Tayari ilikuwa na karibu kila kitu nilichopenda kwenye ile programu ya awali, ikiwemo kusoma SMS, bajeti, usajili, mikopo na UI imara. Bora zaidi, ilikuwa chanzo huria! %1$s ipo kwa sababu ya msingi huo.</string>
+    <string name="app_journey_pennywise_body">Kisha nikapata PennyWise. Tayari ilikuwa na usomaji wa SMS, bajeti, usajili, mikopo na muonekano safi, na ilikuwa huria. Nilipenda sana muonekano wa zamani wa PennyWise, kwa hiyo %1$s inadumisha mtindo huo badala ya kufuata kila mabadiliko. PennyWise ya asili imebadilisha UI yake sana na inapata masasisho mara kwa mara, kwa hiyo nayo inafaa kuangaliwa.</string>
     <string name="app_journey_name_title">Kwa nini jina %1$s?</string>
-    <string name="app_journey_name_body">Jina linatokana na kujiendesha kwa mambo mengi iwezekanavyo kuhusu pesa. Sasa hilo linajumuisha kusoma barua pepe za benki pia, kwa sababu baadhi ya benki hutuma SMS kwa kiasi kikubwa tu ilhali barua pepe zinabaki bure. Juu ya PennyWise, nimeongeza kuagiza/kuhamisha Beancount, kufuli la data nyeti, PIN maalum, Shake Lock, viungo vya marejesho, makundi ya nakala, Freeze Periods, Financial Brain, nakala rudufu za ratiba na zaidi!</string>
+    <string name="app_journey_name_body">Juu ya PennyWise, %1$s inaongeza usomaji wa barua pepe za benki (Gmail OAuth, IMAP, Email Bridge na ntfy), uingizaji na utoaji wa Beancount, kufuli la data nyeti, PIN maalum, Shake Lock, kukusanya nakala kwa kipaumbele cha SMS juu ya barua pepe, vipindi vya kugandisha, Financial Brain na nakala za ratiba. Viungo vya marejesho, skani ya risiti, kupanga akaunti, malipo ya mkopo kama matumizi na vikumbusho vya bili za kadi sasa vinasaidiwa rasmi pia na PennyWise, na usomaji wa barua pepe umepangwa huko.</string>
     <string name="app_journey_ai_title">Imejengwa kwa AI</string>
-    <string name="app_journey_ai_body">Mimi ni mhandisi wa kompyuta aliyeunda programu za Android muda mrefu kabla ya Kotlin kuwepo. Bado ninajifunza Kotlin, na niliunda %1$s kwa msaada mkubwa wa AI. Ni bure, kwa Android pekee, na haina toleo la Pro. Kwa sababu fork hii imetoka mbali na msingi wa awali, marekebisho na masasisho ya upstream yanaweza yasije kwa kasi ile ile. Tokeni za AI zinagharimu pesa, na kama programu hii imekusaidia, fikiria kuchangia. Kuanzia rupia 1 tu!</string>
+    <string name="app_journey_ai_body">Mimi ni mhandisi wa kompyuta niliyetengeneza programu za Android muda mrefu kabla ya Kotlin kuwepo. Bado najifunza Kotlin, kwa hiyo nilijenga %1$s kwa msaada mkubwa wa AI. Ni bure, kwa Android pekee, na haina toleo la Pro. Kwa sababu fork hii imetoka mbali na asili, marekebisho na uunganishaji kutoka upstream hufanyika taratibu ninapopata muda. Tokeni za AI zinagharimu pesa, kwa hiyo ikiwa programu inakuokolea muda, mchango mdogo husaidia kuzifidia.</string>
     <string name="faq_web_guide_title">Mwongozo wa Mtandaoni</string>
-    <string name="faq_web_guide_subtitle">Picha za skrini na maelekezo hatua kwa hatua katika autocent.paresh.is-cool.dev</string>
+    <string name="faq_web_guide_subtitle">Picha za skrini na maelekezo hatua kwa hatua</string>
 </resources>

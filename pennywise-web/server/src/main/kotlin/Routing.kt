@@ -20,6 +20,7 @@ import com.example.ui.BankViews
 import com.example.ui.BankViews.respondBankPage
 import com.example.ui.BankViews.respondBanksIndex
 import com.example.ui.BankViews.respondCountryPage
+import com.example.ui.PrivacyViews.respondPrivacyPage
 import com.example.ui.TermsViews.respondTermsPage
 import com.example.ui.WhyViews.respondWhyPage
 import com.example.ui.HomeViews.respondHomePage
@@ -49,6 +50,10 @@ fun Application.configureRouting() {
             NDBBankParser(),
             // ComBank (Sri Lanka, #848) — the web tester advertises its sample too.
             ComBankParser(),
+            // Bank of Ceylon (Sri Lanka, #1825) — the web tester advertises its sample too.
+            BOCBankParser(),
+            // Fineco (Italy, #1832) — the web tester advertises its sample too.
+            FinecoBankParser(),
             // Ethiopia (#716) — Bank of Abyssinia.
             BankOfAbyssiniaParser(),
             // ZamZam Bank (Ethiopia) (#720)
@@ -78,6 +83,7 @@ fun Application.configureRouting() {
             if (call.request.queryParameters["app"] == "1") call.respondGuideHub()
             else call.respondHomePage()
         }
+        get("/privacy") { call.respondPrivacyPage() }
         get("/terms") { call.respondTermsPage() }
         get("/why-autocent") { call.respondWhyPage() }
         get("/guide") { call.respondGuideHub() }

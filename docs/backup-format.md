@@ -68,7 +68,7 @@ A FULL export also writes each soft-deleted transaction that has an `smsBody`
 into `database.transactions`, as an ordinary row with `"isDeleted": true`. Its
 links are cleared (`loanId`, `loanContribution`, `lentSharesTotal`,
 `receiptPath`, `groupId`, `transferPairId`, `reimbursementStatus`,
-`reimbursedById`). It keeps its `DELETED_<id>_` hash, `smsBody`, `smsSender`
+`reimbursedById`, `reimbursableAmount`, `reimbursableDueAt`, `reimbursableRemind`). It keeps its `DELETED_<id>_` hash, `smsBody`, `smsSender`
 and `dateTime`, which the rescan uses (`getAnyBySms`) to skip an SMS the user
 deleted. Without the record, "Scan all messages again" after a restore would book
 the SMS again. Deleted manual rows are not exported: a rescan can't recreate them.

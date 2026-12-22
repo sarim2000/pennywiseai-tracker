@@ -40,6 +40,8 @@ material3 = "1.5.0-beta02"
 haze = "2.1.0"
 composeCharts = "1.0.0"
 billingKtx = "9.1.0"
+# Tesseract OCR for Android (on-device receipt scan, both flavors); from JitPack, see settings.gradle.kts.
+tesseract4android = "4.9.0"
 leakcanary = "3.0-alpha-9"
 bouncycastle = "1.72"
 zip4j = "2.11.5"
@@ -109,6 +111,7 @@ haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
 haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
 compose-charts = { module = "io.github.ehsannarmani:compose-charts", version.ref = "composeCharts" }
 billing-ktx = { module = "com.android.billingclient:billing-ktx", version.ref = "billingKtx" }
+tesseract4android = { module = "cz.adaptech.tesseract4android:tesseract4android", version.ref = "tesseract4android" }
 bcpg-jdk15to18 = { module = "org.bouncycastle:bcpg-jdk15to18", version.ref = "bouncycastle" }
 zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
 screenshot-validation-api = { group = "com.android.tools.screenshot", name = "screenshot-validation-api", version.ref = "screenshotValidationApi" }

@@ -504,7 +504,7 @@
     <string name="faq_external_automation_answer">हाँ! डेटा और बैकअप में बाहरी ऑटोमेशन चालू करें (चाहें तो सीक्रेट की लगाएँ) और Create, Edit या Delete ब्रॉडकास्ट भेजें — उदाहरण ऑटोमेशन गाइड में हैं। ध्यान रहे: ब्रॉडकास्ट में दी गई श्रेणी और टैग ऐप में पहले से मौजूद होने चाहिए।</string>
     <string name="faq_still_need_help_section">अभी भी मदद चाहिए?</string>
     <string name="faq_report_issue_title">समस्या रिपोर्ट करें</string>
-    <string name="faq_report_issue_subtitle">GitHub पर बग रिपोर्ट, बैंक जोड़ने का अनुरोध या फ़ीचर सुझाव भेजें</string>
+    <string name="faq_report_issue_subtitle">GitHub पर बग रिपोर्ट भेजें</string>
     <string name="settings_demo_mode_title">डेमो मोड</string>
     <string name="settings_demo_mode_subtitle">डेमो आँकड़े और काल्पनिक लेन-देन दिखाएँ</string>
     <string name="settings_show_ai_section_title">AI अनुभाग दिखाएँ</string>
@@ -565,9 +565,9 @@
     <string name="about_tag_open_source">ओपन सोर्स</string>
     <string name="about_community_section">समुदाय और स्रोत</string>
     <string name="about_github">GitHub रिपॉजिटरी</string>
-    <string name="about_github_desc">सोर्स कोड, रिलीज़ और योगदान</string>
+    <string name="about_github_desc">सोर्स कोड और रिलीज़</string>
     <string name="about_issues">समस्या की रिपोर्ट करें</string>
-    <string name="about_issues_desc">बग रिपोर्ट और सुविधा सुझाव</string>
+    <string name="about_issues_desc">बग रिपोर्ट</string>
     <string name="about_releases">नया क्या है</string>
     <string name="about_releases_desc">रिलीज़ नोट्स और चेंजलॉग</string>
     <string name="about_support_section">Autocent का समर्थन करें</string>
@@ -721,11 +721,11 @@
     <string name="app_journey_missing_title">क्या कमी थी</string>
     <string name="app_journey_missing_body">मैं कई सालों तक एक क्लोज्ड-सोर्स SMS खर्च ट्रैकर इस्तेमाल करता था क्योंकि वह मैसेज अच्छे से पढ़ता था, डुप्लीकेट पकड़ता था, रिफंड लिंक करता था और उसका इंटरफेस अच्छा था। लेकिन वह क्लोज्ड सोर्स था और उसमें Beancount सपोर्ट, ऑटोमैटिक रूल्स और संवेदनशील नंबर लॉक करने की सुविधा नहीं थी। जब कोई व्यक्ति किसी आने वाले खर्च के लिए पहले से पैसे दे देता था, तो उसे भी ठीक से लिंक नहीं किया जा सकता था। GitHub के ऐप्स में इनमें से कुछ फीचर थे, लेकिन सभी एक साथ नहीं।</string>
     <string name="app_journey_pennywise_title">PennyWise मिलना</string>
-    <string name="app_journey_pennywise_body">फिर मुझे PennyWise मिला! इसमें मेरी पुरानी ऐप वाली ज़्यादातर चीज़ें पहले से थीं, जैसे SMS पार्सिंग, बजट, सब्सक्रिप्शन, लोन और एक बेहतरीन UI। सबसे अच्छी बात यह थी कि यह ओपन सोर्स था! %1$s इसी नींव की वजह से मौजूद है।</string>
+    <string name="app_journey_pennywise_body">फिर मुझे PennyWise मिला। इसमें पहले से SMS पार्सिंग, बजट, सब्सक्रिप्शन, लोन और एक साफ़ इंटरफ़ेस था, और यह ओपन सोर्स था। मुझे PennyWise का पुराना लेआउट बहुत पसंद था, इसलिए %1$s हर नए डिज़ाइन के पीछे भागने के बजाय वही शैली बनाए रखता है। मूल PennyWise का UI अब काफी बदल चुका है और वहाँ लगातार अपडेट आते रहते हैं, इसलिए उसे भी जरूर देखें।</string>
     <string name="app_journey_name_title">नाम %1$s क्यों?</string>
-    <string name="app_journey_name_body">यह नाम पैसे से जुड़ी ज़्यादा से ज़्यादा चीज़ें ऑटोमेट करने के विचार से आया। अब इसमें बैंक ईमेल पढ़ना भी शामिल है, क्योंकि कई बैंक सिर्फ़ बड़ी रकम के लिए SMS भेजते हैं जबकि ईमेल अलर्ट मुफ़्त रहते हैं। PennyWise के ऊपर मैंने Beancount इम्पोर्ट/एक्सपोर्ट, सेंसिटिव डेटा लॉक, कस्टम PIN, Shake Lock, रिफंड लिंक, डुप्लीकेट क्लस्टर, Freeze Periods, Financial Brain, शेड्यूल्ड बैकअप और भी बहुत कुछ जोड़ा है!</string>
+    <string name="app_journey_name_body">PennyWise के ऊपर %1$s बैंक ईमेल पार्सिंग (Gmail OAuth, IMAP, Email Bridge और ntfy वेक-अप), Beancount इम्पोर्ट/एक्सपोर्ट, संवेदनशील डेटा लॉक, कस्टम PIN, Shake Lock, ईमेल के ऊपर SMS प्राथमिकता के साथ डुप्लिकेट ग्रुपिंग, Freeze Periods, Financial Brain और शेड्यूल्ड बैकअप जोड़ता है। रिफंड/रीइम्बर्समेंट लिंक, रसीद स्कैनिंग, अकाउंट रीऑर्डर, लोन EMI खर्च और क्रेडिट कार्ड बिल रिमाइंडर अब आधिकारिक रूप से PennyWise में भी उपलब्ध हैं, और वहाँ ईमेल पार्सिंग की भी योजना है।</string>
     <string name="app_journey_ai_title">AI की मदद से बनाया गया</string>
-    <string name="app_journey_ai_body">मैं एक कंप्यूटर इंजीनियर हूँ जिसने Kotlin आने से बहुत पहले Android ऐप्स बनाए थे। मैं अभी भी Kotlin सीख रहा हूँ और मैंने %1$s को AI की बड़ी मदद से बनाया है। यह मुफ़्त है, सिर्फ़ Android के लिए है और इसमें कोई Pro वर्ज़न नहीं है। क्योंकि यह फोर्क मूल प्रोजेक्ट से काफ़ी अलग हो चुका है, इसलिए फिक्स और अपस्ट्रीम मर्ज हमेशा एक जैसी रफ़्तार से नहीं हो सकते। AI टोकन में पैसे लगते हैं, और अगर यह ऐप आपके काम आया हो तो डोनेट करने पर विचार करें। सिर्फ़ 1 रुपये से शुरुआत!</string>
+    <string name="app_journey_ai_body">मैं एक कंप्यूटर इंजीनियर हूँ जिसने Kotlin आने से काफी पहले Android ऐप बनाए थे। मैं अभी Kotlin सीख रहा हूँ, इसलिए मैंने %1$s को AI की काफी मदद से बनाया है। यह मुफ़्त है, केवल Android के लिए है और इसमें कोई Pro वर्ज़न नहीं है। क्योंकि यह फ़ॉर्क मूल प्रोजेक्ट से काफी अलग हो गया है, बग फिक्स और अपस्ट्रीम मर्ज धीरे-धीरे ही होते हैं जब मेरे पास समय होता है। AI टोकन में पैसे लगते हैं, इसलिए अगर यह ऐप आपका समय बचाता है तो एक छोटी सी टिप इन्हें पूरा करने में मदद करती है।</string>
     <string name="faq_web_guide_title">ऑनलाइन गाइड</string>
-    <string name="faq_web_guide_subtitle">autocent.paresh.is-cool.dev पर स्क्रीनशॉट और चरण-दर-चरण गाइड</string>
+    <string name="faq_web_guide_subtitle">स्क्रीनशॉट और चरण-दर-चरण गाइड</string>
 </resources>

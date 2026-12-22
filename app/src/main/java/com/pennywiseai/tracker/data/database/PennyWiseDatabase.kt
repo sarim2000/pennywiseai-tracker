@@ -78,7 +78,7 @@ import com.pennywiseai.tracker.data.database.entity.WebhookProfileEntity
  * that needs to record the version it was exported against. Bump this in lock-
  * step with any schema change.
  */
-const val SCHEMA_VERSION = 77
+const val SCHEMA_VERSION = 79
 
 /**
  * The PennyWise Room database.

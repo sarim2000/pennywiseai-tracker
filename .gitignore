@@ -109,3 +109,4 @@ email-bridge/__pycache__/
 email-bridge/.pytest_cache/
 email-bridge/data/
 /.idea/
+/local-stuff/

@@ -145,11 +145,11 @@ val LocalUiDensity = staticCompositionLocalOf { UiDensity.COMPACT }
  */
 internal fun typographyFor(appFont: AppFont, latinScript: Boolean, darkTheme: Boolean = false): Typography =
     if (!latinScript) {
-        getTypography(FontFamily.Default)
+        getTypography(FontFamily.Default.withCurrencySigns())
     } else {
         when (appFont) {
-            AppFont.SYSTEM -> getTypography(FontFamily.Default)
-            AppFont.SN_PRO -> getTypography(SNProFontFamily)
+            AppFont.SYSTEM -> getTypography(FontFamily.Default.withCurrencySigns())
+            AppFont.SN_PRO -> getTypography(SNProFontFamily.withCurrencySigns())
             AppFont.GOOGLE_SANS_FLEX -> googleSansFlexTypography(
                 if (darkTheme) GoogleSansFlexAxes.DARK_GRADE else GoogleSansFlexAxes.LIGHT_GRADE
             )

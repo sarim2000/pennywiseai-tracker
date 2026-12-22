@@ -14,7 +14,7 @@
     <string name="shortcut_add_transaction_long">เพิ่มธุรกรรม</string>
     <string name="support_title">สนับสนุนการพัฒนา</string>
     <string name="support_subtitle">สร้างโดยนักพัฒนาคนเดียว ทิปเล็กๆ ช่วยให้ไปต่อได้ 🦉</string>
-    <string name="support_dialog_body">Autocent ใช้ฟรีและเป็นโอเพนซอร์ส สร้างโดยนักพัฒนาคนเดียว ในเวอร์ชันนี้ทุกอย่างปลดล็อกไว้หมดแล้ว ถ้าแอปนี้มีประโยชน์กับคุณ ทิปเล็กๆ ช่วยให้ไปต่อได้ 🦉</string>
+    <string name="support_dialog_body">Autocent ใช้งานได้ฟรีทั้งหมด เป็นโอเพนซอร์ส และไม่มีเวอร์ชัน Pro หรือฟีเจอร์แบบเสียเงิน หากช่วยประหยัดเวลาให้คุณและคุณต้องการช่วยค่าโทเค็น AI หรือโฮสติ้ง ทิปเล็กๆ ผ่าน UPI จะเป็นพระคุณอย่างยิ่ง!</string>
     <string name="support_pay_via_upi">จ่ายผ่าน UPI</string>
     <string name="support_close">ปิด</string>
     <string name="support_copy_upi_id">คัดลอก UPI ID</string>

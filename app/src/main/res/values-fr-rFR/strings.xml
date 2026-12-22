@@ -14,7 +14,7 @@
     <string name="shortcut_add_transaction_long">Ajouter une transaction</string>
     <string name="support_title">Soutenir le développement</string>
     <string name="support_subtitle">Développé par une seule personne — un petit pourboire aide à continuer 🦉</string>
-    <string name="support_dialog_body">Autocent est gratuit et open source, développé par une seule personne. Tout est déjà débloqué dans cette version. Si l\'app vous est utile, un pourboire aide à continuer 🦉</string>
+    <string name="support_dialog_body">Autocent est entièrement gratuit, open source, sans version Pro ni fonctionnalités payantes. S\'il vous fait gagner du temps et que vous souhaitez aider à couvrir les jetons IA ou l\'hébergement, un petit pourboire UPI est très apprécié !</string>
     <string name="support_pay_via_upi">Payer par UPI</string>
     <string name="support_close">Fermer</string>
     <string name="support_copy_upi_id">Copier l\'ID UPI</string>

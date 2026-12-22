@@ -164,7 +164,10 @@ fun BudgetCard(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             Text(
-                text = if (isOverBudget) {
+                // While hidden, "•••• over budget" / "•••• left" leaks status (#1870): show masked spent.
+                text = if (com.pennywiseai.tracker.utils.AmountPrivacy.hidden) {
+                    CurrencyFormatter.formatCurrency(groupSpending.totalActual, currency)
+                } else if (isOverBudget) {
                     stringResource(R.string.budget_card_over_budget, CurrencyFormatter.formatCurrency(remainingAbs, currency))
                 } else {
                     stringResource(R.string.budget_card_remaining, CurrencyFormatter.formatCurrency(groupSpending.remaining.coerceAtLeast(BigDecimal.ZERO), currency))

@@ -781,13 +781,23 @@ fun TransactionTabContent(
             }
 
             // ── Receipt ──
+            val scanToastContext = LocalContext.current
+            val scanToastText = uiState.receiptScanMessage?.asString()
+            LaunchedEffect(scanToastText) {
+                if (scanToastText != null) {
+                    Toast.makeText(scanToastContext, scanToastText, Toast.LENGTH_LONG).show()
+                    viewModel.clearReceiptScanMessage()
+                }
+            }
             ReceiptPickerSection(
                 receiptUri = uiState.receiptUri,
                 onReceiptSelected = { uri -> viewModel.updateReceiptUri(uri) },
+                onScanReceipt = { uri -> viewModel.scanReceipt(uri) },
                 onReceiptRemoved = { viewModel.updateReceiptUri(null) },
                 onCreateCameraUri = { viewModel.createCameraUri() },
                 receiptError = uiState.receiptError?.asString(),
                 checking = uiState.checkingReceipt,
+                scanning = uiState.scanningReceipt,
                 onCancelCheck = viewModel::cancelReceiptCheck
             )
 
@@ -1336,17 +1346,28 @@ fun ReceiptPickerSection(
     onReceiptSelected: (android.net.Uri) -> Unit,
     onReceiptRemoved: () -> Unit,
     onCreateCameraUri: () -> android.net.Uri,
+    onScanReceipt: ((android.net.Uri) -> Unit)? = null,
     receiptError: String? = null,
     checking: Boolean = false,
+    scanning: Boolean = false,
     onCancelCheck: () -> Unit = {}
 ) {
+    var pendingScan by remember { mutableStateOf(false) }
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri -> uri?.let { onReceiptSelected(it) } }
+    ) { uri ->
+        val scan = pendingScan
+        pendingScan = false
+        uri?.let { if (scan && onScanReceipt != null) onScanReceipt(it) else onReceiptSelected(it) }
+    }
     // Some phones report a photo picker that is switched off; the plain file chooser still lists photos.
     val galleryFallbackLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
-    ) { uri -> uri?.let { onReceiptSelected(it) } }
+    ) { uri ->
+        val scan = pendingScan
+        pendingScan = false
+        uri?.let { if (scan && onScanReceipt != null) onScanReceipt(it) else onReceiptSelected(it) }
+    }
 
     val pdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -1527,6 +1548,21 @@ fun ReceiptPickerSection(
                 Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(Dimensions.Icon.small))
                 Spacer(modifier = Modifier.width(Spacing.xs))
                 Text(stringResource(R.string.add_receipt_pdf))
+            }
+            if (onScanReceipt != null) {
+                OutlinedButton(
+                    onClick = {
+                        pendingScan = true
+                        pickPhoto()
+                    },
+                    enabled = !scanning && !checking,
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    Icon(Icons.Default.DocumentScanner, contentDescription = null, modifier = Modifier.size(Dimensions.Icon.small))
+                    Spacer(modifier = Modifier.width(Spacing.xs))
+                    Text(stringResource(if (scanning) R.string.add_receipt_scanning else R.string.add_receipt_scan))
+                }
             }
         }
     }

@@ -174,11 +174,11 @@ class EmailSyncManager @Inject constructor(
             val imapResult = if (runImap) {
                 if (includeAllSenders) {
                     imapClient.rescanAllInboxMessages(
-                        imapConfig.host, imapConfig.port, imapConfig.email, imapPassword!!, sinceMillis
+                        imapConfig.host, imapConfig.port, imapConfig.email, imapPassword, sinceMillis
                     ) { processed, total -> onProgress(processed, total, 0, 0) }
                 } else {
                     imapClient.rescanMessages(
-                        imapConfig.host, imapConfig.port, imapConfig.email, imapPassword!!, sinceMillis
+                        imapConfig.host, imapConfig.port, imapConfig.email, imapPassword, sinceMillis
                     ) { processed, total -> onProgress(processed, total, 0, 0) }
                 }
             } else null
@@ -348,7 +348,7 @@ class EmailSyncManager @Inject constructor(
             }
 
             val gmailResult = if (hasGmailScope) fetchFromGmailOAuth() else null
-            val imapResult = if (hasImapCreds) fetchFromImapWith(imapConfig.host, imapConfig.port, imapConfig.email, imapPassword!!) else null
+            val imapResult = if (hasImapCreds) fetchFromImapWith(imapConfig.host, imapConfig.port, imapConfig.email, imapPassword) else null
 
             val fetchedEmails = buildList {
                 gmailResult?.getOrNull()?.emails?.let(::addAll)

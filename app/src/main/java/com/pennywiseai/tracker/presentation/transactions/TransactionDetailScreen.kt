@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.presentation.transactions.components.ExcludeFromAnalyticsCard
 import com.pennywiseai.tracker.presentation.transactions.components.MarkAsLoanBottomSheet
+import com.pennywiseai.tracker.presentation.transactions.components.ReimbursableDialog
 import com.pennywiseai.tracker.presentation.transactions.components.TransactionHeroSection
 import com.pennywiseai.tracker.presentation.goals.AddToGoalSheet
 import com.pennywiseai.tracker.presentation.transactions.links.LinkedTransactionsSheet
@@ -186,6 +187,7 @@ fun TransactionDetailScreen(
     onNavigateToGoal: (Long) -> Unit = {},
     onCreateGoal: () -> Unit = {},
     onNavigateToTransaction: (Long) -> Unit = {},
+    openReimbursable: Boolean = false,
     viewModel: TransactionDetailViewModel = hiltViewModel(),
     goalsViewModel: TransactionGoalsViewModel = hiltViewModel(),
     splitViewModel: SplitBillViewModel = hiltViewModel()
@@ -321,6 +323,16 @@ fun TransactionDetailScreen(
     }
 
     var showActionsMenu by remember { mutableStateOf(false) }
+    var showReimbursableDialog by rememberSaveable { mutableStateOf(false) }
+    var reimbursableAutoFocus by rememberSaveable { mutableStateOf(false) }
+    var handledOpenReimbursable by rememberSaveable(transactionId, openReimbursable) { mutableStateOf(false) }
+    LaunchedEffect(openReimbursable, transaction?.id) {
+        if (openReimbursable && !handledOpenReimbursable && transaction != null) {
+            handledOpenReimbursable = true
+            reimbursableAutoFocus = false
+            showReimbursableDialog = true
+        }
+    }
 
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -587,6 +599,10 @@ fun TransactionDetailScreen(
                     }
                 },
                 onUnlockIncome = { (context as? androidx.fragment.app.FragmentActivity)?.let { act -> viewModel.unlockIncome(act) } },
+                onReimbursableClick = {
+                    reimbursableAutoFocus = txn.reimbursableAmount == null
+                    showReimbursableDialog = true
+                },
                 modifier = Modifier.padding(paddingValues)
             )
         }
@@ -642,6 +658,25 @@ fun TransactionDetailScreen(
                 onDismiss = viewModel::closeMergeDuplicatesSheet,
                 isPrivacyLocked = com.pennywiseai.tracker.utils.AmountPrivacy.shouldMaskIncome(isIncomeHiddenByDefault),
                 onUnlockIncome = { (context as? androidx.fragment.app.FragmentActivity)?.let { act -> viewModel.unlockIncome(act) } }
+            )
+        }
+    }
+
+    if (showReimbursableDialog) {
+        transaction?.let { txn ->
+            ReimbursableDialog(
+                maxAmount = txn.amount,
+                currency = txn.currency,
+                existingAmount = txn.reimbursableAmount,
+                existingDueAt = txn.reimbursableDueAt,
+                existingRemind = if (txn.reimbursableAmount != null) txn.reimbursableRemind else null,
+                defaultTime = txn.dateTime.toLocalTime(),
+                autoFocusAndSelect = reimbursableAutoFocus,
+                onSave = { amount, dueAt, remind ->
+                    viewModel.saveReimbursable(amount, dueAt, remind)
+                },
+                onRemove = if (txn.reimbursableAmount != null) viewModel::removeReimbursable else null,
+                onDismiss = { showReimbursableDialog = false }
             )
         }
     }
@@ -916,6 +951,7 @@ private fun TransactionDetailContent(
     duplicateCount: Int = 0,
     onSeeDuplicates: () -> Unit = {},
     onUnlockIncome: () -> Unit = {},
+    onReimbursableClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -1006,7 +1042,8 @@ private fun TransactionDetailContent(
                     isIncomeHiddenByDefault = isIncomeHiddenByDefault,
                     duplicateCount = duplicateCount,
                     onSeeDuplicates = onSeeDuplicates,
-                    onUnlockIncome = onUnlockIncome
+                    onUnlockIncome = onUnlockIncome,
+                    onReimbursableClick = onReimbursableClick
                 )
             }
         }
@@ -1033,7 +1070,8 @@ private fun TransactionReceipt(
     isIncomeHiddenByDefault: Boolean = false,
     duplicateCount: Int = 0,
     onSeeDuplicates: () -> Unit = {},
-    onUnlockIncome: () -> Unit = {}
+    onUnlockIncome: () -> Unit = {},
+    onReimbursableClick: () -> Unit = {}
 ) {
     val isDark = isDarkTheme()
     val context = LocalContext.current
@@ -1267,7 +1305,8 @@ private fun TransactionReceipt(
                 onCategoryClick = {
                     if (isIncomeMasked) onUnlockIncome() else showCategoryPicker = true
                 },
-                onSeeDuplicates = onSeeDuplicates
+                onSeeDuplicates = onSeeDuplicates,
+                onReimbursableClick = onReimbursableClick
             )
 
             Spacer(modifier = Modifier.height(postHeroGap))
@@ -1480,6 +1519,18 @@ private fun TransactionReceipt(
                     }
                 }
             )
+
+            // Applied rules (#1816)
+            val appliedRules by viewModel.appliedRules.collectAsStateWithLifecycle()
+            if (appliedRules.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                DetailInfoRow(
+                    icon = Icons.Default.AutoFixHigh,
+                    label = pluralStringResource(R.plurals.txn_detail_label_rules, appliedRules.size),
+                    value = if (isIncomeMasked) AmountPrivacy.MASK else appliedRules.joinToString(", "),
+                    onClick = null
+                )
+            }
 
             // Classification
             val effectiveProfileId = transaction.profileId ?: accountProfileId
@@ -2475,100 +2526,147 @@ private fun AmountEditDialog(
         keyboardController?.show()
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.txn_detail_edit_amount_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                CurrencyDropdown(
-                    selectedCurrency = selectedCurrency,
-                    onCurrencySelected = { selectedCurrency = it },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = amountValue,
-                    onValueChange = { input ->
-                        val cleaned = normalizeAmount(
-                            input.text,
-                            CurrencyFormatter.fractionDigits(selectedCurrency),
-                            decimalComma,
-                            before = amountValue.text
-                        )
-                        if (cleaned != null) {
-                            amountValue = if (cleaned == input.text) input else input.copy(text = cleaned, selection = TextRange(cleaned.length))
-                            hasError = false
-                        }
-                    },
-                    label = { Text("Amount ($selectedCurrency)") },
-                    singleLine = true,
-                    isError = hasError || amountHint?.isError == true,
-                    supportingText = amountHint?.let { h ->
-                        {
-                            Text(
-                                text = h.text,
-                                color = if (h.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Done
-                    ),
+        properties = DialogProperties(
+            decorFitsSystemWindows = false,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = Spacing.lg, vertical = Spacing.xl),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+            )
+            Surface(
+                shape = AlertDialogDefaults.shape,
+                color = AlertDialogDefaults.containerColor,
+                tonalElevation = AlertDialogDefaults.TonalElevation,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp)
+                    .padding(top = Spacing.lg)
+            ) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onFocusChanged { amountFocused = it.isFocused }
-                        .focusRequester(amountFocusRequester)
-                )
-                if (amountFocused) {
-                    AmountKeyboardBar(
-                        onOperator = { op ->
-                            val next = AmountInput.append(amountValue.text, op)
-                            amountValue = TextFieldValue(next, TextRange(next.length))
-                            hasError = false
-                        },
-                        onEquals = {
-                            AmountInput.fold(amountValue.text, CurrencyFormatter.fractionDigits(selectedCurrency))?.let { folded ->
-                                amountValue = TextFieldValue(folded, TextRange(folded.length))
-                            }
-                        },
-                        onDone = {
-                            AmountInput.fold(amountValue.text, CurrencyFormatter.fractionDigits(selectedCurrency))?.let { folded ->
-                                amountValue = TextFieldValue(folded, TextRange(folded.length))
-                            }
-                            focusManager.clearFocus()
-                        }
-                    )
-                }
-                if (hasError) {
+                        .verticalScroll(rememberScrollState())
+                        .padding(Spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
                     Text(
-                        text = "Please enter a valid amount greater than 0",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
+                        text = stringResource(R.string.txn_detail_edit_amount_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = AlertDialogDefaults.titleContentColor
                     )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val parsed = AmountInput.value(amountValue.text, CurrencyFormatter.fractionDigits(selectedCurrency))
-                    if (parsed != null && parsed > BigDecimal.ZERO) {
-                        onConfirm(parsed, selectedCurrency)
-                    } else {
-                        hasError = true
+                    Spacer(modifier = Modifier.height(Spacing.xxs))
+                    CurrencyDropdown(
+                        selectedCurrency = selectedCurrency,
+                        onCurrencySelected = { selectedCurrency = it },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = amountValue,
+                        onValueChange = { input ->
+                            val cleaned = normalizeAmount(
+                                input.text,
+                                CurrencyFormatter.fractionDigits(selectedCurrency),
+                                decimalComma,
+                                before = amountValue.text
+                            )
+                            if (cleaned != null) {
+                                amountValue = if (cleaned == input.text) input else input.copy(text = cleaned, selection = TextRange(cleaned.length))
+                                hasError = false
+                            }
+                        },
+                        label = { Text("Amount ($selectedCurrency)") },
+                        singleLine = true,
+                        isError = hasError || amountHint?.isError == true,
+                        supportingText = amountHint?.let { h ->
+                            {
+                                Text(
+                                    text = h.text,
+                                    color = if (h.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { amountFocused = it.isFocused }
+                            .focusRequester(amountFocusRequester)
+                    )
+                    if (amountFocused) {
+                        AmountKeyboardBar(
+                            onOperator = { op ->
+                                val next = AmountInput.append(amountValue.text, op)
+                                amountValue = TextFieldValue(next, TextRange(next.length))
+                                hasError = false
+                            },
+                            onEquals = {
+                                AmountInput.fold(amountValue.text, CurrencyFormatter.fractionDigits(selectedCurrency))?.let { folded ->
+                                    amountValue = TextFieldValue(folded, TextRange(folded.length))
+                                }
+                            },
+                            onDone = {
+                                AmountInput.fold(amountValue.text, CurrencyFormatter.fractionDigits(selectedCurrency))?.let { folded ->
+                                    amountValue = TextFieldValue(folded, TextRange(folded.length))
+                                }
+                                focusManager.clearFocus()
+                            }
+                        )
                     }
-                },
-                shapes = ButtonDefaults.shapes()
-            ) {
-                Text(stringResource(R.string.txn_detail_action_ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
-                Text(stringResource(R.string.txn_detail_action_cancel))
+                    if (hasError) {
+                        Text(
+                            text = "Please enter a valid amount greater than 0",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(Spacing.xs))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
+                            Text(stringResource(R.string.txn_detail_action_cancel))
+                        }
+                        Spacer(modifier = Modifier.width(Spacing.xs))
+                        TextButton(
+                            onClick = {
+                                val parsed = AmountInput.value(amountValue.text, CurrencyFormatter.fractionDigits(selectedCurrency))
+                                if (parsed != null && parsed > BigDecimal.ZERO) {
+                                    onConfirm(parsed, selectedCurrency)
+                                } else {
+                                    hasError = true
+                                }
+                            },
+                            shapes = ButtonDefaults.shapes()
+                        ) {
+                            Text(stringResource(R.string.txn_detail_action_ok))
+                        }
+                    }
+                }
             }
         }
-    )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

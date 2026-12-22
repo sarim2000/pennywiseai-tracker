@@ -27,7 +27,7 @@ object ParseViews {
                 // carry its own copy of the header markup and ~50 lines of the same CSS,
                 // which is why nav additions never reached the site's most-visited page.
                 commonHead(
-                    "Bank SMS parser — see what ${BrandConfig.APP_NAME} reads",
+                    "Bank SMS parser - see what ${BrandConfig.APP_NAME} reads",
                     "Paste any bank SMS and see precisely which transaction details " +
                         "${BrandConfig.APP_NAME} extracts from it. Runs the same parser that ships in the app.",
                     "/tools/parse",
@@ -83,7 +83,7 @@ object ParseViews {
 
                 div(classes = "container") {
                     h1 { +"SMS & Email Parser Tool" }
-                    p(classes = "muted") { +"Test bank SMS and email parsing with instant feedback. Report issues to help improve accuracy." }
+                    p(classes = "muted") { +"Test bank SMS and email parsing with instant feedback." }
 
                     div(classes = "tabs") {
                         button(type = ButtonType.button, classes = "tab-btn active") {

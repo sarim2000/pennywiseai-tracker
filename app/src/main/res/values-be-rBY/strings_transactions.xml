@@ -81,8 +81,8 @@
     <string name="txn_detail_loan_borrowed_from">Узята ў доўг у %1$s</string>
     <string name="txn_detail_receipt_full_screen">Чэк на ўвесь экран</string>
     <string name="txn_detail_close">Закрыць</string>
-    <string name="txn_detail_exclude_analytics_title">Не ўлічваць у аналітыцы</string>
-    <string name="txn_detail_exclude_analytics_subtitle">Застаецца ў гісторыі і балансе, але не ўваходзіць у статыстыку выдаткаў</string>
+    <string name="txn_detail_exclude_analytics_title">Ігнараваць транзакцыю</string>
+    <string name="txn_detail_exclude_analytics_subtitle">Захоўваецца ў гісторыі для аўдыту і прагляду, нідзе не ўлічваецца</string>
     <string name="txn_detail_label_date_time">Дата і час</string>
     <string name="txn_detail_split_label">Падзел</string>
     <plurals name="txn_detail_split_categories">

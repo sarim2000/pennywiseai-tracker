@@ -32,7 +32,7 @@
 
     <!-- Empty state -->
     <string name="home_empty_headline">No transactions yet</string>
-    <string name="home_empty_description">Scan your SMS to get started — we\'ll find your transactions automatically</string>
+    <string name="home_empty_description">Scan your SMS to get started. We\'ll find your transactions automatically.</string>
     <string name="home_empty_action">Scan Now</string>
 
     <!-- FABs + full resync -->

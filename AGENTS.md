@@ -5,11 +5,13 @@ The full, authoritative guide for coding agents lives in
 changes** — it covers the hard constraints, the verification gate (`./init.sh`),
 and links to every topic doc.
 
-**Documentation rule (always apply):** Whenever you add, change, or remove any
+**Documentation, FAQ & web rule (always apply):** Whenever you add, change, or remove any
 feature, setting, or user-visible behavior (as opposed to purely technical
-refactoring), you **must** also update the relevant markdown documentation in
-this repository (such as `README.md`, `PRIVACY.md`, `docs/*.md`, and
-`CLAUDE.md`) to reflect the change.
+refactoring), you **must** update all affected markdown docs (`README.md`,
+`PRIVACY.md`, `docs/FORK_FEATURES.md`, `docs/*.md`, `CLAUDE.md`), the in-app
+FAQ (`FAQScreen.kt` + strings), and `pennywise-web` (landing page features for
+significant additions, help guide, and web FAQ) — and **ask the user for
+screenshots** to populate slots for new screen-based features.
 
 This file exists so agents that follow the `AGENTS.md` convention find the
 guide. It is intentionally a thin pointer and a *real file* (not a symlink), so

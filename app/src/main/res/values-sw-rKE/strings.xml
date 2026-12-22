@@ -14,7 +14,7 @@
     <string name="shortcut_add_transaction_long">Ongeza muamala</string>
     <string name="support_title">Saidia maendeleo</string>
     <string name="support_subtitle">Imetengenezwa na msanidi mmoja — mchango mdogo unaiendeleza 🦉</string>
-    <string name="support_dialog_body">Autocent ni bure na ya chanzo huria, imetengenezwa na msanidi mmoja. Kila kitu tayari kimefunguliwa katika toleo hili. Ikiwa inakusaidia, mchango mdogo unaiendeleza 🦉</string>
+    <string name="support_dialog_body">Autocent ni bure kabisa, chanzo huria, na haina toleo la Pro au vipengele vya kulipia. Ikiwa inakuokolea muda na ungependa kusaidia kulipia tokeni za AI au seva, mchango mdogo wa UPI unathaminiwa sana!</string>
     <string name="support_pay_via_upi">Lipa kwa UPI</string>
     <string name="support_close">Funga</string>
     <string name="support_copy_upi_id">Nakili UPI ID</string>

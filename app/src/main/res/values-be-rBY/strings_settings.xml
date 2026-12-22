@@ -528,7 +528,7 @@
     <string name="faq_external_automation_answer">Так! Уключыце знешнюю аўтаматызацыю ў Наладах → Даныя і копіі (можна задаць сакрэтны ключ), каб адпраўляць broadcast-намеры стварэння, змены або выдалення. Важна: катэгорыі і тэгі ў камандзе павінны ўжо існаваць у праграме.</string>
     <string name="faq_still_need_help_section">Патрэбна дапамога?</string>
     <string name="faq_report_issue_title">Паведаміць пра праблему</string>
-    <string name="faq_report_issue_subtitle">Дасылайце паведамленні пра памылкі, запыты на банкі або ідэі паляпшэнняў на GitHub</string>
+    <string name="faq_report_issue_subtitle">Дасылайце паведамленні пра памылкі на GitHub</string>
     <string name="settings_demo_mode_title">Дэма-рэжым</string>
     <string name="settings_demo_mode_subtitle">Паказваць дэманстрацыйныя лічбы і тэставыя транзакцыі</string>
     <string name="settings_show_ai_section_title">Паказваць раздзел AI</string>
@@ -589,9 +589,9 @@
     <string name="about_tag_open_source">Адкрыты зыходны код</string>
     <string name="about_community_section">Супольнасць і зыходны код</string>
     <string name="about_github">Рэпазіторый GitHub</string>
-    <string name="about_github_desc">Зыходны код, рэлізы і ўнёсак</string>
+    <string name="about_github_desc">Зыходны код і рэлізы</string>
     <string name="about_issues">Паведаміць пра праблему</string>
-    <string name="about_issues_desc">Справаздачы пра памылкі і прапановы функцый</string>
+    <string name="about_issues_desc">Справаздачы пра памылкі</string>
     <string name="about_releases">Што новага</string>
     <string name="about_releases_desc">Заўвагі да рэлізу і спіс змен</string>
     <string name="about_support_section">Падтрымаць Autocent</string>
@@ -749,11 +749,11 @@
     <string name="app_journey_missing_title">Чаго не хапала</string>
     <string name="app_journey_missing_body">Я гадамі карыстаўся закрытым трэкерам выдаткаў па SMS, бо ён добра разбіраў паведамленні, знаходзіў дублікаты, звязваў вяртанні і меў зручны інтэрфейс. Але ён быў закрытым і не меў падтрымкі Beancount, аўтаматычных правілаў і блакіроўкі адчувальных лічбаў. Сітуацыі, калі чалавек дае грошы наперад для будучага плацяжу, таксама нельга было карэктна звязаць. Праекты на GitHub мелі частку гэтых функцый, але не ўсе разам.</string>
     <string name="app_journey_pennywise_title">Знаходка PennyWise</string>
-    <string name="app_journey_pennywise_body">Потым я знайшоў PennyWise! Ён ужо ўмеў амаль усё, што мне падабалася ў закрытым дадатку: разбор SMS, бюджэты, падпіскі, пазыкі і добры інтэрфейс. І галоўнае, ён быў з адкрытым зыходным кодам! %1$s існуе дзякуючы гэтай аснове.</string>
+    <string name="app_journey_pennywise_body">Потым я знайшоў PennyWise. У ім ужо былі разбор SMS, бюджэты, падпіскі, пазыкі і чысты інтэрфейс, і ён быў з адкрытым кодам. Мне вельмі падабаўся стары выгляд PennyWise, таму %1$s захоўвае гэты стыль замест пагоні за кожным рэдызайнам. Арыгінальны PennyWise моцна змяніў інтэрфейс і часта абнаўляецца, так што яго таксама варта паглядзець.</string>
     <string name="app_journey_name_title">Чаму назва %1$s?</string>
-    <string name="app_journey_name_body">Назва паходзіць ад жадання аўтаматызаваць як мага больш у фінансах. Цяпер гэта ўключае і чытанне банкаўскіх лістоў, бо некаторыя банкі дасылаюць SMS толькі на буйныя сумы, а email-абвесткі бясплатныя. Па-над PennyWise я дадаў імпарт/экспарт Beancount, блакіроўку адчувальных даных, уласны PIN, Shake Lock, сувязі вяртанняў, кластары дублікатаў, перыяды замарозкі, Financial Brain, запланаваныя рэзервовыя копіі і іншае!</string>
+    <string name="app_journey_name_body">Па-над PennyWise %1$s дадае разбор банкаўскіх лістоў (Gmail OAuth, IMAP, Email Bridge і абуджэнне праз ntfy), імпарт і экспарт Beancount, блакіроўку адчувальных даных, уласны PIN, Shake Lock, групоўку дублікатаў з прыярытэтам SMS над email, перыяды замарозкі, Financial Brain і запланаваныя рэзервовыя копіі. Спасылкі на вяртанні і кампенсацыі, сканаванне чэкаў, змена парадку рахункаў, улік плацяжоў па пазыках у выдатках і напаміны пра рахункі па картках цяпер афіцыйна падтрымліваюцца і ў PennyWise, а разбор email там таксама запланаваны.</string>
     <string name="app_journey_ai_title">Створана з дапамогай ШІ</string>
-    <string name="app_journey_ai_body">Я інжынер-праграміст, які рабіў Android-праграмы яшчэ да з\'яўлення Kotlin. Я ўсё яшчэ вучу Kotlin і стварыў %1$s з вялікай дапамогай ШІ. Ён бясплатны, толькі для Android і без Pro-версіі. Паколькі форк моцна адышоў ад арыгінала, выпраўленні і абнаўленні з upstream могуць выходзіць павольней. Токены ШІ каштуюць грошай, таму калі дадатак вам дапамог, падтрымайце праект ахвяраваннем. Пачынаецца ад 1 рупіі!</string>
+    <string name="app_journey_ai_body">Я інжынер-праграміст, які пісаў праграмы для Android яшчэ да з\'яўлення Kotlin. Я ўсё яшчэ вучу Kotlin, таму стварыў %1$s з вялікай дапамогай ШІ. Ён бясплатны, толькі для Android і без версіі Pro. Паколькі форк далёка адышоў ад арыгінала, выпраўленні і зліцці адбываюцца павольна, калі ў мяне ёсць час. Токены ШІ каштуюць грошай, таму калі праграма эканоміць ваш час, невялікая падтрымка дапаможа іх пакрыць.</string>
     <string name="faq_web_guide_title">Інтэрнэт-даведнік</string>
-    <string name="faq_web_guide_subtitle">Скрыншоты і пакрокавыя інструкцыі на autocent.paresh.is-cool.dev</string>
+    <string name="faq_web_guide_subtitle">Скрыншоты і пакрокавыя інструкцыі</string>
 </resources>

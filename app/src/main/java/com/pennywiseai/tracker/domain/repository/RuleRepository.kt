@@ -32,5 +32,7 @@ interface RuleRepository {
     suspend fun getRuleApplicationsForTransaction(transactionId: String): List<RuleApplication>
     fun getRuleApplicationsForRule(ruleId: String): Flow<List<RuleApplication>>
     suspend fun getRuleApplicationCount(ruleId: String): Int
+    /** Names of the rules that ran on this transaction. */
+    fun observeRuleNamesForTransaction(transactionId: Long): Flow<List<String>>
     suspend fun deleteRuleApplicationsForTransaction(transactionId: String)
 }

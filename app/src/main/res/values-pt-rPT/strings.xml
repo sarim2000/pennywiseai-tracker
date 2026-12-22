@@ -14,7 +14,7 @@
     <string name="shortcut_add_transaction_long">Adicionar transação</string>
     <string name="support_title">Apoiar o desenvolvimento</string>
     <string name="support_subtitle">Feito por um programador independente — um pequeno donativo ajuda a continuar 🦉</string>
-    <string name="support_dialog_body">O Autocent é gratuito e de código aberto, feito por um único programador. Nesta versão já está tudo desbloqueado. Se lhe for útil, um donativo ajuda a manter o projeto 🦉</string>
+    <string name="support_dialog_body">O Autocent é totalmente gratuito, de código aberto e não tem versão Pro nem funcionalidades pagas. Se lhe poupa tempo e quiser ajudar a cobrir tokens de IA ou alojamento, um pequeno donativo via UPI é muito apreciado!</string>
     <string name="support_pay_via_upi">Pagar por UPI</string>
     <string name="support_close">Fechar</string>
     <string name="support_copy_upi_id">Copiar ID UPI</string>

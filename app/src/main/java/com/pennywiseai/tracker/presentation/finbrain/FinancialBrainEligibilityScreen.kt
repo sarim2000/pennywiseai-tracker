@@ -756,7 +756,7 @@ fun FinancialBrainEligibilityScreen(
                                         val shiftNote = if (uiState.whatIfUseAccelerated70 && whatIf != null) {
                                             "Shifted ${fmt(whatIf.monthlyInvestmentTradeOff, currency)}/mo from Extra Investments to Wants"
                                         } else {
-                                            "Off — Extra Investments stay untouched"
+                                            "Off: Extra Investments stay untouched"
                                         }
                                         Text(
                                             shiftNote,

@@ -1,6 +1,6 @@
-# Self-Hosted Email Bridge — Concept & Setup Guide
+# Self-Hosted Email Bridge - Concept & Setup Guide
 
-The **Self-Hosted Email Bridge** lets your own always-on server (for example a free-tier cloud VM) watch your email inbox 24×7 over `IMAP IDLE` and serve new bank transaction emails to PennyWise over a lightweight HTTPS API — without keeping a battery-draining IMAP socket open on your phone.
+The **Self-Hosted Email Bridge** lets your own always-on server (for example a free-tier cloud VM) watch your email inbox 24×7 over `IMAP IDLE` and serve new bank transaction emails to PennyWise over a lightweight HTTPS API without keeping a battery-draining IMAP socket open on your phone.
 
 > **Not to be confused with the AI Access Relay (`relay/`):**
 > PennyWise uses **Relay** exclusively for the optional MCP connection to Claude/ChatGPT. **Email Bridge** (`email-bridge/`) is solely for syncing bank transaction emails into PennyWise on your phone.
@@ -24,7 +24,7 @@ flowchart LR
 2. **Read-Only & Privacy-Filtered:** It fetches messages using `BODY.PEEK[]` so emails are **never marked as read**. By default (`SENDER_FILTERS`), it caches only matching bank alert emails (not personal emails) in a local SQLite database with automatic expiry (`MESSAGE_RETENTION_DAYS=7`).
 3. **Battery-Friendly Pull on Your Phone:**
    - **With Polling + App Open:** PennyWise checks your Email Bridge on your chosen schedule (`15m`–`6h`) and whenever you open the app.
-   - **Paired with `ntfy` (Recommended for Instant Delivery):** As soon as Email Bridge caches a new email, it sends a tiny zero-PII wake-up ping to `ntfy`. Your phone wakes PennyWise for less than a second to pull the new email immediately — giving you **1–5 second delivery with ~0% battery drain**.
+   - **Paired with `ntfy` (Recommended for Instant Delivery):** As soon as Email Bridge caches a new email, it sends a tiny zero-PII wake-up ping to `ntfy`. Your phone wakes PennyWise for less than a second to pull the new email immediately, giving you **1–5 second delivery with ~0% battery drain**.
 
 ---
 
@@ -56,7 +56,7 @@ Because Google removed App Passwords from the top-level Security menu, use any o
 ### 1.3 Create & Copy the App Password
 1. In the **App name** box, type a label you'll recognize (for example, `PennyWise Email Bridge`) and click **Create**.
 2. Google will show a **16-character password** (4 groups of 4 letters, like `abcd efgh ijkl mnop`).
-3. **Copy it immediately** — once you close the popup, Google will never show it again. *(You can paste it into `.env` with or without spaces.)*
+3. **Copy it immediately.** Once you close the popup, Google will never show it again. *(You can paste it into `.env` with or without spaces.)*
 
 ### 1.4 Verify IMAP Is Enabled in Gmail
 1. Open [Gmail](https://mail.google.com) on the web.
@@ -139,7 +139,7 @@ MESSAGE_RETENTION_DAYS=7
 3. Enter:
    - **Email Bridge Base URL (HTTPS):** `https://email-bridge.example.com`
    - **Email Bridge Bearer Token:** the `BRIDGE_AUTH_TOKEN` from your `.env` (stored encrypted in Android Keystore AES-256-GCM; never viewable again or exported in backups)
-4. Tap **Test Bridge** — you should see `Email Bridge reachable: {"status":"ok",...,"imapConnected":true,...}`.
+4. Tap **Test Bridge**. You should see `Email Bridge reachable: {"status":"ok",...,"imapConnected":true,...}`.
 5. Tap **Save Bridge Settings**.
 6. Choose your fallback **Background polling interval** (e.g. `30m` or `1h`) and keep **Instant sync when opening PennyWise** enabled.
 7. Tap **Sync Now** at the bottom to test fetching cached emails immediately.

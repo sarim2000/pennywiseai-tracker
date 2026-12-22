@@ -77,8 +77,8 @@
     <string name="txn_detail_loan_borrowed_from">Umekopa kwa %1$s</string>
     <string name="txn_detail_receipt_full_screen">Risiti skrini nzima</string>
     <string name="txn_detail_close">Funga</string>
-    <string name="txn_detail_exclude_analytics_title">Usijumuishe kwenye takwimu</string>
-    <string name="txn_detail_exclude_analytics_subtitle">Inabaki kwenye historia &amp; salio, haihesabiwi kwenye takwimu za matumizi</string>
+    <string name="txn_detail_exclude_analytics_title">Puuza muamala</string>
+    <string name="txn_detail_exclude_analytics_subtitle">Huhifadhiwa kwenye historia kwa ukaguzi na kutazamwa tu, haihesabiwi popote</string>
     <string name="txn_detail_label_date_time">Tarehe &amp; Saa</string>
     <string name="txn_detail_split_label">Gawa</string>
     <plurals name="txn_detail_split_categories">

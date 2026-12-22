@@ -105,7 +105,7 @@ object GuideViews {
                 Step("home", "Tap +", "From Home or Transactions, the + button opens the add screen.", 89, 77),
                 Step("add-transaction", "Enter amount & merchant", "Type the amount (with the inline calculator bar above the keyboard), merchant, and category. Smart defaults auto-select past merchants' categories and a Cash account if needed."),
                 Step("add-transaction-more", "Attach extra details", "Add bank, #Needs/#Wants or custom tags, recurring status, notes, Reference/UTR, image/PDF receipt, GPS/map location, or a group before tapping Save."),
-                Step("chat-add", "Or just type it", "In the Chat tab, write “coffee 180 at Starbucks” and tap Add on the card."),
+                Step("chat-add", "Or just type it", "In the Chat tab, write “Spent 250 on Indian tea” and tap Add on the card."),
             ),
             "manual cash expense add record",
         ) {
@@ -159,6 +159,7 @@ object GuideViews {
             cover = "transaction-detail",
         ) {
             dl(classes = "defs") {
+                def("Reimbursable tracking & reminders", "Tap + Mark as reimbursable on an Expense or Credit (while adding it manually or in Transaction Details) to set the expected amount, settlement date & time (defaults to 7 days out at the transaction's time), and optional daily reminders at that same time starting 3 days before. Reminders continue while overdue, stop automatically once linked reimbursements settle it, and include a Postpone button that opens the editor directly.")
                 def("Reimbursement Earnings", "If reimbursements exceed what you spent, the surplus is counted cleanly as Income instead of vanishing.")
                 def("Cross-currency links", "Set the exact offset on both the expense and income side. Category splits scale down proportionally.")
                 def("Create copy vs Duplicate", "The old Duplicate menu item is renamed Create copy when you intentionally want to clone a transaction.")
@@ -370,7 +371,7 @@ object GuideViews {
             listOf(
                 Step("settings-tracking", "Open SMS & Email Tracking", "Settings → SMS & Email Tracking manages SMS capture, Scan Period, and optional Record Transaction Location."),
                 Step("settings-tracking-email", "Turn on Email Tracking", "Enable Email Tracking and tap Email Sync. When both SMS and Email are enabled, ${BrandConfig.APP_NAME} deduplicates matching transactions automatically (SMS wins)."),
-                Step("email-sync", "Connect your mailbox", "Check Supported Email Banks (currently HDFC Bank, expandable as parsers are contributed). Choose Google OAuth 2.0 (works alongside IMAP on separate accounts) or IMAP + App Password."),
+                Step("email-sync", "Connect your mailbox", "Check Supported Email Banks (currently HDFC Bank). Choose Google OAuth 2.0 (works alongside IMAP on separate accounts) or IMAP + App Password."),
                 Step("email-sync-delivery", "Pick a delivery mode", "Choose Direct Polling + Instant Sync (lowest battery), Self-Hosted Email Bridge (24×7 watching without battery drain), or Real-Time Wake-up via ntfy."),
                 Step("email-sync-imap", "Direct IMAP IDLE & resync", "For IMAP-only instant push without external servers, enable Direct IMAP IDLE (shows a persistent notification). Force Re-Sync re-checks the scan period while respecting Freeze Periods."),
             ),
@@ -560,9 +561,17 @@ object GuideViews {
             a(href = "/tools/parse") { +"SMS parser" }
             +" to see if it's read. If not, teach it directly from "
             path("Settings → SMS & Email Tracking → Check-up → Unrecognized SMS or Email")
-            +" or open a "
-            a(href = BrandConfig.ISSUES_URL) { +"GitHub issue" }
-            +" with the message (hide your account number)."
+            +" or open a GitHub issue with the message (hide your account number): "
+            a(href = BrandConfig.UPSTREAM_ISSUES_URL, target = "_blank") {
+                attributes["rel"] = "noopener noreferrer"
+                +"${BrandConfig.UPSTREAM_NAME} issues"
+            }
+            +" for SMS parsers, or "
+            a(href = BrandConfig.ISSUES_URL, target = "_blank") {
+                attributes["rel"] = "noopener noreferrer"
+                +"${BrandConfig.APP_NAME} issues"
+            }
+            +" for Email parsers."
         },
         Faq("Older transactions are missing.", "old history scan rescan past") {
             +"Set "
@@ -596,7 +605,7 @@ object GuideViews {
             +" with the error if it persists."
         },
         Faq("Why are Email Sync transactions delayed or missing my bank?", "email sync hdfc imap oauth bridge ntfy idle delay") {
-            +"Email Sync currently supports HDFC Bank out of the box (more banks can be added via open-source contributions). In Direct Polling mode, background emails wait for your polling interval unless you open the app, enable Direct IMAP IDLE, or pair the self-hosted Email Bridge with ntfy."
+            +"Email Sync currently supports HDFC Bank out of the box. In Direct Polling mode, background emails wait for your polling interval unless you open the app, enable Direct IMAP IDLE, or pair the self-hosted Email Bridge with ntfy."
         },
         Faq("Why is a Tracking-Only account missing from Home balances and Analytics?", "tracking only ignored account missing balance") {
             +"Tracking-Only accounts record incoming SMS for auditing while staying excluded from Home balances, Analytics, manual entry pickers, and AI totals. Change the account status from "
@@ -605,6 +614,9 @@ object GuideViews {
         },
         Faq("How do refund and reimbursement links affect my totals?", "refund reimbursement link net surplus earnings") {
             +"Linked expenses display their net out-of-pocket cost across lists, Home, Analytics, AI, and the Web Dashboard (with splits scaled proportionally). If reimbursements exceed what you spent, the surplus counts as Income under Reimbursement Earnings."
+        },
+        Faq("How does Mark as reimbursable work?", "reimbursable reminder postpone expected settlement time") {
+            +"Tap + Mark as reimbursable below the category pill (while adding an Expense or Credit manually or on its Transaction Details card) to set an expected amount (capped at the transaction total), date & time (defaults to 7 days out at the transaction's time), and optional daily reminders fired at that exact time starting 3 days before. Reminders never alter totals until a reimbursement is linked, stop automatically when settled, and include a Postpone action that jumps straight to the editor."
         },
         Faq("Financial Brain shows Critical or Wants Debt. How do I fix it?", "financial brain critical wants debt runway reset model") {
             +"Verify your Liquid Cash amount and birthdate/city tier under Financial Brain Configuration (tap Calculate from app data to refresh cash), check any large irregular purchases that belong in Sinking Funds, or switch budgeting models. See the full "
@@ -665,7 +677,7 @@ object GuideViews {
 
     suspend fun ApplicationCall.respondGuideHub() {
         respondGuideHtml { app ->
-            page(app, "${BrandConfig.APP_NAME} help: step-by-step guides with screenshots",
+            page(app, "${BrandConfig.APP_NAME} help - step-by-step guides with screenshots",
                 "Step-by-step help for every part of ${BrandConfig.APP_NAME}: setup, budgets, rules, AI chat, backups and more.", "/guide") {
                 // Split masthead hero — completely distinct editorial layout
                 section(classes = "hub-masthead") {
@@ -842,7 +854,14 @@ object GuideViews {
         body {
             if (app) appHeader() else siteHeader(currentPage = "guide")
             div(classes = "guide") { content() }
-            if (!app) siteFooter()
+            if (!app) {
+                div(classes = "guide-tip") {
+                    p(classes = "muted") {
+                        +"${BrandConfig.APP_NAME} is completely free, open source, and has no Pro tier or paid features. If it saves you time and you want to help cover AI tokens or hosting, a small tip is very appreciated! Donation details are in the app settings."
+                    }
+                }
+                siteFooter()
+            }
             script(type = "application/json") { id = "guide-index"; unsafe { +(if (app) appSearchIndex else searchIndex) } }
             script { unsafe { +guideScript.replace("__ISSUES_URL__", BrandConfig.ISSUES_URL) } }
         }
@@ -1171,7 +1190,9 @@ object GuideViews {
 
     // Radius scale: 12px controls and small panels, 18px cards and the player, 30px phone frames.
     private val guideStyles = """
-        .guide { max-width: 1280px; margin: 0 auto; padding: 12px 24px 88px; }
+        .guide { max-width: 1280px; margin: 0 auto; padding: 12px 24px 24px; }
+        .guide-tip { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
+        .guide-tip p { text-align: center; margin: 0 auto; max-width: 68ch; }
         .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
         /* ── Masthead Hero (Split Editorial Layout) ── */
@@ -1435,7 +1456,7 @@ object GuideViews {
           .support-grid { grid-template-columns: minmax(0, 1fr); }
         }
         @media (max-width: 760px) {
-          .guide { padding: 4px 16px 60px; }
+          .guide { padding: 4px 16px 20px; }
           .hub-masthead { padding: 24px 20px; border-radius: 22px; margin-bottom: 30px; }
           .hub-sub { font-size: 17.5px; }
           .hub-group { margin-bottom: 42px; }

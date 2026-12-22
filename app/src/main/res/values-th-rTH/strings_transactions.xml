@@ -75,8 +75,8 @@
     <string name="txn_detail_loan_borrowed_from">ยืมจาก %1$s</string>
     <string name="txn_detail_receipt_full_screen">ใบเสร็จแบบเต็มจอ</string>
     <string name="txn_detail_close">ปิด</string>
-    <string name="txn_detail_exclude_analytics_title">ไม่รวมในการวิเคราะห์</string>
-    <string name="txn_detail_exclude_analytics_subtitle">ยังอยู่ในประวัติและยอดคงเหลือ แต่ไม่นับในสถิติการใช้จ่าย</string>
+    <string name="txn_detail_exclude_analytics_title">ไม่นับรายการนี้</string>
+    <string name="txn_detail_exclude_analytics_subtitle">เก็บไว้ในประวัติเพื่อตรวจสอบและดูอย่างเดียว ไม่นับรวมที่ใดเลย</string>
     <string name="txn_detail_label_date_time">วันที่และเวลา</string>
     <string name="txn_detail_split_label">แยกย่อย</string>
     <plurals name="txn_detail_split_categories">

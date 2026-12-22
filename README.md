@@ -1,23 +1,29 @@
 <a name="top"></a>
-[![Autocent Banner](banner.png)](https://github.com/paresh996/autocent)
-[![License](https://img.shields.io/badge/license-AGPL%20v3-blue)](LICENSE)
-[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84)](https://developer.android.com/about/versions/oreo/android-8.0)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF)](https://kotlinlang.org/)
-[![Upstream](https://img.shields.io/badge/Based_on-PennyWise-1976d2)](https://pennywise.zynth.dev)
+<p align="center">
+  <a href="https://github.com/paresh996/autocent">
+    <img src="screenshots/autocent-logo.png" alt="Autocent" width="160" />
+  </a>
+</p>
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL%20v3-blue" alt="License" /></a>
+  <a href="https://developer.android.com/about/versions/oreo/android-8.0"><img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84" alt="Android" /></a>
+  <a href="https://kotlinlang.org/"><img src="https://img.shields.io/badge/Kotlin-2.4.21-7F52FF" alt="Kotlin" /></a>
+  <a href="https://pennywise.zynth.dev"><img src="https://img.shields.io/badge/Based_on-PennyWise-1976d2" alt="Upstream" /></a>
+</p>
 
 ## Autocent
 
 A free, open-source Android expense tracker that turns bank SMS and email alerts into a searchable ledger, financial planner, Beancount archives and supports automatic backups. Everything runs on your phone.
 
-> Built on <!-- UPSTREAM_BASE -->PennyWise AI v2.28.0 (`45c2014eb`)<!-- /UPSTREAM_BASE -->. Autocent would not exist without [PennyWise](https://pennywise.zynth.dev) by [sarim2000](https://github.com/sarim2000/pennywiseai-tracker) and its contributors. The bank SMS parser engine (<!-- BANKS_SUMMARY -->185 banks across 27 countries<!-- /BANKS_SUMMARY -->), core Room database, base Material 3 UI, and on-device AI setup all come from PennyWise. Autocent is an Android-only AGPL-3.0 fork with no Pro version.
+> Built on <!-- UPSTREAM_BASE -->PennyWise AI v2.28.0 (`ba58d9ba8`)<!-- /UPSTREAM_BASE -->. Autocent would not exist without [PennyWise](https://pennywise.zynth.dev) by [sarim2000](https://github.com/sarim2000/pennywiseai-tracker) and its contributors. The bank SMS parser engine (<!-- BANKS_SUMMARY -->187 banks across 27 countries<!-- /BANKS_SUMMARY -->), core Room database, base Material 3 UI, and on-device AI setup all come from PennyWise. Autocent is an Android-only AGPL-3.0 fork with no Pro version.
 
 ## Why I built Autocent
 
 I used a closed-source SMS expense tracker for years because it parsed messages well, caught duplicates, linked refunds, and felt easy to use. What bothered me was what it missed. It was closed source, and it had no Beancount support, no automatic rules, and no lock for sensitive numbers. Other apps each covered one of those pieces, never all of them in one place.
 
-Then I found [PennyWise](https://pennywise.zynth.dev). It already did most of what I liked about the closed-source app, and it was open source. That led to Autocent: short for automating as much as I could around money, including bank emails, because many banks skip SMS alerts for small amounts while emails stay free. Only HDFC Bank email parsing works out of the box today, so pull requests for more banks are welcome.
+Then I found [PennyWise](https://pennywise.zynth.dev). It already did most of what I liked about the closed-source app, and it was open source. That led to Autocent: short for automating as much as I could around money, including bank emails, because many banks skip SMS alerts for small amounts while emails stay free. Only HDFC Bank email parsing works out of the box today.
 
-I am a computer engineer who built Android apps long before Kotlin existed. I am still learning Kotlin, and I built Autocent with heavy help from AI. It burnt a lot of tokens. Because tokens cost money and this fork has drifted far from upstream, bug fixes, new features, and upstream syncs happen when I have time. Clear bug reports and pull requests help a lot.
+I am a computer engineer who built Android apps long before Kotlin existed. I am still learning Kotlin, and I built Autocent with heavy help from AI. It burnt a lot of tokens. Because tokens cost money and this fork has drifted far from upstream, bug fixes, new features, and upstream syncs happen when I have time. Clear bug reports are always helpful.
 
 ## How it works
 
@@ -38,6 +44,7 @@ PennyWise's SMS parsing, multi-currency tracking, budgets, subscriptions, loans,
 
 ### Refunds, duplicates, and Freeze Periods
 - Link an Expense or Credit to one or more Income entries (including across currencies) with exact per-link offsets. Lists, Home, Analytics, AI, and the web dashboard show your net out-of-pocket cost. Surplus reimbursements count as Income.
+- Mark any Expense or Credit as reimbursable (both when adding a transaction manually and from its Hero Card) with an expected amount (auto-clamped if the transaction amount decreases), settlement date/time (defaulting to 7 days out at the transaction's time), and optional daily reminders fired at that same time starting 3 days before (continuing while overdue and stopping automatically once linked reimbursements settle it). Notifications include a **Postpone** action that opens the dialog directly.
 - Matching alerts across SMS, Email, Notification, and UPI tuck behind the main row with a `+N` badge (SMS wins over Email) instead of disappearing. Tap See Duplicates to promote one as main, unlink it, or merge clusters.
 - Freeze Periods lock named date and time ranges so syncs, rules, imports, deletes, and Force Resync cannot touch reconciled history.
 
@@ -74,7 +81,7 @@ PennyWise's SMS parsing, multi-currency tracking, budgets, subscriptions, loans,
 The bank SMS parser catalog comes from upstream [PennyWise](https://github.com/sarim2000/pennywiseai-tracker) and its contributors:
 
 <!-- SUPPORTED_BANKS:START (generated by scripts/update-supported-banks.sh — do not edit by hand) -->
-Supporting **185 banks & services** across **27 countries** with **multi-currency** capabilities:
+Supporting **187 banks & services** across **27 countries** with **multi-currency** capabilities:
 
 ### 🇮🇳 India — INR ₹ (60)
 **AU Small Finance Bank**, **Airtel Payments Bank**, **Amazon Pay**, **American Express**, **Axis Bank**, **Bandhan Bank**, **Bank of Baroda**, **Bank of India**, **CRED**, **Canara Bank**, **Cashfree**, **Central Bank of India**, **City Union Bank**, **DBS Bank**, **Department of Post**, **Dhanlaxmi Bank**, **Equitas Small Finance Bank**, **Federal Bank**, **Greater Bank**, **HDFC Bank**, **HDFC Mutual Fund**, **HSBC Bank**, **ICICI Bank**, **IDBI Bank**, **IDFC First Bank**, **India Post Payments Bank**, **Indian Bank**, **Indian Overseas Bank**, **IndusInd Bank**, **JK Bank**, **Jana Small Finance Bank**, **Jio Payments Bank**, **JioPay**, **Jupiter**, **Karnataka Bank**, **Kerala Bank**, **Kerala Gramin Bank**, **Kotak Bank**, **LazyPay**, **NSDL Payments Bank**, **Navi Mutual Fund**, **OneCard**, **PayZapp Wallet**, **PhonePe Wallet**, **Pluxee**, **Punjab & Sind Bank**, **Punjab National Bank**, **SVC Co-operative Bank**, **Saraswat Co-operative Bank**, **Slice**, **South Indian Bank**, **Standard Chartered Bank**, **State Bank of India**, **Suryoday Small Finance Bank**, **Tamilnad Mercantile Bank**, **UCO Bank**, **Union Bank of India**, **Utkarsh Bank**, **West Bengal State Co-operative Bank**, **Yes Bank**
@@ -97,6 +104,9 @@ Supporting **185 banks & services** across **27 countries** with **multi-currenc
 ### 🇸🇦 Saudi Arabia — SAR ﷼ (9)
 **Al Rajhi Bank**, **Alinma Bank**, **Banque Saudi Fransi**, **Barq**, **D360 Bank**, **Mobily Pay**, **SABB**, **STC Bank**, **Saudi National Bank**
 
+### 🇱🇰 Sri Lanka — LKR Rs (7)
+**Bank of Ceylon**, **Commercial Bank of Ceylon**, **Hatton National Bank**, **National Development Bank**, **National Savings Bank**, **Nations Trust Bank**, **Sampath Bank**
+
 ### 🇹🇿 Tanzania — TZS TSh (7)
 **CRDB Bank**, **Diamond Trust Bank**, **M-Pesa Tanzania**, **Mixx by Yas**, **NMB Bank Tanzania**, **Selcom Pesa**, **Tigo Pesa**
 
@@ -105,9 +115,6 @@ Supporting **185 banks & services** across **27 countries** with **multi-currenc
 
 ### 🇮🇷 Iran — IRR ﷼ (6)
 **Bankino**, **Mellat Bank**, **Melli Bank**, **Parsian Bank**, **Pasargad Bank**, **blu Bank**
-
-### 🇱🇰 Sri Lanka — LKR Rs (6)
-**Commercial Bank of Ceylon**, **Hatton National Bank**, **National Development Bank**, **National Savings Bank**, **Nations Trust Bank**, **Sampath Bank**
 
 ### 🇧🇩 Bangladesh — BDT ৳ (5)
 **BRAC Bank**, **City Bank (Bangladesh)**, **IFIC Bank (Bangladesh)**, **Standard Chartered Bank (Bangladesh)**, **bKash**
@@ -124,11 +131,11 @@ Supporting **185 banks & services** across **27 countries** with **multi-currenc
 ### 🇸🇻 El Salvador — USD $ (3)
 **Banco Agricola**, **Banco Cuscatlan**, **Banco Promerica**
 
+### 🇪🇺 Eurozone — EUR € (3)
+**BPCE**, **Fineco**, **Sparkasse Rhein-Maas**
+
 ### 🇧🇾 Belarus — BYN Br (2)
 **Belarusbank**, **Priorbank**
-
-### 🇪🇺 Eurozone — EUR € (2)
-**BPCE**, **Sparkasse Rhein-Maas**
 
 ### 🇰🇪 Kenya — KES Ksh (2)
 **Equity Bank**, **M-PESA**
@@ -158,7 +165,7 @@ Supporting **185 banks & services** across **27 countries** with **multi-currenc
 **Enpara**
 <!-- SUPPORTED_BANKS:END -->
 
-To request a new bank parser upstream, open a [bank support request](https://github.com/sarim2000/pennywiseai-tracker/issues/new?template=bank_support_request.md).
+To request a new SMS bank parser or report an SMS parsing issue, open a [bank support request on PennyWise](https://github.com/sarim2000/pennywiseai-tracker/issues/new?template=bank_support_request.md). For email parser issues or requests, open an [issue on Autocent](https://github.com/paresh996/autocent/issues).
 
 ## Privacy and network calls
 

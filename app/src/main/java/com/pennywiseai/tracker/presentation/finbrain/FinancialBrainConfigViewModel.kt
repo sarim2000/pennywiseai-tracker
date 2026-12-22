@@ -255,7 +255,7 @@ class FinancialBrainConfigViewModel @Inject constructor(
                     statusMessage = if (live != null) {
                         "Refreshed Numbeo indices for ${live.cityName}: Tier ${live.tier.level}"
                     } else if (!repository.hasInternetConnection()) {
-                        "Offline — using cached & bundled city tiers and FX rates."
+                        "Offline. Using cached & bundled city tiers and FX rates."
                     } else {
                         "Using bundled offline city tier & cached FX rates."
                     }

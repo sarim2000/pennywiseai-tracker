@@ -31,19 +31,19 @@ object WhyViews {
             Chapter(
                 title = "Finding ${BrandConfig.UPSTREAM_NAME}",
                 badge = "Chapter 2",
-                body = "Then I found ${BrandConfig.UPSTREAM_NAME}! It already covered most of what I liked about the closed-source app, including SMS parsing, budgets, subscriptions, loans, and a solid UI. Best of all, it was open source! ${BrandConfig.APP_NAME} exists because of that base.",
+                body = "Then I found ${BrandConfig.UPSTREAM_NAME}. It already had SMS parsing, budgets, subscriptions, loans, and a clean interface, and it was open source. I really liked the older ${BrandConfig.UPSTREAM_NAME} layout, so ${BrandConfig.APP_NAME} keeps that style instead of chasing every redesign. Upstream ${BrandConfig.UPSTREAM_NAME} has changed its UI a lot and gets frequent updates, so it is worth checking out too.",
                 accent = "#34D399",
             ),
             Chapter(
-                title = "Why the name ${BrandConfig.APP_NAME}?",
+                title = "What's more in ${BrandConfig.APP_NAME}?",
                 badge = "Chapter 3",
-                body = "The name comes from automating as much as I could around money. That now includes reading bank emails too, since some banks only send SMS for larger amounts while email alerts stay free. On top of ${BrandConfig.UPSTREAM_NAME}, I've added Beancount import/export, sensitive data locks, a custom PIN, Shake Lock, refund links, duplicate clusters, Freeze Periods, Financial Brain, scheduled backups, and maybe more!",
+                body = "On top of ${BrandConfig.UPSTREAM_NAME}, ${BrandConfig.APP_NAME} adds bank email parsing (Gmail OAuth, IMAP, Email Bridge, and ntfy wake-ups), Beancount import and export, sensitive data locks, a custom PIN, Shake Lock, duplicate grouping with SMS priority over email, Freeze Periods, Financial Brain, and scheduled backups. Refund and reimbursement links, receipt scanning, account reordering, loan EMI spending, and credit card bill reminders are now also supported officially by ${BrandConfig.UPSTREAM_NAME}, and official email parsing is planned there too.",
                 accent = "#38BDF8",
             ),
             Chapter(
                 title = "Built with AI",
                 badge = "Chapter 4",
-                body = "I am a computer engineer who built Android apps long before Kotlin existed. I am still learning Kotlin, and I built ${BrandConfig.APP_NAME} with heavy help from AI. It is free, Android-only, and has no Pro version. Because this fork has drifted far from upstream, fixes and upstream merges may not always happen at the same pace. AI tokens cost money, and if this app helped you, do consider donating. Starts from as low as 1 rupee!",
+                body = "I am a computer engineer who wrote Android apps back before Kotlin existed. I am still learning Kotlin, so I built ${BrandConfig.APP_NAME} with a lot of help from AI. It is free, Android-only, and has no Pro version. Because the fork has drifted far from upstream, bug fixes and upstream merges happen slowly when I have time. AI tokens and hosting cost money, so if the app saves you time, a small tip helps cover them. Donation details are in the app settings.",
                 accent = "#FBBF24",
             ),
         )
@@ -53,7 +53,7 @@ object WhyViews {
             lang = "en"
             head {
                 commonHead(
-                    pageTitle = "Why ${BrandConfig.APP_NAME}? — The story behind the app",
+                    pageTitle = "Why ${BrandConfig.APP_NAME}? - The story behind the app",
                     description = "The story behind ${BrandConfig.APP_NAME}: why it was built on top of ${BrandConfig.UPSTREAM_NAME}, how it was made, and what makes it different.",
                     canonicalPath = "/why-autocent",
                 )
@@ -63,7 +63,6 @@ object WhyViews {
                 siteHeader(currentPage = "why")
                 main(classes = "why-wrap") {
                     section(classes = "why-hero") {
-                        span(classes = "why-kicker") { +"Who made this?" }
                         h1 { +"The story behind ${BrandConfig.APP_NAME}" }
                         p(classes = "why-lede") {
                             +"An honest look at why this fork exists, what ${BrandConfig.UPSTREAM_NAME} already gave it, and how it was built."
@@ -76,9 +75,9 @@ object WhyViews {
                             a(href = "/", classes = "btn btn-secondary") {
                                 +"Explore the guide"
                             }
-                            a(href = BrandConfig.UPSTREAM_URL, target = "_blank", classes = "btn btn-secondary") {
+                            a(href = BrandConfig.UPSTREAM_REPO_URL, target = "_blank", classes = "btn btn-secondary") {
                                 attributes["rel"] = "noopener noreferrer"
-                                +"Visit ${BrandConfig.UPSTREAM_NAME}"
+                                +"${BrandConfig.UPSTREAM_NAME} on GitHub"
                             }
                         }
                     }
@@ -101,7 +100,7 @@ object WhyViews {
                         div {
                             h2 { +"Open source, Android-only, completely free" }
                             p {
-                                +"No ads, no Pro tier, and no hidden servers. Inspect the code, grab the latest APK from GitHub Releases, or contribute an email parser for your bank."
+                                +"No ads, no Pro tier, and no hidden servers. Inspect the code, grab the latest APK from GitHub Releases."
                             }
                         }
                         div(classes = "why-bottom-actions") {
@@ -131,12 +130,6 @@ object WhyViews {
             var(--surface);
           border: 1px solid var(--line);
           box-shadow: 0 28px 64px -32px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.08);
-        }
-        .why-kicker {
-          display: inline-block; font-family: var(--mono); font-size: 13px; letter-spacing: .09em;
-          text-transform: uppercase; color: var(--blue);
-          background: rgba(52,211,153,.12); border: 1px solid var(--line);
-          padding: 5px 14px; border-radius: 999px; margin-bottom: 18px;
         }
         .why-hero h1 {
           font-size: clamp(38px, 5vw, 58px); line-height: 1.04; letter-spacing: -.04em;

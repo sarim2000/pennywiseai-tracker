@@ -68,11 +68,12 @@ class BackupImporter @Inject constructor(
                 return@withContext ImportResult.Error("Incompatible backup version: ${backup.format}")
             }
             
-            // Import based on strategy
+            // Import based on strategy (backfill currency_chosen for pre-v78 backups in memory first)
+            val normalizedBackup = backup.withCurrencyChosenBackfilled()
             var result = when (strategy) {
-                ImportStrategy.REPLACE_ALL -> replaceAllData(backup)
-                ImportStrategy.MERGE -> mergeData(backup)
-                ImportStrategy.SELECTIVE -> mergeData(backup) // For now, same as merge
+                ImportStrategy.REPLACE_ALL -> replaceAllData(normalizedBackup)
+                ImportStrategy.MERGE -> mergeData(normalizedBackup)
+                ImportStrategy.SELECTIVE -> mergeData(normalizedBackup) // For now, same as merge
             }
             // A backup from before transfer_pair_id can hold pairs marked back then.
             if (result is ImportResult.Success) {
@@ -80,6 +81,8 @@ class BackupImporter @Inject constructor(
                 findUnlinkedTransferPairs(dao.getUnlinkedTransfers()).forEach { (source, destination) ->
                     dao.linkTransferPair(UUID.randomUUID().toString(), listOf(source, destination))
                 }
+                // A backup from before counts_as_spending (#1830) restores every EMI unflagged.
+                dao.refreshAllCountsAsSpending()
             }
             // Receipt photos (#839), after the DB commit: write only the files
             // a transaction now in the DB points at, so a merge restores the
@@ -1317,6 +1320,10 @@ class BackupImporter @Inject constructor(
                 ignoredAccountsStore.keys() + preferences.app.ignoredAccounts
             )
         }
+        // The backup's order wins; one without an order leaves this device's alone (#1395).
+        if (preferences.app.accountOrder.isNotEmpty()) {
+            com.pennywiseai.tracker.data.preferences.AccountOrderStore(context).replaceAll(preferences.app.accountOrder)
+        }
         preferences.app.lastReviewPromptTime?.let {
             userPreferencesRepository.updateLastReviewPromptTime(it)
         }
@@ -1435,3 +1442,20 @@ internal fun AccountBalanceEntity.remappedForMerge(
     profileId = profileId,
     transactionId = transactionId?.let { oldToNewTransactionIdMap[it] }
 )
+
+/**
+ * A backup from before Autocent schema 78 has no `currency_chosen`: its hand-made accounts
+ * get the same flag MIGRATION_77_78 gave them (matching `BACKFILL_CURRENCY_CHOSEN`), in memory
+ * before anything is written (#1865).
+ */
+internal fun PennyWiseBackup.withCurrencyChosenBackfilled(): PennyWiseBackup {
+    if (metadata.databaseVersion >= CURRENCY_CHOSEN_SCHEMA) return this
+    val handMade = database.accountBalances.groupBy { it.bankName to it.accountLast4 }
+        .filterValues { rows -> rows.none { it.smsSource != null } && rows.any { it.sourceType == "MANUAL" || it.sourceType == "OPENING" } }
+        .keys
+    if (handMade.isEmpty()) return this
+    val balances = database.accountBalances.map { if ((it.bankName to it.accountLast4) in handMade) it.copy(currencyChosen = true) else it }
+    return copy(database = database.copy(accountBalances = balances))
+}
+
+private const val CURRENCY_CHOSEN_SCHEMA = 78

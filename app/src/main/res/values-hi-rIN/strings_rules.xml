@@ -241,7 +241,7 @@
     <string name="onboarding_start_scanning">स्कैन शुरू करें</string>
     <string name="onboarding_finish">पूरा करें</string>
     <string name="onboarding_bank_missing_title">आपका बैंक नहीं मिला?</string>
-    <string name="onboarding_bank_missing_body">अपने बैंक के समर्थन का अनुरोध करें, हम इसे Autocent में जोड़ देंगे।</string>
+    <string name="onboarding_bank_missing_body">समर्थित बैंक देखें या GitHub पर बग की रिपोर्ट करें।</string>
     <string name="onboarding_bank_missing_action">अपने बैंक का अनुरोध करें</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
     <string name="chat_downloading_model">मॉडल डाउनलोड हो रहा है...</string>
@@ -400,7 +400,7 @@
     <string name="rules_batch_change_account">खाता: %1$s → %2$s</string>
     <string name="rules_batch_change_reference">संदर्भ: %1$s → %2$s</string>
     <string name="rules_batch_change_recurring">आवर्ती: %1$s → %2$s</string>
-    <string name="rules_batch_change_excluded">एनालिटिक्स से बाहर रखें: %1$s → %2$s</string>
+    <string name="rules_batch_change_excluded">लेन-देन अनदेखा करें: %1$s → %2$s</string>
     <string name="rules_batch_change_currency">मुद्रा: %1$s → %2$s</string>
     <string name="rules_batch_change_location">स्थान: %1$s</string>
     <string name="rules_batch_none">(कोई नहीं)</string>
@@ -470,7 +470,7 @@
     <string name="rules_field_location">स्थान</string>
     <string name="rules_field_reference">संदर्भ / UTR</string>
     <string name="rules_field_is_recurring">आवर्ती</string>
-    <string name="rules_field_excluded_from_analytics">एनालिटिक्स से बाहर रखें</string>
+    <string name="rules_field_excluded_from_analytics">लेन-देन अनदेखा करें</string>
     <string name="rules_field_currency">मुद्रा</string>
     <string name="rules_field_sms_sender">SMS भेजने वाला</string>
     <!-- Rule operators (condition chips) -->
@@ -581,7 +581,7 @@
     <string name="rules_preview_field_location">स्थान</string>
     <string name="rules_preview_field_reference">संदर्भ</string>
     <string name="rules_preview_field_is_recurring">आवर्ती</string>
-    <string name="rules_preview_field_excluded_from_analytics">एनालिटिक्स से बाहर रखा गया</string>
+    <string name="rules_preview_field_excluded_from_analytics">अनदेखा (केवल देखें)</string>
     <string name="rules_preview_field_currency">मुद्रा</string>
     <string name="rules_preview_field_sms_sender">SMS भेजने वाला</string>
     <string name="rules_preview_field_generic">फ़ील्ड</string>

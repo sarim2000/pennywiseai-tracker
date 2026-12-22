@@ -110,6 +110,7 @@ fun TransactionEntryScreen(
     val availableGroups by viewModel.availableGroups.collectAsStateWithLifecycle()
     val isIncomeHiddenByDefault by viewModel.isIncomeHiddenByDefault.collectAsStateWithLifecycle(false)
     val pendingLoan by viewModel.pendingLoan.collectAsStateWithLifecycle()
+    val pendingReimbursable by viewModel.pendingReimbursable.collectAsStateWithLifecycle()
     val distinctLoanPeople by viewModel.distinctLoanPeople.collectAsStateWithLifecycle()
     val pendingSplits by viewModel.pendingSplits.collectAsStateWithLifecycle()
 
@@ -138,6 +139,8 @@ fun TransactionEntryScreen(
     var showGroupSheet by remember { mutableStateOf(false) }
     var showBudgetImpactSheet by remember { mutableStateOf(false) }
     var showMarkAsLoanSheet by remember { mutableStateOf(false) }
+    var showReimbursableDialog by remember { mutableStateOf(false) }
+    var reimbursableAutoFocus by remember { mutableStateOf(false) }
     var showSplitEditorSheet by remember { mutableStateOf(false) }
 
     var isEditingNotes by remember { mutableStateOf(false) }
@@ -246,6 +249,18 @@ fun TransactionEntryScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let { viewModel.updateReceiptUri(it) }
+    }
+    val scanReceiptLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let { viewModel.scanReceipt(it) }
+    }
+    val scanToastText = uiState.receiptScanMessage?.asString()
+    LaunchedEffect(scanToastText) {
+        if (scanToastText != null) {
+            Toast.makeText(context, scanToastText, Toast.LENGTH_LONG).show()
+            viewModel.clearReceiptScanMessage()
+        }
     }
     val pickPdf = {
         try {
@@ -585,6 +600,72 @@ fun TransactionEntryScreen(
                                 }
                             }
                         }
+
+                        // Reimbursable chip / indicator (EXPENSE & CREDIT only)
+                        val isExpOrCredit = uiState.transactionType == TransactionType.EXPENSE ||
+                            uiState.transactionType == TransactionType.CREDIT
+                        if (isExpOrCredit) {
+                            Spacer(modifier = Modifier.height(Spacing.md))
+                            val currentReimb = pendingReimbursable
+                            if (currentReimb != null) {
+                                val dueText = currentReimb.dueAt.format(AppDates.dateFormatter())
+                                Surface(
+                                    shape = MaterialTheme.shapes.small,
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    modifier = Modifier
+                                        .clip(MaterialTheme.shapes.small)
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                            dismissKeyboardAndOpen {
+                                                reimbursableAutoFocus = false
+                                                showReimbursableDialog = true
+                                            }
+                                        }
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.reimbursable_hero_expected,
+                                            com.pennywiseai.tracker.utils.CurrencyFormatter.formatCurrency(
+                                                currentReimb.amount,
+                                                uiState.currency,
+                                                maskIfHidden = false
+                                            ),
+                                            dueText
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xxs)
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.reimbursable_hero_mark_chip),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clip(MaterialTheme.shapes.small)
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                            val parsedAmount = AmountInput.value(
+                                                uiState.amount,
+                                                com.pennywiseai.tracker.utils.CurrencyFormatter.fractionDigits(uiState.currency)
+                                            )
+                                            if (parsedAmount == null || parsedAmount.signum() <= 0) {
+                                                Toast.makeText(
+                                                    context,
+                                                    R.string.reimbursable_enter_amount_first,
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            } else {
+                                                dismissKeyboardAndOpen {
+                                                    reimbursableAutoFocus = true
+                                                    showReimbursableDialog = true
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = Spacing.sm, vertical = Spacing.xxs)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -856,9 +937,10 @@ fun TransactionEntryScreen(
                         icon = Icons.Default.Receipt,
                         label = stringResource(R.string.txn_detail_receipt),
                         value = when {
+                            uiState.scanningReceipt -> stringResource(R.string.add_receipt_scanning)
                             uiState.checkingReceipt -> stringResource(R.string.add_receipt_checking)
                             uiState.receiptUri != null -> "1 attached"
-                            else -> "+ Attach receipt"
+                            else -> "+ Attach / Scan receipt"
                         },
                         onClick = {
                             if (uiState.checkingReceipt) {
@@ -988,6 +1070,39 @@ fun TransactionEntryScreen(
                     }
                 }
             }
+        }
+    }
+
+    // Reimbursable dialog
+    if (showReimbursableDialog) {
+        val parsedAmount = AmountInput.value(
+            uiState.amount,
+            com.pennywiseai.tracker.utils.CurrencyFormatter.fractionDigits(uiState.currency)
+        )
+        if (parsedAmount != null && parsedAmount.signum() > 0) {
+            val currentReimb = pendingReimbursable
+            ReimbursableDialog(
+                maxAmount = parsedAmount,
+                currency = uiState.currency,
+                existingAmount = currentReimb?.amount,
+                existingDueAt = currentReimb?.dueAt,
+                existingRemind = currentReimb?.remind,
+                defaultTime = uiState.date.toLocalTime(),
+                autoFocusAndSelect = reimbursableAutoFocus,
+                onSave = { amt, due, remind ->
+                    viewModel.updatePendingReimbursable(
+                        AddViewModel.PendingReimbursable(amt, due, remind)
+                    )
+                },
+                onRemove = if (currentReimb != null) {
+                    { viewModel.updatePendingReimbursable(null) }
+                } else {
+                    null
+                },
+                onDismiss = { showReimbursableDialog = false }
+            )
+        } else {
+            showReimbursableDialog = false
         }
     }
 
@@ -1182,6 +1297,9 @@ fun TransactionEntryScreen(
                 galleryLauncher.launch("image/*")
             },
             onChoosePdf = pickPdf,
+            onScanReceipt = {
+                scanReceiptLauncher.launch("image/*")
+            },
             onRemoveReceipt = {
                 viewModel.updateReceiptUri(null)
             },

@@ -15,7 +15,9 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
+import com.pennywiseai.tracker.data.receipt.ReceiptExtractor
 import com.pennywiseai.tracker.data.receipt.ReceiptManager
+import com.pennywiseai.tracker.data.receipt.ReceiptTextRecognizer
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.domain.model.AmountInput
 import com.pennywiseai.tracker.data.database.entity.LoanDirection
@@ -62,6 +64,7 @@ class AddViewModel @Inject constructor(
     private val merchantMappingRepository: MerchantMappingRepository,
     private val tagRepository: TagRepository,
     private val receiptManager: ReceiptManager,
+    private val receiptTextRecognizer: ReceiptTextRecognizer,
     private val unrecognizedSmsRepository: UnrecognizedSmsRepository,
     private val learnedSendersStore: LearnedSendersStore,
     private val transactionLocationRepository: TransactionLocationRepository,
@@ -81,8 +84,21 @@ class AddViewModel @Inject constructor(
         val loanAmount: BigDecimal?
     )
 
+    data class PendingReimbursable(
+        val amount: BigDecimal,
+        val dueAt: LocalDateTime,
+        val remind: Boolean
+    )
+
     private val _pendingLoan = MutableStateFlow<PendingLoan?>(null)
     val pendingLoan: StateFlow<PendingLoan?> = _pendingLoan.asStateFlow()
+
+    private val _pendingReimbursable = MutableStateFlow<PendingReimbursable?>(null)
+    val pendingReimbursable: StateFlow<PendingReimbursable?> = _pendingReimbursable.asStateFlow()
+
+    fun updatePendingReimbursable(reimbursable: PendingReimbursable?) {
+        _pendingReimbursable.value = reimbursable
+    }
 
     private val _pendingSplits = MutableStateFlow<List<com.pennywiseai.tracker.ui.components.SplitItem>>(emptyList())
     val pendingSplits: StateFlow<List<com.pennywiseai.tracker.ui.components.SplitItem>> = _pendingSplits.asStateFlow()
@@ -425,6 +441,14 @@ class AddViewModel @Inject constructor(
         val validAmount = AmountInput.normalize(amount, decimalComma = false) ?: current
 
         _transactionUiState.update { currentState ->
+            val parsed = AmountInput.value(
+                validAmount,
+                com.pennywiseai.tracker.utils.CurrencyFormatter.fractionDigits(currentState.currency)
+            )
+            val existingReimb = _pendingReimbursable.value
+            if (existingReimb != null && parsed != null && parsed.signum() > 0 && existingReimb.amount > parsed) {
+                _pendingReimbursable.value = existingReimb.copy(amount = parsed)
+            }
             currentState.copy(
                 amount = validAmount,
                 amountError = validateAmount(validAmount)
@@ -441,6 +465,9 @@ class AddViewModel @Inject constructor(
             TransactionType.TRANSFER -> ""
         }
         val isExpOrCredit = type in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)
+        if (!isExpOrCredit) {
+            _pendingReimbursable.value = null
+        }
 
         _transactionUiState.update { currentState ->
             currentState.copy(
@@ -678,6 +705,100 @@ class AddViewModel @Inject constructor(
     fun cancelReceiptCheck() {
         receiptCheck?.cancel()
         _transactionUiState.update { it.copy(checkingReceipt = false) }
+    }
+
+    private var receiptScanJob: Job? = null
+
+    /**
+     * Attaches [uri] and runs on-device Tesseract OCR (enabled on both standard and fdroid
+     * flavors) to fill empty amount, merchant, currency, and date fields. User-entered fields
+     * are never overwritten.
+     */
+    fun scanReceipt(uri: Uri) {
+        receiptScanJob?.cancel()
+        receiptCheck?.cancel()
+        _transactionUiState.update {
+            it.copy(receiptUri = uri, receiptError = null, checkingReceipt = false, scanningReceipt = true, receiptScanMessage = null)
+        }
+        receiptScanJob = viewModelScope.launch {
+            val lines = runCatching { receiptTextRecognizer.recognize(uri) }.getOrNull()
+            if (lines.isNullOrEmpty()) {
+                _transactionUiState.update {
+                    it.copy(
+                        scanningReceipt = false,
+                        receiptScanMessage = UiText.Res(R.string.add_receipt_scan_failed)
+                    )
+                }
+                return@launch
+            }
+            val current = _transactionUiState.value
+            val scan = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    ReceiptExtractor.extract(
+                        lines = lines,
+                        knownMerchants = emptyList(),
+                        currency = current.currency
+                    )
+                }
+            }.getOrNull()
+            if (scan == null || scan.isEmpty) {
+                android.util.Log.d("ReceiptOcr", "OCR extracted empty scan (lines=${lines.size}, formCurrency=${current.currency})")
+                _transactionUiState.update {
+                    it.copy(
+                        scanningReceipt = false,
+                        receiptScanMessage = UiText.Res(R.string.add_receipt_scan_failed)
+                    )
+                }
+                return@launch
+            }
+            android.util.Log.d(
+                "ReceiptOcr",
+                "OCR scan lines=${lines.size} hasAmount=${scan.amount != null} hasMerchant=${scan.merchant != null} hasDate=${scan.date != null} currencies=${scan.currencies}"
+            )
+            var filledAny = false
+            var skippedCurrency = false
+            _transactionUiState.update { state ->
+                val sameCurrency = scan.currency == null || scan.currency == state.currency
+                val canSetCurrency = scan.currency != null && scan.currency != state.currency && state.selectedAccount == null && state.amount.isBlank()
+                val nextCurrency = if (canSetCurrency) { filledAny = true; scan.currency!! } else state.currency
+                val nextAmount = if (
+                    (state.amount.isBlank() || state.amount == "0" || state.amount == "0.00") &&
+                    scan.amount != null
+                ) {
+                    if (sameCurrency || canSetCurrency) {
+                        filledAny = true
+                        scan.amount.stripTrailingZeros().toPlainString()
+                    } else {
+                        skippedCurrency = true
+                        state.amount
+                    }
+                } else state.amount
+                val nextMerchant = if (state.merchant.isBlank() && !scan.merchant.isNullOrBlank()) {
+                    filledAny = true
+                    scan.merchant
+                } else state.merchant
+                val nextDate = if (scan.date != null && state.date.toLocalDate() == LocalDate.now()) {
+                    filledAny = true
+                    scan.date.atTime(state.date.toLocalTime())
+                } else state.date
+                state.copy(
+                    currency = nextCurrency,
+                    amount = nextAmount,
+                    merchant = nextMerchant,
+                    date = nextDate,
+                    scanningReceipt = false,
+                    receiptScanMessage = when {
+                        skippedCurrency -> UiText.Res(R.string.add_receipt_scan_other_currency)
+                        filledAny -> UiText.Res(R.string.add_receipt_scan_filled)
+                        else -> UiText.Res(R.string.add_receipt_scan_kept)
+                    }
+                )
+            }
+        }
+    }
+
+    fun clearReceiptScanMessage() {
+        _transactionUiState.update { it.copy(receiptScanMessage = null) }
     }
 
     fun createCameraUri(): Uri = receiptManager.createCameraUri()
@@ -925,6 +1046,15 @@ class AddViewModel @Inject constructor(
                             )
                         }
                         transactionRepository.saveSplits(newTxId, splitEntities)
+                    }
+
+                    val pendingReimb = _pendingReimbursable.value
+                    if (pendingReimb != null && state.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT)) {
+                        val capped = pendingReimb.amount.min(amount)
+                        transactionRepository.updateReimbursable(newTxId, capped, pendingReimb.dueAt, pendingReimb.remind)
+                        com.pennywiseai.tracker.worker.ReimbursableReminderWorker.schedule(
+                            appContext, newTxId, pendingReimb.dueAt, pendingReimb.remind
+                        )
                     }
                 }
 
@@ -1250,6 +1380,9 @@ data class TransactionUiState(
     val receiptError: UiText? = null,
     // A picked receipt is still being checked; Save waits for it.
     val checkingReceipt: Boolean = false,
+    // On-device Tesseract OCR is reading the attached receipt photo (#1492).
+    val scanningReceipt: Boolean = false,
+    val receiptScanMessage: UiText? = null,
     val budgetImpactType: BudgetImpactType? = null,
     val budgetCategory: String? = null,
     val latitude: Double? = null,

@@ -40,11 +40,15 @@ internal fun TransactionEntity.asDeletedRecord(): TransactionEntity = copy(
     isDeleted = true,
     loanId = null,
     loanContribution = null,
+    loanCredit = null,
     lentSharesTotal = null,
     receiptPath = null,
     groupId = null,
     transferPairId = null,
-    duplicateOfId = null
+    duplicateOfId = null,
+    reimbursableAmount = null,
+    reimbursableDueAt = null,
+    reimbursableRemind = false
 )
 
 @Singleton
@@ -354,6 +358,11 @@ class BackupExporter @Inject constructor(
                     // masked export would leak what the mode exists to hide.
                     ignoredAccounts = if (privacy == ExportPrivacy.FULL) {
                         ignoredAccountsStore.keys().sorted()
+                    } else {
+                        emptyList()
+                    },
+                    accountOrder = if (privacy == ExportPrivacy.FULL) {
+                        com.pennywiseai.tracker.data.preferences.AccountOrderStore(context).keys()
                     } else {
                         emptyList()
                     },

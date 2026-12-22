@@ -693,8 +693,19 @@ open class TransactionRepository @Inject constructor(
      * bind-variable limit (Room does not auto-chunk `IN (:list)`), so a large
      * CSV import can't crash with "too many SQL variables".
      */
-    suspend fun getExistingHashes(hashes: List<String>): List<String> =
-        hashes.chunked(900).flatMap { transactionDao.getExistingHashes(it) }
+    suspend fun getBanksByHash(hashes: List<String>): Map<String, String?> =
+        hashes.chunked(900).flatMap { transactionDao.getExistingHashes(it) }.associate { it.hash to it.bankName }
+
+    /**
+     * The import content key ([com.pennywiseai.tracker.data.csv.CsvTransactionImporter.contentKey])
+     * of every entry dated from [from] to [to], once per entry, deleted ones too.
+     */
+    suspend fun getImportMatchKeys(from: LocalDateTime, to: LocalDateTime): List<String> =
+        transactionDao.getImportMatchRows(from.minusDays(1), to.plusDays(1)).map {
+            com.pennywiseai.tracker.data.csv.CsvTransactionImporter.contentKey(
+                it.dateTime, it.merchantName, it.amount, it.transactionType, it.currency, it.bankName, it.accountNumber
+            )
+        }
 
     /** See [TransactionDao.findRecentExpensesByMerchantAndAmount]. */
     suspend fun findRecentExpensesByMerchantAndAmount(
@@ -711,6 +722,44 @@ open class TransactionRepository @Inject constructor(
     /** Transactions (deleted included) with any of [hashes], in chunks under SQLite's bound-variable limit. */
     suspend fun getTransactionsByHashes(hashes: List<String>): List<TransactionEntity> =
         hashes.chunked(500).flatMap { transactionDao.getTransactionsByHashes(it) }
+
+    /**
+     * Saves or clears reimbursable tracking & reminder metadata. Allowed on frozen transactions
+     * since it does not alter balances or accounting totals.
+     */
+    suspend fun updateReimbursable(
+        id: Long,
+        amount: java.math.BigDecimal?,
+        dueAt: LocalDateTime?,
+        remind: Boolean
+    ) {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            val existing = demoDataStore.getTransactionById(id) ?: return
+            demoDataStore.updateTransaction(
+                existing.copy(
+                    reimbursableAmount = amount,
+                    reimbursableDueAt = dueAt,
+                    reimbursableRemind = remind
+                )
+            )
+            return
+        }
+        transactionDao.updateReimbursable(id, amount, dueAt, remind)
+    }
+
+    suspend fun getReimbursableWithReminders(): List<TransactionEntity> {
+        if (demoModeManager?.isDemoActive == true && demoDataStore != null) {
+            return demoDataStore.transactions.value.filter {
+                !it.isDeleted &&
+                    it.duplicateOfId == null &&
+                    it.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT) &&
+                    it.reimbursableAmount != null &&
+                    it.reimbursableDueAt != null &&
+                    it.reimbursableRemind
+            }
+        }
+        return transactionDao.getReimbursableWithReminders()
+    }
 
     suspend fun getTransactionsBetweenDatesList(startDate: LocalDateTime, endDate: LocalDateTime): List<TransactionEntity> {
         if (demoModeManager?.isDemoActive == true && demoDataStore != null) {

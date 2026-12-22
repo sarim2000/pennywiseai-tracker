@@ -56,23 +56,36 @@ class ImportCsvUseCase @Inject constructor(
                 return@withContext Result.Error(parseResult.failureReasons.first())
             }
 
-            // Dedup against existing rows by hash — one batch query for the whole
-            // file instead of a per-row lookup (a large CSV would otherwise issue
-            // N queries). Also guard against duplicates *within* the same CSV.
-            val existingHashes = transactionRepository
-                .getExistingHashes(parseResult.transactions.map { it.transactionHash })
-                .toHashSet()
+            // Dedup against existing rows: by hash (even if edited since) and by content
+            // (so importing an export skips SMS and hand-added entries, #1804). Repeated
+            // rows inside the same file are kept as separate entries.
+            val parsed = parseResult.transactions
             val toInsert = mutableListOf<TransactionEntity>()
-            val seenHashes = HashSet<String>()
             var skippedDuplicate = 0
 
-            for (transaction in parseResult.transactions) {
-                val hash = transaction.transactionHash
-                if (!seenHashes.add(hash) || hash in existingHashes) {
-                    skippedDuplicate++
-                    continue
+            if (parsed.isNotEmpty()) {
+                val stored = transactionRepository.getBanksByHash(
+                    parsed.flatMap { listOf(it.transactionHash, CsvTransactionImporter.legacyHash(it)) }
+                )
+                val inApp = transactionRepository
+                    .getImportMatchKeys(parsed.minOf { it.dateTime }, parsed.maxOf { it.dateTime })
+                    .groupingBy { it }.eachCount().toMutableMap()
+                val oldHashesUsed = HashSet<String>()
+
+                for (transaction in parsed) {
+                    val key = CsvTransactionImporter.contentKey(transaction)
+                    val matches = inApp[key] ?: 0
+                    if (matches > 0) inApp[key] = matches - 1
+                    val old = CsvTransactionImporter.legacyHash(transaction)
+                    val storedBefore1804 = old in stored &&
+                        CsvTransactionImporter.bankKey(stored[old]) == CsvTransactionImporter.bankKey(transaction.bankName) &&
+                        oldHashesUsed.add(old)
+                    if (matches > 0 || storedBefore1804 || transaction.transactionHash in stored) {
+                        skippedDuplicate++
+                        continue
+                    }
+                    toInsert.add(transaction)
                 }
-                toInsert.add(transaction)
             }
 
             if (toInsert.isNotEmpty()) {

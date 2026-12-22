@@ -43,6 +43,7 @@ import androidx.graphics.shapes.RoundedPolygon
 import androidx.compose.material3.toShape
 import com.pennywiseai.tracker.BuildConfig
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.core.Constants
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.effects.TurningShape
@@ -99,6 +100,7 @@ fun FAQScreen(
                     FAQItem(R.string.faq_quick_edit_undo_question, R.string.faq_quick_edit_undo_answer),
                     FAQItem(R.string.faq_needs_vs_wants_question, R.string.faq_needs_vs_wants_answer),
                     FAQItem(R.string.faq_linking_refunds_question, R.string.faq_linking_refunds_answer),
+                    FAQItem(R.string.faq_reimbursable_question, R.string.faq_reimbursable_answer),
                     FAQItem(R.string.faq_splits_and_exclude_question, R.string.faq_splits_and_exclude_answer)
                 )
             ),
@@ -364,7 +366,7 @@ fun FAQScreen(
                                 )
                             },
                         shape = RoundedCornerShape(18.dp),
-                        color = cs.primaryContainer.copy(alpha = 0.55f)
+                        color = Color.Transparent
                     ) {
                         Row(
                             modifier = Modifier
@@ -382,13 +384,13 @@ fun FAQScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = stringResource(R.string.faq_web_guide_title),
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = cs.onSurface
                                 )
                                 Text(
                                     text = stringResource(R.string.faq_web_guide_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = cs.onSurfaceVariant
                                 )
                             }

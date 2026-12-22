@@ -1,5 +1,5 @@
 plugins {
-    kotlin("jvm") version "2.1.0"
+    kotlin("jvm") version "2.4.21"
     `maven-publish`
 }
 
@@ -14,6 +14,7 @@ sourceSets {
     main {
         kotlin {
             srcDir("src/commonMain/kotlin")
+            srcDir("src/main/kotlin")
         }
     }
 }

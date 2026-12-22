@@ -431,7 +431,7 @@ class AiTools @Inject constructor(
         }
         val categoryChanges = category != null && !txn.category.equals(category.name, ignoreCase = true)
         if (categoryChanges) {
-            if (category!!.isHidden) throw Refused(NO_CATEGORY.format(category.name))
+            if (category.isHidden) throw Refused(NO_CATEGORY.format(category.name))
             if (category.isIncome != (txn.transactionType == TransactionType.INCOME)) {
                 throw Refused("\"${category.name}\" is an ${if (category.isIncome) "income" else "expense"} category and doesn't fit this ${txn.transactionType.name} transaction")
             }
@@ -444,21 +444,21 @@ class AiTools @Inject constructor(
         if (!categoryChanges && !tagsChange && !excludedChanges) return "unchanged" to null
 
         if (tagsChange) {
-            val fresh = wantedKeys!!.filter { it !in existingTags && it !in newTags }
+            val fresh = wantedKeys.filter { it !in existingTags && it !in newTags }
             if (newTags.size + fresh.size > MAX_NEW_TAGS) throw Refused("this call would create more than $MAX_NEW_TAGS new tags")
             newTags += fresh
         }
 
-        if (categoryChanges) transactions.updateCategory(txn.id, category!!.name)
+        if (categoryChanges) transactions.updateCategory(txn.id, category.name)
         if (tagsChange) {
-            tags.setTagsForTransaction(txn.id, wantedTags!!)
+            tags.setTagsForTransaction(txn.id, wantedTags)
             if (txn.transactionType in listOf(TransactionType.EXPENSE, TransactionType.CREDIT) &&
                 wantedTags.none { it.equals("NEEDS", ignoreCase = true) || it.equals("WANTS", ignoreCase = true) }
             ) {
                 transactions.syncMandatoryCategoryTag(listOf(txn.id), category?.name ?: txn.category)
             }
         }
-        if (excludedChanges) transactions.setExcludedFromAnalytics(txn.id, excluded!!)
+        if (excludedChanges) transactions.setExcludedFromAnalytics(txn.id, excluded)
         return "updated" to null
     }
 

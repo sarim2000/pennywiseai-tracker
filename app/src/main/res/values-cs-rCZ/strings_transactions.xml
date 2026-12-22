@@ -81,8 +81,8 @@
     <string name="txn_detail_loan_borrowed_from">Vypůjčeno z %1$s</string>
     <string name="txn_detail_receipt_full_screen">Příjem na celou obrazovku</string>
     <string name="txn_detail_close">Zavřít</string>
-    <string name="txn_detail_exclude_analytics_title">Vyloučit z analýzy</string>
-    <string name="txn_detail_exclude_analytics_subtitle">Úskok v historii &amp; bilance, ignorován ve výdajových statistikách</string>
+    <string name="txn_detail_exclude_analytics_title">Ignorovat transakci</string>
+    <string name="txn_detail_exclude_analytics_subtitle">Uloženo v historii pro audit a pouze k zobrazení, nikde se nepočítá</string>
     <string name="txn_detail_label_date_time">Datum &amp; čas</string>
     <string name="txn_detail_split_label">Rozdělit</string>
     <plurals name="txn_detail_split_categories">

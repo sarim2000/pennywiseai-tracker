@@ -613,8 +613,10 @@
     <string name="faq_needs_vs_wants_answer">Every Expense or Credit belongs strictly to either Needs (essentials) or Wants (lifestyle) so Financial Brain can track your budget accurately. New entries inherit the category\'s default tag, which you can flip anytime in the tag editor.</string>
     <string name="faq_linking_refunds_question">How do I link a refund or reimbursement to an expense?</string>
     <string name="faq_linking_refunds_answer">Open an expense or income item and tap Link refund or Link expense to offset your out-of-pocket cost. The picker shows dates on or after the transaction by default. Tap the filter chip to show older items. Any extra reimbursement counts as Reimbursement Earnings under Income.</string>
+    <string name="faq_reimbursable_question">How does Mark as reimbursable work?</string>
+    <string name="faq_reimbursable_answer">While adding an Expense or Credit (once an amount is entered) or on its Transaction Details card, tap + Mark as reimbursable to set the expected amount (capped at the transaction total), settlement date &amp; time (defaults to 7 days out at the transaction\'s time), and optional daily reminders at that same time starting 3 days before. Reminders continue while overdue and stop automatically once linked reimbursements settle it or you uncheck reminders. Tapping the notification or Postpone opens the editor directly.</string>
     <string name="faq_splits_and_exclude_question">Can I split any transaction, or hide one from stats?</string>
-    <string name="faq_splits_and_exclude_answer">Yes. You can split all 5 transaction types across categories (including from the swipe quick-picker), unless a linked refund already reduced the net amount to zero. Turn on \'Exclude from analytics\' to keep a row in history and balances without counting it in totals.</string>
+    <string name="faq_splits_and_exclude_answer">Yes. You can split all 5 transaction types across categories (including from the swipe quick-picker), unless a linked refund already reduced the net amount to zero. Turn on \'Ignore transaction\' to keep a row in history for audit and view-only, not counted anywhere.</string>
 
     <!-- SMS, Email, Rules & Location -->
     <string name="faq_sms_parsing_section">SMS, Email, Rules &amp; Location</string>
@@ -679,7 +681,7 @@
     <!-- Still need help -->
     <string name="faq_still_need_help_section">Still Need Help?</string>
     <string name="faq_report_issue_title">Report an Issue</string>
-    <string name="faq_report_issue_subtitle">Submit bug reports, bank requests, or feature improvements on GitHub</string>
+    <string name="faq_report_issue_subtitle">Submit bug reports on GitHub</string>
     <!-- Demo Mode -->
     <string name="settings_demo_mode_title">Demo Mode</string>
     <string name="settings_demo_mode_subtitle">Show demo numbers and mock transactions</string>
@@ -754,9 +756,9 @@
     <string name="about_tag_open_source">Open Source</string>
     <string name="about_community_section">Community &amp; Source</string>
     <string name="about_github">GitHub Repository</string>
-    <string name="about_github_desc">Source code, releases &amp; contributions</string>
+    <string name="about_github_desc">Source code and releases</string>
     <string name="about_issues">Report an Issue</string>
-    <string name="about_issues_desc">Bug reports and feature suggestions</string>
+    <string name="about_issues_desc">Bug reports</string>
     <string name="about_releases">What\'s New</string>
     <string name="about_releases_desc">Release notes &amp; changelog</string>
     <string name="about_support_section">Support Autocent</string>
@@ -885,11 +887,11 @@
     <string name="app_journey_missing_title">What was missing</string>
     <string name="app_journey_missing_body">I used a closed-source SMS expense tracker for years because it parsed messages well, caught duplicates, linked refunds, and had a good interface. But it was closed source and had no Beancount support, no automatic rules, and no lock for sensitive numbers. Other real-life situations where a person gives me some money in advance for a future payment also couldn\'t be properly linked in the app. Apps on GitHub had some of those features, but never all of them together.</string>
     <string name="app_journey_pennywise_title">Finding PennyWise</string>
-    <string name="app_journey_pennywise_body">Then I found PennyWise! It already covered most of what I liked about the closed-source app, including SMS parsing, budgets, subscriptions, loans, and a solid UI. Best of all, it was open source! %1$s exists because of that base.</string>
-    <string name="app_journey_name_title">Why the name %1$s?</string>
-    <string name="app_journey_name_body">The name comes from automating as much as I could around money. That now includes reading bank emails too, since some banks only send SMS for larger amounts while email alerts stay free. On top of PennyWise, I\'ve added Beancount import/export, sensitive data locks, a custom PIN, Shake Lock, refund links, duplicate clusters, Freeze Periods, Financial Brain, scheduled backups, and maybe more!</string>
+    <string name="app_journey_pennywise_body">Then I found PennyWise. It already had SMS parsing, budgets, subscriptions, loans, and a clean interface, and it was open source. I really liked the older PennyWise layout, so %1$s keeps that style instead of chasing every redesign. Upstream PennyWise has changed its UI a lot and gets frequent updates, so it is worth checking out too.</string>
+    <string name="app_journey_name_title">What\'s more in %1$s?</string>
+    <string name="app_journey_name_body">On top of PennyWise, %1$s adds bank email parsing (Gmail OAuth, IMAP, Email Bridge, and ntfy wake-ups), Beancount import and export, sensitive data locks, a custom PIN, Shake Lock, duplicate grouping with SMS priority over email, Freeze Periods, Financial Brain, and scheduled backups. Refund and reimbursement links, receipt scanning, account reordering, loan EMI spending, and credit card bill reminders are now also supported officially by PennyWise, and official email parsing is planned there too.</string>
     <string name="app_journey_ai_title">Built with AI</string>
-    <string name="app_journey_ai_body">I am a computer engineer who built Android apps long before Kotlin existed. I am still learning Kotlin, and I built %1$s with heavy help from AI. It is free, Android-only, and has no Pro version. Because this fork has drifted far from upstream, fixes and upstream merges may not always happen at the same pace. AI tokens cost money, and if this app helped you, do consider donating. Starts from as low as 1 rupee!</string>
+    <string name="app_journey_ai_body">I am a computer engineer who wrote Android apps back before Kotlin existed. I am still learning Kotlin, so I built %1$s with a lot of help from AI. It is free, Android-only, and has no Pro version. Because the fork has drifted far from upstream, bug fixes and upstream merges happen slowly when I have time. AI tokens cost money, so if the app saves you time, a small tip helps cover them.</string>
     <string name="faq_web_guide_title">Online Guide</string>
-    <string name="faq_web_guide_subtitle">Screenshots and step-by-step walkthroughs at autocent.paresh.is-cool.dev</string>
+    <string name="faq_web_guide_subtitle">Screenshots and step-by-step walkthroughs</string>
 </resources>

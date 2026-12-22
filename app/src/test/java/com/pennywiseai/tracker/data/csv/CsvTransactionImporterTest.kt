@@ -155,20 +155,25 @@ class CsvTransactionImporterTest {
     }
 
     @Test
-    fun `identical rows produce identical dedup hashes`() {
+    fun `identical rows in the same file get distinct deterministic hashes`() {
         val csv = buildString {
             appendLine(header)
             appendLine("2026-01-15,09:30:00,Coffee Shop,Food,Expense,250.00,INR,DemoBank,1234,,,")
             appendLine("2026-01-15,09:30:00,Coffee Shop,Food,Expense,250.00,INR,DemoBank,1234,,,")
         }
 
-        val result = importer.parse(StringReader(csv), "INR")
+        val first = importer.parse(StringReader(csv), "INR")
+        val second = importer.parse(StringReader(csv), "INR")
 
-        assertEquals(2, result.transactions.size)
-        assertNotNull(result.transactions[0].transactionHash)
+        assertEquals(2, first.transactions.size)
+        assertNotNull(first.transactions[0].transactionHash)
+        org.junit.Assert.assertNotEquals(
+            first.transactions[0].transactionHash,
+            first.transactions[1].transactionHash
+        )
         assertEquals(
-            result.transactions[0].transactionHash,
-            result.transactions[1].transactionHash
+            first.transactions.map { it.transactionHash },
+            second.transactions.map { it.transactionHash }
         )
     }
 }

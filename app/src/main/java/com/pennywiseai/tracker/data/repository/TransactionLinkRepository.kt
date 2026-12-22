@@ -365,9 +365,9 @@ class TransactionLinkRepository @Inject constructor(
         val incomeTx = if (isCurrentExpense) candidate else currentTransaction
 
         val isDemo = demoModeManager?.isDemoActive == true && demoDataStore != null
-        val expenseLinks = if (isDemo) demoDataStore!!.links.value.filter { it.expenseId == expenseTx.id }
+        val expenseLinks = if (isDemo) demoDataStore.links.value.filter { it.expenseId == expenseTx.id }
             else transactionLinkDao.getLinksForExpenseSync(expenseTx.id)
-        val incomeLinks = if (isDemo) demoDataStore!!.links.value.filter { it.incomeId == incomeTx.id }
+        val incomeLinks = if (isDemo) demoDataStore.links.value.filter { it.incomeId == incomeTx.id }
             else transactionLinkDao.getLinksForIncomeSync(incomeTx.id)
 
         val alreadyAllocatedExpense = expenseLinks.fold(BigDecimal.ZERO) { acc, l -> acc + l.expenseAmount }

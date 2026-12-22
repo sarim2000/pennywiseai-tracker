@@ -167,7 +167,7 @@ class GoalRulesTest {
         assertMoney("200", b.originalAmount!!)
         assertMoney("2.00", b.amount)
         assertEquals(now, a.updatedAt)
-        assertMoney("500", a.originalAmount!! + b.originalAmount!!)
+        assertMoney("500", a.originalAmount + b.originalAmount)
 
         // A linked withdrawal stays negative.
         val w = GoalRules.capContributions(listOf(c("-80", id = 3, original = "-80")), BigDecimal("50"), now).single()

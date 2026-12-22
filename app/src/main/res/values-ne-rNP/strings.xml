@@ -14,7 +14,7 @@
     <string name="shortcut_add_transaction_long">लेनदेन थप्नुहोस्</string>
     <string name="support_title">विकासमा सहयोग गर्नुहोस्</string>
     <string name="support_subtitle">एक्लो developer ले बनाएको — सानो टिपले यसलाई अघि बढाउँछ 🦉</string>
-    <string name="support_dialog_body">Autocent निःशुल्क र open source हो, एक्लो developer ले बनाएको। यो build मा सबै कुरा पहिले नै अनलक छ। यदि यो तपाईंलाई काम लाग्छ भने, एउटा टिपले यसलाई अघि बढाउँछ 🦉</string>
+    <string name="support_dialog_body">Autocent पूर्ण रूपमा निःशुल्क र ओपन सोर्स हो, र यसमा कुनै Pro टियर वा सशुल्क सुविधा छैन। यदि यसले तपाईंको समय बचाउँछ र AI टोकन वा होस्टिङ खर्च धान्न मद्दत गर्न चाहनुहुन्छ भने, सानो UPI टिपको धेरै कदर गरिन्छ!</string>
     <string name="support_pay_via_upi">UPI बाट तिर्नुहोस्</string>
     <string name="support_close">बन्द गर्नुहोस्</string>
     <string name="support_copy_upi_id">UPI ID कपी गर्नुहोस्</string>

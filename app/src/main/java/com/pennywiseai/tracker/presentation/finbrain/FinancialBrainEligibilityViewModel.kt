@@ -377,7 +377,7 @@ class FinancialBrainEligibilityViewModel @Inject constructor(
                 setupDraft.update {
                     it.copy(
                         isDetectingCity = false,
-                        statusMessage = "Could not detect city passively — search a city or select Other."
+                        statusMessage = "Could not detect city passively. Search a city or select Other."
                     )
                 }
             }

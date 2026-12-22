@@ -29,7 +29,7 @@
     <string name="permission_title">Enable SMS Permission</string>
     <string name="permission_description">Autocent can automatically detect and categorize your bank transactions from SMS messages, saving you time and effort.</string>
     <string name="permission_privacy_title">Your Privacy Matters</string>
-    <string name="permission_privacy_points" formatted="false">• Only transaction messages are processed\n• 100% open source and auditable — zero ads or telemetry\n• No personal messages are read\n• You can revoke access anytime in Settings</string>
+    <string name="permission_privacy_points" formatted="false">• Only transaction messages are processed\n• 100% open source and auditable\n• No personal messages are read\n• You can revoke access anytime in Settings</string>
     <string name="permission_notification_title">Enable Bank Notification Access</string>
     <string name="permission_notification_description">Allow Autocent to read transaction notifications from supported banking apps. This helps capture purchases when SMS is delayed or unavailable.</string>
     <string name="permission_notification_enabled">Notification access enabled</string>
@@ -251,7 +251,7 @@
     <string name="onboarding_start_scanning">Start Scanning</string>
     <string name="onboarding_finish">Finish</string>
     <string name="onboarding_bank_missing_title">Didn\'t find your bank?</string>
-    <string name="onboarding_bank_missing_body">Request support for your bank and we\'ll add it to Autocent.</string>
+    <string name="onboarding_bank_missing_body">Check supported banks or report parsing issues on GitHub.</string>
     <string name="onboarding_bank_missing_action">Request your bank</string>
     <!-- ══ Chat (Local AI Chat) ══ -->
     <string name="chat_title" translatable="false">Local AI Chat</string>
@@ -323,24 +323,24 @@
     <!-- Chat replies written by the app, not the model. %1$s in chat_line_* is a formatted amount -->
     <string name="chat_line_expense">%1$s at %2$s</string>
     <string name="chat_line_income">%1$s from %2$s</string>
-    <string name="chat_reply_add">Here\'s what I\'ll add — confirm below:\n%1$s</string>
+    <string name="chat_reply_add">Here\'s what I\'ll add. Confirm below:\n%1$s</string>
     <string name="chat_reply_delete">Delete this one? Confirm below:\n%1$s</string>
     <string name="chat_reply_update">Update this one? Confirm below:\n%1$s → %2$s</string>
     <string name="chat_reply_update_what">What should I change it to? Say a category from your list or a new merchant name.</string>
-    <string name="chat_reply_closest_match">I couldn\'t find an exact match — this is the closest one.</string>
+    <string name="chat_reply_closest_match">I couldn\'t find an exact match. This is the closest one.</string>
     <string name="chat_reply_not_found">I couldn\'t find a matching transaction in the last 30 days. Try the merchant name and amount.</string>
     <string name="chat_reply_amount_unclear">I couldn\'t work out the amount. Try something like \"coffee 120 at Starbucks\".</string>
     <string name="chat_reply_month_summary">This month: %1$s spent, %2$s received, %3$d transactions.</string>
     <string name="chat_reply_category_spend">%1$s on %2$s this month across %3$d transactions.</string>
     <string name="chat_reply_nothing_spent">Nothing spent on %1$s this month.</string>
     <string name="chat_reply_unknown_category">I don\'t have a category called %1$s.</string>
-    <string name="chat_reply_nothing_changed">(Nothing was changed — I can only add, update or delete through a confirmation card. Try: \"change the tea to Groceries\" or \"delete the tea from today\".)</string>
+    <string name="chat_reply_nothing_changed">(Nothing was changed. I can only add, update or delete through a confirmation card. Try: \"change the tea to Groceries\" or \"delete the tea from today\".)</string>
     <string name="chat_reply_one_card_at_a_time">I can only confirm one at a time for now. Answer this card, then send the others again.</string>
     <string name="chat_reply_unreadable">I couldn\'t read that one. Nothing was changed. Please try again in different words.</string>
     <string name="chat_done_added">Added %1$s (%2$s).</string>
     <string name="chat_done_deleted">Deleted %1$s.</string>
     <string name="chat_done_updated">Updated %1$s.</string>
-    <string name="chat_welcome">Hi! I\'m Autocent.\n\nTell me what you spent and I\'ll add it after you confirm — e.g. \"coffee 120 at Starbucks\" or \"got 50000 salary\". Ask \"how much on groceries this month?\" for a total.\n\nThis month so far: %1$d transactions, %2$s spent.\nNothing is saved without your tap.</string>
+    <string name="chat_welcome">Hi! I\'m Autocent.\n\nTell me what you spent and I\'ll add it after you confirm, e.g. \"coffee 120 at Starbucks\" or \"got 50000 salary\". Ask \"how much on groceries this month?\" for a total.\n\nThis month so far: %1$d transactions, %2$s spent.\nNothing is saved without your tap.</string>
 
     <!-- Chat errors -->
     <string name="chat_error_apply_failed">Couldn\'t apply that: %1$s</string>
@@ -458,7 +458,7 @@
     <string name="rules_batch_change_account">Account: %1$s → %2$s</string>
     <string name="rules_batch_change_reference">Reference: %1$s → %2$s</string>
     <string name="rules_batch_change_recurring">Recurring: %1$s → %2$s</string>
-    <string name="rules_batch_change_excluded">Exclude from Analytics: %1$s → %2$s</string>
+    <string name="rules_batch_change_excluded">Ignore transaction: %1$s → %2$s</string>
     <string name="rules_batch_change_currency">Currency: %1$s → %2$s</string>
     <string name="rules_batch_change_location">Location: %1$s</string>
     <string name="rules_batch_none">(none)</string>
@@ -529,7 +529,7 @@
     <string name="rules_field_location">Location</string>
     <string name="rules_field_reference">Reference / UTR</string>
     <string name="rules_field_is_recurring">Recurring</string>
-    <string name="rules_field_excluded_from_analytics">Exclude from Analytics</string>
+    <string name="rules_field_excluded_from_analytics">Ignore transaction</string>
     <string name="rules_field_currency">Currency</string>
     <string name="rules_field_sms_sender">SMS Sender</string>
 
@@ -649,7 +649,7 @@
     <string name="rules_preview_field_location">location</string>
     <string name="rules_preview_field_reference">reference</string>
     <string name="rules_preview_field_is_recurring">recurring</string>
-    <string name="rules_preview_field_excluded_from_analytics">excluded from analytics</string>
+    <string name="rules_preview_field_excluded_from_analytics">ignored (view-only)</string>
     <string name="rules_preview_field_currency">currency</string>
     <string name="rules_preview_field_sms_sender">SMS sender</string>
     <string name="rules_preview_field_generic">field</string>

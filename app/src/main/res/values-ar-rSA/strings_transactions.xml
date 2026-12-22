@@ -85,8 +85,8 @@
     <string name="txn_detail_loan_borrowed_from">مقترض من %1$s</string>
     <string name="txn_detail_receipt_full_screen">استلام ملء الشاشة</string>
     <string name="txn_detail_close">إغلاق</string>
-    <string name="txn_detail_exclude_analytics_title">استبعاد من التحليلات</string>
-    <string name="txn_detail_exclude_analytics_subtitle">كيب في التاريخ &amp; رصيد، تم تجاهله في إحصائيات الإنفاق</string>
+    <string name="txn_detail_exclude_analytics_title">تجاهل المعاملة</string>
+    <string name="txn_detail_exclude_analytics_subtitle">محفوظة في السجل للمراجعة والعرض فقط، ولا تُحتسب في أي مكان</string>
     <string name="txn_detail_label_date_time">التاريخ &amp; الوقت</string>
     <string name="txn_detail_split_label">تقسيم</string>
     <plurals name="txn_detail_split_categories">

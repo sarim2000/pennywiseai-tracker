@@ -150,6 +150,9 @@ class ManageAccountsViewModel @Inject constructor(
     private var baseCurrency: String = "INR"
 
     private val today = MutableStateFlow(LocalDate.now())
+    // Initialized before `init {}` because loadAccounts() collects `combine(..., accountOrder)`.
+    private val accountOrderStore = com.pennywiseai.tracker.data.preferences.AccountOrderStore(context)
+    private val accountOrder = MutableStateFlow(accountOrderStore.keys())
 
     init {
         // Once, not in loadAccounts(): that runs again after edits and would stack collectors.
@@ -186,12 +189,19 @@ class ManageAccountsViewModel @Inject constructor(
         today.value = LocalDate.now()
     }
     
+    /** Persists the dragged account order for both Home and Accounts (#1823). */
+    fun reorderAccounts(keys: List<String>) {
+        accountOrderStore.replaceAll(keys)
+        accountOrder.value = accountOrderStore.keys()
+    }
+
     private fun loadAccounts() {
         viewModelScope.launch {
-            accountBalanceRepository.getAllLatestBalances()
-                .collect { accounts ->
-                    _uiState.update { it.copy(accounts = accounts) }
-                }
+            combine(accountBalanceRepository.getAllLatestBalances(), accountOrder) { accounts, order ->
+                com.pennywiseai.tracker.data.preferences.AccountOrderStore.sorted(accounts, order)
+            }.collect { accounts ->
+                _uiState.update { it.copy(accounts = accounts) }
+            }
         }
     }
     

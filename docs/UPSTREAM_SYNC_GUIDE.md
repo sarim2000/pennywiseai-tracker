@@ -4,13 +4,6 @@
 >
 > **How AI agents must use this document:** Read this alongside [CLAUDE.md](../CLAUDE.md) and [AI_DEVELOPER_GUIDE.md](AI_DEVELOPER_GUIDE.md), and use `scripts/upstream_sync.py` for deterministic git, backup, inspection, and verification steps. Use AI only for triage, semantic conflict resolution, feature adaptation, and discussion.
 
-### F. Rebranding & History-Preserving Fork Rules (Autocent)
-- **Never rename files, classes, or packages** (`com.pennywiseai.tracker`, `PennyWiseApplication`, `PennyWiseDatabase`, `PennyWiseBackup`, `ProViews.kt`, etc.) — keeping paths and symbols intact ensures 3-way merges from upstream work cleanly and `git log`/`git blame` never hit rename thresholds (`<50%` file diff rule).
-- **Centralized brand constants:** User-facing brand strings live in `Constants.Brand` / `Constants.Links` (`app/`), `BrandConfig.kt` (`pennywise-web/`), `relay/src/brand.ts`, and `relay/dashboard/src/lib/brand.ts`.
-- **Android UI vs Backup Exception:** Never show `"PennyWise"` in Android UI except in backup-import copy where `.pennywisebackup` import compatibility is explained. Keep `autocent://` + `pennywise://` deep links and `X-Autocent-*` + `X-PennyWise-*` relay protocol headers dual-accepted.
-- **Web & Relay Requirements:** Keep Guide as `/` (nav order: Guide → Parser → Supported banks), keep `/pro` and Discord links removed (`ProViews.kt` remains in-tree unrouted to avoid delete/modify merge conflicts), and keep the PennyWise attribution footer (`https://pennywise.zynth.dev`) on every web page in `pennywise-web/` and `relay/`.
-- **Post-sync audit:** Always run `python scripts/upstream_sync.py check-rebrand` after syncing upstream changes.
-
 ---
 
 ## 0. Mandatory AI Collaboration & Questionnaire Protocol (READ FIRST!)
@@ -30,14 +23,7 @@ Whenever a user asks an AI agent to check, plan, or perform an upstream sync, **
      4. *UI / Refactorings* (flag anything touching fork-protected screens or compact layout conventions)
    - **D. Fork Invariant Check:** Verify impact on the standing invariants in §3.
 4. **Proactively ask numbered Decision Questions** (highlighting ambiguities, UX trade-offs, schema changes, or fork-vs-upstream behavior choices) and wait for the user's answers before executing.
-5. **Keep docs, upstream base version & state current:** Update relevant markdown docs (`AGENTS.md` rule) and all 14 `values*` string directories when behavior changes, and run `python scripts/upstream_sync.py advance-base <sha>` only after verification passes — it automatically updates `base_commit`, `upstream_version`, and `upstream_version_code` in `scripts/upstream_sync_state.json` (fed into `AboutScreen` via `BuildConfig`) and syncs the `<!-- UPSTREAM_BASE -->` marker in `README.md`.
-
-### F. Rebranding & History-Preserving Fork Rules (Autocent)
-- **Never rename files, classes, or packages** (`com.pennywiseai.tracker`, `PennyWiseApplication`, `PennyWiseDatabase`, `PennyWiseBackup`, `ProViews.kt`, etc.) — keeping paths and symbols intact ensures 3-way merges from upstream work cleanly and `git log`/`git blame` never hit rename thresholds (`<50%` file diff rule).
-- **Centralized brand constants:** User-facing brand strings live in `Constants.Brand` / `Constants.Links` (`app/`), `BrandConfig.kt` (`pennywise-web/`), `relay/src/brand.ts`, and `relay/dashboard/src/lib/brand.ts`.
-- **Android UI vs Backup Exception:** Never show `"PennyWise"` in Android UI except in backup-import copy where `.pennywisebackup` import compatibility is explained. Keep `autocent://` + `pennywise://` deep links and `X-Autocent-*` + `X-PennyWise-*` relay protocol headers dual-accepted.
-- **Web & Relay Requirements:** Keep Guide as `/` (nav order: Guide → Parser → Supported banks), keep `/pro` and Discord links removed (`ProViews.kt` remains in-tree unrouted to avoid delete/modify merge conflicts), and keep the PennyWise attribution footer (`https://pennywise.zynth.dev`) on every web page in `pennywise-web/` and `relay/`.
-- **Post-sync audit:** Always run `python scripts/upstream_sync.py check-rebrand` after syncing upstream changes.
+5. **Keep docs, overlap catalog, upstream base version & state current:** Update relevant markdown docs (`AGENTS.md` rule), all 14 `values*` string directories when behavior changes, and **`docs/upstream_overlap.json`** (mirrored to `pennywise-web/server/src/main/resources/upstream-overlap.json`) whenever upstream officially adds a feature Autocent already has. Run `python scripts/upstream_sync.py advance-base <sha>` only after verification passes — it automatically updates `base_commit`, `upstream_version`, and `upstream_version_code` in `scripts/upstream_sync_state.json` (fed into `AboutScreen` via `BuildConfig`) and syncs the `<!-- UPSTREAM_BASE -->` marker in `README.md`.
 
 ---
 
@@ -48,15 +34,8 @@ Whenever a user asks an AI agent to check, plan, or perform an upstream sync, **
    - Run `python scripts/upstream_sync.py snapshot` before making changes. It creates a unique `backup/pre-sync-YYYYMMDD-HHMMSS` branch + `pre-sync-YYYYMMDD-HHMMSS` tag and switches to a clean `sync/upstream-YYYYMMDD-HHMMSS` working branch, leaving pre-existing untracked helper scripts untouched.
 3. **Preserve upstream history & authorship:**
    - Use anchored `git merge --no-commit <upstream_remote>/main` (when pulling a range cleanly) or `git cherry-pick -x <sha>` / `--author` + `Cherry-picked-from: <sha>` when adapting commits onto fork code, so `git log` and `git blame` retain original upstream attribution.
-4. **Anchor awareness:** Fork `main` diverged from upstream at `140f3ca15` (`#1138`, tree-identical to upstream `55edab802`), later bridged via merge commits from upstream `6986d0a5b`. Measure deltas from `scripts/upstream_sync_state.json` (`base_commit`), not arbitrary branch tips.
+4. **Anchor awareness:** Fork `main` diverged from upstream at `140f3ca15` (`#1138`, tree-identical to upstream `55edab802`), later bridged via merge commits from upstream `6986d0a5b` and `45c2014eb`. Measure deltas from `scripts/upstream_sync_state.json` (`base_commit`), not arbitrary branch tips.
 5. **Slow-Laptop Verification Policy:** Do not run full Gradle builds after every tiny step. Batch edits cleanly and run compilation/tests only at major checkpoints and at the final verification gate.
-
-### F. Rebranding & History-Preserving Fork Rules (Autocent)
-- **Never rename files, classes, or packages** (`com.pennywiseai.tracker`, `PennyWiseApplication`, `PennyWiseDatabase`, `PennyWiseBackup`, `ProViews.kt`, etc.) — keeping paths and symbols intact ensures 3-way merges from upstream work cleanly and `git log`/`git blame` never hit rename thresholds (`<50%` file diff rule).
-- **Centralized brand constants:** User-facing brand strings live in `Constants.Brand` / `Constants.Links` (`app/`), `BrandConfig.kt` (`pennywise-web/`), `relay/src/brand.ts`, and `relay/dashboard/src/lib/brand.ts`.
-- **Android UI vs Backup Exception:** Never show `"PennyWise"` in Android UI except in backup-import copy where `.pennywisebackup` import compatibility is explained. Keep `autocent://` + `pennywise://` deep links and `X-Autocent-*` + `X-PennyWise-*` relay protocol headers dual-accepted.
-- **Web & Relay Requirements:** Keep Guide as `/` (nav order: Guide → Parser → Supported banks), keep `/pro` and Discord links removed (`ProViews.kt` remains in-tree unrouted to avoid delete/modify merge conflicts), and keep the PennyWise attribution footer (`https://pennywise.zynth.dev`) on every web page in `pennywise-web/` and `relay/`.
-- **Post-sync audit:** Always run `python scripts/upstream_sync.py check-rebrand` after syncing upstream changes.
 
 ---
 
@@ -65,36 +44,17 @@ Whenever a user asks an AI agent to check, plan, or perform an upstream sync, **
 Committed in repo using only Python 3 stdlib + `git` + `gradlew.bat` (Windows-native):
 
 | Subcommand | Purpose |
-|### F. Rebranding & History-Preserving Fork Rules (Autocent)
-- **Never rename files, classes, or packages** (`com.pennywiseai.tracker`, `PennyWiseApplication`, `PennyWiseDatabase`, `PennyWiseBackup`, `ProViews.kt`, etc.) — keeping paths and symbols intact ensures 3-way merges from upstream work cleanly and `git log`/`git blame` never hit rename thresholds (`<50%` file diff rule).
-- **Centralized brand constants:** User-facing brand strings live in `Constants.Brand` / `Constants.Links` (`app/`), `BrandConfig.kt` (`pennywise-web/`), `relay/src/brand.ts`, and `relay/dashboard/src/lib/brand.ts`.
-- **Android UI vs Backup Exception:** Never show `"PennyWise"` in Android UI except in backup-import copy where `.pennywisebackup` import compatibility is explained. Keep `autocent://` + `pennywise://` deep links and `X-Autocent-*` + `X-PennyWise-*` relay protocol headers dual-accepted.
-- **Web & Relay Requirements:** Keep Guide as `/` (nav order: Guide → Parser → Supported banks), keep `/pro` and Discord links removed (`ProViews.kt` remains in-tree unrouted to avoid delete/modify merge conflicts), and keep the PennyWise attribution footer (`https://pennywise.zynth.dev`) on every web page in `pennywise-web/` and `relay/`.
-- **Post-sync audit:** Always run `python scripts/upstream_sync.py check-rebrand` after syncing upstream changes.
-
----|### F. Rebranding & History-Preserving Fork Rules (Autocent)
-- **Never rename files, classes, or packages** (`com.pennywiseai.tracker`, `PennyWiseApplication`, `PennyWiseDatabase`, `PennyWiseBackup`, `ProViews.kt`, etc.) — keeping paths and symbols intact ensures 3-way merges from upstream work cleanly and `git log`/`git blame` never hit rename thresholds (`<50%` file diff rule).
-- **Centralized brand constants:** User-facing brand strings live in `Constants.Brand` / `Constants.Links` (`app/`), `BrandConfig.kt` (`pennywise-web/`), `relay/src/brand.ts`, and `relay/dashboard/src/lib/brand.ts`.
-- **Android UI vs Backup Exception:** Never show `"PennyWise"` in Android UI except in backup-import copy where `.pennywisebackup` import compatibility is explained. Keep `autocent://` + `pennywise://` deep links and `X-Autocent-*` + `X-PennyWise-*` relay protocol headers dual-accepted.
-- **Web & Relay Requirements:** Keep Guide as `/` (nav order: Guide → Parser → Supported banks), keep `/pro` and Discord links removed (`ProViews.kt` remains in-tree unrouted to avoid delete/modify merge conflicts), and keep the PennyWise attribution footer (`https://pennywise.zynth.dev`) on every web page in `pennywise-web/` and `relay/`.
-- **Post-sync audit:** Always run `python scripts/upstream_sync.py check-rebrand` after syncing upstream changes.
-
----|
+| --- | --- |
 | `snapshot` | Creates unique `backup/pre-sync-*` branch + tag and switches to `sync/upstream-*` with an exact rollback command. |
 | `status` | Read-only delta check between `scripts/upstream_sync_state.json` (`base_commit`) and upstream `main`; categorizes commits and alerts on schema bumps. |
-| `sync-parser-core` | 3-way merges `parser-core/` from `base_commit` → upstream `main`, preserving fork-owned files and the `BankParser.kt` merge rule (`LOAN_REPAYMENT`/`AUTO_PAY_RAIL` + fork investment keywords), then runs `:parser-core:test`. |
+| `sync-parser-core` | 3-way merges `parser-core/` from `base_commit` → upstream `main`, preserving fork-owned files and the `BankParser.kt` merge rule (`LOAN_REPAYMENT`/`AUTO_PAY_RAIL` + fork investment keywords). |
 | `inspect <sha>` | Read-only patch inspection flagging semantic overlaps and schema changes. |
+| `prune-ios` | Strips any newly merged iOS files (`iosApp/`, `iosMain/`, `iosTest/`, etc.) or `include(":iosApp")` lines after a merge. |
+| `check-rebrand` | Audits Autocent branding invariants (no unapproved `"PennyWise"` strings in Android UI, dual-accepted protocols, attribution footer intact). |
 | `verify [parser\|app\|all]` | Locates JDK 21 on Windows and runs `:parser-core:test` and/or app compile + unit tests (`StringPlaceholderParityTest`, etc.). |
-| `advance-base <sha>` | Updates `scripts/upstream_sync_state.json` after a completed and verified sync cycle. |
+| `advance-base <sha>` | Updates `scripts/upstream_sync_state.json` (and `README.md` `<!-- UPSTREAM_BASE -->` marker) after a completed and verified sync cycle. |
 
 *(Note: `reorg` was a one-time mechanical fold of `ui/screens/*` into `presentation/*` and `PennyWiseMigrations.kt` extraction, already completed in the fork.)*
-
-### F. Rebranding & History-Preserving Fork Rules (Autocent)
-- **Never rename files, classes, or packages** (`com.pennywiseai.tracker`, `PennyWiseApplication`, `PennyWiseDatabase`, `PennyWiseBackup`, `ProViews.kt`, etc.) — keeping paths and symbols intact ensures 3-way merges from upstream work cleanly and `git log`/`git blame` never hit rename thresholds (`<50%` file diff rule).
-- **Centralized brand constants:** User-facing brand strings live in `Constants.Brand` / `Constants.Links` (`app/`), `BrandConfig.kt` (`pennywise-web/`), `relay/src/brand.ts`, and `relay/dashboard/src/lib/brand.ts`.
-- **Android UI vs Backup Exception:** Never show `"PennyWise"` in Android UI except in backup-import copy where `.pennywisebackup` import compatibility is explained. Keep `autocent://` + `pennywise://` deep links and `X-Autocent-*` + `X-PennyWise-*` relay protocol headers dual-accepted.
-- **Web & Relay Requirements:** Keep Guide as `/` (nav order: Guide → Parser → Supported banks), keep `/pro` and Discord links removed (`ProViews.kt` remains in-tree unrouted to avoid delete/modify merge conflicts), and keep the PennyWise attribution footer (`https://pennywise.zynth.dev`) on every web page in `pennywise-web/` and `relay/`.
-- **Post-sync audit:** Always run `python scripts/upstream_sync.py check-rebrand` after syncing upstream changes.
 
 ---
 
@@ -112,27 +72,14 @@ Committed in repo using only Python 3 stdlib + `git` + `gradlew.bat` (Windows-na
 
 ### C. Fork-Owned Features (Do Not Replace With Upstream Equivalents)
 | Upstream Area | Fork Equivalent to Keep |
-|### F. Rebranding & History-Preserving Fork Rules (Autocent)
-- **Never rename files, classes, or packages** (`com.pennywiseai.tracker`, `PennyWiseApplication`, `PennyWiseDatabase`, `PennyWiseBackup`, `ProViews.kt`, etc.) — keeping paths and symbols intact ensures 3-way merges from upstream work cleanly and `git log`/`git blame` never hit rename thresholds (`<50%` file diff rule).
-- **Centralized brand constants:** User-facing brand strings live in `Constants.Brand` / `Constants.Links` (`app/`), `BrandConfig.kt` (`pennywise-web/`), `relay/src/brand.ts`, and `relay/dashboard/src/lib/brand.ts`.
-- **Android UI vs Backup Exception:** Never show `"PennyWise"` in Android UI except in backup-import copy where `.pennywisebackup` import compatibility is explained. Keep `autocent://` + `pennywise://` deep links and `X-Autocent-*` + `X-PennyWise-*` relay protocol headers dual-accepted.
-- **Web & Relay Requirements:** Keep Guide as `/` (nav order: Guide → Parser → Supported banks), keep `/pro` and Discord links removed (`ProViews.kt` remains in-tree unrouted to avoid delete/modify merge conflicts), and keep the PennyWise attribution footer (`https://pennywise.zynth.dev`) on every web page in `pennywise-web/` and `relay/`.
-- **Post-sync audit:** Always run `python scripts/upstream_sync.py check-rebrand` after syncing upstream changes.
-
----|### F. Rebranding & History-Preserving Fork Rules (Autocent)
-- **Never rename files, classes, or packages** (`com.pennywiseai.tracker`, `PennyWiseApplication`, `PennyWiseDatabase`, `PennyWiseBackup`, `ProViews.kt`, etc.) — keeping paths and symbols intact ensures 3-way merges from upstream work cleanly and `git log`/`git blame` never hit rename thresholds (`<50%` file diff rule).
-- **Centralized brand constants:** User-facing brand strings live in `Constants.Brand` / `Constants.Links` (`app/`), `BrandConfig.kt` (`pennywise-web/`), `relay/src/brand.ts`, and `relay/dashboard/src/lib/brand.ts`.
-- **Android UI vs Backup Exception:** Never show `"PennyWise"` in Android UI except in backup-import copy where `.pennywisebackup` import compatibility is explained. Keep `autocent://` + `pennywise://` deep links and `X-Autocent-*` + `X-PennyWise-*` relay protocol headers dual-accepted.
-- **Web & Relay Requirements:** Keep Guide as `/` (nav order: Guide → Parser → Supported banks), keep `/pro` and Discord links removed (`ProViews.kt` remains in-tree unrouted to avoid delete/modify merge conflicts), and keep the PennyWise attribution footer (`https://pennywise.zynth.dev`) on every web page in `pennywise-web/` and `relay/`.
-- **Post-sync audit:** Always run `python scripts/upstream_sync.py check-rebrand` after syncing upstream changes.
-
----|
+| --- | --- |
 | **Refunds & Reimbursements UI/DB** | Keep `TransactionLinkEntity` (`transaction_links`); translate upstream `refund_links` only on backup import. |
 | **Insights / Net Worth** | Keep fork **Analytics** screen (`AnalyticsScreen`). |
 | **Emergency Runway / Plan Challenges / Conscience / Weekly Guess** | Keep fork **Financial Brain** (`FinancialBrainRepository`, etc.). |
 | **Hide/Reveal Amounts** | Keep **Lock Sensitive Data** (`AmountPrivacy`), Custom PIN (`CustomPinSecurityManager`), and Shake Lock. |
 | **Tasker `ADD_TRANSACTION` Intent** | Keep `AutomationBroadcastReceiver` (CREATE/EDIT/DELETE + secret key) and `AutomationGuideScreen`. |
 | **Cloudflare MCP Relay (`wrangler.jsonc`, `phone.ts`)** | Keep self-hosted Node/SQLite `relay/` and Android's `Review & Approve Proposals` (default) vs `Direct Auto-Apply` write modes (`AiTools`, `AiWriteAccess`, `AiProposalStore`, `reviewed.ts`). |
+| **Receipt Scan OCR Flavor Gating** | Autocent ships on-device Tesseract OCR (`tesseract4android`, `src/main/assets/tessdata/eng.traineddata`) in **both** `standard` and `fdroid` flavors (no F-Droid stub). |
 
 ### D. UI Conventions & Core Invariants (Verify on Every Port)
 - **Compact UI:** Preserve the compact fork layout across untouched screens; do not overwrite main `SettingsScreen` (Bento hub), `TransactionDetailScreen`, `TransactionEntryScreen`, or `AnalyticsScreen` with upstream restyles unless explicitly requested for a specific feature/button.
@@ -151,7 +98,6 @@ Committed in repo using only Python 3 stdlib + `git` + `gradlew.bat` (Windows-na
 - **Never pull iOS code from upstream:** Any upstream changes under `iosApp/`, `parser-core/src/iosMain/`, `parser-core/src/iosTest/`, `shared/src/iosMain/`, or iOS parity tests must be ignored/excluded.
   - `scripts/upstream_sync.py status` / `inspect` flag them as `iosApp (ignored)` and `sync-parser-core` automatically skips them.
   - After running `git merge --no-commit upstream/main`, run `python scripts/upstream_sync.py prune-ios` to strip any newly merged iOS files or `include(":iosApp")` lines before committing.
-
 
 ### F. Rebranding & History-Preserving Fork Rules (Autocent)
 - **Never rename files, classes, or packages** (`com.pennywiseai.tracker`, `PennyWiseApplication`, `PennyWiseDatabase`, `PennyWiseBackup`, `ProViews.kt`, etc.) — keeping paths and symbols intact ensures 3-way merges from upstream work cleanly and `git log`/`git blame` never hit rename thresholds (`<50%` file diff rule).

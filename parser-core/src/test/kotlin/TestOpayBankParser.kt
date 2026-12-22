@@ -67,7 +67,7 @@ class OpayBankParserTest {
     }
 
     @Test
-    fun `merchant containing " on " is not truncated at the first occurrence`() {
+    fun `merchant containing on is not truncated at the first occurrence`() {
         val parser = OpayBankParser()
         // The purpose itself contains " on " — the date-anchored regex must capture the
         // whole purpose, not stop at "Payment".

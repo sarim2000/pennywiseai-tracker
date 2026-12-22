@@ -241,7 +241,7 @@
     <string name="onboarding_start_scanning">Comece a escanear</string>
     <string name="onboarding_finish">Acabamento</string>
     <string name="onboarding_bank_missing_title">Não encontrou o seu banco?</string>
-    <string name="onboarding_bank_missing_body">Peça suporte para o seu banco e adicioná-lo-emos ao Autocent.</string>
+    <string name="onboarding_bank_missing_body">Consulte os bancos suportados ou reporte erros no GitHub.</string>
     <string name="onboarding_bank_missing_action">Pedir o meu banco</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
     <string name="chat_downloading_model">Baixando modelo...</string>
@@ -400,7 +400,7 @@
     <string name="rules_batch_change_account">Conta: %1$s → %2$s</string>
     <string name="rules_batch_change_reference">Referência: %1$s → %2$s</string>
     <string name="rules_batch_change_recurring">Recorrente: %1$s → %2$s</string>
-    <string name="rules_batch_change_excluded">Excluir das estatísticas: %1$s → %2$s</string>
+    <string name="rules_batch_change_excluded">Ignorar transação: %1$s → %2$s</string>
     <string name="rules_batch_change_currency">Moeda: %1$s → %2$s</string>
     <string name="rules_batch_change_location">Localização: %1$s</string>
     <string name="rules_batch_none">(nenhuma)</string>
@@ -470,7 +470,7 @@
     <string name="rules_field_location">Localização</string>
     <string name="rules_field_reference">Referência / UTR</string>
     <string name="rules_field_is_recurring">Recorrente</string>
-    <string name="rules_field_excluded_from_analytics">Excluir das estatísticas</string>
+    <string name="rules_field_excluded_from_analytics">Ignorar transação</string>
     <string name="rules_field_currency">Moeda</string>
     <string name="rules_field_sms_sender">Remetente do SMS</string>
     <!-- Rule operators (condition chips) -->
@@ -581,7 +581,7 @@
     <string name="rules_preview_field_location">localização</string>
     <string name="rules_preview_field_reference">referência</string>
     <string name="rules_preview_field_is_recurring">recorrente</string>
-    <string name="rules_preview_field_excluded_from_analytics">excluído das estatísticas</string>
+    <string name="rules_preview_field_excluded_from_analytics">ignorada (apenas visualização)</string>
     <string name="rules_preview_field_currency">moeda</string>
     <string name="rules_preview_field_sms_sender">remetente do SMS</string>
     <string name="rules_preview_field_generic">campo</string>

@@ -253,7 +253,7 @@
     <string name="onboarding_start_scanning">Пачаць сканаванне</string>
     <string name="onboarding_finish">Завяршыць</string>
     <string name="onboarding_bank_missing_title">Не знайшлі ваш банк?</string>
-    <string name="onboarding_bank_missing_body">Запытайце падтрымку вашага банка, і мы дадамо яго ў Autocent.</string>
+    <string name="onboarding_bank_missing_body">Праверце падтрыманыя банкі або паведаміце пра праблемы на GitHub.</string>
     <string name="onboarding_bank_missing_action">Запытаць банк</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
     <string name="chat_downloading_model">Спампоўка мадэлі...</string>
@@ -426,7 +426,7 @@
     <string name="rules_batch_change_account">Рахунак: %1$s → %2$s</string>
     <string name="rules_batch_change_reference">Спасылка: %1$s → %2$s</string>
     <string name="rules_batch_change_recurring">Перыядычны: %1$s → %2$s</string>
-    <string name="rules_batch_change_excluded">Выключыць з аналітыкі: %1$s → %2$s</string>
+    <string name="rules_batch_change_excluded">Ігнараваць транзакцыю: %1$s → %2$s</string>
     <string name="rules_batch_change_currency">Валюта: %1$s → %2$s</string>
     <string name="rules_batch_change_location">Месцазнаходжанне: %1$s</string>
     <string name="rules_batch_none">(няма)</string>
@@ -498,7 +498,7 @@
     <string name="rules_field_location">Месцазнаходжанне</string>
     <string name="rules_field_reference">Спасылка / UTR</string>
     <string name="rules_field_is_recurring">Перыядычны</string>
-    <string name="rules_field_excluded_from_analytics">Выключыць з аналітыкі</string>
+    <string name="rules_field_excluded_from_analytics">Ігнараваць транзакцыю</string>
     <string name="rules_field_currency">Валюта</string>
     <string name="rules_field_sms_sender">Адпраўнік SMS</string>
     <!-- Rule operators (condition chips) -->
@@ -609,7 +609,7 @@
     <string name="rules_preview_field_location">месцазнаходжанне</string>
     <string name="rules_preview_field_reference">спасылка</string>
     <string name="rules_preview_field_is_recurring">перыядычны</string>
-    <string name="rules_preview_field_excluded_from_analytics">выключана з аналітыкі</string>
+    <string name="rules_preview_field_excluded_from_analytics">ігнаруецца (толькі прагляд)</string>
     <string name="rules_preview_field_currency">валюта</string>
     <string name="rules_preview_field_sms_sender">адпраўнік SMS</string>
     <string name="rules_preview_field_generic">поле</string>

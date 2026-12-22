@@ -528,7 +528,7 @@
     <string name="faq_external_automation_answer">Ano! V Nastavení → Data a zálohy zapněte Externí automatizaci (volitelně s tajným klíčem) a posílejte broadcasty pro vytvoření, úpravu či smazání — příklady najdete v Průvodci automatizací. Tip: kategorie a štítky v příkazu musí v aplikaci už existovat.</string>
     <string name="faq_still_need_help_section">Stále potřebujete pomoc?</string>
     <string name="faq_report_issue_title">Nahlásit problém</string>
-    <string name="faq_report_issue_subtitle">Odeslat hlášení o chybách, bankovní požadavky nebo vylepšení funkcí na GitHub</string>
+    <string name="faq_report_issue_subtitle">Odeslat hlášení o chybách na GitHub</string>
     <string name="settings_demo_mode_title">Demo režim</string>
     <string name="settings_demo_mode_subtitle">Zobrazit ukázková čísla a fiktivní transakce</string>
     <string name="settings_show_ai_section_title">Zobrazit sekci AI</string>
@@ -589,9 +589,9 @@
     <string name="about_tag_open_source">Open Source</string>
     <string name="about_community_section">Komunita a zdrojový kód</string>
     <string name="about_github">Repozitář GitHub</string>
-    <string name="about_github_desc">Zdrojový kód, verze a příspěvky</string>
+    <string name="about_github_desc">Zdrojový kód a verze</string>
     <string name="about_issues">Nahlásit problém</string>
-    <string name="about_issues_desc">Hlášení chyb a návrhy funkcí</string>
+    <string name="about_issues_desc">Hlášení chyb</string>
     <string name="about_releases">Co je nového</string>
     <string name="about_releases_desc">Poznámky k verzi a přehled změn</string>
     <string name="about_support_section">Podpořte Autocent</string>
@@ -749,11 +749,11 @@
     <string name="app_journey_missing_title">Co mi chybělo</string>
     <string name="app_journey_missing_body">Roky jsem používal uzavřenou aplikaci na sledování výdajů z SMS, protože skvěle analyzovala zprávy, chytala duplicity, propojovala vrácené platby a měla dobré rozhraní. Byla ale closed-source a neměla podporu Beancountu, automatická pravidla ani zámek citlivých čísel. Ani zálohy od někoho jiného na budoucí platbu nešlo dobře propojit. Aplikace na GitHubu měly vždy jen část z toho, nikdy vše pohromadě.</string>
     <string name="app_journey_pennywise_title">Objevení PennyWise</string>
-    <string name="app_journey_pennywise_body">Pak jsem našel PennyWise! Už pokrýval většinu toho, co se mi líbilo na uzavřené aplikaci, včetně analýzy SMS, rozpočtů, předplatných, půjček a povedeného UI. A nejlepší bylo, že byl open source! %1$s existuje díky tomuto základu.</string>
+    <string name="app_journey_pennywise_body">Pak jsem našel PennyWise. Už měl analýzu SMS, rozpočty, předplatná, půjčky a čisté rozhraní, navíc byl open source. Hodně se mi líbil starší vzhled PennyWise, takže si %1$s tento styl drží místo honby za každým redesignem. Původní PennyWise hodně změnil UI a dostává časté aktualizace, takže také stojí za vyzkoušení.</string>
     <string name="app_journey_name_title">Proč název %1$s?</string>
-    <string name="app_journey_name_body">Název vychází ze snahy zautomatizovat kolem peněz co nejvíc věcí. Teď už to zahrnuje i čtení bankovních e-mailů, protože některé banky posílají SMS jen u vyšších částek, zatímco e-mailová upozornění zůstávají zdarma. Nad PennyWise jsem přidal import/export Beancountu, zámky citlivých dat, vlastní PIN, Shake Lock, propojení refundací, skupiny duplicit, období zmrazení, Financial Brain, plánované zálohy a další!</string>
+    <string name="app_journey_name_body">Nad rámec PennyWise přidává %1$s analýzu bankovních e-mailů (Gmail OAuth, IMAP, Email Bridge a probuzení přes ntfy), import a export Beancountu, zámky citlivých údajů, vlastní PIN, Shake Lock, seskupování duplicit s prioritou SMS nad e-mailem, zmrazená období, Financial Brain a plánované zálohy. Odkazy na refundace a náhrady, skenování účtenek, přeuspořádání účtů, započítávání splátek půjček do výdajů a připomínky vyúčtování karet už nyní oficiálně podporuje i PennyWise a oficiální čtení e-mailů se tam také plánuje.</string>
     <string name="app_journey_ai_title">Vytvořeno s pomocí AI</string>
-    <string name="app_journey_ai_body">Jsem počítačový inženýr, který psal aplikace pro Android dávno před vznikem Kotlinu. Kotlin se stále učím a %1$s jsem postavil s velkou pomocí AI. Aplikace je zdarma, jen pro Android a nemá verzi Pro. Protože se tento fork výrazně vzdálil od původního projektu, opravy a slučování z upstreamu nemusí být vždy tak rychlé. Tokeny pro AI něco stojí, takže pokud vám aplikace pomohla, zvažte prosím dar. Už od 1 rupie!</string>
+    <string name="app_journey_ai_body">Jsem počítačový inženýr, který psal aplikace pro Android dávno před vznikem Kotlinu. Kotlin se stále učím, takže jsem %1$s postavil s velkou pomocí AI. Je zdarma, jen pro Android a bez verze Pro. Protože se tento fork hodně vzdálil od originálu, opravy a sloučení změn z upstreamu probíhají pomalu, když mám čas. AI tokeny stojí peníze, takže pokud vám aplikace šetří čas, malý příspěvek je pomůže pokrýt.</string>
     <string name="faq_web_guide_title">Online průvodce</string>
-    <string name="faq_web_guide_subtitle">Snímky obrazovky a návody krok za krokem na autocent.paresh.is-cool.dev</string>
+    <string name="faq_web_guide_subtitle">Snímky obrazovky a návody krok za krokem</string>
 </resources>

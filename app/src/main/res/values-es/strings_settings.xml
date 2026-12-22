@@ -504,7 +504,7 @@
     <string name="faq_external_automation_answer">¡Sí! Activa Automatización externa en Ajustes → Datos y copias (opcionalmente con clave secreta) para enviar intents de crear, editar o borrar — consulta la Guía integrada. Consejo: la categoría y etiquetas del comando deben existir ya en la app.</string>
     <string name="faq_still_need_help_section">¿Aún necesitas ayuda?</string>
     <string name="faq_report_issue_title">Reportar un problema</string>
-    <string name="faq_report_issue_subtitle">Envía reportes de errores, solicitudes de bancos o mejoras en GitHub</string>
+    <string name="faq_report_issue_subtitle">Envía reportes de errores en GitHub</string>
     <string name="settings_demo_mode_title">Modo de demostración</string>
     <string name="settings_demo_mode_subtitle">Mostrar números de prueba y transacciones simuladas</string>
     <string name="settings_show_ai_section_title">Mostrar sección de IA</string>
@@ -565,9 +565,9 @@
     <string name="about_tag_open_source">Código abierto</string>
     <string name="about_community_section">Comunidad y código fuente</string>
     <string name="about_github">Repositorio de GitHub</string>
-    <string name="about_github_desc">Código fuente, versiones y contribuciones</string>
+    <string name="about_github_desc">Código fuente y versiones</string>
     <string name="about_issues">Informar de un problema</string>
-    <string name="about_issues_desc">Informes de errores y sugerencias de funciones</string>
+    <string name="about_issues_desc">Informes de errores</string>
     <string name="about_releases">Novedades</string>
     <string name="about_releases_desc">Notas de la versión y registro de cambios</string>
     <string name="about_support_section">Apoya a Autocent</string>
@@ -721,11 +721,11 @@
     <string name="app_journey_missing_title">Qué faltaba</string>
     <string name="app_journey_missing_body">Usé durante años una app cerrada de gastos por SMS porque leía bien los mensajes, detectaba duplicados, vinculaba reembolsos y tenía una buena interfaz. Pero era de código cerrado y no tenía soporte para Beancount, reglas automáticas ni bloqueo para cifras sensibles. Tampoco permitía vincular bien el dinero recibido por adelantado para un pago futuro. Las apps en GitHub tenían algunas de esas funciones, pero nunca todas juntas.</string>
     <string name="app_journey_pennywise_title">Encontrar PennyWise</string>
-    <string name="app_journey_pennywise_body">¡Entonces encontré PennyWise! Ya cubría casi todo lo que me gustaba de la app cerrada, incluido el análisis de SMS, presupuestos, suscripciones, préstamos y una interfaz sólida. ¡Lo mejor de todo era que era de código abierto! %1$s existe gracias a esa base.</string>
+    <string name="app_journey_pennywise_body">Entonces encontré PennyWise. Ya tenía lectura de SMS, presupuestos, suscripciones, préstamos y una interfaz limpia, y era de código abierto. Me gustaba mucho el diseño antiguo de PennyWise, así que %1$s mantiene ese estilo en lugar de perseguir cada rediseño. El PennyWise original ha cambiado bastante su interfaz y recibe actualizaciones frecuentes, así que también vale la pena probarlo.</string>
     <string name="app_journey_name_title">¿Por qué el nombre %1$s?</string>
-    <string name="app_journey_name_body">El nombre viene de automatizar todo lo posible alrededor del dinero. Ahora eso incluye leer correos bancarios también, ya que algunos bancos solo envían SMS para importes grandes mientras las alertas por correo siguen siendo gratuitas. Sobre PennyWise añadí importación y exportación de Beancount, bloqueos de datos sensibles, PIN personalizado, Shake Lock, enlaces de reembolsos, grupos de duplicados, periodos de congelación, Financial Brain, copias programadas y mucho más.</string>
+    <string name="app_journey_name_body">Sobre PennyWise, %1$s añade lectura de correos bancarios (Gmail OAuth, IMAP, Email Bridge y avisos con ntfy), importación y exportación de Beancount, bloqueo de datos sensibles, PIN propio, Shake Lock, agrupación de duplicados con prioridad del SMS sobre el correo, periodos de congelación, Financial Brain y copias programadas. Los enlaces de reembolsos, el escaneo de recibos, la reordenación de cuentas, las cuotas de préstamos como gasto y los recordatorios de facturas de tarjeta ya también tienen soporte oficial en PennyWise, y la lectura oficial de correos está planeada allí.</string>
     <string name="app_journey_ai_title">Hecho con IA</string>
-    <string name="app_journey_ai_body">Soy ingeniero informático y desarrollé apps de Android mucho antes de que existiera Kotlin. Aún estoy aprendiendo Kotlin y construí %1$s con mucha ayuda de IA. Es gratis, solo para Android y no tiene versión Pro. Como este fork se ha alejado bastante del original, las correcciones y actualizaciones de upstream pueden no llegar siempre al mismo ritmo. Los tokens de IA cuestan dinero, así que si esta app te ayudó, considera hacer una donación. ¡Desde solo 1 rupia!</string>
+    <string name="app_journey_ai_body">Soy ingeniero informático y desarrollé apps de Android mucho antes de que existiera Kotlin. Sigo aprendiendo Kotlin, así que construí %1$s con mucha ayuda de la IA. Es gratis, solo para Android y sin versión Pro. Como este fork se ha alejado bastante del original, las correcciones y las fusiones con upstream avanzan despacio cuando tengo tiempo. Los tokens de IA cuestan dinero, así que si la app te ahorra tiempo, una pequeña propina ayuda a cubrirlos.</string>
     <string name="faq_web_guide_title">Guía en línea</string>
-    <string name="faq_web_guide_subtitle">Capturas y guías paso a paso en autocent.paresh.is-cool.dev</string>
+    <string name="faq_web_guide_subtitle">Capturas y guías paso a paso</string>
 </resources>

@@ -178,12 +178,14 @@ object BankParserFactory {
         BankMuscatParser(),  // Bank Muscat (Oman)
         GreaterBankParser(),  // Greater Bank (India)
         BPCEParser(),  // BPCE (France)
+        FinecoBankParser(),  // Fineco (Italy)
         SampathBankParser(),  // Sampath Bank (Sri Lanka)
         NationsTrustBankParser(),  // Nations Trust Bank (Sri Lanka)
         NationalSavingsBankParser(),  // National Savings Bank / NSB (Sri Lanka)
         NDBBankParser(),  // National Development Bank / NDB (Sri Lanka)
         HNBBankParser(),  // Hatton National Bank / HNB (Sri Lanka); exact "HNB" sender, no overlap with the others
         ComBankParser(),  // Commercial Bank of Ceylon / ComBank (Sri Lanka) (#848)
+        BOCBankParser(),  // Bank of Ceylon / BOC (Sri Lanka)
         CityBankBangladeshParser(),
         IFICBangladeshParser(),  // IFIC Bank (Bangladesh) // City Bank PLC (Bangladesh)
         BRACBankParser(),  // BRAC Bank (Bangladesh) (#943)

@@ -1,0 +1,169 @@
+name: Release APKs
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: release-apks-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-apks:
+    name: Build & Publish Release APKs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read version from app/build.gradle.kts
+        id: version
+        run: |
+          VERSION_NAME=$(grep -E '^\s*versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -E '^\s*versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          if [ -z "$VERSION_NAME" ] || [ -z "$VERSION_CODE" ]; then
+            echo "::error::Failed to parse versionName or versionCode from app/build.gradle.kts"
+            exit 1
+          fi
+          TAG="v${VERSION_NAME}"
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Parsed version: ${VERSION_NAME} (code ${VERSION_CODE}), tag: ${TAG}"
+
+      - name: Check if release tag already exists
+        id: tag_check
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Tag ${TAG} already exists on remote; skipping release."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Tag ${TAG} does not exist yet; proceeding with release."
+          fi
+
+      - name: Validate required signing secrets
+        if: steps.tag_check.outputs.exists == 'false'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          MISSING=""
+          [ -z "$RELEASE_KEYSTORE_BASE64" ] && MISSING="$MISSING RELEASE_KEYSTORE_BASE64"
+          [ -z "$RELEASE_STORE_PASSWORD" ] && MISSING="$MISSING RELEASE_STORE_PASSWORD"
+          [ -z "$RELEASE_KEY_ALIAS" ] && MISSING="$MISSING RELEASE_KEY_ALIAS"
+          [ -z "$RELEASE_KEY_PASSWORD" ] && MISSING="$MISSING RELEASE_KEY_PASSWORD"
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing required GitHub release signing secret(s):${MISSING}"
+            exit 1
+          fi
+
+      - name: Set up JDK 21
+        if: steps.tag_check.outputs.exists == 'false'
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Android SDK
+        if: steps.tag_check.outputs.exists == 'false'
+        uses: android-actions/setup-android@v3
+
+      - name: Cache Gradle packages
+        if: steps.tag_check.outputs.exists == 'false'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Decode release keystore
+        if: steps.tag_check.outputs.exists == 'false'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          KEYSTORE_PATH="${RUNNER_TEMP}/autocent-release.jks"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          echo "RELEASE_STORE_FILE=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+
+      - name: Build release APKs (all ABIs + universal)
+        if: steps.tag_check.outputs.exists == 'false'
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleFdroidRelease -PfdroidSplitApks=true --no-daemon
+
+      - name: Collect APKs and rename with version
+        if: steps.tag_check.outputs.exists == 'false'
+        run: |
+          OUT_DIR="${RUNNER_TEMP}/release-apks"
+          mkdir -p "$OUT_DIR"
+          VERSION_NAME="${{ steps.version.outputs.name }}"
+          for apk in app/build/outputs/apk/fdroid/release/*.apk; do
+            base=$(basename "$apk")
+            # Preserve ABI suffix (e.g. arm64-v8a, armeabi-v7a, x86, x86_64, universal)
+            abi=$(echo "$base" | sed -E 's/^app-fdroid-(.+)-release\.apk$/\1/')
+            if [ "$abi" = "$base" ]; then
+              cp "$apk" "$OUT_DIR/autocent-v${VERSION_NAME}.apk"
+            else
+              cp "$apk" "$OUT_DIR/autocent-v${VERSION_NAME}-${abi}.apk"
+            fi
+          done
+          ls -lh "$OUT_DIR"
+
+      - name: Generate release notes
+        if: steps.tag_check.outputs.exists == 'false'
+        run: |
+          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          VERSION_NAME="${{ steps.version.outputs.name }}"
+          VERSION_CODE="${{ steps.version.outputs.code }}"
+          {
+            echo "## Autocent v${VERSION_NAME} (build ${VERSION_CODE})"
+            echo ""
+            if [ -n "$LAST_TAG" ]; then
+              echo "### Changes since ${LAST_TAG}"
+              echo ""
+              git log "${LAST_TAG}..HEAD" --pretty=format:"- %s (%h)"
+              echo ""
+            else
+              echo "Initial release of Autocent."
+            fi
+            echo ""
+            echo "### Downloads"
+            echo "- \`arm64-v8a\` — most modern Android phones (recommended)"
+            echo "- \`armeabi-v7a\` — older 32-bit Android phones"
+            echo "- \`x86_64\` / \`x86\` — emulators and x86 devices"
+            echo "- \`universal\` — works on every architecture (larger APK)"
+          } > "${RUNNER_TEMP}/RELEASE_NOTES.md"
+
+      - name: Create GitHub Release
+        if: steps.tag_check.outputs.exists == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Autocent ${{ steps.version.outputs.tag }}
+          body_path: ${{ runner.TEMP }}/RELEASE_NOTES.md
+          files: ${{ runner.TEMP }}/release-apks/*.apk
+          generate_release_notes: false
+          fail_on_unmatched_files: true
+          make_latest: "true"
+
+      - name: Clean up temporary keystore
+        if: always() && env.RELEASE_STORE_FILE != ''
+        run: rm -f "$RELEASE_STORE_FILE"

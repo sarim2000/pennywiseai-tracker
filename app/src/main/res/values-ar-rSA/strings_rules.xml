@@ -265,7 +265,7 @@
     <string name="onboarding_start_scanning">بدء الفحص</string>
     <string name="onboarding_finish">إنهاء</string>
     <string name="onboarding_bank_missing_title">لم نتعرّف على بنكك؟</string>
-    <string name="onboarding_bank_missing_body">اطلب دعم بنكك وسنضيفه إلى Autocent.</string>
+    <string name="onboarding_bank_missing_body">تحقق من البنوك المدعومة أو أبلغ عن مشكلات التحليل على GitHub.</string>
     <string name="onboarding_bank_missing_action">اطلب دعم بنكك</string>
     <!-- ══ Chat (PennyWise AI) ══ -->
     <string name="chat_downloading_model">جاري تحميل الموديل...</string>
@@ -452,7 +452,7 @@
     <string name="rules_batch_change_account">الحساب: %1$s ← %2$s</string>
     <string name="rules_batch_change_reference">المرجع: %1$s ← %2$s</string>
     <string name="rules_batch_change_recurring">متكرر: %1$s ← %2$s</string>
-    <string name="rules_batch_change_excluded">استبعاد من التحليلات: %1$s ← %2$s</string>
+    <string name="rules_batch_change_excluded">تجاهل المعاملة: %1$s → %2$s</string>
     <string name="rules_batch_change_currency">العملة: %1$s ← %2$s</string>
     <string name="rules_batch_change_location">الموقع: %1$s</string>
     <string name="rules_batch_none">(لا يوجد)</string>
@@ -526,7 +526,7 @@
     <string name="rules_field_location">الموقع</string>
     <string name="rules_field_reference">المرجع / UTR</string>
     <string name="rules_field_is_recurring">متكرر</string>
-    <string name="rules_field_excluded_from_analytics">استبعاد من التحليلات</string>
+    <string name="rules_field_excluded_from_analytics">تجاهل المعاملة</string>
     <string name="rules_field_currency">العملة</string>
     <string name="rules_field_sms_sender">مرسل الرسائل القصيرة</string>
     <!-- Rule operators (condition chips) -->
@@ -637,7 +637,7 @@
     <string name="rules_preview_field_location">الموقع</string>
     <string name="rules_preview_field_reference">المرجع</string>
     <string name="rules_preview_field_is_recurring">متكرر</string>
-    <string name="rules_preview_field_excluded_from_analytics">مستبعد من التحليلات</string>
+    <string name="rules_preview_field_excluded_from_analytics">متجاهَلة (للعرض فقط)</string>
     <string name="rules_preview_field_currency">العملة</string>
     <string name="rules_preview_field_sms_sender">مرسل SMS</string>
     <string name="rules_preview_field_generic">الحقل</string>

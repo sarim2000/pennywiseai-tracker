@@ -122,7 +122,7 @@ class CardBillTest {
         val status = CardBills.status(card(), emptyList(), date("2026-04-05"))
 
         assertTrue(status.bill!!.isOverdue(date("2026-04-05")))
-        assertEquals(d("4000"), status.bill!!.remaining)
+        assertEquals(d("4000"), status.bill.remaining)
     }
 
     @Test
@@ -200,8 +200,8 @@ class CardBillTest {
         val status = CardBills.status(card(bill = "2200", enteredOn = "2026-04-13"), emptyList(), date("2026-04-14"))
 
         assertEquals(date("2026-04-12"), status.bill!!.statementDate)
-        assertEquals(date("2026-05-02"), status.bill!!.dueDate)
-        assertEquals(d("2200"), status.bill!!.remaining)
+        assertEquals(date("2026-05-02"), status.bill.dueDate)
+        assertEquals(d("2200"), status.bill.remaining)
         assertFalse(status.needsBill)
         assertEquals(date("2026-04-12"), status.enteredStatement)
     }
@@ -221,7 +221,7 @@ class CardBillTest {
 
         val entered = CardBills.status(card, emptyList(), date("2026-11-17"))
         assertEquals(date("2026-11-15"), entered.bill!!.dueDate)
-        assertTrue(entered.bill!!.isOverdue(date("2026-11-17")))
+        assertTrue(entered.bill.isOverdue(date("2026-11-17")))
 
         // Months on, still owed and still the card's bill.
         val later = CardBills.status(card, emptyList(), date("2027-01-20"))

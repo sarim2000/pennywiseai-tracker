@@ -57,7 +57,7 @@ class SecurityLockSettingsAuthTest {
             appAuthManager = appAuthManager
         )
 
-        every { mockActivity.getExternalFilesDir(any()) } returns java.io.File(System.getProperty("java.io.tmpdir"))
+        every { mockActivity.getExternalFilesDir(any()) } returns java.io.File(System.getProperty("java.io.tmpdir") ?: ".")
         val modelRepo = com.pennywiseai.tracker.data.repository.ModelRepository(mockActivity, mockk(relaxed = true))
         settingsViewModel = SettingsViewModel(
             context = mockActivity,

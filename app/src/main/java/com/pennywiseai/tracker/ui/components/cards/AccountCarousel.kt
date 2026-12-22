@@ -18,8 +18,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
@@ -204,7 +202,7 @@ private fun AccountCarouselCard(
 
         Spacer(modifier = Modifier.height(Spacing.sm))
 
-        // Bottom row: Balance label on left, amount + eye on right
+        // Bottom row: Balance label on left, amount on right
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -225,42 +223,23 @@ private fun AccountCarouselCard(
                 }
             )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-            ) {
-                Text(
-                    // The label above is "Outstanding" for credit cards; that is the
-                    // amount owed (account.balance), NOT the total creditLimit. Mirrors
-                    // CreditCardsCard / AccountDetailScreen, which already do this.
-                    // The entity is already pre-converted in unified mode (its currency
-                    // is the display currency when a rate was found), so format with the
-                    // account's own currency. This keeps an un-convertible balance honest
-                    // (shows "$400", not "MZN400") instead of forcing the display label.
-                    // Home's eye, not a per-card one: hidden by default like the rest of Home.
-                    text = if (isAmountHidden) AmountPrivacy.MASK else account.formatBalance(),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-
-                IconButton(
-                    onClick = onToggleAmountsHidden,
-                    modifier = Modifier.size(Dimensions.Component.minTouchTarget),
-                    shapes = IconButtonDefaults.shapes()
-                ) {
-                    Icon(
-                        imageVector = if (isAmountHidden) Icons.Default.VisibilityOff
-                                      else Icons.Default.Visibility,
-                        contentDescription = if (isAmountHidden) stringResource(R.string.balance_show) else stringResource(R.string.balance_hide),
-                        modifier = Modifier.size(Dimensions.Icon.small),
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                    )
-                }
-            }
+            Text(
+                // The label above is "Outstanding" for credit cards; that is the
+                // amount owed (account.balance), NOT the total creditLimit. Mirrors
+                // CreditCardsCard / AccountDetailScreen, which already do this.
+                // The entity is already pre-converted in unified mode (its currency
+                // is the display currency when a rate was found), so format with the
+                // account's own currency. This keeps an un-convertible balance honest
+                // (shows "$400", not "MZN400") instead of forcing the display label.
+                // Home's eye, not a per-card one: hidden by default like the rest of Home.
+                text = if (isAmountHidden) AmountPrivacy.MASK else account.formatBalance(),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = Spacing.sm)
+            )
         }
     }
 }

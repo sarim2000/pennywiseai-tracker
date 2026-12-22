@@ -38,7 +38,7 @@ class ChatHistoryReplayTest {
             every { sendMessageEvents(any()) } returns flowOf(LlmEvent.Text("ok"))
         }
         val mockContext = mockk<android.content.Context>(relaxed = true) {
-            every { getExternalFilesDir(any()) } returns java.io.File(System.getProperty("java.io.tmpdir"))
+            every { getExternalFilesDir(any()) } returns java.io.File(System.getProperty("java.io.tmpdir") ?: ".")
         }
         val modelRepository = io.mockk.spyk(ModelRepository(mockContext, mockk(relaxed = true))) {
             every { modelState } returns flowOf(ModelState.READY)
@@ -98,7 +98,7 @@ class ChatHistoryReplayTest {
             modelRepository = io.mockk.spyk(
                 ModelRepository(
                     mockk<android.content.Context>(relaxed = true) {
-                        every { getExternalFilesDir(any()) } returns java.io.File(System.getProperty("java.io.tmpdir"))
+                        every { getExternalFilesDir(any()) } returns java.io.File(System.getProperty("java.io.tmpdir") ?: ".")
                     },
                     mockk(relaxed = true)
                 )

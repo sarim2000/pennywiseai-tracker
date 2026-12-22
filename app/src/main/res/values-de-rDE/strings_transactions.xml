@@ -77,8 +77,8 @@
     <string name="txn_detail_loan_borrowed_from">Geliehen von %1$s</string>
     <string name="txn_detail_receipt_full_screen">Beleg Vollbild</string>
     <string name="txn_detail_close">Schließen</string>
-    <string name="txn_detail_exclude_analytics_title">Von der Analyse ausschließen</string>
-    <string name="txn_detail_exclude_analytics_subtitle">Kept im Verlauf &amp; -Guthaben, ignoriert in Ausgabestatistiken</string>
+    <string name="txn_detail_exclude_analytics_title">Transaktion ignorieren</string>
+    <string name="txn_detail_exclude_analytics_subtitle">Zur Prüfung nur zur Ansicht im Verlauf gespeichert, nirgends gezählt</string>
     <string name="txn_detail_label_date_time">Datum &amp; Zeit</string>
     <string name="txn_detail_split_label">Aufteilen</string>
     <plurals name="txn_detail_split_categories">

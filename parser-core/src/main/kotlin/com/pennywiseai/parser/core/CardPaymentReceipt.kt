@@ -16,7 +16,6 @@ data class CardPaymentReceipt(val bankName: String, val cardLast4: String?, val 
         // Group 1 is the amount, group 2 the card's last 4 where the SMS has it.
         private val FORMATS: Map<String, Regex> = mapOf(
             "ICICI Bank" to """Payment of $RUPEES has been received on your ICICI Bank Credit Card (?:XX)?(\d{4})""",
-            "Canara Bank" to """Payment of $RUPEES received for Canara\s?Bank Credit\s?Card (\d{4})""",
             "Punjab National Bank" to """$RUPEES(?:/-)? has been received as payment towards your PNB credit card\s+(?:XX)?(\d{4})""",
             "Bank of Baroda" to """Payment of $RUPEES received for your BOBCARD ending (\d{4})""",
             "Slice" to """Repayment of $RUPEES received for the slice credit card""",

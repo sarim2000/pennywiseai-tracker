@@ -832,14 +832,14 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
         }
     }
 
-    /** This SMS may be a card's "payment received", or the debit an earlier one was waiting for (#1888). */
+    /** A card's "payment received" SMS marks the debit that paid its bill (#1888); a debit's own save looks the other way. */
     private suspend fun matchCardBill(context: Context, sender: String, body: String) {
         try {
             val matcher = EntryPointAccessors.fromApplication(context.applicationContext, SmsBroadcastReceiverEntryPoint::class.java)
                 .cardBillMatcher()
-            val now = java.time.LocalDateTime.now()
-            matcher.keep(sender, body, now)
-            matcher.match(since = now.minusDays(com.pennywiseai.tracker.data.manager.CardBillMatcher.LIVE_DAYS))
+            if (matcher.keep(sender, body, java.time.LocalDateTime.now()) && matcher.matchRecent() > 0) {
+                com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+            }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.e(TAG, "Card bill matching failed", e)

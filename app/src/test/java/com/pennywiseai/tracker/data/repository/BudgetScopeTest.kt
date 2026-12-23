@@ -190,6 +190,13 @@ class BudgetScopeTest {
     }
 
     @Test
+    fun `a card bill follows its card to a new name`() = runBlocking {
+        cardBill()
+        db.moveScopedBudgets(CARD_BANK, "3333", to = "New Bank" to "4444", merged = true)
+        assertEquals(1, db.transactionDao().getAllTransactions().first().count { it.paysCard == "New Bank_4444" })
+    }
+
+    @Test
     fun `a card bill counts when the user says so`() {
         cardBill { copy(countsCardBill = true) }
         assertEquals("1100", spentEverywhere(create()))

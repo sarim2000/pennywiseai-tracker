@@ -363,7 +363,9 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 }
                 // Every kept receipt: a debit or the card's purchases may only just have been read.
                 try {
-                    cardBillMatcher.match(since = java.time.LocalDate.EPOCH.atStartOfDay())
+                    if (cardBillMatcher.match() > 0) {
+                        com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(applicationContext)
+                    }
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     Log.e(TAG, "Card bill matching failed: ${e.message}", e)

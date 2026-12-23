@@ -104,6 +104,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
         scanPreferences = mockk { every { atmCashToWallet } returns kotlinx.coroutines.flow.flowOf(false) },
         transactionEvents = events,
         smsTransferLinker = linker,
+        cardBillMatcher = mockk(relaxed = true),
     )
 
     @Before

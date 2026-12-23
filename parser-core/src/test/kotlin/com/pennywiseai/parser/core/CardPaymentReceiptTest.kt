@@ -20,11 +20,6 @@ class CardPaymentReceiptTest {
             receipt("ICICI Bank", "9006", "26266.00")
         ),
         Triple(
-            "AX-CANBNK-S",
-            "Payment of INR 1500.0 received for CanaraBank CreditCard 4321 on 05-11-2026. Avl limit: INR 50000.0",
-            receipt("Canara Bank", "4321", "1500.0")
-        ),
-        Triple(
             "VA-PNBCCD-S",
             "Thank you Rs.668.79/- has been received as payment towards your PNB credit card  XX1234 via Online Payment. Your available credit limit is Rs.50000. - PNB",
             receipt("Punjab National Bank", "1234", "668.79")

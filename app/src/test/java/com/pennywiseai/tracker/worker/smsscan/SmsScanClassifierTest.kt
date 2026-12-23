@@ -36,7 +36,7 @@ class SmsScanClassifierTest {
 
     @Test
     fun `a card's payment received SMS is kept for matching its bill, not listed or booked`() = runBlocking {
-        val sms = scannedSms("AX-CANBNK-S", "Payment of INR 1500.0 received for CanaraBank CreditCard 4321 on 05-11-2026. Avl limit: INR 50000.0")
+        val sms = scannedSms("VM-BOBCRD-S", "Payment of Rs 1317.80 received for your BOBCARD ending 2844 on 2026-06-17.")
 
         (classifier().classify(sms) as ParseResult.SpecialNotification).onSave()
 

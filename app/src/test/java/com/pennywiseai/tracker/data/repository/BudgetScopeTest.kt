@@ -203,6 +203,12 @@ class BudgetScopeTest {
     }
 
     @Test
+    fun `a payment later turned into a transfer to a loan account counts as its EMI`() {
+        cardBill { copy(transactionType = TransactionType.TRANSFER, countsAsSpending = true) }
+        assertEquals("1100", spentEverywhere(create()))
+    }
+
+    @Test
     fun `a payment later filed as something else counts as that`() {
         cardBill { copy(category = "Rent") }
         assertEquals("1100", spentEverywhere(create()))

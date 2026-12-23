@@ -136,6 +136,22 @@ class BackupModelsTest {
         assertFalse(backupJson.decodeFromString<TransactionEntity>(oldSip).countsAsInvestment)
     }
 
+    /** #1888: missing from a backup before schema 83. */
+    @Test
+    fun cardBillFieldsSurviveBackupRoundtrip_andDefaultWhenMissing() {
+        val bill = TransactionEntity(amount = BigDecimal("6000"), merchantName = "Example bill", category = "Others",
+            transactionType = TransactionType.EXPENSE, dateTime = LocalDateTime.of(2026, 1, 1, 0, 0),
+            transactionHash = "synthetic-bill", paysCard = "Example Bank_0003", countsCardBill = true)
+        val restored = backupJson.decodeFromString<TransactionEntity>(backupJson.encodeToString(bill))
+        assertEquals("Example Bank_0003" to true, restored.paysCard to restored.countsCardBill)
+        val oldShape = """
+            {"amount":"6000","merchantName":"Example bill","category":"Others",
+             "transactionType":"EXPENSE","dateTime":"2026-01-01T00:00:00","transactionHash":"synthetic-old-bill"}
+        """.trimIndent()
+        val old = backupJson.decodeFromString<TransactionEntity>(oldShape)
+        assertEquals(null to false, old.paysCard to old.countsCardBill)
+    }
+
     @Test
     fun reimbursementSurvivesBackupRoundtrip() {
         val expense = TransactionEntity(id = 7, amount = BigDecimal("1200.00"), merchantName = "Example hotel",

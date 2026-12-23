@@ -49,7 +49,7 @@ class CardBillMatcher @Inject constructor(
      */
     suspend fun match(since: LocalDateTime? = null): Int {
         var marked = 0
-        for (sms in unrecognizedSmsDao.getPaymentMessagesSince(since ?: LocalDate.EPOCH.atStartOfDay())) {
+        for (sms in unrecognizedSmsDao.getPaymentMessagesSince(since ?: LocalDate.ofEpochDay(0).atStartOfDay())) {
             val receipt = CardPaymentReceipt.parse(sms.sender, sms.smsBody) ?: continue
             val at = sms.receivedAt
             val card = paidCard(receipt, at) ?: continue

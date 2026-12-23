@@ -194,9 +194,12 @@ data class TransactionEntity(
     val countsCardBill: Boolean = false
 )
 
-/** A bank debit known to pay a card's bill, unless the user has since retyped it or filed it as something else. */
+/**
+ * A bank debit known to pay a card's bill, unless the user has since retyped it or filed it as something else.
+ * A transfer into a loan account ([TransactionEntity.countsAsSpending]) reads as an expense in totals, but was retyped.
+ */
 val TransactionEntity.isCardBill: Boolean
-    get() = paysCard != null && transactionType == TransactionType.EXPENSE && isFiledAsCardBill
+    get() = paysCard != null && transactionType == TransactionType.EXPENSE && !countsAsSpending && isFiledAsCardBill
 
 /** Whether the row sits where a card's bill lands by itself, or in a card category of the user's own. */
 val TransactionEntity.isFiledAsCardBill: Boolean

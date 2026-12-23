@@ -180,8 +180,22 @@ data class TransactionEntity(
     // A TRANSFER into an Investment account (#1799), a SIP say: totals count it as
     // invested. Kept in step the same way as counts_as_spending.
     @ColumnInfo(name = "counts_as_investment", defaultValue = "0")
-    val countsAsInvestment: Boolean = false
+    val countsAsInvestment: Boolean = false,
+
+    // #1888: on a bank debit that paid a card's bill, that card's "bank_last4" key, matched
+    // from the card's own "payment received" SMS (CardBillMatcher). Its purchases are spending
+    // already, so a budget for all spending leaves this row out. Null: not known to pay one.
+    @ColumnInfo(name = "pays_card", defaultValue = "NULL")
+    val paysCard: String? = null,
+
+    // The user asked for this card bill to count in budgets anyway.
+    @ColumnInfo(name = "counts_card_bill", defaultValue = "0")
+    val countsCardBill: Boolean = false
 )
+
+/** A bank debit known to pay a card's bill. A row since retyped is no longer one. */
+val TransactionEntity.isCardBill: Boolean
+    get() = paysCard != null && transactionType == TransactionType.EXPENSE
 
 /** Whether [txn] can be marked reimbursable: money out that isn't one already. */
 fun canMarkReimbursable(txn: TransactionEntity): Boolean =

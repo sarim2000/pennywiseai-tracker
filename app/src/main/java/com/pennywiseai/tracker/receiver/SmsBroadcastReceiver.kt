@@ -74,6 +74,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
         fun taughtMessageBooker(): com.pennywiseai.tracker.data.manager.TaughtMessageBooker
         fun recurringSuggestionPreferences(): com.pennywiseai.tracker.data.preferences.RecurringSuggestionPreferences
         fun conscienceManager(): ConscienceManager
+        fun cardBillMatcher(): com.pennywiseai.tracker.data.manager.CardBillMatcher
         fun scanPreferences(): com.pennywiseai.tracker.data.preferences.ScanPreferences
         fun transactionGroupRepository(): com.pennywiseai.tracker.data.repository.TransactionGroupRepository
     }
@@ -825,6 +826,23 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             announceSaved(context, result.transactionId, result.priceChange, body, timestamp)
         } catch (e: Exception) {
             Log.e(TAG, "Error processing SMS", e)
+        } finally {
+            // Last, so a message the user taught is offered before its receipt is filed away.
+            matchCardBill(context, sender, body)
+        }
+    }
+
+    /** This SMS may be a card's "payment received", or the debit an earlier one was waiting for (#1888). */
+    private suspend fun matchCardBill(context: Context, sender: String, body: String) {
+        try {
+            val matcher = EntryPointAccessors.fromApplication(context.applicationContext, SmsBroadcastReceiverEntryPoint::class.java)
+                .cardBillMatcher()
+            val now = java.time.LocalDateTime.now()
+            matcher.keep(sender, body, now)
+            matcher.match(since = now.minusDays(com.pennywiseai.tracker.data.manager.CardBillMatcher.LIVE_DAYS))
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.e(TAG, "Card bill matching failed", e)
         }
     }
 

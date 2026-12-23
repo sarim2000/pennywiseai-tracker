@@ -562,6 +562,25 @@ interface TransactionDao {
     @Query("UPDATE transactions SET category = :category, updated_at = :updatedAt WHERE id = :transactionId")
     suspend fun updateCategoryById(transactionId: Long, category: String, updatedAt: LocalDateTime)
 
+    /** Money out of accounts between [from] and [to], for [CardBillMatcher]. */
+    @Query("SELECT * FROM transactions WHERE transaction_type = 'EXPENSE' AND is_deleted = 0 AND currency = :currency AND date_time BETWEEN :from AND :to")
+    suspend fun getExpensesBetween(currency: String, from: LocalDateTime, to: LocalDateTime): List<TransactionEntity>
+
+    /** The cards at [bankName] with purchases between [from] and [to]. */
+    @Query("""
+        SELECT DISTINCT account_number FROM transactions
+        WHERE transaction_type = 'CREDIT' AND is_deleted = 0 AND excluded_from_analytics = 0
+        AND bank_name = :bankName AND account_number IS NOT NULL AND date_time BETWEEN :from AND :to
+    """)
+    suspend fun getCardsUsedBetween(bankName: String, from: LocalDateTime, to: LocalDateTime): List<String>
+
+    /** Marks the row as paying [card]'s bill, unless it's marked already. */
+    @Query("UPDATE transactions SET pays_card = :card WHERE id = :id AND pays_card IS NULL")
+    suspend fun setPaysCard(id: Long, card: String): Int
+
+    @Query("UPDATE transactions SET counts_card_bill = :counts, updated_at = :updatedAt WHERE id = :id")
+    suspend fun setCountsCardBill(id: Long, counts: Boolean, updatedAt: LocalDateTime)
+
     /** Flips only the "don't count" flag; 0 when it already had that value. */
     @Query("UPDATE transactions SET excluded_from_analytics = :excluded, updated_at = :updatedAt WHERE id = :transactionId AND excluded_from_analytics != :excluded")
     suspend fun setExcludedFromAnalytics(transactionId: Long, excluded: Boolean, updatedAt: LocalDateTime): Int

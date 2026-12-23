@@ -167,6 +167,40 @@ class BudgetScopeTest {
         figures.values.first()
     }
 
+    /** A purchase on the card, and the bank debit that paid its bill. */
+    private fun cardBill(edit: TransactionEntity.() -> TransactionEntity = { this }) {
+        spend("100", CARD_BANK, "3333") { copy(transactionType = TransactionType.CREDIT) }
+        spend("1000", BANK, "0001") { copy(paysCard = "${CARD_BANK}_3333").edit() }
+    }
+
+    @Test
+    fun `a budget for all spending counts a card's purchases and not its bill too`() {
+        cardBill()
+        assertEquals("100", spentEverywhere(create()))
+        assertEquals("100", spentEverywhere(create(BudgetScope(profileId = 1))))
+        assertEquals("100", spentEverywhere(create(rollover = true)))
+    }
+
+    @Test
+    fun `a budget that can't see the card's purchases counts its bill`() {
+        cardBill()
+        assertEquals("1000", spentEverywhere(create(BudgetScope(accountKeys = setOf("${BANK}_0001")))))
+        ignored.value = setOf("${CARD_BANK}_3333")
+        assertEquals("1000", spentEverywhere(create()))
+    }
+
+    @Test
+    fun `a card bill counts when the user says so`() {
+        cardBill { copy(countsCardBill = true) }
+        assertEquals("1100", spentEverywhere(create()))
+    }
+
+    @Test
+    fun `a budget for the bill's category counts it`() {
+        cardBill { copy(category = "Bills") }
+        assertEquals("1000", spentEverywhere(create(buckets = listOf(BudgetBucketInput("Bills", BigDecimal("5000"))))))
+    }
+
     @Test
     fun `a budget with no limit on accounts counts every row, and needs no accounts read`() {
         oneOfEach()

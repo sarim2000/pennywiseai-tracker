@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.worker.smsscan
 
 import android.util.Log
+import com.pennywiseai.parser.core.CardPaymentReceipt
 import com.pennywiseai.parser.core.MessageTemplate
 import com.pennywiseai.parser.core.MessageTemplates
 import com.pennywiseai.parser.core.ParsedTransaction
@@ -58,7 +59,9 @@ internal class SmsScanClassifier(
     private val recentSinceMillis: Long,
     taughtTemplates: Lazy<Map<String, List<MessageTemplate>>>,
     private val subscriptionRepository: SubscriptionRepository,
-    private val saveBalanceNotification: suspend (BaseIndianBankParser.BaseBalanceUpdateInfo, String, ScannedSms) -> Unit
+    private val saveBalanceNotification: suspend (BaseIndianBankParser.BaseBalanceUpdateInfo, String, ScannedSms) -> Unit,
+    /** Keeps a card's "payment received" SMS for [com.pennywiseai.tracker.data.manager.CardBillMatcher]. */
+    private val keepCardReceipt: suspend (ScannedSms) -> Unit = {}
 ) {
     private val taughtTemplates by taughtTemplates
 
@@ -128,7 +131,12 @@ internal class SmsScanClassifier(
 
         // Shared senders (M-Pesa KE/TZ/MZ): first candidate whose content parses.
         val parsed = parsers.firstNotNullOfOrNull { it.parse(sms.body, sms.sender, sms.timestamp) }
-            ?: return if (keptForTaughtSender(sms)) ParseResult.StoreUnrecognized(sms) else ParseResult.Discard(sms)
+            ?: return when {
+                keptForTaughtSender(sms) -> ParseResult.StoreUnrecognized(sms)
+                CardPaymentReceipt.parse(sms.sender, sms.body) != null ->
+                    ParseResult.SpecialNotification(sms) { keepCardReceipt(sms) }
+                else -> ParseResult.Discard(sms)
+            }
 
         return ParseResult.Transaction(sms, parsed)
     }
@@ -156,7 +164,6 @@ internal class SmsScanClassifier(
         sms: ScannedSms,
         isRecent: Boolean
     ): ParseResult? = when (parser) {
-
         is SBIBankParser -> {
             if (!parser.isUPIMandateNotification(sms.body) || !isRecent) null
             else parser.parseUPIMandateSubscription(sms.body)?.let { info ->

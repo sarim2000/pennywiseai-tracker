@@ -105,6 +105,12 @@
     <string name="txn_detail_loan_own_income">%1$s your income</string>
     <string name="txn_detail_receipt_full_screen">Receipt full screen</string>
     <string name="txn_detail_close">Close</string>
+    <!-- A bank debit that paid a credit card bill. Switch: whether budgets for all spending count it. -->
+    <string name="txn_detail_card_bill_title">Count this card bill in budgets</string>
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
+    <string name="txn_detail_card_bill_left_out">Paid %1$s. Left out of all-spending budgets, which count that card\'s purchases</string>
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
+    <string name="txn_detail_card_bill_counted">Paid %1$s. Counted along with that card\'s purchases</string>
     <string name="txn_detail_exclude_analytics_title">Exclude from analytics</string>
     <string name="txn_detail_exclude_analytics_subtitle">Kept in history &amp; balance, ignored in spending stats</string>
     <plurals name="txn_detail_split_categories">

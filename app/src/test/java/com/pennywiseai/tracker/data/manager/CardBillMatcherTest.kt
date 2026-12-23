@@ -114,7 +114,6 @@ class CardBillMatcherTest {
             row("26266") { copy(loanId = 1) },
             row("26266", bank = "ICICI Bank", account = "9006"),
             row("26266") { copy(currency = "USD") },
-            row("26266") { copy(isDeleted = true) },
             row("26266", at = paidAt.minusDays(4)),
             row("26266", at = paidAt.plusDays(2)),
         )
@@ -130,10 +129,40 @@ class CardBillMatcherTest {
     fun `a payment already saved as a transfer is the payment, so no other debit is`() {
         purchase()
         receipt()
-        row("26266", TransactionType.TRANSFER)
         val rent = row("26266", merchant = "someone@upi", at = paidAt.minusDays(1))
+        row("26266", TransactionType.TRANSFER, account = null)
         match()
         assertNull(paysCard(rent))
+    }
+
+    @Test
+    fun `a payment the user deleted or left out of totals is still the payment`() {
+        val answers: List<TransactionEntity.() -> TransactionEntity> =
+            listOf({ copy(isDeleted = true) }, { copy(excludedFromAnalytics = true, category = "Bills & Utilities") })
+        answers.forEachIndexed { i, answer ->
+            val at = paidAt.minusDays(i * 10L)
+            purchase(at = at.minusDays(1))
+            runBlocking { matcher.keep("VA-PNBCCD-S", "Thank you Rs.${i + 1}00/- has been received as payment towards your PNB credit card XX1234 via Online Payment.", at) }
+            purchase("1234", "Punjab National Bank", at.minusDays(1))
+            row("${i + 1}00", at = at.minusHours(1), edit = answer)
+            val other = row("${i + 1}00", at = at.minusHours(2), merchant = "someone@upi")
+            match()
+            assertNull(paysCard(other))
+        }
+    }
+
+    @Test
+    fun `a duplicate's mark goes to the row that's kept`() = runBlocking {
+        purchase()
+        receipt()
+        val duplicate = row("26266")
+        match()
+        db.transactionDao().setCountsCardBill(duplicate, true, paidAt)
+        val kept = row("26266")
+        db.transactionDao().softDeleteDuplicate(duplicate, kept)
+        match()
+        val row = db.transactionDao().getTransactionById(kept)!!
+        assertEquals("ICICI Bank_9006" to true, row.paysCard to row.countsCardBill)
     }
 
     @Test

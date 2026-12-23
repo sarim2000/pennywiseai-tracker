@@ -7,7 +7,7 @@ import com.pennywiseai.tracker.data.database.dao.UnrecognizedSmsDao
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
-import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
+import com.pennywiseai.tracker.data.database.entity.isFiledAsCardBill
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -55,10 +55,9 @@ class CardBillMatcher @Inject constructor(
             val card = paidCard(receipt, at) ?: continue
             val bill = transactionDao.getPossibleCardBills(receipt.currency, at.minusDays(DAYS_BEFORE), at.plusDays(DAYS_AFTER))
                 .filter { it.amount.compareTo(receipt.amount) == 0 && !(it.bankName == receipt.bankName && it.accountNumber == card) }
-                .filter { it.transactionType == TransactionType.TRANSFER || it.paysCard != null || it.mayBeBill() }
+                .filter { it.isDealtWith || it.mayBeBill() }
                 .singleOrNull() ?: continue
-            // A transfer is no spending already, but it is the payment: nothing else is.
-            if (bill.transactionType != TransactionType.EXPENSE || bill.isDeleted) continue
+            if (bill.isDealtWith) continue
             marked += transactionDao.setPaysCard(bill.id, IgnoredAccountsStore.keyFor(receipt.bankName, card))
         }
         return marked
@@ -68,6 +67,8 @@ class CardBillMatcher @Inject constructor(
     suspend fun matchRecent(): Int = match(since = LocalDateTime.now().minusDays(DAYS_BEFORE + DAYS_AFTER))
 
     /** The paid card's last 4, if its tracked purchases make up most of the bill: else the bill is what shows them. */
+    // ponytail: a renamed or merged card's receipts still name the old one, so its later bills count
+    // as before; resolving them through BankAccountMergeStore would find it.
     private suspend fun paidCard(receipt: CardPaymentReceipt, at: LocalDateTime): String? {
         val purchases = transactionDao.getCardPurchases(receipt.bankName, receipt.currency, at.minusDays(BILLED_DAYS), at)
             .filter { receipt.cardLast4 == null || it.accountNumber == receipt.cardLast4 }
@@ -78,8 +79,11 @@ class CardBillMatcher @Inject constructor(
     /** Whether nothing says this debit was for something else: a shop, a loan, cash, or what the user filed it under. */
     private suspend fun TransactionEntity.mayBeBill(): Boolean =
         loanId == null && !NOT_A_BILL.containsMatchIn(merchantName) &&
-            (category.contains("card", ignoreCase = true) || category in BILL_CATEGORIES.map(BuiltinCategoryNames::current)) &&
-            !splitDao.hasSplits(id)
+            isFiledAsCardBill && !splitDao.hasSplits(id)
+
+    /** No spending as it is, or marked already. It may well be the payment, so no other row is taken for it. */
+    private val TransactionEntity.isDealtWith: Boolean
+        get() = transactionType == TransactionType.TRANSFER || isDeleted || excludedFromAnalytics || paysCard != null
 
     private companion object {
         /** A bill covers a month's purchases and is due up to about three weeks later. */
@@ -89,9 +93,6 @@ class CardBillMatcher @Inject constructor(
 
         /** Purchases must come to at least half the bill. */
         val TRACKED_SHARE = BigDecimal(2)
-
-        /** Where a bill payment lands by itself: CRED, a UPI id and most banks' wordings are "Others". */
-        val BILL_CATEGORIES = listOf("Credit Card Payment", "Banking", "Others")
 
         /** What else "Banking" holds. */
         val NOT_A_BILL = Regex("""\b(atm|cash|withdraw\w*|loan|emi)\b""", RegexOption.IGNORE_CASE)

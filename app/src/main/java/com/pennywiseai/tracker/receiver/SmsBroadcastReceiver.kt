@@ -75,6 +75,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
         fun recurringSuggestionPreferences(): com.pennywiseai.tracker.data.preferences.RecurringSuggestionPreferences
         fun conscienceManager(): ConscienceManager
         fun cardBillMatcher(): com.pennywiseai.tracker.data.manager.CardBillMatcher
+        fun transactionWidgets(): com.pennywiseai.tracker.core.TransactionWidgets
         fun scanPreferences(): com.pennywiseai.tracker.data.preferences.ScanPreferences
         fun transactionGroupRepository(): com.pennywiseai.tracker.data.repository.TransactionGroupRepository
     }
@@ -835,10 +836,10 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
     /** A card's "payment received" SMS marks the debit that paid its bill (#1888); a debit's own save looks the other way. */
     private suspend fun matchCardBill(context: Context, sender: String, body: String) {
         try {
-            val matcher = EntryPointAccessors.fromApplication(context.applicationContext, SmsBroadcastReceiverEntryPoint::class.java)
-                .cardBillMatcher()
+            val entryPoint = EntryPointAccessors.fromApplication(context.applicationContext, SmsBroadcastReceiverEntryPoint::class.java)
+            val matcher = entryPoint.cardBillMatcher()
             if (matcher.keep(sender, body, java.time.LocalDateTime.now()) && matcher.matchRecent() > 0) {
-                com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+                entryPoint.transactionWidgets().refresh()
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e

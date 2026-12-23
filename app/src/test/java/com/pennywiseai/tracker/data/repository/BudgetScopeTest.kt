@@ -170,7 +170,7 @@ class BudgetScopeTest {
     /** A purchase on the card, and the bank debit that paid its bill. */
     private fun cardBill(edit: TransactionEntity.() -> TransactionEntity = { this }) {
         spend("100", CARD_BANK, "3333") { copy(transactionType = TransactionType.CREDIT) }
-        spend("1000", BANK, "0001") { copy(paysCard = "${CARD_BANK}_3333").edit() }
+        spend("1000", BANK, "0001") { copy(paysCard = "${CARD_BANK}_3333", category = "Others").edit() }
     }
 
     @Test
@@ -203,9 +203,15 @@ class BudgetScopeTest {
     }
 
     @Test
+    fun `a payment later filed as something else counts as that`() {
+        cardBill { copy(category = "Rent") }
+        assertEquals("1100", spentEverywhere(create()))
+    }
+
+    @Test
     fun `a budget for the bill's category counts it`() {
-        cardBill { copy(category = "Bills") }
-        assertEquals("1000", spentEverywhere(create(buckets = listOf(BudgetBucketInput("Bills", BigDecimal("5000"))))))
+        cardBill()
+        assertEquals("1000", spentEverywhere(create(buckets = listOf(BudgetBucketInput("Others", BigDecimal("5000"))))))
     }
 
     @Test

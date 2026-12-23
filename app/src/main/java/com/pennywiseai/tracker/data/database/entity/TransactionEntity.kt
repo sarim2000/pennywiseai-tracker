@@ -4,6 +4,7 @@ import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 import java.math.BigDecimal
@@ -193,9 +194,18 @@ data class TransactionEntity(
     val countsCardBill: Boolean = false
 )
 
-/** A bank debit known to pay a card's bill. A row since retyped is no longer one. */
+/** A bank debit known to pay a card's bill, unless the user has since retyped it or filed it as something else. */
 val TransactionEntity.isCardBill: Boolean
-    get() = paysCard != null && transactionType == TransactionType.EXPENSE
+    get() = paysCard != null && transactionType == TransactionType.EXPENSE && isFiledAsCardBill
+
+/** Whether the row sits where a card's bill lands by itself, or in a card category of the user's own. */
+val TransactionEntity.isFiledAsCardBill: Boolean
+    get() = CARD_CATEGORY.containsMatchIn(category) || BILL_CATEGORIES.any { BuiltinCategoryNames.current(it) == category }
+
+private val CARD_CATEGORY = Regex("""\bcards?\b""", RegexOption.IGNORE_CASE)
+
+/** CRED, a UPI id and most banks' wordings are "Others". */
+private val BILL_CATEGORIES = listOf("Credit Card Payment", "Banking", "Others")
 
 /** Whether [txn] can be marked reimbursable: money out that isn't one already. */
 fun canMarkReimbursable(txn: TransactionEntity): Boolean =

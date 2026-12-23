@@ -195,7 +195,7 @@ internal fun List<TransactionWithSplits>.countedBy(group: BudgetWithCategories, 
     val rows = if (scope.isLimited) filter { counts(it.transaction) } else this
     if (group.categories.isNotEmpty()) return rows
     // A budget for the bank account alone doesn't see the card's purchases, so it keeps the bill.
-    return rows.filterNot { (tx) -> tx.isCardBill && !tx.countsCardBill && counts(tx.asPurchaseOnPaidCard()) }
+    return rows.filterNot { (tx, splits) -> tx.isCardBill && splits.isEmpty() && !tx.countsCardBill && counts(tx.asPurchaseOnPaidCard()) }
 }
 
 private fun TransactionEntity.asPurchaseOnPaidCard(): TransactionEntity = copy(

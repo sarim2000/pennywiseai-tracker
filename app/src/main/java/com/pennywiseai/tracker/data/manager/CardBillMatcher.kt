@@ -56,6 +56,7 @@ class CardBillMatcher @Inject constructor(
             val bill = transactionDao.getPossibleCardBills(receipt.currency, at.minusDays(DAYS_BEFORE), at.plusDays(DAYS_AFTER))
                 .filter { it.amount.compareTo(receipt.amount) == 0 && !(it.bankName == receipt.bankName && it.accountNumber == card) }
                 .filter { it.isDealtWith || it.mayBeBill() }
+                .let { rows -> rows.filterNot { row -> row.isDeleted && rows.any { !it.isDeleted && it.isSamePayment(row) } } }
                 .singleOrNull() ?: continue
             if (bill.isDealtWith) continue
             marked += transactionDao.setPaysCard(bill.id, IgnoredAccountsStore.keyFor(receipt.bankName, card))
@@ -84,6 +85,11 @@ class CardBillMatcher @Inject constructor(
     /** No spending as it is, or marked already. It may well be the payment, so no other row is taken for it. */
     private val TransactionEntity.isDealtWith: Boolean
         get() = transactionType == TransactionType.TRANSFER || isDeleted || excludedFromAnalytics || paysCard != null
+
+    /** Two reads of one payment, by the rules the scan's cleanup deletes duplicates with. */
+    private fun TransactionEntity.isSamePayment(other: TransactionEntity): Boolean =
+        TransactionDeduplication.isSameUpiTransaction(this, other) ||
+            (smsBody != null && smsBody == other.smsBody && smsSender.orEmpty() == other.smsSender.orEmpty())
 
     private companion object {
         /** A bill covers a month's purchases and is due up to about three weeks later. */

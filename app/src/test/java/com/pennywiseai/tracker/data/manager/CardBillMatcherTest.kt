@@ -166,6 +166,22 @@ class CardBillMatcherTest {
     }
 
     @Test
+    fun `a duplicate cleaned up before the receipt was matched doesn't stand in the way`() {
+        val copies: List<TransactionEntity.() -> TransactionEntity> =
+            listOf({ copy(reference = "123456789012") }, { copy(smsBody = "Rs.26266 debited", smsSender = "AD-HDFCBK-S") })
+        copies.forEachIndexed { i, sameSource ->
+            val at = paidAt.minusDays(i * 10L)
+            purchase(at = at.minusDays(1))
+            runBlocking { matcher.keep("AD-ICICIT-S", "Payment of Rs 26,266.00 has been received on your ICICI Bank Credit Card XX9006 through Bharat Bill Payment System on 0${i + 1}-DEC-25.", at) }
+            val kept = row("26266", at = at.minusHours(2), edit = sameSource)
+            val duplicate = row("26266", at = at.minusHours(1), edit = sameSource)
+            runBlocking { db.transactionDao().softDeleteDuplicate(duplicate, kept) }
+            match()
+            assertEquals("ICICI Bank_9006", paysCard(kept))
+        }
+    }
+
+    @Test
     fun `CRED's own note about the payment doesn't hide the bank's debit`() {
         purchase()
         receipt()

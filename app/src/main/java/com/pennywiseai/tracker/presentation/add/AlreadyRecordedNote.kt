@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 
 /** A bank message already recorded what's being entered: Save still works, for a second payment of the same amount. */
 @Composable
@@ -18,8 +17,6 @@ internal fun AlreadyRecordedNote(transaction: TransactionEntity, modifier: Modif
     Text(
         text = stringResource(
             R.string.add_already_recorded,
-            // Shown even with amounts hidden: it's the figure just typed above.
-            CurrencyFormatter.formatCurrency(transaction.amount, transaction.currency, maskIfHidden = false),
             transaction.merchantName
         ),
         style = MaterialTheme.typography.bodyMedium,

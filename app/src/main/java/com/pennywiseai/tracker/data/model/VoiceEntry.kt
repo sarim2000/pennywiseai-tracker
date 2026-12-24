@@ -75,7 +75,7 @@ data class VoiceEntry(
         /** "State Bank of India" is said "SBI", "Bank of Baroda" "BOB". In capitals only: "Bob" is a person. */
         private fun initialsOf(bank: String): Set<String> {
             val words = bank.split(' ').filter { it.firstOrNull()?.isLetter() == true }
-            return setOf(words, words.filter { it != "of" })
+            return setOf(words, words.filterNot { it.equals("of", ignoreCase = true) })
                 .map { w -> w.joinToString("") { it.take(1).uppercase() } }
                 .filterTo(mutableSetOf()) { it.length >= 3 }
         }
@@ -89,11 +89,17 @@ data class VoiceEntry(
             return accounts.firstOrNull { namesBank(from, bankName(it)) }
         }
 
-        /** The accounts a spoken transfer may go to: every one of [accounts] whose bank is named after "to" in [words]. */
-        fun <T> transferTargets(words: String, accounts: List<T>, bankName: (T) -> String): List<T> {
+        /**
+         * The accounts a spoken transfer may go to: those of [accounts] whose bank is named after "to"
+         * in [words]. A credit card only when "card" is said there, or it's all the user has at that bank.
+         */
+        fun <T> transferTargets(words: String, accounts: List<T>, isCard: (T) -> Boolean = { false }, bankName: (T) -> String): List<T> {
             val to = Regex("\\bto\\b(.+?)(?:\\bfrom\\b|$)", RegexOption.IGNORE_CASE).find(words)?.groupValues?.get(1) ?: return emptyList()
-            return accounts.filter { namesBank(to, bankName(it)) }
+            val (cards, others) = accounts.filter { namesBank(to, bankName(it)) }.partition(isCard)
+            return if (CARD.containsMatchIn(to)) cards else others.ifEmpty { cards }
         }
+
+        private val CARD = Regex("\\bcard\\b", RegexOption.IGNORE_CASE)
 
         /** A question or a plan: for Chat, which keeps it until the model is there. */
         fun asksOrPlans(text: String) = asks(text) || TransactionDraft.saysNotYetPaid(text) ||

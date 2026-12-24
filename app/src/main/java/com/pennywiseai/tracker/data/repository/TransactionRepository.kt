@@ -11,11 +11,13 @@ import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.database.entity.currentNameFor
+import com.pennywiseai.tracker.data.ledger.ledgerType
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
 import com.pennywiseai.tracker.data.model.MerchantSuggestion
 import com.pennywiseai.tracker.data.model.MerchantSuggestions
 import com.pennywiseai.tracker.data.notification.BankNotificationConfig
 import com.pennywiseai.tracker.data.preferences.BudgetPreferences
+import com.pennywiseai.tracker.data.statement.isStatementSender
 import com.pennywiseai.tracker.data.trip.withTripGroup
 import com.pennywiseai.tracker.domain.refund.MoneyBack
 import kotlinx.coroutines.NonCancellable
@@ -420,9 +422,10 @@ open class TransactionRepository @Inject constructor(
      */
     suspend fun recordedFromMessage(amount: BigDecimal, currency: String, type: TransactionType, day: LocalDate): TransactionEntity? =
         getTransactionByAmountAndDate(amount, day.atStartOfDay(), day.atTime(LocalTime.MAX)).filter {
-            it.smsBody != null && it.currency == currency &&
-                (type == TransactionType.TRANSFER || it.transactionType == TransactionType.TRANSFER ||
-                    (it.transactionType == TransactionType.INCOME) == (type == TransactionType.INCOME))
+            // An imported statement's rows keep their text as smsBody too.
+            it.smsBody != null && !isStatementSender(it.smsSender.orEmpty()) && it.currency == currency &&
+                (type == TransactionType.TRANSFER || it.ledgerType() == TransactionType.TRANSFER ||
+                    (it.ledgerType() == TransactionType.INCOME) == (type == TransactionType.INCOME))
         }.maxByOrNull { it.dateTime }
 
     /** Duplicate id → the id of the row that stays. */

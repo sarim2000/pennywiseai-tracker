@@ -44,5 +44,11 @@ class RecordedFromMessageTest {
         assertEquals(false, found(TransactionType.EXPENSE, row(TransactionType.EXPENSE, sms = null)))
         assertEquals(false, found(TransactionType.EXPENSE, row(TransactionType.EXPENSE, currency = "USD")))
         assertEquals(false, found(TransactionType.EXPENSE, row(TransactionType.INCOME)))
+        // An imported statement isn't a bank message.
+        assertEquals(false, found(TransactionType.EXPENSE, row(TransactionType.EXPENSE).copy(smsSender = "GPay PDF")))
+        // The credit side of a linked transfer isn't a spend.
+        val credit = row(TransactionType.TRANSFER).copy(accountNumber = "2222", fromAccount = "1111", toAccount = "2222", transferPairId = "p")
+        assertEquals(false, found(TransactionType.EXPENSE, credit))
+        assertEquals(true, found(TransactionType.INCOME, credit))
     }
 }

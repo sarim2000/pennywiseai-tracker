@@ -53,6 +53,7 @@ class VoiceEntryTest {
     @Test
     fun `the account after "to" is found, in either order and by a bank's initials`() {
         fun targets(said: String, vararg banks: String) = VoiceEntry.transferTargets(entry(said).merchant, banks.toList()) { it }
+        assertEquals(listOf("State Bank Of India"), targets("moved 500 to SBI account", "State Bank Of India"))
         assertEquals(listOf("State Bank of India"), targets("Transferred 2000 from HDFC bank to SBI Bank", "HDFC Bank", "State Bank of India"))
         assertEquals(listOf("HDFC Bank"), targets("transferred 2000 to HDFC bank from SBI", "HDFC Bank", "State Bank of India"))
         assertEquals(listOf("Bank of Baroda"), targets("moved 500 to BOB account", "Bank of Baroda", "HDFC Bank"))

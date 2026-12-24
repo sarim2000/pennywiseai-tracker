@@ -257,11 +257,13 @@ class AddViewModel @Inject constructor(
     val alreadyRecorded: StateFlow<TransactionEntity?> = _transactionUiState
         .map { listOf(it.amount, it.entryCurrency, it.transactionType, it.date.toLocalDate()) to it }
         .distinctUntilChanged { a, b -> a.first == b.first }
-        .mapLatest { (_, state) ->
+        .transformLatest { (_, state) ->
+            // The last amount's note goes at once, not after the lookup.
+            emit(null)
             val amount = state.amount.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
-            if (amount == null || sourceTransactionId != null) return@mapLatest null
+            if (amount == null || sourceTransactionId != null) return@transformLatest
             delay(MerchantSuggestions.DEBOUNCE_MS)
-            try {
+            val recorded = try {
                 transactionRepository.recordedFromMessage(amount, state.entryCurrency, state.transactionType, state.date.toLocalDate())
             } catch (e: CancellationException) {
                 throw e
@@ -270,6 +272,7 @@ class AddViewModel @Inject constructor(
                 Log.w("AddViewModel", "Already recorded lookup failed", e)
                 null
             }
+            emit(recorded)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 

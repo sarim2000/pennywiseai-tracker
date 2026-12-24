@@ -175,7 +175,7 @@ fun QuickAddSheet(
                                 currency = it.currency,
                                 account = from,
                                 day = it.date.takeIf { d -> d != LocalDate.now() },
-                                toAccount = QuickAddActivity.transferTarget(it.merchant, s.balances, it.currency, from)
+                                toAccount = QuickAddActivity.transferTarget(it.merchant, s.balances, it.currency, s.profileId, from)
                             )
                         )
                     } else {

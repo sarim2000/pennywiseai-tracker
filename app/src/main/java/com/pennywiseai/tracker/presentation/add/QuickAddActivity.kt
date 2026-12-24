@@ -212,25 +212,23 @@ class QuickAddActivity : FragmentActivity() {
             accounts.firstOrNull(::isCash)
 
         /**
-         * Where a spoken transfer goes: the one account at the bank named, other than [from]. A credit
-         * card there only when "card" is said, or it's all the user has at that bank. Null when more
-         * than one fits: the user picks.
+         * Where a spoken transfer goes: the one account of the selected profile (null: all profiles) at
+         * the bank named, other than [from]. Null when more than one fits: the user picks.
          */
         internal fun transferTarget(
             words: String,
             accounts: List<AccountBalanceEntity>,
             currency: String,
+            profileId: Long?,
             from: AccountBalanceEntity?
-        ): AccountBalanceEntity? {
-            val named = VoiceEntry.transferTargets(
-                words,
-                accounts.filter { !it.isLoan && it.resolvedCurrency == currency && (from == null || keyOf(it) != keyOf(from)) }
-            ) { it.bankName }
-            val card = CARD.containsMatchIn(words.substringAfterLast(" to "))
-            return named.filter { it.isCreditCard == card }.ifEmpty { named }.singleOrNull()
-        }
-
-        private val CARD = Regex("\\bcard\\b", RegexOption.IGNORE_CASE)
+        ): AccountBalanceEntity? = VoiceEntry.transferTargets(
+            words,
+            accounts.filter {
+                !it.isLoan && it.resolvedCurrency == currency && (profileId == null || it.profileId == profileId) &&
+                    (from == null || keyOf(it) != keyOf(from))
+            },
+            isCard = { it.isCreditCard }
+        ) { it.bankName }.singleOrNull()
 
         private fun isCash(account: AccountBalanceEntity) = account.accountType.equals(CASH, ignoreCase = true)
 

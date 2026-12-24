@@ -43,6 +43,8 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_ADD_CATEGORY = "com.pennywiseai.tracker.ADD_CATEGORY"
         const val EXTRA_ADD_BANK = "com.pennywiseai.tracker.ADD_BANK"
         const val EXTRA_ADD_LAST4 = "com.pennywiseai.tracker.ADD_LAST4"
+        const val EXTRA_ADD_TO_BANK = "com.pennywiseai.tracker.ADD_TO_BANK"
+        const val EXTRA_ADD_TO_LAST4 = "com.pennywiseai.tracker.ADD_TO_LAST4"
 
         /** An SMS suggestion's notification (#994): what [AddTransaction] carries beyond the draft. */
         const val EXTRA_ADD_CURRENCY = "com.pennywiseai.tracker.ADD_CURRENCY"
@@ -345,6 +347,8 @@ class MainActivity : FragmentActivity() {
                 category = intent?.getStringExtra(EXTRA_ADD_CATEGORY),
                 bankName = intent?.getStringExtra(EXTRA_ADD_BANK),
                 accountLast4 = intent?.getStringExtra(EXTRA_ADD_LAST4),
+                toBankName = intent?.getStringExtra(EXTRA_ADD_TO_BANK),
+                toAccountLast4 = intent?.getStringExtra(EXTRA_ADD_TO_LAST4),
                 currency = intent?.getStringExtra(EXTRA_ADD_CURRENCY),
                 type = intent?.getStringExtra(EXTRA_ADD_TYPE),
                 dateTime = intent?.getStringExtra(EXTRA_ADD_DATE_TIME),

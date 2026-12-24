@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -411,6 +412,18 @@ open class TransactionRepository @Inject constructor(
         dateEnd: LocalDateTime
     ): List<TransactionEntity> =
         transactionDao.getTransactionByAmountAndDate(amount, dateStart, dateEnd)
+
+    /**
+     * A transaction a bank SMS or notification recorded on [day] that one of [amount] entered by hand
+     * may repeat: same currency, money moving the same way. A transfer can match either way, as the
+     * bank writes each side as a plain debit or credit.
+     */
+    suspend fun recordedFromMessage(amount: BigDecimal, currency: String, type: TransactionType, day: LocalDate): TransactionEntity? =
+        getTransactionByAmountAndDate(amount, day.atStartOfDay(), day.atTime(LocalTime.MAX)).filter {
+            it.smsBody != null && it.currency == currency &&
+                (type == TransactionType.TRANSFER || it.transactionType == TransactionType.TRANSFER ||
+                    (it.transactionType == TransactionType.INCOME) == (type == TransactionType.INCOME))
+        }.maxByOrNull { it.dateTime }
 
     /** Duplicate id → the id of the row that stays. */
     suspend fun findGPayDuplicatesForCleanup(): Map<Long, Long> {

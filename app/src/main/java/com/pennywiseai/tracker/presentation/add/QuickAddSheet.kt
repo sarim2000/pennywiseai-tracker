@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.model.MerchantSuggestion
 import com.pennywiseai.tracker.data.model.MerchantSuggestions
@@ -164,6 +165,7 @@ fun QuickAddSheet(
                 onEntry = {
                     if (it.type == TransactionType.TRANSFER) {
                         // This sheet records a spend or income; a transfer needs the full form's two accounts (#1539).
+                        val from = VoiceEntry.transferSource(it.merchant, QuickAddActivity.accounts(s.balances, it.currency, s.profileId)) { a -> a.bankName }
                         onMoreDetails(
                             QuickAddDraft(
                                 amount = it.amount.stripTrailingZeros().toPlainString(),
@@ -171,8 +173,9 @@ fun QuickAddSheet(
                                 category = null,
                                 type = TransactionType.TRANSFER,
                                 currency = it.currency,
-                                account = VoiceEntry.transferSource(it.merchant, QuickAddActivity.accounts(s.balances, it.currency, s.profileId)) { a -> a.bankName },
-                                day = it.date.takeIf { d -> d != LocalDate.now() }
+                                account = from,
+                                day = it.date.takeIf { d -> d != LocalDate.now() },
+                                toAccount = QuickAddActivity.transferTarget(it.merchant, s.balances, it.currency, from)
                             )
                         )
                     } else {
@@ -410,6 +413,14 @@ private fun QuickAddForm(
         }
     }
 
+    // A bank message may have recorded this payment already: say so before it's saved twice (#1539).
+    var recorded by remember { mutableStateOf<TransactionEntity?>(null) }
+    LaunchedEffect(amount, currency, income, day) {
+        recorded = null
+        delay(MerchantSuggestions.DEBOUNCE_MS)
+        recorded = amount?.let { viewModel.recordedFromMessage(it, currency, type, day ?: LocalDate.now()) }
+    }
+
     // Picking a category answers the "category is required" line.
     LaunchedEffect(category) { if (category != null && error == R.string.add_error_category_required) error = null }
 
@@ -634,6 +645,7 @@ private fun QuickAddForm(
                 }
             }
         }
+        recorded?.let { AlreadyRecordedNote(it, Modifier.padding(horizontal = Dimensions.Padding.dialog).padding(bottom = Spacing.sm)) }
         error?.let {
             Text(
                 text = stringResource(it),

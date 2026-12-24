@@ -51,7 +51,21 @@ class VoiceEntryTest {
     }
 
     @Test
+    fun `the account after "to" is found, in either order and by a bank's initials`() {
+        fun targets(said: String, vararg banks: String) = VoiceEntry.transferTargets(entry(said).merchant, banks.toList()) { it }
+        assertEquals(listOf("State Bank of India"), targets("Transferred 2000 from HDFC bank to SBI Bank", "HDFC Bank", "State Bank of India"))
+        assertEquals(listOf("HDFC Bank"), targets("transferred 2000 to HDFC bank from SBI", "HDFC Bank", "State Bank of India"))
+        assertEquals(listOf("Bank of Baroda"), targets("moved 500 to BOB account", "Bank of Baroda", "HDFC Bank"))
+        assertEquals(emptyList<String>(), targets("moved 500 to my savings", "HDFC Bank"))
+        assertEquals("State Bank of India", VoiceEntry.transferSource("from SBI to HDFC", listOf("HDFC Bank", "State Bank of India")) { it })
+    }
+
+    @Test
     fun `money sent to someone else is still a spend`() {
+        fun type(said: String, vararg banks: String) = VoiceEntry.parse(said, categories, "JOD", today, banks = banks.toList())!!.type
+        // A person who shares a bank's initials, and a bank named only as where it came from.
+        assertEquals(TransactionType.EXPENSE, type("transferred 500 to Bob", "Bank of Baroda"))
+        assertEquals(TransactionType.EXPENSE, type("transferred 500 to Sam from HDFC bank", "HDFC Bank"))
         assertEquals(TransactionType.EXPENSE, entry("transferred 500 to Sam").type)
         assertEquals(TransactionType.EXPENSE, entry("sent 500 to my brother").type)
         assertEquals(TransactionType.EXPENSE, entry("Transferred 500 from HDFC to Sam").type)

@@ -127,6 +127,8 @@ class QuickAddActivity : FragmentActivity() {
                 .putExtra(MainActivity.EXTRA_ADD_CATEGORY, draft.category)
                 .putExtra(MainActivity.EXTRA_ADD_BANK, draft.account?.bankName)
                 .putExtra(MainActivity.EXTRA_ADD_LAST4, draft.account?.accountLast4)
+                .putExtra(MainActivity.EXTRA_ADD_TO_BANK, draft.toAccount?.bankName)
+                .putExtra(MainActivity.EXTRA_ADD_TO_LAST4, draft.toAccount?.accountLast4)
                 .putExtra(MainActivity.EXTRA_ADD_TYPE, draft.type.name)
                 .putExtra(MainActivity.EXTRA_ADD_CURRENCY, draft.currency)
                 .putExtra(MainActivity.EXTRA_ADD_DATE_TIME, draft.dateTime?.toString())
@@ -208,6 +210,27 @@ class QuickAddActivity : FragmentActivity() {
          */
         internal fun defaultAccount(accounts: List<AccountBalanceEntity>): AccountBalanceEntity? =
             accounts.firstOrNull(::isCash)
+
+        /**
+         * Where a spoken transfer goes: the one account at the bank named, other than [from]. A credit
+         * card there only when "card" is said, or it's all the user has at that bank. Null when more
+         * than one fits: the user picks.
+         */
+        internal fun transferTarget(
+            words: String,
+            accounts: List<AccountBalanceEntity>,
+            currency: String,
+            from: AccountBalanceEntity?
+        ): AccountBalanceEntity? {
+            val named = VoiceEntry.transferTargets(
+                words,
+                accounts.filter { !it.isLoan && it.resolvedCurrency == currency && (from == null || keyOf(it) != keyOf(from)) }
+            ) { it.bankName }
+            val card = CARD.containsMatchIn(words.substringAfterLast(" to "))
+            return named.filter { it.isCreditCard == card }.ifEmpty { named }.singleOrNull()
+        }
+
+        private val CARD = Regex("\\bcard\\b", RegexOption.IGNORE_CASE)
 
         private fun isCash(account: AccountBalanceEntity) = account.accountType.equals(CASH, ignoreCase = true)
 

@@ -103,6 +103,9 @@ class AddViewModel @Inject constructor(
     private val draftBankName: String? = savedStateHandle.get<String>("bankName")
     private val draftAccountLast4: String? = savedStateHandle.get<String>("accountLast4")
 
+    private val draftToBankName: String? = savedStateHandle.get<String>("toBankName")
+    private val draftToAccountLast4: String? = savedStateHandle.get<String>("toAccountLast4")
+
     // A suggestion from Unrecognized SMS (#994); its SMS row is hidden once saved.
     private val draftCurrency: String? = savedStateHandle.get<String>("currency")
     private val draftType: TransactionType? = savedStateHandle.get<String>("type")
@@ -232,6 +235,43 @@ class AddViewModel @Inject constructor(
             }
         }
     }
+
+    /** The account a spoken transfer named after "to" (#1539), by its exact key and in the form's currency. */
+    private fun selectToAccount(bankName: String?, last4: String?) {
+        if (bankName == null || last4 == null) return
+        viewModelScope.launch {
+            val all = accountBalanceRepository.getAllLatestBalances().first { it.isNotEmpty() }
+            _transactionUiState.update { state ->
+                val matched = all.firstOrNull { it.bankName == bankName && it.accountLast4 == last4 && it.resolvedCurrency == state.currency }
+                // Not over a pick the user may have made, nor after a switch to another type.
+                if (state.transactionType == TransactionType.TRANSFER && state.toAccount == null) state.copy(toAccount = matched) else state
+            }
+        }
+    }
+
+    /**
+     * A transaction a bank message already recorded that this draft may repeat (#1539), for a note
+     * above Save. Not for a copy the user asked for with Duplicate.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val alreadyRecorded: StateFlow<TransactionEntity?> = _transactionUiState
+        .map { listOf(it.amount, it.entryCurrency, it.transactionType, it.date.toLocalDate()) to it }
+        .distinctUntilChanged { a, b -> a.first == b.first }
+        .mapLatest { (_, state) ->
+            val amount = state.amount.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+            if (amount == null || sourceTransactionId != null) return@mapLatest null
+            delay(MerchantSuggestions.DEBOUNCE_MS)
+            try {
+                transactionRepository.recordedFromMessage(amount, state.entryCurrency, state.transactionType, state.date.toLocalDate())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Only a note: the form works without it.
+                Log.w("AddViewModel", "Already recorded lookup failed", e)
+                null
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // Category names by recent use, most first — the picker's "Most used" (#1058).
     val mostUsedCategories: StateFlow<List<String>> = transactionRepository.observeRecentCategoryUsage()
@@ -368,6 +408,7 @@ class AddViewModel @Inject constructor(
             categoryChosen = sourceTransactionId != null ||
                 (draftCategory != null && draftCategory !in DEFAULT_CATEGORY_PLACEHOLDERS)
             selectAccount(draftBankName, draftAccountLast4)
+            selectToAccount(draftToBankName, draftToAccountLast4)
             refreshCategory()
             opened.value = typed(_transactionUiState.value, _subscriptionUiState.value)
         }

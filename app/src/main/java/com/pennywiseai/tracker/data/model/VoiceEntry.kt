@@ -60,7 +60,7 @@ data class VoiceEntry(
         // "Transferred 2000 from HDFC bank to SBI Bank", "moved 500 to my savings", or to a bank the
         // user has an account at. Not "transferred 500 from HDFC to Sam": money sent to someone else is a spend.
         // ponytail: English only; other languages stay a spend the user can switch with the Transfer button.
-        private val TRANSFER_VERB = Regex("\\b(?:transferr?ed|transfer|moved)\\b.*\\bto\\b(.+)$", RegexOption.IGNORE_CASE)
+        private val TRANSFER_VERB = Regex("\\b(?:transferr?ed|transfer|moved)\\b.*\\bto\\b(.+?)(?:\\bfrom\\b|$)", RegexOption.IGNORE_CASE)
         private val OWN_ACCOUNT = Regex("\\b(?:bank|account|savings|wallet)\\b", RegexOption.IGNORE_CASE)
 
         private fun saysTransfer(text: String, banks: List<String>): Boolean {
@@ -69,7 +69,16 @@ data class VoiceEntry(
         }
 
         private fun namesBank(words: String, bank: String) =
-            bank.lowercase().removeSuffix(" bank").trim().let { it.isNotEmpty() && Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(words.lowercase()) }
+            bank.lowercase().removeSuffix(" bank").trim().let { it.isNotEmpty() && Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(words.lowercase()) } ||
+                initialsOf(bank).any { Regex("\\b$it\\b").containsMatchIn(words) }
+
+        /** "State Bank of India" is said "SBI", "Bank of Baroda" "BOB". In capitals only: "Bob" is a person. */
+        private fun initialsOf(bank: String): Set<String> {
+            val words = bank.split(' ').filter { it.firstOrNull()?.isLetter() == true }
+            return setOf(words, words.filter { it != "of" })
+                .map { w -> w.joinToString("") { it.take(1).uppercase() } }
+                .filterTo(mutableSetOf()) { it.length >= 3 }
+        }
 
         /**
          * The account a spoken transfer leaves: the first of [accounts] whose bank is named
@@ -78,6 +87,12 @@ data class VoiceEntry(
         fun <T> transferSource(words: String, accounts: List<T>, bankName: (T) -> String): T? {
             val from = Regex("\\bfrom\\b(.+?)(?:\\bto\\b|$)", RegexOption.IGNORE_CASE).find(words)?.groupValues?.get(1) ?: return null
             return accounts.firstOrNull { namesBank(from, bankName(it)) }
+        }
+
+        /** The accounts a spoken transfer may go to: every one of [accounts] whose bank is named after "to" in [words]. */
+        fun <T> transferTargets(words: String, accounts: List<T>, bankName: (T) -> String): List<T> {
+            val to = Regex("\\bto\\b(.+?)(?:\\bfrom\\b|$)", RegexOption.IGNORE_CASE).find(words)?.groupValues?.get(1) ?: return emptyList()
+            return accounts.filter { namesBank(to, bankName(it)) }
         }
 
         /** A question or a plan: for Chat, which keeps it until the model is there. */

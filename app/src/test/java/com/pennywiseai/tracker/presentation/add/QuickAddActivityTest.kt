@@ -22,6 +22,27 @@ class QuickAddActivityTest {
     }
 
     @Test
+    fun `a spoken transfer goes to the one account that fits, or none`() {
+        fun account(bank: String, last4: String, card: Boolean = false, currency: String = "INR") = AccountBalanceEntity(
+            bankName = bank, accountLast4 = last4, balance = BigDecimal.TEN, timestamp = LocalDateTime.of(2026, 1, 10, 9, 0),
+            currency = currency, sourceType = "MANUAL", isCreditCard = card
+        )
+        val hdfc = account("HDFC Bank", "1111")
+        val icici = account("ICICI Bank", "2222")
+        val iciciCard = account("ICICI Bank", "3333", card = true)
+        fun target(words: String, vararg accounts: AccountBalanceEntity, from: AccountBalanceEntity? = hdfc) =
+            QuickAddActivity.transferTarget(words, accounts.toList(), "INR", from)?.accountLast4
+
+        assertEquals("2222", target("Transferred from HDFC bank to ICICI Bank", hdfc, icici, iciciCard))
+        assertEquals("3333", target("Transferred from HDFC bank to ICICI credit card", hdfc, icici, iciciCard))
+        assertEquals("3333", target("Transferred from HDFC to ICICI", hdfc, iciciCard))
+        // Two that fit, the account it leaves, or another currency: the user picks.
+        assertEquals(null, target("Transferred from HDFC to ICICI", hdfc, icici, account("ICICI Bank", "4444")))
+        assertEquals(null, target("Transferred from HDFC to HDFC", hdfc))
+        assertEquals(null, target("Transferred from HDFC to ICICI", hdfc, account("ICICI Bank", "5555", currency = "USD")))
+    }
+
+    @Test
     fun `accounts come from the selected profile and currency, cash first, last used first`() {
         val day = LocalDateTime.of(2026, 1, 10, 9, 0)
         fun account(

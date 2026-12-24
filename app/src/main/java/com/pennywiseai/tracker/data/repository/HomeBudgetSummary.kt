@@ -84,7 +84,7 @@ internal suspend fun homeBudgetSummary(
         // way, as on the Budgets screen and the widget.
         val rollover = group.budget.rolloverEnabled
         val transactions = (if (rollover) raw.currentWindowTransactions(group.budget.id) else null)
-            ?: inWindow(window).countedBy(group.budget, raw.scopes)
+            ?: inWindow(window).countedBy(group, raw.scopes)
         val (categoryAmounts, categoryLimitBoosts, typeAmounts) = aggregateBudgetCategorySpending(
             transactions = transactions,
             convertSplit = toDisplay,

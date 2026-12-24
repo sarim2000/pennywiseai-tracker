@@ -292,6 +292,16 @@ class TransactionDetailViewModel @Inject constructor(
         }
     }
 
+    /** Counts this card bill in budgets for all spending, or leaves it out again (#1888). */
+    fun setCountsCardBill(counts: Boolean) {
+        viewModelScope.launch {
+            val txn = _transaction.value ?: return@launch
+            transactionRepository.setCountsCardBill(txn.id, counts)
+            _transaction.value = transactionRepository.getTransactionById(txn.id)
+            com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+        }
+    }
+
     /**
      * The category picked from the detail screen's Category chip, while the screen
      * offers to remember it for this merchant ("Remember"); null when it isn't.

@@ -19,6 +19,7 @@ class SmsScanClassifierTest {
 
     private val subscriptions = mockk<SubscriptionRepository>(relaxed = true)
     private val savedBalanceCurrencies = mutableListOf<String>()
+    private val keptReceipts = mutableListOf<ScannedSms>()
 
     private fun classifier(
         templates: Map<String, List<MessageTemplate>> = emptyMap(),
@@ -30,7 +31,17 @@ class SmsScanClassifierTest {
         saveBalanceNotification = { _: BaseIndianBankParser.BaseBalanceUpdateInfo, currency: String, _: ScannedSms ->
             savedBalanceCurrencies += currency
         },
+        keepCardReceipt = { keptReceipts += it },
     )
+
+    @Test
+    fun `a card's payment received SMS is kept for matching its bill, not listed or booked`() = runBlocking {
+        val sms = scannedSms("VM-BOBCRD-S", "Payment of Rs 1317.80 received for your BOBCARD ending 2844 on 2026-06-17.")
+
+        (classifier().classify(sms) as ParseResult.SpecialNotification).onSave()
+
+        assertEquals(listOf(sms), keptReceipts)
+    }
 
     @Test
     fun `promotional and government senders are dropped`() {

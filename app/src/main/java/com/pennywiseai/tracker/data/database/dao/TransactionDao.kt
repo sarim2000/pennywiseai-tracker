@@ -570,6 +570,37 @@ interface TransactionDao {
     @Query("UPDATE transactions SET category = :category, updated_at = :updatedAt WHERE id = :transactionId")
     suspend fun updateCategoryById(transactionId: Long, category: String, updatedAt: LocalDateTime)
 
+    /**
+     * Money that may have left an account to pay a card's bill between [from] and [to]. Transfers
+     * and deleted rows are in it so that a payment the user already dealt with that way still
+     * stands for its receipt; CRED's note about a payment isn't the debit itself.
+     */
+    @Query("""
+        SELECT * FROM transactions
+        WHERE transaction_type IN ('EXPENSE', 'TRANSFER') AND COALESCE(bank_name, '') != 'CRED'
+        AND currency = :currency AND date_time BETWEEN :from AND :to
+    """)
+    suspend fun getPossibleCardBills(currency: String, from: LocalDateTime, to: LocalDateTime): List<TransactionEntity>
+
+    /** Purchases on [bankName]'s cards between [from] and [to] that spending counts. */
+    @Query("""
+        SELECT * FROM transactions
+        WHERE transaction_type = 'CREDIT' AND is_deleted = 0 AND excluded_from_analytics = 0
+        AND bank_name = :bankName AND account_number IS NOT NULL AND currency = :currency AND date_time BETWEEN :from AND :to
+    """)
+    suspend fun getCardPurchases(bankName: String, currency: String, from: LocalDateTime, to: LocalDateTime): List<TransactionEntity>
+
+    /** A renamed or merged card's bills follow it to its new "bank_last4" key. */
+    @Query("UPDATE transactions SET pays_card = :to WHERE pays_card = :from")
+    suspend fun movePaysCard(from: String, to: String)
+
+    /** Marks the row as paying [card]'s bill, unless it's marked already. */
+    @Query("UPDATE transactions SET pays_card = :card WHERE id = :id AND pays_card IS NULL")
+    suspend fun setPaysCard(id: Long, card: String): Int
+
+    @Query("UPDATE transactions SET counts_card_bill = :counts, updated_at = :updatedAt WHERE id = :id")
+    suspend fun setCountsCardBill(id: Long, counts: Boolean, updatedAt: LocalDateTime)
+
     /** Flips only the "don't count" flag; 0 when it already had that value. */
     @Query("UPDATE transactions SET excluded_from_analytics = :excluded, updated_at = :updatedAt WHERE id = :transactionId AND excluded_from_analytics != :excluded")
     suspend fun setExcludedFromAnalytics(transactionId: Long, excluded: Boolean, updatedAt: LocalDateTime): Int
@@ -581,6 +612,14 @@ interface TransactionDao {
     @Query("UPDATE transactions SET reimbursement_status = :status, reimbursed_by_id = :reimbursedById, updated_at = :updatedAt WHERE id = :transactionId")
     suspend fun setReimbursement(transactionId: Long, status: String?, reimbursedById: Long?, updatedAt: LocalDateTime): Int
 
+    /** A duplicate's card bill mark, and the user's answer to it (#1888), go to the row kept. */
+    @Query("""
+        UPDATE transactions SET pays_card = (SELECT pays_card FROM transactions WHERE id = :fromId),
+            counts_card_bill = (SELECT counts_card_bill FROM transactions WHERE id = :fromId)
+        WHERE id = :toId AND pays_card IS NULL
+    """)
+    suspend fun copyCardBill(fromId: Long, toId: Long)
+
     /**
      * Soft-deletes a duplicate (#1389): the keeper takes its reimbursement when it has none, and
      * expenses it paid back point at the keeper instead. One transaction, so a cancel can't leave
@@ -591,6 +630,7 @@ interface TransactionDao {
         if (fromId == toId) return
         copyReimbursementIfUnset(fromId, toId)
         repointReimbursedBy(fromId, toId)
+        copyCardBill(fromId, toId)
         softDeleteTransaction(fromId)
     }
 

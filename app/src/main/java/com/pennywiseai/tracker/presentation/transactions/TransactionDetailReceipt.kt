@@ -50,12 +50,14 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.contacts.LocalMerchantDisplay
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.LoanDirection
 import com.pennywiseai.tracker.data.database.entity.LoanEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.formatAmount
+import com.pennywiseai.tracker.data.database.entity.isCardBill
 import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.data.ledger.totalsType
 import com.pennywiseai.tracker.domain.loan.LoanMath
@@ -198,6 +200,7 @@ internal fun TransactionReceipt(
         val discrepancy by viewModel.balanceDiscrepancy.collectAsStateWithLifecycle()
         val receiptUri by viewModel.receiptUri.collectAsStateWithLifecycle()
         val receiptMissing by viewModel.receiptMissing.collectAsStateWithLifecycle()
+        if (transaction.isCardBill) CardBillRow(transaction, viewModel::setCountsCardBill)
         var moreExpanded by rememberSaveable { mutableStateOf(false) }
         // A real balance mismatch stays in view beside the account.
         val showMore = moreExpanded || discrepancy != null
@@ -993,4 +996,30 @@ private fun LoanPartLine(transaction: TransactionEntity) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center
     )
+}
+
+/** A card bill's row (#1888): budgets for all spending leave it out until the user switches it on. */
+@Composable
+private fun CardBillRow(transaction: TransactionEntity, onCountsChange: (Boolean) -> Unit) {
+    val counts = transaction.countsCardBill
+    val card = transaction.paysCard.orEmpty()
+    GroupedRow(
+        position = ListItemPosition.Single,
+        onClick = { onCountsChange(!counts) },
+        // The Switch has no callback, so the row carries the state TalkBack reads.
+        modifier = Modifier.semantics {
+            role = Role.Switch
+            toggleableState = ToggleableState(counts)
+        }
+    ) {
+        DetailIcon(Icons.Default.CreditCard)
+        RowLabels(
+            title = stringResource(R.string.txn_detail_card_bill_title),
+            subtitle = stringResource(
+                if (counts) R.string.txn_detail_card_bill_counted else R.string.txn_detail_card_bill_left_out,
+                AccountBalanceEntity.accountLabel(card.substringBeforeLast('_'), card.substringAfterLast('_'))
+            )
+        )
+        Switch(checked = counts, onCheckedChange = null)
+    }
 }

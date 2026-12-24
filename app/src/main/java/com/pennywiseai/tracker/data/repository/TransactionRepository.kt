@@ -546,6 +546,10 @@ open class TransactionRepository @Inject constructor(
     suspend fun setExcludedFromAnalytics(transactionId: Long, excluded: Boolean): Int =
         transactionDao.setExcludedFromAnalytics(transactionId, excluded, LocalDateTime.now())
 
+    /** Whether budgets for all spending count this card bill payment (#1888). */
+    suspend fun setCountsCardBill(transactionId: Long, counts: Boolean) =
+        transactionDao.setCountsCardBill(transactionId, counts, LocalDateTime.now())
+
     /**
      * Marks the row reimbursable ([ReimbursementStatus.PENDING]), reimbursed (optionally by
      * the incoming payment [reimbursedById]) or, with null, not reimbursable (#1389). Only

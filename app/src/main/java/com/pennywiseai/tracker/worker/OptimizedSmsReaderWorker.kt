@@ -75,6 +75,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
     private val tagRepository: TagRepository,
     private val generateIncomeAutopayUseCase: com.pennywiseai.tracker.domain.usecase.GenerateIncomeAutopayUseCase,
     private val smsTransferLinker: com.pennywiseai.tracker.data.manager.SmsTransferLinker,
+    private val cardBillMatcher: com.pennywiseai.tracker.data.manager.CardBillMatcher,
     taughtTemplatesStore: com.pennywiseai.tracker.data.preferences.TaughtTemplatesStore
 ) : CoroutineWorker(appContext, workerParams) {
     private val bankAccountMerges = BankAccountMergeStore(appContext)
@@ -313,6 +314,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                         taughtTemplates = taughtTemplates,
                         subscriptionRepository = subscriptionRepository,
                         saveBalanceNotification = writer::saveBalanceNotification,
+                        keepCardReceipt = { cardBillMatcher.keep(it.sender, it.body, java.time.Instant.ofEpochMilli(it.timestamp).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()) },
                     )
                     val pipeline = SmsScanPipeline(
                         source = source,
@@ -358,6 +360,15 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 if (unsettled > 0) {
                     stats.failed.addAndGet(unsettled)
                     Log.w(TAG, "$unsettled transfer links failed: the next scan settles them again")
+                }
+                // Every kept receipt: a debit or the card's purchases may only just have been read.
+                try {
+                    if (cardBillMatcher.match() > 0) {
+                        com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(applicationContext)
+                    }
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    Log.e(TAG, "Card bill matching failed: ${e.message}", e)
                 }
                 cursorToPersist?.let { now ->
                     if (unsettled == 0 || recorder.givesUpOnFailedSaves) persistScanState(now, needsFullScan)

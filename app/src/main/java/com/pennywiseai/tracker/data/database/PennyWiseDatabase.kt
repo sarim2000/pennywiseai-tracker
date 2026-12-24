@@ -73,7 +73,7 @@ import com.pennywiseai.tracker.data.database.entity.WebhookProfileEntity
  * that needs to record the version it was exported against. Bump this in lock-
  * step with any schema change.
  */
-const val SCHEMA_VERSION = 82
+const val SCHEMA_VERSION = 83
 
 /**
  * The PennyWise Room database.
@@ -160,7 +160,9 @@ const val SCHEMA_VERSION = 82
         AutoMigration(from = 79, to = 80),
         // 81→82 adds budgets.scope_profile_id and scope_accounts (#1750, #1695), null on
         // every existing budget, which keeps counting every account — purely additive.
-        AutoMigration(from = 81, to = 82)
+        AutoMigration(from = 81, to = 82),
+        // 82→83 adds transactions.pays_card and counts_card_bill (#1888).
+        AutoMigration(from = 82, to = 83),
         // 67→68 adds transactions.transfer_pair_id and links existing pairs: manual.
         // 68→69 adds the card bill columns to account_balances: manual.
         // 69→70 adds the rollover setting to budgets: manual.

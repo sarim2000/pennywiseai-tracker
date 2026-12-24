@@ -18,7 +18,8 @@ internal fun AlreadyRecordedNote(transaction: TransactionEntity, modifier: Modif
     Text(
         text = stringResource(
             R.string.add_already_recorded,
-            CurrencyFormatter.formatCurrency(transaction.amount, transaction.currency),
+            // Shown even with amounts hidden: it's the figure just typed above.
+            CurrencyFormatter.formatCurrency(transaction.amount, transaction.currency, maskIfHidden = false),
             transaction.merchantName
         ),
         style = MaterialTheme.typography.bodyMedium,

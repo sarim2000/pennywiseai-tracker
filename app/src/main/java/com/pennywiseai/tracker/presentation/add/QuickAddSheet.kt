@@ -645,7 +645,7 @@ private fun QuickAddForm(
                 }
             }
         }
-        recorded?.let { AlreadyRecordedNote(it, Modifier.padding(horizontal = Dimensions.Padding.dialog).padding(bottom = Spacing.sm)) }
+        recorded?.let { AlreadyRecordedNote(it, Modifier.padding(horizontal = Dimensions.Padding.dialog, vertical = Spacing.sm)) }
         error?.let {
             Text(
                 text = stringResource(it),

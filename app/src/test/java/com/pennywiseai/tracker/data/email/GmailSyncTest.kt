@@ -71,16 +71,50 @@ class GmailSyncTest {
         assertTrue(after(queries.single()) >= now)
     }
 
-    @Test
-    fun `an email that couldn't be saved is read again`() = runBlocking {
+    /** Fails once with [failure], then checks that only the failed email is read again, though it's no longer listed. */
+    private fun retriesOnlyA(failure: () -> Unit, recovery: () -> Unit) = runBlocking {
         sync.start(30)
-        coEvery { processor.processAndSaveTransaction(any(), any(), any()) } returns ProcessingResult(false, failed = true)
+        failure()
         sync.sync()
         assertNotNull(sync.status.first().error)
 
-        coEvery { processor.processAndSaveTransaction(any(), any(), any()) } returns ProcessingResult(true)
+        recovery()
+        clearMocks(client, answers = false)
+        coEvery { client.listIds(any(), capture(queries)) } returns emptyList()
         sync.sync()
-        assertEquals(after(queries[0]), after(queries[1]))
+        coVerify(exactly = 1) { client.message(any(), "a") }
+        coVerify(exactly = 0) { client.message(any(), "b") }
+        assertTrue(after(queries.last()) > after(queries.first()))
+        assertNull(sync.status.first().error)
+
+        sync.sync()
+        coVerify(exactly = 1) { client.message(any(), "a") }
+    }
+
+    @Test
+    fun `an email that couldn't be saved is read again, and only that one`() = retriesOnlyA(
+        { coEvery { processor.processAndSaveTransaction(any(), match { "debited a" in it }, any()) } returns ProcessingResult(false, failed = true) },
+        { coEvery { processor.processAndSaveTransaction(any(), any(), any()) } returns ProcessingResult(true) },
+    )
+
+    @Test
+    fun `an email whose saving threw is read again`() = retriesOnlyA(
+        { coEvery { processor.processAndSaveTransaction(any(), match { "debited a" in it }, any()) } throws IllegalStateException("closed") },
+        { coEvery { processor.processAndSaveTransaction(any(), any(), any()) } returns ProcessingResult(true) },
+    )
+
+    @Test
+    fun `an email that didn't download is read again, and only that one`() = retriesOnlyA(
+        { coEvery { client.message(any(), "a") } throws java.io.IOException("offline") },
+        { coEvery { client.message(any(), any()) } answers { mail(secondArg()) } },
+    )
+
+    @Test
+    fun `an email deleted before it was read is let go`() = runBlocking {
+        val gone = mockk<ClientRequestException>(relaxed = true) { every { response.status } returns HttpStatusCode.NotFound }
+        coEvery { client.message(any(), "a") } throws gone
+        sync.start(30)
+        sync.sync()
         assertNull(sync.status.first().error)
     }
 

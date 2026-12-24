@@ -1,7 +1,6 @@
 package com.pennywiseai.tracker.data.email
 
 import android.content.Context
-import android.database.SQLException
 import android.util.Log
 import androidx.core.text.HtmlCompat
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -54,6 +53,7 @@ class GmailSync @Inject constructor(
     private val checkedAtKey = longPreferencesKey("checked_at_ms")
     private val errorKey = stringPreferencesKey("last_error")
     private val pendingSendersKey = stringSetPreferencesKey("pending_senders")
+    private val retryKey = stringSetPreferencesKey("retry")
 
     /** Emails done and found in the run under way; null when none is. */
     data class Progress(val done: Int, val total: Int)
@@ -101,6 +101,8 @@ class GmailSync @Inject constructor(
             it[enabledKey] = true
             it[lastSyncKey] = from
             it[notBeforeKey] = from
+            it.remove(retryKey)
+            it.remove(accountKey)
         }
     }
 
@@ -110,7 +112,7 @@ class GmailSync @Inject constructor(
             runCatching { auth.forget(token.value) }
         }
         context.gmailSettings.edit {
-            listOf(enabledKey, lastSyncKey, notBeforeKey, accountKey, checkedAtKey, errorKey, pendingSendersKey).forEach { key -> it.remove(key) }
+            listOf(enabledKey, lastSyncKey, notBeforeKey, accountKey, checkedAtKey, errorKey, pendingSendersKey, retryKey).forEach { key -> it.remove(key) }
         }
     }
 
@@ -123,7 +125,7 @@ class GmailSync @Inject constructor(
             try {
                 run(token)
             } catch (e: ClientRequestException) {
-                if (!e.isUnauthorized()) throw e
+                if (!e.isStatus(HttpStatusCode.Unauthorized)) throw e
                 // A cached token that Google no longer takes (revoked, or expired early): drop it, get a new one, try once more.
                 auth.forget(token)
                 run((auth.authorize() as? GmailAuthResult.Token)?.value ?: throw e)
@@ -134,7 +136,7 @@ class GmailSync @Inject constructor(
             context.gmailSettings.edit {
                 it[checkedAtKey] = System.currentTimeMillis()
                 it[errorKey] = when {
-                    e.isUnauthorized() ->
+                    e.isStatus(HttpStatusCode.Unauthorized) ->
                         "Gmail refused access. Turn this off and on to reconnect"
                     else -> describe(e)
                 }
@@ -156,45 +158,51 @@ class GmailSync @Inject constructor(
 
         // Senders added since the last run: their past mail too, without re-reading everyone else's.
         val pending = settings[pendingSendersKey].orEmpty().intersect(custom)
-        val account = client.address(token)
+        val account = settings[accountKey] ?: client.address(token)
         val listed = client.listIds(token, BankEmailSenders.query(since / 1000, custom)) +
             if (pending.isEmpty()) emptyList() else client.listIds(token, BankEmailSenders.query((startedAt - BACKFILL_MS) / 1000, pending, builtIn = false))
-        val ids = listed.distinct().asReversed() // oldest first, so balances land in order
+        // What failed before, by id, with when it first did.
+        val retry = settings[retryKey].orEmpty().associateTo(mutableMapOf()) { it.substringBefore(' ') to it.substringAfter(' ').toLong() }
+        val ids = (retry.keys + listed.asReversed()).distinct() // oldest first, so balances land in order
         var done = 0
         var unfetched = 0
         var whyUnfetched: String? = null
         var unsaved = 0
-        var intact = true // every email so far fetched and saved; past a failure the resume point stays put, so it's tried again
         _progress.value = Progress(0, ids.size)
         // Fetched a batch at a time in parallel, booked one by one in order. Each batch moves the
         // resume point on, so a run Android stops part way (10 minutes at most) picks up from there.
+        // An email that fails is remembered by its id, so only that one is read again.
         for (batch in ids.chunked(BATCH)) {
             val mails = coroutineScope { batch.map { id -> async { runCatching { client.message(token, id) } } }.awaitAll() }
-            for (fetched in mails) {
-                val mail = fetched.getOrElse { if (it is CancellationException || it.isUnauthorized()) throw it; Log.w(TAG, "Fetch failed", it); unfetched++; whyUnfetched = whyUnfetched ?: describe(it); null }
-                // One bad email is skipped, not the whole run.
-                if (mail != null) {
-                    try {
-                        if (!book(mail, custom)) unsaved++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: SQLException) {
-                        Log.w(TAG, "Email not saved", e)
-                        unsaved++
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Email failed", e)
+            for ((id, fetched) in batch.zip(mails)) {
+                val error = fetched.exceptionOrNull()
+                val finished = when {
+                    error == null -> tryBook(fetched.getOrThrow(), custom).also { if (!it) unsaved++ }
+                    error is CancellationException || error.isStatus(HttpStatusCode.Unauthorized) -> throw error
+                    error.isStatus(HttpStatusCode.NotFound) -> true // deleted since it was listed
+                    else -> {
+                        Log.w(TAG, "Fetch failed", error)
+                        unfetched++
+                        whyUnfetched = whyUnfetched ?: describe(error)
+                        false
                     }
                 }
+                // One that keeps failing is given up on, not read every 15 minutes for good.
+                if (finished || startedAt - (retry[id] ?: startedAt) > GIVE_UP_MS) retry.remove(id) else retry.putIfAbsent(id, startedAt)
                 _progress.value = Progress(++done, ids.size)
             }
-            intact = intact && unsaved == 0 && mails.all { it.isSuccess }
-            if (intact) mails.last().getOrNull()?.receivedAtMillis?.let { at -> context.gmailSettings.edit { it[lastSyncKey] = at } }
+            val readTo = mails.mapNotNull { it.getOrNull()?.receivedAtMillis }.maxOrNull()
+            context.gmailSettings.edit {
+                it[retryKey] = retry.mapTo(mutableSetOf()) { (id, since) -> "$id $since" }
+                // Never back: a retried or newly added sender's email can be older.
+                if (readTo != null) it[lastSyncKey] = maxOf(readTo, it[lastSyncKey] ?: 0)
+            }
         }
         context.gmailSettings.edit {
-            if (intact) it[lastSyncKey] = startedAt
+            it[lastSyncKey] = startedAt
             it[accountKey] = account
             it[checkedAtKey] = System.currentTimeMillis()
-            if (intact) it[pendingSendersKey] = it[pendingSendersKey].orEmpty() - pending
+            it[pendingSendersKey] = it[pendingSendersKey].orEmpty() - pending
             when {
                 unfetched > 0 -> it[errorKey] = "$unfetched of ${ids.size} emails didn't download ($whyUnfetched); trying again next check"
                 unsaved > 0 -> it[errorKey] = "$unsaved of ${ids.size} emails couldn't be saved; trying again next check"
@@ -203,7 +211,17 @@ class GmailSync @Inject constructor(
         }
     }
 
-    private fun Throwable.isUnauthorized() = this is ClientRequestException && response.status == HttpStatusCode.Unauthorized
+    /** One bad email doesn't stop the run. False when it has to be read again, whatever went wrong. */
+    private suspend fun tryBook(mail: GmailMessage, custom: Set<String>): Boolean = try {
+        book(mail, custom)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Email not saved", e)
+        false
+    }
+
+    private fun Throwable.isStatus(status: HttpStatusCode) = this is ClientRequestException && response.status == status
 
     private fun describe(e: Throwable): String =
         (e as? ResponseException)?.let { "Gmail answered ${it.response.status.value}" } ?: e.javaClass.simpleName
@@ -234,6 +252,7 @@ class GmailSync @Inject constructor(
         private const val TAG = "GmailSync"
         private val OVERLAP_MS = TimeUnit.HOURS.toMillis(1)
         private val BACKFILL_MS = TimeUnit.DAYS.toMillis(90)
+        private val GIVE_UP_MS = TimeUnit.DAYS.toMillis(7)
         private const val BATCH = 5
         private val STYLE_OR_SCRIPT = Regex("(?is)<(style|script)[^>]*>.*?</\\1>")
     }

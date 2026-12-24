@@ -101,6 +101,8 @@ object TransactionDeduplication {
         val incomingIsNotification = incoming.smsSender in notificationAliases
         return nearby.any { saved ->
             if ((saved.smsSender in notificationAliases) == incomingIsNotification) return@any false
+            // Two UPI references are two payments, however alike the rest is.
+            if (hasUpiReference(saved) && hasUpiReference(incoming) && saved.reference != incoming.reference) return@any false
             isSameReference(saved, incoming, resolveAccount) || isSameSourceCharge(saved, incoming, resolveAccount)
         }
     }

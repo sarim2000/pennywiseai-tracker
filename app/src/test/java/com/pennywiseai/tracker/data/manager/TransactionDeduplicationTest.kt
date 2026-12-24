@@ -253,6 +253,15 @@ class TransactionDeduplicationTest {
     }
 
     @Test
+    fun `an email and an sms with different UPI references are two payments`() {
+        val aliases = setOf("HDFC EMAIL")
+        val email = transaction(id = 1, bankName = "HDFC Bank", accountNumber = "1234", smsSender = "HDFC EMAIL").copy(reference = "123456789012")
+        val sms = transaction(id = 2, bankName = "HDFC Bank", accountNumber = "1234", smsSender = "VM-HDFCBK").copy(reference = "123456789013")
+        assertFalse(TransactionDeduplication.isBookedByOtherChannel(sms, listOf(email), aliases))
+        assertTrue(TransactionDeduplication.isBookedByOtherChannel(sms.copy(reference = null), listOf(email), aliases))
+    }
+
+    @Test
     fun `the other side of a transfer shares the reference but is kept`() {
         val aliases = com.pennywiseai.tracker.data.email.BankEmailSenders.aliases
         val debitSms = transaction(id = 1, smsSender = "AD-HDFCBK-S", merchantName = "Self").copy(accountNumber = null, transactionType = TransactionType.EXPENSE)

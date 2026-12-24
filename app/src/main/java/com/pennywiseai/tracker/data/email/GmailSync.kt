@@ -159,11 +159,13 @@ class GmailSync @Inject constructor(
         // Senders added since the last run: their past mail too, without re-reading everyone else's.
         val pending = settings[pendingSendersKey].orEmpty().intersect(custom)
         val account = settings[accountKey] ?: client.address(token)
-        val listed = client.listIds(token, BankEmailSenders.query(since / 1000, custom)) +
-            if (pending.isEmpty()) emptyList() else client.listIds(token, BankEmailSenders.query((startedAt - BACKFILL_MS) / 1000, pending, builtIn = false))
+        val new = client.listIds(token, BankEmailSenders.query(since / 1000, custom)).asReversed() // oldest first, so balances land in order
+        val past = if (pending.isEmpty()) emptyList() else client.listIds(token, BankEmailSenders.query((startedAt - BACKFILL_MS) / 1000, pending, builtIn = false)).asReversed()
         // What failed before, by id, with when it first did.
         val retry = settings[retryKey].orEmpty().associateTo(mutableMapOf()) { it.substringBefore(' ') to it.substringAfter(' ').toLong() }
-        val ids = (retry.keys + listed.asReversed()).distinct() // oldest first, so balances land in order
+        // Only the new ones, read in order, move the resume point: the others say nothing about what's left.
+        val inOrder = new.toSet() - retry.keys
+        val ids = (retry.keys + (past - inOrder) + inOrder).distinct()
         var done = 0
         var unfetched = 0
         var whyUnfetched: String? = null
@@ -191,11 +193,10 @@ class GmailSync @Inject constructor(
                 if (finished || startedAt - (retry[id] ?: startedAt) > GIVE_UP_MS) retry.remove(id) else retry.putIfAbsent(id, startedAt)
                 _progress.value = Progress(++done, ids.size)
             }
-            val readTo = mails.mapNotNull { it.getOrNull()?.receivedAtMillis }.maxOrNull()
+            val readTo = batch.zip(mails).mapNotNull { (id, mail) -> mail.getOrNull()?.receivedAtMillis?.takeIf { id in inOrder } }.maxOrNull()
             context.gmailSettings.edit {
                 it[retryKey] = retry.mapTo(mutableSetOf()) { (id, since) -> "$id $since" }
-                // Never back: a retried or newly added sender's email can be older.
-                if (readTo != null) it[lastSyncKey] = maxOf(readTo, it[lastSyncKey] ?: 0)
+                if (readTo != null) it[lastSyncKey] = readTo
             }
         }
         context.gmailSettings.edit {

@@ -382,20 +382,19 @@ private fun GmailSection(viewModel: GmailViewModel) {
     if (showSenders) GmailSendersSheet(viewModel, customSenders) { showSenders = false }
 
     if (explain) {
-        AlertDialog(
+        PennyWiseFormSheet(
             onDismissRequest = { explain = false },
-            icon = { Icon(Icons.Default.Email, contentDescription = null) },
-            title = { Text(stringResource(R.string.gmail_connect_title)) },
-            text = { Text(stringResource(R.string.gmail_connect_body)) },
-            confirmButton = {
-                TextButton(onClick = { explain = false; viewModel.connect() }, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(R.string.gmail_connect_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { explain = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(android.R.string.cancel)) }
+            title = stringResource(R.string.gmail_connect_title),
+            actions = {
+                FormSheetButtons(
+                    dismissText = stringResource(android.R.string.cancel),
+                    confirmText = stringResource(R.string.gmail_connect_confirm),
+                    onConfirm = { explain = false; viewModel.connect() }
+                )
             }
-        )
+        ) {
+            Text(stringResource(R.string.gmail_connect_body))
+        }
     }
 }
 

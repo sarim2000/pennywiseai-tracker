@@ -119,6 +119,26 @@ class GmailSyncTest {
     }
 
     @Test
+    fun `a new sender's past mail doesn't move the resume point past mail not read yet`() = runBlocking {
+        val refused = mockk<ClientRequestException>(relaxed = true) { every { response.status } returns HttpStatusCode.Unauthorized }
+        sync.start(30)
+        sync.addSender("alerts@bank.example")
+        coEvery { client.listIds(any(), capture(queries)) } answers {
+            if ("hdfcbank" in secondArg<String>()) listOf("p5", "unread") else listOf("p5", "p4", "p3", "p2", "p1", "p0")
+        }
+        coEvery { client.message(any(), "unread") } throws refused
+        runCatching { sync.sync() }
+        coVerify { client.message(any(), "p0") }
+
+        coEvery { client.message(any(), "unread") } answers { mail("unread") }
+        sync.sync()
+        val everyones = queries.filter { "hdfcbank" in it }
+        assertEquals(3, everyones.size)
+        assertEquals(1, everyones.map(::after).distinct().size)
+        sync.removeSender("alerts@bank.example")
+    }
+
+    @Test
     fun `a token refused part way is replaced and the read finishes`() = runBlocking {
         val refused = mockk<ClientRequestException>(relaxed = true) { every { response.status } returns HttpStatusCode.Unauthorized }
         coEvery { client.message("one", "b") } throws refused

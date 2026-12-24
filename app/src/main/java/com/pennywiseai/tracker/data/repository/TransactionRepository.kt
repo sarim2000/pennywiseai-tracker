@@ -363,14 +363,13 @@ open class TransactionRepository @Inject constructor(
             )
         }
 
-    /** See [TransactionDao.findRecentExpensesByMerchantAndAmount]. */
-    suspend fun findRecentExpensesByMerchantAndAmount(
+    /** See [TransactionDao.findRecentExpensesByMerchant]. */
+    suspend fun findRecentExpensesByMerchant(
         merchant: String,
-        amount: java.math.BigDecimal,
+        currency: String,
         since: java.time.LocalDateTime,
-        limit: Int = 5,
     ): List<TransactionEntity> =
-        transactionDao.findRecentExpensesByMerchantAndAmount(merchant, amount, since, limit)
+        transactionDao.findRecentExpensesByMerchant(merchant, currency, since)
 
     /** Transactions (deleted included) with any of [hashes], in chunks under SQLite's bound-variable limit. */
     suspend fun getTransactionsByHashes(hashes: List<String>): List<TransactionEntity> =

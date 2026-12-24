@@ -804,39 +804,32 @@ interface TransactionDao {
     suspend fun getImportMatchRows(from: LocalDateTime, to: LocalDateTime): List<ImportMatchRow>
 
     /**
-     * Find recent EXPENSE transactions whose merchant AND amount match —
-     * used to surface candidate auto-pay charges when the user opens the
-     * mark-as-paid sheet for a subscription (#412). Both filters matter:
-     * a one-off ₹789 Netflix purchase shouldn't show up as a candidate
-     * for a ₹499 monthly sub.
+     * Recent EXPENSE transactions at [merchant] in [currency], at any amount, newest first:
+     * what the mark-as-paid sheet picks the payments it offers to link from (#412,
+     * [com.pennywiseai.tracker.domain.spending.RecurringCharge.linkCandidates]).
      *
      * Skips phantom rows we created ourselves (`subpay-...`, `autopay-...`
      * transaction hashes) so the user only sees real bank-derived
-     * payments to link against.
-     *
-     * Amount comparison: `CAST(amount AS REAL)` handles the BigDecimal
-     * text representation drift ("499" vs "499.00"). Tiny epsilon
-     * (±₹0.01) absorbs any float-conversion rounding without matching
-     * meaningfully different amounts.
+     * payments to link against, and charges already recorded against a bill.
+     * Those are marked recurring, so a charge the user marked recurring by hand
+     * is skipped too: nothing tells the two apart.
      */
     @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE LOWER(merchant_name) = LOWER(:merchant)
-          AND CAST(amount AS REAL) BETWEEN CAST(:amount AS REAL) - 0.01
-                                       AND CAST(:amount AS REAL) + 0.01
           AND transaction_type = 'EXPENSE'
+          AND UPPER(currency) = UPPER(:currency)
           AND is_deleted = 0
+          AND is_recurring = 0
           AND date_time >= :since
           AND (transaction_hash NOT LIKE 'subpay-%' AND transaction_hash NOT LIKE 'autopay-%')
         ORDER BY date_time DESC
-        LIMIT :limit
     """)
-    suspend fun findRecentExpensesByMerchantAndAmount(
+    suspend fun findRecentExpensesByMerchant(
         merchant: String,
-        amount: java.math.BigDecimal,
+        currency: String,
         since: LocalDateTime,
-        limit: Int = 5,
     ): List<TransactionEntity>
 
     @Transaction

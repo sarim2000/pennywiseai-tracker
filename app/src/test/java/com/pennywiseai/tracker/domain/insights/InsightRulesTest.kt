@@ -377,6 +377,35 @@ class InsightRulesTest {
         val change = insights.single { it.fact is PriceChange }
         assertEquals("USD", change.currency)
         assertEquals(Money(BigDecimal("12"), "USD"), (change.fact as PriceChange).charged)
+        // Its button updates that bill, after a confirmation, with the charge that found it.
+        assertEquals(8L, (change.action as com.pennywiseai.tracker.domain.insights.InsightAction.UpdatePrice).subscriptionId)
+    }
+
+    @Test
+    fun `a charge marked recurring by hand opens the bills instead of offering an update`() {
+        val insights = evaluate(
+            rows = listOf(tx("2026-11-15", "649", merchant = "Streamer", recurring = true)),
+            subscriptions = listOf(subscription(7, "499", "2026-11-15")),
+        )
+        assertEquals(
+            com.pennywiseai.tracker.domain.insights.InsightAction.OpenSubscriptions,
+            insights.single { it.fact is PriceChange }.action,
+        )
+    }
+
+    @Test
+    fun `a charge a later payment settled opens the bills instead of offering an update`() {
+        val insights = evaluate(
+            rows = listOf(tx("2026-11-14", "649", merchant = "Streamer")),
+            // Paid on the 16th, with its next date edited back to the 15th by hand.
+            subscriptions = listOf(
+                subscription(7, "499", "2026-11-15").copy(lastPaidAt = java.time.LocalDate.parse("2026-11-16")),
+            ),
+        )
+        assertEquals(
+            com.pennywiseai.tracker.domain.insights.InsightAction.OpenSubscriptions,
+            insights.single { it.fact is PriceChange }.action,
+        )
     }
 
     @Test

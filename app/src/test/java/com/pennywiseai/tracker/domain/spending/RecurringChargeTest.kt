@@ -76,6 +76,176 @@ class RecurringChargeTest {
     }
 
     @Test
+    fun `the due date around a charge catches up a schedule a missed new price left behind`() {
+        val jan10 = LocalDate.of(2027, 1, 10)
+        // Unconfirmed: the stored date stays on Jan 10, a month before the next charge.
+        assertEquals(LocalDate.of(2027, 2, 10), RecurringCharge.dueAround(jan10, "Monthly", LocalDate.of(2027, 2, 10)))
+        assertTrue(
+            RecurringCharge.isPriceChange(
+                BigDecimal("240"),
+                RecurringCharge.dueAround(jan10, "Monthly", LocalDate.of(2027, 2, 12)),
+                BigDecimal("300"),
+                LocalDate.of(2027, 2, 12)
+            )
+        )
+        // Several cycles behind, and on the window's edges.
+        assertEquals(LocalDate.of(2027, 4, 10), RecurringCharge.dueAround(jan10, "Monthly", LocalDate.of(2027, 4, 5)))
+        assertEquals(LocalDate.of(2027, 4, 10), RecurringCharge.dueAround(jan10, "Monthly", LocalDate.of(2027, 4, 15)))
+        // Mid-cycle: the next payment, too far off for a price change.
+        val midCycle = LocalDate.of(2027, 2, 25)
+        assertEquals(LocalDate.of(2027, 3, 10), RecurringCharge.dueAround(jan10, "Monthly", midCycle))
+        assertFalse(
+            RecurringCharge.isPriceChange(
+                BigDecimal("240"), RecurringCharge.dueAround(jan10, "Monthly", midCycle), BigDecimal("300"), midCycle
+            )
+        )
+        // A schedule ahead of the charge (paid, then an older SMS re-read) stays put.
+        assertEquals(LocalDate.of(2027, 3, 10), RecurringCharge.dueAround(LocalDate.of(2027, 3, 10), "Monthly", jan10))
+        assertNull(RecurringCharge.dueAround(null, "Monthly", jan10))
+    }
+
+    @Test
+    fun `a new price is the same merchant and currency, near its cycle, unsettled`() {
+        val bill = SubscriptionEntity(
+            id = 1, merchantName = "Synthetic Stream", amount = BigDecimal("240"), currency = "EGP",
+            nextPaymentDate = LocalDate.of(2027, 1, 10), billingCycle = "Monthly", lastPaidAt = LocalDate.of(2026, 12, 10),
+        )
+        fun charge(id: Long, on: LocalDate, amount: String = "300", currency: String = "EGP", merchant: String = "SYNTHETIC STREAM") =
+            TransactionEntity(
+                id = id, amount = BigDecimal(amount), merchantName = merchant, category = "Entertainment",
+                transactionType = TransactionType.EXPENSE, dateTime = on.atStartOfDay(), transactionHash = "h$id", currency = currency,
+            )
+        val feb10 = LocalDate.of(2027, 2, 10)
+        assertTrue(RecurringCharge.isNewPriceFor(bill, charge(1, feb10)))
+        assertFalse(RecurringCharge.isNewPriceFor(bill, charge(2, feb10, currency = "USD")))
+        assertFalse(RecurringCharge.isNewPriceFor(bill, charge(3, feb10, merchant = "Other Shop")))
+        assertFalse(RecurringCharge.isNewPriceFor(bill, charge(4, feb10, amount = "240")))
+        // Like the payment matcher, the account doesn't matter: a bank often sends a
+        // bill's charge from a linked card, or with no number at all.
+        val tied = bill.copy(bankName = "Synthetic Bank", accountLast4 = "1111")
+        assertTrue(RecurringCharge.isNewPriceFor(tied, charge(9, feb10).copy(bankName = "Synthetic Bank", accountNumber = "2222")))
+        assertTrue(RecurringCharge.isNewPriceFor(tied, charge(9, feb10)))
+        assertFalse(RecurringCharge.isNewPriceFor(bill.copy(direction = com.pennywiseai.tracker.data.database.entity.SubscriptionDirection.INCOME), charge(5, feb10)))
+
+        // The newest unsettled one: not one already on a bill, nor one before the last payment.
+        val jan10 = LocalDate.of(2027, 1, 10)
+        val charges = listOf(charge(6, jan10), charge(7, feb10), charge(8, LocalDate.of(2027, 3, 11)).copy(isRecurring = true))
+        assertEquals(7L, RecurringCharge.pendingNewPrice(bill, charges, listOf(bill))?.id)
+        assertNull(RecurringCharge.pendingNewPrice(bill.copy(lastPaidAt = feb10), charges, listOf(bill)))
+    }
+
+    private val mar10 = LocalDate.of(2027, 3, 10)
+    private fun bill(id: Long, amount: String, due: LocalDate? = mar10, cycle: String = "Monthly") = SubscriptionEntity(
+        id = id, merchantName = "Synthetic Telecom", amount = BigDecimal(amount), currency = "EGP",
+        nextPaymentDate = due, billingCycle = cycle,
+    )
+
+    private fun paid(id: Long, amount: String, on: LocalDate) = TransactionEntity(
+        id = id, amount = BigDecimal(amount), merchantName = "Synthetic Telecom", category = "Bills",
+        transactionType = TransactionType.EXPENSE, dateTime = on.atStartOfDay(), transactionHash = "p$id", currency = "EGP",
+    )
+
+    @Test
+    fun `another bill's own payment is not a new price`() {
+        val small = bill(1, "130")
+        val big = bill(2, "200")
+        val payment = listOf(paid(1, "200", mar10))
+        assertNull(RecurringCharge.pendingNewPrice(small, payment, listOf(small, big)))
+        // Also once that bill has moved on a cycle, as paying it does.
+        val moved = big.copy(nextPaymentDate = LocalDate.of(2027, 4, 10), lastPaidAt = mar10)
+        assertNull(RecurringCharge.pendingNewPrice(small, payment, listOf(small, moved)))
+        // Neither one's price: a new price for either. An annual bill due months away can't claim it.
+        assertEquals(1L, RecurringCharge.pendingNewPrice(small, listOf(paid(1, "160", mar10)), listOf(small, big))?.id)
+        val annual = bill(3, "200", LocalDate.of(2027, 9, 10), "Annual")
+        assertEquals(1L, RecurringCharge.pendingNewPrice(small, payment, listOf(small, annual))?.id)
+    }
+
+    @Test
+    fun `the sheet offers the bill's price on any day and another price only near its due date`() {
+        val sub = bill(1, "100")
+        val midCycle = LocalDate.of(2027, 2, 22)
+        val own = paid(1, "100", midCycle)
+        val annualSwitch = paid(2, "1000", LocalDate.of(2027, 3, 8))
+        // An ordinary purchase at the same shop, nowhere near the due date.
+        val purchase = paid(3, "80", midCycle)
+        assertEquals(listOf(own, annualSwitch), RecurringCharge.linkCandidates(sub, listOf(annualSwitch, purchase, own), listOf(sub), 5))
+        // The window's edges, and a schedule left a cycle behind.
+        assertEquals(1, RecurringCharge.linkCandidates(sub, listOf(paid(4, "80", LocalDate.of(2027, 3, 15))), listOf(sub), 5).size)
+        assertEquals(0, RecurringCharge.linkCandidates(sub, listOf(paid(4, "80", LocalDate.of(2027, 3, 16))), listOf(sub), 5).size)
+        assertEquals(1, RecurringCharge.linkCandidates(sub, listOf(paid(4, "80", LocalDate.of(2027, 4, 9))), listOf(sub), 5).size)
+        // Nothing scheduled: only the bill's own price.
+        assertEquals(listOf(own), RecurringCharge.linkCandidates(sub.copy(nextPaymentDate = null), listOf(annualSwitch, own), listOf(sub), 5))
+        // Newer purchases near the due date don't push the bill's own payment out.
+        val busy = (10L..16L).map { paid(it, "50", mar10) }
+        assertEquals(own, RecurringCharge.linkCandidates(sub, busy + own, listOf(sub), 5).first())
+        assertEquals(5, RecurringCharge.linkCandidates(sub, busy + own, listOf(sub), 5).size)
+        // Income is never paid by an expense.
+        val salary = sub.copy(direction = com.pennywiseai.tracker.data.database.entity.SubscriptionDirection.INCOME)
+        assertEquals(emptyList<TransactionEntity>(), RecurringCharge.linkCandidates(salary, listOf(own), listOf(sub), 5))
+    }
+
+    @Test
+    fun `a sibling with no account, or a charge without a number, still claims its payment`() {
+        val small = bill(1, "130")
+        val moved = bill(2, "200", LocalDate.of(2027, 4, 10)).copy(lastPaidAt = mar10)
+        val charge = paid(1, "200", mar10).copy(bankName = "Synthetic Bank", accountNumber = "1234")
+        fun offered(sibling: SubscriptionEntity, payment: TransactionEntity = charge) =
+            RecurringCharge.pendingNewPrice(small, listOf(payment), listOf(small, sibling))
+
+        assertNull(offered(moved.copy(bankName = "Manual Entry")))
+        assertNull(offered(moved.copy(bankName = "Synthetic Bank", accountLast4 = "1234")))
+        assertNull(offered(moved.copy(bankName = "Synthetic Bank", accountLast4 = "1234"), charge.copy(accountNumber = null)))
+        // Another bank, or another number: not that bill's payment.
+        assertEquals(charge, offered(moved.copy(bankName = "Other Synthetic Bank")))
+        assertEquals(charge, offered(moved.copy(bankName = "Synthetic Bank", accountLast4 = "9876")))
+        // Only here: paying a bill without asking still needs its account.
+        assertFalse(RecurringCharge.couldBePaidFrom(moved.copy(bankName = "Manual Entry"), charge))
+    }
+
+    @Test
+    fun `the sheet leaves out another bill's payment but keeps a new price`() {
+        val small = bill(1, "130")
+        val big = bill(2, "200")
+        val bigPayment = paid(1, "200", mar10)
+        val newPrice = paid(2, "160", mar10)
+        val offered = RecurringCharge.linkCandidates(small, listOf(bigPayment, newPrice), listOf(small, big), 5)
+        assertEquals(listOf(newPrice), offered)
+        // Two bills at one price: either can take the charge.
+        val twin = bill(3, "130")
+        val own = paid(3, "130", mar10)
+        assertEquals(listOf(own), RecurringCharge.linkCandidates(small, listOf(own), listOf(small, twin), 5))
+    }
+
+    @Test
+    fun `charges at the bill's price don't push a plan switch off the sheet`() {
+        val sub = bill(1, "100")
+        val own = (10L..15L).map { paid(it, "100", mar10) }
+        val annual = paid(1, "1000", mar10)
+        assertEquals(own.take(4) + annual, RecurringCharge.linkCandidates(sub, own + annual, listOf(sub), 5))
+        assertEquals(own.take(5), RecurringCharge.linkCandidates(sub, own, listOf(sub), 5))
+    }
+
+    @Test
+    fun `a new plan drops the old payment count and scales a fixed share`() {
+        val old = bill(1, "130").copy(totalPayments = 12, paymentsMade = 11, myShareAmount = BigDecimal("65"))
+        val annual = RecurringCharge.onNewPlan(old, BigDecimal("1300"), "Annual")
+        assertNull(annual.totalPayments)
+        assertEquals(0, annual.paymentsMade)
+        assertEquals(BigDecimal("650.00"), annual.myShareAmount)
+        // Its first payment doesn't end it.
+        assertEquals(SubscriptionState.ACTIVE, RecurringCharge.afterPayment(annual, mar10, mar10.plusYears(1)).state)
+
+        // Rounded to the currency's own decimals.
+        val thirds = bill(1, "3").copy(currency = "JOD", myShareAmount = BigDecimal("1"))
+        assertEquals(BigDecimal("6.667"), RecurringCharge.onNewPlan(thirds, BigDecimal("20"), "Annual").myShareAmount)
+        // A share left above the bill counts as the whole bill; no share stays none; a free plan can't be scaled.
+        assertEquals(BigDecimal("1300.00"), RecurringCharge.onNewPlan(old.copy(myShareAmount = BigDecimal("150")), BigDecimal("1300"), "Annual").myShareAmount)
+        assertNull(RecurringCharge.onNewPlan(old.copy(myShareAmount = null), BigDecimal("1300"), "Annual").myShareAmount)
+        val free = old.copy(amount = BigDecimal.ZERO)
+        assertEquals(BigDecimal("65"), RecurringCharge.onNewPlan(free, BigDecimal("1300"), "Annual").myShareAmount)
+    }
+
+    @Test
     fun `re-tap guard refuses a second payment but not the next cycle`() {
         val mar10 = LocalDate.of(2026, 3, 10)
         val mar15 = LocalDate.of(2026, 3, 15)
@@ -229,5 +399,22 @@ class RecurringChargeTest {
         assertEquals(4, fourth.paymentsMade)
         assertEquals(SubscriptionState.ACTIVE, fourth.state)
         assertEquals(BigDecimal("1500.50").multiply(BigDecimal(8)), RecurringCharge.amountLeft(fourth))
+    }
+
+    @Test
+    fun `a new plan's first payment counts each cycle from the charge`() {
+        val jan31 = java.time.LocalDate.of(2027, 1, 31)
+        // One cycle at least, even when that's already in the future.
+        assertEquals(java.time.LocalDate.of(2027, 2, 28), RecurringCharge.firstCycleFrom(jan31, "Monthly", jan31))
+        // Caught up to today from the charge, not from Feb 28: Mar 31, not Mar 28.
+        assertEquals(
+            java.time.LocalDate.of(2027, 3, 31),
+            RecurringCharge.firstCycleFrom(jan31, "Monthly", java.time.LocalDate.of(2027, 3, 1)),
+        )
+        // A payment due today stays today.
+        assertEquals(
+            java.time.LocalDate.of(2027, 2, 14),
+            RecurringCharge.firstCycleFrom(java.time.LocalDate.of(2027, 1, 31), "Weekly", java.time.LocalDate.of(2027, 2, 14)),
+        )
     }
 }

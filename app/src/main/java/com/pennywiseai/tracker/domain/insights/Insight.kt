@@ -18,6 +18,8 @@ sealed interface InsightAction {
     data class OpenTransaction(val transactionId: Long) : InsightAction
     data class OpenAccount(val bankName: String, val accountLast4: String) : InsightAction
     data object OpenSubscriptions : InsightAction
+    /** A bill billed at a new price by [transactionId]: confirm, then [subscriptionId] takes it. */
+    data class UpdatePrice(val subscriptionId: Long, val transactionId: Long) : InsightAction
     data object OpenAccounts : InsightAction
 }
 

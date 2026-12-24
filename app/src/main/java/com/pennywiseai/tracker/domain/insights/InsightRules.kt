@@ -215,7 +215,7 @@ object InsightRules {
             canPay(sub, charge) && inWindow(sub, charge) && RecurringCharge.sameAmount(sub.amount, charge.amount)
         }.keys
         val repriced = claim(dues.keys.filter { it.id !in paid }, unclaimed, closestToDue) { sub, charge ->
-            canPay(sub, charge) && inWindow(sub, charge) && !paysAtItsPrice(subscriptions, charge) &&
+            canPay(sub, charge) && inWindow(sub, charge) && !RecurringCharge.paysAtItsPrice(subscriptions, charge) &&
                 RecurringCharge.isPriceChange(sub.amount, dues.getValue(sub), charge.amount, charge.dateTime.toLocalDate())
         }.keys
         // Each bill with its subscription, so the id can name which ones are due.
@@ -257,14 +257,13 @@ object InsightRules {
     ): List<Insight> {
         val charges = review.detail?.paymentRows.orEmpty()
             .filter { it.dateTime.toLocalDate() in review.range.start..review.range.end }
-        val unclaimed = withoutRecorded(subscriptions, charges).filterNot { paysAtItsPrice(subscriptions, it) }.toMutableList()
+        val unclaimed = withoutRecorded(subscriptions, charges).filterNot { RecurringCharge.paysAtItsPrice(subscriptions, it) }
+            .toMutableList()
         val latestFirst = { _: SubscriptionEntity -> compareByDescending<TransactionEntity> { it.dateTime } }
         val repriced = claim(subscriptions, unclaimed, latestFirst) { sub, charge ->
             val date = charge.dateTime.toLocalDate()
             // The payment around the charge, not a stored date a cycle or more behind it.
-            val due = sub.nextPaymentDate?.let {
-                RecurringCharge.nextPaymentShown(it, sub.billingCycle, date.minusDays(RecurringCharge.DUE_WINDOW_DAYS))
-            }
+            val due = RecurringCharge.dueAround(sub.nextPaymentDate, sub.billingCycle, date)
             canPay(sub, charge) && RecurringCharge.isPriceChange(sub.amount, due, charge.amount, date)
         }
         return subscriptions.mapNotNull { sub ->
@@ -275,7 +274,14 @@ object InsightRules {
                     sub.merchantName, Money(sub.amount, sub.currency), Money(charge.amount, sub.currency),
                     charge.dateTime.toLocalDate(),
                 ),
-                InsightAction.OpenSubscriptions,
+                // Update records only an unrecorded charge after the last payment (as the
+                // bill's menu offers it); for any other, such as one marked recurring by
+                // hand or one a later payment settled, open the bills instead.
+                if (charge.isRecurring || sub.lastPaidAt?.isBefore(charge.dateTime.toLocalDate()) == false) {
+                    InsightAction.OpenSubscriptions
+                } else {
+                    InsightAction.UpdatePrice(sub.id, charge.id)
+                },
             )
         }
     }
@@ -411,30 +417,6 @@ object InsightRules {
     fun subscriptionsMonthly(subscriptions: List<SubscriptionEntity>): Map<String, Money> =
         subscriptions.filter(::isActiveExpense)
             .sumByCurrency({ it.currency }) { SubscriptionCost.monthlyEquivalent(it.myShare(), it.billingCycle) }
-
-    /**
-     * A charge at the exact amount of a subscription due around then is that one's payment,
-     * even a second one, and never another's new price: one due months away (an annual plan)
-     * can't claim it. A real new price at a sibling's amount is missed, rather than a bill
-     * paid twice reading as another's new price (or settling it while it's still due).
-     */
-    private fun paysAtItsPrice(subscriptions: Collection<SubscriptionEntity>, charge: TransactionEntity) =
-        subscriptions.any {
-            canPay(it, charge) && RecurringCharge.sameAmount(it.amount, charge.amount) &&
-                dueNear(it, charge.dateTime.toLocalDate())
-        }
-
-    /**
-     * Whether a payment of [sub] falls within [RecurringCharge.DUE_WINDOW_DAYS] of [date]:
-     * the scheduled one around it, or the one before. One with no schedule might.
-     */
-    private fun dueNear(sub: SubscriptionEntity, date: LocalDate): Boolean {
-        val scheduled = sub.nextPaymentDate ?: return true
-        val next = RecurringCharge.nextPaymentShown(scheduled, sub.billingCycle, date)
-        return listOf(next, RecurringCharge.advance(next, sub.billingCycle, -1)).any {
-            Math.abs(ChronoUnit.DAYS.between(it, date)) <= RecurringCharge.DUE_WINDOW_DAYS
-        }
-    }
 
     /** Same merchant and currency, from an account [sub] can be paid from. */
     private fun canPay(sub: SubscriptionEntity, charge: TransactionEntity) =

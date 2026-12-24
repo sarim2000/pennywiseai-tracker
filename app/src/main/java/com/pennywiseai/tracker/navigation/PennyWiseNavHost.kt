@@ -578,6 +578,7 @@ fun PennyWiseNavHost(
                             onAddSubscriptionClick = { backStack.navigate(AddTransaction(form = AddForm.SUBSCRIPTION)) },
                             onOpenTransaction = { backStack.navigate(TransactionDetail(it)) },
                             showBack = true,
+                            focusBillId = key.focusBillId,
                         )
                     }
 
@@ -703,6 +704,8 @@ private fun insightDestination(action: InsightAction): NavKey = when (action) {
     is InsightAction.OpenTransaction -> TransactionDetail(action.transactionId)
     is InsightAction.OpenAccount -> AccountDetail(action.bankName, action.accountLast4)
     InsightAction.OpenSubscriptions -> Subscriptions()
+    // Its dialog's "Open subscription": the bill itself, highlighted.
+    is InsightAction.UpdatePrice -> Subscriptions(focusBillId = action.subscriptionId)
     InsightAction.OpenAccounts -> ManageAccounts
 }
 

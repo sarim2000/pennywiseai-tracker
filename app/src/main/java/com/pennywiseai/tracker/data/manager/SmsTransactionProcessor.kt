@@ -104,8 +104,8 @@ class SmsTransactionProcessor @Inject constructor(
         val blockedByRule: Boolean = false
     )
 
-    /** [subscriptionName] bills [previousAmount]; the saved charge carries the new amount and currency. */
-    data class PriceChange(val subscriptionName: String, val previousAmount: BigDecimal)
+    /** Bill [subscriptionId], [subscriptionName], bills [previousAmount]; the saved charge carries the new amount and currency. */
+    data class PriceChange(val subscriptionId: Long, val subscriptionName: String, val previousAmount: BigDecimal)
 
     /**
      * Parses and saves a transaction from an SMS message.
@@ -397,7 +397,7 @@ class SmsTransactionProcessor @Inject constructor(
                 return ProcessingResult(
                     true,
                     transactionId = rowId,
-                    priceChange = repricedSubscription?.let { PriceChange(it.merchantName, it.amount) }
+                    priceChange = repricedSubscription?.let { PriceChange(it.id, it.merchantName, it.amount) }
                 )
             } else {
                 Log.d(TAG, "Transaction already exists (duplicate): ${entity.transactionHash}")

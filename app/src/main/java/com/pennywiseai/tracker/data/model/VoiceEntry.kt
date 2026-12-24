@@ -81,22 +81,27 @@ data class VoiceEntry(
         }
 
         /**
-         * The account a spoken transfer leaves: the first of [accounts] whose bank is named
-         * between "from" and "to" in [words] ([VoiceEntry.merchant]). Null when none is: the user picks.
+         * The account a spoken transfer leaves: the one of [accounts] whose bank is named between "from" and
+         * "to" in [words] ([VoiceEntry.merchant]). Null when none is, or more than one: the user picks.
          */
-        fun <T> transferSource(words: String, accounts: List<T>, bankName: (T) -> String): T? {
+        fun <T> transferSource(words: String, accounts: List<T>, isCard: (T) -> Boolean = { false }, bankName: (T) -> String): T? {
             val from = Regex("\\bfrom\\b(.+?)(?:\\bto\\b|$)", RegexOption.IGNORE_CASE).find(words)?.groupValues?.get(1) ?: return null
-            return accounts.firstOrNull { namesBank(from, bankName(it)) }
+            return named(from, accounts, isCard, bankName).singleOrNull()
         }
 
         /**
          * The accounts a spoken transfer may go to: those of [accounts] whose bank is named after "to"
-         * in [words]. A credit card only when "card" is said there, or it's all the user has at that bank.
+         * in [words].
          */
         fun <T> transferTargets(words: String, accounts: List<T>, isCard: (T) -> Boolean = { false }, bankName: (T) -> String): List<T> {
             val to = Regex("\\bto\\b(.+?)(?:\\bfrom\\b|$)", RegexOption.IGNORE_CASE).find(words)?.groupValues?.get(1) ?: return emptyList()
-            val (cards, others) = accounts.filter { namesBank(to, bankName(it)) }.partition(isCard)
-            return if (CARD.containsMatchIn(to)) cards else others.ifEmpty { cards }
+            return named(to, accounts, isCard, bankName)
+        }
+
+        /** Those of [accounts] at the bank [said]. A credit card only when "card" is said, or it's all the user has there. */
+        private fun <T> named(said: String, accounts: List<T>, isCard: (T) -> Boolean, bankName: (T) -> String): List<T> {
+            val (cards, others) = accounts.filter { namesBank(said, bankName(it)) }.partition(isCard)
+            return if (CARD.containsMatchIn(said)) cards else others.ifEmpty { cards }
         }
 
         private val CARD = Regex("(?<!debit )\\bcard\\b", RegexOption.IGNORE_CASE)

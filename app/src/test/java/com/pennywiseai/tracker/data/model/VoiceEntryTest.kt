@@ -64,6 +64,15 @@ class VoiceEntryTest {
     }
 
     @Test
+    fun `two accounts at the bank a transfer leaves are for the user to pick from`() {
+        fun source(said: String, vararg accounts: String) =
+            VoiceEntry.transferSource(said, accounts.toList(), { it.endsWith("card") }) { "HDFC Bank" }
+        assertNull(source("from HDFC to HDFC", "HDFC Bank 1", "HDFC Bank 2"))
+        assertEquals("HDFC Bank 1", source("from HDFC to SBI", "HDFC Bank card", "HDFC Bank 1"))
+        assertEquals("HDFC Bank card", source("from HDFC card to SBI", "HDFC Bank card", "HDFC Bank 1"))
+    }
+
+    @Test
     fun `money sent to someone else is still a spend`() {
         fun type(said: String, vararg banks: String) = VoiceEntry.parse(said, categories, "JOD", today, banks = banks.toList())!!.type
         // A person who shares a bank's initials, and a bank named only as where it came from.

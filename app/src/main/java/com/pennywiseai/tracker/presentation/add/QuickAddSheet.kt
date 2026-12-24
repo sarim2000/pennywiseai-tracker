@@ -165,7 +165,7 @@ fun QuickAddSheet(
                 onEntry = {
                     if (it.type == TransactionType.TRANSFER) {
                         // This sheet records a spend or income; a transfer needs the full form's two accounts (#1539).
-                        val from = VoiceEntry.transferSource(it.merchant, QuickAddActivity.accounts(s.balances, it.currency, s.profileId)) { a -> a.bankName }
+                        val from = VoiceEntry.transferSource(it.merchant, QuickAddActivity.accounts(s.balances, it.currency, s.profileId), { a -> a.isCreditCard }) { a -> a.bankName }
                         onMoreDetails(
                             QuickAddDraft(
                                 amount = it.amount.stripTrailingZeros().toPlainString(),

@@ -671,7 +671,8 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                 return
             }
             // A taught sender's new format waits in the list with a note, rather than vanishing.
-            if (booker.formatChanged(sender, body, receivedAt)) {
+            // A tracked app goes on below, which keeps it too: one taught message mustn't silence the ones it can read.
+            if ((!fromTrackedApp || fromSmsApp) && booker.formatChanged(sender, body, receivedAt)) {
                 entryPoint.unrecognizedSmsRepository().insertOrRevive(row(receivedAt))
                 return
             }

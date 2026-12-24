@@ -12,6 +12,7 @@ import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository
 import dagger.hilt.android.EntryPointAccessors
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -32,16 +33,22 @@ class TrackedAppSuggestionTest {
     private val smsApp = "com.example.sms"
     private val kept = mutableListOf<UnrecognizedSmsEntity>()
     private val context = mockk<Context>(relaxed = true)
+    private val transactions = mockk<TransactionRepository> {
+        coEvery { getTransactionByAmountAndDate(any(), any(), any()) } returns emptyList()
+    }
+    private var taughtAnother = false
+
+    /** -1, as for a row already offered, stops before the alert is built. */
+    private var rowId = -1L
 
     @Before
     fun setUp() {
         val repository = mockk<UnrecognizedSmsRepository> {
-            // -1, as for a row already offered: what's kept is the point here, not the alert.
-            coEvery { insertOrRevive(capture(kept)) } returns -1
+            coEvery { insertOrRevive(capture(kept)) } answers { rowId }
         }
         val booker = mockk<TaughtMessageBooker> {
             every { read(any(), any(), any()) } returns null
-            every { formatChanged(any(), any(), any()) } returns false
+            every { formatChanged(any(), any(), any()) } answers { taughtAnother }
         }
         val learned = mockk<LearnedSendersStore> {
             every { isLearned(any()) } returns false
@@ -51,6 +58,7 @@ class TrackedAppSuggestionTest {
             every { unrecognizedSmsRepository() } returns repository
             every { taughtMessageBooker() } returns booker
             every { learnedSendersStore() } returns learned
+            every { transactionRepository() } returns transactions
         }
         mockkStatic(EntryPointAccessors::class)
         every {
@@ -89,6 +97,15 @@ class TrackedAppSuggestionTest {
         val body = "Kartenzahlung EUR 12.50 Test Laden"
         assertFalse(keeps(body, sender = smsApp))
         assertFalse(keeps(body, trackedApp = false))
+    }
+
+    @Test
+    fun `teaching one message from an app leaves its other payments alerting`() {
+        taughtAnother = true
+        rowId = 1L
+        // The alert itself needs Android; looking for a booked copy is the last step before it.
+        runCatching { keeps("Paid EUR 12.50 at Test Store") }
+        coVerify(exactly = 1) { transactions.getTransactionByAmountAndDate(any(), any(), any()) }
     }
 
     @Test

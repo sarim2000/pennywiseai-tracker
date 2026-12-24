@@ -37,6 +37,7 @@ class TrackedAppSuggestionTest {
         coEvery { getTransactionByAmountAndDate(any(), any(), any()) } returns emptyList()
     }
     private var taughtAnother = false
+    private var learnedApp = false
 
     /** -1, as for a row already offered, stops before the alert is built. */
     private var rowId = -1L
@@ -51,7 +52,7 @@ class TrackedAppSuggestionTest {
             every { formatChanged(any(), any(), any()) } answers { taughtAnother }
         }
         val learned = mockk<LearnedSendersStore> {
-            every { isLearned(any()) } returns false
+            every { isLearned(any()) } answers { learnedApp }
             every { accountFor(any()) } returns null
         }
         val entryPoint = mockk<SmsBroadcastReceiver.SmsBroadcastReceiverEntryPoint>(relaxed = true) {
@@ -104,6 +105,14 @@ class TrackedAppSuggestionTest {
         taughtAnother = true
         rowId = 1L
         // The alert itself needs Android; looking for a booked copy is the last step before it.
+        runCatching { keeps("Paid EUR 12.50 at Test Store") }
+        coVerify(exactly = 1) { transactions.getTransactionByAmountAndDate(any(), any(), any()) }
+    }
+
+    @Test
+    fun `an app a suggestion was added from still checks for the SMS's copy`() {
+        learnedApp = true
+        rowId = 1L
         runCatching { keeps("Paid EUR 12.50 at Test Store") }
         coVerify(exactly = 1) { transactions.getTransactionByAmountAndDate(any(), any(), any()) }
     }

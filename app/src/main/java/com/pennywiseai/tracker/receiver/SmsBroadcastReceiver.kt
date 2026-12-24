@@ -696,7 +696,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             // Already offered (the same SMS delivered twice): -1, no second alert.
             val id = entryPoint.unrecognizedSmsRepository().insertOrRevive(sms).takeIf { it > 0 } ?: return
             // Picking an app is asking to hear from it, unless the bank's SMS already recorded this payment.
-            val alert = isLearned || (fromTrackedApp && !fromSmsApp && !alreadyBooked(entryPoint.transactionRepository(), transaction, sms.receivedAt))
+            val alert = if (fromTrackedApp && !fromSmsApp) !alreadyBooked(entryPoint.transactionRepository(), transaction, sms.receivedAt) else isLearned
             if (alert) showSuggestionNotification(context, Suggestion(sms.copy(id = id), transaction, learnedAccount))
         }
 

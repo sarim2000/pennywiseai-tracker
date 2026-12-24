@@ -127,6 +127,8 @@ class QuickAddActivity : FragmentActivity() {
                 .putExtra(MainActivity.EXTRA_ADD_CATEGORY, draft.category)
                 .putExtra(MainActivity.EXTRA_ADD_BANK, draft.account?.bankName)
                 .putExtra(MainActivity.EXTRA_ADD_LAST4, draft.account?.accountLast4)
+                .putExtra(MainActivity.EXTRA_ADD_TO_BANK, draft.toAccount?.bankName)
+                .putExtra(MainActivity.EXTRA_ADD_TO_LAST4, draft.toAccount?.accountLast4)
                 .putExtra(MainActivity.EXTRA_ADD_TYPE, draft.type.name)
                 .putExtra(MainActivity.EXTRA_ADD_CURRENCY, draft.currency)
                 .putExtra(MainActivity.EXTRA_ADD_DATE_TIME, draft.dateTime?.toString())
@@ -208,6 +210,25 @@ class QuickAddActivity : FragmentActivity() {
          */
         internal fun defaultAccount(accounts: List<AccountBalanceEntity>): AccountBalanceEntity? =
             accounts.firstOrNull(::isCash)
+
+        /**
+         * Where a spoken transfer goes: the one account of the selected profile (null: all profiles) at
+         * the bank named, other than [from]. Null when more than one fits: the user picks.
+         */
+        internal fun transferTarget(
+            words: String,
+            accounts: List<AccountBalanceEntity>,
+            currency: String,
+            profileId: Long?,
+            from: AccountBalanceEntity?
+        ): AccountBalanceEntity? = VoiceEntry.transferTargets(
+            words,
+            accounts.filter {
+                !it.isLoan && it.resolvedCurrency == currency && (profileId == null || it.profileId == profileId) &&
+                    (from == null || keyOf(it) != keyOf(from))
+            },
+            isCard = { it.isCreditCard }
+        ) { it.bankName }.singleOrNull()
 
         private fun isCash(account: AccountBalanceEntity) = account.accountType.equals(CASH, ignoreCase = true)
 

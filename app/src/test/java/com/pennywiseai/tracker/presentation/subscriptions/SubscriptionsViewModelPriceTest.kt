@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.presentation.subscriptions
 
+import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
@@ -17,8 +18,10 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -48,7 +51,13 @@ class SubscriptionsViewModelPriceTest {
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
-    @After fun tearDown() = Dispatchers.resetMain()
+    private val models = mutableListOf<SubscriptionsViewModel>()
+
+    // The new-price flow runs on Dispatchers.Default: left running, it resumes on a Main that's gone and fails a later test.
+    @After fun tearDown() {
+        runBlocking { models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
+        Dispatchers.resetMain()
+    }
 
     private fun charge(id: Long, amount: String, merchant: String = "Synthetic Telecom", on: LocalDate = today) = TransactionEntity(
         id = id, amount = BigDecimal(amount), merchantName = merchant, category = "Bills",
@@ -69,7 +78,7 @@ class SubscriptionsViewModelPriceTest {
             mockk(relaxed = true), subscriptions, currencies, mockk(relaxed = true), mockk(relaxed = true), transactions,
             mockk(relaxed = true) { every { suggestions } returns flowOf(emptyList()) },
             trackRepeatCharge, mockk(relaxed = true), mockk(relaxed = true),
-        )
+        ).also { models += it }
     }
 
     @Test

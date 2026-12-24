@@ -44,7 +44,9 @@ data class QuickAddDraft(
     val currency: String,
     val account: AccountBalanceEntity?,
     /** Null is now. */
-    val day: LocalDate?
+    val day: LocalDate?,
+    /** Where a spoken transfer goes, when the words settle it. */
+    val toAccount: AccountBalanceEntity? = null
 ) {
     val dateTime: LocalDateTime? get() = day?.atTime(LocalTime.now())
 }
@@ -126,6 +128,16 @@ class QuickAddViewModel @Inject constructor(
     } catch (e: Exception) {
         Log.w(TAG, "Merchant suggestions failed", e)
         emptyList()
+    }
+
+    /** See [TransactionRepository.recordedFromMessage]; none if the lookup fails, as it's only a note. */
+    suspend fun recordedFromMessage(amount: BigDecimal, currency: String, type: TransactionType, day: LocalDate): TransactionEntity? = try {
+        transactionRepository.recordedFromMessage(amount, currency, type, day)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Already recorded lookup failed", e)
+        null
     }
 
     /** The category learned for [merchant], the one an SMS from it gets; none if the lookup fails, the merchant stays filled. */

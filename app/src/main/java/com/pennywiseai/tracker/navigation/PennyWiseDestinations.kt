@@ -104,6 +104,9 @@ data class AddTransaction(
     val category: String? = null,
     val bankName: String? = null,
     val accountLast4: String? = null,
+    // Where a spoken transfer goes.
+    val toBankName: String? = null,
+    val toAccountLast4: String? = null,
     // A suggestion from Unrecognized SMS (#994): its currency, type and SMS time,
     // and the SMS row to hide once the transaction is saved.
     val currency: String? = null,

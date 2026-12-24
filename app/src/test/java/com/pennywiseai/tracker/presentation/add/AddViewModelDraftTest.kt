@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.presentation.add
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
@@ -17,6 +18,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.math.BigDecimal
+import java.time.LocalDateTime
 
 /**
  * The quick add sheet's "More details" draft. The base currency is ready at once,
@@ -28,6 +31,7 @@ class AddViewModelDraftTest {
     private fun withDraft(
         type: TransactionType,
         vararg draft: Pair<String, String> = arrayOf("amount" to "12", "note" to "Lunch with team"),
+        balances: List<AccountBalanceEntity> = emptyList(),
         block: (AddViewModel) -> Unit,
     ) {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -38,7 +42,7 @@ class AddViewModelDraftTest {
                 addTransactionUseCase = mockk(relaxed = true),
                 addSubscriptionUseCase = mockk(relaxed = true),
                 categoryRepository = mockk(relaxed = true),
-                accountBalanceRepository = mockk(relaxed = true),
+                accountBalanceRepository = mockk(relaxed = true) { every { getAllLatestBalances() } returns flowOf(balances) },
                 budgetGroupRepository = mockk(relaxed = true),
                 userPreferencesRepository = currency,
                 transactionRepository = mockk(relaxed = true),
@@ -76,6 +80,22 @@ class AddViewModelDraftTest {
         assertEquals("Income", subscription.category)
         assertEquals("12", subscription.amount)
         assertEquals("Lunch with team", subscription.notes)
+    }
+
+    @Test
+    fun `a transfer draft fills both accounts`() {
+        fun account(id: Long, last4: String) = AccountBalanceEntity(
+            id = id, bankName = "Test Bank", accountLast4 = last4, balance = BigDecimal.TEN,
+            timestamp = LocalDateTime.of(2026, 1, 10, 9, 0), currency = "USD", sourceType = "MANUAL"
+        )
+        withDraft(
+            TransactionType.TRANSFER, "amount" to "12",
+            "bankName" to "Test Bank", "accountLast4" to "1111", "toBankName" to "Test Bank", "toAccountLast4" to "2222",
+            balances = listOf(account(1, "1111"), account(2, "2222"))
+        ) { vm ->
+            assertEquals("1111", vm.transactionUiState.value.selectedAccount?.accountLast4)
+            assertEquals("2222", vm.transactionUiState.value.toAccount?.accountLast4)
+        }
     }
 
     @Test

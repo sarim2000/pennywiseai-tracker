@@ -454,7 +454,7 @@ private fun UnrecognizedSmsItem(
                 Text(
                     text = stringResource(if (formatChanged) R.string.teach_format_changed else R.string.teach_unreadable),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 

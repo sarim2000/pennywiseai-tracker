@@ -64,6 +64,7 @@ fun UnrecognizedSmsScreen(
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val showReported by viewModel.showReported.collectAsStateWithLifecycle()
     val formatChanged by viewModel.formatChanged.collectAsStateWithLifecycle()
+    val unreadable by viewModel.unreadable.collectAsStateWithLifecycle()
     val taughtTemplates by viewModel.taughtTemplates.collectAsStateWithLifecycle()
     val taughtSenders by viewModel.taughtSenders.collectAsStateWithLifecycle()
     val autoAddOffers by viewModel.autoAddOffers.collectAsStateWithLifecycle()
@@ -276,6 +277,7 @@ fun UnrecognizedSmsScreen(
                                 }
                             },
                             formatChanged = message.id in formatChanged,
+                            unreadable = message.id in unreadable,
                             onTeach = { viewModel.teachWaiting(message) },
                             onReport = { reportMessage = message },
                             onDelete = {
@@ -387,6 +389,7 @@ private fun UnrecognizedSmsItem(
     suggestion: ParsedTransaction?,
     onAddSuggestion: (ParsedTransaction) -> Unit,
     formatChanged: Boolean,
+    unreadable: Boolean,
     onTeach: () -> Unit,
     onReport: () -> Unit,
     onDelete: () -> Unit,
@@ -447,9 +450,9 @@ private fun UnrecognizedSmsItem(
                 SuggestionLine(tx, onAdd = { onAddSuggestion(tx) })
             }
 
-            if (formatChanged) {
+            if (formatChanged || unreadable) {
                 Text(
-                    text = stringResource(R.string.teach_format_changed),
+                    text = stringResource(if (formatChanged) R.string.teach_format_changed else R.string.teach_unreadable),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )

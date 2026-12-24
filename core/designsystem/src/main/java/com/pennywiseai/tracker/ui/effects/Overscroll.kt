@@ -283,13 +283,19 @@ fun Modifier.overScrollOutOfBound(
 }
 
 /**
+ * The speed, in px/s, at which a fling ends. The default (0.1) keeps the list "scrolling" for over a
+ * second after it looks still, and a tap on a scrolling list only stops it instead of clicking.
+ */
+private const val FlingStopVelocity = 20f
+
+/**
  * You should use it with [overScrollVertical]
  * @param decaySpec You can use instead [rememberSplineBasedDecay]
  * @param getScrollState Pass in your [ScrollableState], for [LazyColumn]/[LazyRow] , it's [LazyListState]
  */
 @Composable
 fun rememberOverscrollFlingBehavior(
-    decaySpec: DecayAnimationSpec<Float> = exponentialDecay(),
+    decaySpec: DecayAnimationSpec<Float> = exponentialDecay(absVelocityThreshold = FlingStopVelocity),
     getScrollState: () -> ScrollableState,
 ): FlingBehavior = remember(decaySpec, getScrollState) {
     object : FlingBehavior {
@@ -311,6 +317,7 @@ fun rememberOverscrollFlingBehavior(
             }
             return if (abs(initialVelocity) > 1f) {
                 var velocityLeft = initialVelocity
+                var hitEdge = false
                 var lastValue = 0f
                 AnimationState(
                     initialValue = 0f,
@@ -322,10 +329,12 @@ fun rememberOverscrollFlingBehavior(
                     velocityLeft = this.velocity
                     // avoid rounding errors and stop if anything is unconsumed
                     if (abs(delta - consumed) > 0.5f || velocityLeft.canNotBeConsumed) {
+                        hitEdge = true
                         cancelAnimation()
                     }
                 }
-                velocityLeft
+                // Ran its course: the cut-off speed isn't left over for the bounce or a parent.
+                if (hitEdge) velocityLeft else 0f
             } else {
                 initialVelocity
             }

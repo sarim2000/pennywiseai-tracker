@@ -99,7 +99,7 @@ data class VoiceEntry(
             return if (CARD.containsMatchIn(to)) cards else others.ifEmpty { cards }
         }
 
-        private val CARD = Regex("\\bcard\\b", RegexOption.IGNORE_CASE)
+        private val CARD = Regex("(?<!debit )\\bcard\\b", RegexOption.IGNORE_CASE)
 
         /** A question or a plan: for Chat, which keeps it until the model is there. */
         fun asksOrPlans(text: String) = asks(text) || TransactionDraft.saysNotYetPaid(text) ||

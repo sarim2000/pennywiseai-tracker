@@ -20,7 +20,7 @@ internal fun AlreadyRecordedNote(transaction: TransactionEntity, modifier: Modif
             transaction.merchantName
         ),
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite }
     )
 }

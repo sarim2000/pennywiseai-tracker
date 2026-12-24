@@ -58,6 +58,8 @@ class VoiceEntryTest {
         assertEquals(listOf("HDFC Bank"), targets("transferred 2000 to HDFC bank from SBI", "HDFC Bank", "State Bank of India"))
         assertEquals(listOf("Bank of Baroda"), targets("moved 500 to BOB account", "Bank of Baroda", "HDFC Bank"))
         assertEquals(emptyList<String>(), targets("moved 500 to my savings", "HDFC Bank"))
+        // A debit card is the account's, not a credit card.
+        assertEquals(listOf("ICICI Bank savings"), VoiceEntry.transferTargets("to ICICI debit card", listOf("ICICI Bank card", "ICICI Bank savings"), { it.endsWith("card") }) { "ICICI Bank" })
         assertEquals("State Bank of India", VoiceEntry.transferSource("from SBI to HDFC", listOf("HDFC Bank", "State Bank of India")) { it })
     }
 

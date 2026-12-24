@@ -108,6 +108,21 @@ class UnrecognizedSmsViewModel @Inject constructor(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
+    /** Notifications from an app the user tracks that nothing here can read, so the list says why there's no Add. */
+    val unreadable: StateFlow<Set<Long>> = combine(
+        allMessages, trackedAppsStore.allFlow, taughtTemplatesStore.allFlow
+    ) { messages, trackedApps, _ ->
+        messages.filter {
+            it.sender in trackedApps &&
+                GenericTransactionExtractor.extract(it.sender, it.smsBody) == null &&
+                taughtMessageBooker.read(it.sender, it.smsBody, it.timestampMillis()) == null
+        }
+            .map { it.id }
+            .toSet()
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
     val taughtTemplates: StateFlow<List<MessageTemplate>> = taughtTemplatesStore.allFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

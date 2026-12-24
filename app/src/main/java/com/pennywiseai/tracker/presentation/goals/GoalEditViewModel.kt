@@ -5,8 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.data.database.entity.GoalContributionEntity
 import com.pennywiseai.tracker.data.database.entity.GoalEntity
-import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
+import com.pennywiseai.tracker.data.database.entity.ProfileEntity
+import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.GoalRepository
+import com.pennywiseai.tracker.data.repository.ProfileRepository
 import com.pennywiseai.tracker.domain.goals.DEFAULT_GOAL_COLOR
 import com.pennywiseai.tracker.domain.goals.GoalForm
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,6 +29,7 @@ data class GoalEditUiState(
     /** The stored goal when editing; null when creating. */
     val original: GoalEntity? = null,
     val contributions: List<GoalContributionEntity> = emptyList(),
+    val profiles: List<ProfileEntity> = emptyList(),
     /** Errors only show after the first save attempt, so an empty form isn't red. */
     val showErrors: Boolean = false,
     val isSaving: Boolean = false,
@@ -46,7 +49,8 @@ data class GoalEditUiState(
 @HiltViewModel
 class GoalEditViewModel @Inject constructor(
     private val goalRepository: GoalRepository,
-    private val userPreferencesRepository: CurrencyPreferences,
+    private val userPreferencesRepository: UserPreferencesRepository,
+    private val profileRepository: ProfileRepository,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -59,6 +63,7 @@ class GoalEditViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val detail = if (goalId > 0) goalRepository.observeGoalDetail(goalId, today).first() else null
+            val profiles = profileRepository.getAllProfiles()
             _uiState.value = if (detail != null) {
                 GoalForm.from(detail.progress.goal).let { form ->
                     GoalEditUiState(
@@ -67,6 +72,7 @@ class GoalEditViewModel @Inject constructor(
                         openedForm = form,
                         original = detail.progress.goal,
                         contributions = detail.contributions,
+                        profiles = profiles,
                     )
                 }
             } else {
@@ -74,7 +80,8 @@ class GoalEditViewModel @Inject constructor(
                     currency = userPreferencesRepository.baseCurrency.first(),
                     dueDate = today.plusYears(1),
                     color = DEFAULT_GOAL_COLOR,
-                ).let { form -> GoalEditUiState(isLoading = false, form = form, openedForm = form) }
+                    profileId = userPreferencesRepository.selectedProfileId.first(),
+                ).let { form -> GoalEditUiState(isLoading = false, form = form, openedForm = form, profiles = profiles) }
             }
         }
     }
@@ -97,12 +104,13 @@ class GoalEditViewModel @Inject constructor(
                     goalRepository.createGoal(
                         name = form.name, targetAmount = form.targetAmount!!, currency = form.currency,
                         dueDate = form.dueDate!!, color = form.color, alreadySaved = form.alreadySavedAmount!!,
+                        profileId = form.profileId,
                     )
                 } else {
                     goalRepository.updateGoal(
                         original.copy(
                             name = form.name, targetAmount = form.targetAmount!!, currency = form.currency,
-                            dueDate = form.dueDate!!, color = form.color,
+                            dueDate = form.dueDate!!, color = form.color, profileId = form.profileId,
                         )
                     )
                 }

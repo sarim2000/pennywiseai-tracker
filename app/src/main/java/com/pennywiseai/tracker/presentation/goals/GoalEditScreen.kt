@@ -63,6 +63,7 @@ import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.ui.components.discardChangesGuard
+import com.pennywiseai.tracker.ui.components.displayName
 import com.pennywiseai.tracker.ui.components.orSupporting
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
@@ -194,6 +195,19 @@ fun GoalEditScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            if (state.profiles.isNotEmpty()) {
+                val profile = state.profiles.firstOrNull { it.id == form.profileId }
+                DropdownField(
+                    label = stringResource(R.string.goal_edit_profile),
+                    value = profile?.displayName() ?: stringResource(R.string.txn_list_all_profiles),
+                    supportingText = stringResource(R.string.goal_edit_profile_hint),
+                    options = listOf(null) + state.profiles,
+                    optionText = { it?.displayName() ?: stringResource(R.string.txn_list_all_profiles) },
+                    onSelect = { p -> viewModel.update { it.copy(profileId = p?.id) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
             if (!state.isEditing) {
                 val saved = rememberAmountEntry(
                     form.alreadySaved,
@@ -282,13 +296,33 @@ fun GoalEditScreen(
 private fun errorText(show: Boolean, res: Int): (@Composable () -> Unit)? =
     if (show) ({ Text(stringResource(res)) }) else null
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CurrencyField(
     currency: String,
     enabled: Boolean,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+) = DropdownField(
+    label = stringResource(R.string.goal_edit_currency),
+    value = currency,
+    options = CurrencyFormatter.getSupportedCurrencies(),
+    optionText = { code -> "${CurrencyFormatter.getCurrencySymbol(code)} $code" },
+    onSelect = onSelect,
+    modifier = modifier,
+    enabled = enabled,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> DropdownField(
+    label: String,
+    value: String,
+    options: List<T>,
+    optionText: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    supportingText: String? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(
@@ -298,19 +332,20 @@ internal fun CurrencyField(
     ) {
         OutlinedTextField(
             shape = RoundedField.shape,
-            state = rememberSyncedTextFieldState(currency) {},
+            state = rememberSyncedTextFieldState(value) {},
             readOnly = true,
             enabled = enabled,
-            label = { Text(stringResource(R.string.goal_edit_currency)) },
+            label = { Text(label) },
+            supportingText = supportingText?.let { { Text(it) } },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             lineLimits = TextFieldLineLimits.SingleLine,
-            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled),
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled),
         )
         ExposedDropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }, shape = MaterialTheme.shapes.large) {
-            CurrencyFormatter.getSupportedCurrencies().forEach { code ->
+            options.forEach { option ->
                 DropdownMenuItem(
-                    text = { Text("${CurrencyFormatter.getCurrencySymbol(code)} $code") },
-                    onClick = { onSelect(code); expanded = false },
+                    text = { Text(optionText(option)) },
+                    onClick = { onSelect(option); expanded = false },
                     contentPadding = PaddingValues(horizontal = Spacing.md),
                 )
             }

@@ -144,6 +144,8 @@ internal class AndroidBackupProfileIndex(private val root: JsonObject, private v
         val entries = rows("goal_contributions")
         val relatedGoals = entries.filter { it.number("transactionId") in acceptedIDs }.mapNotNullTo(mutableSetOf()) { it.number("goalId") }
         val linkedGoals = entries.filter { it.hasTransactionReference() }.mapNotNullTo(mutableSetOf()) { it.number("goalId") }
+        // A goal made for another profile isn't shared either.
+        rows("goals").filter { goal -> goal.number("profileId").let { it != null && it != id } }.mapNotNullTo(linkedGoals) { it.number("id") }
         if (isolationNeeded || !includeShared) {
             selectRows("goals") { it.number("id") in relatedGoals || (includeShared && it.number("id") !in linkedGoals) }
             if (!includeShared) {

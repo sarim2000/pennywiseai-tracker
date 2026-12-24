@@ -293,6 +293,13 @@ isn't there, the budget restores with no accounts and counts nothing, so it neve
 iPhone budgets count every account, so the iPhone import skips a limited budget and reports it
 under `account_or_profile_budgets`.
 
+## Goals for one profile
+
+`goals[].profileId` (#1695) only decides where a goal is listed; absent or null, as in older
+backups, means every profile. `BackupImporter` maps the id in both strategies, and a profile that
+isn't there leaves the goal listed everywhere. iPhone goals have no profile: a full import lists
+them all, and importing one profile leaves out goals made for another.
+
 ## Investment budget buckets on iPhone
 
 Native iPhone v21 archives preserve an investment bucket's transaction type

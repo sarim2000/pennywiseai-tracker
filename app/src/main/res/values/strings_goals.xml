@@ -12,6 +12,11 @@
     <string name="goals_empty_action">Create goal</string>
     <string name="goals_archived_row">Archived (%1$d)</string>
     <string name="goals_archived_title">Archived goals</string>
+    <!-- Under the goals listed for the profile chosen on Home (#1695) -->
+    <plurals name="goals_other_profiles">
+        <item quantity="one">%1$d goal is in another profile. Switch profile on Home to see it.</item>
+        <item quantity="other">%1$d goals are in another profile. Switch profile on Home to see them.</item>
+    </plurals>
     <string name="goals_unarchive">Unarchive</string>
     <string name="goals_amount_of">%1$s of %2$s</string>
     <string name="goals_per_month">%1$s/mo</string>
@@ -40,6 +45,8 @@
     <string name="goal_edit_due">Due date</string>
     <string name="goal_edit_currency">Currency</string>
     <string name="goal_edit_currency_locked">The currency can\'t change once money has been added</string>
+    <string name="goal_edit_profile">Profile</string>
+    <string name="goal_edit_profile_hint">Where this goal is listed. It can take money from any account.</string>
     <string name="goal_edit_already_saved">Already saved</string>
     <string name="goal_edit_already_saved_hint">Optional. Money you\'ve set aside already.</string>
     <string name="goal_edit_color">Color</string>

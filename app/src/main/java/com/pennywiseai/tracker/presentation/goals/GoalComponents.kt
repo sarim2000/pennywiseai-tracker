@@ -40,11 +40,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.repository.GoalProgress
 import com.pennywiseai.tracker.domain.goals.GoalPill
 import com.pennywiseai.tracker.domain.goals.GoalTone
@@ -64,6 +66,7 @@ import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import com.pennywiseai.tracker.ui.components.displayName
 import com.pennywiseai.tracker.ui.components.mascot.Mascot
 import com.pennywiseai.tracker.ui.components.mascot.MascotShape
 import com.pennywiseai.tracker.ui.components.statusLine
@@ -154,6 +157,8 @@ fun GoalCard(
     modifier: Modifier = Modifier,
     index: Int = 0,
     position: ListItemPosition = ListItemPosition.Single,
+    /** The one profile the goal is for, named under its amount. */
+    profile: ProfileEntity? = null,
 ) {
     val goal = progress.goal
     val color = progress.color()
@@ -170,6 +175,9 @@ fun GoalCard(
                 style = PennyWiseText.rowSubtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            profile?.let {
+                Text(it.displayName(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             GoalStatusPill(progress)
             if (!AmountPrivacy.hidden) {
                 WavyMeter(
@@ -205,7 +213,8 @@ fun GoalsSection(
     val archived by viewModel.archivedGoals.collectAsStateWithLifecycle()
     var showUpgrade by rememberSaveable { mutableStateOf(false) }
     var showArchived by rememberSaveable { mutableStateOf(false) }
-    val active = goals ?: return
+    val profiles by viewModel.profiles.collectAsStateWithLifecycle()
+    val (active, inOtherProfiles) = goals ?: return
     val create = { viewModel.requestCreate(onAllowed = onCreateGoal, onBlocked = { showUpgrade = true }) }
     // The goals widget's "+": start "New goal" once, through the same Pro gate.
     LaunchedEffect(createOnOpen) {
@@ -254,10 +263,19 @@ fun GoalsSection(
                             onClick = { onOpenGoal(goal.goal.id) },
                             index = i,
                             position = ListItemPosition.from(i, active.size),
+                            profile = goal.goal.profileId?.let(profiles::get),
                         )
                     }
                 }
             }
+        }
+        if (inOtherProfiles > 0) {
+            Text(
+                pluralStringResource(R.plurals.goals_other_profiles, inOtherProfiles, inOtherProfiles),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Spacing.md),
+            )
         }
         if (archived.isNotEmpty()) {
             GroupedList {

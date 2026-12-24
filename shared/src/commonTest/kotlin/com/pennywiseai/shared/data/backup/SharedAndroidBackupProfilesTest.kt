@@ -104,6 +104,16 @@ class SharedAndroidBackupProfilesTest {
     }
 
     @Test
+    fun aGoalMadeForAnotherProfileIsNotBroughtInAsShared() {
+        val goals = """[{"id":71,"uid":"both","name":"Test Both"},{"id":72,"uid":"mine","name":"Test Mine","profileId":42},{"id":73,"uid":"other","name":"Test Other","profileId":1}]"""
+            .replace("}", ""","targetAmount":"100.00","currency":"USD","dueDate":"2027-06-01","alreadySaved":"10.00","createdAt":"2026-06-01T00:00:00"}""")
+        val raw = ANDROID_MULTI_PROFILE_BACKUP.replaceFirst(""""goals":[""", """"goals":${goals.dropLast(1)},""")
+        val source = assertNotNull(SharedAndroidBackupReader.inspect(raw).source)
+        val snapshot = assertNotNull(source.preview(42, includeShared = true, timeZoneId = "UTC").snapshot)
+        assertEquals(listOf("both", "mine"), snapshot.goals?.map { it.uid }?.filter { it in setOf("both", "mine", "other") })
+    }
+
+    @Test
     fun aGoalWithProfileWithdrawalsThatDependOnSharedSavingsIsOmittedAndCounted() {
         val source = assertNotNull(SharedAndroidBackupReader.inspect(
             """

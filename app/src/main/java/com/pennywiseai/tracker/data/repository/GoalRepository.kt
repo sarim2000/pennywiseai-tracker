@@ -82,6 +82,7 @@ class GoalRepository @Inject constructor(
         dueDate: LocalDate,
         color: String,
         alreadySaved: BigDecimal = BigDecimal.ZERO,
+        profileId: Long? = null,
     ): Long {
         require(name.isNotBlank()) { "Goal name is blank" }
         require(targetAmount.signum() > 0) { "Target amount must be positive" }
@@ -90,7 +91,7 @@ class GoalRepository @Inject constructor(
         return goalDao.insertGoal(
             GoalEntity(
                 name = name.trim(), targetAmount = targetAmount, currency = currency, dueDate = dueDate,
-                color = color, alreadySaved = alreadySaved, createdAt = now, updatedAt = now
+                color = color, alreadySaved = alreadySaved, createdAt = now, updatedAt = now, profileId = profileId
             )
         )
     }

@@ -1,11 +1,13 @@
 package com.pennywiseai.tracker.navigation
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
@@ -14,6 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.layout
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
@@ -96,13 +101,15 @@ fun NavBackStack<NavKey>.replaceLast(key: NavKey, match: (NavKey) -> Boolean) {
 
 /**
  * Per-entry saveable state and ViewModelStore, so ViewModels stay scoped to their entry,
- * and [LocalNavEntrance] for whether the entry came in on a transition.
+ * [LocalNavEntrance] for whether the entry came in on a transition, and no touches for
+ * an entry on its way out.
  */
 @Composable
 fun rememberEntryDecorators(): List<NavEntryDecorator<NavKey>> = listOf(
     rememberSaveableStateHolderNavEntryDecorator(),
     rememberViewModelStoreNavEntryDecorator(),
-    navEntranceDecorator
+    navEntranceDecorator,
+    leavingEntryDecorator
 )
 
 // An entry's first frame is mid-transition (PreEnter) unless it's the host's first screen.
@@ -114,6 +121,28 @@ private val navEntranceDecorator = NavEntryDecorator<NavKey> { entry ->
     val entering = remember { inherited || transition.currentState != transition.targetState }
     CompositionLocalProvider(LocalNavEntrance provides entering) { entry.Content() }
 }
+
+// A popped screen stays above the one it uncovers until every animation has settled, long after
+// it has faded out, and took the taps meant for that screen.
+private val leavingEntryDecorator = NavEntryDecorator<NavKey> { entry ->
+    val leaving = LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
+    Box(Modifier.letTouchesThrough(leaving), propagateMinConstraints = true) { entry.Content() }
+}
+
+/**
+ * While [enabled], touches go to whatever is behind, and this still draws in place: Compose has no
+ * switch for that, so the content is placed out of a finger's reach and drawn shifted back.
+ */
+private fun Modifier.letTouchesThrough(enabled: Boolean): Modifier {
+    val away = if (enabled) OUT_OF_REACH_PX else 0
+    return drawWithContent { translate(left = -away.toFloat()) { this@drawWithContent.drawContent() } }
+        .layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            layout(placeable.width, placeable.height) { placeable.place(away, 0) }
+        }
+}
+
+private const val OUT_OF_REACH_PX = 20_000
 
 /**
  * Hands each key's properties to its entry's ViewModels as SavedStateHandle
@@ -179,7 +208,9 @@ fun PennyWiseNavHost(
         ) {
             NavDisplay(
                 backStack = backStack,
-                modifier = modifier.background(MaterialTheme.colorScheme.background),
+                modifier = modifier
+                    .background(MaterialTheme.colorScheme.background)
+                    .dropSecondTapAfterClose { backStack.size },
                 entryDecorators = rememberEntryDecorators(),
                 transitionSpec = { pwPush(motion) },
                 popTransitionSpec = { pwPop(motion) },

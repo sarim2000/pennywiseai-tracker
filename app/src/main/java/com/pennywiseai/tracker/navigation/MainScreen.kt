@@ -804,6 +804,7 @@ fun MainScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .dropSecondTapAfterClose { tabStacks.values.sumOf { it.size } }
         ) {
             // What's New Dialog
             whatsNewVersion?.let { version ->

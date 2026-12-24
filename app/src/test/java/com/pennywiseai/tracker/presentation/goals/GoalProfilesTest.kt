@@ -60,6 +60,8 @@ class GoalProfilesTest {
     @Test
     fun `the list follows the chosen profile and counts the goals it leaves out`() = runTest {
         every { goals.observeActiveGoals(any()) } returns flowOf(listOf(both, personal, business).map(::progress))
+        val archived = goal(4, ProfileEntity.BUSINESS_ID).copy(isArchived = true)
+        every { goals.observeArchivedGoals(any()) } returns flowOf(listOf(progress(archived)))
         val model = GoalsViewModel(goals, mockk(relaxed = true), preferences, profiles)
         suspend fun listed(profileId: Long?): Pair<List<Long>, Int> {
             selected.value = profileId
@@ -67,7 +69,9 @@ class GoalProfilesTest {
         }
 
         assertEquals(listOf(1L, 2L, 3L) to 0, listed(null))
-        assertEquals(listOf(1L, 2L) to 1, listed(ProfileEntity.PERSONAL_ID))
+        // The business one and the archived one.
+        assertEquals(listOf(1L, 2L) to 2, listed(ProfileEntity.PERSONAL_ID))
+        assertEquals(emptyList<Long>(), model.archivedGoals.first { it.isEmpty() }.map { it.goal.id })
         assertEquals(listOf(1L, 3L) to 1, listed(ProfileEntity.BUSINESS_ID))
         model.viewModelScope.cancel()
     }

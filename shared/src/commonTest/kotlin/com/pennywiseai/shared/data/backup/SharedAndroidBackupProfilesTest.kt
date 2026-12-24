@@ -114,6 +114,24 @@ class SharedAndroidBackupProfilesTest {
     }
 
     @Test
+    fun aGoalMadeForTheProfileComesWholeAndOneMadeForAnotherStaysOut() {
+        fun goals(profileId: Long, includeShared: Boolean) = assertNotNull(
+            assertNotNull(
+                SharedAndroidBackupReader.inspect(
+                    ANDROID_MULTI_PROFILE_BACKUP.replaceFirst(""""uid":"shared-goal",""", """"uid":"shared-goal","profileId":42,""")
+                ).source
+            ).preview(profileId, includeShared, timeZoneId = "UTC").snapshot
+        ).goals.orEmpty()
+        val own = goals(42, includeShared = false).single()
+        assertEquals(7_500L, own.alreadySavedMinor)
+        // Personal money put into it stays on it, only without its transaction.
+        assertEquals(setOf("personal-deposit", "work-deposit"), own.contributions.map { it.uid }.toSet())
+        assertNull(own.contributions.single { it.uid == "personal-deposit" }.sourceTransactionIndex)
+        assertTrue(goals(1, includeShared = false).isEmpty())
+        assertTrue(goals(1, includeShared = true).isEmpty())
+    }
+
+    @Test
     fun aGoalWithProfileWithdrawalsThatDependOnSharedSavingsIsOmittedAndCounted() {
         val source = assertNotNull(SharedAndroidBackupReader.inspect(
             """

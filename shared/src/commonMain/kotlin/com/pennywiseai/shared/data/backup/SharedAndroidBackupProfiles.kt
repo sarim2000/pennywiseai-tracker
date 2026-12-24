@@ -144,15 +144,20 @@ internal class AndroidBackupProfileIndex(private val root: JsonObject, private v
         val entries = rows("goal_contributions")
         val relatedGoals = entries.filter { it.number("transactionId") in acceptedIDs }.mapNotNullTo(mutableSetOf()) { it.number("goalId") }
         val linkedGoals = entries.filter { it.hasTransactionReference() }.mapNotNullTo(mutableSetOf()) { it.number("goalId") }
-        // A goal made for another profile isn't shared either.
-        rows("goals").filter { goal -> goal.number("profileId").let { it != null && it != id } }.mapNotNullTo(linkedGoals) { it.number("id") }
+        // A goal made for one profile is that profile's whole, wherever its money came from.
+        val (ownGoals, otherGoals) = rows("goals").filter { it.number("profileId") != null }.partition { it.number("profileId") == id }
+            .let { (own, other) -> own.mapNotNull { it.number("id") }.toSet() to other.mapNotNull { it.number("id") }.toSet() }
         if (isolationNeeded || !includeShared) {
-            selectRows("goals") { it.number("id") in relatedGoals || (includeShared && it.number("id") !in linkedGoals) }
+            selectRows("goals") {
+                val goal = it.number("id")
+                goal in ownGoals || (goal !in otherGoals && (goal in relatedGoals || (includeShared && goal !in linkedGoals)))
+            }
             if (!includeShared) {
                 val selectedGoals = scoped["goals"] as? JsonArray
                 if (selectedGoals != null) {
                     scoped["goals"] = JsonArray(selectedGoals.map { element ->
                         val goal = element as? JsonObject ?: return@map element
+                        if (goal.number("id") in ownGoals) return@map goal
                         // Opening savings have no transaction or profile. The normal goal converter
                         // validates the remaining signed movements and counts an invalid goal and its links.
                         if (goal.rawText("alreadySaved")?.any { it in '1'..'9' } == true) omit("shared goal opening savings", 1)
@@ -164,7 +169,7 @@ internal class AndroidBackupProfileIndex(private val root: JsonObject, private v
                 val tx = it.number("transactionId")
                 val goal = it.number("goalId")
                 val isShared = includeShared && !it.hasTransactionReference() && (goal in relatedGoals || goal !in linkedGoals)
-                tx in acceptedIDs || isShared
+                goal in ownGoals || (goal !in otherGoals && (tx in acceptedIDs || isShared))
             }
         }
 

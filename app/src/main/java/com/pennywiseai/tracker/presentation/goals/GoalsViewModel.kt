@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** The active goals of the selected profile, and how many more belong to another one (#1695). */
+/** The active goals of the selected profile, and how many more, archived too, belong to another one (#1695). */
 data class ListedGoals(val goals: List<GoalProgress>, val inOtherProfiles: Int)
 
 /** The Goals section on the Budgets screen (#914). */
@@ -31,9 +31,10 @@ class GoalsViewModel @Inject constructor(
 
     /** Null while loading, so the section doesn't flash its empty state. */
     val activeGoals: StateFlow<ListedGoals?> =
-        combine(goalRepository.observeActiveGoals(), userPreferencesRepository.selectedProfileId) { goals, selected ->
-            val (listed, others) = goals.partition { it.goal.isListedIn(selected) }
-            ListedGoals(listed, others.size)
+        combine(
+            goalRepository.observeActiveGoals(), goalRepository.observeArchivedGoals(), userPreferencesRepository.selectedProfileId
+        ) { active, archived, selected ->
+            ListedGoals(active.filter { it.goal.isListedIn(selected) }, (active + archived).count { !it.goal.isListedIn(selected) })
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

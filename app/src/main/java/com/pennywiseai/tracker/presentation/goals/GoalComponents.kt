@@ -252,6 +252,15 @@ fun GoalsSection(
                 } else null,
             )
         }
+        // Above the list: with none here, it says why before the card invites a first goal.
+        if (inOtherProfiles > 0) {
+            Text(
+                pluralStringResource(R.plurals.goals_other_profiles, inOtherProfiles, inOtherProfiles),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Spacing.md),
+            )
+        }
         if (active.isEmpty()) {
             GoalsEmptyCard(onCreate = create, mascot = mascot)
         } else {
@@ -268,14 +277,6 @@ fun GoalsSection(
                     }
                 }
             }
-        }
-        if (inOtherProfiles > 0) {
-            Text(
-                pluralStringResource(R.plurals.goals_other_profiles, inOtherProfiles, inOtherProfiles),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Spacing.md),
-            )
         }
         if (archived.isNotEmpty()) {
             GroupedList {

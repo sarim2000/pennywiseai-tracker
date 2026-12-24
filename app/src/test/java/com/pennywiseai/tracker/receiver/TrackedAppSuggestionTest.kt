@@ -34,7 +34,7 @@ class TrackedAppSuggestionTest {
     private val kept = mutableListOf<UnrecognizedSmsEntity>()
     private val context = mockk<Context>(relaxed = true)
     private val transactions = mockk<TransactionRepository> {
-        coEvery { getTransactionByAmountAndDate(any(), any(), any()) } returns emptyList()
+        coEvery { getTransactionByAmountAndDateIncludingDeleted(any(), any(), any()) } returns emptyList()
     }
     private var taughtAnother = false
     private var learnedApp = false
@@ -106,7 +106,7 @@ class TrackedAppSuggestionTest {
         rowId = 1L
         // The alert itself needs Android; looking for a booked copy is the last step before it.
         runCatching { keeps("Paid EUR 12.50 at Test Store") }
-        coVerify(exactly = 1) { transactions.getTransactionByAmountAndDate(any(), any(), any()) }
+        coVerify(exactly = 1) { transactions.getTransactionByAmountAndDateIncludingDeleted(any(), any(), any()) }
     }
 
     @Test
@@ -114,7 +114,7 @@ class TrackedAppSuggestionTest {
         learnedApp = true
         rowId = 1L
         runCatching { keeps("Paid EUR 12.50 at Test Store") }
-        coVerify(exactly = 1) { transactions.getTransactionByAmountAndDate(any(), any(), any()) }
+        coVerify(exactly = 1) { transactions.getTransactionByAmountAndDateIncludingDeleted(any(), any(), any()) }
     }
 
     @Test
@@ -122,7 +122,7 @@ class TrackedAppSuggestionTest {
         val at = LocalDateTime.of(2026, 1, 2, 10, 0)
         val tx = GenericTransactionExtractor.extract(app, "Paid EUR 12.50 at Test Store")!!.transaction
         fun booked(currency: String, type: TransactionType) = mockk<TransactionRepository> {
-            coEvery { getTransactionByAmountAndDate(any(), at.minusMinutes(2), at.plusMinutes(2)) } returns listOf(
+            coEvery { getTransactionByAmountAndDateIncludingDeleted(any(), at.minusMinutes(2), at.plusMinutes(2)) } returns listOf(
                 TransactionEntity(
                     amount = BigDecimal("12.50"), merchantName = "Test Store", category = "Others",
                     transactionType = type, dateTime = at, transactionHash = "x", currency = currency

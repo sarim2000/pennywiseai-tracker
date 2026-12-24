@@ -700,12 +700,12 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             if (alert) showSuggestionNotification(context, Suggestion(sms.copy(id = id), transaction, learnedAccount))
         }
 
-        /** The same amount, currency and direction within two minutes: most likely this payment, read from its SMS. */
+        /** The same amount, currency and direction within two minutes, deleted since or not: most likely this payment, read from its SMS. */
         internal suspend fun alreadyBooked(
             transactions: TransactionRepository,
             tx: com.pennywiseai.parser.core.ParsedTransaction,
             at: java.time.LocalDateTime
-        ): Boolean = transactions.getTransactionByAmountAndDate(tx.amount, at.minusMinutes(2), at.plusMinutes(2)).any {
+        ): Boolean = transactions.getTransactionByAmountAndDateIncludingDeleted(tx.amount, at.minusMinutes(2), at.plusMinutes(2)).any {
             it.currency == tx.currency &&
                 (it.transactionType == TransactionType.INCOME) == (tx.type == com.pennywiseai.parser.core.TransactionType.INCOME)
         }

@@ -13,8 +13,8 @@ import java.util.Currency
  * base, [BASE]; an account/card last-4 adds 20, a merchant 20, a balance or
  * available limit 10. Without both an amount and a direction there is no result.
  *
- * ponytail: naive regex heuristics, English wording and "1,234.56" numbers only
- * ("1.234,56" reads wrong). Per-sender learning (#994 step 3) is the upgrade path.
+ * ponytail: naive regex heuristics, English wording and "1,234.56" or "12,50" numbers only
+ * ("1.234,56" isn't read). Per-sender learning (#994 step 3) is the upgrade path.
  */
 object GenericTransactionExtractor {
     /** The confidence worth showing as a suggestion: the base plus one corroborating field. */
@@ -71,7 +71,9 @@ object GenericTransactionExtractor {
 
     private fun printed(m: MatchResult, body: String): Printed? {
         val tag = (m.groups[1] ?: m.groups[2] ?: m.groups[5])?.value ?: return null
-        val number = (m.groups[3] ?: m.groups[4])?.value?.replace(",", "") ?: return null
+        val written = (m.groups[3] ?: m.groups[4])?.value ?: return null
+        // "12,50" is twelve and a half: a thousands comma always has three digits after it.
+        val number = if (DECIMAL_COMMA.matches(written)) written.replace(',', '.') else written.replace(",", "")
         val amount = try { BigDecimal(number) } catch (e: NumberFormatException) { return null }
         if (amount.signum() <= 0) return null
         val currency = currencyOf(tag) ?: return null
@@ -127,6 +129,8 @@ object GenericTransactionExtractor {
     private val SYMBOLS = mapOf("₹" to "INR", "$" to "USD", "€" to "EUR", "£" to "GBP")
 
     private const val NUMBER = """(\d[\d,]{0,15}(?:\.\d{1,2})?)(?!\.?\d)"""
+
+    private val DECIMAL_COMMA = Regex("""\d+,\d{1,2}""")
 
     // A code (1) or symbol (2) before the number (3), or a code (5) after it (4).
     // Codes stay upper case so "try 2 times" never reads as TRY 2.

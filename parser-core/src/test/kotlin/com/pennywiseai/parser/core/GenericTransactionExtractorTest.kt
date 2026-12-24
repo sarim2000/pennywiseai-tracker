@@ -36,6 +36,21 @@ class GenericTransactionExtractorTest {
             )
         ) to 100,
         ParserTestCase(
+            name = "Comma as the decimal mark",
+            sender = "ZQTCARD",
+            message = "Paid EUR 12,50 at TEST CAFE with card **4321.",
+            expected = ExpectedTransaction(
+                amount = BigDecimal("12.50"), currency = "EUR", type = TransactionType.EXPENSE,
+                merchant = "TEST CAFE", accountLast4 = "4321"
+            )
+        ) to 90,
+        ParserTestCase(
+            name = "Dot thousands with a comma decimal is not guessed at",
+            sender = "ZQTCARD",
+            message = "Paid EUR 1.234,56 at TEST CAFE with card **4321.",
+            shouldParse = false
+        ) to null,
+        ParserTestCase(
             name = "Dollar symbol spend",
             sender = "ZQTCARD",
             message = "You spent \$45.99 at TEST MART with card **9876.",

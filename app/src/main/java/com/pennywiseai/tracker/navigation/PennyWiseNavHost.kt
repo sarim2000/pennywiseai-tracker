@@ -101,15 +101,13 @@ fun NavBackStack<NavKey>.replaceLast(key: NavKey, match: (NavKey) -> Boolean) {
 
 /**
  * Per-entry saveable state and ViewModelStore, so ViewModels stay scoped to their entry,
- * [LocalNavEntrance] for whether the entry came in on a transition, and no touches for
- * an entry on its way out.
+ * and [LocalNavEntrance] for whether the entry came in on a transition.
  */
 @Composable
 fun rememberEntryDecorators(): List<NavEntryDecorator<NavKey>> = listOf(
     rememberSaveableStateHolderNavEntryDecorator(),
     rememberViewModelStoreNavEntryDecorator(),
-    navEntranceDecorator,
-    leavingEntryDecorator
+    navEntranceDecorator
 )
 
 // An entry's first frame is mid-transition (PreEnter) unless it's the host's first screen.
@@ -122,11 +120,17 @@ private val navEntranceDecorator = NavEntryDecorator<NavKey> { entry ->
     CompositionLocalProvider(LocalNavEntrance provides entering) { entry.Content() }
 }
 
-// A popped screen stays above the one it uncovers until every animation has settled, long after
-// it has faded out, and took the taps meant for that screen.
-private val leavingEntryDecorator = NavEntryDecorator<NavKey> { entry ->
-    val leaving = LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
-    Box(Modifier.letTouchesThrough(leaving), propagateMinConstraints = true) { entry.Content() }
+/**
+ * A closed screen stays above the one it uncovers until every animation has settled, long after it
+ * has faded out, and took the taps meant for that screen. [isOpen] tells it from the screen under a
+ * back swipe, which leaves too but keeps its touches: a cancelled swipe brings it back.
+ */
+fun ((NavKey) -> NavEntry<NavKey>).letTouchesThroughOnceClosed(isOpen: (NavKey) -> Boolean): (NavKey) -> NavEntry<NavKey> = { key ->
+    val entry = this(key)
+    NavEntry(navEntry = entry) { k: NavKey ->
+        val leaving = LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
+        Box(Modifier.letTouchesThrough(leaving && !isOpen(k)), propagateMinConstraints = true) { entry.Content() }
+    }
 }
 
 /**
@@ -210,7 +214,7 @@ fun PennyWiseNavHost(
                 backStack = backStack,
                 modifier = modifier
                     .background(MaterialTheme.colorScheme.background)
-                    .dropSecondTapAfterClose { backStack.size },
+                    .dropSecondTapAfterClose { backStack },
                 entryDecorators = rememberEntryDecorators(),
                 transitionSpec = { pwPush(motion) },
                 popTransitionSpec = { pwPop(motion) },
@@ -686,7 +690,7 @@ fun PennyWiseNavHost(
                             }
                         )
                     }
-                })
+                }).letTouchesThroughOnceClosed { it in backStack }
             )
         }
     }

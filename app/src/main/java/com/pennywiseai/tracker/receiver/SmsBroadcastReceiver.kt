@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.os.BundleCompat
 import com.pennywiseai.parser.core.GenericTransactionExtractor
+import com.pennywiseai.parser.core.MessageTemplates
 import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.MainActivity
 import com.pennywiseai.tracker.PennyWiseApplication
@@ -650,13 +651,13 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                     java.time.Instant.ofEpochMilli(at), java.time.ZoneId.systemDefault()
                 )
             )
+            // The default SMS app's notification is the same text the SMS path sees: never add from it or alert twice.
+            val fromSmsApp = fromTrackedApp && sender == Telephony.Sms.getDefaultSmsPackage(context)
             // The user taught this shape (#279). That's their word over any parser's silence,
             // though it still only offers: nothing is booked until they tap Add, unless they
             // switched automatic adding on for this sender (the same booking, then the usual alert).
             booker.read(sender, body, receivedAt)?.let { taught ->
                 if (booker.isIgnored(taught)) return
-                // The default SMS app's notification is the same text the SMS path sees: never add from it.
-                val fromSmsApp = fromTrackedApp && sender == android.provider.Telephony.Sms.getDefaultSmsPackage(context)
                 (if (fromSmsApp) null else booker.autoAdd(sender, body, receivedAt))?.let { added ->
                     val id = added.transactionId
                     if (added.success && id != null) {
@@ -670,14 +671,23 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                 return
             }
             // A taught sender's new format waits in the list with a note, rather than vanishing.
-            if (booker.formatChanged(sender, body, receivedAt)) {
+            // A tracked app goes on below, which keeps it too: one taught message mustn't silence the ones it can read.
+            if ((!fromTrackedApp || fromSmsApp) && booker.formatChanged(sender, body, receivedAt)) {
                 entryPoint.unrecognizedSmsRepository().insertOrRevive(row(receivedAt))
                 return
             }
             // A parser that turned this SMS down (an OTP, a promo) knows the sender better than we do.
             val isLearned = learned.isLearned(sender)
             if (!fromTrackedApp && (!isLearned || BankParserFactory.getParsers(sender).isNotEmpty())) return
-            val transaction = GenericTransactionExtractor.extract(sender, body)?.transaction ?: return
+            val transaction = GenericTransactionExtractor.extract(sender, body)?.transaction
+            if (transaction == null) {
+                // The user picked this app: a payment it can't read waits in the list to be taught or
+                // reported, rather than vanishing. No alert, as a balance notice looks the same.
+                if (fromTrackedApp && !fromSmsApp && MessageTemplates.looksLikeMoney(sender, body)) {
+                    entryPoint.unrecognizedSmsRepository().insertOrRevive(row())
+                }
+                return
+            }
             val learnedAccount = learned.accountFor(sender)
             LearnedSendersStore.accountToUse(learnedAccount, transaction.accountLast4, transaction.currency)?.let {
                 if (entryPoint.ignoredAccountsStore().isIgnored(it.bankName, it.accountLast4)) return
@@ -685,7 +695,19 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             val sms = row()
             // Already offered (the same SMS delivered twice): -1, no second alert.
             val id = entryPoint.unrecognizedSmsRepository().insertOrRevive(sms).takeIf { it > 0 } ?: return
-            if (isLearned) showSuggestionNotification(context, Suggestion(sms.copy(id = id), transaction, learnedAccount))
+            // Picking an app is asking to hear from it, unless the bank's SMS already recorded this payment.
+            val alert = if (fromTrackedApp && !fromSmsApp) !alreadyBooked(entryPoint.transactionRepository(), transaction, sms.receivedAt) else isLearned
+            if (alert) showSuggestionNotification(context, Suggestion(sms.copy(id = id), transaction, learnedAccount))
+        }
+
+        /** The same amount, currency and direction within two minutes, deleted since or not: most likely this payment, read from its SMS. */
+        internal suspend fun alreadyBooked(
+            transactions: TransactionRepository,
+            tx: com.pennywiseai.parser.core.ParsedTransaction,
+            at: java.time.LocalDateTime
+        ): Boolean = transactions.getTransactionByAmountAndDateIncludingDeleted(tx.amount, at.minusMinutes(2), at.plusMinutes(2)).any {
+            it.currency == tx.currency &&
+                (it.transactionType == TransactionType.INCOME) == (tx.type == com.pennywiseai.parser.core.TransactionType.INCOME)
         }
 
         private fun showSuggestionNotification(context: Context, suggestion: Suggestion) {

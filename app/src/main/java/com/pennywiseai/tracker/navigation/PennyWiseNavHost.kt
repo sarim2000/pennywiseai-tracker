@@ -643,6 +643,7 @@ fun PennyWiseNavHost(
                             initialTransactionType = args.type,
                             rowProfileId = args.rowProfileId,
                             excludedCategories = args.withoutCategories,
+                            budgetScope = args.budgetScope,
                             initialAccount = args.account,
                             onNavigateBack = { backStack.pop(args) },
                             onTransactionClick = { transactionId ->

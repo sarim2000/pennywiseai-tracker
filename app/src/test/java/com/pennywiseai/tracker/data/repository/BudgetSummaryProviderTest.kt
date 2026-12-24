@@ -13,6 +13,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
+import com.pennywiseai.tracker.domain.model.BudgetScopes
 import com.pennywiseai.tracker.presentation.budgetgroups.BudgetGroupEditUiState
 import com.pennywiseai.tracker.presentation.budgetgroups.BudgetGroupEditViewModel
 import com.pennywiseai.tracker.utils.inAppLanguage
@@ -260,6 +261,7 @@ class BudgetSummaryProviderTest {
         val currency = slot<String>()
         val limit = slot<BigDecimal>()
         val repo = mockk<BudgetGroupRepository> {
+            every { scopes() } returns flowOf(BudgetScopes())
             coEvery {
                 createGroup(any(), any(), any(), capture(currency), any(), any(), capture(limit), any(), any(), any(), any(), any(), any())
             } returns 1L

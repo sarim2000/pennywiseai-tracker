@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.domain.model.BudgetScope
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.presentation.common.ExportTransactionsDialog
 import com.pennywiseai.tracker.presentation.common.TimePeriod
@@ -59,6 +60,7 @@ import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.*
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
+import com.pennywiseai.tracker.ui.components.cards.text
 import com.pennywiseai.tracker.ui.components.skeleton.TransactionItemSkeleton
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
@@ -100,6 +102,8 @@ fun TransactionsScreen(
     rowProfileId: Long? = null,
     // A budget's other lines, left out of initialCategory's list where they're its sub-categories (#1425)
     excludedCategories: List<String> = emptyList(),
+    // The accounts or profile a budget is limited to: only the rows it counts
+    budgetScope: BudgetScope? = null,
     // Account key / tag carried by an analytics group drill-down (#422)
     initialAccount: String? = null,
     initialTag: String? = null,
@@ -146,6 +150,7 @@ fun TransactionsScreen(
     val profileAccountKeys by viewModel.profileAccountKeys.collectAsStateWithLifecycle()
     val accountFilter by viewModel.accountFilter.collectAsStateWithLifecycle()
     val accountOptions by viewModel.accountOptions.collectAsStateWithLifecycle()
+    val budgetScopeName by viewModel.budgetScopeName.collectAsStateWithLifecycle()
     val tagFilter by viewModel.tagFilter.collectAsStateWithLifecycle()
     val alsoTagFilter by viewModel.alsoTagFilter.collectAsStateWithLifecycle()
     val availableTags by viewModel.availableTags.collectAsStateWithLifecycle()
@@ -193,6 +198,7 @@ fun TransactionsScreen(
         transactionTypeFilter != TransactionTypeFilter.ALL ||
         selectedProfileId != null ||
         accountFilter != null ||
+        budgetScopeName != null ||
         tagFilter != null ||
         hasCurrencyFilter ||
         customDateRange != null
@@ -259,6 +265,9 @@ fun TransactionsScreen(
                 ?: stringResource(R.string.txn_list_filter_account)
             add(ActiveFilter("account", label, Icons.Default.AccountBalanceWallet) { viewModel.setAccountFilter(null) })
         }
+        budgetScopeName?.let { scopeName ->
+            add(ActiveFilter("budgetScope", scopeName.text(), Icons.Default.AccountBalanceWallet, onRemove = viewModel::clearBudgetScope))
+        }
         tagFilter?.let { tag ->
             add(ActiveFilter("tag", tag, Icons.Default.Sell) { viewModel.removeTagFilter() })
         }
@@ -295,6 +304,7 @@ fun TransactionsScreen(
 
     // Apply initial filters only once when screen is first created
     LaunchedEffect(Unit) {
+        budgetScope?.let(viewModel::limitToBudget)
         // Before the filters: each one re-filters the list, and the pin isn't a flow that would.
         if (categoryPinned) initialCategory?.let(viewModel::pinCategory)
         viewModel.applyInitialFilters(

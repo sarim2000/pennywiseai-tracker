@@ -1,9 +1,12 @@
 package com.pennywiseai.tracker.data.repository
 
+import com.pennywiseai.tracker.data.database.entity.BudgetEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
 import com.pennywiseai.tracker.data.database.entity.BudgetWithCategories
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
+import com.pennywiseai.tracker.domain.model.BudgetScopeName
+import com.pennywiseai.tracker.domain.model.BudgetScopes
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -134,8 +137,13 @@ data class BudgetGroupSpending(
      * mode, #670) or isn't in the base currency (otherwise; only set when
      * [BudgetSummaryProvider.summary] is asked to flag it).
      */
-    val hasUnconvertedSpend: Boolean = false
+    val hasUnconvertedSpend: Boolean = false,
+    /** What a budget limited to some accounts or one profile covers; null when it covers everything. */
+    val scopeName: BudgetScopeName? = null
 ) {
+    /** Stands for all of the user's spending: no categories, and not limited to some accounts or a profile. */
+    val coversAllSpending: Boolean get() = isTrackingAllExpenses && !group.budget.scope.isLimited
+
     val carryIncomplete: Boolean get() = carryGap != null
 
     /** The budget's own limit, before rollover's [carry]. */
@@ -172,6 +180,13 @@ data class BudgetOverallSummary(
      */
     val pageWindow: BudgetWindow = BudgetWindow(LocalDate.now(), LocalDate.now(), 1)
 )
+
+/** The rows [budget] counts: the one place its accounts or profile are applied. */
+internal fun List<TransactionWithSplits>.countedBy(budget: BudgetEntity, scopes: BudgetScopes): List<TransactionWithSplits> {
+    if (!budget.scope.isLimited) return this
+    val counts = scopes.matcher(budget.scope)
+    return filter { counts(it.transaction) }
+}
 
 /**
  * Per-budget, per-window spend breakdown for the unified-currency path.
@@ -226,7 +241,9 @@ data class BudgetGroupSpendingRaw(
      */
     val carrySources: Map<Long, List<TransactionWithSplits>> = emptyMap(),
     /** Sub-category → parent name, for [budgetSpend]: live totals and [budgetCarry] alike. */
-    val parentOf: Map<String, String> = emptyMap()
+    val parentOf: Map<String, String> = emptyMap(),
+    /** For [countedBy]: [allTransactions] and [prevCycleTransactions] hold every account's rows. */
+    val scopes: BudgetScopes = BudgetScopes()
 ) {
     /**
      * The transactions in [budgetId]'s current window as the Budgets screen counts

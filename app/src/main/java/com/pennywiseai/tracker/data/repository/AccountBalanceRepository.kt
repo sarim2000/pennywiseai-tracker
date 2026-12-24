@@ -420,6 +420,7 @@ open class AccountBalanceRepository @Inject constructor(
 
     suspend fun updateAccountBankName(oldBankName: String, accountLast4: String, newBankName: String): Int {
         return database.withTransaction {
+            database.moveScopedBudgets(oldBankName, accountLast4, to = newBankName to accountLast4)
             val ids = transactionDao.getAccountTransferLegRefIds(oldBankName, accountLast4)
             val now = LocalDateTime.now()
             for (batch in ids.chunked(500)) {

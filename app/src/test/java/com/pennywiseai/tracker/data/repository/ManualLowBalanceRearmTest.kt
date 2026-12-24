@@ -16,6 +16,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -47,7 +48,12 @@ class ManualLowBalanceRearmTest {
 
     private val balanceDao = mockk<AccountBalanceDao>(relaxed = true)
     private val transactionDao = mockk<TransactionDao>(relaxed = true)
-    private val database = mockk<PennyWiseDatabase>()
+    private val database = mockk<PennyWiseDatabase> {
+        // A rename moves the budgets limited to the account: none here.
+        every { cardDao() } returns mockk { every { getAllCards() } returns flowOf(emptyList()) }
+        every { accountBalanceDao() } returns balanceDao
+        every { budgetDao() } returns mockk(relaxed = true)
+    }
     private val preferences = mockk<UserPreferencesRepository>(relaxed = true)
     private val repo = AccountBalanceRepository(balanceDao, transactionDao, database, preferences, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
 

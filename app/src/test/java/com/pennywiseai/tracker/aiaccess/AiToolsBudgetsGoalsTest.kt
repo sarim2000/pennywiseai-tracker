@@ -29,6 +29,7 @@ import com.pennywiseai.tracker.data.repository.GoalDetail
 import com.pennywiseai.tracker.data.repository.GoalRepository
 import com.pennywiseai.tracker.data.repository.GoalRules
 import com.pennywiseai.tracker.data.repository.WindowSpending
+import com.pennywiseai.tracker.domain.model.BudgetScope
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -182,6 +183,24 @@ class AiToolsBudgetsGoalsTest {
     private fun JsonObject.str(k: String) = this[k]!!.jsonPrimitive.content
 
     // ---- list_budgets ----
+
+    @Test
+    fun `a limited budget says what it counts, and an edit leaves that alone`() {
+        val scope = BudgetScope(accountKeys = setOf("Test Bank_0001"))
+        active = active.map { it.copy(budget = it.budget.withScope(scope), categories = emptyList()) }
+        val listed = ok("list_budgets")["budgets"]!!.jsonArray[0].jsonObject
+        assertEquals("false", listed.str("includes_all_spending"))
+        assertEquals("Test Bank ••0001", listed["only_counts_spending_from"]!!.jsonObject["accounts"]!!.jsonArray.single().jsonPrimitive.content)
+
+        coEvery { email.guard() } returns EmailGuard(true, emptyList())
+        val withheld = ok("list_budgets")
+        assertFalse("0001" in withheld.toString())
+        assertEquals("false", withheld["budgets"]!!.jsonArray[0].jsonObject.str("includes_all_spending"))
+
+        ok("update_budget", """{"id":"1","limit":700}""")
+        // Null keeps the stored accounts: BudgetScopeTest checks that against the database.
+        coVerify { budgets.updateGroup(1, any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), scope = null) }
+    }
 
     @Test
     fun `list_budgets tags every amount with its currency and counts spend as the Budgets screen does`() {

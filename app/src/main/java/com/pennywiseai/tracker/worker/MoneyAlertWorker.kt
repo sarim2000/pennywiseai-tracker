@@ -48,7 +48,9 @@ class MoneyAlertChecker @Inject constructor(
                 spending.totalActual, spending.totalBudget, spending.windowStart, spending.windowEnd, today,
                 hasLimit = spending.hasLimit
             ) ?: continue
-            val window = "${spending.windowStart}|${spending.windowEnd}|${budget.limitAmount.stripTrailingZeros().toPlainString()}"
+            val window = "${spending.windowStart}|${spending.windowEnd}|${budget.limitAmount.stripTrailingZeros().toPlainString()}" +
+                // Limited to other accounts, it's news again. An unlimited budget keeps the key it had.
+                if (budget.scope.isLimited) "|${budget.scopeProfileId}|${budget.scopeAccounts?.sorted()}" else ""
             if (userPreferencesRepository.claimBudgetAlert(budget.id, window, tier) && notify) {
                 MoneyAlertNotifications.showBudgetAlert(context, spending, tier, summary.currency)
             }

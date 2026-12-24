@@ -188,7 +188,7 @@ internal fun RecurringSuggestionSheet(
     onNotRecurring: () -> Unit,
     /** The payments' transactions by id; null while they load. */
     paymentDetails: Map<Long, TransactionEntity>? = null,
-    /** Opens a payment's full transaction; null hides the link. */
+    /** Opens a payment's full transaction; null hides the link, as does a payment whose transaction is gone. */
     onOpenTransaction: ((Long) -> Unit)? = null,
 ) {
     val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
@@ -436,7 +436,7 @@ private fun SuggestionPaymentRow(
                         modifier = Modifier.padding(Spacing.smd)
                     )
                 }
-                if (onOpenTransaction != null) {
+                if (detail != null && onOpenTransaction != null) {
                     TextButton(onClick = onOpenTransaction, shapes = ButtonDefaults.shapes()) {
                         Text(stringResource(R.string.subscription_suggestion_payment_open))
                     }

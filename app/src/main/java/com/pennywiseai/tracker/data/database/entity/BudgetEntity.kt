@@ -4,6 +4,7 @@ import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import com.pennywiseai.tracker.domain.model.BudgetScope
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 import java.math.BigDecimal
@@ -99,8 +100,20 @@ data class BudgetEntity(
      */
     @ColumnInfo(name = "rollover_since", defaultValue = "NULL")
     @Contextual
-    val rolloverSince: LocalDate? = null
-)
+    val rolloverSince: LocalDate? = null,
+
+    /** Only this profile's spending counts; null for every profile. See [scope]. */
+    @ColumnInfo(name = "scope_profile_id", defaultValue = "NULL")
+    val scopeProfileId: Long? = null,
+
+    /** Only spending from these accounts and cards counts, by account key; null for all of them. See [scope]. */
+    @ColumnInfo(name = "scope_accounts", defaultValue = "NULL")
+    val scopeAccounts: Set<String>? = null
+) {
+    val scope: BudgetScope get() = BudgetScope(scopeProfileId, scopeAccounts)
+
+    fun withScope(scope: BudgetScope) = copy(scopeProfileId = scope.profileId, scopeAccounts = scope.accountKeys)
+}
 
 @Serializable
 enum class BudgetPeriodType {

@@ -284,6 +284,15 @@ amount and links before remapping them to the restored ledger rows. An older
 archive restores no statement payment links. Android portable exports keep the
 transactions and report the omitted links.
 
+## Budgets limited to accounts or a profile
+
+`budgets[].scopeAccounts` (account keys, `bankName_last4`) or `scopeProfileId` limit what a
+budget counts. Both are absent or null in older backups, which count everything.
+`BackupImporter` maps the profile id like every other one, in both strategies. If the profile
+isn't there, the budget restores with no accounts and counts nothing, so it never widens.
+iPhone budgets count every account, so the iPhone import skips a limited budget and reports it
+under `account_or_profile_budgets`.
+
 ## Investment budget buckets on iPhone
 
 Native iPhone v21 archives preserve an investment bucket's transaction type

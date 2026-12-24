@@ -35,6 +35,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
@@ -101,7 +102,19 @@ class AiBudgetsGoals @Inject constructor(
             put("spent", AiToolLogic.money(g.totalActual, currency))
             put("remaining", AiToolLogic.money(g.remaining, currency))
         }
-        put("includes_all_spending", g.isTrackingAllExpenses)
+        put("includes_all_spending", g.coversAllSpending)
+        // Set in the app only: update_budget keeps it.
+        g.scopeName?.let { scope ->
+            putJsonObject("only_counts_spending_from") {
+                val accounts = scope.accounts
+                when {
+                    accounts == null -> put("profile", scope.profile?.name)
+                    withSpend -> putJsonArray("accounts") { accounts.forEach { add(it.label) } }
+                    // An account can be known from email alone, like the ones list_accounts withholds.
+                    else -> put("not_included", "Which accounts. " + AiToolLogic.EMAIL_WITHHELD_FIGURES)
+                }
+            }
+        }
         if (withSpend && g.hasUnconvertedSpend) put("some_spending_not_counted", true)
         putJsonArray("categories") {
             g.group.categories.forEach { c ->

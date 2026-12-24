@@ -75,7 +75,8 @@ class SmsTransactionProcessor @Inject constructor(
     private val transactionWidgets: TransactionWidgets,
     private val scanPreferences: ScanPreferences,
     private val transactionEvents: TransactionEvents,
-    private val smsTransferLinker: SmsTransferLinker
+    private val smsTransferLinker: SmsTransferLinker,
+    private val cardBillMatcher: CardBillMatcher
 ) {
     private val bankAccountMerges = BankAccountMergeStore(appContext)
     companion object {
@@ -372,6 +373,15 @@ class SmsTransactionProcessor @Inject constructor(
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     Log.w(TAG, "Transfer link failed for $rowId: ${e.message}")
+                }
+
+                // The debit a card's earlier "payment received" was waiting for (#1888)? Before the
+                // widgets and the budget alert read it.
+                try {
+                    cardBillMatcher.matchRecent()
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Log.w(TAG, "Card bill matching failed for $rowId: ${e.message}")
                 }
 
                 // Trigger widget refresh for the transaction-derived widgets

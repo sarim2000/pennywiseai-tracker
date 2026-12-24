@@ -53,6 +53,7 @@ class ManualLowBalanceRearmTest {
         every { cardDao() } returns mockk { every { getAllCards() } returns flowOf(emptyList()) }
         every { accountBalanceDao() } returns balanceDao
         every { budgetDao() } returns mockk(relaxed = true)
+        every { transactionDao() } returns transactionDao
     }
     private val preferences = mockk<UserPreferencesRepository>(relaxed = true)
     private val repo = AccountBalanceRepository(balanceDao, transactionDao, database, preferences, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))

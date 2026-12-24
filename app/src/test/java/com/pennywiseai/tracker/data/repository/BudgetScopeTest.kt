@@ -167,6 +167,59 @@ class BudgetScopeTest {
         figures.values.first()
     }
 
+    /** A purchase on the card, and the bank debit that paid its bill. */
+    private fun cardBill(edit: TransactionEntity.() -> TransactionEntity = { this }) {
+        spend("100", CARD_BANK, "3333") { copy(transactionType = TransactionType.CREDIT) }
+        spend("1000", BANK, "0001") { copy(paysCard = "${CARD_BANK}_3333", category = "Others").edit() }
+    }
+
+    @Test
+    fun `a budget for all spending counts a card's purchases and not its bill too`() {
+        cardBill()
+        assertEquals("100", spentEverywhere(create()))
+        assertEquals("100", spentEverywhere(create(BudgetScope(profileId = 1))))
+        assertEquals("100", spentEverywhere(create(rollover = true)))
+    }
+
+    @Test
+    fun `a budget that can't see the card's purchases counts its bill`() {
+        cardBill()
+        assertEquals("1000", spentEverywhere(create(BudgetScope(accountKeys = setOf("${BANK}_0001")))))
+        ignored.value = setOf("${CARD_BANK}_3333")
+        assertEquals("1000", spentEverywhere(create()))
+    }
+
+    @Test
+    fun `a card bill follows its card to a new name`() = runBlocking {
+        cardBill()
+        db.moveScopedBudgets(CARD_BANK, "3333", to = "New Bank" to "4444", merged = true)
+        assertEquals(1, db.transactionDao().getAllTransactions().first().count { it.paysCard == "New Bank_4444" })
+    }
+
+    @Test
+    fun `a card bill counts when the user says so`() {
+        cardBill { copy(countsCardBill = true) }
+        assertEquals("1100", spentEverywhere(create()))
+    }
+
+    @Test
+    fun `a payment later turned into a transfer to a loan account counts as its EMI`() {
+        cardBill { copy(transactionType = TransactionType.TRANSFER, countsAsSpending = true) }
+        assertEquals("1100", spentEverywhere(create()))
+    }
+
+    @Test
+    fun `a payment later filed as something else counts as that`() {
+        cardBill { copy(category = "Rent") }
+        assertEquals("1100", spentEverywhere(create()))
+    }
+
+    @Test
+    fun `a budget for the bill's category counts it`() {
+        cardBill()
+        assertEquals("1000", spentEverywhere(create(buckets = listOf(BudgetBucketInput("Others", BigDecimal("5000"))))))
+    }
+
     @Test
     fun `a budget with no limit on accounts counts every row, and needs no accounts read`() {
         oneOfEach()

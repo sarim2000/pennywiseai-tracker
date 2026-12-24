@@ -311,7 +311,9 @@ internal class ScanTransactionWriter(
                             loanId = duplicate.loanId,
                             loanContribution = duplicate.loanContribution,
                             loanCredit = duplicate.loanCredit,
-                            lentSharesTotal = duplicate.lentSharesTotal
+                            lentSharesTotal = duplicate.lentSharesTotal,
+                            paysCard = duplicate.paysCard,
+                            countsCardBill = duplicate.countsCardBill
                         )
                         database.withTransaction {
                             manualAccounts.forEach { (bank, account) ->

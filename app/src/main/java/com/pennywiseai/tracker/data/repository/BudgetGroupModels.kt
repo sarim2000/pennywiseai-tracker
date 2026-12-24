@@ -4,7 +4,10 @@ import com.pennywiseai.tracker.data.database.entity.BudgetEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
 import com.pennywiseai.tracker.data.database.entity.BudgetWithCategories
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
+import com.pennywiseai.tracker.data.database.entity.isCardBill
 import com.pennywiseai.tracker.domain.model.BudgetScopeName
 import com.pennywiseai.tracker.domain.model.BudgetScopes
 import java.math.BigDecimal
@@ -181,12 +184,24 @@ data class BudgetOverallSummary(
     val pageWindow: BudgetWindow = BudgetWindow(LocalDate.now(), LocalDate.now(), 1)
 )
 
-/** The rows [budget] counts: the one place its accounts or profile are applied. */
-internal fun List<TransactionWithSplits>.countedBy(budget: BudgetEntity, scopes: BudgetScopes): List<TransactionWithSplits> {
-    if (!budget.scope.isLimited) return this
-    val counts = scopes.matcher(budget.scope)
-    return filter { counts(it.transaction) }
+/**
+ * The rows [group] counts: the one place its accounts or profile are applied, and where a budget
+ * for all spending leaves out a card's bill it already counts by its purchases (#1888). One
+ * with categories keeps it: the user may be budgeting for that very category.
+ */
+internal fun List<TransactionWithSplits>.countedBy(group: BudgetWithCategories, scopes: BudgetScopes): List<TransactionWithSplits> {
+    val scope = group.budget.scope
+    val counts = scopes.matcher(scope)
+    val rows = if (scope.isLimited) filter { counts(it.transaction) } else this
+    if (group.categories.isNotEmpty()) return rows
+    // A budget for the bank account alone doesn't see the card's purchases, so it keeps the bill.
+    return rows.filterNot { (tx, splits) -> tx.isCardBill && splits.isEmpty() && !tx.countsCardBill && counts(tx.asPurchaseOnPaidCard()) }
 }
+
+private fun TransactionEntity.asPurchaseOnPaidCard(): TransactionEntity = copy(
+    bankName = paysCard?.substringBeforeLast('_'), accountNumber = paysCard?.substringAfterLast('_'),
+    transactionType = TransactionType.CREDIT, profileId = null
+)
 
 /**
  * Per-budget, per-window spend breakdown for the unified-currency path.

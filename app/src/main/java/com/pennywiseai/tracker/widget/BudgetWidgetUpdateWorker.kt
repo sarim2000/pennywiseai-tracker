@@ -171,7 +171,7 @@ class BudgetWidgetUpdateWorker @AssistedInject constructor(
                 var prevLimitSpent = BigDecimal.ZERO
                 for (group in raw.budgetsWithCategories) {
                     if (group.budget.groupType != BudgetGroupType.LIMIT) continue
-                    val prevTransactions = raw.prevCycleTransactions.countedBy(group.budget, raw.scopes)
+                    val prevTransactions = raw.prevCycleTransactions.countedBy(group, raw.scopes)
                     // One limited to some accounts, with no categories, has no lines to add up below.
                     if (group.categories.isEmpty() && group.budget.scope.isLimited) {
                         prevLimitSpent += budgetSpend(group, prevTransactions, raw.parentOf, convertSplit).amount
@@ -367,7 +367,7 @@ internal suspend fun unifiedGroupSpending(
         val isTrackingAll = group.categories.isEmpty()
         val window = raw.currentWindows[group.budget.id]
         val windowTransactions = raw.currentWindowTransactions(group.budget.id).orEmpty()
-        val counted = if (ownWindows) windowTransactions else raw.allTransactions.countedBy(group.budget, raw.scopes)
+        val counted = if (ownWindows) windowTransactions else raw.allTransactions.countedBy(group, raw.scopes)
         val rolloverSpend = if (group.budget.rolloverEnabled) {
             budgetSpend(group, windowTransactions, raw.parentOf, convertSplit)
         } else null

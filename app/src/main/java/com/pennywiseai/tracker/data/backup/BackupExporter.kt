@@ -189,7 +189,8 @@ class BackupExporter @Inject constructor(
                 merchantName = "Merchant",
                 description = null,
                 smsBody = "[REDACTED]",
-                accountNumber = "****"
+                accountNumber = "****",
+                paysCard = null
             ) }
         }
 

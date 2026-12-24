@@ -96,6 +96,15 @@ class AmountInputTest {
     }
 
     @Test
+    fun `a sum can come to zero only where allowed`() {
+        assertEquals("0.00", AmountInput.comesTo("50−50", 2, allowZero = true))
+        assertEquals("0", AmountInput.fold("50−50", 2, allowZero = true))
+        assertEquals("", AmountInput.comesTo("50−60", 2, allowZero = true))
+        assertNull(AmountInput.fold("50−60", 2, allowZero = true))
+        assertEquals("", AmountInput.comesTo("50−50", 2))
+    }
+
+    @Test
     fun `an overdrawn balance can be negative only where allowed`() {
         fun typed(text: String) = AmountInput.normalize(text, decimalComma = false, allowNegative = true)
         fun result(text: String) = AmountInput.comesTo(text, 2, allowNegative = true)

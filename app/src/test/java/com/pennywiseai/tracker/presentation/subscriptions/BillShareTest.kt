@@ -96,6 +96,44 @@ class BillShareTest {
     }
 
     @Test
+    fun `after a price drop the sheet opens on the share capped at the bill, so it can be saved`() {
+        val dropped = bill("250", share = "280")
+        val shown = BillShareInput.of(dropped)
+        assertEquals("250", shown.amountText)
+        assertNull(shown.error(dropped.amount))
+    }
+
+    @Test
+    fun `an untouched share keeps what's stored when other fields are saved`() {
+        val dropped = bill("250", share = "280")
+        assertEquals(BigDecimal("280") to null, BillShareInput.of(dropped).toColumns(dropped, BigDecimal("250.00")))
+        val split = bill("250", people = 3)
+        assertEquals(null to 3, BillShareInput.of(split).toColumns(split, split.amount))
+    }
+
+    @Test
+    fun `an edited share or bill amount stores the share as shown`() {
+        val dropped = bill("250", share = "280")
+        val shown = BillShareInput.of(dropped)
+        assertEquals(BigDecimal("100") to null, shown.copy(amountText = "100").toColumns(dropped, dropped.amount))
+        assertEquals(BigDecimal("250") to null, shown.toColumns(dropped, BigDecimal("300")))
+    }
+
+    @Test
+    fun `a people count is refused rather than cut to a different one`() {
+        assertEquals("100", BillShareInput.peopleCount("100"))
+        assertEquals("12", BillShareInput.peopleCount(" 12\n"))
+        assertEquals("", BillShareInput.peopleCount(""))
+        assertNull(BillShareInput.peopleCount("1000"))
+        assertNull(BillShareInput.peopleCount("1.5"))
+    }
+
+    @Test
+    fun `a valid people count has no error while the bill amount is unreadable`() {
+        assertNull(BillShareInput(BillShareMode.EQUAL, peopleText = "3").error(null))
+    }
+
+    @Test
     fun `the sheet opens on the bill's stored share`() {
         assertEquals(BillShareInput(BillShareMode.NONE), BillShareInput.of(bill("300")))
         assertEquals(BillShareInput(BillShareMode.FIXED, amountText = "120.5"), BillShareInput.of(bill("300", share = "120.50")))

@@ -104,25 +104,30 @@ object AmountInput {
 
     /**
      * A sum folded into its result ("120+35" → "155"), leaving a trailing operator out;
-     * null when [text] isn't a sum, or doesn't come to an amount above zero (any amount with [allowNegative]).
+     * null when [text] isn't a sum, or doesn't come to an amount above zero (or zero with [allowZero],
+     * any amount with [allowNegative]).
      */
-    fun fold(text: String, fractionDigits: Int, allowNegative: Boolean = false): String? {
+    fun fold(text: String, fractionDigits: Int, allowNegative: Boolean = false, allowZero: Boolean = false): String? {
         if (!hasOperator(text)) return null
         val finished = text.trimEnd { it in OPERATORS }
-        val result = value(finished, fractionDigits)?.takeIf { allowNegative || it.signum() > 0 } ?: return null
+        val result = value(finished, fractionDigits)?.takeIf { isAmount(it, allowNegative, allowZero) } ?: return null
         return result.stripTrailingZeros().toPlainString()
     }
 
     /**
      * The plain amount [text] hands on: itself, or what a sum comes to so far ("120+" is 120),
-     * or empty when that isn't an amount above zero (any amount with [allowNegative]).
+     * or empty when that isn't an amount above zero (or zero with [allowZero], any amount with [allowNegative]).
      */
-    fun comesTo(text: String, fractionDigits: Int, allowNegative: Boolean = false): String {
+    fun comesTo(text: String, fractionDigits: Int, allowNegative: Boolean = false, allowZero: Boolean = false): String {
         // "−500" is a signed amount, not a sum: handed on as typed, as "500" is (a lone "−" isn't one).
         val unsigned = if (allowNegative) text.removePrefix("−") else text
         if (unsigned != text && !hasOperator(unsigned)) return if (unsigned.isEmpty()) "" else "-$unsigned"
         if (!hasOperator(text)) return text
         val finished = text.trimEnd { it in OPERATORS }
-        return value(finished, fractionDigits)?.takeIf { allowNegative || it.signum() > 0 }?.toPlainString().orEmpty()
+        return value(finished, fractionDigits)?.takeIf { isAmount(it, allowNegative, allowZero) }?.toPlainString().orEmpty()
     }
+
+    /** Whether a sum may come to [result]: above zero, or also zero or below where the field takes them. */
+    fun isAmount(result: BigDecimal, allowNegative: Boolean, allowZero: Boolean): Boolean =
+        allowNegative || result.signum() > 0 || (allowZero && result.signum() == 0)
 }

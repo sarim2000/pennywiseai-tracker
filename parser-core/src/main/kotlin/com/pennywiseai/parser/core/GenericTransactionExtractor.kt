@@ -71,7 +71,7 @@ object GenericTransactionExtractor {
 
     private fun printed(m: MatchResult, body: String): Printed? {
         val tag = (m.groups[1] ?: m.groups[2] ?: m.groups[5])?.value ?: return null
-        val written = (m.groups[3] ?: m.groups[4])?.value ?: return null
+        val written = (m.groups[3] ?: m.groups[4])?.value?.trimEnd(',') ?: return null
         // "12,50" is twelve and a half: a thousands comma always has three digits after it.
         val number = if (DECIMAL_COMMA.matches(written)) written.replace(',', '.') else written.replace(",", "")
         val amount = try { BigDecimal(number) } catch (e: NumberFormatException) { return null }

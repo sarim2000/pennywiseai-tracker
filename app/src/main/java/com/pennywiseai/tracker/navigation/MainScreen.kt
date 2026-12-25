@@ -221,7 +221,8 @@ fun MainScreen(
     // The tab a link (e.g. Ask's "see your bills") jumped to Plan from: Back from Plan's
     // first screen returns there instead of Home. Cleared by any other tab switch.
     var planReturnRoute by rememberSaveable { mutableStateOf<String?>(null) }
-    val currentTab = BottomNavItem.all.firstOrNull { it.route == currentTabRoute } ?: BottomNavItem.Home
+    fun shownTab() = BottomNavItem.all.firstOrNull { it.route == currentTabRoute } ?: BottomNavItem.Home
+    val currentTab = shownTab()
     val stack = tabStacks.getValue(currentTab)
     val topKey = stack.last()
     // The bar shows on a tab-level screen and always highlights the tab on screen,
@@ -787,7 +788,7 @@ fun MainScreen(
                 }
             )
         }
-    })
+    }).letTouchesThroughOnceClosed { it in tabStacks.getValue(tab) && (tab == BottomNavItem.Home || tab == shownTab()) }
     val decoratedTabs = BottomNavItem.all.associateWith { tab ->
         key(tab.route) {
             rememberDecoratedNavEntries(tabStacks.getValue(tab), rememberEntryDecorators(), tabEntries(tab))
@@ -806,6 +807,7 @@ fun MainScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .dropSecondTapAfterClose { tabStacks.getValue(shownTab()) }
         ) {
             // What's New Dialog
             whatsNewVersion?.let { version ->

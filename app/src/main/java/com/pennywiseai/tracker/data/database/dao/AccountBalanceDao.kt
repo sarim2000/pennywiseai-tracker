@@ -12,7 +12,11 @@ import java.time.LocalDateTime
  * both would count it twice. The rows stay, so unlinking the card lists it again.
  *
  * Any sign that it's an account of its own keeps it: a row not from a card's SMS (one set by
- * hand, or an SMS that doesn't say "card"), or a profile picked for it.
+ * hand, or an SMS that doesn't say "card"), a profile picked for it, or another card linked to
+ * it, whose purchases still move it.
+ *
+ * ponytail: "card" is matched in the languages the parsers read it in; a bank whose card SMS has
+ * no such word (STC Bank) keeps its leftover. Store isFromCard on the row if that matters.
  */
 private const val NOT_A_LINKED_CARDS_LEFTOVER = """
     NOT EXISTS (
@@ -22,10 +26,19 @@ private const val NOT_A_LINKED_CARDS_LEFTOVER = """
         WHERE c.card_type = 'DEBIT' AND c.bank_name = ab1.bank_name
             AND c.card_last4 = ab1.account_last4 AND c.account_last4 <> c.card_last4
             AND NOT EXISTS (
+                SELECT 1 FROM cards other
+                WHERE other.bank_name = ab1.bank_name AND other.account_last4 = ab1.account_last4
+                    AND other.card_last4 <> ab1.account_last4
+            )
+            AND NOT EXISTS (
                 SELECT 1 FROM account_balances own
                 WHERE own.bank_name = ab1.bank_name AND own.account_last4 = ab1.account_last4
                     AND (IFNULL(own.source_type, '') <> 'TRANSACTION'
-                        OR own.sms_source NOT LIKE '%card%' OR own.profile_id <> 1)
+                        OR own.profile_id <> 1
+                        OR (own.sms_source NOT LIKE '%card%' AND own.sms_source NOT LIKE '%karta%'
+                            AND own.sms_source NOT LIKE '%بطاق%' AND own.sms_source NOT LIKE '%مدى%'
+                            AND own.sms_source NOT LIKE '%کارت%' AND own.sms_source NOT LIKE '%арт%'
+                            AND own.sms_source NOT LIKE '%АРТ%'))
             )
     )
 """

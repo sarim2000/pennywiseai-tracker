@@ -113,6 +113,24 @@ class BalanceSourceRowsSqlTest {
         assertEquals(setOf("1111", "2222", "3333", "4444", "Other Bank 5555"), listed())
     }
 
+    @Test
+    fun `an account another card is linked to stays`() {
+        for (digits in listOf("1111", "2222", "3333")) balance(BANK, digits, null, smsSource = "Spent 450 From Card x$digits")
+        card("2222", linkedTo = "3333")
+        card("3333", linkedTo = "1111")
+        assertEquals(setOf("1111", "3333"), listed())
+    }
+
+    @Test
+    fun `a card message in another language still counts as a card's`() {
+        balance(BANK, "1111", null, smsSource = "A/c 1111 credited")
+        listOf("شراء مدى *2221", "بطاقة: ***2222", "کارت 2223", "Карта 2224", "KARTA 2225").forEachIndexed { i, sms ->
+            balance(BANK, "222${i + 1}", null, smsSource = sms)
+            card("222${i + 1}", linkedTo = "1111")
+        }
+        assertEquals(setOf("1111"), listed())
+    }
+
     private fun card(last4: String, linkedTo: String?) = insert(
         "cards",
         mapOf("id" to nextId++, "card_last4" to last4, "card_type" to "DEBIT", "bank_name" to BANK, "account_last4" to linkedTo)

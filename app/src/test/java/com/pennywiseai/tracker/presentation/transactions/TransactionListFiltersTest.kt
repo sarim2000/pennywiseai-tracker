@@ -303,6 +303,14 @@ class TransactionListFiltersTest {
     }
 
     @Test
+    fun `a linked card's purchases show under its account, another card's do not`() {
+        val rows = listOf(tx(1), tx(2, last4 = "7777"), tx(3, last4 = "8888"), tx(4, last4 = "7777", bank = "Other Bank"))
+        val cards = mapOf("Test Bank_7777" to target)
+        assertEquals(listOf(1L, 2L), ids(filterTrackedTransactionsByAccount(rows, target, null, emptySet(), emptyMap(), cards)))
+        assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, null, setOf(target, "Test Bank_7777"), emptyMap(), cards)))
+    }
+
+    @Test
     fun `with no account filter only tracked rows are kept`() {
         val rows = listOf(transfer(1, from = "0000", to = "1234"), tx(2))
         assertEquals(listOf(2L), ids(filterTrackedTransactionsByAccount(rows, null, null, setOf(ignoredKey), emptyMap())))

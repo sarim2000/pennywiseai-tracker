@@ -265,6 +265,7 @@ object BrandIcons {
         "glomark" to R.drawable.ic_brand_glomark,
         "keells" to R.drawable.ic_brand_keells,
         // Egypt and MENA: payments, telecoms, shops and subscriptions
+        "instamart" to R.drawable.ic_brand_swiggy,
         "instapay" to R.drawable.ic_brand_instapay,
         "orange" to R.drawable.ic_brand_orange,
         "orange - home" to R.drawable.ic_brand_orange,

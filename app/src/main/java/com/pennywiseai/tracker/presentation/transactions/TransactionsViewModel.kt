@@ -135,6 +135,9 @@ class TransactionsViewModel @Inject constructor(
     private val _profileAccountKeys = MutableStateFlow<Map<Long, Set<String>>>(emptyMap())
     val profileAccountKeys: StateFlow<Map<Long, Set<String>>> = _profileAccountKeys.asStateFlow()
 
+    // Each linked card's key to its account's, so the account filter keeps the card's purchases.
+    private val _cardAccounts = MutableStateFlow<Map<String, String>>(emptyMap())
+
     // Account filter — null means "All accounts". Key is "bankName_accountLast4".
     private val _accountFilter = MutableStateFlow<String?>(null)
     val accountFilter: StateFlow<String?> = _accountFilter.asStateFlow()
@@ -680,6 +683,13 @@ class TransactionsViewModel @Inject constructor(
             ).collect { _ignoredAccountKeys.value = it }
         }
         viewModelScope.launch {
+            combine(
+                cardRepository.getAllCards(),
+                accountBalanceRepository.getAllLatestBalances(),
+                IgnoredAccountsStore.Companion::linkedCardAccounts,
+            ).collect { _cardAccounts.value = it }
+        }
+        viewModelScope.launch {
             availableTags.collect { tags ->
                 setTags(_tagFilter.value, _alsoTagFilter.value) { name -> tags.any { it.equals(name, ignoreCase = true) } }
             }
@@ -747,6 +757,7 @@ class TransactionsViewModel @Inject constructor(
             _selectedProfileId.map { Unit },
             _profileAccountKeys.map { Unit },
             _ignoredAccountKeys.map { Unit },
+            _cardAccounts.map { Unit },
             _accountFilter.map { Unit },
             budgetScope.map { Unit },
             budgetScopes.map { Unit },
@@ -787,7 +798,8 @@ class TransactionsViewModel @Inject constructor(
                         accountKey,
                         profileId,
                         _ignoredAccountKeys.value,
-                        _profileAccountKeys.value
+                        _profileAccountKeys.value,
+                        _cardAccounts.value
                     ),
                     tag,
                     transactionTagsMap.value,

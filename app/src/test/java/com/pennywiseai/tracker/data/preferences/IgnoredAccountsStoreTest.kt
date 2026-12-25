@@ -104,11 +104,11 @@ class IgnoredAccountsStoreTest {
     }
 
     @Test
-    fun `a linked card's rows belong to its account, even when it left an account under its own digits`() {
+    fun `a linked card's rows belong to its account, unless its digits are an account's too`() {
         val cards = listOf(debitCard("8811", "4321"), debitCard("9999", "4321"), debitCard("8812", null), debitCard("8813", "0000"),
             debitCard("8814", "4321").copy(cardType = CardType.CREDIT))
         assertEquals(
-            listOf("8811", "9999").associate { keyFor("HDFC Bank", it) to keyFor("HDFC Bank", "4321") },
+            mapOf(keyFor("HDFC Bank", "8811") to keyFor("HDFC Bank", "4321")),
             IgnoredAccountsStore.linkedCardAccounts(cards, listOf(account("4321"), account("9999"))),
         )
     }

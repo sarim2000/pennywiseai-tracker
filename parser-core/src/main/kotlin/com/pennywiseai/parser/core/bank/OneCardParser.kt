@@ -34,6 +34,11 @@ class OneCardParser : BankParser() {
         )
     }
 
+    // "You've fueled up for Rs. X at …": none of the wording says spent or debited.
+    override fun extractTransactionType(message: String): TransactionType? =
+        if (message.contains("on card ending", ignoreCase = true)) TransactionType.CREDIT
+        else super.extractTransactionType(message)
+
     override fun extractAmount(message: String): BigDecimal? {
         // Generic pattern: "for Rs. X at" - covers most OneCard formats
         // Examples: "fueled up for Rs. X at", "hand-picked groceries for Rs. X at", etc.
@@ -85,7 +90,7 @@ class OneCardParser : BankParser() {
     override fun extractMerchant(message: String, sender: String): String? {
         // Pattern: "at MERCHANT on card" - for fuel transactions
         val atMerchantOnCardPattern = Regex(
-            """at\s+([^•\n]+?)\s+on\s+card""",
+            """\bat\s+([^•\n]+?)\s+on\s+card""",
             RegexOption.IGNORE_CASE
         )
         atMerchantOnCardPattern.find(message)?.let { match ->
@@ -97,7 +102,7 @@ class OneCardParser : BankParser() {
 
         // Pattern: "on MERCHANT on card" - extract merchant between "on" and "on card"
         val merchantPattern = Regex(
-            """on\s+([^•\n]+?)\s+on\s+card""",
+            """\bon\s+([^•\n]+?)\s+on\s+card""",
             RegexOption.IGNORE_CASE
         )
         merchantPattern.find(message)?.let { match ->

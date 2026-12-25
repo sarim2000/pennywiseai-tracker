@@ -16,7 +16,7 @@ class LazyPayParser : BankParser() {
     override fun canHandle(sender: String): Boolean {
         val normalizedSender = sender.uppercase()
         return normalizedSender.contains("LZYPAY") ||
-                normalizedSender.contains("LAZYPAY")
+            normalizedSender.contains("LAZYPAY")
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
@@ -47,11 +47,6 @@ class LazyPayParser : BankParser() {
             if (cleanedMerchant.isNotEmpty()) {
                 return cleanedMerchant
             }
-        }
-
-        // Pattern 2: Repayment messages
-        if (message.contains("against your LazyPay statement", ignoreCase = true)) {
-            return "LazyPay Repayment"
         }
 
         // Default to LazyPay if no specific merchant found
@@ -107,6 +102,9 @@ class LazyPayParser : BankParser() {
             return false
         }
 
+        // Paying the LazyPay bill: the purchases were already counted when they were made
+        if (lowerMessage.contains("against your lazypay statement")) return false
+
         // Skip promotional messages
         if (lowerMessage.contains("offer") ||
             lowerMessage.contains("get cashback") ||
@@ -124,7 +122,6 @@ class LazyPayParser : BankParser() {
         val transactionKeywords = listOf(
             "payment of",
             "was successful",
-            "against your lazypay statement",
             "thanks for your payment"
         )
 

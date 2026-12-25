@@ -75,6 +75,15 @@ class EmiratesIslamicParser : UAEBankParser() {
         return transactionKeywords.any { lowerMessage.contains(it) }
     }
 
+    // The "Amount:" line only: a merchant like "EMARAT 7150" or "STEAMGAMES.COM 4259522"
+    // comes before it and reads as a currency code and a number.
+    override fun extractAmount(message: String): BigDecimal? =
+        AMOUNT_LINE.find(message)?.groupValues?.get(2)?.replace(",", "")?.toBigDecimalOrNull()
+            ?: super.extractAmount(message)
+
+    override fun extractCurrency(message: String): String? =
+        AMOUNT_LINE.find(message)?.groupValues?.get(1)?.uppercase() ?: super.extractCurrency(message)
+
     override fun extractTransactionType(message: String): TransactionType? {
         val lowerMessage = message.lowercase()
 
@@ -158,6 +167,7 @@ class EmiratesIslamicParser : UAEBankParser() {
 
     private companion object {
         val WHITESPACE = Regex("\\s+")
+        val AMOUNT_LINE = Regex("""\bAmount:\s*([A-Z]{3})\s*(\d[0-9,]*(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
         val CREDIT_PURCHASE = Regex(
             """^\s*Credit\s+Card\s+Purchase\s+Card\s+Ending:\s*([0-9]{4})(?!\d)""",
             RegexOption.IGNORE_CASE

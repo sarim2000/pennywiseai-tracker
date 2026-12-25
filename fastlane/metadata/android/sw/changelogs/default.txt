@@ -1,7 +1,0 @@
-• Scan a receipt to fill the Add form automatically (Standard plan)
-• Investment accounts now track invested amount, current value, and gain
-• Get a reminder before your credit card bill is due
-• Net worth over time chart on the Net worth screen
-• Insights charts income alongside spending each cycle, and shows how much you saved
-• Link a refund or money received to the original purchase it pays back
-• Split a card purchase with people (not only bank or cash expenses)

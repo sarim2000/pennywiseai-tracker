@@ -276,4 +276,39 @@ T&C. Ignore if paid""",
             ),
             "HDFC Pixel Play Factory Tests"
         )
+
+    @TestFactory
+    fun `hdfc deposits name interest and the paying company`(): List<DynamicTest> = ParserTestUtils.runTestSuite(
+        HDFCBankParser(),
+        listOf(
+            ParserTestCase(
+                name = "Interest",
+                message = "Update! INR 13,460.00 deposited in HDFC Bank A/c XX1111 on 30-JUN-30 for Interest paid till 30-JUN-2030.Avl bal INR 20,580.25. Cheque deposits in A/C are subject to clearing",
+                sender = "JM-HDFCBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("13460.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "Interest",
+                    accountLast4 = "1111",
+                    balance = BigDecimal("20580.25")
+                )
+            ),
+            ParserTestCase(
+                name = "Fund transfer from a broker",
+                message = "Update! INR 10,000.00 deposited in HDFC Bank A/c XX1111 on 16-OCT-30 for FT- TESTREF0001-BSE-XXXXXXXXXX1111 - TEST BROKER PVT LTD DSCNB A/C -.Avl bal INR 11,653.89. Cheque deposits in A/C are subject to clearing",
+                sender = "VM-HDFCBK",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("10000.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "TEST BROKER",
+                    accountLast4 = "1111",
+                    balance = BigDecimal("11653.89")
+                )
+            )
+        ),
+        emptyList(),
+        "HDFC Bank deposits"
+    )
 }

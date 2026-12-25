@@ -58,6 +58,10 @@ class JKBankParser : BaseIndianBankParser() {
         // Use the already parsed reference to ensure consistency with extractReference
         val reference = transaction.reference
         val transactionTime = extractTransactionTime(smsBody)
+        // "33177.3" used to be read as 33177: hashed that way still, or a rescan adds the row again.
+        val hashBalance = transaction.balance
+            ?.let { if (it.scale() == 1) it.setScale(0, RoundingMode.DOWN) else it }
+            ?.setScale(2, RoundingMode.HALF_UP)
 
         // Build hash based on what's available (in order of preference)
         val hashData = when {
@@ -74,9 +78,8 @@ class JKBankParser : BaseIndianBankParser() {
 
             // GOOD: Amount + Transaction Time + Balance
             // Transaction time helps identify the actual transaction, not SMS time
-            transactionTime != null && transaction.balance != null -> {
-                val normalizedBalance = transaction.balance.setScale(2, RoundingMode.HALF_UP)
-                "JKBANK|$normalizedAmount|TIME:$transactionTime|BAL:$normalizedBalance"
+            transactionTime != null && hashBalance != null -> {
+                "JKBANK|$normalizedAmount|TIME:$transactionTime|BAL:$hashBalance"
             }
 
             // FALLBACK: Amount + Transaction Time
@@ -86,9 +89,8 @@ class JKBankParser : BaseIndianBankParser() {
 
             // FALLBACK: Amount + Sender + Closing Balance
             // Balance helps differentiate multiple transactions of same amount
-            transaction.balance != null -> {
-                val normalizedBalance = transaction.balance.setScale(2, RoundingMode.HALF_UP)
-                "JKBANK|$normalizedAmount|$sender|BAL:$normalizedBalance"
+            hashBalance != null -> {
+                "JKBANK|$normalizedAmount|$sender|BAL:$hashBalance"
             }
 
             // LAST RESORT: Original method (Amount + Sender + SMS Timestamp)
@@ -185,7 +187,7 @@ class JKBankParser : BaseIndianBankParser() {
         // Check for transaction patterns "by XXX" but skip the amount part
         // Pattern: "Debited by INR 402393 at 10:43 by RTGS-..."
         val transactionByPattern = Regex(
-            """(?:Debited|Credited)\s+by\s+INR\s+[\d,]+(?:\.\d{2})?\s+at\s+[\d:]+\s+by\s+([^.\n]+?)(?:\.|Available|$)""",
+            """(?:Debited|Credited)\s+by\s+INR\s+[\d,]+(?:\.\d{1,2})?\s+at\s+[\d:]+\s+by\s+([^.\n]+?)(?:\.|Available|$)""",
             RegexOption.IGNORE_CASE
         )
         transactionByPattern.find(message)?.let { match ->
@@ -204,6 +206,9 @@ class JKBankParser : BaseIndianBankParser() {
                 merchant.contains("CLEARING CORPO", ignoreCase = true) -> "Clearing Corporation"
                 merchant.contains("NSE CLEARING", ignoreCase = true) -> "NSE Clearing"
                 merchant.contains("BSE CLEARING", ignoreCase = true) -> "BSE Clearing"
+                // "NEFT-TUCK SHOP ACCOUNT-PUN", "RTGS-SENDER NAME"
+                TRANSFER_NAME.containsMatchIn(merchant) ->
+                    cleanMerchantName(TRANSFER_NAME.find(merchant)!!.groupValues[1])
                 // Generic transfer types (only if not charges)
                 merchant.contains("RTGS", ignoreCase = true) && !merchant.contains(
                     "CLEARING",
@@ -330,10 +335,10 @@ class JKBankParser : BaseIndianBankParser() {
             lowerMessage.contains("iccl") ||
             lowerMessage.contains("nsccl")
         ) {
-            // Clearing corporations handle investment transactions
-            // Credits are redemptions/dividends, debits are investments
+            // Clearing corporations handle investment transactions: debits are investments,
+            // credits are money coming back (a sale, redemption or dividend).
             return when {
-                lowerMessage.contains("credited") -> TransactionType.INVESTMENT
+                lowerMessage.contains("credited") -> TransactionType.INCOME
                 lowerMessage.contains("debited") -> TransactionType.INVESTMENT
                 else -> null
             }
@@ -417,20 +422,20 @@ class JKBankParser : BaseIndianBankParser() {
         val balancePatterns = listOf(
             // Available Bal is INR XXXX Cr/Dr
             Regex(
-                """Available\s+Bal\s+is\s+INR\s*([0-9,]+(?:\.\d{2})?)\s*(?:Cr|Dr)?""",
+                """Available\s+Bal\s+is\s+INR\s*([0-9,]+(?:\.\d{1,2})?)\s*(?:Cr|Dr)?""",
                 RegexOption.IGNORE_CASE
             ),
             // A/C Bal is INR XXXX Cr/Dr
             Regex(
-                """A/C\s+Bal\s+is\s+INR\s*([0-9,]+(?:\.\d{2})?)\s*(?:Cr|Dr)?""",
+                """A/C\s+Bal\s+is\s+INR\s*([0-9,]+(?:\.\d{1,2})?)\s*(?:Cr|Dr)?""",
                 RegexOption.IGNORE_CASE
             ),
             // Avl Bal: Rs.XXXX
-            Regex("""Avl\s+Bal[:\s]+Rs\.?\s*([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE),
+            Regex("""Avl\s+Bal[:\s]+Rs\.?\s*([0-9,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE),
             // Balance: Rs.XXXX
-            Regex("""Balance[:\s]+Rs\.?\s*([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE),
+            Regex("""Balance[:\s]+Rs\.?\s*([0-9,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE),
             // Bal Rs.XXXX
-            Regex("""Bal\s+Rs\.?\s*([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
+            Regex("""Bal\s+Rs\.?\s*([0-9,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
         )
 
         for (pattern in balancePatterns) {
@@ -521,6 +526,7 @@ class JKBankParser : BaseIndianBankParser() {
     }
 
     private companion object {
+        val TRANSFER_NAME = Regex("""^(?:NEFT|RTGS|IMPS)-\s*([A-Z][A-Z .&'-]+)$""", RegexOption.IGNORE_CASE)
         val BY_AMOUNT = Regex("""^by\s+(?:INR|Rs\.?)\s*\d""", RegexOption.IGNORE_CASE)
         val DLT_PATTERNS = listOf(
             Regex("^[A-Z]{2}-JKB.*$"),

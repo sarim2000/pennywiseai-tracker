@@ -325,4 +325,25 @@ class SBIBankParserTest {
 
         return ParserTestUtils.runFactoryTestSuite(cases, "SBI Card factory tests")
     }
+
+    @TestFactory
+    fun `sbi government benefit keeps its account`(): List<DynamicTest> = ParserTestUtils.runTestSuite(
+        SBIBankParser(),
+        listOf(
+            ParserTestCase(
+                name = "DBT credit",
+                message = "Dear Customer, DBT/Govt. payment of Rs. 2,000.00 credited to your Acc No. XXXXX111111 on 14/08/30-SBI",
+                sender = "AD-CBSSBI-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("2000.00"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "Government payment",
+                    accountLast4 = "1111"
+                )
+            )
+        ),
+        emptyList(),
+        "SBI DBT"
+    )
 }

@@ -9,6 +9,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,6 +34,7 @@ import com.pennywiseai.tracker.ui.theme.Spacing
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
+import kotlinx.serialization.builtins.ListSerializer
 import java.util.UUID
 
 /**
@@ -80,8 +83,9 @@ fun CreateRuleScreen(
     allAccounts: List<RulesViewModel.AccountInfo> = emptyList(),
     allCategories: List<CategoryEntity> = emptyList()
 ) {
-    var ruleName by remember(existingRule) { mutableStateOf(existingRule?.name ?: "") }
-    var description by remember(existingRule) { mutableStateOf(existingRule?.description ?: "") }
+    // Saved, not just remembered: a theme switch or rotation recreates the activity mid-edit.
+    var ruleName by rememberSaveable(existingRule) { mutableStateOf(existingRule?.name ?: "") }
+    var description by rememberSaveable(existingRule) { mutableStateOf(existingRule?.description ?: "") }
 
     // Initialize conditions list from existing rule or use single default condition
     val openedConditions = remember(existingRule) {
@@ -93,7 +97,10 @@ fun CreateRuleScreen(
             )
         )
     }
-    var conditions by remember(existingRule) { mutableStateOf(openedConditions) }
+    var conditions by rememberSerializable(
+        existingRule,
+        stateSerializer = ListSerializer(RuleCondition.serializer())
+    ) { mutableStateOf<List<RuleCondition>>(openedConditions) }
 
     // Initialize actions list from existing rule or use a single default action
     val openedActions = remember(existingRule) {
@@ -106,7 +113,10 @@ fun CreateRuleScreen(
                 )
             )
     }
-    var actions by remember(existingRule) { mutableStateOf(openedActions) }
+    var actions by rememberSerializable(
+        existingRule,
+        stateSerializer = ListSerializer(RuleAction.serializer())
+    ) { mutableStateOf(openedActions) }
 
     // Saving pops this screen itself; only Back and the close button come through here.
     val close = discardChangesGuard(

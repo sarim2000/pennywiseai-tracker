@@ -13,8 +13,10 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.translate
@@ -366,20 +368,23 @@ fun PennyWiseNavHost(
                         // Stable id for a duplicate, kept across recompositions/config changes.
                         val duplicateId = rememberSaveable { java.util.UUID.randomUUID().toString() }
 
+                        // The rule as first loaded, kept from then on: one changed or deleted elsewhere
+                        // must not reset or blank an open form.
+                        val sourceId = createRule.ruleId ?: createRule.duplicateFromId
+                        var source by remember { mutableStateOf<com.pennywiseai.tracker.domain.model.rule.TransactionRule?>(null) }
+                        if (source == null) source = rules.firstOrNull { it.id == sourceId }
+                        // Wait for it: a form opened without it would reset, and drop edits restored
+                        // after the app was killed, when it arrives.
+                        if (sourceId != null && source == null) return@entry
+
                         // Edit prefills from the saved rule; duplicate prefills from the source but
                         // becomes a fresh rule (new id, "(copy)" name) so saving inserts a new one.
-                        val prefillRule = when {
-                            createRule.ruleId != null ->
-                                rules.firstOrNull { it.id == createRule.ruleId }
-                            createRule.duplicateFromId != null ->
-                                rules.firstOrNull { it.id == createRule.duplicateFromId }?.let { source ->
-                                    source.copy(
-                                        id = duplicateId,
-                                        name = androidx.compose.ui.res.stringResource(com.pennywiseai.tracker.R.string.rules_copy_name, source.name),
-                                        isSystemTemplate = false
-                                    )
-                                }
-                            else -> null
+                        val prefillRule = source?.let {
+                            if (isEditing) it else it.copy(
+                                id = duplicateId,
+                                name = androidx.compose.ui.res.stringResource(com.pennywiseai.tracker.R.string.rules_copy_name, it.name),
+                                isSystemTemplate = false
+                            )
                         }
                         val accounts by rulesViewModel.accounts.collectAsStateWithLifecycle()
                         val categories by rulesViewModel.categories.collectAsStateWithLifecycle()

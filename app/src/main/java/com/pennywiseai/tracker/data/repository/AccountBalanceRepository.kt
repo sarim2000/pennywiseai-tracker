@@ -1508,6 +1508,13 @@ open class AccountBalanceRepository @Inject constructor(
         accountBalanceDao.getAllLatestBalancesOnce()
 
     /**
+     * [getAllLatestBalancesOnce] with the account a linked debit card made for itself too: for a
+     * rebuild, which puts back what it wipes whether or not the account is listed.
+     */
+    suspend fun getEveryLatestBalanceOnce(): List<AccountBalanceEntity> =
+        accountBalanceDao.getAllBalancesOnce().distinctBy { it.bankName to it.accountLast4 }
+
+    /**
      * Drops the balance rows the app *derived* from transactions, after those
      * transactions have been deleted wholesale.
      *

@@ -88,6 +88,13 @@ class OneCardParser : BankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
+        // "Rs. X at MERCHANT on card" / "Rs. X on MERCHANT on card": from the amount on, so an
+        // "at" or "on" inside the name ("The Inn at Test Lake") doesn't cut it.
+        AFTER_AMOUNT.find(message)?.let { match ->
+            val merchant = cleanMerchantName(match.groupValues[1].trim())
+            if (isValidMerchantName(merchant)) return merchant
+        }
+
         // Pattern: "at MERCHANT on card" - for fuel transactions
         val atMerchantOnCardPattern = Regex(
             """\bat\s+([^•\n]+?)\s+on\s+card""",
@@ -148,6 +155,13 @@ class OneCardParser : BankParser() {
     override fun isTransactionMessage(message: String): Boolean {
         val lowerMessage = message.lowercase()
 
+        if (lowerMessage.contains("declined") ||
+            lowerMessage.contains("failed") ||
+            lowerMessage.contains("unsuccessful")
+        ) {
+            return false
+        }
+
         // Skip promotional messages
         if (lowerMessage.contains("offer") ||
             lowerMessage.contains("cashback offer") ||
@@ -175,5 +189,9 @@ class OneCardParser : BankParser() {
 
         // Fall back to base class for other checks
         return super.isTransactionMessage(message)
+    }
+
+    private companion object {
+        val AFTER_AMOUNT = Regex("""Rs\.?\s*[0-9,]+(?:\.\d+)?\s+(?:at|on)\s+(.+?)\s+on\s+card\b""", RegexOption.IGNORE_CASE)
     }
 }

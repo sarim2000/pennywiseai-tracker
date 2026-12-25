@@ -167,7 +167,7 @@ class EmiratesIslamicParser : UAEBankParser() {
 
     private companion object {
         val WHITESPACE = Regex("\\s+")
-        val AMOUNT_LINE = Regex("""\bAmount:\s*([A-Z]{3})\s*(\d[0-9,]*(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
+        val AMOUNT_LINE = Regex("""(?<!Available )\bAmount:\s*([A-Z]{3})\s*(\d[0-9,]*(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
         val CREDIT_PURCHASE = Regex(
             """^\s*Credit\s+Card\s+Purchase\s+Card\s+Ending:\s*([0-9]{4})(?!\d)""",
             RegexOption.IGNORE_CASE

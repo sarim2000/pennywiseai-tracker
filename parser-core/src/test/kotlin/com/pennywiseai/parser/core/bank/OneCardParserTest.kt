@@ -50,6 +50,24 @@ class OneCardParserTest {
                 )
             ),
             ParserTestCase(
+                name = "Merchant with at in its name",
+                message = "Bon Voyage. You've made a booking of Rs. 95.00 on The Inn at Test Lake on card ending XX1234",
+                sender = "CP-OneCrd-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("95.00"),
+                    currency = "INR",
+                    type = TransactionType.CREDIT,
+                    merchant = "The Inn at Test Lake",
+                    accountLast4 = "1234"
+                )
+            ),
+            ParserTestCase(
+                name = "Declined",
+                message = "You've attempted a transaction of Rs. 95.00 on Test Mart on card ending XX1234. Transaction declined.",
+                sender = "CP-OneCrd-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
                 name = "Bill payment received",
                 message = "Hola! that was sweet. We have received payment against your OneCard for Rs. 9,596.97 on 02 Jan 2030",
                 sender = "CP-OneCrd-S",

@@ -25,6 +25,18 @@ class JKBankParserTest {
                     reference = "100000000001",
                     accountLast4 = "1111"
                 )
+            ),
+            ParserTestCase(
+                name = "Payer whose name starts with RS",
+                message = "Your A/c XXXXXXXX1111 has been credited with INR 500.00 by RS TRADERS. JK BANK",
+                sender = "AD-JKBANK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500.00"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "RS TRADERS",
+                    accountLast4 = "1111"
+                )
             )
         ),
         emptyList(),

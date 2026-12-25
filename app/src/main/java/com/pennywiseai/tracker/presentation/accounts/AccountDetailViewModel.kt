@@ -130,8 +130,9 @@ class AccountDetailViewModel @Inject constructor(
         val own = transactionRepository.getTransactionsByAccount(bankName, accountLast4)
         cards.fold(own) { rows, card ->
             rows.combine(transactionRepository.getTransactionsByAccount(bankName, card)) { all, cardRows ->
-                // The card's query also returns the bank's rows with no account, already in the list.
-                (all + cardRows.filter { it.accountNumber == card }).distinctBy { it.id }.sortedByDescending { it.dateTime }
+                // The card's query also returns the bank's rows with no account, already in the
+                // list, and other banks' transfers naming the card's digits.
+                (all + cardRows.filter { it.bankName == bankName && it.accountNumber == card }).distinctBy { it.id }.sortedByDescending { it.dateTime }
             }
         }
     }

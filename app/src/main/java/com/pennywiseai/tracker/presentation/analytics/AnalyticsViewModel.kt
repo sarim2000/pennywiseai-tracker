@@ -268,9 +268,12 @@ class AnalyticsViewModel @Inject constructor(
             filters.tagFilter
         )
     }.combine(
-        combine(accountBalanceRepository.getAllLatestBalances(), cardRepository.getAllCards()) { balances, cards ->
-            balances to cards
-        }
+        combine(
+            accountBalanceRepository.getAllLatestBalances(),
+            cardRepository.getAllCards(),
+            ignoredAccountsStore.keysFlow,
+            ::Triple
+        )
     ) { fs, accounts ->
         fs to accounts
     }.combine(categoryIndex) { (fs, accounts), index ->
@@ -279,7 +282,7 @@ class AnalyticsViewModel @Inject constructor(
         triple to tagMap
     }.flatMapLatest { (triple, tagMap) ->
         val (filterState, accounts, catIndex) = triple
-        val (balances, cards) = accounts
+        val (balances, cards, ignoredKeys) = accounts
         val categoryColorMap = catIndex.colors
         // The filtered breakdown shows each category in the family separately.
         val categoryFilterSet = filterState.categoryFilter?.let { catIndex.all.expandWithChildren(listOf(it)) }
@@ -316,7 +319,7 @@ class AnalyticsViewModel @Inject constructor(
             fun scopeTransactions(
                 txs: List<TransactionWithSplits>
             ): List<TransactionWithSplits> {
-                val hidden = IgnoredAccountsStore.withLinkedCards(ignoredAccountsStore.keys(), cards, balances)
+                val hidden = IgnoredAccountsStore.withLinkedCards(ignoredKeys, cards, balances)
                 val cardAccounts = IgnoredAccountsStore.linkedCardAccounts(cards, balances).filterValues { it !in hidden }
                 val profileKeys = buildProfileAccountKeys(balances)
                 val keptIds = filterTransactionsByProfile(

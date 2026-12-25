@@ -414,7 +414,7 @@ class SBIBankParser : BaseIndianBankParser() {
         }
 
         // "credited to your Acc No. XXXXX861309"
-        Regex("""\bAcc\s+No\.?\s*([X*\d]+)""", RegexOption.IGNORE_CASE).find(message)?.let { match ->
+        Regex("""\bAcc\s+No\.?\s*([X*\d]*\d{4})(?![X*\d])""", RegexOption.IGNORE_CASE).find(message)?.let { match ->
             return extractLast4Digits(match.groupValues[1])
         }
 

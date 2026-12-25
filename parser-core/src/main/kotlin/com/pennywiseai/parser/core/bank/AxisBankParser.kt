@@ -213,7 +213,7 @@ class AxisBankParser : BaseIndianBankParser() {
         }
 
         // "Your A/c has been debited towards Google Play for INR 15.00 on 21-08-25."
-        Regex("""\bdebited\s+towards\s+(.+?)\s+for\s+(?:INR|Rs)\b""", RegexOption.IGNORE_CASE).find(message)?.let { match ->
+        Regex("""\bdebited\s+towards\s+(.+?)\s+for\s+(?:INR|Rs\.?)\s*[\d,]+(?:\.\d+)?\s+on\b""", RegexOption.IGNORE_CASE).find(message)?.let { match ->
             val merchant = cleanMerchantName(match.groupValues[1].trim())
             if (isValidMerchantName(merchant)) return merchant
         }

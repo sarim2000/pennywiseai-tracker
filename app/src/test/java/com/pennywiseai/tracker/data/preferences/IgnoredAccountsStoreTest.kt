@@ -102,4 +102,14 @@ class IgnoredAccountsStoreTest {
         val keys = withLinkedCards(ignored, listOf(debitCard("9999", "4321")), listOf(account("9999")))
         assertFalse(isIgnored(keys, "HDFC Bank", "9999"))
     }
+
+    @Test
+    fun `a linked card's rows belong to its account, even when it left an account under its own digits`() {
+        val cards = listOf(debitCard("8811", "4321"), debitCard("9999", "4321"), debitCard("8812", null), debitCard("8813", "0000"),
+            debitCard("8814", "4321").copy(cardType = CardType.CREDIT))
+        assertEquals(
+            listOf("8811", "9999").associate { keyFor("HDFC Bank", it) to keyFor("HDFC Bank", "4321") },
+            IgnoredAccountsStore.linkedCardAccounts(cards, listOf(account("4321"), account("9999"))),
+        )
+    }
 }

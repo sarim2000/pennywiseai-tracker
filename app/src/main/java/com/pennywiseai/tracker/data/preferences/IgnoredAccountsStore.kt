@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.pennywiseai.tracker.core.TransactionWidgets
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.CardEntity
+import com.pennywiseai.tracker.data.database.entity.CardType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -91,6 +92,23 @@ class IgnoredAccountsStore @Inject constructor(
                 // leave it, and lose only the card rows we can't separate.
                 if (cardKey in accountKeys && cardKey !in ignored) null else cardKey
             }
+        }
+
+        /**
+         * Each linked card's key to the key of the account it draws on, whose spending its
+         * rows are. Left out: a card whose account isn't here. A card used before it was
+         * linked left an account under its own digits, so unlike [withLinkedCards] that
+         * doesn't leave it out: here the cost of a real clash is a few extra rows, not hidden ones.
+         */
+        fun linkedCardAccounts(cards: List<CardEntity>, balances: List<AccountBalanceEntity>): Map<String, String> {
+            val accountKeys = balances.map { keyFor(it.bankName, it.accountLast4) }.toSet()
+            return cards.mapNotNull { card ->
+                // A debit card corrected to credit keeps its link, but its spending is its own.
+                if (card.cardType != CardType.DEBIT) return@mapNotNull null
+                val account = card.accountLast4?.let { keyFor(card.bankName, it) } ?: return@mapNotNull null
+                val cardKey = keyFor(card.bankName, card.cardLast4)
+                if (account in accountKeys) cardKey to account else null
+            }.toMap()
         }
 
         /**

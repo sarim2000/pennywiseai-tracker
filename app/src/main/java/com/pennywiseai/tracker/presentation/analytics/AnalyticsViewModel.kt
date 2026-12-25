@@ -13,6 +13,7 @@ import com.pennywiseai.tracker.data.database.entity.parentNameOf
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
+import com.pennywiseai.tracker.data.repository.CardRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.ProfileRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
@@ -91,6 +92,7 @@ class AnalyticsViewModel @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
     private val currencyConversionService: CurrencyConversionService,
     private val accountBalanceRepository: AccountBalanceRepository,
+    private val cardRepository: CardRepository,
     private val profileRepository: ProfileRepository,
     private val categoryRepository: CategoryRepository,
     private val tagRepository: TagRepository,
@@ -265,14 +267,22 @@ class AnalyticsViewModel @Inject constructor(
             filters.accountFilter,
             filters.tagFilter
         )
-    }.combine(accountBalanceRepository.getAllLatestBalances()) { fs, balances ->
-        fs to balances
-    }.combine(categoryIndex) { (fs, balances), index ->
-        Triple(fs, balances, index)
+    }.combine(
+        combine(
+            accountBalanceRepository.getAllLatestBalances(),
+            cardRepository.getAllCards(),
+            ignoredAccountsStore.keysFlow,
+            ::Triple
+        )
+    ) { fs, accounts ->
+        fs to accounts
+    }.combine(categoryIndex) { (fs, accounts), index ->
+        Triple(fs, accounts, index)
     }.combine(tagRepository.observeTransactionTagNames()) { triple, tagMap ->
         triple to tagMap
     }.flatMapLatest { (triple, tagMap) ->
-        val (filterState, balances, catIndex) = triple
+        val (filterState, accounts, catIndex) = triple
+        val (balances, cards, ignoredKeys) = accounts
         val categoryColorMap = catIndex.colors
         // The filtered breakdown shows each category in the family separately.
         val categoryFilterSet = filterState.categoryFilter?.let { catIndex.all.expandWithChildren(listOf(it)) }
@@ -309,7 +319,8 @@ class AnalyticsViewModel @Inject constructor(
             fun scopeTransactions(
                 txs: List<TransactionWithSplits>
             ): List<TransactionWithSplits> {
-                val hidden = ignoredAccountsStore.keys()
+                val hidden = IgnoredAccountsStore.withLinkedCards(ignoredKeys, cards, balances)
+                val cardAccounts = IgnoredAccountsStore.linkedCardAccounts(cards, balances).filterValues { it !in hidden }
                 val profileKeys = buildProfileAccountKeys(balances)
                 val keptIds = filterTransactionsByProfile(
                     txs.map { it.transaction },
@@ -318,12 +329,17 @@ class AnalyticsViewModel @Inject constructor(
                 ).mapTo(HashSet()) { it.id }
                 val accountKey = filterState.accountFilter
                 val tagged = filterByTag(txs, filterState.tagFilter, tagMap) { it.transaction.id }
-                return tagged.filter { tw ->
-                    val txAccountKey =
-                        "${tw.transaction.bankName}_${tw.transaction.accountNumber}"
-                    tw.transaction.id in keptIds &&
-                        txAccountKey !in hidden &&
-                        (accountKey.isNullOrBlank() || txAccountKey == accountKey)
+                return tagged.mapNotNull { tw ->
+                    val filedKey = accountKeyOf(tw.transaction)
+                    // A linked card's row is its account's: filtered and grouped with it.
+                    val account = cardAccounts[filedKey].takeIf { filedKey != accountKey }
+                    val kept = tw.transaction.id in keptIds && filedKey !in hidden &&
+                        (accountKey.isNullOrBlank() || (account ?: filedKey) == accountKey)
+                    when {
+                        !kept -> null
+                        account == null -> tw
+                        else -> tw.copy(transaction = tw.transaction.copy(accountNumber = account.substringAfterLast('_')))
+                    }
                 }
             }
 

@@ -136,11 +136,19 @@ fun filterTransactionsByAccount(
     }
 }
 
-/** Whether [tx] is filed under the account [accountKey] itself, a wallet's rows (no account number) included. */
-private fun isFiledUnder(tx: TransactionEntity, accountKey: String): Boolean {
+/**
+ * Whether [tx] is filed under the account [accountKey] itself, a wallet's rows (no account
+ * number) and its linked cards' ([cardAccounts]) included.
+ */
+private fun isFiledUnder(
+    tx: TransactionEntity,
+    accountKey: String,
+    cardAccounts: Map<String, String> = emptyMap(),
+): Boolean {
     val wallet = tx.bankName != null && tx.accountNumber == null &&
         "${tx.bankName}_${AccountBalanceEntity.WALLET_ACCOUNT_MARKER}" == accountKey
-    return "${tx.bankName}_${tx.accountNumber}" == accountKey || wallet
+    val key = "${tx.bankName}_${tx.accountNumber}"
+    return key == accountKey || wallet || cardAccounts[key] == accountKey
 }
 
 /**
@@ -151,6 +159,10 @@ private fun isFiledUnder(tx: TransactionEntity, accountKey: String): Boolean {
  * [profileId] (a profile set on the row itself still wins). The account's details
  * screen lists it the same way, so the two lists agree.
  *
+ * A linked card's purchases are filed under the card, so [cardAccounts]
+ * ([com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore.linkedCardAccounts])
+ * says whose they are.
+ *
  * With no account filter this is [filterTrackedByProfile] alone.
  */
 fun filterTrackedTransactionsByAccount(
@@ -159,6 +171,7 @@ fun filterTrackedTransactionsByAccount(
     profileId: Long?,
     ignoredAccountKeys: Set<String>,
     profileAccountKeys: Map<Long, Set<String>>,
+    cardAccounts: Map<String, String> = emptyMap(),
 ): List<TransactionEntity> {
     if (accountKey.isNullOrBlank()) {
         return filterTrackedByProfile(transactions, profileId, ignoredAccountKeys, profileAccountKeys)
@@ -166,13 +179,14 @@ fun filterTrackedTransactionsByAccount(
     val accountProfile = profileAccountKeys.entries.firstOrNull { (_, keys) -> accountKey in keys }?.key
         ?: ProfileEntity.PERSONAL_ID
     val accountIgnored = accountKey in ignoredAccountKeys
+    val linkedCards = if (accountIgnored) emptyMap() else cardAccounts
     // "The account already has its own row" only counts rows this profile tracks: a row the
     // filter drops must not hide the transfer too.
     val ownTracked = transactions.filter {
-        isFiledUnder(it, accountKey) && it.isTracked(profileId, ignoredAccountKeys, profileAccountKeys)
+        isFiledUnder(it, accountKey, linkedCards) && it.isTracked(profileId, ignoredAccountKeys, profileAccountKeys)
     }
     return transactions.filter { tx ->
-        if (isFiledUnder(tx, accountKey)) {
+        if (isFiledUnder(tx, accountKey, linkedCards)) {
             tx.isTracked(profileId, ignoredAccountKeys, profileAccountKeys)
         } else {
             TransferRows.isListedUnder(tx, accountKey, ownTracked) &&

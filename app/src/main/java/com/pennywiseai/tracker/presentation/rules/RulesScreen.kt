@@ -403,6 +403,7 @@ private fun RuleGlyph(rule: TransactionRule, tint: Color) {
         first?.field == TransactionField.TYPE -> Icons.Default.SwapHoriz
         first?.field == TransactionField.TRANSFER_FROM_ACCOUNT ||
             first?.field == TransactionField.TRANSFER_TO_ACCOUNT -> Icons.Default.SyncAlt
+        first?.field == TransactionField.EXCLUDE_FROM_ANALYTICS -> Icons.Default.VisibilityOff
         else -> Icons.AutoMirrored.Filled.Rule
     }
     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(Dimensions.Icon.medium))
@@ -841,6 +842,12 @@ private fun BatchApplyDialog(
                                                     orig.description ?: stringResource(R.string.rules_batch_none),
                                                     mod.description ?: stringResource(R.string.rules_batch_none)
                                                 ),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        if (orig.excludedFromAnalytics != mod.excludedFromAnalytics) {
+                                            Text(
+                                                text = stringResource(R.string.txn_detail_exclude_analytics_title),
                                                 style = MaterialTheme.typography.bodySmall
                                             )
                                         }

@@ -58,6 +58,8 @@ private fun ruleConditionText(condition: RuleCondition): String {
             TransactionField.TAGS -> R.string.rules_preview_field_tags
             TransactionField.TRANSFER_FROM_ACCOUNT -> R.string.rules_preview_field_transfer_from_account
             TransactionField.TRANSFER_TO_ACCOUNT -> R.string.rules_preview_field_transfer_to_account
+            // Action-only, so no rule can carry it here.
+            TransactionField.EXCLUDE_FROM_ANALYTICS -> R.string.rules_preview_field_generic
         }
     )
     val operatorText = stringResource(
@@ -108,6 +110,9 @@ private fun ruleConditionText(condition: RuleCondition): String {
 private fun ruleActionText(action: RuleAction): String {
     if (action.actionType == ActionType.BLOCK) {
         return stringResource(R.string.rules_preview_action_block)
+    }
+    if (action.field == TransactionField.EXCLUDE_FROM_ANALYTICS) {
+        return stringResource(R.string.rules_preview_action_exclude_analytics)
     }
     if (action.field == TransactionField.TAGS) {
         return stringResource(

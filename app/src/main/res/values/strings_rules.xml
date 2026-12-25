@@ -762,6 +762,7 @@
     <string name="rules_preview_op_is_not">is not</string>
     <string name="rules_preview_op_matches">matches</string>
     <string name="rules_preview_action_block">block transaction</string>
+    <string name="rules_preview_action_exclude_analytics">exclude from analytics</string>
     <string name="rules_preview_action_add_tag">add tag %1$s</string>
     <string name="rules_preview_action_remove_tag">remove tag %1$s</string>
     <!-- value, field -->

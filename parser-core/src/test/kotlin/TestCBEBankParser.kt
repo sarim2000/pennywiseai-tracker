@@ -37,7 +37,7 @@ class CBEBankParserTest {
                 message = "Dear [Name] your Account 1*********9388 has been debited with ETB 25.00. Your Current Balance is ETB 3,079.87 Thank you for Banking with CBE! https://apps.cbe.com.et:100/?id=FT25256RP1FK27799388",
                 sender = "CBE",
                 expected = ExpectedTransaction(
-                    amount = BigDecimal("3079.87"),
+                    amount = BigDecimal("25.00"),
                     currency = "ETB",
                     type = TransactionType.EXPENSE,
                     accountLast4 = "9388",
@@ -176,6 +176,45 @@ class CBEBankParserTest {
                     balance = BigDecimal("926115.62")
                 )
             ),
+            ParserTestCase(
+                name = "Account transfer records the total debit, not the service charge",
+                message = "Dear Name You have successfully transferred ETB12000.00 from account 1********2222 to account 1********3333 (Recipient Name Here). Service charge of ETB 5.00 and VAT(15%) of ETB0.75 and Disaster Recovery(5%) of 0.25 with total of ETB12006.00 .Your current balance is ETB8,765.43. Thanks for Banking with CBE.",
+                sender = "CBE",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("12006.00"),
+                    currency = "ETB",
+                    type = TransactionType.EXPENSE,
+                    merchant = "Recipient Name Here",
+                    accountLast4 = "2222",
+                    balance = BigDecimal("8765.43")
+                )
+            ),
+            ParserTestCase(
+                name = "Account transfer with spaces after ETB",
+                message = "Dear Name You have successfully transferred ETB 8,000.00 from account 1********2222 to account 1********3333 (Recipient Name Here). Service charge of ETB 5.00 and VAT(15%) of ETB 0.75 and Disaster Recovery(5%) of 0.25 with a total of ETB 8006.00 .Your current balance is ETB 1,234.56. Thanks for Banking with CBE.",
+                sender = "CBE",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("8006.00"),
+                    currency = "ETB",
+                    type = TransactionType.EXPENSE,
+                    merchant = "Recipient Name Here",
+                    accountLast4 = "2222",
+                    balance = BigDecimal("1234.56")
+                )
+            ),
+            ParserTestCase(
+                name = "Account transfer without a stated total records the amount sent",
+                message = "Dear Name You have successfully transferred ETB700.00 from account 1********2222 to account 1********3333 (Recipient Name Here). Your current balance is ETB1,234.56. Thanks for Banking with CBE.",
+                sender = "CBE",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("700.00"),
+                    currency = "ETB",
+                    type = TransactionType.EXPENSE,
+                    merchant = "Recipient Name Here",
+                    accountLast4 = "2222",
+                    balance = BigDecimal("1234.56")
+                )
+            ),
         )
 
         val handleChecks = listOf(
@@ -191,7 +230,5 @@ class CBEBankParserTest {
             handleCases = handleChecks,
             suiteName = "CBE Parser"
         )
-
-
     }
 }

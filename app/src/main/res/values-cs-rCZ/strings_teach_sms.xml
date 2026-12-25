@@ -31,6 +31,7 @@
     <string name="teach_settled">Nepřidáno: už tam je, nebo ji vaše nastavení přeskakuje.</string>
     <string name="teach_booking_failed">Přidání se nezdařilo. Zpráva zůstává v Nerozpoznané SMS.</string>
     <string name="teach_format_changed">Nový formát od tohoto odesílatele. Naučte ho také.</string>
+    <!-- Under a notification from an app the user tracks, next to the Teach button and the report icon -->
     <string name="teach_find_message">Najít zprávu</string>
     <string name="teach_picker_title">Poslední zprávy o penězích</string>
     <string name="teach_picker_body">Z vaší schránky: zprávy, které vypadají jako o penězích, ale nejsou ve vašich transakcích. Nic neopouští váš telefon.</string>

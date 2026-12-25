@@ -1,3 +1,7 @@
-• آیکون‌های دسته‌بندی روی لوگوی فروشگاه‌ها، در فهرست‌ها، انتخاب‌گرها، فیلترها، تاریخچه بودجه، نمودارهای خلاصه و ویجت‌ها نمایش داده می‌شوند — یکی را از جدول یا صفحه‌کلید انتخاب کنید یا مستقیماً از اعلان اضافه کنید
-• نمودارها اکنون تعاملی هستند: روی یک میله، روز در نقشه حرارتی یا بخش نمودار حلقه‌ای ضربه بزنید تا جزئیات تراکنش‌های آن را ببینید؛ روندها و خطوط موجودی را پیمایش کنید
-• پشتیبانی پیامک برای بانک‌های Hatton National Bank (سری‌لانکا)، QNB و Doha Bank (قطر)، Banque Misr (مصر) و Mashreq Egypt (Mashreq NEO) اضافه شد
+• Scan a receipt to fill the Add form automatically (Standard plan)
+• Investment accounts now track invested amount, current value, and gain
+• Get a reminder before your credit card bill is due
+• Net worth over time chart on the Net worth screen
+• Insights charts income alongside spending each cycle, and shows how much you saved
+• Link a refund or money received to the original purchase it pays back
+• Split a card purchase with people (not only bank or cash expenses)

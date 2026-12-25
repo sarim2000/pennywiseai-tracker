@@ -11,6 +11,7 @@
     <string name="goals_empty_action">ایجاد هدف</string>
     <string name="goals_archived_row">بایگانی‌شده (%1$d)</string>
     <string name="goals_archived_title">اهداف بایگانی‌شده</string>
+    <!-- Under the goals listed for the profile chosen on Home (#1695) -->
     <string name="goals_unarchive">خارج کردن از بایگانی</string>
     <string name="goals_amount_of">%1$s از %2$s</string>
     <string name="goals_per_month">%1$s/ماه</string>

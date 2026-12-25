@@ -10,6 +10,7 @@
     <string name="goals_empty_action">लक्ष्य बनाउनुहोस्</string>
     <string name="goals_archived_row">संग्रह गरिएका (%1$d)</string>
     <string name="goals_archived_title">संग्रह गरिएका लक्ष्यहरू</string>
+    <!-- Under the goals listed for the profile chosen on Home (#1695) -->
     <string name="goals_unarchive">संग्रहबाट निकाल्नुहोस्</string>
     <string name="goals_amount_of">%2$s मध्ये %1$s</string>
     <string name="goals_per_month">%1$s/महिना</string>

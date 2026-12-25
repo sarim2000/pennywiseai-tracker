@@ -31,6 +31,7 @@
     <string name="teach_settled">Не добавлено: оно уже есть или ваши настройки его пропускают.</string>
     <string name="teach_booking_failed">Не удалось добавить. Сообщение осталось в разделе «Нераспознанные СМС».</string>
     <string name="teach_format_changed">Новый формат от этого отправителя. Научите и ему.</string>
+    <!-- Under a notification from an app the user tracks, next to the Teach button and the report icon -->
     <string name="teach_find_message">Найти сообщение</string>
     <string name="teach_picker_title">Недавние сообщения о деньгах</string>
     <string name="teach_picker_body">Из вашего входящего: сообщения, похожие на денежные, но их нет в ваших транзакциях. Ничего не покидает ваш телефон.</string>

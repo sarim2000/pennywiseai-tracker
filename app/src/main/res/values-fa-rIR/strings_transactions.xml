@@ -14,6 +14,9 @@
     <!-- Part of a loan-linked transaction that is on the loan. %1$s = formatted amount -->
     <!-- Part of a loan-linked transaction that counts as the user's own spending. %1$s = formatted amount -->
     <!-- Part of a loan-linked transaction that counts as the user's own income. %1$s = formatted amount -->
+    <!-- A bank debit that paid a credit card bill. Switch: whether budgets for all spending count it. -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
     <!-- Label of a transaction detail row that names the user&apos;s rule(s) that ran on this transaction -->
     <!-- Transaction totals card -->
     <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->

@@ -10,6 +10,7 @@
     <string name="goals_empty_action">लक्ष्य बनाएं</string>
     <string name="goals_archived_row">आर्काइव किए गए (%1$d)</string>
     <string name="goals_archived_title">आर्काइव किए गए लक्ष्य</string>
+    <!-- Under the goals listed for the profile chosen on Home (#1695) -->
     <string name="goals_unarchive">आर्काइव से निकालें</string>
     <string name="goals_amount_of">%2$s में से %1$s</string>
     <string name="goals_per_month">%1$s/महीना</string>

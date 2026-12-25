@@ -31,6 +31,7 @@
     <string name="teach_settled">Не дададзена: яно ўжо ёсць або вашы налады яго прапускаюць.</string>
     <string name="teach_booking_failed">Не ўдалося дадаць. Паведамленне засталося ў Нераспазнаныя SMS.</string>
     <string name="teach_format_changed">Новы фармат ад гэтага адпраўніка. Навучыце і яму.</string>
+    <!-- Under a notification from an app the user tracks, next to the Teach button and the report icon -->
     <string name="teach_find_message">Знайсці паведамленне</string>
     <string name="teach_picker_title">Нядаўнія паведамленні пра грошы</string>
     <string name="teach_picker_body">З вашай скрыні ўваходных: паведамленні, падобныя на грашовыя, але іх няма ў вашых транзакцыях. Нічога не пакідае ваш тэлефон.</string>

@@ -81,6 +81,9 @@
     <!-- Part of a loan-linked transaction that counts as the user's own income. %1$s = formatted amount -->
     <string name="txn_detail_receipt_full_screen">Recibo en pantalla completa</string>
     <string name="txn_detail_close">Cerrar</string>
+    <!-- A bank debit that paid a credit card bill. Switch: whether budgets for all spending count it. -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
     <string name="txn_detail_exclude_analytics_title">Excluir de los análisis</string>
     <string name="txn_detail_exclude_analytics_subtitle">Se mantiene en el historial y el saldo, pero no cuenta en las estadísticas de gastos</string>
     <plurals name="txn_detail_split_categories">

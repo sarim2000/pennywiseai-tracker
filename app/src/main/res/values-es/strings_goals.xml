@@ -10,6 +10,7 @@
     <string name="goals_empty_action">Crear meta</string>
     <string name="goals_archived_row">Archivadas (%1$d)</string>
     <string name="goals_archived_title">Metas archivadas</string>
+    <!-- Under the goals listed for the profile chosen on Home (#1695) -->
     <string name="goals_unarchive">Desarchivar</string>
     <string name="goals_amount_of">%1$s de %2$s</string>
     <string name="goals_per_month">%1$s/mes</string>

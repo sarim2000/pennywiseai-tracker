@@ -280,7 +280,6 @@ class AnalyticsViewModel @Inject constructor(
     }.flatMapLatest { (triple, tagMap) ->
         val (filterState, accounts, catIndex) = triple
         val (balances, cards) = accounts
-        val cardAccounts = IgnoredAccountsStore.linkedCardAccounts(cards, balances)
         val categoryColorMap = catIndex.colors
         // The filtered breakdown shows each category in the family separately.
         val categoryFilterSet = filterState.categoryFilter?.let { catIndex.all.expandWithChildren(listOf(it)) }
@@ -318,6 +317,7 @@ class AnalyticsViewModel @Inject constructor(
                 txs: List<TransactionWithSplits>
             ): List<TransactionWithSplits> {
                 val hidden = IgnoredAccountsStore.withLinkedCards(ignoredAccountsStore.keys(), cards, balances)
+                val cardAccounts = IgnoredAccountsStore.linkedCardAccounts(cards, balances).filterValues { it !in hidden }
                 val profileKeys = buildProfileAccountKeys(balances)
                 val keptIds = filterTransactionsByProfile(
                     txs.map { it.transaction },

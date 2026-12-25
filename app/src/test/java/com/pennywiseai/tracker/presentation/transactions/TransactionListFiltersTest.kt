@@ -308,6 +308,8 @@ class TransactionListFiltersTest {
         val cards = mapOf("Test Bank_7777" to target)
         assertEquals(listOf(1L, 2L), ids(filterTrackedTransactionsByAccount(rows, target, null, emptySet(), emptyMap(), cards)))
         assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, null, setOf(target, "Test Bank_7777"), emptyMap(), cards)))
+        // A card with an account of its own isn't ignored with the one it's linked to; its rows still don't show there.
+        assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, null, setOf(target), emptyMap(), cards)))
     }
 
     @Test

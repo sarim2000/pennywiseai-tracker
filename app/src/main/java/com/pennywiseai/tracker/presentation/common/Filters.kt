@@ -179,13 +179,14 @@ fun filterTrackedTransactionsByAccount(
     val accountProfile = profileAccountKeys.entries.firstOrNull { (_, keys) -> accountKey in keys }?.key
         ?: ProfileEntity.PERSONAL_ID
     val accountIgnored = accountKey in ignoredAccountKeys
+    val linkedCards = if (accountIgnored) emptyMap() else cardAccounts
     // "The account already has its own row" only counts rows this profile tracks: a row the
     // filter drops must not hide the transfer too.
     val ownTracked = transactions.filter {
-        isFiledUnder(it, accountKey, cardAccounts) && it.isTracked(profileId, ignoredAccountKeys, profileAccountKeys)
+        isFiledUnder(it, accountKey, linkedCards) && it.isTracked(profileId, ignoredAccountKeys, profileAccountKeys)
     }
     return transactions.filter { tx ->
-        if (isFiledUnder(tx, accountKey, cardAccounts)) {
+        if (isFiledUnder(tx, accountKey, linkedCards)) {
             tx.isTracked(profileId, ignoredAccountKeys, profileAccountKeys)
         } else {
             TransferRows.isListedUnder(tx, accountKey, ownTracked) &&

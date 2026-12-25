@@ -18,10 +18,15 @@ class JanaSmallFinanceBankParser : BaseIndianBankParser() {
     override fun canHandle(sender: String): Boolean {
         val normalizedSender = sender.uppercase()
         return normalizedSender.contains("JANABK") ||
-                normalizedSender.contains("JANASFB")
+            normalizedSender.contains("JANASFB")
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
+        UPI_DEBIT.find(message)?.let { match ->
+            val merchant = cleanMerchantName(match.groupValues[2].trim())
+            if (isValidMerchantName(merchant)) return merchant
+        }
+
         // "...credited with INR 8.00 ... from NPCI BHIM. UPI Ref no ..." (payer) and
         // "...debited with INR ... to name@okaxis. UPI Ref no ..." (payee). The base
         // FROM/TO patterns require the name to butt up against " UPI", but here a
@@ -42,5 +47,13 @@ class JanaSmallFinanceBankParser : BaseIndianBankParser() {
             }
         }
         return super.extractMerchant(message, sender)
+    }
+
+    override fun extractReference(message: String): String? =
+        UPI_DEBIT.find(message)?.groupValues?.get(1) ?: super.extractReference(message)
+
+    private companion object {
+        /** "Ref UPI/DR/<ref>/<payee> for INR 40.00 is debited from your A/C XX2005 …" */
+        val UPI_DEBIT = Regex("""\bUPI/DR/(\d+)/(.+?)\s+for\s+INR\b""", RegexOption.IGNORE_CASE)
     }
 }

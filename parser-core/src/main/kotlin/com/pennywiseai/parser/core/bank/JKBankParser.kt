@@ -232,8 +232,8 @@ class JKBankParser : BaseIndianBankParser() {
             Regex("""by\s+([^.\n]+?)(?:\.|Available|$)""", RegexOption.IGNORE_CASE)
         simpleByPattern.find(message)?.let { match ->
             val merchant = match.groupValues[1].trim()
-            // Skip if it starts with INR (amount)
-            if (!merchant.startsWith("INR", ignoreCase = true)) {
+            // Skip the amount: "debited by INR 500", "debited by Rs.500"
+            if (!BY_AMOUNT.containsMatchIn(match.value + message.substring(match.range.last + 1))) {
                 return cleanMerchantName(merchant)
             }
         }
@@ -521,6 +521,7 @@ class JKBankParser : BaseIndianBankParser() {
     }
 
     private companion object {
+        val BY_AMOUNT = Regex("""^by\s+(?:INR|Rs\.?)\s*\d""", RegexOption.IGNORE_CASE)
         val DLT_PATTERNS = listOf(
             Regex("^[A-Z]{2}-JKB.*$"),
             Regex("^JKBANK-[A-Z]+$"),

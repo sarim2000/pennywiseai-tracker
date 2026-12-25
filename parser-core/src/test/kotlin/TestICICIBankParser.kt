@@ -80,6 +80,32 @@ class ICICIBankParserTest {
                 )
             ),
             ParserTestCase(
+                name = "UPI app payment, December 2026 wording",
+                message = "ICICI Bank Savings Account XX123 is debited for Rs 60.00 on 01-Jan-30 at 12:07:21 for payment to TEST TIFFIN C from UPI App. UPI Ref. No.: 100000000001. Call 18002662 for dispute.",
+                sender = "AX-ICICIT-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("60.00"),
+                    currency = "INR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "TEST TIFFIN C",
+                    accountLast4 = "123",
+                    reference = "100000000001"
+                )
+            ),
+            ParserTestCase(
+                name = "UPI app payment received, December 2026 wording",
+                message = "ICICI Bank Savings Account XX123 is credited with Rs 6.00 on 01-Jan-30 at 08:59:27 for payment received from TEST INDIA DI via UPI App. UPI Ref. No.: 100000000002.",
+                sender = "AX-ICICIT-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("6.00"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "TEST INDIA DI",
+                    accountLast4 = "123",
+                    reference = "100000000002"
+                )
+            ),
+            ParserTestCase(
                 name = "Future autopay notification",
                 message = "Your account will be debited with Rs 649.00 on 03-Oct-25 towards Netflix Entertainment Ser for AutoPay MERCHANTMANDATE, RRN 421723106963-ICICI Bank.",
                 sender = "AX-ICICIT-S",

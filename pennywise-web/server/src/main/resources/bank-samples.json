@@ -693,6 +693,17 @@
       "reference": "510048508040",
       "balance": "105502.12"
     },
+    "JK Bank": {
+      "sender": "AD-JKBANK-S",
+      "message": "Your A/c XXXXXXXX1111 has been debited by Rs.7500.00 via UPI txn on 01-01-30. UPI Ref: 100000000001. If not done by you, report immediately to the bank on 18008902122. JK BANK",
+      "currency": "INR",
+      "amount": "7500.00",
+      "type": "EXPENSE",
+      "merchant": "UPI",
+      "accountLast4": "1111",
+      "reference": "100000000001",
+      "balance": null
+    },
     "Jana Small Finance Bank": {
       "sender": "JM-JANABK-S",
       "message": "Dear Customer, Your acct XX005 is credited with INR 8.00 on 13-Jun-26 from NPCI BHIM. UPI Ref no 103475395201 . JANA SFB",
@@ -813,6 +824,17 @@
       "accountLast4": "7788",
       "reference": null,
       "balance": "11850.75"
+    },
+    "LazyPay": {
+      "sender": "BP-LZYPAY-S",
+      "message": "Dear LazyPay Customer, your payment of Rs. 235.76 for txn TXN100000001 on Zepto Marketplace Private Limited was successful. Pay by 18th January, 2030 using https://example.com/repay",
+      "currency": "INR",
+      "amount": "235.76",
+      "type": "CREDIT",
+      "merchant": "Zepto",
+      "accountLast4": null,
+      "reference": "TXN100000001",
+      "balance": null
     },
     "Liv Bank": {
       "sender": "Liv",
@@ -1010,6 +1032,17 @@
       "merchant": "VISA Transaction",
       "accountLast4": "001",
       "reference": "42343244@4234234",
+      "balance": null
+    },
+    "OneCard": {
+      "sender": "CP-OneCrd-S",
+      "message": "Bon Voyage. You've made a booking of Rs. 95.00 on Test Toll, Benga on card ending XX1234 & earned some reward points: 1crd.in/OneCrd/txns -Team OneCard",
+      "currency": "INR",
+      "amount": "95.00",
+      "type": "CREDIT",
+      "merchant": "Test Toll, Benga",
+      "accountLast4": "1234",
+      "reference": null,
       "balance": null
     },
     "Opay": {

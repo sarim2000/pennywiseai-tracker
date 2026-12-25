@@ -40,6 +40,10 @@ open class TransactionRepository @Inject constructor(
     private val goalRepository: GoalRepository,
     private val refundLinkDao: RefundLinkDao
 ) {
+    /** Transactions read from bank alert emails, for the email status in Settings. */
+    fun observeEmailTransactionCount(): Flow<Int> =
+        transactionDao.observeCountFromSendersOrAddresses(com.pennywiseai.tracker.data.email.BankEmailSenders.aliases)
+
     suspend fun getWebhookChanges(start: LocalDateTime, end: LocalDateTime, currency: String, profileId: String) =
         transactionDao.getWebhookChanges(start, end, currency, profileId)
 
@@ -584,6 +588,9 @@ open class TransactionRepository @Inject constructor(
     /** See [TransactionDao.getMovableMerchantRowIds]. */
     suspend fun getMovableMerchantRowIds(merchantName: String, category: String, types: Collection<TransactionType>): List<Long> =
         transactionDao.getMovableMerchantRowIds(merchantName, category, types.map { it.name })
+
+    /** The rows with [ids], in chunks under SQLite's variable limit. */
+    suspend fun getByIds(ids: List<Long>): List<TransactionEntity> = ids.chunked(500).flatMap { transactionDao.getTransactionsByIds(it) }
 
     /** Moves the rows of [ids] still in [from] to [to], in chunks under SQLite's variable limit; returns the count. */
     suspend fun moveCategory(ids: List<Long>, from: String, to: String): Int =

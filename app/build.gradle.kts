@@ -339,6 +339,9 @@ dependencies {
     // Google Play In-App Reviews (only for standard flavor)
     "standardImplementation"(libs.review)
 
+    // Gmail read-only authorization for bank alert emails (only for standard flavor)
+    "standardImplementation"(libs.play.services.auth)
+
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.ktor.client.mock)

@@ -341,7 +341,9 @@ open class AccountBalanceRepository @Inject constructor(
         timestamp: LocalDateTime,
         smsSource: String? = null,
         sourceType: String? = null,
-        currency: String? = null
+        currency: String? = null,
+        /** Carries the correction to the rows worked out after [timestamp], for a notice that comes late. */
+        rebaseLater: Boolean = false
     ): Long {
         val existing = getLatestBalance(bankName, accountLast4)
         val balanceEntity = AccountBalanceEntity(
@@ -363,6 +365,7 @@ open class AccountBalanceRepository @Inject constructor(
             alias = existing?.alias,
             lowBalanceThreshold = existing?.lowBalanceThreshold
         ).withAccountFieldsOf(existing)
+        if (rebaseLater) return insertSmsTransactionBalance(bankName, accountLast4, timestamp) { balanceEntity }.id
         return insertBalance(balanceEntity)
     }
 

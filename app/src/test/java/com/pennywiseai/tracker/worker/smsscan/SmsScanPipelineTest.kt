@@ -75,6 +75,18 @@ class SmsScanPipelineTest {
     }
 
     @Test
+    fun `a payment already booked from the bank's email isn't booked again by a scan`() = scanTest {
+        h.scan(listOf(hdfcDebit(1)))
+        // As the email booked it: another sender, its own wording, some minutes later.
+        h.store.updateAll { it.copy(smsSender = "HDFC EMAIL", smsBody = "email", transactionHash = "email", dateTime = it.dateTime.plusMinutes(40)) }
+
+        val stats = h.scan(listOf(hdfcDebit(1)))
+
+        assertEquals(0, stats.saved.get())
+        assertEquals(1, h.store.all.size)
+    }
+
+    @Test
     fun `a queued balance write skips a transaction a card switch already replayed`() = scanTest {
         // A card switched to Credit between the save and its queued balance write
         // replays the transaction into its new account; the write must not add it again.

@@ -30,6 +30,7 @@ import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
+import com.pennywiseai.tracker.data.email.BankEmailSenders
 import com.pennywiseai.tracker.data.notification.BankNotificationConfig
 import com.pennywiseai.tracker.domain.model.draft
 import com.pennywiseai.tracker.navigation.AddTransaction
@@ -325,13 +326,14 @@ fun UnrecognizedSmsScreen(
 
     // Reporting hands the whole message to a web page: say so before the browser opens.
     reportMessage?.let { message ->
+        val isEmail = BankEmailSenders.isEmailSender(message.sender)
         AlertDialog(
             onDismissRequest = { reportMessage = null },
             title = { Text(stringResource(R.string.unrecognized_report_confirm_title)) },
-            text = { Text(stringResource(R.string.unrecognized_report_confirm_message)) },
+            text = { Text(stringResource(if (isEmail) R.string.unrecognized_report_email_message else R.string.unrecognized_report_confirm_message)) },
             confirmButton = {
                 TextButton(onClick = { reportMessage = null; viewModel.reportMessage(message) }, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(R.string.unrecognized_report_confirm_action))
+                    Text(stringResource(if (isEmail) R.string.unrecognized_report_email_action else R.string.unrecognized_report_confirm_action))
                 }
             },
             dismissButton = {

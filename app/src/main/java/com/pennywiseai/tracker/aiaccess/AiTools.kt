@@ -7,6 +7,8 @@ import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.parentNameOf
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.email.EmailDerivedData
+import com.pennywiseai.tracker.data.email.EmailGuard
 import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
@@ -64,6 +66,7 @@ class AiTools @Inject constructor(
     private val writeAccess: AiWriteAccess,
     private val widgets: TransactionWidgets,
     private val budgetsGoals: AiBudgetsGoals,
+    private val emailDerived: EmailDerivedData,
 ) {
     private val ruleLock = Mutex()
 
@@ -91,7 +94,7 @@ class AiTools @Inject constructor(
                     excludeCategories = args.strings("exclude_categories"),
                     excludeTags = args.strings("exclude_tags"),
                     subCategories = subCategoriesByParent(),
-                )
+                ).notingEmail()
                 "spending_summary" -> AiToolLogic.spendingSummary(
                     all = inRange(args) ?: return error("Give from and to as YYYY-MM-DD."),
                     groupBy = args.string("group_by") ?: "category",
@@ -104,9 +107,9 @@ class AiTools @Inject constructor(
                     excludeCategories = args.strings("exclude_categories"),
                     excludeTags = args.strings("exclude_tags"),
                     subCategories = subCategoriesByParent(),
-                )
-                "list_accounts" -> AiToolLogic.accounts(balances.getAllLatestBalances().first())
-                "list_subscriptions" -> AiToolLogic.subscriptions(subscriptions.getActiveSubscriptions().first())
+                ).notingEmail()
+                "list_accounts" -> unlessFromEmail("accounts", AiToolLogic.accounts(balances.getAllLatestBalances().first()))
+                "list_subscriptions" -> unlessFromEmail("subscriptions", AiToolLogic.subscriptions(subscriptions.getActiveSubscriptions().first()))
                 "list_categories" -> AiToolLogic.categories(categories.getVisibleCategories().first())
                 "list_rules" -> return text(AiToolLogic.listRules(rules.getAllRules().first()), isError = false)
                 "list_budgets" -> budgetsGoals.listBudgets()
@@ -153,6 +156,7 @@ class AiTools @Inject constructor(
         val others = BuiltinCategoryNames.current("Others")
         // Read once: the batch writes mappings and moves rows but never adds a category.
         val all = categories.getAllCategories().first()
+        val email = emailDerived.guard()
         val results = items.map { item ->
             val o = item as? JsonObject ?: JsonObject(emptyMap())
             val merchant = o.string("merchant")?.trim()
@@ -172,7 +176,9 @@ class AiTools @Inject constructor(
             val kinds = if (category.isIncome) listOf(TransactionType.INCOME) else listOf(TransactionType.EXPENSE, TransactionType.CREDIT)
             val moved = database.withTransaction {
                 mappings.setMapping(merchant, category.name)
-                transactions.moveCategory(transactions.getMovableMerchantRowIds(merchant, from, kinds), from, category.name)
+                // Email's rows stay out of the count, and so out of the move.
+                val rows = transactions.getByIds(transactions.getMovableMerchantRowIds(merchant, from, kinds)).filterNot(email::hides)
+                transactions.moveCategory(rows.map { it.id }, from, category.name)
             }
             buildJsonObject { put("merchant", merchant); put("category", category.name); put("past_transactions_moved", moved) }
         }
@@ -192,6 +198,7 @@ class AiTools @Inject constructor(
             val seen = mutableSetOf<Long>()
             val existingTags = tags.observeAllTagNames().first().map { tagKey(it) }.toSet()
             val newTags = mutableSetOf<String>()
+            val email = emailDerived.guard()
             // One database transaction for the whole batch, so open screens re-query once, not per row. A
             // row that throws can leave half of itself written, so any such failure rolls the whole call back.
             val results = try {
@@ -209,7 +216,7 @@ class AiTools @Inject constructor(
                                 rawId.isNullOrEmpty() -> "refused" to "id is missing; use the id from search_transactions"
                                 id == null -> "refused" to "not found"
                                 !seen.add(id) -> "refused" to "duplicate id in this call"
-                                else -> updateOne(id, o, existingTags, newTags)
+                                else -> updateOne(id, o, existingTags, newTags, email)
                             }
                         } catch (e: Refused) {
                             "refused" to e.message!!
@@ -240,7 +247,7 @@ class AiTools @Inject constructor(
      * [existingTags] are the lowercase names of tags that exist; [newTags] collects the ones this call
      * creates, capped at [MAX_NEW_TAGS] for the whole call.
      */
-    private suspend fun updateOne(id: Long, o: JsonObject, existingTags: Set<String>, newTags: MutableSet<String>): Pair<String, String?> {
+    private suspend fun updateOne(id: Long, o: JsonObject, existingTags: Set<String>, newTags: MutableSet<String>, email: EmailGuard): Pair<String, String?> {
         o.keys.firstOrNull { it !in UPDATE_KEYS }?.let { throw Refused("\"$it\" can't be changed from here. Only category, tags and excluded_from_analytics can.") }
         val category = if ("category" in o) {
             val name = (o["category"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw Refused("category must be a category name")
@@ -265,7 +272,7 @@ class AiTools @Inject constructor(
         } else null
         if (category == null && wantedTags == null && excluded == null) throw Refused("nothing to change; give category, tags or excluded_from_analytics")
 
-        val txn = transactions.getTransactionById(id)?.takeIf { !it.isDeleted } ?: throw Refused("not found")
+        val txn = transactions.getTransactionById(id)?.takeIf { !it.isDeleted && !email.hides(it) } ?: throw Refused("not found")
         val categoryChanges = category != null && txn.category != category.name
         if (categoryChanges) {
             // What the detail screen's picker offers: visible income categories for income, visible expense ones for the rest.
@@ -396,7 +403,7 @@ class AiTools @Inject constructor(
         AiToolLogic.pastApplyRefusal(rule)?.let { throw Refused(it) }
         // ponytail: "uncategorized" keeps every matching row in memory to count the ones in Others; give
         // the use case a count-only mode if large ledgers on low-memory phones make this a problem.
-        val preview = applyRulesToPast.previewRuleApplication(rule, maxSamples = if (mode == "all") 0 else Int.MAX_VALUE)
+        val preview = applyRulesToPast.previewRuleApplication(rule, maxSamples = if (mode == "all") 0 else Int.MAX_VALUE, skip = emailDerived.guard()::hides)
         val count = if (mode == "all") preview.totalWouldUpdate else preview.samples.count { !it.isBlock && it.original.awaitsCategoryForRules() }
         return buildJsonObject {
             put("rule", rule.name)
@@ -438,7 +445,8 @@ class AiTools @Inject constructor(
     private suspend fun JsonObjectBuilder.putPastResult(rule: TransactionRule, mode: String) {
         if (mode == "none") return
         val r = try {
-            if (mode == "all") applyRulesToPast.applyRuleToAllTransactions(rule) else applyRulesToPast.applyRuleToUncategorizedTransactions(rule)
+            val email = emailDerived.guard()
+            if (mode == "all") applyRulesToPast.applyRuleToAllTransactions(rule, skip = email::hides) else applyRulesToPast.applyRuleToUncategorizedTransactions(rule, skip = email::hides)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -454,8 +462,18 @@ class AiTools @Inject constructor(
     private suspend fun inRange(args: JsonObject): List<com.pennywiseai.tracker.data.database.entity.TransactionEntity>? {
         val from = args.date("from") ?: return null
         val to = args.date("to") ?: return null
-        return if (to.isBefore(from)) null else transactions.getTransactionsBetweenDates(from, to).first()
+        if (to.isBefore(from)) return null
+        val rows = transactions.getTransactionsBetweenDates(from, to).first()
+        return emailDerived.guard().visible(rows)
     }
+
+    /** [body], or an empty [list] once email was ever read: these figures carry no trace of what moved them. */
+    private suspend fun unlessFromEmail(list: String, body: JsonObject): JsonObject =
+        if (emailDerived.guard().active) buildJsonObject { putJsonArray(list) {}; put("not_included", AiToolLogic.EMAIL_WITHHELD) } else body
+
+    /** Says that email's transactions are missing. Never how many: a count of them is itself Gmail data. */
+    private suspend fun JsonObject.notingEmail(): JsonObject =
+        if (emailDerived.guard().active) JsonObject(this + ("not_included" to JsonPrimitive(AiToolLogic.EMAIL_LEFT_OUT))) else this
 
     /** parent category name to its sub-categories' names, the roll-up Analytics uses. */
     private suspend fun subCategoriesByParent(): Map<String, List<String>> =

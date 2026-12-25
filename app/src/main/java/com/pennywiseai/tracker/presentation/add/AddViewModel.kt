@@ -14,6 +14,7 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.email.BankEmailSenders
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.model.MerchantSuggestion
@@ -943,7 +944,8 @@ class AddViewModel @Inject constructor(
                         currency = state.currency,
                         receiptPath = receiptPath,
                         budgetCategory = state.budgetCategory,
-                        budgetImpactType = state.budgetImpactType
+                        budgetImpactType = state.budgetImpactType,
+                        emailSender = suggestedByEmail()
                     )
                 } finally {
                     if (id == -1L) receiptPath?.let(receiptManager::deleteReceipt)
@@ -981,6 +983,10 @@ class AddViewModel @Inject constructor(
             else -> _transactionUiState.update { it.copy(isLoading = false, error = outcome.message(failedMessage)) }
         }
     }
+
+    /** The sender of the email the form was filled in from, or null when it wasn't one. */
+    private suspend fun suggestedByEmail(): String? =
+        unrecognizedSmsId?.let { unrecognizedSmsRepository.getById(it) }?.sender?.takeIf(BankEmailSenders::isEmailSender)
 
     /**
      * Booked from an SMS suggestion (#994): it's no longer an unrecognized message,
@@ -1023,7 +1029,8 @@ class AddViewModel @Inject constructor(
                     // Money into a fund counts as invested (#1799): file it there, not under Others,
                     // under the name typed while it was an Investment entry.
                     category = if (to.isInvestment && !from.isInvestment) "Investment" else "Others",
-                    merchant = state.merchant.trim().takeIf { it.isNotEmpty() && to.isInvestment && !from.isInvestment } ?: "Transfer"
+                    merchant = state.merchant.trim().takeIf { it.isNotEmpty() && to.isInvestment && !from.isInvestment } ?: "Transfer",
+                    emailSender = suggestedByEmail()
                 )
             }
             onTransactionOutcome(outcome, R.string.add_error_save_transfer, onSuccess) {

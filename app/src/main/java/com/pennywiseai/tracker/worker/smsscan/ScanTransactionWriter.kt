@@ -16,6 +16,7 @@ import com.pennywiseai.tracker.data.ledger.routeAtmToCashWallet
 import com.pennywiseai.tracker.data.ledger.walletLeg
 import com.pennywiseai.tracker.data.manager.SmsTransferLinker
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
+import com.pennywiseai.tracker.data.manager.isBookedByOtherChannel
 import com.pennywiseai.tracker.data.mapper.DeferredBalanceInput
 import com.pennywiseai.tracker.data.mapper.atEnqueuedAccount
 import com.pennywiseai.tracker.data.mapper.keptOnTrackedAccount
@@ -237,23 +238,8 @@ internal class ScanTransactionWriter(
                     return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
                 }
 
-                // Same charge already booked from the bank's app notification. Only
-                // banks that can arrive by notification pay for the lookup.
-                // Deleted rows count too: a charge the user deleted after
-                // its notification booked it must not return via the SMS.
-                val otherChannel = if (entity.bankName in BankNotificationConfig.notificationBankNames) {
-                    transactionRepository.getTransactionByAmountAndDateIncludingDeleted(
-                        entity.amount,
-                        entity.dateTime.minusMinutes(2),
-                        entity.dateTime.plusMinutes(2)
-                    )
-                } else {
-                    emptyList()
-                }
-                if (TransactionDeduplication.isBookedByOtherChannel(
-                        entity, otherChannel, BankNotificationConfig.notificationAliases, bankAccountMerges::resolve
-                    )
-                ) {
+                // Same charge already booked from the bank's app notification or alert email.
+                if (transactionRepository.isBookedByOtherChannel(entity, bankAccountMerges::resolve)) {
                     return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
                 }
 

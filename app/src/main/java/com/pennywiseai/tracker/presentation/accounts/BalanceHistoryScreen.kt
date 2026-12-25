@@ -294,6 +294,7 @@ private fun BalanceHistoryItem(
                         val sourceInfo: Triple<androidx.compose.ui.graphics.vector.ImageVector?, String, androidx.compose.ui.graphics.Color> = when (balance.sourceType) {
                             "TRANSACTION" -> Triple(Icons.Default.SwapHoriz, stringResource(R.string.balance_history_source_transaction), MaterialTheme.colorScheme.tertiary)
                             "SMS_BALANCE" -> Triple(Icons.AutoMirrored.Filled.Message, stringResource(R.string.balance_history_source_sms), MaterialTheme.colorScheme.secondary)
+                            AccountBalanceEntity.SOURCE_EMAIL -> Triple(Icons.AutoMirrored.Filled.Message, stringResource(R.string.balance_history_source_email), MaterialTheme.colorScheme.secondary)
                             "CARD_LINK" -> Triple(Icons.Default.CreditCard, stringResource(R.string.balance_history_source_card_link), MaterialTheme.colorScheme.primary)
                             "MANUAL" -> Triple(Icons.Default.Edit, stringResource(R.string.balance_history_source_manual), MaterialTheme.colorScheme.onSurfaceVariant)
                             else -> if (balance.transactionId != null)

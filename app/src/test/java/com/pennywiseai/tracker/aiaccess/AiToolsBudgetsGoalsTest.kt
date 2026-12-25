@@ -16,6 +16,8 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.email.EmailDerivedData
+import com.pennywiseai.tracker.data.email.EmailGuard
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.repository.BudgetBucketInput
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
@@ -23,6 +25,7 @@ import com.pennywiseai.tracker.data.repository.BudgetGroupSpendingRaw
 import com.pennywiseai.tracker.data.repository.BudgetSummaryProvider
 import com.pennywiseai.tracker.data.repository.BudgetWindow
 import com.pennywiseai.tracker.data.repository.CategoryRepository
+import com.pennywiseai.tracker.data.repository.GoalDetail
 import com.pennywiseai.tracker.data.repository.GoalRepository
 import com.pennywiseai.tracker.data.repository.GoalRules
 import com.pennywiseai.tracker.data.repository.WindowSpending
@@ -64,6 +67,7 @@ class AiToolsBudgetsGoalsTest {
     private val database = mockk<PennyWiseDatabase>()
     private val widgets = mockk<TransactionWidgets>(relaxed = true)
     private val writeAllowed = MutableStateFlow(true)
+    private val email = mockk<EmailDerivedData> { coEvery { guard() } returns EmailGuard(false, emptyList()) }
     private val tools: AiTools
 
     private val food = BudgetWithCategories(
@@ -128,10 +132,10 @@ class AiToolsBudgetsGoalsTest {
         val gate = mockk<EntitlementGate> { every { isProEntitled } returns MutableStateFlow(true) }
         val access = mockk<AiWriteAccess> { every { allowed } returns writeAllowed }
         val provider = BudgetSummaryProvider(budgets, prefs, conversion)
-        val aiBudgetsGoals = AiBudgetsGoals(provider, budgets, goals, categories, prefs, gate, database, widgets)
+        val aiBudgetsGoals = AiBudgetsGoals(provider, budgets, goals, categories, prefs, gate, database, widgets, email)
         tools = AiTools(
             mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), gate, mockk(relaxed = true), mockk(relaxed = true),
-            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), database, access, widgets, aiBudgetsGoals,
+            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), database, access, widgets, aiBudgetsGoals, email,
         )
     }
 
@@ -144,6 +148,7 @@ class AiToolsBudgetsGoalsTest {
         every { categories.getExpenseCategories() } returns flowOf(listOf(CategoryEntity(name = "Food", color = "#fff"), CategoryEntity(name = "Travel", color = "#fff")))
         goalRows = listOf(tripFund, laptop, old)
         every { goals.observeGoals(any()) } answers { flowOf(goalRows.map { GoalRules.progress(it, emptyList(), today) }) }
+        every { goals.observeGoalDetails(any()) } answers { flowOf(goalRows.map { GoalDetail(GoalRules.progress(it, emptyList(), today), emptyList()) }) }
         coEvery { goals.getGoal(any()) } answers { goalRows.firstOrNull { it.id == firstArg<Long>() } }
         coEvery { budgets.getActiveGroup(any()) } answers { active.firstOrNull { it.budget.id == firstArg<Long>() } }
         coEvery { budgets.updateGroup(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
@@ -186,6 +191,11 @@ class AiToolsBudgetsGoalsTest {
         val listed = ok("list_budgets")["budgets"]!!.jsonArray[0].jsonObject
         assertEquals("false", listed.str("includes_all_spending"))
         assertEquals("Test Bank ••0001", listed["only_counts_spending_from"]!!.jsonObject["accounts"]!!.jsonArray.single().jsonPrimitive.content)
+
+        coEvery { email.guard() } returns EmailGuard(true, emptyList())
+        val withheld = ok("list_budgets")
+        assertFalse("0001" in withheld.toString())
+        assertEquals("false", withheld["budgets"]!!.jsonArray[0].jsonObject.str("includes_all_spending"))
 
         ok("update_budget", """{"id":"1","limit":700}""")
         // Null keeps the stored accounts: BudgetScopeTest checks that against the database.

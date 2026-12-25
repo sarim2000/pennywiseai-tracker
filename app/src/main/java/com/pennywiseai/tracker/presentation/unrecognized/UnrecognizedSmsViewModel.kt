@@ -16,6 +16,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.core.Constants
 import com.pennywiseai.tracker.core.Constants.Links
 import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
+import com.pennywiseai.tracker.data.email.BankEmailSenders
 import com.pennywiseai.tracker.data.events.MascotMoment
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.manager.TaughtMessageBooker
@@ -27,7 +28,7 @@ import com.pennywiseai.tracker.data.preferences.TrackedNotificationAppsStore
 import com.pennywiseai.tracker.data.repository.SmsInboxReader
 import com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository
 import com.pennywiseai.tracker.domain.model.Suggestion
-import com.pennywiseai.tracker.utils.SmsReportUrlBuilder
+import com.pennywiseai.tracker.presentation.common.SmsReportUrlBuilder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -285,8 +286,8 @@ class UnrecognizedSmsViewModel @Inject constructor(
                 }
                 context.startActivity(intent)
 
-                // Mark as reported
-                unrecognizedSmsRepository.markAsReported(listOf(message.id))
+                // An email's form opens empty: keep it listed, so its text can still be copied from here.
+                if (!BankEmailSenders.isEmailSender(message.sender)) unrecognizedSmsRepository.markAsReported(listOf(message.id))
 
                 Log.d("UnrecognizedSmsViewModel", "Opened report for message from: ${message.sender}")
             } catch (e: Exception) {

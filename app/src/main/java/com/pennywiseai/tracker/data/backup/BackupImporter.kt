@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.*
 import com.pennywiseai.tracker.data.database.entity.builtinKey
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.email.markEmailUsed
 import com.pennywiseai.tracker.data.ledger.findUnlinkedTransferPairs
 import com.pennywiseai.tracker.data.ledger.signedAccountSum
 import com.pennywiseai.tracker.data.preferences.AccountOrderStore
@@ -70,6 +71,8 @@ class BackupImporter @Inject constructor(
                 return@withContext ImportResult.Error("Incompatible backup version")
             }
 
+            // Before the rows, so a restore cut short can't leave them unmarked.
+            if (backup.emailUsed) context.markEmailUsed()
             // Import based on strategy
             var result = try {
                 when (strategy) {

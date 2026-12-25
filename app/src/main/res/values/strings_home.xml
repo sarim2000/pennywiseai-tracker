@@ -279,6 +279,7 @@
     <string name="txn_item_tag_transfer">Transfer</string>
     <string name="txn_item_tag_investment">Investment</string>
     <string name="txn_item_tag_recurring">Recurring</string>
+    <string name="txn_item_tag_email">Email</string>
     <string name="txn_item_tag_business">Business</string>
     <string name="txn_item_tag_excluded">Excluded</string>
     <string name="txn_item_tag_reimbursable">Reimbursable</string>

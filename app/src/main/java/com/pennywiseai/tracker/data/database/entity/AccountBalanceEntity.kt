@@ -178,6 +178,9 @@ data class AccountBalanceEntity(
         /** Stored `account_type` of a bank loan account; see [isLoan]. */
         const val LOAN_TYPE = "LOAN"
 
+        /** [sourceType] of a balance a bank emailed on its own, without a transaction. */
+        const val SOURCE_EMAIL = "EMAIL_BALANCE"
+
         /** Stored `account_type` of an investment account; see [isInvestment]. */
         const val INVESTMENT_TYPE = "INVESTMENT"
 

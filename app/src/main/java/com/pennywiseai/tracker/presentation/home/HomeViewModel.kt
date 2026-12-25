@@ -141,6 +141,7 @@ class HomeViewModel @Inject constructor(
     private val ignoredAccountsStore: IgnoredAccountsStore,
     private val cardRepository: CardRepository,
     private val cardBillsLoader: CardBillsLoader,
+    private val gmailSyncScheduler: com.pennywiseai.tracker.worker.GmailSyncScheduler,
 ) : ViewModel() {
 
     /**
@@ -1182,6 +1183,8 @@ class HomeViewModel @Inject constructor(
      *                  anything: adds missed messages and keeps every edit.
      */
     fun scanSmsMessages(forceResync: Boolean = false, rescanAll: Boolean = false) {
+        // Alert emails are read on the same pull, with or without SMS access (a no-op unless connected).
+        viewModelScope.launch { gmailSyncScheduler.syncSoon() }
         // Every scan starts here (sync, resync, empty state, the tutorial). Without access it
         // would find nothing, and a rebuild would delete rows it can't read back: ask instead,
         // and run the scan that was asked for once access arrives.

@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
 import com.pennywiseai.tracker.data.database.entity.GoalEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.email.EmailDerivedData
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.repository.BudgetBucketInput
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
@@ -60,6 +61,7 @@ class AiBudgetsGoals @Inject constructor(
     private val entitlementGate: EntitlementGate,
     private val database: PennyWiseDatabase,
     private val widgets: TransactionWidgets,
+    private val emailDerived: EmailDerivedData,
 ) {
     // ---- budgets ----
 
@@ -71,13 +73,16 @@ class AiBudgetsGoals @Inject constructor(
     suspend fun listBudgets(): JsonObject {
         val summary = summaries.summary(YearMonth.now(), flagUncounted = true).first()
         val base = currencies.baseCurrency.first()
+        // What was spent, and what rolled over from it, can include email's transactions.
+        val withSpend = !emailDerived.guard().active
         return buildJsonObject {
             put("limit_currency", base)
-            putJsonArray("budgets") { summary.groups.forEach { add(budgetJson(it, summary.currency, base)) } }
+            putJsonArray("budgets") { summary.groups.forEach { add(budgetJson(it, summary.currency, base, withSpend)) } }
+            if (!withSpend) put("not_included", "Spent, remaining and carried-over amounts. " + AiToolLogic.EMAIL_WITHHELD_FIGURES)
         }
     }
 
-    private fun budgetJson(g: BudgetGroupSpending, currency: String, base: String) = buildJsonObject {
+    private fun budgetJson(g: BudgetGroupSpending, currency: String, base: String, withSpend: Boolean) = buildJsonObject {
         val b = g.group.budget
         put("id", b.id.toString())
         put("name", b.name)
@@ -89,28 +94,35 @@ class AiBudgetsGoals @Inject constructor(
         put("period_end", g.windowEnd.toString())
         // As stored, in the base currency: what update_budget takes back.
         put("limit", AiToolLogic.money(g.group.totalBudgetAmount, base))
-        // As the screen counts it (rollover included), in the screen's currency; read-only.
-        put("effective_limit", AiToolLogic.money(g.totalBudget, currency))
         put("rollover", b.rolloverEnabled)
-        if (g.carry.signum() != 0) put("carried_in", AiToolLogic.money(g.carry, currency))
-        put("spent", AiToolLogic.money(g.totalActual, currency))
-        put("remaining", AiToolLogic.money(g.remaining, currency))
+        if (withSpend) {
+            // As the screen counts it (rollover included), in the screen's currency; read-only.
+            put("effective_limit", AiToolLogic.money(g.totalBudget, currency))
+            if (g.carry.signum() != 0) put("carried_in", AiToolLogic.money(g.carry, currency))
+            put("spent", AiToolLogic.money(g.totalActual, currency))
+            put("remaining", AiToolLogic.money(g.remaining, currency))
+        }
         put("includes_all_spending", g.coversAllSpending)
         // Set in the app only: update_budget keeps it.
         g.scopeName?.let { scope ->
             putJsonObject("only_counts_spending_from") {
-                scope.accounts?.let { accounts -> putJsonArray("accounts") { accounts.forEach { add(it.label) } } }
-                    ?: put("profile", scope.profile?.name)
+                val accounts = scope.accounts
+                when {
+                    accounts == null -> put("profile", scope.profile?.name)
+                    withSpend -> putJsonArray("accounts") { accounts.forEach { add(it.label) } }
+                    // An account can be known from email alone, like the ones list_accounts withholds.
+                    else -> put("not_included", "Which accounts. " + AiToolLogic.EMAIL_WITHHELD_FIGURES)
+                }
             }
         }
-        if (g.hasUnconvertedSpend) put("some_spending_not_counted", true)
+        if (withSpend && g.hasUnconvertedSpend) put("some_spending_not_counted", true)
         putJsonArray("categories") {
             g.group.categories.forEach { c ->
                 val line = g.categorySpending.firstOrNull { it.categoryName == c.categoryName }
                 add(buildJsonObject {
                     put("name", c.categoryName)
                     put("limit", AiToolLogic.money(c.budgetAmount, base))
-                    line?.let { put("spent", AiToolLogic.money(it.actualAmount, currency)) }
+                    if (withSpend) line?.let { put("spent", AiToolLogic.money(it.actualAmount, currency)) }
                 })
             }
         }
@@ -245,19 +257,29 @@ class AiBudgetsGoals @Inject constructor(
     // ---- goals ----
 
     suspend fun listGoals(): JsonObject {
-        val all = goals.observeGoals().first()
-            .sortedWith(compareBy<GoalProgress>({ it.status == GoalStatus.ARCHIVED }, { it.status == GoalStatus.REACHED }, { it.goal.dueDate }, { it.goal.id }))
+        val details = goals.observeGoalDetails().first()
+        // Once email was read, a deposit made from a transaction may be from one of its own; what was typed isn't.
+        val withheld = if (!emailDerived.guard().active) emptySet() else details
+            .filter { d -> d.contributions.any { it.transactionId != null } }.mapTo(HashSet()) { it.progress.goal.id }
+        // Reached goals go last, but not where that would give a withheld status away.
+        val all = details.map { it.progress }
+            .sortedWith(compareBy<GoalProgress>({ it.status == GoalStatus.ARCHIVED }, { withheld.isEmpty() && it.status == GoalStatus.REACHED }, { it.goal.dueDate }, { it.goal.id }))
         return buildJsonObject {
             putJsonArray("goals") {
                 all.forEach { p ->
+                    val withSaved = p.goal.id !in withheld
                     add(buildJsonObject {
                         put("id", p.goal.id.toString())
                         put("name", p.goal.name)
                         put("target", AiToolLogic.money(p.goal.targetAmount, p.goal.currency))
-                        put("saved", AiToolLogic.money(p.saved, p.goal.currency))
+                        if (withSaved) put("saved", AiToolLogic.money(p.saved, p.goal.currency))
                         put("deadline", p.goal.dueDate.toString())
-                        put("status", statusName(p.status))
-                        if (p.status == GoalStatus.MISSED) put("past_deadline", true)
+                        if (withSaved) {
+                            put("status", statusName(p.status))
+                            if (p.status == GoalStatus.MISSED) put("past_deadline", true)
+                        } else {
+                            put("not_included", "Saved amount and status. " + AiToolLogic.EMAIL_WITHHELD_FIGURES)
+                        }
                     })
                 }
             }

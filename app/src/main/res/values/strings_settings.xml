@@ -180,7 +180,7 @@
     <string name="settings_import_already_running">A backup is already being restored. Wait for it to finish, then try again.</string>
     <string name="settings_import_csv_title">Import Transactions (CSV)</string>
     <string name="settings_import_csv_subtitle">Import from a PennyWise CSV export</string>
-    <string name="settings_unrecognized_sms_title">Unrecognized SMS</string>
+    <string name="settings_unrecognized_sms_title">Unrecognized messages</string>
     <string name="settings_unrecognized_sms_subtitle">View and report unsupported bank messages</string>
     <string name="settings_delete_all_title">Delete All Transactions</string>
     <string name="settings_delete_all_subtitle">Clear your transaction history — accounts and budgets stay</string>
@@ -317,7 +317,7 @@
         <item quantity="one">%d app tracked</item>
         <item quantity="other">%d apps tracked</item>
     </plurals>
-    <string name="settings_tracked_apps_body">Pick the apps that notify you about payments. Their notifications show up in Unrecognized SMS as suggestions, and nothing is added until you tap Add. Supported bank apps are read already and aren\'t listed.</string>
+    <string name="settings_tracked_apps_body">Pick the apps that notify you about payments. Their notifications show up in Unrecognized messages as suggestions, and nothing is added until you tap Add. Supported bank apps are read already and aren\'t listed.</string>
     <string name="settings_tracked_apps_enable_access">Turn on notification access first</string>
     <string name="settings_tracked_apps_search">Search apps</string>
     <string name="settings_tracked_apps_done">Done</string>

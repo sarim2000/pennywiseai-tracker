@@ -49,7 +49,7 @@ class SettingsSearchTest {
     @Test
     fun `every row on a settings page is indexed or skipped on purpose`() {
         // Android 12, so rows Appearance shows only from then (Blur Effects) still have to be indexed.
-        val indexed = settingsSearchIndex(Build.VERSION_CODES.S).flatMap { listOf(it.title) + it.keywords }.toSet()
+        val indexed = settingsSearchIndex(Build.VERSION_CODES.S, gmail = true).flatMap { listOf(it.title) + it.keywords }.toSet()
         // Any argument: a string resource, or a variable such as `tab.titleRes`.
         val rowTitle = Regex("""(?<!sub)title = stringResource\(([\w.]+(?:\(\))?)""")
         val resource = Regex("""(\w+)\.string\.(\w+)""")
@@ -199,6 +199,13 @@ class SettingsSearchTest {
         assertTrue(settingsSearchIndex(Build.VERSION_CODES.S - 1).none { it.title == blur })
     }
 
+    @Test
+    fun `email reading is searchable only where Settings shows it`() {
+        val email = R.string.settings_gmail_alerts_title
+        assertTrue(settingsSearchIndex(gmail = true).any { it.title == email && R.string.gmail_check_now in it.keywords })
+        assertTrue(settingsSearchIndex(gmail = false).none { it.title == email })
+    }
+
     private companion object {
         /** Gradle runs tests from `app/`; an IDE may run them from the repo root. */
         val root = if (File("settings.gradle.kts").isFile) File(".") else File("..")
@@ -230,9 +237,12 @@ class SettingsSearchTest {
         /** Settings rows search leaves out on purpose, and why. */
         val NOT_SEARCHABLE = setOf(
             // Group headers inside a page, not rows.
-            "settings_group_sms", "settings_group_app_notifications", "settings_contacts_section",
+            "settings_group_email", "settings_group_sms", "settings_group_app_notifications", "settings_contacts_section",
             "settings_group_backup", "settings_group_auto_backup", "settings_group_import", "settings_group_danger",
             "appearance_accessibility_section",
+            // The sheets that open before and after connecting, not rows.
+            "gmail_connect_title",
+            "gmail_range_title",
             // The Appearance screen's own bar title; the page is indexed under its hub name.
             "appearance_title",
             // Need something outside their page: an account, a hidden Plan tab, the app

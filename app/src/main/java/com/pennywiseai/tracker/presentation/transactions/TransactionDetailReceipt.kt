@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
@@ -331,7 +332,7 @@ internal fun TransactionReceipt(
 
                 // ── SMS Section ──
                 if (!transaction.smsBody.isNullOrBlank()) {
-                    OriginalSmsSection(smsBody = transaction.smsBody)
+                    OriginalSmsSection(smsBody = transaction.smsBody, isEmail = com.pennywiseai.tracker.data.email.BankEmailSenders.isEmailSender(transaction.smsSender))
                 }
             }
         }
@@ -703,7 +704,7 @@ private fun moreRows(
             add { DetailValueRow(it, Icons.Outlined.Warning, mismatchLabel, mismatchValue) }
         }
         // Reference number (prefer extracted reference, fallback to SMS sender)
-        (transaction.reference ?: transaction.smsSender)?.let { reference ->
+        (transaction.reference ?: transaction.smsSender?.takeUnless(com.pennywiseai.tracker.data.email.BankEmailSenders::isEmailSender))?.let { reference ->
             add { DetailValueRow(it, Icons.Default.Tag, referenceLabel, reference) }
         }
     }
@@ -924,16 +925,16 @@ private fun RowScope.TransferFlowRow(
 
 /** "Original SMS" as a row that opens onto the message in a mono, inset block. */
 @Composable
-private fun OriginalSmsSection(smsBody: String) {
+private fun OriginalSmsSection(smsBody: String, isEmail: Boolean) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     GroupedList {
         GroupedRow(
             position = if (expanded) ListItemPosition.Top else ListItemPosition.Single,
             onClick = { expanded = !expanded }
         ) {
-            DetailIcon(Icons.AutoMirrored.Outlined.Chat)
+            DetailIcon(if (isEmail) Icons.Outlined.Email else Icons.AutoMirrored.Outlined.Chat)
             Text(
-                stringResource(R.string.txn_detail_original_sms),
+                stringResource(if (isEmail) R.string.txn_detail_original_email else R.string.txn_detail_original_sms),
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f)
             )

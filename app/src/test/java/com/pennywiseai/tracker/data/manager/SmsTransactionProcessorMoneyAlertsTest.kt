@@ -128,6 +128,21 @@ class SmsTransactionProcessorMoneyAlertsTest {
     }
 
     @Test
+    fun `a balance a bank emailed is named, so an SMS rescan keeps it`() = runBlocking {
+        val prefs = mockk<SharedPreferences>(relaxed = true) { every { getString(any(), any()) } returns null }
+        every { context.getSharedPreferences(any(), any()) } returns prefs
+        coEvery { balances.getLatestBalance(any(), any()) } returns null
+        coEvery { balances.insertBalanceUpdate(any(), any(), any(), any(), any(), any(), any(), any()) } returns 1L
+        val body = "The available balance in your account ending XX4321 is Rs. INR 1,234.50 as of 21-DEC-26."
+
+        assertTrue(processor.saveBalanceAlert("HDFC EMAIL", body, 1_797_800_000_000))
+
+        coVerify(exactly = 1) {
+            balances.insertBalanceUpdate(any(), "4321", any(), any(), any(), AccountBalanceEntity.SOURCE_EMAIL, any(), true)
+        }
+    }
+
+    @Test
     fun `a saved transaction queues the money-alert check once`() = runBlocking {
         val result = processor.saveParsedTransaction(parsed(balance = null, accountLast4 = null), BODY)
 

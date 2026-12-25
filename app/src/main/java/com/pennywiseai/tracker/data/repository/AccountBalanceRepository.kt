@@ -1512,7 +1512,7 @@ open class AccountBalanceRepository @Inject constructor(
      * rebuild, which puts back what it wipes whether or not the account is listed.
      */
     suspend fun getEveryLatestBalanceOnce(): List<AccountBalanceEntity> =
-        accountBalanceDao.getAllBalancesOnce().distinctBy { it.bankName to it.accountLast4 }
+        accountBalanceDao.getEveryLatestBalanceOnce()
 
     /**
      * Drops the balance rows the app *derived* from transactions, after those

@@ -518,7 +518,7 @@ class BackupImporter @Inject constructor(
             val existingHashToIdMap = existingTransactions.associateBy({ it.transactionHash }, { it.id })
             val isPortableIPhoneBackup = backup.metadata.device == "iPhone"
             val priorAccountOwners = if (isPortableIPhoneBackup && backup.database.loans.isNotEmpty()) {
-                accountOwners(database.accountBalanceDao().getAllBalancesOnce())
+                accountOwners(database.accountBalanceDao().getEveryLatestBalanceOnce())
             } else emptyMap()
 
             val existingCategoryRows = database.categoryDao().getAllCategories().first()
@@ -696,7 +696,7 @@ class BackupImporter @Inject constructor(
             val portableProfiles = if (isPortableIPhoneBackup && insertedLoanIds.isNotEmpty()) PortableLoanProfiles(
                 archived = accountOwners(backup.database.accountBalances) { resolveProfileId(it) ?: ProfileEntity.PERSONAL_ID },
                 before = priorAccountOwners,
-                after = accountOwners(database.accountBalanceDao().getAllBalancesOnce()),
+                after = accountOwners(database.accountBalanceDao().getEveryLatestBalanceOnce()),
                 newlyInserted = insertedTransactionIds,
                 remap = ::resolveProfileId
             ) else null

@@ -101,16 +101,17 @@ class BalanceSourceRowsSqlTest {
     @Test
     fun `an account of its own with a linked card's digits stays`() {
         balance(BANK, "1111", null, smsSource = "A/c 1111 credited")
-        for (digits in listOf("2222", "3333", "4444", "5555")) {
+        for (digits in listOf("2222", "3333", "4444", "5555", "6666")) {
             balance(BANK, digits, null, smsSource = "Spent 450 From Card x$digits")
             card(digits, linkedTo = "1111")
         }
         balance(BANK, "2222", null, smsSource = null, sourceType = "MANUAL", time = "13:00:00")
         balance(BANK, "3333", null, smsSource = "A/c 3333 credited", time = "13:00:00")
         connection.execSQL("UPDATE account_balances SET profile_id = 2 WHERE account_last4 = '4444'")
+        connection.execSQL("UPDATE account_balances SET account_type = 'CASH' WHERE account_last4 = '6666'")
         balance("Other Bank", "5555", null, smsSource = "Spent 450 From Card x5555")
 
-        assertEquals(setOf("1111", "2222", "3333", "4444", "Other Bank 5555"), listed())
+        assertEquals(setOf("1111", "2222", "3333", "4444", "6666", "Other Bank 5555"), listed())
     }
 
     @Test

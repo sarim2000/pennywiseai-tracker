@@ -12,8 +12,8 @@ import java.time.LocalDateTime
  * both would count it twice. The rows stay, so unlinking the card lists it again.
  *
  * Any sign that it's an account of its own keeps it: a row not from a card's SMS (one set by
- * hand, or an SMS that doesn't say "card"), a profile picked for it, or another card linked to
- * it, whose purchases still move it.
+ * hand, or an SMS that doesn't say "card"), a profile picked for it, a type that isn't a bank
+ * account's (a Cash wallet), or another card linked to it, whose purchases still move it.
  *
  * ponytail: "card" is matched in the languages the parsers read it in; a bank whose card SMS has
  * no such word (STC Bank) keeps its leftover. Store isFromCard on the row if that matters.
@@ -35,6 +35,7 @@ private const val NOT_A_LINKED_CARDS_LEFTOVER = """
                 WHERE own.bank_name = ab1.bank_name AND own.account_last4 = ab1.account_last4
                     AND (IFNULL(own.source_type, '') <> 'TRANSACTION'
                         OR own.profile_id <> 1
+                        OR UPPER(IFNULL(own.account_type, 'SAVINGS')) NOT IN ('SAVINGS', 'CURRENT')
                         OR (own.sms_source NOT LIKE '%card%' AND own.sms_source NOT LIKE '%karta%'
                             AND own.sms_source NOT LIKE '%بطاق%' AND own.sms_source NOT LIKE '%مدى%'
                             AND own.sms_source NOT LIKE '%کارت%' AND own.sms_source NOT LIKE '%арт%'
@@ -43,8 +44,8 @@ private const val NOT_A_LINKED_CARDS_LEFTOVER = """
     )
 """
 
-/** Every account's newest row; see [NOT_A_LINKED_CARDS_LEFTOVER] for the one left out. */
-internal const val ALL_LATEST_BALANCES_SQL = """
+/** Every account's newest row, listed or not. */
+private const val EVERY_LATEST_BALANCE_SQL = """
     SELECT DISTINCT ab1.*
     FROM account_balances ab1
     INNER JOIN (
@@ -55,6 +56,11 @@ internal const val ALL_LATEST_BALANCES_SQL = """
     ON ab1.bank_name = ab2.bank_name
     AND ab1.account_last4 = ab2.account_last4
     AND ab1.timestamp = ab2.max_timestamp
+"""
+
+/** Every listed account's newest row; see [NOT_A_LINKED_CARDS_LEFTOVER] for the one left out. */
+internal const val ALL_LATEST_BALANCES_SQL = """
+    $EVERY_LATEST_BALANCE_SQL
     WHERE $NOT_A_LINKED_CARDS_LEFTOVER
     ORDER BY ab1.balance DESC
 """
@@ -207,6 +213,10 @@ interface AccountBalanceDao {
     @Query(ALL_LATEST_BALANCES_SQL)
     suspend fun getAllLatestBalancesOnce(): List<AccountBalanceEntity>
 
+    /** [getAllLatestBalancesOnce] with the account a linked debit card made for itself too. */
+    @Query(EVERY_LATEST_BALANCE_SQL)
+    suspend fun getEveryLatestBalanceOnce(): List<AccountBalanceEntity>
+
     /**
      * Removes balance rows the app derived from a transaction — the signed delta
      * snapshots written by `insertBalanceDelta`, which carry a `transaction_id`
@@ -224,11 +234,6 @@ interface AccountBalanceDao {
     @Transaction
     @Query("SELECT * FROM account_balances ORDER BY timestamp DESC")
     fun getAllBalances(): Flow<List<AccountBalanceEntity>>
-
-    /** [getAllBalances], read once. */
-    @Transaction
-    @Query("SELECT * FROM account_balances ORDER BY timestamp DESC")
-    suspend fun getAllBalancesOnce(): List<AccountBalanceEntity>
 
     @Query("DELETE FROM account_balances")
     suspend fun deleteAllBalances()

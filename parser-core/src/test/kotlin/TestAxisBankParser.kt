@@ -324,4 +324,24 @@ For any details, call 1800000000 - Axis Bank""",
         val result =
             return ParserTestUtils.runTestSuite(parser, testCases, handleCases, "Axis Bank Parser Tests")
     }
+
+    @TestFactory
+    fun `axis autopay debit names the shop`(): List<DynamicTest> = ParserTestUtils.runTestSuite(
+        AxisBankParser(),
+        listOf(
+            ParserTestCase(
+                name = "Debited towards",
+                message = "Your A/c has been debited towards Google Play for INR 15.00 on 21-08-30. 00000000000000000000000000000000@ptaxis - Axis Bank",
+                sender = "VM-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("15.00"),
+                    currency = "INR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "Google Play"
+                )
+            )
+        ),
+        emptyList(),
+        "Axis Bank autopay"
+    )
 }

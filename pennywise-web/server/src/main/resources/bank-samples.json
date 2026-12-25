@@ -694,15 +694,15 @@
       "balance": "105502.12"
     },
     "JK Bank": {
-      "sender": "AD-JKBANK-S",
-      "message": "Your A/c XXXXXXXX1111 has been debited by Rs.7500.00 via UPI txn on 01-01-30. UPI Ref: 100000000001. If not done by you, report immediately to the bank on 18008902122. JK BANK",
+      "sender": "JM-JKBANK",
+      "message": "A/C XXX1111 Credited by INR 212.32 at 09:21 by RTGS-INDIAN CLEARING CORPO.A/C Bal is INR 304.47 Cr, Available Bal is INR 304.47 Cr JK BANK.",
       "currency": "INR",
-      "amount": "7500.00",
-      "type": "EXPENSE",
-      "merchant": "UPI",
+      "amount": "212.32",
+      "type": "INCOME",
+      "merchant": "Indian Clearing Corporation",
       "accountLast4": "1111",
-      "reference": "100000000001",
-      "balance": null
+      "reference": null,
+      "balance": "304.47"
     },
     "Jana Small Finance Bank": {
       "sender": "JM-JANABK-S",

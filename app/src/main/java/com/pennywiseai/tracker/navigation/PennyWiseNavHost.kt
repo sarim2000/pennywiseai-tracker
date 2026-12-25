@@ -381,6 +381,9 @@ fun PennyWiseNavHost(
                                 }
                             else -> null
                         }
+                        // Wait for the rule to load: opened without it, the form would reset, and drop
+                        // edits restored after the app was killed, when it arrives.
+                        if (prefillRule == null && (isEditing || createRule.duplicateFromId != null)) return@entry
                         val accounts by rulesViewModel.accounts.collectAsStateWithLifecycle()
                         val categories by rulesViewModel.categories.collectAsStateWithLifecycle()
 

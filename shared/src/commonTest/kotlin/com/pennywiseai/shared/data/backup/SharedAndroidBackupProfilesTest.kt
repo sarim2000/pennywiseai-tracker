@@ -132,6 +132,40 @@ class SharedAndroidBackupProfilesTest {
     }
 
     @Test
+    fun aProfileWithOnlyAGoalCanBeChosenAndMoneyFromADeletedTransactionIsNotSaved() {
+        fun source(goalProfile: Long) = assertNotNull(SharedAndroidBackupReader.inspect(
+            """
+            {"_format":"PennyWise Backup v1.3","database":{
+              "profiles":[{"id":1,"name":"Personal"},{"id":2,"name":"Business"}],
+              "transactions":[
+                {"id":1,"amount":"50.00","currency":"INR","transactionType":"EXPENSE",
+                 "dateTime":"2026-07-02T11:00:00","transactionHash":"kept","profileId":1},
+                {"id":2,"amount":"100.00","currency":"INR","transactionType":"EXPENSE","isDeleted":true,
+                 "dateTime":"2026-07-02T12:00:00","transactionHash":"deleted","profileId":1}
+              ],
+              "goals":[{"id":8,"uid":"test-goal","name":"Test Goal","currency":"INR","targetAmount":"900.00","profileId":$goalProfile}],
+              "goal_contributions":[
+                {"goalId":8,"uid":"kept","date":"2026-07-02","amount":"50.00","transactionId":1},
+                {"goalId":8,"uid":"deleted","date":"2026-07-02","amount":"100.00","transactionId":2}
+              ]
+            }}
+            """.trimIndent()
+        ).source)
+        fun SharedAndroidBackupSource.saved(profile: Long, includeShared: Boolean) =
+            assertNotNull(preview(profile, includeShared, timeZoneId = "UTC").snapshot).goals.orEmpty().map { goal -> goal.contributions.map { it.uid } }
+
+        val business = source(goalProfile = 2)
+        assertEquals(listOf(1L, 2L), business.profiles.map { it.id })
+        assertEquals(emptyList(), business.saved(1, includeShared = true))
+        assertEquals(listOf(listOf("kept")), business.saved(2, includeShared = false))
+
+        // A profile the file doesn't know lists the goal everywhere, and a single profile imports without a choice.
+        val unknown = source(goalProfile = 99)
+        assertEquals(listOf(1L), unknown.profiles.map { it.id })
+        assertEquals(listOf(listOf("kept")), unknown.saved(1, includeShared = true))
+    }
+
+    @Test
     fun aGoalWithProfileWithdrawalsThatDependOnSharedSavingsIsOmittedAndCounted() {
         val source = assertNotNull(SharedAndroidBackupReader.inspect(
             """

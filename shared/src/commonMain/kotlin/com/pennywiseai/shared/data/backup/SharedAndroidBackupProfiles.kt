@@ -49,8 +49,16 @@ internal class AndroidBackupProfileIndex(private val root: JsonObject, private v
     private val recurringCounts = recurring.groupingBy { it.profile }.eachCount()
     private val subscriptionCounts = subscriptions.groupingBy { it.profile }.eachCount()
     private val cardOwners = cards.mapNotNull { it.profile }.toSet()
-    private val populated = (accountCounts.keys + transactionCounts.keys + recurringCounts.keys + subscriptionCounts.keys + cardOwners)
-        .filterNotNull().distinct().sorted()
+    private val recordOwners = (accountCounts.keys + transactionCounts.keys + recurringCounts.keys + subscriptionCounts.keys + cardOwners)
+        .filterNotNull().toSet()
+
+    /** The profile each goal was made for. A profile the file doesn't know means every profile, as on Android. */
+    private val goalOwners = rows("goals").mapNotNull { row ->
+        val goal = row.number("id") ?: return@mapNotNull null
+        val profile = row.number("profileId")?.takeIf { it in declared || it in recordOwners } ?: return@mapNotNull null
+        goal to profile
+    }.toMap()
+    private val populated = (recordOwners + goalOwners.values).sorted()
 
     val profiles: List<SharedAndroidSourceProfile> = populated.ifEmpty { listOf(ANDROID_PERSONAL_PROFILE) }
         .sortedWith(compareBy<Long> { declared[it]?.singleOrNull()?.order ?: Int.MAX_VALUE }.thenBy { it })
@@ -145,9 +153,12 @@ internal class AndroidBackupProfileIndex(private val root: JsonObject, private v
         val relatedGoals = entries.filter { it.number("transactionId") in acceptedIDs }.mapNotNullTo(mutableSetOf()) { it.number("goalId") }
         val linkedGoals = entries.filter { it.hasTransactionReference() }.mapNotNullTo(mutableSetOf()) { it.number("goalId") }
         // A goal made for one profile is that profile's whole, wherever its money came from.
-        val (ownGoals, otherGoals) = rows("goals").filter { it.number("profileId") != null }.partition { it.number("profileId") == id }
-            .let { (own, other) -> own.mapNotNull { it.number("id") }.toSet() to other.mapNotNull { it.number("id") }.toSet() }
-        if (isolationNeeded || !includeShared) {
+        val ownGoals = goalOwners.filterValues { it == id }.keys
+        val otherGoals = goalOwners.keys - ownGoals
+        // Android doesn't count money from a deleted transaction as saved.
+        val deletedIDs = transactions.filter { it.row.flag("isDeleted") }.mapNotNullTo(mutableSetOf()) { it.row.number("id") }
+        val scopeGoals = isolationNeeded || !includeShared
+        if (scopeGoals) {
             selectRows("goals") {
                 val goal = it.number("id")
                 goal in ownGoals || (goal !in otherGoals && (goal in relatedGoals || (includeShared && goal !in linkedGoals)))
@@ -165,12 +176,12 @@ internal class AndroidBackupProfileIndex(private val root: JsonObject, private v
                     })
                 }
             }
-            selectRows("goal_contributions") {
-                val tx = it.number("transactionId")
-                val goal = it.number("goalId")
-                val isShared = includeShared && !it.hasTransactionReference() && (goal in relatedGoals || goal !in linkedGoals)
-                goal in ownGoals || (goal !in otherGoals && (tx in acceptedIDs || isShared))
-            }
+        }
+        selectRows("goal_contributions") {
+            val tx = it.number("transactionId")
+            val goal = it.number("goalId")
+            val isShared = includeShared && !it.hasTransactionReference() && (goal in relatedGoals || goal !in linkedGoals)
+            tx !in deletedIDs && (!scopeGoals || goal in ownGoals || (goal !in otherGoals && (tx in acceptedIDs || isShared)))
         }
 
         if (isolationNeeded || !includeShared) {

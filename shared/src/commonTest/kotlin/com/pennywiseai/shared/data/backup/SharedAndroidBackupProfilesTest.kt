@@ -178,26 +178,38 @@ class SharedAndroidBackupProfilesTest {
                   "goal_contributions":[${contributions.joinToString()}]
                 }}
                 """.trimIndent()
-            ).source).preview(profile, includeShared, timeZoneId = "UTC").snapshot).goals.orEmpty().single { it.uid == "g" }
+            ).source).preview(profile, includeShared, timeZoneId = "UTC").snapshot).goals.orEmpty().singleOrNull { it.uid == "g" }
         val live = """{"id":1,"amount":"50.00","currency":"INR","transactionType":"EXPENSE","dateTime":"2026-07-02T11:00:00","transactionHash":"live","profileId":1}"""
         val deleted = """{"id":2,"amount":"100.00","currency":"INR","transactionType":"EXPENSE","isDeleted":true,"dateTime":"2026-07-02T12:00:00","transactionHash":"deleted","profileId":1}"""
         val deposit = """{"goalId":8,"uid":"deposit","date":"2026-07-02","amount":"100.00","transactionId":2}"""
         val withdrawal = """{"goalId":8,"uid":"withdrawal","date":"2026-07-03","amount":"-40.00"}"""
 
         // The withdrawal stays and nothing is saved, as Android shows it.
-        val short = goal("$live,$deleted", "", 1, true, deposit, withdrawal)
+        val short = assertNotNull(goal("$live,$deleted", "", 1, true, deposit, withdrawal))
         assertEquals(listOf(-4_000L), short.contributions.map { it.amountMinor })
         assertEquals(4_000L, short.alreadySavedMinor)
 
         // A goal whose only transaction was deleted is still shared, with its opening savings.
-        val shared = goal("$live,$deleted", "", 1, true, deposit)
+        val shared = assertNotNull(goal("$live,$deleted", "", 1, true, deposit))
         assertEquals(1_000L, shared.alreadySavedMinor)
         assertTrue(shared.contributions.isEmpty())
 
         // A deleted manual transaction isn't in the file at all.
-        val own = goal(live, ""","profileId":1""", 1, false, deposit)
+        val own = assertNotNull(goal(live, ""","profileId":1""", 1, false, deposit))
         assertEquals(1_000L, own.alreadySavedMinor)
         assertTrue(own.contributions.isEmpty())
+
+        // Money left out because it is another profile's doesn't become opening savings here.
+        val business = """{"id":3,"amount":"90.00","currency":"INR","transactionType":"EXPENSE","dateTime":"2026-07-02T13:00:00","transactionHash":"work","profileId":2}"""
+        assertNull(
+            goal(
+                "$live,$deleted,$business", "", 1, true,
+                """{"goalId":8,"uid":"personal","date":"2026-07-02","amount":"20.00","transactionId":1}""",
+                """{"goalId":8,"uid":"work-deposit","date":"2026-07-02","amount":"90.00","transactionId":3}""",
+                """{"goalId":8,"uid":"small","date":"2026-07-02","amount":"1.00","transactionId":2}""",
+                """{"goalId":8,"uid":"out","date":"2026-07-03","amount":"-50.00"}"""
+            )
+        )
     }
 
     @Test

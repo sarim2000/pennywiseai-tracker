@@ -680,7 +680,9 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
             )
         }
         // Money taken out after its deposit was deleted: Android shows nothing saved, so this starts there too.
-        val shortfall = SavingsGoals.savedMinor(opening, entries.map { it.amountMinor })?.takeIf { it < 0 && deleted.isNotEmpty() } ?: 0L
+        // Only when the deleted money explains all of it: a shortfall left by another profile's money is still refused.
+        val deletedMoney = SavingsGoals.savedMinor(0L, deleted.mapNotNull { optional { it.money("amount", currency) } }) ?: 0L
+        val shortfall = SavingsGoals.savedMinor(opening, entries.map { it.amountMinor })?.takeIf { it < 0 && -it <= deletedMoney } ?: 0L
         val saved = opening - shortfall
         require(SavingsGoals.savedProblem(SavingsGoals.savedMinor(saved, entries.map { it.amountMinor })) == null)
         return SharedBackupGoal(

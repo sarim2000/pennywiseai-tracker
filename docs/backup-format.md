@@ -299,7 +299,8 @@ under `account_or_profile_budgets`.
 backups, means every profile. `BackupImporter` maps the id in both strategies, and a profile that
 isn't there leaves the goal listed everywhere. iPhone goals have no profile: a full import lists
 them all, and importing one profile brings its own goals whole and leaves out goals made for another.
-A profile that only has a goal can still be chosen there, and money from a deleted transaction is left out.
+A profile that only has a goal can still be chosen there. Money from a deleted transaction is left out, and
+if that leaves more withdrawn than saved, the goal arrives with nothing saved instead of being dropped.
 
 ## Investment budget buckets on iPhone
 

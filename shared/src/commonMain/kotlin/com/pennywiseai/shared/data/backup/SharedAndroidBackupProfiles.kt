@@ -28,6 +28,9 @@ internal data class AndroidProfileSelection(
 
 internal const val ANDROID_PERSONAL_PROFILE = 1L
 
+/** Set on a goal contribution whose transaction was deleted on Android. Never in the file itself. */
+internal const val SOURCE_DELETED = "sourceDeleted"
+
 /** Uses the wire format's global IDs before any conversion, normalization or reference remapping. */
 internal class AndroidBackupProfileIndex(private val root: JsonObject, private val database: JsonObject) {
     private val accountRows = rows("account_balances")
@@ -151,13 +154,20 @@ internal class AndroidBackupProfileIndex(private val root: JsonObject, private v
 
         val entries = rows("goal_contributions")
         val relatedGoals = entries.filter { it.number("transactionId") in acceptedIDs }.mapNotNullTo(mutableSetOf()) { it.number("goalId") }
-        val linkedGoals = entries.filter { it.hasTransactionReference() }.mapNotNullTo(mutableSetOf()) { it.number("goalId") }
+        val scopeGoals = isolationNeeded || !includeShared
+        // Android doesn't count money from a deleted transaction as saved. A deleted SMS transaction
+        // is marked in the file; a deleted manual one is simply missing from it.
+        val deletedIDs = transactions.filter { it.row.flag("isDeleted") }.mapNotNullTo(mutableSetOf()) { it.row.number("id") }
+        val knownIDs = transactions.mapNotNullTo(mutableSetOf()) { it.row.number("id") }
+        fun sourceDeleted(row: JsonObject): Boolean {
+            val tx = row.number("transactionId") ?: return false
+            return tx in deletedIDs || (scopeGoals && tx !in knownIDs)
+        }
+        fun linked(row: JsonObject) = row.hasTransactionReference() && !sourceDeleted(row)
+        val linkedGoals = entries.filter(::linked).mapNotNullTo(mutableSetOf()) { it.number("goalId") }
         // A goal made for one profile is that profile's whole, wherever its money came from.
         val ownGoals = goalOwners.filterValues { it == id }.keys
         val otherGoals = goalOwners.keys - ownGoals
-        // Android doesn't count money from a deleted transaction as saved.
-        val deletedIDs = transactions.filter { it.row.flag("isDeleted") }.mapNotNullTo(mutableSetOf()) { it.row.number("id") }
-        val scopeGoals = isolationNeeded || !includeShared
         if (scopeGoals) {
             selectRows("goals") {
                 val goal = it.number("id")
@@ -180,8 +190,17 @@ internal class AndroidBackupProfileIndex(private val root: JsonObject, private v
         selectRows("goal_contributions") {
             val tx = it.number("transactionId")
             val goal = it.number("goalId")
-            val isShared = includeShared && !it.hasTransactionReference() && (goal in relatedGoals || goal !in linkedGoals)
-            tx !in deletedIDs && (!scopeGoals || goal in ownGoals || (goal !in otherGoals && (tx in acceptedIDs || isShared)))
+            val isShared = includeShared && !linked(it) && (goal in relatedGoals || goal !in linkedGoals)
+            !scopeGoals || goal in ownGoals || (goal !in otherGoals && (tx in acceptedIDs || isShared))
+        }
+        // Marked, not dropped: the goal converter needs to know why a withdrawal has no deposit behind it.
+        (scoped["goal_contributions"] as? JsonArray)?.let { kept ->
+            scoped["goal_contributions"] = JsonArray(kept.map { element ->
+                val row = element as? JsonObject
+                if (row == null || !sourceDeleted(row)) return@map element
+                omit("goal money from deleted transactions", 1)
+                JsonObject(row + (SOURCE_DELETED to JsonPrimitive(true)))
+            })
         }
 
         if (isolationNeeded || !includeShared) {

@@ -148,6 +148,8 @@ private fun QuickAddDraft.toRoute(form: AddForm = AddForm.TRANSACTION) = AddTran
     category = category,
     bankName = account?.bankName,
     accountLast4 = account?.accountLast4,
+    toBankName = toAccount?.bankName,
+    toAccountLast4 = toAccount?.accountLast4,
     currency = currency,
     type = type.name,
     dateTime = dateTime?.toString(),

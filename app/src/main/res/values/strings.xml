@@ -143,6 +143,8 @@
     <string name="insights_ask">Ask about your money</string>
 
     <!-- rd:add -->
+    <!-- Above Save when adding by hand the same amount on the same day as a bank message did. %1$s where it was spent, or who it's from -->
+    <string name="add_already_recorded">Same amount already added from your bank\'s message: %1$s. Save only if this is another payment.</string>
     <string name="add_error_duplicate">This transaction is already saved</string>
     <string name="add_more_types">More types</string>
     <string name="add_field_account">Account</string>

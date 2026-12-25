@@ -194,6 +194,8 @@ fun TransactionTabContent(
     var addCategoryName by remember { mutableStateOf<String?>(null) }
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
 
+    val alreadyRecorded by viewModel.alreadyRecorded.collectAsStateWithLifecycle()
+
     var showDatePicker by remember { mutableStateOf(false) }
     // Closing the picker would hand focus back to a text field and pop its keyboard up again.
     val focusManager = LocalFocusManager.current
@@ -419,6 +421,8 @@ fun TransactionTabContent(
             ) {
                 CountsAsInvested()
             }
+
+            alreadyRecorded?.let { AlreadyRecordedNote(it) }
 
             // ── More details: time, notes, reference, tags, budget impact, receipt ──
             val filled = listOfNotNull(

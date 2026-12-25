@@ -65,7 +65,14 @@ data class GoalEntity(
     @ColumnInfo(name = "updated_at")
     @Contextual
     val updatedAt: LocalDateTime = LocalDateTime.now(),
-)
+
+    /** The profile this goal is for (#1695); null for all of them. It only decides where the goal is listed. */
+    @ColumnInfo(name = "profile_id", defaultValue = "NULL")
+    val profileId: Long? = null,
+) {
+    /** Whether the goal is listed while [selected] is the chosen profile; null is all profiles. */
+    fun isListedIn(selected: Long?): Boolean = selected == null || profileId == null || profileId == selected
+}
 
 /**
  * A Contribution (positive [amount]) or Withdrawal (negative [amount]) to a

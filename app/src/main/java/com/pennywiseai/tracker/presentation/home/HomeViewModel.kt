@@ -192,9 +192,11 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { transactionGroupRepository.stopTrip(groupId) }
     }
 
-    /** Active goals for the Home "Goals" card (#914): soonest due first, Reached last; empty hides the card. */
+    /** Active goals for the Home "Goals" card (#914): soonest due first, Reached last, of the selected profile; empty hides the card. */
     val goals: StateFlow<List<com.pennywiseai.tracker.data.repository.GoalProgress>> =
-        goalRepository.observeActiveGoals()
+        combine(goalRepository.observeActiveGoals(), userPreferencesRepository.selectedProfileId) { goals, selected ->
+            goals.filter { it.goal.isListedIn(selected) }
+        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Home section order + visibility (#770); default until DataStore emits. */

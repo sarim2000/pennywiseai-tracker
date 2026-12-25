@@ -653,10 +653,11 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val currency = row.currency()
         val name = row.required("name")
         val target = row.money("targetAmount", currency)
-        val saved = row.moneyOrZero("alreadySaved", currency)
+        val opening = row.moneyOrZero("alreadySaved", currency)
         val created = row.string("createdAt")
-        require(SavingsGoals.goalProblem(name, target, currency, saved) == null)
-        val entries = validRows(contributions) { item ->
+        require(SavingsGoals.goalProblem(name, target, currency, opening) == null)
+        val (deleted, live) = contributions.partition { it.bool(SOURCE_DELETED) }
+        val entries = validRows(live) { item ->
             val amount = item.money("amount", currency)
             require(amount != 0L)
             val source = item.primitive("transactionId")?.longOrNull?.let { sources[it] }
@@ -678,6 +679,11 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
                 sourceTransactionIndex = linked?.index
             )
         }
+        // Money taken out after its deposit was deleted: Android shows nothing saved, so this starts there too.
+        // Only when the deleted money explains all of it: a shortfall left by another profile's money is still refused.
+        val deletedMoney = SavingsGoals.savedMinor(0L, deleted.mapNotNull { optional { it.money("amount", currency) } }) ?: 0L
+        val shortfall = SavingsGoals.savedMinor(opening, entries.map { it.amountMinor })?.takeIf { it < 0 && -it <= deletedMoney } ?: 0L
+        val saved = opening - shortfall
         require(SavingsGoals.savedProblem(SavingsGoals.savedMinor(saved, entries.map { it.amountMinor })) == null)
         return SharedBackupGoal(
             uid = row.string("uid") ?: row.androidId("goal", created.orEmpty(), name),

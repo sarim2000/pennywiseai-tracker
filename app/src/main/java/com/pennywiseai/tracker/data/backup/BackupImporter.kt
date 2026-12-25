@@ -449,7 +449,8 @@ class BackupImporter @Inject constructor(
             // didn't restore is cleared, keeping the money on the goal.
             val restoredGoalIds = HashSet<Long>()
             backup.database.goals.insertEachCounting({ skippedRows++ }) { goal ->
-                database.goalDao().insertGoal(goal.copy(uid = goal.uid.ifBlank { java.util.UUID.randomUUID().toString() }))
+                // A profile that didn't restore leaves the goal listed in all of them, rather than out of sight.
+                database.goalDao().insertGoal(goal.copy(uid = goal.uid.ifBlank { java.util.UUID.randomUUID().toString() }, profileId = profileIdMap[goal.profileId]))
                 restoredGoalIds += goal.id
             }
             backup.database.goalContributions.insertEachCounting({ skippedRows++ }) { c ->
@@ -718,7 +719,8 @@ class BackupImporter @Inject constructor(
                 database.chatDao().insertMessage(message)
             }
             importGoalsWithMerge(
-                backup.database.goals, backup.database.goalContributions, oldToNewTransactionIdMap
+                backup.database.goals.map { it.copy(profileId = profileIdMap[it.profileId]) },
+                backup.database.goalContributions, oldToNewTransactionIdMap
             ) { skippedRows++ }
             // Split-bill shares (#346): only onto a loan this merge inserted,
             // whose principal was sized with them; a matched local loan wins

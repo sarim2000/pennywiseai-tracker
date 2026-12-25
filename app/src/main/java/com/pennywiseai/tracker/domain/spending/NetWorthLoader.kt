@@ -40,12 +40,13 @@ class NetWorthLoader @Inject constructor(
     /** Net worth day by day per currency, from every stored balance row; see [NetWorth.history]. */
     fun observeHistory(): Flow<Map<String, List<NetWorthDay>>> = combine(
         accountBalanceRepository.getAllBalances(),
+        accountBalanceRepository.getAllLatestBalances(),
         // A manual account's past balances are derived from its transactions.
         transactionRepository.getAllTransactions(),
         ignoredAccountsStore.keysFlow,
         userPreferencesRepository.selectedProfileId,
-    ) { rows, transactions, ignored, profileId ->
-        NetWorth.history(rows, netWorthAccounts(rows, ignored, profileId), transactions, LocalDate.now())
+    ) { rows, balances, transactions, ignored, profileId ->
+        NetWorth.history(rows, netWorthAccounts(balances, ignored, profileId), transactions, LocalDate.now())
     }.flowOn(Dispatchers.Default)
 }
 

@@ -16,8 +16,8 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The "no real balance yet" hint's input ([BALANCE_SOURCE_ROWS_SQL]) run on a real
- * SQLite, over the tables as Room's latest exported schema creates them.
+ * The "no real balance yet" hint's input ([BALANCE_SOURCE_ROWS_SQL]) and the accounts
+ * listed ([ALL_LATEST_BALANCES_SQL]) run on a real SQLite, over the tables as Room's latest exported schema creates them.
  */
 class BalanceSourceRowsSqlTest {
     private val connection: SQLiteConnection = BundledSQLiteDriver().open(":memory:")
@@ -32,7 +32,7 @@ class BalanceSourceRowsSqlTest {
         val latest = dir.listFiles()!!.maxBy { it.nameWithoutExtension.toInt() }
         val entities = Json.parseToJsonElement(latest.readText()).jsonObject["database"]!!.jsonObject["entities"]!!.jsonArray
             .map { it.jsonObject }
-        for (name in listOf("transactions", "account_balances")) {
+        for (name in listOf("transactions", "account_balances", "cards")) {
             val table = entities.first { it["tableName"]!!.jsonPrimitive.content == name }
             tables[name] = table
             connection.execSQL(table["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", name))
@@ -77,6 +77,81 @@ class BalanceSourceRowsSqlTest {
         balance(BANK, "5555", null, smsSource = "synthetic notice", sourceType = null)
 
         assertEquals(emptySet<Pair<String, String>>(), unanchored())
+    }
+
+    @Test
+    fun `the account a card made for itself is left out once the card is linked`() {
+        balance(BANK, "1111", null, smsSource = "A/c 1111 credited")
+        balance(BANK, "2222", null, smsSource = "Spent 450 From Card x2222")
+        // A correction after an edit carries no SMS.
+        balance(BANK, "2222", null, smsSource = null, time = "13:00:00")
+
+        card("2222", linkedTo = null)
+        assertEquals(setOf("1111", "2222"), listed())
+        connection.execSQL("UPDATE cards SET account_last4 = '2222'")
+        assertEquals("a card linked to its own digits", setOf("1111", "2222"), listed())
+        connection.execSQL("UPDATE cards SET account_last4 = '9999'")
+        assertEquals("linked to an account that isn't here", setOf("1111", "2222"), listed())
+        connection.execSQL("UPDATE cards SET account_last4 = '1111'")
+        assertEquals(setOf("1111"), listed())
+        connection.execSQL("UPDATE cards SET card_type = 'CREDIT'")
+        assertEquals("a credit card owes its own balance", setOf("1111", "2222"), listed())
+    }
+
+    @Test
+    fun `an account of its own with a linked card's digits stays`() {
+        balance(BANK, "1111", null, smsSource = "A/c 1111 credited")
+        for (digits in listOf("2222", "3333", "4444", "5555", "6666")) {
+            balance(BANK, digits, null, smsSource = "Spent 450 From Card x$digits")
+            card(digits, linkedTo = "1111")
+        }
+        balance(BANK, "2222", null, smsSource = null, sourceType = "MANUAL", time = "13:00:00")
+        balance(BANK, "3333", null, smsSource = "A/c 3333 credited", time = "13:00:00")
+        connection.execSQL("UPDATE account_balances SET profile_id = 2 WHERE account_last4 = '4444'")
+        connection.execSQL("UPDATE account_balances SET account_type = 'CASH' WHERE account_last4 = '6666'")
+        balance("Other Bank", "5555", null, smsSource = "Spent 450 From Card x5555")
+
+        assertEquals(setOf("1111", "2222", "3333", "4444", "6666", "Other Bank 5555"), listed())
+    }
+
+    @Test
+    fun `an account another card is linked to stays`() {
+        for (digits in listOf("1111", "2222", "3333")) balance(BANK, digits, null, smsSource = "Spent 450 From Card x$digits")
+        card("2222", linkedTo = "3333")
+        card("3333", linkedTo = "1111")
+        assertEquals(setOf("1111", "3333"), listed())
+    }
+
+    @Test
+    fun `a card message in another language still counts as a card's`() {
+        balance(BANK, "1111", null, smsSource = "A/c 1111 credited")
+        listOf("شراء مدى *2221", "بطاقة: ***2222", "کارت 2223", "Карта 2224", "KARTA 2225").forEachIndexed { i, sms ->
+            balance(BANK, "222${i + 1}", null, smsSource = sms)
+            card("222${i + 1}", linkedTo = "1111")
+        }
+        assertEquals(setOf("1111"), listed())
+    }
+
+    private fun card(last4: String, linkedTo: String?) = insert(
+        "cards",
+        mapOf("id" to nextId++, "card_last4" to last4, "card_type" to "DEBIT", "bank_name" to BANK, "account_last4" to linkedTo)
+    )
+
+    /** The last 4 of each account listed, with its bank when it isn't [BANK]. */
+    private fun listed(): Set<String> {
+        val statement = connection.prepare(ALL_LATEST_BALANCES_SQL)
+        val rows = mutableSetOf<String>()
+        try {
+            val columns = statement.getColumnNames()
+            while (statement.step()) {
+                val bank = statement.getText(columns.indexOf("bank_name"))
+                val last4 = statement.getText(columns.indexOf("account_last4"))
+                rows += if (bank == BANK) last4 else "$bank $last4"
+            }
+        } finally {
+            statement.close()
+        }
+        return rows
     }
 
     private fun unanchored(): Set<Pair<String, String>> {

@@ -6,6 +6,65 @@ import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
+/**
+ * Leaves out the account a debit card made for itself before it was linked. Its purchases gave
+ * it balance rows under its own digits; once linked, the money is the account's, so listing
+ * both would count it twice. The rows stay, so unlinking the card lists it again.
+ *
+ * Any sign that it's an account of its own keeps it: a row not from a card's SMS (one set by
+ * hand, or an SMS that doesn't say "card"), a profile picked for it, a type that isn't a bank
+ * account's (a Cash wallet), or another card linked to it, whose purchases still move it.
+ *
+ * ponytail: "card" is matched in the languages the parsers read it in; a bank whose card SMS has
+ * no such word (STC Bank) keeps its leftover. Store isFromCard on the row if that matters.
+ */
+private const val NOT_A_LINKED_CARDS_LEFTOVER = """
+    NOT EXISTS (
+        SELECT 1 FROM cards c
+        INNER JOIN account_balances linked
+            ON linked.bank_name = c.bank_name AND linked.account_last4 = c.account_last4
+        WHERE c.card_type = 'DEBIT' AND c.bank_name = ab1.bank_name
+            AND c.card_last4 = ab1.account_last4 AND c.account_last4 <> c.card_last4
+            AND NOT EXISTS (
+                SELECT 1 FROM cards other
+                WHERE other.bank_name = ab1.bank_name AND other.account_last4 = ab1.account_last4
+                    AND other.card_last4 <> ab1.account_last4
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM account_balances own
+                WHERE own.bank_name = ab1.bank_name AND own.account_last4 = ab1.account_last4
+                    AND (IFNULL(own.source_type, '') <> 'TRANSACTION'
+                        OR own.profile_id <> 1
+                        OR UPPER(IFNULL(own.account_type, 'SAVINGS')) NOT IN ('SAVINGS', 'CURRENT')
+                        OR (own.sms_source NOT LIKE '%card%' AND own.sms_source NOT LIKE '%karta%'
+                            AND own.sms_source NOT LIKE '%بطاق%' AND own.sms_source NOT LIKE '%مدى%'
+                            AND own.sms_source NOT LIKE '%کارت%' AND own.sms_source NOT LIKE '%арт%'
+                            AND own.sms_source NOT LIKE '%АРТ%'))
+            )
+    )
+"""
+
+/** Every account's newest row, listed or not. */
+private const val EVERY_LATEST_BALANCE_SQL = """
+    SELECT DISTINCT ab1.*
+    FROM account_balances ab1
+    INNER JOIN (
+        SELECT bank_name, account_last4, MAX(timestamp) as max_timestamp
+        FROM account_balances
+        GROUP BY bank_name, account_last4
+    ) ab2
+    ON ab1.bank_name = ab2.bank_name
+    AND ab1.account_last4 = ab2.account_last4
+    AND ab1.timestamp = ab2.max_timestamp
+"""
+
+/** Every listed account's newest row; see [NOT_A_LINKED_CARDS_LEFTOVER] for the one left out. */
+internal const val ALL_LATEST_BALANCES_SQL = """
+    $EVERY_LATEST_BALANCE_SQL
+    WHERE $NOT_A_LINKED_CARDS_LEFTOVER
+    ORDER BY ab1.balance DESC
+"""
+
 /** Reads that can outgrow one CursorWindow are @Transaction: see [TransactionDao] (#1500). */
 @Dao
 interface AccountBalanceDao {
@@ -143,19 +202,7 @@ interface AccountBalanceDao {
     """)
     suspend fun getLatestBalanceByLast4(accountLast4: String): AccountBalanceEntity?
 
-    @Query("""
-        SELECT DISTINCT ab1.*
-        FROM account_balances ab1
-        INNER JOIN (
-            SELECT bank_name, account_last4, MAX(timestamp) as max_timestamp
-            FROM account_balances
-            GROUP BY bank_name, account_last4
-        ) ab2
-        ON ab1.bank_name = ab2.bank_name
-        AND ab1.account_last4 = ab2.account_last4
-        AND ab1.timestamp = ab2.max_timestamp
-        ORDER BY ab1.balance DESC
-    """)
+    @Query(ALL_LATEST_BALANCES_SQL)
     fun getAllLatestBalances(): Flow<List<AccountBalanceEntity>>
 
     /**
@@ -163,19 +210,12 @@ interface AccountBalanceDao {
      * list *inside* a database transaction — collecting a Flow there would
      * observe the very writes the transaction is making.
      */
-    @Query("""
-        SELECT ab1.* FROM account_balances ab1
-        INNER JOIN (
-            SELECT bank_name, account_last4, MAX(timestamp) as max_timestamp
-            FROM account_balances
-            GROUP BY bank_name, account_last4
-        ) ab2
-        ON ab1.bank_name = ab2.bank_name
-        AND ab1.account_last4 = ab2.account_last4
-        AND ab1.timestamp = ab2.max_timestamp
-        ORDER BY ab1.balance DESC
-    """)
+    @Query(ALL_LATEST_BALANCES_SQL)
     suspend fun getAllLatestBalancesOnce(): List<AccountBalanceEntity>
+
+    /** [getAllLatestBalancesOnce] with the account a linked debit card made for itself too. */
+    @Query(EVERY_LATEST_BALANCE_SQL)
+    suspend fun getEveryLatestBalanceOnce(): List<AccountBalanceEntity>
 
     /**
      * Removes balance rows the app derived from a transaction — the signed delta

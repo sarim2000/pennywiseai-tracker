@@ -228,6 +228,42 @@ class SBIBankParserTest {
                 shouldParse = false
             ),
             ParserTestCase(
+                name = "Autopay debit against an e-mandate is a card spend",
+                message = "Transaction Successful! Rs.1,499.00 has been debited to your SBI Credit Card XX1234 against recurring e-mandate registered by you at merchant site. Details: Merchant: EXAMPLESTREAMSUB SiHub ID: AbCdEF1GhI Trxn. Ref. No.: 123456789012345 Date: 05-Nov-2026. Time: 10:20:30 Manage E-mandate at www.sbicard.com/emandates or call us at 18000000000 for any grievances. TnC apply",
+                sender = "JD-SBICRD-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("1499.00"),
+                    currency = "INR",
+                    type = TransactionType.CREDIT,
+                    merchant = "EXAMPLESTREAMSUB",
+                    accountLast4 = "1234",
+                    reference = "123456789012345",
+                    isFromCard = true
+                )
+            ),
+            ParserTestCase(
+                name = "E-mandate registration is not a transaction",
+                message = "E-mandate registered successfully for EXAMPLESTREAMSUB on your SBI Credit Card ending 1234 for a maximum of Rs.15,000.00. SiHub ID: AbCdEF1GhI. - SBI Card",
+                sender = "JD-SBICRD-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal.ZERO,
+                    currency = "INR",
+                    type = TransactionType.CREDIT
+                ),
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Upcoming e-mandate debit is not a transaction",
+                message = "Rs.1,499.00 will be debited to your SBI Credit Card XX1234 against recurring e-mandate for EXAMPLESTREAMSUB on 05-Nov-2026. - SBI Card",
+                sender = "JD-SBICRD-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal.ZERO,
+                    currency = "INR",
+                    type = TransactionType.CREDIT
+                ),
+                shouldParse = false
+            ),
+            ParserTestCase(
                 name = "SBI Card spend from JD-SBICRD-S still parses",
                 message = "Rs.499.00 spent on your SBI Credit Card ending with 1234 at JIOPOSTPAID on 15/11/26. Trxn. not done by you? Report at https://sbicard.com/Dispute",
                 sender = "JD-SBICRD-S",

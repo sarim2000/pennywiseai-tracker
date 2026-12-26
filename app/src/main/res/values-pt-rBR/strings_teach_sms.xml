@@ -31,6 +31,7 @@
     <string name="teach_settled">Não adicionado: já existe ou suas configurações o ignoram.</string>
     <string name="teach_booking_failed">Não foi possível adicionar. Ainda está em SMS não reconhecido.</string>
     <string name="teach_format_changed">Formato novo deste remetente. Ensine esse também.</string>
+    <!-- Under a notification from an app the user tracks, next to the Teach button and the report icon -->
     <string name="teach_find_message">Encontrar uma mensagem</string>
     <string name="teach_picker_title">Mensagens recentes de dinheiro</string>
     <string name="teach_picker_body">Da sua caixa de entrada: mensagens que parecem ser de dinheiro, mas não estão nas suas transações. Nada sai do seu celular.</string>

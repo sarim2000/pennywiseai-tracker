@@ -31,6 +31,7 @@
     <string name="teach_settled">ไม่ได้เพิ่ม: มีอยู่แล้ว หรือการตั้งค่าของคุณข้ามไป</string>
     <string name="teach_booking_failed">เพิ่มไม่สำเร็จ ยังอยู่ใน SMS ที่ไม่รู้จัก</string>
     <string name="teach_format_changed">รูปแบบใหม่จากผู้ส่งนี้ สอนรูปแบบนี้ด้วย</string>
+    <!-- Under a notification from an app the user tracks, next to the Teach button and the report icon -->
     <string name="teach_find_message">ค้นหาข้อความ</string>
     <string name="teach_picker_title">ข้อความเกี่ยวกับเงินล่าสุด</string>
     <string name="teach_picker_body">จากกล่องข้อความของคุณ: ข้อความที่ดูเหมือนเรื่องเงินแต่ไม่อยู่ในรายการของคุณ ไม่มีอะไรออกจากโทรศัพท์ของคุณ</string>

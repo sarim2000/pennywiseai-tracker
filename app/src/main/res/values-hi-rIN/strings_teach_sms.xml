@@ -31,6 +31,7 @@
     <string name="teach_settled">जोड़ा नहीं गया: यह पहले से मौजूद है, या आपकी सेटिंग इसे छोड़ देती है।</string>
     <string name="teach_booking_failed">जोड़ा नहीं जा सका। यह अब भी नहीं पहचाने गए SMS में है।</string>
     <string name="teach_format_changed">इस भेजने वाले का नया फ़ॉर्मैट। इसे भी सिखाएँ।</string>
+    <!-- Under a notification from an app the user tracks, next to the Teach button and the report icon -->
     <string name="teach_find_message">मैसेज खोजें</string>
     <string name="teach_picker_title">हाल के पैसों वाले मैसेज</string>
     <string name="teach_picker_body">आपके इनबॉक्स से: ऐसे मैसेज जो पैसों से जुड़े लगते हैं पर आपके लेन-देन में नहीं हैं। कुछ भी आपके फ़ोन से बाहर नहीं जाता।</string>

@@ -233,6 +233,7 @@
     <string name="budget_history_carried">مُرحّل: %1$s</string>
     <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
     <string name="budget_edit_window_caption">%1$s - %2$s · %3$s</string>
+    <!-- Which accounts, or which profile, a budget counts spending from (#1750) -->
     <string name="budget_edit_category_limits">حدود الفئات (اختياري)</string>
     <string name="budget_edit_no_categories">لم تُضف أي فئات. ستشمل هذه الميزانية جميع المصروفات.</string>
     <string name="budget_edit_unallocated">غير مخصص: %1$s</string>

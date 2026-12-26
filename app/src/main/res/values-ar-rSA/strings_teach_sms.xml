@@ -31,6 +31,7 @@
     <string name="teach_settled">لم تتم الإضافة: إما أنها موجودة مسبقاً أو أن إعداداتك تستثنيها.</string>
     <string name="teach_booking_failed">تعذّرت الإضافة. ما زالت الرسالة في \"رسائل لم يُتعرّف عليها\".</string>
     <string name="teach_format_changed">صيغة جديدة من هذا المرسل. علّمها أيضاً.</string>
+    <!-- Under a notification from an app the user tracks, next to the Teach button and the report icon -->
     <string name="teach_find_message">بحث عن رسالة</string>
     <string name="teach_picker_title">رسائل مالية حديثة</string>
     <string name="teach_picker_body">من صندوق الوارد لديك: رسائل تبدو مالية لكنها غير موجودة في معاملاتك. لا شيء يغادر هاتفك.</string>

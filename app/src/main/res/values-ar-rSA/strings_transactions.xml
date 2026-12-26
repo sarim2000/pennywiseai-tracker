@@ -103,6 +103,9 @@
     <string name="txn_detail_loan_own_income">%1$s دخلك</string>
     <string name="txn_detail_receipt_full_screen">الإيصال بملء الشاشة</string>
     <string name="txn_detail_close">إغلاق</string>
+    <!-- A bank debit that paid a credit card bill. Switch: whether budgets for all spending count it. -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
     <string name="txn_detail_exclude_analytics_title">استبعاد من التحليلات</string>
     <string name="txn_detail_exclude_analytics_subtitle">تبقى في السجل والرصيد، ولا تُحتسب في إحصاءات الإنفاق</string>
     <plurals name="txn_detail_split_categories">

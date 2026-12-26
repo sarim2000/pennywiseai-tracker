@@ -166,6 +166,7 @@
     <!-- Shown while a budget is in the period rollover was turned on in, which carries nothing in -->
     <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
     <string name="budget_edit_window_caption">%1$s – %2$s · %3$s</string>
+    <!-- Which accounts, or which profile, a budget counts spending from (#1750) -->
     <string name="budget_edit_category_limits">Ограничения категории (опционально)</string>
     <string name="budget_edit_no_categories">Категории не добавлены. Этот бюджет будет отслеживать все расходы.</string>
     <string name="budget_edit_unallocated">Не выделено: %1$s</string>

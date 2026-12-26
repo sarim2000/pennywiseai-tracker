@@ -60,6 +60,7 @@
     <!-- What TalkBack reads for the Insights donut drawing -->
     <!-- What TalkBack reads for a line chart: its name (%1$s), first and last date (%2$s, %3$s), then its highest and lowest amount (%4$s, %5$s) -->
     <!-- rd:add -->
+    <!-- Above Save when adding by hand the same amount on the same day as a bank message did. %1$s where it was spent, or who it's from -->
     <!-- rd:browse -->
     <!-- rd:plan -->
     <!-- A day picked on a budget's pace chart: its date (%1$s), spent so far by then (%2$s), the even pace by then (%3$s), and how far over that pace (%4$s) -->

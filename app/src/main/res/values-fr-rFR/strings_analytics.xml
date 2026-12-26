@@ -150,6 +150,7 @@
     <!-- Link under budget_rollover_incomplete; opens the Exchange Rates screen -->
     <!-- Shown while a budget is in the period rollover was turned on in, which carries nothing in -->
     <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
+    <!-- Which accounts, or which profile, a budget counts spending from (#1750) -->
     <string name="budget_edit_category_limits">Limites de catégorie (facultatif)</string>
     <string name="budget_edit_no_categories">Aucune catégorie ajoutée. Ce budget suivra toutes les dépenses.</string>
     <string name="budget_edit_unallocated">Non alloué : %1$s</string>

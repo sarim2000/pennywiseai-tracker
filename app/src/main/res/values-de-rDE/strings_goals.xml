@@ -10,6 +10,7 @@
     <string name="goals_empty_action">Ziel erstellen</string>
     <string name="goals_archived_row">Archiviert (%1$d)</string>
     <string name="goals_archived_title">Archivierte Ziele</string>
+    <!-- Under the goals listed for the profile chosen on Home (#1695) -->
     <string name="goals_unarchive">Wiederherstellen</string>
     <string name="goals_amount_of">%1$s von %2$s</string>
     <string name="goals_per_month">%1$s/Monat</string>

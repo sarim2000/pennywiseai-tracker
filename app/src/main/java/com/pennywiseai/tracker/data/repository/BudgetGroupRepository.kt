@@ -4,6 +4,7 @@ import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
 import com.pennywiseai.tracker.data.database.dao.BudgetDao
 import com.pennywiseai.tracker.data.database.dao.CardDao
+import com.pennywiseai.tracker.data.database.dao.ProfileDao
 import com.pennywiseai.tracker.data.database.dao.TransactionSplitDao
 import com.pennywiseai.tracker.data.database.entity.BudgetCategoryEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetEntity
@@ -21,6 +22,9 @@ import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.preferences.BudgetPreferences
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.domain.model.BudgetCycle
+import com.pennywiseai.tracker.domain.model.BudgetScope
+import com.pennywiseai.tracker.domain.model.BudgetScopeName
+import com.pennywiseai.tracker.domain.model.BudgetScopes
 import com.pennywiseai.tracker.domain.spending.BudgetRollover
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -29,7 +33,10 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.math.BigDecimal
+import java.math.MathContext
 import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -46,7 +53,8 @@ class BudgetGroupRepository @Inject constructor(
     private val categoryDao: com.pennywiseai.tracker.data.database.dao.CategoryDao,
     private val ignoredAccountsStore: IgnoredAccountsStore,
     private val cardDao: CardDao,
-    private val accountBalanceDao: AccountBalanceDao
+    private val accountBalanceDao: AccountBalanceDao,
+    private val profileDao: ProfileDao
 ) {
     /**
      * [this] without an ignored account's rows (#826): Home, Insights and the Transactions
@@ -59,8 +67,23 @@ class BudgetGroupRepository @Inject constructor(
             combine(this, cardDao.getAllCards(), accountBalanceDao.getAllLatestBalances()) { rows, cards, balances ->
                 val ignored = IgnoredAccountsStore.withLinkedCards(keys, cards, balances)
                 rows.filterNot { IgnoredAccountsStore.isIgnored(ignored, it.transaction.bankName, it.transaction.accountNumber) }
+                    // An ignored card's purchases just went, so its bill is what's left to count (#1888).
+                    .map { if (it.transaction.paysCard in ignored) it.copy(transaction = it.transaction.copy(paysCard = null)) else it }
             }
         }
+
+    /** The accounts, cards and profiles a budget can be limited to. */
+    fun scopes(): Flow<BudgetScopes> = combine(
+        cardDao.getAllCards(),
+        accountBalanceDao.getAllLatestBalances(),
+        ignoredAccountsStore.keysFlow,
+        profileDao.observeAllProfiles(),
+        ::BudgetScopes
+    )
+
+    /** [scopes] for [countedBy], only read once one of [budgets] is limited. */
+    private fun scopesFor(budgets: List<BudgetEntity>): Flow<BudgetScopes> =
+        if (budgets.none { it.scope.isLimited }) flowOf(BudgetScopes()) else scopes()
 
     // Sub-categories (#374): spend rolls up into the parent, and a budget on a
     // parent covers its children.
@@ -151,7 +174,8 @@ class BudgetGroupRepository @Inject constructor(
         startDate: LocalDate? = null,
         endDate: LocalDate? = null,
         // Weekly / monthly spending limits only; ignored for anything else.
-        rollover: Boolean = false
+        rollover: Boolean = false,
+        scope: BudgetScope = BudgetScope()
     ): Long {
         val resolvedDisplayOrder = if (displayOrder < 0) budgetDao.getMaxDisplayOrder() + 1 else displayOrder
         val totalAmount = limitAmount ?: buckets.fold(BigDecimal.ZERO) { acc, b -> acc + b.amount }
@@ -190,7 +214,7 @@ class BudgetGroupRepository @Inject constructor(
             createdAt = LocalDateTime.now(),
             updatedAt = LocalDateTime.now(),
             rolloverEnabled = rollover && BudgetRollover.isAvailable(groupType, periodType)
-        ).let { it.copy(rolloverSince = BudgetRollover.sinceAfterEdit(null, it, now)) }
+        ).withScope(scope).let { it.copy(rolloverSince = BudgetRollover.sinceAfterEdit(null, it, now)) }
 
         val budgetId = budgetDao.insertBudget(budget)
 
@@ -223,7 +247,9 @@ class BudgetGroupRepository @Inject constructor(
         startDate: LocalDate? = null,
         endDate: LocalDate? = null,
         // Null keeps the budget's setting; off wherever rollover isn't available.
-        rollover: Boolean? = null
+        rollover: Boolean? = null,
+        // Null keeps the accounts or profile the budget is limited to.
+        scope: BudgetScope? = null
     ) {
         val existing = budgetDao.getBudgetById(budgetId) ?: return
         val totalAmount = limitAmount ?: buckets.fold(BigDecimal.ZERO) { acc, b -> acc + b.amount }
@@ -270,9 +296,9 @@ class BudgetGroupRepository @Inject constructor(
             includeAllCategories = buckets.isEmpty(),
             updatedAt = LocalDateTime.now(),
             rolloverEnabled = (rollover ?: existing.rolloverEnabled) && BudgetRollover.isAvailable(groupType, effectivePeriod)
-        )
-        // New categories or type buckets: last period's spending isn't what this one counts.
-        val sameScope = budgetDao.getCategoriesForBudgetList(budgetId).map { it.categoryName to it.matchType }.toSet() ==
+        ).withScope(scope ?: existing.scope)
+        // New categories, type buckets or accounts: last period's spending isn't what this one counts.
+        val sameScope = existing.scope == updated.scope && budgetDao.getCategoriesForBudgetList(budgetId).map { it.categoryName to it.matchType }.toSet() ==
             buckets.map { it.name to it.matchType }.toSet()
         budgetDao.updateBudget(
             updated.copy(rolloverSince = BudgetRollover.sinceAfterEdit(existing, updated, now, globalStartDay, sameScope))
@@ -296,31 +322,34 @@ class BudgetGroupRepository @Inject constructor(
         budgetDao.deleteBudgetById(budgetId)
     }
 
+    private val smartDefaultsLock = Mutex()
+
     /**
      * Group names are the user's once created, so the caller passes them in
      * the app's language. Bucket names stay English: they are category keys
      * (and "Investments" below is the type bucket's key).
+     *
+     * [inrRate] converts the INR defaults into [baseCurrency] (1 for INR). Does nothing
+     * once a budget exists, so a double tap can't add a second set.
      */
     suspend fun createSmartDefaults(
         baseCurrency: String,
+        inrRate: BigDecimal,
         spendingName: String,
         fixedCostsName: String,
         investmentsName: String
-    ) {
+    ): Unit = smartDefaultsLock.withLock {
+        if (budgetDao.getActiveGroupCount() > 0) return@withLock
         // Defaults name built-ins by their original names; resolve each by identity
         // so a renamed built-in gets its own allocation (#823).
         val categories = categoryDao.getAllCategoriesList()
         fun builtin(name: String) = categories.nameForBuiltin(name)
 
-        // Default amounts based on typical monthly spending
-        // Users can customize these after creation
-        val isINR = baseCurrency.uppercase() == "INR" || baseCurrency == "₹"
-
-        // Multiplier: INR defaults vs USD/other defaults
-        val m = if (isINR) BigDecimal.ONE else BigDecimal("0.012") // ~1 USD = 83 INR
-
+        // Default amounts based on typical monthly spending in INR, converted and kept
+        // to two significant figures (₹5,000 stays 5000; in USD it's 57, not 56.98).
+        // Users can customize these after creation.
         fun amount(inrAmount: Long): BigDecimal =
-            BigDecimal(inrAmount).multiply(m).setScale(0, RoundingMode.HALF_UP)
+            BigDecimal(inrAmount).multiply(inrRate).round(MathContext(2)).setScale(0, RoundingMode.HALF_UP)
 
         // Group 1: Spending (LIMIT) - discretionary spending you want to cap
         createGroup(
@@ -483,12 +512,15 @@ class BudgetGroupRepository @Inject constructor(
                     queryEnd.atTime(23, 59, 59),
                     currency
                 ).tracked(),
-                carryTransactions(carryWindows.values)
-            ) { allTxs0, carryTxs ->
+                carryTransactions(carryWindows.values),
+                scopesFor(groups.map { it.budget })
+            ) { allTxs0, carryTxs, scopes ->
                 val allTxs = allTxs0.forTotals()
                 val parentOf = parentOf()
                 val groupSpendings = perBudgetWindows.map { (group, windows) ->
                     val budget = group.budget
+                    // Its own accounts' rows; the page's income below still reads them all.
+                    val budgetTxs = allTxs.countedBy(group, scopes)
                     if (windows.isEmpty()) {
                         val empty = BudgetWindow(monthStart, monthStart, 0)
                         buildSummaryFromWindows(
@@ -498,7 +530,8 @@ class BudgetGroupRepository @Inject constructor(
                             transactionsByWindow = emptyMap(),
                             today = today,
                             isCurrentMonth = isCurrentMonth,
-                            currency = currency
+                            currency = currency,
+                            scopeName = scopes.name(budget.scope)
                         )
                     } else {
                         val displayWindow = if (isCurrentMonth) {
@@ -520,7 +553,7 @@ class BudgetGroupRepository @Inject constructor(
                                     monthEnd
                                 }
                                 val effectiveEnd = if (capDate.isBefore(w.end)) capDate else w.end
-                                allTxs.filter { tx ->
+                                budgetTxs.filter { tx ->
                                     val d = tx.transaction.dateTime.toLocalDate()
                                     !d.isBefore(w.start) && !d.isAfter(effectiveEnd)
                                 }
@@ -548,8 +581,9 @@ class BudgetGroupRepository @Inject constructor(
                             currency = currency,
                             displayedCapDate = if (isCurrentWeekInCurrentMonth(displayWindow, today, isCurrentMonth)) today else monthEnd,
                             displayedIsLive = isCurrentWeekInCurrentMonth(displayWindow, today, isCurrentMonth),
-                            carry = carryIn(currency, group, carryWindows[budget.id]?.let { carryTxs.within(it) }, parentOf),
-                            parentOf = parentOf
+                            carry = carryIn(currency, group, carryWindows[budget.id]?.let { carryTxs.within(it).countedBy(group, scopes) }, parentOf),
+                            parentOf = parentOf,
+                            scopeName = scopes.name(budget.scope)
                         )
                     }
                 }
@@ -686,10 +720,13 @@ class BudgetGroupRepository @Inject constructor(
             val unionMinStart = (listOfNotNull(queryStart, prevCycleQueryStart) + carryWindows.values.map { it.start }).min()
             val unionMaxEnd = (listOfNotNull(queryEnd, prevCycleQueryEnd) + carryWindows.values.map { it.end }).max()
 
-            transactionSplitDao.getTransactionsWithSplitsAllCurrencies(
-                unionMinStart.atStartOfDay(),
-                unionMaxEnd.atTime(23, 59, 59)
-            ).tracked().map { unionTxs0 ->
+            combine(
+                transactionSplitDao.getTransactionsWithSplitsAllCurrencies(
+                    unionMinStart.atStartOfDay(),
+                    unionMaxEnd.atTime(23, 59, 59)
+                ).tracked(),
+                scopesFor(groups.map { it.budget })
+            ) { unionTxs0, scopes ->
                 val unionTxs = unionTxs0.forTotals()
                 val windowed = mutableListOf<WindowSpending>()
                 val currentWindows = mutableMapOf<Long, BudgetWindow>()
@@ -718,7 +755,7 @@ class BudgetGroupRepository @Inject constructor(
                             !d.isBefore(w.start) && !d.isAfter(effectiveEnd)
                         }
 
-                        windowed.add(WindowSpending(budgetId = group.budget.id, window = w, transactions = txs))
+                        windowed.add(WindowSpending(budgetId = group.budget.id, window = w, transactions = txs.countedBy(group, scopes)))
                         allTransactions.addAll(txs)
                     }
                 }
@@ -730,7 +767,10 @@ class BudgetGroupRepository @Inject constructor(
                     }
                 } else emptyList()
 
-                val carrySources = carryWindows.mapValues { (_, w) -> unionTxs0.within(w) }
+                val carrySources = groups.mapNotNull { group ->
+                    val w = carryWindows[group.budget.id] ?: return@mapNotNull null
+                    group.budget.id to unionTxs0.within(w).countedBy(group, scopes)
+                }.toMap()
                 BudgetGroupSpendingRaw(
                     budgetsWithCategories = groups,
                     windowedSpend = windowed,
@@ -743,7 +783,8 @@ class BudgetGroupRepository @Inject constructor(
                     allTransactions = allTransactions.distinctBy { it.transaction.id },
                     currentWindows = currentWindows,
                     carrySources = carrySources,
-                    parentOf = parentOf()
+                    parentOf = parentOf(),
+                    scopes = scopes
                 )
             }
         }
@@ -848,11 +889,13 @@ class BudgetGroupRepository @Inject constructor(
 
     /**
      * Rollover, read once (Budget History): every transaction, in every currency, of
-     * the full period [budget] carries into [window] from. Null when it carries nothing,
+     * the full period [group] carries into [window] from. Null when it carries nothing,
      * including for a [window] that hasn't started.
      */
-    private suspend fun carrySource(budget: BudgetEntity, window: BudgetWindow, startDay: Int): List<TransactionWithSplits>? =
-        carryWindow(budget, window, startDay)?.let { carryTransactions(listOf(it)).first() }
+    private suspend fun carrySource(group: BudgetWithCategories, window: BudgetWindow, startDay: Int): List<TransactionWithSplits>? =
+        carryWindow(group.budget, window, startDay)?.let {
+            carryTransactions(listOf(it)).first().countedBy(group, scopesFor(listOf(group.budget)).first())
+        }
 
     /**
      * [group]'s carry in [currency] from [previous]. Without [convert] it counts only
@@ -871,10 +914,11 @@ class BudgetGroupRepository @Inject constructor(
     ): BudgetCarry = budgetCarry(group, previous?.countedIn(currency, convert), currency, baseCurrency, parentOf, convert.orAsIs())
 
     /**
-     * Budget History's transactions in [window]: every currency in unified mode
+     * Budget History's transactions [group] counts in [window]: every currency in unified mode
      * ([convert] set, as the Budgets card counts them), else only [currency]'s.
      */
     private suspend fun historyTransactions(
+        group: BudgetWithCategories,
         window: BudgetWindow,
         end: LocalDate,
         currency: String,
@@ -883,7 +927,7 @@ class BudgetGroupRepository @Inject constructor(
         transactionSplitDao.getTransactionsWithSplitsAllCurrencies(window.start.atStartOfDay(), end.atTime(23, 59, 59))
     } else {
         transactionSplitDao.getTransactionsWithSplitsFiltered(window.start.atStartOfDay(), end.atTime(23, 59, 59), currency)
-    }.tracked().first().forTotals()
+    }.tracked().first().forTotals().countedBy(group, scopesFor(listOf(group.budget)).first())
 
     private fun List<TransactionWithSplits>.countedIn(
         currency: String,
@@ -936,14 +980,14 @@ class BudgetGroupRepository @Inject constructor(
             // "View breakdown" bottom sheet. Every currency in unified mode,
             // converted as the Budgets card does (#1410).
             val spent = getBudgetWindowFilteredSpend(
-                group, historyTransactions(w, effectiveEnd, currency, convert), parentOf, convert.orAsIs()
+                group, historyTransactions(group, w, effectiveEnd, currency, convert), parentOf, convert.orAsIs()
             )
             PastWindowSpending(
                 window = w,
                 spent = spent,
                 capDate = effectiveEnd,
                 isLive = isLive,
-                carry = carrySource(budget, w, startDay)?.let { carryIn(currency, group, it, parentOf, convert, baseCurrency) }
+                carry = carrySource(group, w, startDay)?.let { carryIn(currency, group, it, parentOf, convert, baseCurrency) }
             )
         }
     }
@@ -964,13 +1008,14 @@ class BudgetGroupRepository @Inject constructor(
     ): WindowBreakdown {
         // Every currency in unified mode, as the card counts it (#1410).
         val rollover = budget.rolloverEnabled
-        val txs = historyTransactions(window, window.end, currency, convert)
         val converter = convert.orAsIs()
         // Limits are stored in the base currency; no rate counts as 0, as on the card.
         suspend fun limit(amount: BigDecimal) = converter(baseCurrency, amount) ?: BigDecimal.ZERO
         val parentOf = parentOf()
         val groups = budgetDao.getActiveBudgetsWithCategories().first()
         val group = groups.firstOrNull { it.budget.id == budget.id }
+        val counted = group ?: BudgetWithCategories(budget, emptyList())
+        val txs = historyTransactions(counted, window, window.end, currency, convert)
         val (categoryAmounts, categoryLimitBoosts, typeAmounts) = aggregateBudgetCategorySpending(
             parentOf = group?.lineParents(parentOf) ?: parentOf,
             transactions = txs,
@@ -1011,8 +1056,7 @@ class BudgetGroupRepository @Inject constructor(
             // card's behaviour for isTrackingAllExpenses = true.
             emptyList()
         }
-        val counted = group ?: BudgetWithCategories(budget, emptyList())
-        val carry = carrySource(budget, window, userPreferencesRepository.getBudgetCycleStartDay())?.let {
+        val carry = carrySource(counted, window, userPreferencesRepository.getBudgetCycleStartDay())?.let {
             carryIn(currency, counted, it, parentOf, convert, baseCurrency)
         }
         val totalBudget = (group?.budget?.limitAmount ?: BigDecimal.ZERO).let { gLimit ->
@@ -1033,7 +1077,7 @@ class BudgetGroupRepository @Inject constructor(
             categorySpending = categorySpending,
             totalBudget = totalBudget,
             totalActual = totalActual,
-            isTrackingAll = group?.categories?.isEmpty() == true,
+            isTrackingAll = group?.categories?.isEmpty() == true && !budget.scope.isLimited,
             carry = carry
         )
     }
@@ -1049,7 +1093,8 @@ class BudgetGroupRepository @Inject constructor(
         displayedCapDate: LocalDate = displayWindow.end,
         displayedIsLive: Boolean = false,
         carry: BudgetCarry = BudgetCarry.none(currency),
-        parentOf: Map<String, String> = emptyMap()
+        parentOf: Map<String, String> = emptyMap(),
+        scopeName: BudgetScopeName? = null
     ): BudgetGroupSpending {
         val budget = group.budget
         val displayTxs = transactionsByWindow[displayWindow].orEmpty()
@@ -1147,7 +1192,8 @@ class BudgetGroupRepository @Inject constructor(
                 displayedCapDate = displayedCapDate,
                 displayedIsLive = displayedIsLive,
                 carry = carry.amount.amount,
-                carryGap = carry.gap
+                carryGap = carry.gap,
+                scopeName = scopeName
             )
         } else {
             val catSpending = group.categories.map { cat ->
@@ -1211,7 +1257,8 @@ class BudgetGroupRepository @Inject constructor(
                 displayedCapDate = displayedCapDate,
                 displayedIsLive = displayedIsLive,
                 carry = carry.amount.amount,
-                carryGap = carry.gap
+                carryGap = carry.gap,
+                scopeName = scopeName
             )
         }
         return groupSpending

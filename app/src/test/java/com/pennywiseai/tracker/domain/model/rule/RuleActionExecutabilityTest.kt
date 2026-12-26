@@ -165,6 +165,19 @@ class RuleActionExecutabilityTest {
     }
 
     @Test
+    fun `exclude from analytics turns the switch on once and touches nothing else`() {
+        val exclude = RuleAction(TransactionField.EXCLUDE_FROM_ANALYTICS, ActionType.SET, "")
+        val (result, applications) = engine.evaluateRules(transaction, null, listOf(tagRule(exclude)))
+
+        assertEquals(transaction.copy(excludedFromAnalytics = true), result)
+        assertEquals(TransactionField.EXCLUDE_FROM_ANALYTICS, applications.single().fieldsModified.single().field)
+        // Already excluded: nothing changed, so a second run over the past has nothing to report.
+        assertEquals(emptyList<RuleApplication>(), engine.evaluateRules(result, null, listOf(tagRule(exclude))).second)
+        assertEquals(true, exclude.validate())
+        assertEquals(false, exclude.copy(value = "false").validate())
+    }
+
+    @Test
     fun `BLOCK is executable on any field`() {
         for (field in TransactionField.entries) {
             val action = RuleAction(field = field, actionType = ActionType.BLOCK, value = "")

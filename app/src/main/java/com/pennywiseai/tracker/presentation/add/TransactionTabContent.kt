@@ -45,6 +45,8 @@ import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.presentation.accounts.displayName
 import com.pennywiseai.tracker.presentation.accounts.icon
 import com.pennywiseai.tracker.presentation.common.ReceiptPreview
+import com.pennywiseai.tracker.presentation.transactions.CountsAsInvested
+import com.pennywiseai.tracker.presentation.transactions.InvestIntoChips
 import com.pennywiseai.tracker.presentation.transactions.transactionTypeLabel
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.AmountKeyboardBar
@@ -88,9 +90,26 @@ internal fun AccountMenu(
     onPick: (AccountBalanceEntity?) -> Unit,
     onDismiss: () -> Unit,
     noneLabel: String? = null,
-    noneHint: String? = null
+    noneHint: String? = null,
+    // An empty transfer leg is a dead end otherwise: say why and offer to add an account.
+    emptyHint: String? = null,
+    onAddAccount: (() -> Unit)? = null
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, shape = MaterialTheme.shapes.large) {
+        if (accounts.isEmpty() && onAddAccount != null) {
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(stringResource(R.string.add_account_title))
+                        emptyHint?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                },
+                onClick = { onDismiss(); onAddAccount() },
+                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) }
+            )
+        }
         if (noneLabel != null) {
             SelectableDropdownMenuItem(
                 selected = selected == null,
@@ -165,7 +184,8 @@ internal fun AccountGlyph(account: AccountBalanceEntity?) {
 @Composable
 fun TransactionTabContent(
     viewModel: AddViewModel,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onAddAccount: () -> Unit = {}
 ) {
     val uiState by viewModel.transactionUiState.collectAsStateWithLifecycle()
     val categories by viewModel.transactionCategories.collectAsStateWithLifecycle()
@@ -173,6 +193,8 @@ fun TransactionTabContent(
     // Non-null while the create dialog is open: its pre-filled name (#1058).
     var addCategoryName by remember { mutableStateOf<String?>(null) }
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+
+    val alreadyRecorded by viewModel.alreadyRecorded.collectAsStateWithLifecycle()
 
     var showDatePicker by remember { mutableStateOf(false) }
     // Closing the picker would hand focus back to a text field and pop its keyboard up again.
@@ -190,6 +212,15 @@ fun TransactionTabContent(
     var moreOpen by rememberSaveable { mutableStateOf(false) }
 
     val isTransfer = uiState.transactionType == TransactionType.TRANSFER
+    // What "Scan receipt" filled in, or that it couldn't read the photo.
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scanMessage = uiState.scanMessage?.asString()
+    LaunchedEffect(scanMessage) {
+        if (scanMessage != null) {
+            snackbarHostState.showSnackbar(scanMessage)
+            viewModel.scanMessageShown()
+        }
+    }
     // A budget impact without its category can't be saved: keep that field in view.
     val moreExpanded = moreOpen || (uiState.budgetImpactType != null && uiState.budgetCategory == null)
 
@@ -302,7 +333,9 @@ fun TransactionTabContent(
                                 accounts = accounts.filter { it.id != uiState.toAccount?.id },
                                 selected = uiState.selectedAccount,
                                 onPick = { viewModel.updateSelectedAccount(it); accountPickerTarget = null },
-                                onDismiss = { accountPickerTarget = null }
+                                onDismiss = { accountPickerTarget = null },
+                                emptyHint = stringResource(R.string.rules_no_accounts),
+                                onAddAccount = onAddAccount
                             )
                         }
                     )
@@ -320,7 +353,10 @@ fun TransactionTabContent(
                                 accounts = accounts.filter { from == null || (it.id != from.id && it.currency == from.currency) },
                                 selected = uiState.toAccount,
                                 onPick = { viewModel.updateToAccount(it); accountPickerTarget = null },
-                                onDismiss = { accountPickerTarget = null }
+                                onDismiss = { accountPickerTarget = null },
+                                emptyHint = from?.let { stringResource(R.string.manage_accounts_link_no_accounts, it.currency) }
+                                    ?: stringResource(R.string.rules_no_accounts),
+                                onAddAccount = onAddAccount
                             )
                         }
                     )
@@ -372,6 +408,21 @@ fun TransactionTabContent(
                     leading = { Icon(Icons.Default.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 )
             }
+
+            if (uiState.transactionType == TransactionType.INVESTMENT) {
+                InvestIntoChips(
+                    accounts.filter { it.isInvestment && it.currency == uiState.currency },
+                    label = { it.displayLabel },
+                    onPick = viewModel::investInto
+                )
+            } else if (isTransfer && uiState.toAccount?.isInvestment == true && uiState.selectedAccount?.isInvestment != true &&
+                // Saved in the paying account's currency: only the fund's own counts in it.
+                uiState.toAccount?.currency == uiState.selectedAccount?.currency
+            ) {
+                CountsAsInvested()
+            }
+
+            alreadyRecorded?.let { AlreadyRecordedNote(it) }
 
             // ── More details: time, notes, reference, tags, budget impact, receipt ──
             val filled = listOfNotNull(
@@ -442,7 +493,10 @@ fun TransactionTabContent(
                     onCreateCameraUri = { viewModel.createCameraUri() },
                     receiptError = uiState.receiptError?.asString(),
                     checking = uiState.checkingReceipt,
-                    onCancelCheck = viewModel::cancelReceiptCheck
+                    onCancelCheck = viewModel::cancelReceiptCheck,
+                    // A transfer has no merchant or receipt total to fill in.
+                    onScanReceipt = if (viewModel.canScanReceipts && !isTransfer) viewModel::scanReceipt else null,
+                    scanning = uiState.scanningReceipt
                 )
             }
 
@@ -490,6 +544,15 @@ fun TransactionTabContent(
             )
         }
 
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(bottom = Dimensions.Component.fab + Spacing.lg)
+        ) { data -> Snackbar(data, shape = MaterialTheme.shapes.large) }
+
         // While the amount is being typed, the operator row takes Save's place on the keyboard.
         if (amountFocused && WindowInsets.isImeVisible) {
             AmountKeyboardBar(
@@ -509,7 +572,8 @@ fun TransactionTabContent(
             SaveBar(
                 error = uiState.error?.asString() ?: uiState.receiptError?.takeUnless { moreExpanded }?.asString(),
                 // "120+" counts as 120 for the form, but booking it would drop the rest of the sum.
-                enabled = uiState.isValid && !uiState.isLoading && !uiState.checkingReceipt && !amountEntry.isUnfinished,
+                enabled = uiState.isValid && !uiState.isLoading && !uiState.checkingReceipt && !uiState.scanningReceipt &&
+                    !amountEntry.isUnfinished,
                 loading = uiState.isLoading,
                 // Checked again here: an operator typed in the same frame as the tap isn't drawn yet.
                 onClick = withCommittedText {
@@ -619,24 +683,35 @@ fun ReceiptPickerSection(
     onCreateCameraUri: () -> android.net.Uri,
     receiptError: String? = null,
     checking: Boolean = false,
-    onCancelCheck: () -> Unit = {}
+    onCancelCheck: () -> Unit = {},
+    // Null hides "Scan receipt" (F-Droid has no OCR, and only the Add form fills from it).
+    onScanReceipt: ((android.net.Uri) -> Unit)? = null,
+    scanning: Boolean = false
 ) {
+    // Whether the photo being picked is to be scanned, or only attached.
+    var scanPick by rememberSaveable { mutableStateOf(false) }
+    val deliver: (android.net.Uri?) -> Unit = { uri ->
+        val scan = onScanReceipt?.takeIf { scanPick }
+        scanPick = false
+        uri?.let { if (scan != null) scan(it) else onReceiptSelected(it) }
+    }
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri -> uri?.let { onReceiptSelected(it) } }
+    ) { uri -> deliver(uri) }
     // Some phones report a photo picker that is switched off; the plain file chooser still lists photos.
     val galleryFallbackLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
-    ) { uri -> uri?.let { onReceiptSelected(it) } }
+    ) { uri -> deliver(uri) }
 
     val pdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { onReceiptSelected(it) } }
 
-    var cameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    // Saved with [scanPick]: the camera app can outlive this activity, and its photo still lands here.
+    var cameraUri by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
-    ) { success -> if (success) cameraUri?.let { onReceiptSelected(it) } }
+    ) { success -> deliver(cameraUri?.takeIf { success }) }
 
     val context = LocalContext.current
     // A picker with no app behind it says so instead of crashing.
@@ -648,6 +723,7 @@ fun ReceiptPickerSection(
         }
     }
     val pickPhoto = {
+        scanPick = false
         try {
             galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         } catch (_: ActivityNotFoundException) {
@@ -655,11 +731,21 @@ fun ReceiptPickerSection(
         }
     }
     val takePhoto = {
+        scanPick = false
         val uri = onCreateCameraUri()
         cameraUri = uri
         launchPicker { cameraLauncher.launch(uri) }
     }
     val pickPdf = { launchPicker { pdfLauncher.launch(arrayOf(ReceiptManager.PDF_MIME)) } }
+    // Photos only: a PDF keeps the attach-only flow.
+    val scanPhoto = {
+        pickPhoto()
+        scanPick = true
+    }
+    val scanWithCamera = {
+        takePhoto()
+        scanPick = true
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -695,6 +781,44 @@ fun ReceiptPickerSection(
             }
         }
 
+        if (onScanReceipt != null) {
+            var showScanMenu by remember { mutableStateOf(false) }
+            Box {
+                FilledTonalButton(
+                    onClick = { showScanMenu = true },
+                    enabled = !scanning,
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes()
+                ) {
+                    if (scanning) {
+                        CircularProgressIndicator(modifier = Modifier.size(Dimensions.Icon.small), strokeWidth = Spacing.xxs)
+                    } else {
+                        Icon(Icons.Default.DocumentScanner, contentDescription = null, modifier = Modifier.size(Dimensions.Icon.small))
+                    }
+                    Spacer(modifier = Modifier.width(Spacing.xs))
+                    Text(stringResource(if (scanning) R.string.add_receipt_scanning else R.string.add_receipt_scan))
+                }
+                DropdownMenu(expanded = showScanMenu, onDismissRequest = { showScanMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.add_receipt_gallery)) },
+                        leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
+                        onClick = {
+                            showScanMenu = false
+                            scanPhoto()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.add_receipt_camera)) },
+                        leadingIcon = { Icon(Icons.Default.CameraAlt, contentDescription = null) },
+                        onClick = {
+                            showScanMenu = false
+                            scanWithCamera()
+                        }
+                    )
+                }
+            }
+        }
+
         receiptError?.let {
             Text(
                 text = it,
@@ -722,7 +846,7 @@ fun ReceiptPickerSection(
                     onClick = onReceiptRemoved,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(Spacing.xs)
+                        .minimumInteractiveComponentSize()
                         .size(28.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer

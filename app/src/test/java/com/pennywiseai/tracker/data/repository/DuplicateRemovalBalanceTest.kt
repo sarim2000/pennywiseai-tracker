@@ -49,6 +49,7 @@ class DuplicateRemovalBalanceTest {
         coEvery { getOwnBalanceRow(any(), any(), any()) } answers {
             forAccount(secondArg()).filter { it.transactionId == thirdArg<Long>() }.minByOrNull { it.timestamp }
         }
+        coEvery { getOwnBalanceRowViaDebitCard(any(), any(), any()) } returns null // no cards here
         coEvery { getBalanceRowsAfterPage(any(), any(), any(), any(), any()) } answers {
             forAccount(secondArg()).filter { it.timestamp > thirdArg<LocalDateTime>() }.sortedBy { it.timestamp }.map {
                 val derived = it.sourceType == "TRANSACTION" &&

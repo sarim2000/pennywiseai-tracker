@@ -36,7 +36,7 @@ class BudgetReorderTest {
             every { getActiveBudgets() } returns flowOf(listOf(budget(1, 0), budget(2, 1)))
             coEvery { updateBudget(any()) } answers { written.add(firstArg()) }
         }
-        val repo = BudgetGroupRepository(dao, mockk(), mockk(), mockk(), mockk(), mockk(), mockk())
+        val repo = BudgetGroupRepository(dao, mockk(), mockk(), mockk(), mockk(), mockk(), mockk(), mockk())
         runBlocking { repo.move() }
         return written
     }

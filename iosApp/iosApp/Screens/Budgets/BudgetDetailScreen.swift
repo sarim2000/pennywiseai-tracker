@@ -17,7 +17,7 @@ struct BudgetDetailScreen: View {
                 ProgressView()
             }
         }
-        .navigationTitle(viewModel.selectedBudget?.name ?? "Budget")
+        .navigationTitle(viewModel.selectedBudget?.name ?? String(localized: "Budget"))
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

@@ -147,6 +147,32 @@
         <item quantity="other">%1$s. The first is due today.</item>
     </plurals>
 
+    <!-- Insights: a chart of the last cycles' income beside their spending -->
+    <string name="insights_flow_title">Income and spending</string>
+    <!-- Under the chart: what the small figure above each cycle's pair of bars is -->
+    <string name="insights_flow_caption">The figure above each pair is what was left of the income.</string>
+    <!-- A selected cycle that kept some of its income; the amount follows on the next line. %1$s = its days, e.g. "1 Nov - 30 Nov" -->
+    <string name="insights_flow_saved_in">Saved · %1$s</string>
+    <!-- The same for the cycle still running: what is left of its income today -->
+    <string name="insights_flow_left_so_far_in">Left so far · %1$s</string>
+    <!-- A selected cycle that spent more than came in; the amount over follows on the next line. %1$s = its days -->
+    <string name="insights_flow_overspent_in">Overspent · %1$s</string>
+    <!-- A selected cycle with no income recorded; what it spent follows on the next line. %1$s = its days -->
+    <string name="insights_flow_spent_in">Spent · %1$s</string>
+    <!-- %1$s = income amount, %2$s = spent amount -->
+    <string name="insights_flow_figures">Income %1$s · Spent %2$s</string>
+    <!-- %1$s = income amount, %2$s = spent amount, %3$s = percentage, e.g. "27%" -->
+    <string name="insights_flow_figures_rate">Income %1$s · Spent %2$s · %3$s of income kept</string>
+    <string name="insights_flow_no_income">No income recorded</string>
+    <string name="insights_flow_see_spending">See spending</string>
+    <string name="insights_flow_see_income">See income</string>
+    <!-- TalkBack, one cycle of the chart. %1$s = its days, %2$s = income, %3$s = spent, %4$s = saved -->
+    <string name="insights_flow_spoken_saved">%1$s. Income %2$s, spent %3$s, saved %4$s</string>
+    <!-- %4$s = how much more was spent than came in -->
+    <string name="insights_flow_spoken_overspent">%1$s. Income %2$s, spent %3$s, %4$s more than came in</string>
+    <!-- %1$s = its days, %2$s = spent -->
+    <string name="insights_flow_spoken_no_income">%1$s. Spent %2$s, no income recorded</string>
+
     <!-- Insights: whether the balance covers the bills due before the next income -->
     <string name="payday_projection_title">Until payday</string>
     <!-- %1$s = the expected income's name, e.g. "Salary"; %2$s = its date, e.g. "25 Nov" -->

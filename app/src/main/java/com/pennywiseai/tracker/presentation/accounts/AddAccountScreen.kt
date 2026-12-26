@@ -30,6 +30,7 @@ import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.toShape
+import com.pennywiseai.tracker.ui.components.discardChangesGuard
 import com.pennywiseai.tracker.ui.components.orSupporting
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
@@ -61,6 +62,11 @@ fun AddAccountScreen(
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val hazeState = remember { HazeState() }
+    // Anything typed or picked (the currency follows the base currency on its own, so it's left out).
+    val dirty = with(formState) {
+        listOf(bankName, accountLast4, balance, creditLimit, invested).any { it.isNotBlank() } || accountType != AccountType.SAVINGS
+    }
+    val back = discardChangesGuard(dirty, onNavigateBack)
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehaviorLarge.nestedScrollConnection),
@@ -73,7 +79,7 @@ fun AddAccountScreen(
                 title = stringResource(R.string.add_account_title),
                 hasBackButton = true,
                 navigationContent = {
-                    IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = back, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.accounts_back))
                     }
                 },
@@ -168,9 +174,7 @@ fun AddAccountScreen(
             ) {
                 TextField(
                     state = rememberSyncedTextFieldState(
-                        formState.accountType.name.lowercase().let { s ->
-                            if (s.isEmpty()) s else s.substring(0, 1).uppercase() + s.substring(1)
-                        }
+                        formState.accountType.displayName()
                     ) {},
                     readOnly = true,
                     label = { Text(stringResource(R.string.add_account_type_label), fontWeight = FontWeight.SemiBold) },
@@ -196,9 +200,7 @@ fun AddAccountScreen(
                     AccountType.values().forEach { type ->
                         DropdownMenuItem(
                             text = {
-                                Text(type.name.lowercase().let { s ->
-                                    if (s.isEmpty()) s else s.substring(0, 1).uppercase() + s.substring(1)
-                                })
+                                Text(type.displayName())
                             },
                             onClick = {
                                 viewModel.updateAccountType(type)
@@ -250,9 +252,12 @@ fun AddAccountScreen(
                 }
             }
 
-            // Name, last 4 and balance join; a credit limit closes the stack.
+            // Name, last 4 and balance join; a credit limit, or what was invested, closes the stack.
             val credit = formState.accountType == AccountType.CREDIT
-            val stackSize = if (credit) 4 else 3
+            val investment = formState.accountType == AccountType.INVESTMENT
+            val stackSize = if (credit || investment) 4 else 3
+            // Up here so Save can tell a sum that isn't an amount ("5÷0") from a blank limit.
+            val limit = if (credit) rememberAmountEntry(formState.creditLimit, viewModel::updateCreditLimit, formState.currency) else null
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(Spacing.Layout.groupedListGap)
@@ -285,7 +290,12 @@ fun AddAccountScreen(
                     colors = acctColors
                 )
 
-                val balance = rememberAmountEntry(formState.balance, viewModel::updateBalance, formState.currency)
+                val balance = rememberAmountEntry(
+                    formState.balance,
+                    viewModel::updateBalance,
+                    formState.currency,
+                    allowNegative = formState.accountType.canBeOverdrawn
+                )
                 val balanceSum = balance.sumHint
                 TextField(
                     state = balance.state,
@@ -294,10 +304,10 @@ fun AddAccountScreen(
                         Text(
                             // A card's balance is what's owed on it, like a loan's; never the credit left.
                             stringResource(
-                                if (formState.accountType == AccountType.LOAN || formState.accountType == AccountType.CREDIT) {
-                                    R.string.manage_accounts_outstanding_balance
-                                } else {
-                                    R.string.add_account_balance_label
+                                when (formState.accountType) {
+                                    AccountType.LOAN, AccountType.CREDIT -> R.string.manage_accounts_outstanding_balance
+                                    AccountType.INVESTMENT -> R.string.add_account_current_value_label
+                                    else -> R.string.add_account_balance_label
                                 }
                             ),
                             fontWeight = FontWeight.SemiBold
@@ -313,17 +323,37 @@ fun AddAccountScreen(
                     colors = acctColors
                 )
 
+                if (investment) {
+                    val invested = rememberAmountEntry(formState.invested, viewModel::updateInvested, formState.currency)
+                    val investedSum = invested.sumHint
+                    TextField(
+                        state = invested.state,
+                        inputTransformation = invested.inputTransformation,
+                        label = { Text(stringResource(R.string.add_account_invested_label), fontWeight = FontWeight.SemiBold) },
+                        leadingIcon = { Icon(AccountType.INVESTMENT.icon, contentDescription = null) },
+                        isError = investedSum?.isError == true,
+                        supportingText = investedSum.orSupporting { Text(stringResource(R.string.add_account_invested_hint)) },
+                        modifier = Modifier.fillMaxWidth().then(invested.modifier),
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        shape = ListItemPosition.from(3, stackSize).toShape(),
+                        colors = acctColors
+                    )
+                }
+
                 // Credit Limit (only for credit cards)
-                if (credit) {
-                    val limit = rememberAmountEntry(formState.creditLimit, viewModel::updateCreditLimit, formState.currency)
+                if (limit != null) {
                     val limitSum = limit.sumHint
+                    val limitInvalid = !isCreditLimitValid(formState.creditLimit)
                     TextField(
                         state = limit.state,
                         inputTransformation = limit.inputTransformation,
                         label = { Text(stringResource(R.string.add_account_credit_limit_label), fontWeight = FontWeight.SemiBold) },
                         leadingIcon = { Icon(Icons.Default.CreditScore, contentDescription = null) },
-                        isError = limitSum?.isError == true,
-                        supportingText = limitSum.orSupporting { Text(stringResource(R.string.add_account_credit_limit_hint)) },
+                        isError = limitSum?.isError == true || limitInvalid,
+                        supportingText = limitSum.orSupporting {
+                            Text(stringResource(if (limitInvalid) R.string.add_account_credit_limit_invalid else R.string.add_account_credit_limit_hint))
+                        },
                         modifier = Modifier.fillMaxWidth().then(limit.modifier),
                         lineLimits = TextFieldLineLimits.SingleLine,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -336,12 +366,9 @@ fun AddAccountScreen(
             // Save Button
             Button(
                 onClick = withCommittedText {
-                    viewModel.addAccount()
-                    if (formState.errorMessage == null) {
-                        onNavigateBack()
-                    }
+                    viewModel.addAccount(onSaved = onNavigateBack)
                 },
-                enabled = formState.isValid,
+                enabled = formState.canSave && limit?.isNotAnAmount != true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),

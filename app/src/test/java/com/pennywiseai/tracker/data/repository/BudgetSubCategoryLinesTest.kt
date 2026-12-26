@@ -95,7 +95,8 @@ class BudgetSubCategoryLinesTest {
         },
         mockk<IgnoredAccountsStore> { every { keysFlow } returns flowOf(emptySet()) },
         mockk<CardDao> { every { getAllCards() } returns flowOf(emptyList()) },
-        mockk<AccountBalanceDao> { every { getAllLatestBalances() } returns flowOf(emptyList()) }
+        mockk<AccountBalanceDao> { every { getAllLatestBalances() } returns flowOf(emptyList()) },
+        mockk()
     )
 
     private val conversion = mockk<CurrencyConversionService> {

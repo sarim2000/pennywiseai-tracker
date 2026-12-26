@@ -120,7 +120,8 @@ class CategoriesViewModel @Inject constructor(
 
                 hideDialog()
             } catch (e: Exception) {
-                _saveError.value = UiText.Res(R.string.categories_msg_save_error, listOf("${e.message}"))
+                android.util.Log.e("CategoriesViewModel", "Saving the category failed", e)
+                _saveError.value = UiText.Res(R.string.categories_msg_save_failed)
             }
         }
     }
@@ -140,7 +141,8 @@ class CategoriesViewModel @Inject constructor(
                     _snackbarMessage.value = UiText.Res(R.string.categories_msg_cannot_delete)
                 }
             } catch (e: Exception) {
-                _snackbarMessage.value = UiText.Res(R.string.categories_msg_delete_error, listOf("${e.message}"))
+                android.util.Log.e("CategoriesViewModel", "Deleting the category failed", e)
+                _snackbarMessage.value = UiText.Res(R.string.categories_msg_delete_failed)
             }
         }
     }
@@ -182,11 +184,12 @@ class CategoriesViewModel @Inject constructor(
                         _snackbarMessage.value =
                             UiText.Res(
                                 if (updated.isHidden) R.string.categories_msg_hidden else R.string.categories_msg_shown,
-                                listOf(updated.name)
+                                listOf(UiText.category(updated.name))
                             )
                     }
                 } catch (e: Exception) {
-                    _snackbarMessage.value = UiText.Res(R.string.categories_msg_update_error, listOf("${e.message}"))
+                    android.util.Log.e("CategoriesViewModel", "Hiding or showing the category failed", e)
+                    _snackbarMessage.value = UiText.Res(R.string.categories_msg_update_failed)
                 }
             }
         }

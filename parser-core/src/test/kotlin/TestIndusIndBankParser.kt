@@ -185,6 +185,31 @@ class IndusIndBankParserTest {
                     reference = "123456789"
                 )
             ),
+            // #1802: "ach" inside a sender's name is not an investment
+            ParserTestCase(
+                name = "IMPS credit from a name containing ach - Income",
+                message = "Your account XXXXXXX1234 is credited by Rs.54321 on 07-11-25 received from account XXXXXXX4321/TESTACHSHOP (IMPS Ref no. 123456789). Call 18602677777 to report issue-IndusInd Bank",
+                sender = "VM-INDUSB-T",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("54321"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "TESTACHSHOP",
+                    accountLast4 = "1234",
+                    reference = "123456789"
+                )
+            ),
+            ParserTestCase(
+                name = "ACH amount deposited - Income",
+                message = "INR 1,200.00 deposited in your IndusInd A/C XX1234 through ACH CR on 07-11-25. Call 18602677777 to report issue-IndusInd Bank",
+                sender = "AD-INDUSIND-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("1200.00"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    accountLast4 = "1234"
+                )
+            ),
             ParserTestCase(
                 name = "Credit-card spend types as CREDIT and extracts INR Avl Lmt",
                 message = "INR 1,250.00 spent on IndusInd Card XX1234 on 14-06-2026 04:21:45 pm at INSTAMART. Avl Lmt: INR 48,750.00. To dispute, call 18602677777/SMS BLOCK 1234 to 5676757",
@@ -248,8 +273,6 @@ class IndusIndBankParserTest {
             handleCases = handleChecks,
             suiteName = "IndusInd Bank Parser"
         )
-
-
     }
 
     @Test
@@ -298,7 +321,5 @@ class IndusIndBankParserTest {
         )
 
         return ParserTestUtils.runFactoryTestSuite(cases, "Factory smoke tests - IndusInd")
-
     }
-
 }

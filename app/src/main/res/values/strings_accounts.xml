@@ -21,6 +21,13 @@
     <string name="account_detail_income">Income</string>
     <string name="account_detail_expenses">Expenses</string>
     <string name="account_detail_net">Net</string>
+    <string name="investment_current_value">Current value</string>
+    <string name="investment_invested">Invested</string>
+    <string name="investment_gain">Gain</string>
+    <string name="investment_loss">Loss</string>
+    <string name="investment_update_value">Update value</string>
+    <string name="investment_invested_hint">Money you put in, less what you took out</string>
+    <string name="investment_transfers_hint">Money you move into this account counts as invested</string>
     <!-- %1$s = formatted amount; marks an estimate across currencies -->
     <string name="account_detail_estimated_amount">est. %1$s</string>
     <!-- %1$s = formatted balance after the transaction -->
@@ -74,8 +81,12 @@
     <string name="add_account_identifier_label">Identifier (Optional)</string>
     <string name="add_account_last4_label">Last 4 Digits *</string>
     <string name="add_account_balance_label">Current Balance *</string>
+    <string name="add_account_current_value_label">Current Value *</string>
+    <string name="add_account_invested_label">Invested so far</string>
+    <string name="add_account_invested_hint">Optional: what you put in, to show your gain. Blank means the same as the current value.</string>
     <string name="add_account_credit_limit_label">Credit Limit</string>
     <string name="add_account_credit_limit_hint">Optional: Set credit limit for utilization tracking</string>
+    <string name="add_account_credit_limit_invalid">Enter a limit above 0, or leave it blank for no limit</string>
 
     <!-- ══ Merge accounts sheet ══ -->
     <string name="merge_accounts_title">Merge accounts</string>
@@ -140,7 +151,12 @@
     <string name="manage_accounts_section_credit_cards">Credit Cards</string>
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
     <string name="manage_accounts_section_loan_accounts">Loan Accounts</string>
+    <string name="manage_accounts_section_investments">Investments</string>
     <string name="manage_accounts_hidden_header">Ignored Accounts (%1$d)</string>
+    <string name="manage_accounts_reorder_title">Reorder accounts</string>
+    <string name="manage_accounts_reorder_description">Drag accounts into the order you want. Home and Accounts list them this way.</string>
+    <!-- Content description of a row's drag handle; %1$s is the account's name -->
+    <string name="manage_accounts_reorder_handle">Drag to reorder %1$s</string>
     <string name="manage_accounts_reassign_title">Move existing transactions?</string>
     <plurals name="manage_accounts_reassign_message">
         <item quantity="one">%1$d transaction from this account is set to a different profile. Move it to the new profile too?</item>
@@ -296,6 +312,12 @@
     <string name="loan_overflow_they_owe">%1$s owes me</string>
     <!-- %1$s = person name -->
     <string name="loan_overflow_i_owe">I owe %1$s</string>
+    <!-- #1757: a person's payment on a closed split bill was more than they owed. %1$s = person name, %2$s = formatted extra amount -->
+    <string name="loan_credit_title">%1$s paid %2$s extra</string>
+    <!-- %1$s = date of the payment -->
+    <string name="loan_credit_message">Their payment on %1$s was more than they owed, so the extra counts as income. Use it for this?</string>
+    <string name="loan_credit_use">Use it</string>
+    <string name="loan_credit_keep_separate">Keep separate</string>
     <string name="loan_detail_delete_title">Delete Loan</string>
     <string name="loan_detail_delete_message">Delete this loan? Linked transactions will be unlinked but not deleted.</string>
     <string name="loan_detail_original_chip">Original</string>
@@ -336,5 +358,7 @@
     <string name="net_worth_summary_hint">What you own minus what you owe</string>
     <string name="net_worth_assets">Accounts</string>
     <string name="net_worth_cards">Credit cards</string>
+    <string name="net_worth_investments">Investments</string>
     <string name="net_worth_loans">Loans</string>
+    <string name="net_worth_history_title">Net worth over time</string>
 </resources>

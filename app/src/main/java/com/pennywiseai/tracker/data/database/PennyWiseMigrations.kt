@@ -692,6 +692,97 @@ object PennyWiseMigrations {
         }
     }
 
+    /**
+     * Money back (#1525): the refund_links table and each side's linked total, nothing else.
+     * Reimbursement links (#1389) stay as they are, so no past month's totals change until
+     * the user links something. Plain ADD COLUMN and CREATE that SQLite 3.18 runs.
+     */
+    val MIGRATION_75_76 = object : Migration(75, 76) {
+        override suspend fun migrate(db: SQLiteConnection) {
+            if (!db.hasColumn("transactions", "refunded_total")) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN refunded_total TEXT DEFAULT NULL")
+            }
+            if (!db.hasColumn("transactions", "refund_linked_total")) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN refund_linked_total TEXT DEFAULT NULL")
+            }
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `refund_links` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`purchase_id` INTEGER NOT NULL, `refund_id` INTEGER NOT NULL, `amount` TEXT NOT NULL, " +
+                    "`created_at` TEXT NOT NULL, " +
+                    "FOREIGN KEY(`purchase_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                    "FOREIGN KEY(`refund_id`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_refund_links_purchase_id_refund_id` ON `refund_links` (`purchase_id`, `refund_id`)"
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_refund_links_refund_id` ON `refund_links` (`refund_id`)")
+        }
+    }
+
+    /**
+     * A loan EMI marked as a transfer into a Loan account counts as spending (#1830):
+     * adds `counts_as_spending` and flags the live transfers whose destination names an
+     * account whose newest type is LOAN (and whose source isn't a loan too), as [com.pennywiseai.tracker.data.database.dao.TransactionDao.refreshCountsAsSpending]
+     * does from now on. Plain ADD COLUMN and correlated subqueries that SQLite 3.18 runs.
+     */
+    val MIGRATION_77_78 = object : Migration(77, 78) {
+        override suspend fun migrate(db: SQLiteConnection) {
+            if (!db.hasColumn("transactions", "counts_as_spending")) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN counts_as_spending INTEGER NOT NULL DEFAULT 0")
+            }
+            db.execSQL(
+                """
+                UPDATE transactions SET counts_as_spending = 1
+                WHERE is_deleted = 0 AND transaction_type = 'TRANSFER'
+                  AND IFNULL((SELECT UPPER(ab.account_type) FROM account_balances ab
+                              WHERE ab.bank_name = transactions.to_bank_name
+                                AND ab.account_last4 = transactions.to_account
+                                AND ab.account_type IS NOT NULL
+                              ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') = 'LOAN'
+                  AND IFNULL((SELECT UPPER(ab.account_type) FROM account_balances ab
+                              WHERE ab.bank_name = IFNULL(transactions.from_bank_name,
+                                  CASE WHEN transactions.account_number = transactions.from_account THEN transactions.bank_name END)
+                                AND ab.account_last4 = transactions.from_account
+                                AND ab.account_type IS NOT NULL
+                              ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '') != 'LOAN'
+                """.trimIndent()
+            )
+        }
+    }
+
+    /**
+     * Flags every row of an account no SMS ever wrote a balance to (no `sms_source`) as
+     * holding the currency the user chose: such an account was made by hand, so its stored
+     * currency is the one picked in Add Account, as AccountBalanceRepository.takesNewAmount
+     * already reads it. It must also hold a row written by hand (MANUAL or OPENING): a card
+     * rebuilt from SMS that stated a balance has no `sms_source` either, and its stored
+     * currency can be a foreign spend's. Key columns are NOT NULL, so the joined key
+     * (char(31) never appears in a name) matches. Each account is judged once, by a plain
+     * GROUP BY that SQLite 3.18 runs, not once per row (8,000 rows: 1.8 s → 3 ms).
+     */
+    const val BACKFILL_CURRENCY_CHOSEN = """
+        UPDATE account_balances SET currency_chosen = 1
+        WHERE bank_name || char(31) || account_last4 IN (
+            SELECT bank_name || char(31) || account_last4 FROM account_balances
+            GROUP BY bank_name, account_last4
+            HAVING SUM(sms_source IS NOT NULL) = 0 AND SUM(source_type IN ('MANUAL', 'OPENING')) > 0)
+    """
+
+    /**
+     * A hand-made card or loan keeps the currency the user picked (#1865): adds
+     * `currency_chosen` and sets it on accounts no SMS ever wrote to. Rows an earlier
+     * build already re-tagged to the bank's currency are left as they are: an Edit
+     * Account currency change writes the same kind of row, so the two can't be told apart.
+     */
+    val MIGRATION_80_81 = object : Migration(80, 81) {
+        override suspend fun migrate(db: SQLiteConnection) {
+            if (!db.hasColumn("account_balances", "currency_chosen")) {
+                db.execSQL("ALTER TABLE account_balances ADD COLUMN currency_chosen INTEGER NOT NULL DEFAULT 0")
+            }
+            db.execSQL(BACKFILL_CURRENCY_CHOSEN.trimIndent())
+        }
+    }
+
     /** Live transaction rows matching [where], with the columns [signedAccountSum] reads. */
     internal fun SQLiteConnection.ledgerRows(where: String, vararg args: String): List<TransactionEntity> {
         val converters = Converters()
@@ -768,6 +859,9 @@ object PennyWiseMigrations {
         MIGRATION_70_71,
         MIGRATION_71_72,
         MIGRATION_73_74,
+        MIGRATION_75_76,
+        MIGRATION_77_78,
+        MIGRATION_80_81,
     )
 }
 

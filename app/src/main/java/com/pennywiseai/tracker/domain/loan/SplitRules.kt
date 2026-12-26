@@ -27,6 +27,9 @@ enum class SplitError { NO_PEOPLE, TOO_MANY_PEOPLE, BLANK_NAME, DUPLICATE_PERSON
 object SplitRules {
     const val MAX_PEOPLE = 5
 
+    /** A bill that can be split: money you paid from an account or on a card (#1751). */
+    fun isBill(type: TransactionType): Boolean = type == TransactionType.EXPENSE || type == TransactionType.CREDIT
+
     /** The currency's smallest unit as decimal places (2 for INR, 0 for JPY). */
     fun fractionDigits(currency: String): Int =
         runCatching { Currency.getInstance(currency.uppercase()).defaultFractionDigits }.getOrDefault(2).coerceAtLeast(0)
@@ -69,8 +72,8 @@ object SplitRules {
         }
 
     /**
-     * [updated] as it may be written over [persisted]: a split bill stays an
-     * expense in its own currency and never drops below its shares, so no
+     * [updated] as it may be written over [persisted]: a split bill keeps its
+     * type (expense or card purchase) and its own currency and never drops below its shares, so no
      * bulk edit, rule or re-parse can leave shares on a bill that can't hold
      * them. Anything else passes through.
      */
@@ -82,7 +85,7 @@ object SplitRules {
     ): TransactionEntity {
         if (persisted == null || shares == null) return updated
         return updated.copy(
-            transactionType = TransactionType.EXPENSE,
+            transactionType = persisted.transactionType,
             currency = persisted.currency,
             amount = if (updated.amount < shares) persisted.amount else updated.amount,
         )

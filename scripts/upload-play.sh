@@ -76,6 +76,16 @@ case "$MODE" in
     if [ -z "$AAB" ] || [ ! -f "$AAB" ]; then
       echo -e "${RED}❌ No .aab found. Build it first (release.sh -> 'Build Play Store Bundle').${NC}"; exit 1
     fi
+    # release.sh writes this version's notes in en-US only. A translated
+    # changelogs/default.txt is Crowdin's copy of an OLDER release's notes, so
+    # sending it would show stale "What's new" text (and Play rejects the whole
+    # upload when one runs past 500 characters).
+    for dir in "$STAGE"/*/; do
+      case "$(basename "$dir")" in
+        en-US|en-GB) ;;
+        *) rm -rf "${dir}changelogs" ;;
+      esac
+    done
     echo -e "${GREEN}⬆️  Uploading AAB + release notes${NC}  (track=$TRACK status=$STATUS)"
     echo "   $AAB"
     fastlane supply \

@@ -90,7 +90,8 @@ class BudgetInvestmentsTest {
         mockk<CategoryDao> { coEvery { getAllCategoriesList() } returns emptyList() },
         mockk<IgnoredAccountsStore> { every { keysFlow } returns flowOf(ignored) },
         mockk<CardDao> { every { getAllCards() } returns flowOf(emptyList()) },
-        mockk<AccountBalanceDao> { every { getAllLatestBalances() } returns flowOf(emptyList()) }
+        mockk<AccountBalanceDao> { every { getAllLatestBalances() } returns flowOf(emptyList()) },
+        mockk()
     )
 
     // XYZ has never had a rate.

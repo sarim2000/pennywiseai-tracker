@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.navigation
 
 import androidx.navigation3.runtime.NavKey
+import com.pennywiseai.tracker.domain.model.BudgetScope
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -103,6 +104,9 @@ data class AddTransaction(
     val category: String? = null,
     val bankName: String? = null,
     val accountLast4: String? = null,
+    // Where a spoken transfer goes.
+    val toBankName: String? = null,
+    val toAccountLast4: String? = null,
     // A suggestion from Unrecognized SMS (#994): its currency, type and SMS time,
     // and the SMS row to hide once the transaction is saved.
     val currency: String? = null,
@@ -239,6 +243,8 @@ data class TransactionsWithFilter(
     val rowProfileId: Long? = null,
     /** A budget's other lines, which count their own spend: left out of [category]'s list where they're its sub-categories (#1425). */
     val withoutCategories: List<String> = emptyList(),
+    /** The accounts or profile a budget is limited to: the list shows only the rows it counts. */
+    val budgetScope: BudgetScope? = null,
     /** A [com.pennywiseai.tracker.domain.model.TransactionTypeFilter] name; null lists every type. */
     val type: String? = null,
     /** One account's rows, by its `"${bankName}_${accountLast4}"` key: an account's balance chart point. */

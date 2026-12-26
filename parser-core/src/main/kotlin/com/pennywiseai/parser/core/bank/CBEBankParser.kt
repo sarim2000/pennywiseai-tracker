@@ -23,7 +23,7 @@ class CBEBankParser : BankParser() {
 
     override fun extractAmount(message: String): BigDecimal? {
         // Prefer total amount when present in fee/VAT summaries.
-        val totalPattern = Regex("""with a total of\s+ETB\s*([0-9,]+(?:\.[0-9]{2})?)""", RegexOption.IGNORE_CASE)
+        val totalPattern = Regex("""with\s+(?:a\s+)?total\s+of\s+ETB\s*([0-9,]+(?:\.[0-9]{2})?)""", RegexOption.IGNORE_CASE)
         totalPattern.find(message)?.let { match ->
             val amountStr = match.groupValues[1].replace(",", "")
             return try {
@@ -34,28 +34,11 @@ class CBEBankParser : BankParser() {
             }
         }
 
-        // For some older CBE debit alerts (those with '?id=' receipt links), tests
-        // currently expect current balance as amount.
-        val debitedWithBalancePattern = Regex(
-            """has\s+been\s+debited\s+with\s+ETB\s*[0-9,]+(?:\.[0-9]{2})?\.\s*Your\s+Current\s+Balance\s+is\s+ETB\s*([0-9,]+(?:\.[0-9]{2})?)""",
-            RegexOption.IGNORE_CASE
-        )
-        if (message.contains("?id=", ignoreCase = true)) {
-            debitedWithBalancePattern.find(message)?.let { match ->
-                val amountStr = match.groupValues[1].replace(",", "")
-                return try {
-                    BigDecimal(amountStr)
-                } catch (e: NumberFormatException) {
-                    null
-                }
-            }
-        }
-
         // CBE patterns: "ETB 3,000.00", "ETB 25.00", "ETB250"
         // Keep verb-linked pattern first so we don't accidentally capture current balance as amount.
         val patterns = listOf(
             Regex(
-                """(?:Credited|debited|transfered)\s+(?:with\s+)?ETB\s*([0-9,]+(?:\.[0-9]{2})?)""",
+                """(?:Credited|debited|transferr?ed)\s+(?:with\s+)?ETB\s*([0-9,]+(?:\.[0-9]{2})?)""",
                 RegexOption.IGNORE_CASE
             ),
             Regex("""ETB\s+([0-9,]+(?:\.[0-9]{2})?)\s""", RegexOption.IGNORE_CASE),
@@ -133,6 +116,11 @@ class CBEBankParser : BankParser() {
             }
         }
 
+        // "to account 1********5678 (RECIPIENT NAME)"
+        TO_ACCOUNT_HOLDER.find(message)?.let { match ->
+            return cleanMerchantName(match.groupValues[1].trim())
+        }
+
         // Pattern 2: "to Se*****" (transfer transaction)
         val toPattern = Regex("""to\s+([^,\s]+\*{0,5}[^,\s]*)""", RegexOption.IGNORE_CASE)
         toPattern.find(message)?.let { match ->
@@ -179,7 +167,7 @@ class CBEBankParser : BankParser() {
     override fun extractBalance(message: String): BigDecimal? {
         // Pattern: "Your Current Balance is ETB 3,104.87"
         val balancePattern =
-            Regex("""Current Balance is ETB\s+([0-9,]+(?:\.[0-9]{2})?)""", RegexOption.IGNORE_CASE)
+            Regex("""Current Balance is ETB\s*([0-9,]+(?:\.[0-9]{2})?)""", RegexOption.IGNORE_CASE)
         balancePattern.find(message)?.let { match ->
             val balanceStr = match.groupValues[1].replace(",", "")
             return try {
@@ -241,6 +229,7 @@ class CBEBankParser : BankParser() {
     }
 
     private companion object {
+        val TO_ACCOUNT_HOLDER = Regex("""\bto\s+account\s+\S+\s*\(([^)]+)\)""", RegexOption.IGNORE_CASE)
         val DLT_SENDER = Regex("""^[A-Z]{2}-CBE-[A-Z]$""")
     }
 }

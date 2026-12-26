@@ -45,7 +45,7 @@ class FolderBackupRunner @Inject constructor(
         /** Whether to encrypt couldn't be read, so nothing was written. */
         data object SettingUnreadable : Result()
 
-        data class Failure(val message: String) : Result()
+        data class Failure(val message: String, @androidx.annotation.StringRes val userMessageRes: Int? = null) : Result()
     }
 
     private val lock = Mutex()
@@ -58,7 +58,9 @@ class FolderBackupRunner @Inject constructor(
 
     suspend fun run(treeUri: String): Result = locked { write(treeUri) }
 
-    private suspend fun <T> locked(block: suspend () -> T): T = withContext(Dispatchers.IO) { lock.withLock { block() } }
+    // Lock first, then hop threads: taking it after the hop let two requests made in
+    // order (encryption off, then a queued passphrase save) reach the lock out of order (#1596).
+    private suspend fun <T> locked(block: suspend () -> T): T = lock.withLock { withContext(Dispatchers.IO) { block() } }
 
     private suspend fun write(treeUri: String): Result {
         // Read under the lock, so it holds until this backup is in the folder.
@@ -81,7 +83,11 @@ class FolderBackupRunner @Inject constructor(
             passphrase?.fill('\u0000')
         }
         return when (exportResult) {
-            is ExportResult.Error -> Result.Failure(exportResult.message)
+            is ExportResult.Error -> Result.Failure(
+                exportResult.message,
+                // Making the backup failed, not the folder: another place wouldn't help.
+                exportResult.userMessageRes ?: com.pennywiseai.tracker.R.string.settings_export_failed_plain,
+            )
             is ExportResult.Success -> {
                 val writeResult = try {
                     folderBackupWriter.writeBackup(treeUri, exportResult.file)

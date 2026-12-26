@@ -129,7 +129,8 @@ fun AppearanceScreen(
                     .overScrollVertical()
                     .verticalScroll(rememberScrollState())
                     .padding(
-                        top = Dimensions.Padding.content + paddingValues.calculateTopPadding()
+                        top = Dimensions.Padding.content + paddingValues.calculateTopPadding(),
+                        bottom = paddingValues.calculateBottomPadding()
                     ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
@@ -524,6 +525,9 @@ private fun AccentPicker(
             Box(
                 modifier = Modifier
                     .size(Dimensions.Icon.avatarLarge)
+                    // Tap area before the padding, so the whole 48dp circle takes the tap.
+                    .clip(CircleShape)
+                    .selectable(selected = selected, role = Role.RadioButton, onClick = { onAccentSelected(accent) })
                     .border(
                         width = Spacing.xxs,
                         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
@@ -531,7 +535,6 @@ private fun AccentPicker(
                     )
                     .padding(Spacing.xs)
                     .clip(CircleShape)
-                    .selectable(selected = selected, role = Role.RadioButton, onClick = { onAccentSelected(accent) })
                     // ponytail: Rosé Pine palette names are proper nouns, so no string resources.
                     .semantics { contentDescription = accent.name.lowercase().replaceFirstChar { it.uppercase() } },
                 contentAlignment = Alignment.Center

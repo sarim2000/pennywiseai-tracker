@@ -73,6 +73,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         private const val EXTRA_CONSCIENCE_LINE_KEY = "conscience_line_key"
         private const val EXTRA_CONSCIENCE_REMARK_ID = "conscience_remark_id"
         private const val EXTRA_BILLING_CYCLE = "billing_cycle"
+        private const val EXTRA_SUBSCRIPTION_ID = "subscription_id"
         private const val EXTRA_PREVIOUS_CATEGORY = "previous_category"
         private const val EXTRA_MERCHANT = "merchant"
         private const val EXTRA_PREVIOUS_MAPPING = "previous_mapping"
@@ -164,13 +165,20 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-        /** The alert's "Update price": the transaction's subscription now bills its amount. */
-        fun updatePriceIntent(context: Context, requestCode: Int, transactionId: Long, notificationId: Int): PendingIntent =
+        /** The alert's "Update price": [subscriptionId], the bill the alert names, now bills the transaction's amount. */
+        fun updatePriceIntent(
+            context: Context,
+            requestCode: Int,
+            transactionId: Long,
+            notificationId: Int,
+            subscriptionId: Long
+        ): PendingIntent =
             PendingIntent.getBroadcast(
                 context,
                 requestCode,
                 Intent(context, NotificationActionReceiver::class.java).apply {
                     action = ACTION_UPDATE_PRICE
+                    putExtra(EXTRA_SUBSCRIPTION_ID, subscriptionId)
                     putExtra(EXTRA_TRANSACTION_ID, transactionId)
                     putExtra(EXTRA_NOTIFICATION_ID, notificationId)
                 },
@@ -281,8 +289,10 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         SmsBroadcastReceiver.showTrackingNotification(context, notificationId, transactionId, tracked)
                     }
                     ACTION_UPDATE_PRICE -> {
+                        // An alert from before it carried its bill changes nothing: the bill's menu still offers the price.
+                        val subscriptionId = intent.getLongExtra(EXTRA_SUBSCRIPTION_ID, -1L)
                         val updated = runCatching {
-                            entryPoint.trackRepeatChargeUseCase().applyPriceChange(transactionId)
+                            entryPoint.trackRepeatChargeUseCase().applyPriceChangeTo(subscriptionId, transactionId)
                         }.onFailure { Log.e(TAG, "Error updating a subscription price", it) }.getOrNull()
                         SmsBroadcastReceiver.showTrackingNotification(context, notificationId, transactionId, updated, priceUpdated = true)
                     }

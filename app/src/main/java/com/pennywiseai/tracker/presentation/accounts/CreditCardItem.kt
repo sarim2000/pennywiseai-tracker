@@ -13,10 +13,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.HideableMeter
 import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.WavyMeter
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.theme.*
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import java.math.BigDecimal
 
@@ -35,6 +37,8 @@ internal fun CreditCardItem(
     var showMenu by remember { mutableStateOf(false) }
     var showStatementDayDialog by remember { mutableStateOf(false) }
     val isManualAccount = card.sourceType == "MANUAL"
+    // Resolved, as the bank rows, totals and Update dialog do: an SMS-tracked AED card stores INR.
+    val currency = card.resolvedCurrency
     val limit = card.creditLimit?.takeIf { it > BigDecimal.ZERO }
     val available = (card.creditLimit ?: BigDecimal.ZERO) - card.balance
     val utilization = if (limit != null) {
@@ -95,7 +99,7 @@ internal fun CreditCardItem(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = CurrencyFormatter.formatCurrency(card.balance, card.currency),
+                        text = CurrencyFormatter.formatCurrency(card.balance, currency),
                         style = PennyWiseText.amountRow,
                         fontWeight = FontWeight.Bold,
                         color = if (card.balance > BigDecimal.ZERO) {
@@ -120,17 +124,20 @@ internal fun CreditCardItem(
                     modifier = Modifier.padding(start = AccountRowIndent),
                     verticalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
-                    WavyMeter(
-                        fraction = (utilization / 100f).coerceIn(0f, 1f),
-                        color = utilizationColor,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        dense = true,
-                    )
-                    Text(
+                    // The fill and the percentage give outstanding / limit away while amounts are hidden.
+                    HideableMeter(hidden = AmountPrivacy.hidden) {
+                        WavyMeter(
+                            fraction = (utilization / 100f).coerceIn(0f, 1f),
+                            color = utilizationColor,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            dense = true,
+                        )
+                    }
+                    if (!AmountPrivacy.hidden) Text(
                         text = stringResource(
                             R.string.manage_accounts_limit_used,
                             utilization,
-                            CurrencyFormatter.formatCurrency(limit, card.currency)
+                            CurrencyFormatter.formatCurrency(limit, currency)
                         ),
                         style = PennyWiseText.metadata,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -138,7 +145,7 @@ internal fun CreditCardItem(
                     Text(
                         text = stringResource(
                             R.string.manage_accounts_available_amount,
-                            CurrencyFormatter.formatCurrency(available, card.currency)
+                            CurrencyFormatter.formatCurrency(available, currency)
                         ),
                         style = PennyWiseText.metadata,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -147,69 +154,73 @@ internal fun CreditCardItem(
             }
         }
 
-        DropdownMenu(
-            expanded = showMenu,
-            onDismissRequest = { showMenu = false },
-            shape = MaterialTheme.shapes.large
-        ) {
-            // Manual cards are edited outright; SMS-tracked ones get their figures
-            // corrected first, and reach the edit dialog (name, currency, type) next.
-            if (!isManualAccount) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.manage_accounts_action_update)) },
-                    onClick = {
-                        showMenu = false
-                        onUpdateBalance()
-                    },
-                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
-                )
-            }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.manage_accounts_action_edit)) },
-                onClick = {
-                    showMenu = false
-                    onEditAccount()
-                },
-                leadingIcon = { Icon(Icons.Default.EditNote, contentDescription = null) }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.manage_accounts_menu_history)) },
-                onClick = {
-                    showMenu = false
-                    onViewHistory()
-                },
-                leadingIcon = { Icon(Icons.Default.History, contentDescription = null) }
-            )
-            DropdownMenuItem(
-                text = { Text(if (isHidden) stringResource(R.string.manage_accounts_menu_show) else stringResource(R.string.manage_accounts_menu_hide)) },
-                onClick = {
-                    showMenu = false
-                    onToggleVisibility()
-                },
-                leadingIcon = {
-                    Icon(
-                        if (isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                        contentDescription = null
+        // Anchored to the row's top end: the menu opens over the row it belongs to,
+        // not above it at the far side of the screen.
+        Box(Modifier.align(Alignment.TopEnd)) {
+            DropdownMenu(
+                expanded = showMenu,
+                onDismissRequest = { showMenu = false },
+                shape = MaterialTheme.shapes.large
+            ) {
+                // Manual cards are edited outright; SMS-tracked ones get their figures
+                // corrected first, and reach the edit dialog (name, currency, type) next.
+                if (!isManualAccount) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.manage_accounts_action_update)) },
+                        onClick = {
+                            showMenu = false
+                            onUpdateBalance()
+                        },
+                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
                     )
                 }
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        if (card.statementDay != null) stringResource(R.string.manage_accounts_menu_statement_date, card.statementDay)
-                        else stringResource(R.string.manage_accounts_menu_set_statement_date)
-                    )
-                },
-                onClick = {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.manage_accounts_action_edit)) },
+                    onClick = {
+                        showMenu = false
+                        onEditAccount()
+                    },
+                    leadingIcon = { Icon(Icons.Default.EditNote, contentDescription = null) }
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.manage_accounts_menu_history)) },
+                    onClick = {
+                        showMenu = false
+                        onViewHistory()
+                    },
+                    leadingIcon = { Icon(Icons.Default.History, contentDescription = null) }
+                )
+                DropdownMenuItem(
+                    text = { Text(if (isHidden) stringResource(R.string.manage_accounts_menu_show) else stringResource(R.string.manage_accounts_menu_hide)) },
+                    onClick = {
+                        showMenu = false
+                        onToggleVisibility()
+                    },
+                    leadingIcon = {
+                        Icon(
+                            if (isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            contentDescription = null
+                        )
+                    }
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            if (card.statementDay != null) stringResource(R.string.manage_accounts_menu_statement_date, card.statementDay)
+                            else stringResource(R.string.manage_accounts_menu_set_statement_date)
+                        )
+                    },
+                    onClick = {
+                        showMenu = false
+                        showStatementDayDialog = true
+                    },
+                    leadingIcon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) }
+                )
+                DeleteAccountMenuItem(onClick = {
                     showMenu = false
-                    showStatementDayDialog = true
-                },
-                leadingIcon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) }
-            )
-            DeleteAccountMenuItem(onClick = {
-                showMenu = false
-                onDeleteAccount()
-            })
+                    onDeleteAccount()
+                })
+            }
         }
     }
 

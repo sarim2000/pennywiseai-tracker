@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.presentation.onboarding
 import androidx.work.Data
 import com.pennywiseai.tracker.worker.OptimizedSmsReaderWorker
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,5 +34,14 @@ class OnboardingScanCompletionTest {
 
         assertEquals(42, done.scanSaved)
         assertEquals(80, done.scanTotal)
+    }
+
+    @Test
+    fun `a failed scan is not shown as complete`() {
+        val failed = OnBoardingUiState(isScanning = true).failed()
+
+        assertTrue(failed.scanFailed)
+        assertFalse(failed.scanCompleted)
+        assertFalse(failed.isScanning)
     }
 }

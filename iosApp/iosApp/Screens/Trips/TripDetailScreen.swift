@@ -25,7 +25,7 @@ struct TripDetailScreen: View {
                 ProgressView()
             }
         }
-        .navigationTitle(viewModel.trip.map { TripLabels.name($0.name, hidden: hidden) } ?? "Trip")
+        .navigationTitle(viewModel.trip.map { TripLabels.name($0.name, hidden: hidden) } ?? String(localized: "Trip"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let trip = viewModel.trip {

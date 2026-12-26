@@ -299,13 +299,13 @@ struct HomeScreen: View {
         VStack(alignment: .trailing, spacing: AppSpacing.md) {
             if fabExpanded {
                 fabAction(
-                    label: "Import Statement",
+                    label: String(localized: "Import Statement"),
                     systemImage: "doc.text.fill"
                 ) {
                     showImportPicker = true
                 }
                 fabAction(
-                    label: "Add Transaction",
+                    label: String(localized: "Add Transaction"),
                     systemImage: "square.and.pencil"
                 ) {
                     showAddTransaction = true

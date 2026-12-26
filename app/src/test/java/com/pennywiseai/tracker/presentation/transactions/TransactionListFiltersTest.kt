@@ -52,6 +52,13 @@ class TransactionListFiltersTest {
         filterByType(oneOfEachType, filter).map { it.transactionType }.toSet()
 
     @Test
+    fun `a loan EMI is filtered as an expense, not a transfer`() {
+        val emi = tx(99, type = TransactionType.TRANSFER).copy(countsAsSpending = true)
+        assertEquals(listOf(emi), filterByType(listOf(emi), TransactionTypeFilter.EXPENSE))
+        assertEquals(emptyList<TransactionEntity>(), filterByType(listOf(emi), TransactionTypeFilter.TRANSFER))
+    }
+
+    @Test
     fun `the All type filter keeps every row`() {
         assertEquals(oneOfEachType, filterByType(oneOfEachType, TransactionTypeFilter.ALL))
     }
@@ -293,6 +300,16 @@ class TransactionListFiltersTest {
         val profiles = mapOf(3L to setOf(target))
         assertEquals(listOf(1L, 2L), ids(filterTrackedTransactionsByAccount(rows, target, 3, emptySet(), profiles)))
         assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, ProfileEntity.PERSONAL_ID, emptySet(), profiles)))
+    }
+
+    @Test
+    fun `a linked card's purchases show under its account, another card's do not`() {
+        val rows = listOf(tx(1), tx(2, last4 = "7777"), tx(3, last4 = "8888"), tx(4, last4 = "7777", bank = "Other Bank"))
+        val cards = mapOf("Test Bank_7777" to target)
+        assertEquals(listOf(1L, 2L), ids(filterTrackedTransactionsByAccount(rows, target, null, emptySet(), emptyMap(), cards)))
+        assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, null, setOf(target, "Test Bank_7777"), emptyMap(), cards)))
+        // A card with an account of its own isn't ignored with the one it's linked to; its rows still don't show there.
+        assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, null, setOf(target), emptyMap(), cards)))
     }
 
     @Test

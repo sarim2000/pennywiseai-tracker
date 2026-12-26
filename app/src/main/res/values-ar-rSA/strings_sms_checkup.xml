@@ -1,2 +1,111 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources></resources>
+<resources>
+    <string name="sms_checkup_title">فحص الرسائل القصيرة</string>
+    <string name="sms_checkup_settings_subtitle">اعرف لماذا لم تظهر معاملة</string>
+    <string name="sms_checkup_all_good">كل شيء يبدو جيدًا. يستطيع PennyWise قراءة رسائل البنك القصيرة.</string>
+    <plurals name="sms_checkup_needs_attention">
+        <item quantity="zero">لا شيء يحتاج إلى انتباهك.</item>
+        <item quantity="one">%d أمر يحتاج إلى انتباهك.</item>
+        <item quantity="two">أمران يحتاجان إلى انتباهك.</item>
+        <item quantity="few">%d أمور تحتاج إلى انتباهك.</item>
+        <item quantity="many">%d أمرًا يحتاج إلى انتباهك.</item>
+        <item quantity="other">%d أمر يحتاج إلى انتباهك.</item>
+    </plurals>
+    <string name="sms_checkup_section_access">الوصول</string>
+    <string name="sms_checkup_sms_title">الوصول إلى الرسائل القصيرة</string>
+    <string name="sms_checkup_sms_why">بدونه لا يستطيع PennyWise قراءة رسائل البنك، القديمة أو الجديدة.</string>
+    <string name="sms_checkup_notifications_title">إشعارات تطبيقات البنوك</string>
+    <string name="sms_checkup_notifications_why">اختياري. يتيح لـ PennyWise قراءة المدفوعات من التطبيقات التي تختارها، للبنوك التي لا ترسل رسائل قصيرة.</string>
+    <string name="sms_checkup_turn_on">تفعيل</string>
+    <string name="sms_checkup_section_background">الخلفية</string>
+    <string name="sms_checkup_background_why">قد يوقف Android تطبيق PennyWise مؤقتًا فيمنع وصول المعاملات الجديدة.</string>
+    <plurals name="sms_checkup_background_steps_left">
+        <item quantity="zero">قد يوقف Android تطبيق PennyWise مؤقتًا فيمنع وصول المعاملات الجديدة.</item>
+        <item quantity="one">قد يوقف Android تطبيق PennyWise مؤقتًا فيمنع وصول المعاملات الجديدة. تبقّت %d خطوة.</item>
+        <item quantity="two">قد يوقف Android تطبيق PennyWise مؤقتًا فيمنع وصول المعاملات الجديدة. تبقّت خطوتان.</item>
+        <item quantity="few">قد يوقف Android تطبيق PennyWise مؤقتًا فيمنع وصول المعاملات الجديدة. تبقّت %d خطوات.</item>
+        <item quantity="many">قد يوقف Android تطبيق PennyWise مؤقتًا فيمنع وصول المعاملات الجديدة. تبقّت %d خطوة.</item>
+        <item quantity="other">قد يوقف Android تطبيق PennyWise مؤقتًا فيمنع وصول المعاملات الجديدة. تبقّت %d خطوة.</item>
+    </plurals>
+    <string name="sms_checkup_background_restricted">قيّد Android عمل PennyWise في الخلفية، فلا تصل المعاملات الجديدة.</string>
+    <string name="sms_checkup_review">مراجعة</string>
+    <string name="sms_checkup_section_scan">آخر فحص</string>
+    <string name="sms_checkup_scan_never">لم يُجرَ أي فحص بعد</string>
+    <string name="sms_checkup_scan_running">جارٍ فحص رسائلك الآن…</string>
+    <string name="sms_checkup_scan_succeeded">انتهى %1$s</string>
+    <string name="sms_checkup_scan_save_failed">انتهى %1$s، لكن بعض الرسائل لم تُحفظ</string>
+    <plurals name="sms_checkup_scan_save_failed_body">
+        <item quantity="zero">حُفظت كل الرسائل.</item>
+        <item quantity="one">تعذّر حفظ %1$s رسالة. افحص مجددًا لإعادة المحاولة.</item>
+        <item quantity="two">تعذّر حفظ رسالتين. افحص مجددًا لإعادة المحاولة.</item>
+        <item quantity="few">تعذّر حفظ %1$s رسائل. افحص مجددًا لإعادة المحاولة.</item>
+        <item quantity="many">تعذّر حفظ %1$s رسالة. افحص مجددًا لإعادة المحاولة.</item>
+        <item quantity="other">تعذّر حفظ %1$s رسالة. افحص مجددًا لإعادة المحاولة.</item>
+    </plurals>
+    <string name="sms_checkup_scan_failed">فشل %1$s</string>
+    <string name="sms_checkup_scan_cancelled">أُوقف %1$s</string>
+    <string name="sms_checkup_scan_interrupted">لم يكتمل</string>
+    <string name="sms_checkup_scan_never_body">افحص لجلب رسائل البنك القصيرة الموجودة على هاتفك.</string>
+    <string name="sms_checkup_scan_ended_early_body">قد تكون هناك رسائل ناقصة. افحص مجددًا لالتقاطها.</string>
+    <string name="sms_checkup_last_success">آخر فحص ناجح: %1$s</string>
+    <plurals name="sms_checkup_scan_summary">
+        <item quantity="zero">الرسائل المفحوصة: %1$s، الجديدة: %2$s</item>
+        <item quantity="one">الرسائل المفحوصة: %1$s، الجديدة: %2$s</item>
+        <item quantity="two">الرسائل المفحوصة: %1$s، الجديدة: %2$s</item>
+        <item quantity="few">الرسائل المفحوصة: %1$s، الجديدة: %2$s</item>
+        <item quantity="many">الرسائل المفحوصة: %1$s، الجديدة: %2$s</item>
+        <item quantity="other">الرسائل المفحوصة: %1$s، الجديدة: %2$s</item>
+    </plurals>
+    <plurals name="sms_checkup_scan_summary_existing">
+        <item quantity="zero">الرسائل المفحوصة: %1$s، الجديدة: %2$s، الموجودة في PennyWise: %3$s</item>
+        <item quantity="one">الرسائل المفحوصة: %1$s، الجديدة: %2$s، الموجودة في PennyWise: %3$s</item>
+        <item quantity="two">الرسائل المفحوصة: %1$s، الجديدة: %2$s، الموجودة في PennyWise: %3$s</item>
+        <item quantity="few">الرسائل المفحوصة: %1$s، الجديدة: %2$s، الموجودة في PennyWise: %3$s</item>
+        <item quantity="many">الرسائل المفحوصة: %1$s، الجديدة: %2$s، الموجودة في PennyWise: %3$s</item>
+        <item quantity="other">الرسائل المفحوصة: %1$s، الجديدة: %2$s، الموجودة في PennyWise: %3$s</item>
+    </plurals>
+    <plurals name="sms_checkup_scan_summary_stopped">
+        <item quantity="zero">الرسائل المفحوصة قبل التوقف: %1$s، الجديدة: %2$s</item>
+        <item quantity="one">الرسائل المفحوصة قبل التوقف: %1$s، الجديدة: %2$s</item>
+        <item quantity="two">الرسائل المفحوصة قبل التوقف: %1$s، الجديدة: %2$s</item>
+        <item quantity="few">الرسائل المفحوصة قبل التوقف: %1$s، الجديدة: %2$s</item>
+        <item quantity="many">الرسائل المفحوصة قبل التوقف: %1$s، الجديدة: %2$s</item>
+        <item quantity="other">الرسائل المفحوصة قبل التوقف: %1$s، الجديدة: %2$s</item>
+    </plurals>
+    <plurals name="sms_checkup_scan_summary_stopped_existing">
+        <item quantity="zero">الرسائل المفحوصة قبل التوقف: %1$s، الجديدة: %2$s، الموجودة في PennyWise: %3$s</item>
+        <item quantity="one">الرسائل المفحوصة قبل التوقف: %1$s، الجديدة: %2$s، الموجودة في PennyWise: %3$s</item>
+        <item quantity="two">الرسائل المفحوصة قبل التوقف: %1$s، الجديدة: %2$s، الموجودة في PennyWise: %3$s</item>
+        <item quantity="few">الرسائل المفحوصة قبل التوقف: %1$s، الجديدة: %2$s، الموجودة في PennyWise: %3$s</item>
+        <item quantity="many">الرسائل المفحوصة قبل التوقف: %1$s، الجديدة: %2$s، الموجودة في PennyWise: %3$s</item>
+        <item quantity="other">الرسائل المفحوصة قبل التوقف: %1$s، الجديدة: %2$s، الموجودة في PennyWise: %3$s</item>
+    </plurals>
+    <string name="sms_checkup_live_sms">آخر رسالة قصيرة جديدة وصلت %1$s</string>
+    <string name="sms_checkup_show_details">عرض التفاصيل</string>
+    <string name="sms_checkup_hide_details">إخفاء التفاصيل</string>
+    <string name="sms_checkup_count_saved">أُضيفت</string>
+    <string name="sms_checkup_count_duplicates">موجودة في PennyWise</string>
+    <string name="sms_checkup_count_excluded">تخطّتها قواعدك أو الحسابات المتجاهَلة</string>
+    <string name="sms_checkup_count_unrecognised">رسائل بنكية بصيغة لا يعرفها PennyWise بعد</string>
+    <string name="sms_checkup_count_special">تحديثات الرصيد والتفويضات</string>
+    <string name="sms_checkup_count_discarded">ليست معاملات، مثل العروض ورموز التحقق</string>
+    <string name="sms_checkup_count_failed">قُرئت، لكن تعذّر حفظها</string>
+    <string name="sms_checkup_count_not_read">تعذّرت قراءتها من صندوق الوارد</string>
+    <string name="sms_checkup_scan_again">افحص مجددًا</string>
+    <string name="sms_checkup_scan_now">افحص الآن</string>
+    <string name="sms_checkup_scan_needs_access">الفحص يحتاج إلى الوصول إلى الرسائل القصيرة. اسمح به في الأعلى.</string>
+    <string name="sms_checkup_scan_needs_access_settings">الفحص يحتاج إلى الوصول إلى الرسائل القصيرة. اضغط «%1$s» في الأعلى واسمح به هناك.</string>
+    <string name="sms_checkup_just_now">للتو</string>
+    <string name="sms_checkup_section_not_imported">لم تُستورد</string>
+    <plurals name="sms_checkup_not_imported_title">
+        <item quantity="zero">لا رسائل بنكية بانتظار المراجعة</item>
+        <item quantity="one">%d رسالة بنكية بانتظار المراجعة</item>
+        <item quantity="two">رسالتان بنكيتان بانتظار المراجعة</item>
+        <item quantity="few">%d رسائل بنكية بانتظار المراجعة</item>
+        <item quantity="many">%d رسالة بنكية بانتظار المراجعة</item>
+        <item quantity="other">%d رسالة بنكية بانتظار المراجعة</item>
+    </plurals>
+    <string name="sms_checkup_not_imported_body">لا يعرف PennyWise هذه الصيغ بعد. راجعها لتضيف المعاملة بنفسك أو لتبلّغ عن الصيغة.</string>
+    <string name="sms_checkup_not_imported_none">لا شيء بانتظار المراجعة</string>
+    <string name="sms_checkup_not_imported_none_waiting_body">عثر الفحص الأخير على رسائل بنكية بصيغة لا يعرفها PennyWise بعد. لا تُدرج الرسائل التي تعاملت معها، ولا الأقدم من 30 يومًا.</string>
+</resources>

@@ -27,7 +27,9 @@ import io.mockk.unmockkAll
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -202,5 +204,21 @@ class ChatViewModelSettleTest {
         listening.cancel()
 
         assertTrue(heard.isEmpty())
+    }
+
+    @Test
+    fun `stopping a reply ends the wait with no error, ready for the next message`() {
+        every { llm.sendMessageStream(any()) } returns flow { awaitCancellation() }
+        val viewModel = viewModel()
+
+        viewModel.sendMessage("question")
+        assertTrue(viewModel.uiState.value.isLoading)
+
+        viewModel.stopReply()
+        main.scheduler.advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertEquals(null, viewModel.uiState.value.error)
+        assertEquals("", viewModel.currentResponse.value)
     }
 }

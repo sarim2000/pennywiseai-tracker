@@ -60,6 +60,11 @@ class WebhookPayloadTest {
         assertEquals("150", summary.netAmount)
     }
 
+    @Test fun `summary leaves out a loan EMI, which is sent as a transfer`() {
+        val emi = TransactionWithSplits(transaction(9, TransactionType.TRANSFER, "500").copy(countsAsSpending = true), emptyList())
+        assertEquals("0", webhookSummary(listOf(emi), "INR", false).totalExpense)
+    }
+
     @Test fun `previous month handles year boundary and includes last instant`() {
         val range = resolveWebhookRange(WebhookProfileEntity(name = "Test", url = "https://example.com", rangePreset = WebhookRangePreset.PREVIOUS_MONTH),
             emptySet(), emptyList(), LocalDateTime.of(2026, 1, 1, 12, 0))

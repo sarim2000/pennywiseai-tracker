@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.withTransaction
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.slot
@@ -31,7 +32,7 @@ private const val ROOM_COMPAT = "com.pennywiseai.tracker.data.database.RoomCompa
 class LoanRepaymentCapTest {
     private val loanDao = mockk<LoanDao>(relaxed = true)
     private val transactionDao = mockk<TransactionDao>(relaxed = true)
-    private val database = mockk<PennyWiseDatabase>()
+    private val database = mockk<PennyWiseDatabase> { every { refundLinkDao() } returns mockk(relaxed = true) }
     private val repo = LoanRepository(loanDao, transactionDao, database)
 
     // A repayment runs in one database transaction; here it just runs.

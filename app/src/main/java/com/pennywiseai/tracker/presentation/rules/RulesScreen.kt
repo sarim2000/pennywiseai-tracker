@@ -100,7 +100,7 @@ fun RulesScreen(
         // Handled only once the preview is back, so a list change mid-preview runs it again.
         offerHandled = true
         // Not over a sheet the user opened meanwhile.
-        if (preview != null && !showBatchApplyDialog) {
+        if (preview != null && !showBatchApplyDialog && !showUpgradeSheet) {
             viewModel.showPreview(preview)
             selectedRuleForBatch = rule
             showBatchApplyDialog = true
@@ -225,7 +225,7 @@ fun RulesScreen(
             AlertDialog(
                 onDismissRequest = { showResetDialog = false },
                 title = { Text(stringResource(R.string.rules_reset_title)) },
-                text = { Text(stringResource(R.string.rules_reset_body)) },
+                text = { Text(stringResource(R.string.rules_reset_deletes_body)) },
                 confirmButton = {
                     TextButton(
                         onClick = {
@@ -356,6 +356,7 @@ fun RulesScreen(
     if (showUpgradeSheet) {
         com.pennywiseai.tracker.presentation.paywall.UpgradeSheet(
             onDismiss = { showUpgradeSheet = false },
+            limitReached = androidx.compose.ui.res.pluralStringResource(com.pennywiseai.tracker.R.plurals.upgrade_limit_rules, com.pennywiseai.tracker.core.entitlement.FreeTierLimits.MAX_RULES, com.pennywiseai.tracker.core.entitlement.FreeTierLimits.MAX_RULES),
         )
     }
 }
@@ -402,6 +403,7 @@ private fun RuleGlyph(rule: TransactionRule, tint: Color) {
         first?.field == TransactionField.TYPE -> Icons.Default.SwapHoriz
         first?.field == TransactionField.TRANSFER_FROM_ACCOUNT ||
             first?.field == TransactionField.TRANSFER_TO_ACCOUNT -> Icons.Default.SyncAlt
+        first?.field == TransactionField.EXCLUDE_FROM_ANALYTICS -> Icons.Default.VisibilityOff
         else -> Icons.AutoMirrored.Filled.Rule
     }
     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(Dimensions.Icon.medium))
@@ -761,12 +763,19 @@ private fun BatchApplyDialog(
                     )
                     if (dryRunResult.totalWouldBlock > 0) {
                         Text(
-                            text = stringResource(R.string.rules_batch_would_block, dryRunResult.totalWouldBlock),
+                            text = stringResource(R.string.rules_batch_would_delete, dryRunResult.totalWouldBlock),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                             fontWeight = FontWeight.Medium
                         )
                     }
+
+                    // Neither button can be undone; say what each one overwrites.
+                    Text(
+                        text = stringResource(R.string.rules_batch_overwrite_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
                     if (dryRunResult.samples.isNotEmpty()) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.xs))
@@ -802,7 +811,7 @@ private fun BatchApplyDialog(
                                     )
                                     if (diff.isBlock) {
                                         Text(
-                                            text = stringResource(R.string.rules_batch_sample_blocked),
+                                            text = stringResource(R.string.rules_batch_sample_deleted),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.error.readableOn(listOf(blockFill))
                                         )
@@ -833,6 +842,12 @@ private fun BatchApplyDialog(
                                                     orig.description ?: stringResource(R.string.rules_batch_none),
                                                     mod.description ?: stringResource(R.string.rules_batch_none)
                                                 ),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        if (orig.excludedFromAnalytics != mod.excludedFromAnalytics) {
+                                            Text(
+                                                text = stringResource(R.string.txn_detail_exclude_analytics_title),
                                                 style = MaterialTheme.typography.bodySmall
                                             )
                                         }
@@ -927,7 +942,7 @@ private fun BatchApplyDialog(
                     )
                     if (result.totalDeleted > 0) {
                         Text(
-                            text = stringResource(R.string.rules_batch_result_blocked, result.totalDeleted),
+                            text = stringResource(R.string.rules_batch_result_deleted, result.totalDeleted),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Medium

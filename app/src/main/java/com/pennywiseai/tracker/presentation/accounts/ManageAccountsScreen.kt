@@ -12,7 +12,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
+import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.spending.CardBillStatus
 import com.pennywiseai.tracker.domain.spending.CardTotals
 import com.pennywiseai.tracker.ui.components.AmountByCurrency
@@ -75,6 +75,8 @@ fun ManageAccountsScreen(
     var selectedAccount by remember { mutableStateOf<Pair<String, String>?>(null) }
     var selectedAccountEntity by remember { mutableStateOf<com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity?>(null) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var cardToUnlink by remember { mutableStateOf<Long?>(null) }
+    var cardToDelete by remember { mutableStateOf<Long?>(null) }
     var accountToDelete by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showHiddenAccounts by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
@@ -82,6 +84,8 @@ fun ManageAccountsScreen(
     // Account merge (#368) — single screen-level entry point; the sheet handles
     // source + target selection + confirmation in one self-contained flow.
     var showMergeSheet by remember { mutableStateOf(false) }
+    var showReorderSheet by remember { mutableStateOf(false) }
+    val visibleAccounts = uiState.accounts.filterNot { viewModel.isAccountHidden(it.bankName, it.accountLast4) }
     val isProEntitled by viewModel.isProEntitled.collectAsStateWithLifecycle()
     var showUpgradeSheet by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
@@ -135,6 +139,18 @@ fun ManageAccountsScreen(
         if (showEditDialog) snackbarHostState.currentSnackbarData?.dismiss()
     }
 
+    // Errors go to the snackbar, not the top of the list: an action taken far down it
+    // (editing an unlinked card) would otherwise fail with nothing visible.
+    val errorText = uiState.errorMessage?.asString()
+    LaunchedEffect(uiState.errorMessage) {
+        val shown = uiState.errorMessage ?: return@LaunchedEffect
+        errorText?.let {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message = it, duration = SnackbarDuration.Long)
+            viewModel.clearErrorMessage(shown)
+        }
+    }
+
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehaviorLarge.nestedScrollConnection),
         containerColor = Color.Transparent,
@@ -162,6 +178,11 @@ fun ManageAccountsScreen(
                     }
                 },
                 actionContent = {
+                    if (visibleAccounts.size >= 2) {
+                        IconButton(onClick = { showReorderSheet = true }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Default.SwapVert, contentDescription = stringResource(R.string.manage_accounts_reorder_title))
+                        }
+                    }
                     // Show Merge only when there are at least 2 accounts to choose between.
                     // Pro-only feature — free users see the icon (so the feature is
                     // discoverable) but the tap routes to the paywall instead.
@@ -178,7 +199,9 @@ fun ManageAccountsScreen(
             )
         }
     ) { paddingValues ->
-        if (uiState.accounts.isEmpty()) {
+        if (uiState.isLoading) {
+            // Nothing until the first emission: "No accounts" would flash on every open.
+        } else if (uiState.accounts.isEmpty()) {
             // Empty State
             Box(
                 modifier = Modifier
@@ -204,7 +227,10 @@ fun ManageAccountsScreen(
                 viewModel.isAccountHidden(it.bankName, it.accountLast4)
             }
             val visibleRegularAccounts = nonLoanAccounts.filter {
-                !it.isCreditCard && !viewModel.isAccountHidden(it.bankName, it.accountLast4)
+                !it.isCreditCard && !it.isInvestment && !viewModel.isAccountHidden(it.bankName, it.accountLast4)
+            }
+            val visibleInvestments = nonLoanAccounts.filter {
+                it.isInvestment && !viewModel.isAccountHidden(it.bankName, it.accountLast4)
             }
             val visibleCreditCards = nonLoanAccounts.filter {
                 it.isCreditCard && !viewModel.isAccountHidden(it.bankName, it.accountLast4)
@@ -215,14 +241,14 @@ fun ManageAccountsScreen(
             val hiddenCreditCards = nonLoanAccounts.filter {
                 it.isCreditCard && viewModel.isAccountHidden(it.bankName, it.accountLast4)
             }
-            val allRegularAccounts = nonLoanAccounts.filter { !it.isCreditCard }
+            val allRegularAccounts = nonLoanAccounts.filter { !it.isCreditCard && !it.isInvestment }
             val hiddenCount = hiddenRegularAccounts.size + hiddenCreditCards.size + hiddenLoanAccounts.size
 
             val bankAccountItem: @Composable (AccountBalanceEntity, Boolean, ListItemPosition) -> Unit = { account, isHidden, position ->
                 AccountItem(
                     account = account,
                     // Cards link to bank accounts; a loan with the same last digits must not pick them up.
-                    linkedCards = if (account.isLoan) emptyList() else uiState.linkedCards[account.accountLast4] ?: emptyList(),
+                    linkedCards = if (account.isLoan || account.isInvestment) emptyList() else uiState.linkedCards[account.accountLast4] ?: emptyList(),
                     isHidden = isHidden,
                     isUnanchored = (account.bankName to account.accountLast4) in uiState.unanchoredAccounts,
                     position = position,
@@ -238,9 +264,7 @@ fun ManageAccountsScreen(
                     onViewHistory = {
                         onNavigateToBalanceHistory(account.bankName, account.accountLast4)
                     },
-                    onUnlinkCard = { cardId ->
-                        viewModel.unlinkCard(cardId)
-                    },
+                    onUnlinkCard = { cardId -> cardToUnlink = cardId },
                     onDeleteAccount = {
                         accountToDelete = account.bankName to account.accountLast4
                         showDeleteConfirmDialog = true
@@ -335,17 +359,6 @@ fun ManageAccountsScreen(
                     }
                 }
 
-                uiState.errorMessage?.let { message ->
-                    item {
-                        StatusBanner(
-                            text = message.asString(),
-                            icon = Icons.Default.Error,
-                            container = MaterialTheme.colorScheme.errorContainer,
-                            content = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    }
-                }
-
                 // What the visible accounts hold and what the visible cards owe,
                 // each summed per currency (never across currencies).
                 if (visibleRegularAccounts.isNotEmpty() || visibleCreditCards.isNotEmpty()) {
@@ -398,9 +411,7 @@ fun ManageAccountsScreen(
                                 onLinkToAccount = { accountLast4 ->
                                     viewModel.linkCardToAccount(card.id, accountLast4)
                                 },
-                                onDeleteCard = { cardId ->
-                                    viewModel.deleteCard(cardId)
-                                },
+                                onDeleteCard = { cardId -> cardToDelete = cardId },
                                 onUpdateCard = { bankName, cardType, nickname ->
                                     viewModel.updateCardDetails(card.id, bankName, cardType, nickname)
                                 }
@@ -436,6 +447,15 @@ fun ManageAccountsScreen(
                     itemsIndexed(visibleLoanAccounts, key = { _, a -> accountKey(a) }) { index, account ->
                         Box(Modifier.animateItem()) {
                             bankAccountItem(account, false, ListItemPosition.from(index, visibleLoanAccounts.size))
+                        }
+                    }
+                }
+
+                if (visibleInvestments.isNotEmpty()) {
+                    item { AccountsSectionHeader(stringResource(R.string.manage_accounts_section_investments)) }
+                    itemsIndexed(visibleInvestments, key = { _, a -> accountKey(a) }) { index, account ->
+                        Box(Modifier.animateItem()) {
+                            bankAccountItem(account, false, ListItemPosition.from(index, visibleInvestments.size))
                         }
                     }
                 }
@@ -507,6 +527,7 @@ fun ManageAccountsScreen(
             UpdateCreditCardDialog(
                 bankName = selectedAccount!!.first,
                 accountLast4 = selectedAccount!!.second,
+                currency = accountCurrency(selectedAccountEntity!!),
                 currentOutstanding = selectedAccountEntity!!.balance,
                 currentLimit = selectedAccountEntity!!.creditLimit ?: BigDecimal.ZERO,
                 onDismiss = {
@@ -531,6 +552,8 @@ fun ManageAccountsScreen(
             UpdateBalanceDialog(
                 bankName = selectedAccount!!.first,
                 accountLast4 = selectedAccount!!.second,
+                currency = accountCurrency(selectedAccountEntity!!),
+                allowNegative = selectedAccountEntity!!.getAccountType().canBeOverdrawn,
                 onDismiss = {
                     showUpdateDialog = false
                     selectedAccount = null
@@ -569,8 +592,12 @@ fun ManageAccountsScreen(
 
     // Edit Account Dialog
     if (showEditDialog && accountToEdit != null) {
+        val canBeInvestment by produceState(accountToEdit!!.isInvestment, accountToEdit) {
+            accountToEdit?.let { value = viewModel.canBeInvestment(it) }
+        }
         EditAccountDialog(
             account = accountToEdit!!,
+            canBeInvestment = canBeInvestment,
             onDismiss = {
                 showEditDialog = false
                 accountToEdit = null
@@ -621,6 +648,21 @@ fun ManageAccountsScreen(
         )
     }
 
+    if (showReorderSheet) {
+        val (loans, nonLoans) = visibleAccounts.partition { it.isLoan }
+        ReorderAccountsSheet(
+            // The groups in the screen's order: banks, cards, loans, investments.
+            groups = listOf(
+                stringResource(R.string.manage_accounts_section_bank) to nonLoans.filterNot { it.isCreditCard || it.isInvestment },
+                stringResource(R.string.manage_accounts_section_credit_cards) to nonLoans.filter { it.isCreditCard },
+                stringResource(R.string.manage_accounts_section_loan_accounts) to loans,
+                stringResource(R.string.manage_accounts_section_investments) to nonLoans.filter { it.isInvestment }
+            ).filter { it.second.isNotEmpty() },
+            onReorder = viewModel::reorderAccounts,
+            onDismiss = { showReorderSheet = false }
+        )
+    }
+
     if (showUpgradeSheet) {
         com.pennywiseai.tracker.presentation.paywall.UpgradeSheet(
             onDismiss = { showUpgradeSheet = false },
@@ -629,6 +671,42 @@ fun ManageAccountsScreen(
 
     if (showSupportDialog) {
         SupportDevelopmentDialog(onDismiss = { showSupportDialog = false })
+    }
+
+    cardToUnlink?.let { cardId ->
+        AlertDialog(
+            onDismissRequest = { cardToUnlink = null },
+            title = { Text(stringResource(R.string.manage_accounts_unlink_card_confirm_title)) },
+            text = { Text(stringResource(R.string.manage_accounts_unlink_card_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { cardToUnlink = null; viewModel.unlinkCard(cardId) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.manage_accounts_unlink_card))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { cardToUnlink = null }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.accounts_action_cancel))
+                }
+            }
+        )
+    }
+
+    cardToDelete?.let { cardId ->
+        AlertDialog(
+            onDismissRequest = { cardToDelete = null },
+            title = { Text(stringResource(R.string.manage_accounts_delete_card_confirm_title)) },
+            text = { Text(stringResource(R.string.manage_accounts_delete_card_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { cardToDelete = null; viewModel.deleteCard(cardId) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.accounts_action_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { cardToDelete = null }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.accounts_action_cancel))
+                }
+            }
+        )
     }
 
     // Offer to move existing transactions that carry an explicit, mismatched
@@ -744,11 +822,7 @@ private fun AccountsSummaryCards(
 
 /** The currency an account's totals on this screen are kept in. */
 private fun accountCurrency(account: AccountBalanceEntity): String =
-    CurrencyFormatter.resolveAccountCurrency(
-        sourceType = account.sourceType,
-        storedCurrency = account.currency,
-        bankName = account.bankName
-    )
+    account.resolvedCurrency
 
 /**
  * Totals across the visible credit cards: the limit they leave unused and what's

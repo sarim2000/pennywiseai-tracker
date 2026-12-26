@@ -3,9 +3,11 @@ package com.pennywiseai.tracker.data.backup
 import android.content.Context
 import android.os.Build
 import com.pennywiseai.tracker.BuildConfig
+import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.SCHEMA_VERSION
 import com.pennywiseai.tracker.data.database.entity.*
+import com.pennywiseai.tracker.data.preferences.AccountOrderStore
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
@@ -43,12 +45,15 @@ internal fun TransactionEntity.asDeletedRecord(): TransactionEntity = copy(
     isDeleted = true,
     loanId = null,
     loanContribution = null,
+    loanCredit = null,
     lentSharesTotal = null,
     receiptPath = null,
     groupId = null,
     transferPairId = null,
     reimbursementStatus = null,
-    reimbursedById = null
+    reimbursedById = null,
+    refundedTotal = null,
+    refundLinkedTotal = null
 )
 
 @Singleton
@@ -96,7 +101,8 @@ class BackupExporter @Inject constructor(
         } catch (e: Exception) {
             ExportResult.Error("Export failed: ${e.message}")
         } catch (e: OutOfMemoryError) {
-            ExportResult.Error(TOO_LARGE)
+            // Turning receipts off is only advice when they were on.
+            ExportResult.Error(TOO_LARGE, R.string.settings_export_too_large.takeIf { includeReceipts })
         }
     }
 
@@ -135,6 +141,7 @@ class BackupExporter @Inject constructor(
         val goals = database.goalDao().getAllGoals()
         val goalContributions = database.goalDao().getAllContributions()
         val loanShares = database.loanDao().getAllShares()
+        val refundLinks = database.refundLinkDao().getAllLinks()
 
         // Get preferences from repository
         val prefs = userPreferencesRepository.userPreferences.first()
@@ -182,7 +189,8 @@ class BackupExporter @Inject constructor(
                 merchantName = "Merchant",
                 description = null,
                 smsBody = "[REDACTED]",
-                accountNumber = "****"
+                accountNumber = "****",
+                paysCard = null
             ) }
         }
 
@@ -233,6 +241,10 @@ class BackupExporter @Inject constructor(
         val exportedLoanShares = if (privacy == ExportPrivacy.FULL) {
             loanShares.forTransactions(exportedTransactionIds) { it.transactionId }
         } else emptyList()
+        // Money back (#1525): ids and amounts only, so every mode keeps them, as it keeps
+        // reimbursedById: without them a restore would count each linked pair at its gross
+        // again. Both ends must be live rows of the backup, or the link would restore half.
+        val exportedRefundLinks = refundLinks.filter { it.purchaseId in exportedTransactionIds && it.refundId in exportedTransactionIds }
         // Receipt photos (#839): only when the caller opts in, and only in FULL
         // exports — a photo of a bill is exactly what masking is meant to hide.
         val collectedReceipts = if (includeReceipts && privacy == ExportPrivacy.FULL) {
@@ -273,6 +285,7 @@ class BackupExporter @Inject constructor(
                     totalGoals = exportedGoals.size,
                     totalGoalContributions = exportedGoalContributions.size,
                     totalLoanShares = exportedLoanShares.size,
+                    totalRefundLinks = exportedRefundLinks.size,
                     dateRange = dateRange
                 )
             ),
@@ -305,7 +318,8 @@ class BackupExporter @Inject constructor(
                 recurringTransactions = exportedRecurringTransactions,
                 goals = exportedGoals,
                 goalContributions = exportedGoalContributions,
-                loanShares = exportedLoanShares
+                loanShares = exportedLoanShares,
+                refundLinks = exportedRefundLinks
             ),
             preferences = PreferencesSnapshot(
                 theme = ThemePreferences(
@@ -340,6 +354,9 @@ class BackupExporter @Inject constructor(
                     } else {
                         emptyList()
                     },
+                    accountOrder = if (privacy == ExportPrivacy.FULL) {
+                        AccountOrderStore(context).keys()
+                    } else emptyList(),
                     bankAccountMerges = if (privacy == ExportPrivacy.FULL) {
                         BankAccountMergeStore(context).mappings()
                     } else emptyMap(),

@@ -1,6 +1,5 @@
 package com.pennywiseai.tracker.domain.usecase
 
-import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.CategoryDao
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
@@ -9,6 +8,7 @@ import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.builtinKey
+import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.preferences.RecurringSuggestionPreferences
 import com.pennywiseai.tracker.data.repository.SubscriptionRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
@@ -93,18 +93,23 @@ class TrackRepeatChargeUseCase @Inject constructor(
     }
 
     /**
-     * The alert's "Update price": [transactionId] paid its subscription's cycle
-     * at a new price. The match is re-checked at tap time, so a bill paid, edited
-     * or ended since is left alone. Null when nothing changed.
+     * "Update price" from the SMS alert, the bill's menu or the Insights card:
+     * [transactionId] paid [subscriptionId]'s cycle at a new price. Re-checked at tap
+     * time ([RecurringCharge.pendingNewPrice]), so a bill paid, edited or ended since is
+     * left alone, and never any bill but the one the user was shown. Null when nothing
+     * changed.
      */
-    suspend fun applyPriceChange(transactionId: Long): SubscriptionEntity? = database.withTransaction {
-        val transaction = transactionRepository.getTransactionById(transactionId)
-            ?.takeUnless { it.isDeleted } ?: return@withTransaction null
-        val subscription = subscriptionRepository.priceChangedSubscriptionFor(transaction) ?: return@withTransaction null
-        subscriptionRepository.recordPriceChange(subscription, transaction.amount, transaction.dateTime.toLocalDate())
-        transactionRepository.updateTransaction(transaction.copy(isRecurring = true))
-        subscriptionRepository.getSubscriptionById(subscription.id)
-    }
+    suspend fun applyPriceChangeTo(subscriptionId: Long, transactionId: Long): SubscriptionEntity? =
+        database.withTransaction {
+            val transaction = transactionRepository.getTransactionById(transactionId) ?: return@withTransaction null
+            val subscription = subscriptionRepository.getSubscriptionById(subscriptionId)
+                ?.takeIf { it.state == SubscriptionState.ACTIVE } ?: return@withTransaction null
+            val bills = subscriptionRepository.activeExpenseSubscriptionsFor(transaction.merchantName, transaction.currency)
+            RecurringCharge.pendingNewPrice(subscription, listOf(transaction), bills) ?: return@withTransaction null
+            subscriptionRepository.recordPriceChange(subscription, transaction.amount, transaction.dateTime.toLocalDate())
+            transactionRepository.updateTransaction(transaction.copy(isRecurring = true))
+            subscriptionRepository.getSubscriptionById(subscription.id)
+        }
 
     private suspend fun isEverydaySpending(category: String): Boolean {
         val row = categoryDao.getAllCategoriesList().firstOrNull { it.name == category }

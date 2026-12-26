@@ -181,6 +181,15 @@ class HDFCBankParser : BaseIndianBankParser() {
             }
         }
 
+        // "deposited in … for Interest paid till …" / "… for FT- <ref> - PAYER NAME DSCNB A/C -.Avl bal"
+        if (message.contains("deposited", ignoreCase = true)) {
+            if (message.contains("for Interest paid", ignoreCase = true)) return "Interest"
+            FUND_TRANSFER_PAYER.find(message)?.let { match ->
+                val merchant = cleanMerchantName(match.groupValues[1].trim())
+                if (isValidMerchantName(merchant)) return merchant
+            }
+        }
+
         // Pattern 2: "Info: UPI/merchant/category" format
         if (message.contains("Info:", ignoreCase = true)) {
             CompiledPatterns.HDFC.INFO_PATTERN.find(message)?.let { match ->
@@ -275,6 +284,10 @@ class HDFCBankParser : BaseIndianBankParser() {
                 }
             }
         }
+
+        // "Refund initiated: ... To receive your Refund,please update ..." names no merchant;
+        // the generic "To <name>" rule would read "receive your" as one.
+        if (message.startsWith("Refund initiated", ignoreCase = true)) return null
 
         // Fall back to generic extraction
         return super.extractMerchant(message, sender)
@@ -445,6 +458,9 @@ class HDFCBankParser : BaseIndianBankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
+        // PayZapp Wallet movements belong to the wallet's own account (PayZappWalletParser, #1678)
+        if (PayZappWalletParser.isWalletMessage(message)) return false
+
         // Skip E-Mandate notifications
         if (isEMandateNotification(message)) {
             return false
@@ -714,6 +730,7 @@ class HDFCBankParser : BaseIndianBankParser() {
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
         )
         val NETBANKING_MERCHANT = Regex("""to\s+(.+?)\s+via\s+HDFC\s+Bank\s+NetBanking""", RegexOption.IGNORE_CASE)
+        val FUND_TRANSFER_PAYER = Regex("""\bfor\s+FT-\s*\S+\s+-\s+(.+?)(?:\s+DSCNB)?(?:\s+A/C)?\s*-?\s*\.\s*Avl""", RegexOption.IGNORE_CASE)
         val NEFT_CREDIT_MERCHANT = Regex("""(?:NEFT|RTGS)\s+Cr-[A-Z]{4}0[A-Z0-9]{6}-([^-]+)""", RegexOption.IGNORE_CASE)
         val FROM_VPA_USERNAME = Regex("""from\s+VPA\s*([^@\s]+)@[^\s]+\s*\(UPI\s+\d+\)""", RegexOption.IGNORE_CASE)
         val TOWARDS_MERCHANT = Regex("""towards\s+([^\n]+?)(?:\s+UMRN|\s+ID:|\s+Alert:|$)""", RegexOption.IGNORE_CASE)

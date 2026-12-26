@@ -152,7 +152,7 @@ struct TagPickerSheet: View {
         .onAppear(perform: load)
     }
 
-    private static let explanation =
+    private static let explanation: LocalizedStringKey =
         "Tags group transactions across categories, like a trip or a project. Filter by one in Transactions."
 
     /// Something is typed in the field that Save couldn't add.

@@ -19,5 +19,7 @@ data class BudgetWidgetData(
      * Whether a limit running today is past an even spend over its own window.
      * Null when none is running, or in a snapshot from before this was stored.
      */
-    val overPace: Boolean? = null
+    val overPace: Boolean? = null,
+    /** The limit furthest past its pace, when [overPace]: the one the owl worries about. */
+    val fastBudget: String? = null
 )

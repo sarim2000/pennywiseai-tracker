@@ -4,12 +4,14 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.ReportDrawnWhen
+import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.work.WorkInfo
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.preferences.HomeSection
@@ -91,6 +94,7 @@ fun HomeScreen(
     onBudgetClick: (Long) -> Unit = {},
     onNavigateToGoals: () -> Unit = {},
     onNavigateToLoans: () -> Unit = {},
+    onNavigateToReimbursements: () -> Unit = {},
     onNavigateToTransactionGroups: () -> Unit = {},
     onLoanClick: (Long) -> Unit = {},
     onNavigateToAddScreen: () -> Unit = {},
@@ -127,6 +131,7 @@ fun HomeScreen(
     val runningTrip = runningTripOf(groupSummaries, tripNow)
     var stopTripId by rememberSaveable { mutableStateOf<Long?>(null) }
     val goals by viewModel.goals.collectAsStateWithLifecycle()
+    val pendingReimbursements by viewModel.pendingReimbursements.collectAsStateWithLifecycle()
     val homeSectionLayout by viewModel.homeSectionLayout.collectAsStateWithLifecycle()
     val homeShortcuts by viewModel.homeShortcuts.collectAsStateWithLifecycle()
     val showSafeToSpend = homeSectionLayout.any { it.first == HomeSection.SAFE_TO_SPEND && it.second }
@@ -137,6 +142,7 @@ fun HomeScreen(
     val paydaySuggestion by viewModel.paydaySuggestion.collectAsStateWithLifecycle()
     val recurringSuggestions by viewModel.recurringSuggestions.collectAsStateWithLifecycle()
     val unsorted by viewModel.unsorted.collectAsStateWithLifecycle()
+    val hasAnyTransactions by viewModel.hasAnyTransactions.collectAsStateWithLifecycle()
     var showSafeToSpendSheet by rememberSaveable { mutableStateOf(false) }
     val activity = LocalActivity.current
     // A grant from the card, the sync button or app settings starts the first scan.
@@ -320,6 +326,14 @@ fun HomeScreen(
         }
     }
 
+    // Before any saved choice only Home hides amounts (#1077): all of Home, not just the hero.
+    // Off as soon as Home starts to leave, so the next screen shows its numbers from its first frame.
+    val leaving = LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
+    DisposableEffect(uiState.isBalanceHidden, leaving) {
+        AmountPrivacy.homeHidden = uiState.isBalanceHidden && !leaving
+        onDispose { AmountPrivacy.homeHidden = false }
+    }
+
     // Clear snackbar when navigating away
     DisposableEffect(Unit) {
         onDispose {
@@ -348,6 +362,8 @@ fun HomeScreen(
                 userName = uiState.userName,
                 profileImageUri = uiState.profileImageUri,
                 profileBackgroundColor = uiState.profileBackgroundColor,
+                isPro = isProEntitled,
+                onProfileClick = onNavigateToSettings,
                 hazeState = hazeState,
                 blurEffects = blurEffects,
                 actionContent = {
@@ -605,6 +621,7 @@ fun HomeScreen(
                         HomeSection.INSIGHTS -> topInsights.isNotEmpty()
                         HomeSection.GOALS -> goals.isNotEmpty()
                         HomeSection.LOANS -> uiState.loanSummary != null
+                        HomeSection.REIMBURSEMENTS -> pendingReimbursements.isNotEmpty()
                         HomeSection.GROUPS -> groupSummaries.isNotEmpty()
                         HomeSection.ACCOUNTS -> uiState.creditCards.isNotEmpty() || uiState.accountBalances.isNotEmpty()
                         HomeSection.SUBSCRIPTIONS -> uiState.upcomingSubscriptions.isNotEmpty()
@@ -707,6 +724,19 @@ fun HomeScreen(
                                 }
                             }
                         }
+                        HomeSection.REIMBURSEMENTS -> {
+                            // Money still to be paid back (#1725); absent when nothing is waiting.
+                            if (pendingReimbursements.isNotEmpty()) {
+                                item(key = section.name) {
+                                    StaggeredEntrance(delayMs = delayMs, skip = hasAnimated) {
+                                        HomeReimbursementsSection(
+                                            pending = pendingReimbursements,
+                                            onNavigateToReimbursements = onNavigateToReimbursements
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         HomeSection.GROUPS -> {
                             // 2.5. Groups section (#664) — a horizontal rail of the user's
                             // transaction groups, absent entirely when none exist so Home
@@ -745,6 +775,13 @@ fun HomeScreen(
                                                     TransactionItemSkeleton()
                                                 }
                                             }
+                                            // Other profiles have transactions: scanning won't fill this one.
+                                            uiState.recentItems.isEmpty() && uiState.selectedProfileId != null && hasAnyTransactions -> PennyWiseEmptyState(
+                                                icon = Icons.Default.Person,
+                                                headline = stringResource(R.string.home_empty_profile_headline),
+                                                description = stringResource(R.string.home_empty_profile_description),
+                                                modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
+                                            )
                                             // No button: the SMS access card at the top is the one place that asks.
                                             uiState.recentItems.isEmpty() && !smsAccess.granted -> PennyWiseEmptyState(
                                                 icon = Icons.Default.Sync,
@@ -778,7 +815,8 @@ fun HomeScreen(
                                             accountBalances = uiState.accountBalances,
                                             creditCards = uiState.creditCards,
                                             onNavigateToManageAccounts = onNavigateToManageAccounts,
-                                            onAccountClick = onAccountClick
+                                            onAccountClick = onAccountClick,
+                                            showUnusedLimit = uiState.showUnusedCardLimit
                                         )
                                     }
                                 }

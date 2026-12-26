@@ -48,16 +48,23 @@ internal fun parseCardCreditEvidence(
     now: Long
 ): CardCreditEvidence? {
     if (body.isBlank() || body.length > 4_000 || now <= 0) return null
-    val result = parseBankSms(sender?.takeIf { it.isNotBlank() } ?: bankName, body, now)
+    // The sender is optional in the sheet. These parsers do not accept their own bank name.
+    val fallbackSender = when (bankName.trim()) {
+        "First Abu Dhabi Bank" -> "FAB"
+        "Nations Trust Bank" -> "NationsSMS"
+        else -> bankName
+    }
+    val result = parseBankSms(sender?.takeIf { it.isNotBlank() } ?: fallbackSender, body, now)
     val parsed = (result as? BankParseAttempt.Parsed)?.sms ?: return null
     val credit = parsed.reportedCredit(now) ?: return null
     if (!credit.bankName.equals(bankName.trim(), true) || credit.cardLast4 != cardLast4) return null
     val amount = MinorUnits.fromPlain(parsed.amount, parsed.currency)?.takeIf { it > 0 } ?: return null
 
-    // These two typed formats formerly put their available-limit number in the balance field.
-    // The old parsers left accountCurrency unset, so both legacy figures used the purchase currency.
+    // These typed formats formerly put their available-limit number in the balance field.
+    // The old parsers left accountCurrency unset, so the legacy figures used the purchase currency.
     val legacy = when (credit.bankName) {
-        "Emirates Islamic" -> credit.currency == "AED"
+        "Emirates Islamic", "First Abu Dhabi Bank" -> credit.currency == "AED"
+        "Nations Trust Bank" -> credit.currency == "LKR" && parsed.currency == "LKR"
         "Standard Chartered Bank" -> credit.currency == "PKR" && parsed.currency == "PKR"
         else -> false
     }

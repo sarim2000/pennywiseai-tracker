@@ -46,11 +46,13 @@ import com.pennywiseai.tracker.ui.theme.Spacing
 /** The "this isn't plain spending" answers that apply to [txn] (#1050). */
 enum class WhatWasThis { LOAN, SPLIT, SAVING, REFUND, OWN_TRANSFER }
 
-fun whatWasThisOptions(txn: TransactionEntity, hasLoan: Boolean): List<WhatWasThis> = buildList {
+fun whatWasThisOptions(txn: TransactionEntity, hasLoan: Boolean, hasMoneyBack: Boolean = false): List<WhatWasThis> = buildList {
     // Already on a loan or split (a split bill is on Loans, one share per person):
     // answered, and the editor won't let its type change anyway. A paired transfer
     // leg is answered too: it's one side of a move between the user's own accounts.
+    // So is a row with money back linked (#1525): each answer would break its links.
     if (hasLoan || txn.loanId != null || txn.lentSharesTotal != null || txn.transferPairId != null) return@buildList
+    if (hasMoneyBack || txn.refundedTotal != null || txn.refundLinkedTotal != null) return@buildList
     add(WhatWasThis.LOAN)
     if (canSplit(txn)) add(WhatWasThis.SPLIT)
     if (txn.transactionType == TransactionType.EXPENSE) add(WhatWasThis.SAVING)

@@ -46,6 +46,24 @@ class SharedAndroidBackupReaderTest {
     }
 
     @Test
+    fun aBudgetLimitedToAccountsOrAProfileIsLeftOutRatherThanCountingEverything() {
+        val shape = """"limitAmount":"50.00","currency":"USD","periodType":"MONTHLY","startDate":"2026-06-01","endDate":"2026-06-30""""
+        val preview = SharedAndroidBackupReader.parse(
+            """
+            {"_format":"PennyWise Backup v1.3","database":{"budgets":[
+              {"id":1,"name":"Test All","scopeProfileId":null,"scopeAccounts":null,$shape},
+              {"id":2,"name":"Test Accounts","scopeAccounts":["Test Bank_0001"],$shape},
+              {"id":3,"name":"Test Profile","scopeProfileId":2,$shape}
+            ]}}
+            """.trimIndent(), "UTC"
+        )
+        assertNull(preview.error)
+        assertEquals(listOf("Test All"), assertNotNull(preview.snapshot).budgets.map { it.name })
+        assertEquals(2, preview.unsupportedSections["account_or_profile_budgets"])
+        assertEquals(0, preview.skippedRows, "the restore summary adds the two counts")
+    }
+
+    @Test
     fun takesIncomeDirectionAndDefaultsOlderSubscriptionsToExpenses() {
         val preview = SharedAndroidBackupReader.parse(
             """

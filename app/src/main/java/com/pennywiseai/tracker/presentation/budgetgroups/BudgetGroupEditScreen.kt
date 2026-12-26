@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -41,6 +44,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -62,10 +66,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -76,6 +82,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
 import com.pennywiseai.tracker.domain.model.BudgetCycle
+import com.pennywiseai.tracker.domain.model.BudgetScope
+import com.pennywiseai.tracker.domain.model.BudgetScopes
 import com.pennywiseai.tracker.presentation.add.AddDatePickerDialog
 import com.pennywiseai.tracker.presentation.add.PickerRow
 import com.pennywiseai.tracker.presentation.add.SaveBar
@@ -93,6 +101,9 @@ import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import com.pennywiseai.tracker.ui.components.cards.text
+import com.pennywiseai.tracker.ui.components.discardChangesGuard
+import com.pennywiseai.tracker.ui.components.displayName
 import com.pennywiseai.tracker.ui.components.orSupporting
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
@@ -115,7 +126,7 @@ import java.time.DayOfWeek
 import java.time.format.TextStyle
 
 /** What a picker row opens: one sheet or dialog at a time. */
-private enum class BudgetPicker { WEEKDAY, MONTH_DAY, START_DATE, END_DATE, CATEGORY }
+private enum class BudgetPicker { WEEKDAY, MONTH_DAY, START_DATE, END_DATE, SCOPE, CATEGORY }
 
 /**
  * Create or edit a budget, in the order a person thinks about one: what it's called and how
@@ -138,6 +149,7 @@ fun BudgetGroupEditScreen(
     LaunchedEffect(uiState.saveComplete) {
         if (uiState.saveComplete) onNavigateBack()
     }
+    val back = discardChangesGuard(uiState.hasUnsavedChanges, onNavigateBack)
 
     val isEditing = (uiState.groupId ?: -1L) > 0
     val overallAmount = uiState.overallAmount.toBigDecimalOrNull() ?: BigDecimal.ZERO
@@ -158,7 +170,7 @@ fun BudgetGroupEditScreen(
                 title = stringResource(if (isEditing) R.string.budget_edit_title_edit else R.string.budget_edit_title_new),
                 hasBackButton = true,
                 navigationContent = {
-                    IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = back, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.budgets_back))
                     }
                 },
@@ -248,6 +260,22 @@ fun BudgetGroupEditScreen(
                 )
             }
 
+            item(key = "scope") {
+                PickerRow(
+                    position = ListItemPosition.Single,
+                    label = stringResource(R.string.budget_scope_label),
+                    value = uiState.scopes.name(uiState.scope)?.text() ?: stringResource(R.string.analytics_filter_all_accounts),
+                    onClick = { open(BudgetPicker.SCOPE) },
+                    leading = {
+                        Icon(
+                            Icons.Default.AccountBalanceWallet,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                )
+            }
+
             item(key = "categories") {
                 CategoriesSection(
                     state = uiState,
@@ -302,6 +330,12 @@ fun BudgetGroupEditScreen(
         BudgetPicker.END_DATE -> AddDatePickerDialog(
             initial = uiState.endDate,
             onPick = { viewModel.updateEndDate(it.toUtcDate()) },
+            onDismiss = close
+        )
+        BudgetPicker.SCOPE -> ScopeSheet(
+            scope = uiState.scope,
+            scopes = uiState.scopes,
+            onChange = viewModel::updateScope,
             onDismiss = close
         )
         BudgetPicker.CATEGORY -> CategoryPickerSheet(
@@ -496,7 +530,12 @@ private fun CategoriesSection(
             if (categories.isEmpty()) {
                 GroupedRow(position = ListItemPosition.Top) {
                     Icon(Icons.Default.DonutLarge, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    RowLabels(title = stringResource(R.string.budgets_tracking_all), titleMaxLines = Int.MAX_VALUE)
+                    RowLabels(
+                        title = stringResource(
+                            if (state.scope.isLimited) R.string.analytics_filter_all_categories else R.string.budgets_tracking_all
+                        ),
+                        titleMaxLines = Int.MAX_VALUE
+                    )
                 }
             }
             categories.forEachIndexed { index, cat ->
@@ -572,14 +611,13 @@ private fun CategoryLimitRow(
     val label = if (item.matchType != null) {
         stringResource(R.string.budget_edit_type_bucket_all, categoryLabel(item.categoryName))
     } else categoryLabel(item.categoryName)
+    val subtitle = item.currentSpending.takeIf { it.signum() > 0 }?.let {
+        stringResource(R.string.budget_edit_spent, CurrencyFormatter.formatCurrency(it, currency))
+    }
+    // A narrow phone or large text leaves the limit field too thin beside the label,
+    // so there it drops to its own line under the category.
+    val stacked = LocalDensity.current.fontScale > 1.3f || LocalConfiguration.current.screenWidthDp < 400
     GroupedRow(position = position, horizontalArrangement = Arrangement.spacedBy(Spacing.smd)) {
-        CategoryBadge(item.categoryName)
-        RowLabels(
-            title = label,
-            subtitle = item.currentSpending.takeIf { it.signum() > 0 }?.let {
-                stringResource(R.string.budget_edit_spent, CurrencyFormatter.formatCurrency(it, currency))
-            }
-        )
         val entry = rememberAmountEntry(
             amountText,
             { value ->
@@ -591,27 +629,148 @@ private fun CategoryLimitRow(
             currency
         )
         val sum = entry.sumHint
-        TextField(
-            state = entry.state,
-            inputTransformation = entry.inputTransformation,
-            label = { Text(stringResource(R.string.plan_budget_category_limit)) },
-            prefix = { Text(CurrencyFormatter.getCurrencySymbol(currency)) },
-            isError = sum?.isError == true,
-            supportingText = sum.orSupporting(),
-            lineLimits = TextFieldLineLimits.SingleLine,
-            modifier = Modifier.weight(0.9f).then(entry.modifier),
-            textStyle = MaterialTheme.typography.bodyLarge.money(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            shape = RoundedField.shape,
-            colors = RoundedField.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)
-        )
-        IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) {
-            Icon(
-                Icons.Default.Close,
-                contentDescription = stringResource(R.string.budget_edit_remove),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+        val limitField: @Composable (Modifier) -> Unit = { fieldModifier ->
+            TextField(
+                state = entry.state,
+                inputTransformation = entry.inputTransformation,
+                label = { Text(stringResource(R.string.plan_budget_category_limit)) },
+                prefix = { Text(CurrencyFormatter.getCurrencySymbol(currency)) },
+                isError = sum?.isError == true,
+                supportingText = sum.orSupporting(),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                modifier = fieldModifier.then(entry.modifier),
+                textStyle = MaterialTheme.typography.bodyLarge.money(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedField.shape,
+                colors = RoundedField.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)
             )
         }
+        val removeButton: @Composable () -> Unit = {
+            IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = stringResource(R.string.budget_edit_remove),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (stacked) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.smd)) {
+                    CategoryBadge(item.categoryName)
+                    RowLabels(title = label, subtitle = subtitle, titleMaxLines = 2)
+                    removeButton()
+                }
+                limitField(Modifier.fillMaxWidth())
+            }
+        } else {
+            CategoryBadge(item.categoryName)
+            RowLabels(title = label, subtitle = subtitle)
+            limitField(Modifier.weight(0.9f))
+            removeButton()
+        }
+    }
+}
+
+/**
+ * Where the budget counts spending from: every account, one profile, or the ticked accounts and
+ * cards. Each pick applies at once; unticking the last account goes back to every account.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScopeSheet(scope: BudgetScope, scopes: BudgetScopes, onChange: (BudgetScope) -> Unit, onDismiss: () -> Unit) {
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val coroutineScope = rememberCoroutineScope()
+    val hide: () -> Unit = { coroutineScope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } }
+    val chosen = scope.accountKeys.orEmpty()
+    // The budget's own as it opened stay listed when unticked, a deleted one too.
+    val opened = remember { chosen }
+    val accounts = remember(scopes, chosen) { scopes.accounts(chosen + opened) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Row(
+            modifier = Modifier.padding(horizontal = Dimensions.Padding.content),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                stringResource(R.string.budget_scope_label),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = hide, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.budget_scope_done)) }
+        }
+        LazyColumn(
+            modifier = Modifier.navigationBarsPadding(),
+            contentPadding = PaddingValues(
+                start = Dimensions.Padding.content,
+                end = Dimensions.Padding.content,
+                bottom = Spacing.md
+            ),
+            verticalArrangement = Arrangement.spacedBy(Spacing.Layout.groupedListGap)
+        ) {
+            item {
+                ScopeRow(
+                    label = stringResource(R.string.analytics_filter_all_accounts),
+                    checked = !scope.isLimited,
+                    position = ListItemPosition.Single,
+                    onClick = { onChange(BudgetScope()); hide() }
+                )
+            }
+            if (scopes.profiles.isNotEmpty()) {
+                item { SectionHeaderV2(title = stringResource(R.string.budget_scope_profiles)) }
+                itemsIndexed(scopes.profiles) { index, profile ->
+                    ScopeRow(
+                        label = profile.displayName(),
+                        checked = scope.profileId == profile.id,
+                        position = ListItemPosition.from(index, scopes.profiles.size),
+                        onClick = { onChange(BudgetScope(profileId = profile.id)); hide() }
+                    )
+                }
+            }
+            if (accounts.isNotEmpty()) {
+                item { SectionHeaderV2(title = stringResource(R.string.budget_scope_accounts)) }
+                itemsIndexed(accounts, key = { _, account -> account.key }) { index, account ->
+                    ScopeRow(
+                        label = account.text(),
+                        checked = account.key in chosen,
+                        position = ListItemPosition.from(index, accounts.size),
+                        many = true,
+                        onClick = {
+                            val keys = if (account.key in chosen) chosen - account.key else chosen + account.key
+                            onChange(BudgetScope(accountKeys = keys.ifEmpty { null }))
+                        }
+                    )
+                }
+                item {
+                    Text(
+                        stringResource(R.string.budget_scope_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** One choice in [ScopeSheet]: a radio, or a checkbox where [many] can be picked. The row carries the state TalkBack reads. */
+@Composable
+private fun ScopeRow(label: String, checked: Boolean, position: ListItemPosition, many: Boolean = false, onClick: () -> Unit) {
+    GroupedRow(
+        position = position,
+        onClick = onClick,
+        modifier = Modifier.semantics {
+            if (many) {
+                role = Role.Checkbox
+                toggleableState = ToggleableState(checked)
+            } else {
+                role = Role.RadioButton
+                selected = checked
+            }
+        }
+    ) {
+        if (many) Checkbox(checked = checked, onCheckedChange = null) else RadioButton(selected = checked, onClick = null)
+        RowLabels(title = label, titleMaxLines = Int.MAX_VALUE)
     }
 }
 

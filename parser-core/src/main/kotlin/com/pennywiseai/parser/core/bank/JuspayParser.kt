@@ -100,9 +100,9 @@ class JuspayParser : BaseIndianBankParser() {
             lowerMessage.contains("debited") -> TransactionType.EXPENSE
             lowerMessage.contains("payment") -> TransactionType.EXPENSE
             lowerMessage.contains("charged") -> TransactionType.EXPENSE
-            lowerMessage.contains("credited") -> TransactionType.CREDIT
-            lowerMessage.contains("refunded") -> TransactionType.CREDIT
-            lowerMessage.contains("received") -> TransactionType.CREDIT
+            lowerMessage.contains("credited") -> TransactionType.INCOME
+            lowerMessage.contains("refunded") -> TransactionType.INCOME
+            lowerMessage.contains("received") -> TransactionType.INCOME
             else -> null
         }
     }

@@ -23,7 +23,7 @@ struct GoalDetailScreen: View {
                 ProgressView()
             }
         }
-        .navigationTitle(viewModel.goal?.name ?? "Goal")
+        .navigationTitle(viewModel.goal?.name ?? String(localized: "Goal"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let goal = viewModel.goal {
@@ -127,8 +127,8 @@ struct GoalDetailScreen: View {
                 }
                 if goal.alreadySavedMinor > 0 {
                     historyRow(
-                        title: "Already saved",
-                        subtitle: "When the goal was made",
+                        title: String(localized: "Already Saved"),
+                        subtitle: String(localized: "When the goal was made"),
                         amountMinor: goal.alreadySavedMinor,
                         currency: goal.currency
                     )
@@ -219,7 +219,7 @@ struct GoalDetailScreen: View {
     private func contributionRow(_ contribution: SharedGoalContributionItem) -> some View {
         historyRow(
             title: Date(epochMillis: contribution.occurredAtEpochMillis).formatted(date: .abbreviated, time: .omitted),
-            subtitle: contribution.note ?? (contribution.amountMinor < 0 ? "Taken out" : nil),
+            subtitle: contribution.note ?? (contribution.amountMinor < 0 ? String(localized: "Taken out") : nil),
             amountMinor: contribution.amountMinor,
             currency: contribution.currency
         )

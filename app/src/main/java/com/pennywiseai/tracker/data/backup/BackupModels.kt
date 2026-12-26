@@ -174,6 +174,9 @@ data class BackupStatistics(
     @SerialName("total_loan_shares")
     val totalLoanShares: Int = 0,
 
+    @SerialName("total_refund_links")
+    val totalRefundLinks: Int = 0,
+
     @SerialName("date_range")
     val dateRange: DateRange? = null
 )
@@ -285,7 +288,12 @@ data class DatabaseSnapshot(
     // Split-bill shares (#346): each points at a loan and a transaction by id;
     // the importer remaps both.
     @SerialName("loan_shares")
-    val loanShares: List<LoanShareEntity> = emptyList()
+    val loanShares: List<LoanShareEntity> = emptyList(),
+
+    // Money back (#1525): each links a purchase and an incoming transaction by id; the
+    // importer remaps both. Older backups carry reimbursedById on transactions instead.
+    @SerialName("refund_links")
+    val refundLinks: List<RefundLinkEntity> = emptyList()
 )
 
 /**
@@ -427,6 +435,12 @@ data class AppPreferences(
     @SerialName("ignored_accounts")
     val ignoredAccounts: List<String> = emptyList(),
 
+    // The order the user dragged their accounts into (#1395), as "bankName_last4"
+    // keys. FULL exports only, like ignored_accounts. Defaulted, so older backups
+    // import and leave this device's order alone.
+    @SerialName("account_order")
+    val accountOrder: List<String> = emptyList(),
+
     @SerialName("bank_account_merges")
     val bankAccountMerges: Map<String, String> = emptyMap(),
 
@@ -523,7 +537,8 @@ sealed class ImportResult {
 sealed class ExportResult {
     /** [skippedReceipts] PDFs were too large to include, so the backup holds the rest. */
     data class Success(val file: java.io.File, val skippedReceipts: Int = 0) : ExportResult()
-    data class Error(val message: String) : ExportResult()
+    /** [userMessageRes], when set, is shown instead of [message] (which stays for the log). */
+    data class Error(val message: String, @StringRes val userMessageRes: Int? = null) : ExportResult()
 }
 
 /**

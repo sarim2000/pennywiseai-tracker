@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Edit bill sheet: a bill shared with other people, where only part of it is the user's -->
+    <!-- The three choices share one row of equal buttons: keep each label short (about 8 characters) -->
+    <!-- %1$s: currency code, e.g. "EGP" -->
+    <!-- Error under the share field. %1$s: the bill amount with currency -->
+    <!-- Under the people field. %1$s: the user's share with currency -->
+    <!-- Bill row: the user's part of a shared bill. %1$s: amount with currency -->
+</resources>

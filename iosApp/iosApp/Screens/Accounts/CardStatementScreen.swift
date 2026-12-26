@@ -44,7 +44,8 @@ struct CardStatementScreen: View {
         if hasEnteredStatement, parsed(statementAmount, original: originalStatement) == nil {
             return String(localized: "Enter the statement amount.")
         }
-        return schedule.problem()
+        // Shared returns English; it is the catalogue key for the app language.
+        return schedule.problem().map { String(localized: String.LocalizationValue($0)) }
     }
 
     private var hasUnsavedStatement: Bool {

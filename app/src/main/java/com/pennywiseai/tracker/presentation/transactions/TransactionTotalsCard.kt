@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import com.pennywiseai.tracker.R
@@ -229,9 +230,10 @@ internal fun CurrencyPickerPill(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = Dimensions.Elevation.none,
             modifier = Modifier
-                .height(Dimensions.Component.chipHeight)
+                .minimumInteractiveComponentSize()
+                .heightIn(min = Dimensions.Component.chipHeight)
                 .clip(CircleShape)
-                .clickable { expanded = true }
+                .clickable(role = Role.DropdownList) { expanded = true }
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = Spacing.smd),

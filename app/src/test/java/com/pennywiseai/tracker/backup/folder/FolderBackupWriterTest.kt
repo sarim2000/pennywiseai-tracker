@@ -15,9 +15,12 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.time.ZoneOffset
+import java.util.Locale
 
 /** The backup file is only ever replaced by a complete copy, and success means it holds the new one. */
 class FolderBackupWriterTest {
@@ -28,6 +31,9 @@ class FolderBackupWriterTest {
     private val tree = FakeTree()
     private val context = mockk<Context> { every { contentResolver } returns tree.resolver }
     private val writer = FolderBackupWriter(context)
+
+    /** The dated name a backup last written at [time] is kept under. */
+    private fun older(time: Long) = ScheduledFolderBackupConstants.olderBackupName(time)
 
     @Before
     fun setUp() {
@@ -41,17 +47,118 @@ class FolderBackupWriterTest {
     private fun backup(content: String) = File(temp.root, "export.pennywisebackup").apply { writeText(content) }
 
     @Test
-    fun `a new backup replaces the old one and leaves no temp file`() {
+    fun `a new backup takes the backup file's name and the old one is kept under its date`() {
         tree.put(final, "old")
 
         assertEquals(FolderBackupWriter.Result.Success, writer.writeBackup("tree", backup("new")))
 
-        assertEquals(mapOf(final to "new"), tree.contents())
+        assertEquals(mapOf(final to "new", older(T0) to "old"), tree.contents())
+    }
+
+    @Test
+    fun `only the newest two older backups are kept, and nothing else in the folder is touched`() {
+        val others = mapOf(
+            "notes.txt" to "mine",
+            "PennyWise_Backup_2026_12_01_020000.pennywisebackup" to "manual export",
+            "${older(T0 - 5_000)} (1)" to "suffixed copy"
+        )
+        others.forEach { (name, content) -> tree.put(name, content) }
+        tree.put(older(T0 - 3_000), "oldest")
+        tree.put(older(T0 - 2_000), "older")
+        tree.put(older(T0 - 1_000), "previous")
+        tree.put(final, "last")
+
+        assertEquals(FolderBackupWriter.Result.Success, writer.writeBackup("tree", backup("new")))
+
+        assertEquals(
+            others + mapOf(older(T0 - 1_000) to "previous", final to "new", older(T0) to "last"),
+            tree.contents()
+        )
+    }
+
+    @Test
+    fun `many runs in one day leave three backups, each under its own name`() {
+        repeat(5) { writer.writeBackup("tree", backup("run $it")) }
+
+        assertEquals(
+            mapOf(older(T0 + 3_000) to "run 2", older(T0 + 4_000) to "run 3", final to "run 4"),
+            tree.contents()
+        )
+    }
+
+    @Test
+    fun `an encrypted backup keeps no plain backup beside it`() {
+        tree.put(older(T0 - 2_000), "plain older")
+        tree.put(older(T0 - 1_000), "PWENC older")
+        tree.put(final, "plain last")
+
+        assertEquals(FolderBackupWriter.Result.Success, writer.writeBackup("tree", backup("PWENC new")))
+
+        assertEquals(mapOf(older(T0 - 1_000) to "PWENC older", final to "PWENC new"), tree.contents())
+    }
+
+    @Test
+    fun `a plain backup after encrypted ones keeps them`() {
+        tree.put(final, "PWENC last")
+
+        assertEquals(FolderBackupWriter.Result.Success, writer.writeBackup("tree", backup("plain new")))
+
+        assertEquals(mapOf(final to "plain new", older(T0) to "PWENC last"), tree.contents())
+    }
+
+    @Test
+    fun `a failed write keeps the previous backup and every older one`() {
+        tree.put(older(T0 - 2_000), "a")
+        tree.put(older(T0 - 1_000), "b")
+        tree.put(final, "last")
+        tree.unwritable += tmp
+
+        assertTrue(writer.writeBackup("tree", backup("new")) is FolderBackupWriter.Result.Failure)
+
+        assertEquals(mapOf(older(T0 - 2_000) to "a", older(T0 - 1_000) to "b", final to "last"), tree.contents())
+    }
+
+    @Test
+    fun `older backup names are sortable with Latin digits whatever the locale`() {
+        val default = Locale.getDefault()
+        Locale.setDefault(Locale.forLanguageTag("ar-EG"))
+        try {
+            assertEquals(
+                "PennyWise_Backup_auto_20261130-020304.pennywisebackup",
+                ScheduledFolderBackupConstants.olderBackupName(1_796_004_184_000, ZoneOffset.UTC)
+            )
+        } finally {
+            Locale.setDefault(default)
+        }
+    }
+
+    @Test
+    fun `only this feature's surplus older backups are picked for deletion`() {
+        val names = listOf(
+            "PennyWise_Backup_auto_20261210-020000.pennywisebackup",
+            "PennyWise_Backup_auto_20261213-020000.pennywisebackup",
+            "PennyWise_Backup_auto_20261211-020000.pennywisebackup",
+            "PennyWise_Backup_auto_20261212-020000.pennywisebackup",
+            "PennyWise_Backup_auto_20261209-020000.pennywisebackup (1)",
+            "PennyWise_Backup_2026_12_01_020000.pennywisebackup",
+            final,
+            tmp,
+            "notes.txt"
+        )
+
+        assertEquals(
+            listOf(
+                "PennyWise_Backup_auto_20261211-020000.pennywisebackup",
+                "PennyWise_Backup_auto_20261210-020000.pennywisebackup"
+            ),
+            ScheduledFolderBackupConstants.olderBackupsToDelete(names)
+        )
     }
 
     @Test
     fun `an old backup the provider won't delete is written over in place`() {
         tree.put(final, "old")
+        tree.unrenamable += final
         tree.undeletable += final
 
         assertEquals(FolderBackupWriter.Result.Success, writer.writeBackup("tree", backup("new")))
@@ -62,6 +169,7 @@ class FolderBackupWriterTest {
     @Test
     fun `an old backup the provider won't delete or overwrite still gets the new copy beside it`() {
         tree.put(final, "old")
+        tree.unrenamable += final
         tree.undeletable += final
         tree.unwritable += final
 
@@ -74,6 +182,7 @@ class FolderBackupWriterTest {
     @Test
     fun `the same refused delete twice in a row still writes both backups`() {
         tree.put(final, "old")
+        tree.unrenamable += final
         tree.undeletable += final
 
         assertEquals(FolderBackupWriter.Result.Success, writer.writeBackup("tree", backup("first")))
@@ -85,6 +194,7 @@ class FolderBackupWriterTest {
     @Test
     fun `a rename the provider suffixes keeps the new copy and says its name is unconfirmed`() {
         tree.put(final, "old")
+        tree.unrenamable += final
         tree.lyingDeletes += final // says it deleted, keeps the file: the rename gets "name (1)"
 
         val result = writer.writeBackup("tree", backup("new"))
@@ -101,7 +211,7 @@ class FolderBackupWriterTest {
         val result = writer.writeBackup("tree", backup("new"))
 
         assertEquals(FolderBackupWriter.Result.NameUnconfirmed, result)
-        assertEquals(mapOf(final to "new"), tree.contents())
+        assertEquals(mapOf(final to "new", older(T0) to "old"), tree.contents())
     }
 
     @Test
@@ -122,7 +232,7 @@ class FolderBackupWriterTest {
 
         assertEquals(FolderBackupWriter.Result.Success, writer.writeBackup("tree", backup("new")))
 
-        assertEquals(mapOf(final to "new"), tree.contents())
+        assertEquals(mapOf(final to "new", older(T0) to "old"), tree.contents())
     }
 
     @Test
@@ -133,7 +243,7 @@ class FolderBackupWriterTest {
 
         assertEquals(FolderBackupWriter.Result.Success, writer.writeBackup("tree", backup("new")))
 
-        assertEquals(mapOf(final to "new", tmp to "stale"), tree.contents())
+        assertEquals(mapOf(final to "new", tmp to "stale", older(T0) to "old"), tree.contents())
     }
 
     @Test
@@ -182,13 +292,20 @@ class FolderBackupWriterTest {
         assertTrue(result is FolderBackupWriter.Result.Failure)
     }
 
+    private companion object {
+        /** When the backups already in the fake folder were last written. Each write after is a second later. */
+        const val T0 = 1_796_004_000_000L
+    }
+
     /** A SAF folder that suffixes clashing names like ExternalStorageProvider, with knobs for its failures. */
     private class FakeTree {
         private inner class Entry(var name: String, var content: String) {
+            var modified = T0
             val uri = mockk<Uri>()
             val doc = mockk<DocumentFile> {
                 every { name } answers { this@Entry.name.takeUnless { it in unreadableNames } }
                 every { uri } returns this@Entry.uri
+                every { lastModified() } answers { modified }
                 every { delete() } answers {
                     when {
                         this@Entry.name in undeletable -> false
@@ -197,7 +314,7 @@ class FolderBackupWriterTest {
                     }
                 }
                 every { renameTo(any()) } answers {
-                    if (renameSupported) {
+                    if (renameSupported && this@Entry.name !in unrenamable) {
                         this@Entry.name = unique(firstArg())
                         true
                     } else {
@@ -208,8 +325,10 @@ class FolderBackupWriterTest {
         }
 
         private val entries = mutableListOf<Entry>()
+        private var clock = T0
         val undeletable = mutableSetOf<String>()
         val unwritable = mutableSetOf<String>()
+        val unrenamable = mutableSetOf<String>()
         val lyingDeletes = mutableSetOf<String>()
         val unreadableNames = mutableSetOf<String>()
         var renameSupported = true
@@ -219,6 +338,7 @@ class FolderBackupWriterTest {
             every { canWrite() } returns true
             every { findFile(any()) } answers { entries.firstOrNull { it.name == firstArg<String>() }?.doc }
             every { createFile(any(), any()) } answers { Entry(unique(secondArg()), "").also { entries += it }.doc }
+            every { listFiles() } answers { entries.map { it.doc }.toTypedArray() }
         }
 
         val resolver = mockk<ContentResolver> {
@@ -228,8 +348,13 @@ class FolderBackupWriterTest {
                 object : ByteArrayOutputStream() {
                     override fun close() {
                         entry.content = toString(Charsets.UTF_8.name())
+                        clock += 1_000
+                        entry.modified = clock
                     }
                 }
+            }
+            every { openInputStream(any()) } answers {
+                ByteArrayInputStream(entries.first { it.uri === firstArg<Uri>() }.content.toByteArray())
             }
         }
 

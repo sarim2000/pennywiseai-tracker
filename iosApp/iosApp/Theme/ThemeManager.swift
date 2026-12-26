@@ -46,7 +46,7 @@ final class ThemeManager: ObservableObject {
 
 struct AccentColorOption: Identifiable {
     let key: String
-    let name: String
+    let name: LocalizedStringKey
     let color: Color
     var id: String { key }
 

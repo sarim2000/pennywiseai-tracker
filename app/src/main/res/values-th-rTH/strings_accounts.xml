@@ -128,6 +128,7 @@
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
     <string name="manage_accounts_section_loan_accounts">บัญชีสินเชื่อ</string>
     <string name="manage_accounts_hidden_header">บัญชีที่ละเว้น (%1$d)</string>
+    <!-- Content description of a row's drag handle; %1$s is the account's name -->
     <string name="manage_accounts_reassign_title">ย้ายธุรกรรมที่มีอยู่ไหม?</string>
     <plurals name="manage_accounts_reassign_message">
         <item quantity="other">มี %1$d ธุรกรรมจากบัญชีนี้ที่อยู่ในโปรไฟล์อื่น ย้ายไปโปรไฟล์ใหม่ด้วยไหม?</item>
@@ -259,6 +260,8 @@
     <!-- %1$s = person name, %2$s = formatted extra amount -->
     <!-- %1$s = person name -->
     <!-- %1$s = person name -->
+    <!-- #1757: a person's payment on a closed split bill was more than they owed. %1$s = person name, %2$s = formatted extra amount -->
+    <!-- %1$s = date of the payment -->
     <string name="loan_detail_delete_title">ลบเงินกู้</string>
     <string name="loan_detail_delete_message">ลบเงินกู้นี้ไหม? ธุรกรรมที่เชื่อมไว้จะถูกยกเลิกการเชื่อม แต่จะไม่ถูกลบ</string>
     <string name="loan_detail_original_chip">ต้นฉบับ</string>

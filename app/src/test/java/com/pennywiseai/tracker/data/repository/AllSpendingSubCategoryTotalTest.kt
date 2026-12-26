@@ -76,7 +76,7 @@ class AllSpendingSubCategoryTotalTest {
                     CategoryEntity(id = 2, name = "Snacks", color = "#000000", parentId = 1)
                 )
             },
-            mockk<IgnoredAccountsStore> { every { keysFlow } returns flowOf(emptySet()) }, mockk(), mockk()
+            mockk<IgnoredAccountsStore> { every { keysFlow } returns flowOf(emptySet()) }, mockk(), mockk(), mockk()
         )
         val conversion = mockk<CurrencyConversionService> {
             coEvery { convertAmountOrNull(any(), any(), any(), any()) } answers { firstArg() }

@@ -112,6 +112,7 @@ class UserPreferencesStorageGoldenTest {
         assertEquals("AUTO", repository.numberFormatStyle.first().name)
         assertEquals("AUTO", repository.dateFormatStyle.first().name)
         assertFalse(repository.countCreditCardAsExpense.first())
+        assertTrue(repository.showUnusedCardLimit.first())
 
         // SMS scan window.
         assertEquals(3, repository.smsScanMonths.first())
@@ -161,7 +162,7 @@ class UserPreferencesStorageGoldenTest {
         assertEquals(
             listOf(
                 "SAFE_TO_SPEND", "SHORTCUTS", "UNSORTED", "INSIGHTS", "RECENT_TRANSACTIONS", "SUBSCRIPTIONS", "BUDGETS", "GOALS",
-                "ACCOUNTS", "LOANS", "GROUPS", "MONEY_IN_MOTION", "ACTIVITY"
+                "ACCOUNTS", "LOANS", "REIMBURSEMENTS", "GROUPS", "MONEY_IN_MOTION", "ACTIVITY"
             ).map { it to (it != "INSIGHTS") },
             repository.homeSectionLayout.first().map { (section, visible) -> section.name to visible }
         )
@@ -232,6 +233,7 @@ class UserPreferencesStorageGoldenTest {
             it[string("number_format_style")] = "INDIAN"
             it[string("date_format_style")] = "ISO"
             it[bool("count_credit_as_expense")] = true
+            it[bool("show_unused_card_limit")] = false
 
             it[bool("sms_scan_use_custom_date")] = true
             it[long("sms_scan_custom_date")] = 1_000L
@@ -326,6 +328,7 @@ class UserPreferencesStorageGoldenTest {
         assertEquals("INDIAN", repository.numberFormatStyle.first().name)
         assertEquals("ISO", repository.dateFormatStyle.first().name)
         assertTrue(repository.countCreditCardAsExpense.first())
+        assertFalse(repository.showUnusedCardLimit.first())
 
         assertEquals(6, repository.smsScanMonths.first())
         assertEquals(6, repository.getSmsScanMonths())

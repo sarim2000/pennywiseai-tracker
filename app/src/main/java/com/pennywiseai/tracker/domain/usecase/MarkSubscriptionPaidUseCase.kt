@@ -67,6 +67,9 @@ class MarkSubscriptionPaidUseCase @Inject constructor(
         data class AlreadyMarked(val nextPaymentDate: LocalDate) : Result()
         data object SubscriptionNotFound : Result()
         data object NoScheduledDate : Result()
+
+        /** The charge meant as this bill's new price is another bill's payment. Nothing changed. */
+        data object PaysAnotherBill : Result()
     }
 
     /**
@@ -163,26 +166,60 @@ class MarkSubscriptionPaidUseCase @Inject constructor(
      * current cycle — used when an auto-pay charge already arrived via
      * SMS and the user wants to acknowledge it as the cycle payment
      * (avoiding a duplicate phantom row). Advances `nextPaymentDate` by
-     * the billing cycle; does NOT mutate the linked transaction itself.
+     * the billing cycle and marks the charge recurring, as an SMS-matched
+     * payment is, so it isn't offered to another bill.
      */
     suspend fun linkExisting(subscriptionId: Long, transactionId: Long): Result =
-        database.withTransaction { link(subscriptionId, transactionId) }
+        database.withTransaction { link(subscriptionId, transactionId, newPlan = null) }
 
-    private suspend fun link(subscriptionId: Long, transactionId: Long): Result {
+    /**
+     * [linkExisting] for a charge at another price (a plan switch): the bill takes
+     * the charge's amount and, when given, a new [billingCycle], and its next
+     * payment is a cycle on from the charge. Only for a charge in the bill's own
+     * currency; any other is linked at the old price.
+     */
+    suspend fun linkWithNewPrice(subscriptionId: Long, transactionId: Long, billingCycle: String?): Result =
+        database.withTransaction { link(subscriptionId, transactionId, NewPlan(billingCycle)) }
+
+    /** The plan a linked charge moves the bill to: its amount, every [billingCycle] (null keeps the bill's). */
+    private data class NewPlan(val billingCycle: String?)
+
+    private suspend fun link(subscriptionId: Long, transactionId: Long, newPlan: NewPlan?): Result {
         val sub = subscriptionRepository.getSubscriptionById(subscriptionId)
             ?: return Result.SubscriptionNotFound
         val scheduled = sub.nextPaymentDate ?: return Result.NoScheduledDate
 
+        // Re-checked here: the sheet's list was read when it opened. A charge gone,
+        // already paying a bill, or from before the last payment pays nothing now.
+        val linkedTxn = transactionRepository.getTransactionById(transactionId)
+            ?.takeUnless { it.isDeleted || it.isRecurring }
+            ?.takeIf { txn -> sub.lastPaidAt?.let { txn.dateTime.toLocalDate().isAfter(it) } ?: true }
+            ?: return Result.AlreadyMarked(nextPaymentDate = scheduled)
+        val paidAt = linkedTxn.dateTime.toLocalDate()
+
+        val takesNewPrice = newPlan != null && linkedTxn.currency.equals(sub.currency, ignoreCase = true)
+        // A switch to another cycle starts at a charge after the last payment, whatever
+        // the old cycle says: the guard would refuse an Annual bill's switch.
+        val switchesCycle = takesNewPrice && newPlan.billingCycle?.equals(sub.billingCycle, ignoreCase = true) == false
         // Same-cycle re-tap guard — see [execute] for the semantic.
-        if (isRetap(sub.lastPaidAt, scheduled, sub.billingCycle)) {
+        if (!switchesCycle && isRetap(sub.lastPaidAt, scheduled, sub.billingCycle)) {
             return Result.AlreadyMarked(nextPaymentDate = scheduled)
         }
 
-        val linkedTxn = transactionRepository.getTransactionById(transactionId)
-        val paidAt = linkedTxn?.dateTime?.toLocalDate() ?: LocalDate.now()
+        if (takesNewPrice) {
+            // Another bill's payment, like the sheet's list: it may have been added or edited since.
+            val bills = subscriptionRepository.activeExpenseSubscriptionsFor(linkedTxn.merchantName, linkedTxn.currency)
+            if (RecurringCharge.paysAnother(sub, linkedTxn, bills)) return Result.PaysAnotherBill
+            subscriptionRepository.recordPriceChange(sub, linkedTxn.amount, paidAt, newPlan.billingCycle)
+            transactionRepository.updateTransaction(linkedTxn.copy(isRecurring = true))
+            val next = subscriptionRepository.getSubscriptionById(sub.id)?.nextPaymentDate ?: scheduled
+            Log.i(TAG, "Linked txn=$transactionId to sub=${sub.id} at its new price → nextPaymentDate=$next")
+            return Result.Linked(transactionId = transactionId, nextPaymentDate = next)
+        }
 
         val nextDate = subscriptionRepository.advance(scheduled, sub.billingCycle)
         subscriptionRepository.markPaid(sub.id, paidAt, nextDate)
+        transactionRepository.updateTransaction(linkedTxn.copy(isRecurring = true))
 
         Log.i(
             TAG,

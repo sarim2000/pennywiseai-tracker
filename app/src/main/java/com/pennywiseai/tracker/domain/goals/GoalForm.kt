@@ -31,6 +31,8 @@ data class GoalForm(
     val dueDate: LocalDate? = null,
     val color: String = "#1565C0",
     val alreadySaved: String = "",
+    /** Null for all profiles. */
+    val profileId: Long? = null,
 ) {
     val targetAmount: BigDecimal? get() = target.toAmountIn(currency)?.takeIf { it.signum() > 0 }
     val alreadySavedAmount: BigDecimal? get() =
@@ -73,6 +75,7 @@ data class GoalForm(
             currency = goal.currency,
             dueDate = goal.dueDate,
             color = goal.color,
+            profileId = goal.profileId,
         )
     }
 }

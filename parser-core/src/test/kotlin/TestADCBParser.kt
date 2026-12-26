@@ -70,6 +70,7 @@ class ADCBParserTest {
                     type = com.pennywiseai.parser.core.TransactionType.TRANSFER,
                     merchant = "Transfer via ADCB Banking",
                     accountLast4 = "0001",
+                    fromAccount = "0001",
                     balance = BigDecimal("2000.00")
                 )
             ),
@@ -246,6 +247,5 @@ class ADCBParserTest {
         )
         val result =
             return ParserTestUtils.runTestSuite(parser, testCases, handleCases, "ADCB Parser Tests")
-
     }
 }

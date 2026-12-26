@@ -63,7 +63,8 @@ class UnrecognizedSmsViewModel @Inject constructor(
     private val allMessages = unrecognizedSmsRepository.getAllVisible()
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
 
-    val unrecognizedMessages: StateFlow<List<UnrecognizedSmsEntity>> =
+    /** Null until the first emission, so the empty state doesn't flash. */
+    val unrecognizedMessages: StateFlow<List<UnrecognizedSmsEntity>?> =
         combine(allMessages, _showReported) { messages, showReported ->
             if (showReported) {
                 messages
@@ -73,7 +74,7 @@ class UnrecognizedSmsViewModel @Inject constructor(
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
+            initialValue = null
         )
 
     /**
@@ -101,6 +102,21 @@ class UnrecognizedSmsViewModel @Inject constructor(
     /** Messages from a sender the user taught that no template of theirs fits any more. */
     val formatChanged: StateFlow<Set<Long>> = combine(allMessages, taughtTemplatesStore.allFlow) { messages, _ ->
         messages.filter { taughtMessageBooker.formatChanged(it.sender, it.smsBody, it.timestampMillis()) }
+            .map { it.id }
+            .toSet()
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    /** Notifications from an app the user tracks that nothing here can read, so the list says why there's no Add. */
+    val unreadable: StateFlow<Set<Long>> = combine(
+        allMessages, trackedAppsStore.allFlow, taughtTemplatesStore.allFlow
+    ) { messages, trackedApps, _ ->
+        messages.filter {
+            it.sender in trackedApps &&
+                GenericTransactionExtractor.extract(it.sender, it.smsBody) == null &&
+                taughtMessageBooker.read(it.sender, it.smsBody, it.timestampMillis()) == null
+        }
             .map { it.id }
             .toSet()
     }

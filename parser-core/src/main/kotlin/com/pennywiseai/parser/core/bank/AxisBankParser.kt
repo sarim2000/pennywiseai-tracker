@@ -212,15 +212,23 @@ class AxisBankParser : BaseIndianBankParser() {
             }
         }
 
+        // "Your A/c has been debited towards Google Play for INR 15.00 on 21-08-25."
+        Regex("""\bdebited\s+towards\s+(.+?)\s+for\s+(?:INR|Rs\.?)\s*[\d,]+(?:\.\d+)?\s+on\b""", RegexOption.IGNORE_CASE).find(message)?.let { match ->
+            val merchant = cleanMerchantName(match.groupValues[1].trim())
+            if (isValidMerchantName(merchant)) return merchant
+        }
+
         // Fall back to base class patterns
         super.extractMerchant(message, sender)?.let { return it }
 
         // IMPS narration names no payee ("Ref: IMPS/P2A/RRN/..."): label it by
         // direction instead of leaving no merchant at all. Last, so a real
         // payee anywhere in the message still wins.
-        if (Regex("""\bIMPS[/-][A-Z]{3}[/-]""", RegexOption.IGNORE_CASE).containsMatchIn(message)) {
-            val credited = Regex("""\bcredited\b""", RegexOption.IGNORE_CASE).containsMatchIn(message)
-            return if (credited) "IMPS Credit" else "IMPS Debit"
+        // Operation codes are alphanumeric: P2A (person to account), P2M, ...
+        if (Regex("""\bIMPS[/-][A-Z0-9]{3}[/-]""", RegexOption.IGNORE_CASE).containsMatchIn(message)) {
+            // Same direction the row is typed with, so "received"/"deposited" count too.
+            val incoming = extractTransactionType(message) == TransactionType.INCOME
+            return if (incoming) "IMPS Credit" else "IMPS Debit"
         }
         return null
     }
@@ -266,8 +274,8 @@ class AxisBankParser : BaseIndianBankParser() {
             return match.groupValues[1]
         }
 
-        // IMPS RRN: "Ref: IMPS/P2A/510048508040/..."
-        val impsRefPattern = Regex("""IMPS/[A-Z]{3}/(\d{6,})""", RegexOption.IGNORE_CASE)
+        // IMPS RRN: "Ref: IMPS/P2A/510048508040/..." (operation codes can hold digits).
+        val impsRefPattern = Regex("""IMPS/[A-Z0-9]{3}/(\d{6,})""", RegexOption.IGNORE_CASE)
         impsRefPattern.find(message)?.let { match ->
             return match.groupValues[1]
         }

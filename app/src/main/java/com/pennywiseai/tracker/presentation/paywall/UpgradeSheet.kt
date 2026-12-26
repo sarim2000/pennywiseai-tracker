@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +72,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.core.Constants
+import com.pennywiseai.tracker.ui.components.mascot.Mascot
+import com.pennywiseai.tracker.ui.components.mascot.MascotMood
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 import kotlinx.coroutines.delay
@@ -88,6 +92,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun UpgradeSheet(
     onDismiss: () -> Unit,
+    /** The free limit that opened the sheet ("The free plan allows 3 rules."), shown above the list. */
+    limitReached: String? = null,
     viewModel: UpgradeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -117,6 +123,7 @@ fun UpgradeSheet(
     ) {
         UpgradeSheetContent(
             state = state,
+            limitReached = limitReached,
             onRestore = viewModel::onRestore,
             onCelebrationComplete = viewModel::markCelebrationComplete,
             onShowLicenseDialog = viewModel::onShowLicenseDialog,
@@ -149,6 +156,7 @@ fun UpgradeSheet(
 @Composable
 private fun UpgradeSheetContent(
     state: UpgradeUiState,
+    limitReached: String?,
     onRestore: () -> Unit,
     onCelebrationComplete: () -> Unit,
     onShowLicenseDialog: () -> Unit,
@@ -173,12 +181,40 @@ private fun UpgradeSheetContent(
         if (state.isAlreadyEntitled) {
             MemberCard(licenseProductName = state.licenseProductName.takeIf { state.isLicensed })
             Spacer(Modifier.height(Spacing.md))
+            SupportNote(R.string.upgrade_member_thanks)
+            Spacer(Modifier.height(Spacing.md))
             ManageRow(
                 isLicensed = state.isLicensed,
+                isRemoving = state.isActivating,
                 onRestore = onRestore,
                 onRemoveLicense = onRemoveLicense,
             )
+            // A failed Remove keeps the key; the license dialog isn't open here.
+            if (!state.showLicenseDialog) state.licenseError?.let { message ->
+                Text(
+                    text = message.asString(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimensions.Padding.content),
+                )
+            }
         } else {
+            if (limitReached != null) {
+                Text(
+                    text = limitReached,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimensions.Padding.content)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
+                        .padding(Spacing.md),
+                )
+                Spacer(Modifier.height(Spacing.lg))
+            }
             UpgradeBody(
                 state = state,
                 onRestore = onRestore,
@@ -312,7 +348,7 @@ private fun UpgradeBody(
 // ─────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun SupportNote() {
+private fun SupportNote(@androidx.annotation.StringRes text: Int = R.string.upgrade_support_note) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -330,7 +366,7 @@ private fun SupportNote() {
             modifier = Modifier.size(Dimensions.Icon.medium),
         )
         Text(
-            text = stringResource(R.string.upgrade_support_note),
+            text = stringResource(text),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onTertiaryContainer,
         )
@@ -432,6 +468,11 @@ private val PRO_FEATURES = listOf(
     R.string.upgrade_feature_merge_accounts,
     R.string.upgrade_feature_goals,
     R.string.upgrade_feature_trips,
+    R.string.upgrade_feature_recurring,
+    R.string.upgrade_feature_analytics_groups,
+    R.string.upgrade_feature_folder_backup,
+    R.string.upgrade_feature_ai_access,
+    R.string.upgrade_feature_webhooks,
 )
 
 @Composable
@@ -559,13 +600,14 @@ private fun CelebrationContent(onContinue: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(
                 horizontal = Dimensions.Padding.content,
                 vertical = Spacing.xl,
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Same tertiary tile as the brand header.
+        // Same tertiary tile as the brand header, with the owl in it: the app's face says thanks.
         Box(
             modifier = Modifier
                 .size(96.dp)
@@ -576,11 +618,11 @@ private fun CelebrationContent(onContinue: () -> Unit) {
                 .background(MaterialTheme.colorScheme.tertiaryContainer, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.AutoAwesome,
-                contentDescription = null,
+            Mascot(
+                size = 64.dp,
+                mood = MascotMood.Happy,
                 tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.size(48.dp),
+                alive = true,
             )
         }
         Spacer(Modifier.height(Spacing.lg))
@@ -701,10 +743,31 @@ private fun MemberCard(licenseProductName: String?) {
 @Composable
 private fun ManageRow(
     isLicensed: Boolean,
+    isRemoving: Boolean,
     onRestore: () -> Unit,
     onRemoveLicense: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    var confirmRemove by rememberSaveable { mutableStateOf(false) }
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text(stringResource(R.string.upgrade_remove_license_title)) },
+            text = { Text(stringResource(R.string.upgrade_remove_license_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = { confirmRemove = false; onRemoveLicense() },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text(stringResource(R.string.upgrade_remove_license_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemove = false }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.upgrade_remove_license_keep))
+                }
+            },
+        )
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -714,7 +777,7 @@ private fun ManageRow(
         if (isLicensed) {
             // Frees the one allowed activation so the key can be used on
             // another phone. Play subscribers get the Play manage link instead.
-            TextButton(onClick = onRemoveLicense, shapes = ButtonDefaults.shapes()) {
+            TextButton(onClick = { confirmRemove = true }, enabled = !isRemoving, shapes = ButtonDefaults.shapes()) {
                 Text(
                     text = stringResource(R.string.upgrade_remove_license_key),
                     style = MaterialTheme.typography.bodyMedium,

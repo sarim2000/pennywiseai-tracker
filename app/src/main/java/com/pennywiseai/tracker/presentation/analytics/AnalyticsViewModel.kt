@@ -13,6 +13,7 @@ import com.pennywiseai.tracker.data.database.entity.parentNameOf
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
+import com.pennywiseai.tracker.data.repository.CardRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.ProfileRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
@@ -91,6 +92,7 @@ class AnalyticsViewModel @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
     private val currencyConversionService: CurrencyConversionService,
     private val accountBalanceRepository: AccountBalanceRepository,
+    private val cardRepository: CardRepository,
     private val profileRepository: ProfileRepository,
     private val categoryRepository: CategoryRepository,
     private val tagRepository: TagRepository,
@@ -238,6 +240,11 @@ class AnalyticsViewModel @Inject constructor(
     private val _availableCurrencies = MutableStateFlow<List<String>>(emptyList())
     val availableCurrencies: StateFlow<List<String>> = _availableCurrencies.asStateFlow()
 
+    /** Whether the user has any transaction at all, so an empty period isn't mistaken for a new user. */
+    val hasAnyTransactions: StateFlow<Boolean> = transactionRepository.observeActiveTransactionCount()
+        .map { it > 0 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
     // Reactive UI state that automatically updates when any filter changes
     // Uses flatMapLatest to cancel previous data loads when filters change (prevents race conditions)
     val uiState: StateFlow<AnalyticsUiState> = combine(
@@ -260,14 +267,22 @@ class AnalyticsViewModel @Inject constructor(
             filters.accountFilter,
             filters.tagFilter
         )
-    }.combine(accountBalanceRepository.getAllLatestBalances()) { fs, balances ->
-        fs to balances
-    }.combine(categoryIndex) { (fs, balances), index ->
-        Triple(fs, balances, index)
+    }.combine(
+        combine(
+            accountBalanceRepository.getAllLatestBalances(),
+            cardRepository.getAllCards(),
+            ignoredAccountsStore.keysFlow,
+            ::Triple
+        )
+    ) { fs, accounts ->
+        fs to accounts
+    }.combine(categoryIndex) { (fs, accounts), index ->
+        Triple(fs, accounts, index)
     }.combine(tagRepository.observeTransactionTagNames()) { triple, tagMap ->
         triple to tagMap
     }.flatMapLatest { (triple, tagMap) ->
-        val (filterState, balances, catIndex) = triple
+        val (filterState, accounts, catIndex) = triple
+        val (balances, cards, ignoredKeys) = accounts
         val categoryColorMap = catIndex.colors
         // The filtered breakdown shows each category in the family separately.
         val categoryFilterSet = filterState.categoryFilter?.let { catIndex.all.expandWithChildren(listOf(it)) }
@@ -304,7 +319,8 @@ class AnalyticsViewModel @Inject constructor(
             fun scopeTransactions(
                 txs: List<TransactionWithSplits>
             ): List<TransactionWithSplits> {
-                val hidden = ignoredAccountsStore.keys()
+                val hidden = IgnoredAccountsStore.withLinkedCards(ignoredKeys, cards, balances)
+                val cardAccounts = IgnoredAccountsStore.linkedCardAccounts(cards, balances).filterValues { it !in hidden }
                 val profileKeys = buildProfileAccountKeys(balances)
                 val keptIds = filterTransactionsByProfile(
                     txs.map { it.transaction },
@@ -313,12 +329,17 @@ class AnalyticsViewModel @Inject constructor(
                 ).mapTo(HashSet()) { it.id }
                 val accountKey = filterState.accountFilter
                 val tagged = filterByTag(txs, filterState.tagFilter, tagMap) { it.transaction.id }
-                return tagged.filter { tw ->
-                    val txAccountKey =
-                        "${tw.transaction.bankName}_${tw.transaction.accountNumber}"
-                    tw.transaction.id in keptIds &&
-                        txAccountKey !in hidden &&
-                        (accountKey.isNullOrBlank() || txAccountKey == accountKey)
+                return tagged.mapNotNull { tw ->
+                    val filedKey = accountKeyOf(tw.transaction)
+                    // A linked card's row is its account's: filtered and grouped with it.
+                    val account = cardAccounts[filedKey].takeIf { filedKey != accountKey }
+                    val kept = tw.transaction.id in keptIds && filedKey !in hidden &&
+                        (accountKey.isNullOrBlank() || (account ?: filedKey) == accountKey)
+                    when {
+                        !kept -> null
+                        account == null -> tw
+                        else -> tw.copy(transaction = tw.transaction.copy(accountNumber = account.substringAfterLast('_')))
+                    }
                 }
             }
 
@@ -452,11 +473,14 @@ class AnalyticsViewModel @Inject constructor(
                             isSubscription = group.rows.any { it.tx.isRecurring }
                         )
                     }
+                    // Every merchant, so the rows add up to the total above them (#1803).
+                    // ponytail: "View all" composes them in a plain Column; make it lazy
+                    // if histories with thousands of merchants show jank.
                     .sortedByDescending { it.amount }
-                    .take(10)
 
                 // Group by account. Labels prefer the alias, as the account filter does.
                 val accountLabels = accountOptions(balances).associate { it.key to it.label }
+                val unknownAccount = context.getString(R.string.analytics_unknown_account)
                 val accountBreakdown = groupTotals(counted) { listOf(accountKeyOf(it)) }
                     .map { (accountKey, group) ->
                         // Net refunds credited back to this account (floored at zero) so
@@ -464,7 +488,7 @@ class AnalyticsViewModel @Inject constructor(
                         val accountAmount = netOf(group.amountIn(displayCurrency), refunds.byAccount[accountKey])
                         AccountBreakdownData(
                             key = accountKey,
-                            label = accountLabelFor(accountKey, group.rows.first().tx, accountLabels),
+                            label = accountLabelFor(accountKey, group.rows.first().tx, accountLabels, unknownAccount),
                             amount = accountAmount,
                             percentage = shareOf(accountAmount, totalSpending),
                             transactionCount = group.rows.size
@@ -597,6 +621,7 @@ class AnalyticsViewModel @Inject constructor(
                     dailyTrend = trend.daily,
                     availableCategories = allCategoryNames,
                     refundNettedFromTotal = refundNettedFromTotal,
+                    unratedCount = filteredTransactions.size - counted.size,
                     accountBreakdown = accountBreakdown,
                     tagBreakdown = tagBreakdown,
                     tagsOverlap = tagsOverlap,
@@ -803,6 +828,8 @@ data class AnalyticsUiState(
     // "Spending by category" bars sum above the headline total (#704). Zero when
     // the bars reconcile; the UI shows an explainer only when this is positive.
     val refundNettedFromTotal: BigDecimal = BigDecimal.ZERO,
+    /** Unified mode: transactions left out of every figure because their currency has no rate (#670). */
+    val unratedCount: Int = 0,
     val accountBreakdown: List<AccountBreakdownData> = emptyList(),
     val tagBreakdown: List<TagData> = emptyList(),
     // A counted row carries several tags, so the tag totals can add up to more

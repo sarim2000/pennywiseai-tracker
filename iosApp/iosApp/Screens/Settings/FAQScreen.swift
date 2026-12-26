@@ -109,8 +109,8 @@ struct FAQScreen: View {
 
 struct FAQItem: Identifiable {
     let id = UUID()
-    let question: String
-    let answer: String
+    let question: LocalizedStringKey
+    let answer: LocalizedStringKey
 }
 
 // MARK: - FAQ Category View
@@ -118,7 +118,7 @@ struct FAQItem: Identifiable {
 struct FAQCategoryView: View {
     let icon: String
     let iconColor: Color
-    let title: String
+    let title: LocalizedStringKey
     let items: [FAQItem]
 
     /// One List row per question: native separators and 44pt rows.

@@ -15,6 +15,7 @@ import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.LoanEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
+import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -26,6 +27,7 @@ import com.pennywiseai.tracker.data.ledger.breakdownByCurrency
 import com.pennywiseai.tracker.data.ledger.convertedSpent
 import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.manager.InAppReviewManager
+import com.pennywiseai.tracker.data.preferences.AccountOrderStore
 import com.pennywiseai.tracker.data.preferences.HomeSection
 import com.pennywiseai.tracker.data.preferences.HomeSectionLayout
 import com.pennywiseai.tracker.data.preferences.HomeShortcut
@@ -43,6 +45,7 @@ import com.pennywiseai.tracker.data.repository.SubscriptionRepository
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.homeBudgetSummary
+import com.pennywiseai.tracker.domain.insights.scopedSubscriptions
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
@@ -108,10 +111,10 @@ import javax.inject.Inject
 
 /**
  * Accounts that make up Home's spendable "bank" total: not credit cards or loan
- * accounts (their balance is owed, #792), and not zero-balance accounts.
+ * accounts (their balance is owed, #792), not investments (#1799), and not zero-balance accounts.
  */
 internal fun spendableAccounts(balances: List<AccountBalanceEntity>): List<AccountBalanceEntity> =
-    balances.filter { !it.isLiability && it.balance != BigDecimal.ZERO }
+    balances.filter { !it.isLiability && !it.isInvestment && it.balance != BigDecimal.ZERO }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -178,14 +181,22 @@ class HomeViewModel @Inject constructor(
         transactionGroupRepository.observeGroupSummaries()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Purchases still waiting to be paid back (#1725), for the Home "Reimbursements" card; empty hides it. */
+    val pendingReimbursements: StateFlow<List<TransactionEntity>> =
+        transactionRepository.observeReimbursables()
+            .map { rows -> rows.filter { it.reimbursementStatus == ReimbursementStatus.PENDING } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     /** "Stop" on the running-trip chip: the same conditional write the trip's own screen uses. */
     fun stopTrip(groupId: Long) {
         viewModelScope.launch { transactionGroupRepository.stopTrip(groupId) }
     }
 
-    /** Active goals for the Home "Goals" card (#914): soonest due first, Reached last; empty hides the card. */
+    /** Active goals for the Home "Goals" card (#914): soonest due first, Reached last, of the selected profile; empty hides the card. */
     val goals: StateFlow<List<com.pennywiseai.tracker.data.repository.GoalProgress>> =
-        goalRepository.observeActiveGoals()
+        combine(goalRepository.observeActiveGoals(), userPreferencesRepository.selectedProfileId) { goals, selected ->
+            goals.filter { it.goal.isListedIn(selected) }
+        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Home section order + visibility (#770); default until DataStore emits. */
@@ -331,6 +342,11 @@ class HomeViewModel @Inject constructor(
     private val _guessSheet = MutableStateFlow<WeeklyGuessSheet?>(null)
     val guessSheet: StateFlow<WeeklyGuessSheet?> = _guessSheet.asStateFlow()
 
+    /** Any transaction in any profile: an empty profile then says so instead of "scan your SMS". */
+    val hasAnyTransactions: StateFlow<Boolean> = transactionRepository.observeActiveTransactionCount()
+        .map { it > 0 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     /** The one-time Home card pointing engaged free users to Pro (#945). */
     val showProHomeCard: StateFlow<Boolean> = combine(
         entitlementGate.resolvedProEntitlement,
@@ -401,6 +417,21 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * The active subscriptions that belong to the selected profile: one counts on the
+     * profile its account belongs to, and on Personal when it names no account (#1704).
+     * Nothing paid from an ignored account. Every account is needed to tell, not only
+     * this profile's.
+     */
+    private val profileSubscriptions = combine(
+        subscriptionRepository.getActiveSubscriptions(),
+        // With the cards linked to an ignored account, as Insights scopes them.
+        periodReviewLoader.ignoredKeys(),
+        userPreferencesRepository.selectedProfileId,
+        accountBalanceRepository.getAllLatestBalances(),
+        ::scopedSubscriptions,
+    )
+
     /** Where each card Home shows stands with its bill. */
     private val cardBills = combine(cardsRaw, today, ::Pair)
         .distinctUntilChanged()
@@ -416,7 +447,7 @@ class HomeViewModel @Inject constructor(
      */
     val safeToSpend: StateFlow<SafeToSpendUi?> = combine(
         spendableRaw,
-        combine(subscriptionRepository.getActiveSubscriptions(), cardBills, ::Pair),
+        combine(profileSubscriptions, cardBills, ::Pair),
         userPreferencesRepository.safeToSpendExcludedAccounts,
         combine(
             _currentCycleWindow,
@@ -486,6 +517,11 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             userPreferencesRepository.countCreditCardAsExpense.collect { on ->
                 _uiState.value = _uiState.value.copy(countCreditCardAsExpense = on)
+            }
+        }
+        viewModelScope.launch {
+            userPreferencesRepository.showUnusedCardLimit.collect { on ->
+                _uiState.value = _uiState.value.copy(showUnusedCardLimit = on)
             }
         }
         // Load base currency FIRST so selectedCurrency is set before data loads
@@ -613,7 +649,11 @@ class HomeViewModel @Inject constructor(
         allBalances: List<AccountBalanceEntity>,
         hiddenAccounts: Set<String>
     ): List<AccountBalanceEntity> {
-        return filterAccountsByProfile(allBalances, hiddenAccounts, _uiState.value.selectedProfileId)
+        // In the user's order (#1395); every Home account list passes through here.
+        return AccountOrderStore.sorted(
+            filterAccountsByProfile(allBalances, hiddenAccounts, _uiState.value.selectedProfileId),
+            AccountOrderStore(context).keys()
+        )
     }
 
     private fun loadUnifiedModePreferences() {
@@ -916,22 +956,10 @@ class HomeViewModel @Inject constructor(
                     loans.filter { it.currency.equals(selectedCurrency, ignoreCase = true) }
                 }
 
-                var lentTotal = BigDecimal.ZERO
-                var borrowedTotal = BigDecimal.ZERO
-                for (loan in loansForTotals) {
-                    val amount = if (isUnified) {
-                        currencyConversionService.convertAmountOrNull(
-                            amount = loan.remainingAmount,
-                            fromCurrency = loan.currency,
-                            toCurrency = selectedCurrency
-                        ) ?: continue // never-rated pair — skip, don't face-value (#670)
-                    } else {
-                        loan.remainingAmount
-                    }
-                    when (loan.direction) {
-                        com.pennywiseai.tracker.data.database.entity.LoanDirection.LENT -> lentTotal += amount
-                        com.pennywiseai.tracker.data.database.entity.LoanDirection.BORROWED -> borrowedTotal += amount
-                    }
+                val (lentTotal, borrowedTotal) = com.pennywiseai.tracker.presentation.loans.loanTotals(
+                    loansForTotals, selectedCurrency.takeIf { isUnified }
+                ) { amount, from, to ->
+                    currencyConversionService.convertAmountOrNull(amount = amount, fromCurrency = from, toCurrency = to)
                 }
 
                 _uiState.value = _uiState.value.copy(
@@ -969,20 +997,16 @@ class HomeViewModel @Inject constructor(
             val rawGroupsFlow = transactionGroupRepository.observeGroupsWithTransactions()
 
             combine(
-                combine(
-                    transactionGroupRepository.getRecentUngroupedTransactions(),
-                    _cachedAccountBalances
-                ) { ungrouped, balances ->
-                    val profileId = _uiState.value.selectedProfileId
-                    val keys = buildProfileAccountKeys(balances ?: emptyList())
-                    filterTransactionsByProfile(ungrouped, profileId, keys)
-                        .map { HomeRecentItem.SingleTransaction(it) }
-                },
+                // Filtered by profile in the query, before its limit: a profile whose rows are
+                // older than everyone's latest 50 still gets its own latest.
+                userPreferencesRepository.selectedProfileId
+                    .flatMapLatest { transactionGroupRepository.getRecentUngroupedTransactions(it) }
+                    .map { rows -> rows.map { HomeRecentItem.SingleTransaction(it) } },
                 combine(
                     rawGroupsFlow,
-                    _cachedAccountBalances
-                ) { groupPairs, balances ->
-                    val profileId = _uiState.value.selectedProfileId
+                    _cachedAccountBalances,
+                    userPreferencesRepository.selectedProfileId
+                ) { groupPairs, balances, profileId ->
                     val keys = buildProfileAccountKeys(balances ?: emptyList())
                     groupPairs.mapNotNull { (group, txns) ->
                         val filtered = filterTransactionsByProfile(txns, profileId, keys)
@@ -1026,7 +1050,7 @@ class HomeViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            subscriptionRepository.getActiveSubscriptions().collect { allActive ->
+            profileSubscriptions.collect { allActive ->
                 // Money going out only: an income "subscription" (salary, rent received)
                 // isn't a bill.
                 _uiState.value = _uiState.value.copy(
@@ -1185,6 +1209,7 @@ class HomeViewModel @Inject constructor(
 
         // Update UI to show scanning
         scanWorkId = workRequest.id
+        scanSeen = false
         // A rebuild deletes and recreates SMS rows, so its saved count isn't "new".
         scanReportsNew = !forceResync
         scanResultJob?.cancel()
@@ -1209,9 +1234,16 @@ class HomeViewModel @Inject constructor(
                 // A running scan wins (so an earlier, finished one sharing the tag can't
                 // end it early), then the user's own scan, then any (scans started
                 // elsewhere, e.g. onboarding or SmsScanManager, still drive isScanning).
-                val currentWork = workInfos.firstOrNull { !it.state.isFinished }
-                    ?: workInfos.firstOrNull { it.id == scanWorkId }
-                    ?: workInfos.firstOrNull()
+                // A quiet catch-up on app open (#1521) never raises the progress dialog.
+                val shown = workInfos.filterNot { com.pennywiseai.tracker.worker.SmsScanManager.TAG_QUIET in it.tags }
+                val currentWork = shown.firstOrNull { !it.state.isFinished }
+                    ?: shown.firstOrNull { it.id == scanWorkId }
+                    ?: shown.firstOrNull()
+                if (currentWork?.id == scanWorkId) scanSeen = true
+                // The scan shown here finished and a quiet one replaced its record before
+                // this collector saw it end: it is over. (Not before it was first seen: a
+                // scan just asked for may not be listed yet.)
+                if (currentWork == null && scanSeen) _uiState.value = _uiState.value.copy(isScanning = false)
                 if (currentWork != null) {
                     _smsScanWorkInfo.value = currentWork
 
@@ -1240,6 +1272,7 @@ class HomeViewModel @Inject constructor(
     }
 
     private var scanWorkId: java.util.UUID? = null
+    private var scanSeen = false
     private var scanReportsNew = true
     private var scanResultJob: kotlinx.coroutines.Job? = null
 
@@ -1746,6 +1779,8 @@ data class HomeUiState(
     // the "Money in motion" card hides its Credit chip to avoid showing the same
     // amount both inside and "outside" the cash flow.
     val countCreditCardAsExpense: Boolean = false,
+    // The "Unused card limit" row at the end of the accounts list (#1845).
+    val showUnusedCardLimit: Boolean = true,
     val currentMonthTransfer: BigDecimal = BigDecimal.ZERO,
     val currentMonthInvestment: BigDecimal = BigDecimal.ZERO,
     val lastMonthExpenses: BigDecimal = BigDecimal.ZERO,
@@ -1817,12 +1852,12 @@ internal fun countedInSafeToSpend(accounts: List<AccountBalanceEntity>, excluded
 
 /**
  * What's left in the overall budget for Safe to spend: a spending limit that tracks
- * all expenses and runs today, with its "remaining" exactly as the Home budget card
+ * all expenses (from every account) and runs today, with its "remaining" exactly as the Home budget card
  * shows it. Several such budgets (say weekly and monthly): the tightest one wins.
  */
 internal fun BudgetOverallSummary.safeToSpendCap(today: LocalDate): Money? =
     groups.filter {
-        it.isTrackingAllExpenses && it.group.budget.groupType == BudgetGroupType.LIMIT &&
+        it.coversAllSpending && it.group.budget.groupType == BudgetGroupType.LIMIT &&
             it.windowDays > 0 && !today.isBefore(it.windowStart) && !today.isAfter(it.windowEnd)
     }.minOfOrNull { it.remaining }?.let { Money(it, currency) }
 
@@ -1866,8 +1901,9 @@ data class SafeToSpendUi(
 
 data class LoanSummary(
     val activeLoans: List<LoanEntity>,
-    val totalLentRemaining: BigDecimal,
-    val totalBorrowedRemaining: BigDecimal
+    /** Per currency: in unified mode a loan with no rate keeps its own currency. */
+    val totalLentRemaining: Map<String, com.pennywiseai.tracker.utils.Money>,
+    val totalBorrowedRemaining: Map<String, com.pennywiseai.tracker.utils.Money>
 )
 
 private data class Quad<A, B, C, D>(

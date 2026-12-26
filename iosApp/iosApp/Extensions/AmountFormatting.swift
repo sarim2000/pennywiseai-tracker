@@ -44,8 +44,8 @@ enum AmountFormatter {
         case .invalid: return invalidAmountMessage
         case let .tooPrecise(digits):
             return digits == 0
-                ? "\(currency) has no decimals. Shorten the amount or pick another currency."
-                : "\(currency) keeps \(digits) decimals. Shorten the amount or pick another currency."
+                ? String(localized: "\(currency) has no decimals. Shorten the amount or pick another currency.")
+                : String(localized: "\(currency) keeps \(digits) decimals. Shorten the amount or pick another currency.")
         }
     }
 
@@ -190,7 +190,7 @@ enum AmountFormatter {
         return overflow ? nil : minor
     }
 
-    static let invalidAmountMessage = "Enter a valid amount"
+    static var invalidAmountMessage: String { String(localized: "Enter a valid amount") }
 
     static func format(minorUnits: Int64, currency: String) -> String {
         CurrencyFormatter.format(amountMinor: minorUnits, currencyCode: currency)

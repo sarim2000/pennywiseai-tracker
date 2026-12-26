@@ -10,7 +10,9 @@ enum class AccountType {
     /** Mobile wallet (PhonePe, Google Pay, UPI Lite): no card or account number, an asset like cash. */
     WALLET,
     /** Bank loan account (#792): the balance is the amount still owed, like a credit card. */
-    LOAN
+    LOAN,
+    /** A mutual fund, stocks or a deposit kept by hand (#1799): an asset, but not money to spend. */
+    INVESTMENT
 }
 
 /**
@@ -28,6 +30,7 @@ fun String?.toAccountType(): AccountType = when (this?.uppercase()) {
     "CASH" -> AccountType.CASH
     "WALLET" -> AccountType.WALLET
     "LOAN" -> AccountType.LOAN
+    "INVESTMENT" -> AccountType.INVESTMENT
     else -> AccountType.SAVINGS  // Default fallback
 }
 

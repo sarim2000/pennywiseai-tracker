@@ -184,25 +184,18 @@
     <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">Při potvrzování došlo k novým transakcím, takže nic nebylo smazáno. Nyní existuje %1$d. Zkontrolujte toto číslo a zkuste to znovu.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_delete_all_result_error">Nelze odstranit transakce: %1$s</string>
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">Stav zálohy</string>
     <string name="settings_backup_created_choose">Záloha byla úspěšně vytvořena! Vyberte, kde ji chcete uložit.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_export_failed">Export se nezdařil: %1$s</string>
-    <string name="settings_export_error">Chyba exportu: %1$s</string>
     <string name="settings_backup_saved">Záloha byla úspěšně uložena!</string>
-    <string name="settings_backup_save_failed">Uložení zálohy se nezdařilo: %1$s</string>
     <string name="settings_importing_backup">Importuji zálohu...</string>
     <string name="settings_import_backup_success">Import proběhl úspěšně! Importované transakce: %1$d, kategorie: %2$d. Přeskočené duplicity: %3$d.</string>
     <string name="settings_import_backup_success_with_skipped_rows">Import proběhl úspěšně! Importované transakce: %1$d, kategorie: %2$d. Přeskočené duplicity: %3$d. Řádky, které nešlo importovat: %4$d.</string>
-    <string name="settings_import_failed">Import se nezdařil: %1$s</string>
-    <string name="settings_import_error">Chyba importu: %1$s</string>
     <string name="settings_importing_transactions">Importuji transakce...</string>
     <string name="settings_import_csv_success">Importované transakce: %1$d, přeskočené duplicity: %2$d</string>
     <string name="settings_import_csv_success_with_failed_rows">Importované transakce: %1$d, přeskočené duplicity: %2$d, nezpracované řádky: %3$d</string>
     <string name="settings_folder_backup_disabled">Automatické zálohování složky zakázáno</string>
-    <string name="settings_folder_access_failed">Nelze získat přístup k vybrané složce: %1$s</string>
     <string name="settings_folder_select_first">Nejprve vyberte záložní složku</string>
     <string name="settings_folder_not_writable">Nelze zapisovat do vybrané složky zálohy</string>
     <string name="settings_folder_backup_saved">Záloha uložena do složky</string>
@@ -246,6 +239,7 @@
     <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_download_progress">%1$d MB / %2$d MB</string>
     <string name="settings_ai_cancel_download">Zrušit stahování</string>
+    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_info">Chatujte s AI o vašich výdajích a získejte finanční přehledy. Všechny konverzace zůstávají na vašem zařízení soukromé.</string>
     <!-- Developer -->
     <string name="settings_developer_section">Vývojář</string>

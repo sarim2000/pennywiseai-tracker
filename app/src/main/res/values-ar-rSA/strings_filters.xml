@@ -21,5 +21,6 @@
     <string name="account_type_current">جاري</string>
     <string name="account_type_credit_card">بطاقة ائتمان</string>
     <string name="account_type_cash">نقدي</string>
+    <string name="account_type_wallet">محفظة</string>
     <string name="account_type_loan">قرض</string>
 </resources>

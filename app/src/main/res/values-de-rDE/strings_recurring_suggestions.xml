@@ -24,6 +24,7 @@
     <string name="subscription_suggestion_sheet_next">Nächste Zahlung erwartet am %1$s</string>
     <string name="subscription_suggestion_sheet_track">Rechnung verfolgen</string>
     <string name="subscription_suggestion_sheet_helper">Sie erhalten am Tag vor jeder Zahlung eine Erinnerung.</string>
+    <!-- A payment in the review sheet, tapped open to show its SMS -->
     <!-- Snackbars. %1$s: merchant name -->
     <string name="subscriptions_suggestion_tracked">%1$s wird jetzt verfolgt</string>
     <string name="subscriptions_suggestion_already_tracked">%1$s wird bereits verfolgt</string>

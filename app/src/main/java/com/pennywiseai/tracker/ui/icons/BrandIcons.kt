@@ -53,6 +53,7 @@ object BrandIcons {
         "dream11" to R.drawable.ic_brand_dream11,
         "dunzo" to R.drawable.ic_brand_dunzo,
         "economic times" to R.drawable.ic_brand_economic_times,
+        "epic games" to R.drawable.ic_brand_epic_games,
         "eros now" to R.drawable.ic_brand_eros_now,
         "etmoney" to R.drawable.ic_brand_etmoney,
         "federal bank" to R.drawable.ic_brand_federal_bank,
@@ -93,6 +94,9 @@ object BrandIcons {
         "kuvera" to R.drawable.ic_brand_kuvera,
         "lazypay" to R.drawable.ic_brand_lazypay,
         "lic" to R.drawable.ic_brand_lic,
+        "lici" to R.drawable.ic_brand_lic,
+        "licindia" to R.drawable.ic_brand_lic,
+        "life insurance corporation" to R.drawable.ic_brand_lic,
         "lybrate" to R.drawable.ic_brand_lybrate,
         "magicbricks" to R.drawable.ic_brand_magicbricks,
         "makemytrip" to R.drawable.ic_brand_makemytrip,
@@ -108,6 +112,7 @@ object BrandIcons {
         "myntra" to R.drawable.ic_brand_myntra,
         "netflix" to R.drawable.ic_brand_netflix,
         "netmeds" to R.drawable.ic_brand_netmeds,
+        "nintendo" to R.drawable.ic_brand_nintendo,
         "nobroker" to R.drawable.ic_brand_nobroker,
         "nykaa" to R.drawable.ic_brand_nykaa,
         "ola" to R.drawable.ic_brand_ola,
@@ -120,6 +125,7 @@ object BrandIcons {
         "pharmeasy" to R.drawable.ic_brand_pharmeasy,
         "phonepe" to R.drawable.ic_brand_phonepe,
         "pizza hut" to R.drawable.ic_brand_pizza_hut,
+        "playstation" to R.drawable.ic_brand_playstation,
         "policybazaar" to R.drawable.ic_brand_policybazaar,
         "practo" to R.drawable.ic_brand_practo,
         "punjab national bank" to R.drawable.ic_brand_punjab_national_bank,
@@ -142,6 +148,8 @@ object BrandIcons {
         "spicejet" to R.drawable.ic_brand_spicejet,
         "spotify" to R.drawable.ic_brand_spotify,
         "starbucks" to R.drawable.ic_brand_starbucks,
+        "steam" to R.drawable.ic_brand_steam,
+        "steamgames" to R.drawable.ic_brand_steam,
         "sun direct" to R.drawable.ic_brand_sun_direct,
         "swiggy" to R.drawable.ic_brand_swiggy,
         "tata aia" to R.drawable.ic_brand_tata_aia,
@@ -171,6 +179,7 @@ object BrandIcons {
         "voot" to R.drawable.ic_brand_voot,
         "whitehat jr" to R.drawable.ic_brand_whitehat_jr,
         "wynk" to R.drawable.ic_brand_wynk,
+        "xbox" to R.drawable.ic_brand_xbox,
         "yatra" to R.drawable.ic_brand_yatra,
         "yes bank" to R.drawable.ic_brand_yes_bank,
         "youtube" to R.drawable.ic_brand_youtube,
@@ -255,7 +264,53 @@ object BrandIcons {
         "pickme" to R.drawable.ic_brand_pickme,
         "glomark" to R.drawable.ic_brand_glomark,
         "keells" to R.drawable.ic_brand_keells,
+        // Egypt and MENA: payments, telecoms, shops and subscriptions
+        "instamart" to R.drawable.ic_brand_swiggy,
+        "instapay" to R.drawable.ic_brand_instapay,
+        "orange" to R.drawable.ic_brand_orange,
+        "orange - home" to R.drawable.ic_brand_orange,
+        "orange egypt" to R.drawable.ic_brand_orange,
+        "orange cash" to R.drawable.ic_brand_orange,
+        // Telecom Egypt's WE bills as "WE-Mobile-Post", "WE-FV-Pre" or "WE-FBB-Pre": a
+        // bare "we" key would also match the word in other merchants' names.
+        "we-mobile" to R.drawable.ic_brand_we,
+        "we-fv" to R.drawable.ic_brand_we,
+        "we-fbb" to R.drawable.ic_brand_we,
+        "telecom egypt" to R.drawable.ic_brand_we,
+        "etisalat" to R.drawable.ic_brand_etisalat,
+        "mbc" to R.drawable.ic_brand_mbc_shahid,
+        "shahid" to R.drawable.ic_brand_mbc_shahid,
+        "starzplay" to R.drawable.ic_brand_starzplay,
+        // Viu bills through PayPal as Vuclip, its owner, cut to "Vuclipm" by the bank.
+        "viu" to R.drawable.ic_brand_viu,
+        "vuclip" to R.drawable.ic_brand_viu,
+        "vuclipm" to R.drawable.ic_brand_viu,
+        "yango play" to R.drawable.ic_brand_yango_play,
+        "yango pl" to R.drawable.ic_brand_yango_play,
+        "carrefour" to R.drawable.ic_brand_carrefour,
+        "noon" to R.drawable.ic_brand_noon,
+        "noon.com" to R.drawable.ic_brand_noon,
+        "axa" to R.drawable.ic_brand_axa,
+        // Subscriptions and apps
+        "google one" to R.drawable.ic_brand_google_one,
+        // The bank cuts "GOOGLE *GOOGLE ONE" to this.
+        "google google o" to R.drawable.ic_brand_google_one,
+        "microsoft store" to R.drawable.ic_brand_microsoft_store,
+        "claude" to R.drawable.ic_brand_claude,
+        "claude.ai" to R.drawable.ic_brand_claude,
+        "google claude" to R.drawable.ic_brand_claude,
+        "anthropic" to R.drawable.ic_brand_claude,
+        "perplexity" to R.drawable.ic_brand_perplexity,
+        // PayPal's descriptor cuts it to "Perplex".
+        "perplex" to R.drawable.ic_brand_perplexity,
     )
+
+    /**
+     * Keys that are also everyday words or first names, so they match only when they are
+     * the whole merchant name: "Shahid" is the streaming service, but a transfer to a
+     * person whose first name it is must not get the logo.
+     */
+    private val wholeNameKeys = setOf("orange", "noon", "shahid", "claude")
 
     // Both lookups scan every brand key and depend only on the name, and a list runs them
     // for each row it composes. Sentinels stand for "no match": LruCache holds no nulls.
@@ -291,7 +346,13 @@ object BrandIcons {
         // logos, e.g. "Slice Credit" hit "lic" (inside s-LIC-e) and "South Indian
         // Bank" hit "indian bank". (#350, #355)
         return brandMappings.entries
-            .filter { (key, _) -> key != "cred" && normalized.containsWord(key) }
+            .filter { (key, _) ->
+                when (key) {
+                    "cred" -> false
+                    in wholeNameKeys -> normalized.trim() == key
+                    else -> normalized.containsWord(key)
+                }
+            }
             .maxByOrNull { (key, _) -> key.length }
             ?.key
     }

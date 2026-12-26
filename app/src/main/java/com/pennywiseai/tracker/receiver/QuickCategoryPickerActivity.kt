@@ -104,6 +104,8 @@ class QuickCategoryPickerActivity : FragmentActivity() {
     private var walkFromHome = false
     private val walked = mutableStateOf(0)
     private var saving = false
+    /** A row was skipped in this walk, so it ends with rows still unsorted. */
+    private var skipped = false
     // True while the picker's "Add category" is creating the category.
     private var adding = false
     // Bumped by each (re)start: a walk's pending step must not steer a picker re-targeted meanwhile.
@@ -127,6 +129,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         savedInstanceState?.getLongArray(KEY_WALK_QUEUE)?.let { queue ->
             walkQueue = queue.toList()
             walked.value = savedInstanceState.getInt(KEY_WALKED)
+            skipped = savedInstanceState.getBoolean(KEY_SKIPPED)
             queue.firstOrNull()?.let { currentArgs.value = PickerArgs(it, noteId(it)) }
         }
 
@@ -154,6 +157,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         walkQueue?.let {
             outState.putLongArray(KEY_WALK_QUEUE, it.toLongArray())
             outState.putInt(KEY_WALKED, walked.value)
+            outState.putBoolean(KEY_SKIPPED, skipped)
         }
     }
 
@@ -176,6 +180,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
     private fun startWalk(intent: Intent) {
         walkQueue = intent.getLongArrayExtra(EXTRA_WALK_IDS)?.toList()
         walkFromHome = intent.getBooleanExtra(EXTRA_WALK_FROM_HOME, false)
+        skipped = false
         walked.value = 0
         saving = false
         walkGen++
@@ -230,7 +235,8 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         val next = left.firstOrNull()
         if (next == null) {
             // All of today's are answered: the recap's "N need a category" is stale. Home's batch may not hold today's.
-            if (!walkFromHome) (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(DailySummaryWorker.NOTIFICATION_ID)
+            // A skipped row is still unsorted, so the recap stays to reopen the walk.
+            if (!walkFromHome && !skipped) (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(DailySummaryWorker.NOTIFICATION_ID)
             finish()
         } else {
             currentArgs.value = PickerArgs(next.id, noteId(next.id))
@@ -403,6 +409,8 @@ class QuickCategoryPickerActivity : FragmentActivity() {
                     finish()
                 },
                 progress = if (total > 1) stringResource(R.string.quick_category_progress, walked.value + 1, total) else null,
+                // Saves nothing; the row stays unsorted for the next walk, and counts as visited for the "2 of 3".
+                onSkip = if (walkQueue != null) ({ skipped = true; answer(txn.id) {} }) else null,
                 excludeLabel = stringResource(if (isIncome) R.string.quick_category_not_income else R.string.quick_category_not_expense),
                 onExclude = {
                     answer(txn.id) {
@@ -467,6 +475,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         private const val KEY_UNLOCKED = "unlocked"
         private const val KEY_WALK_QUEUE = "walk_queue"
         private const val KEY_WALKED = "walked"
+        private const val KEY_SKIPPED = "walk_skipped"
 
         /** The walk's rows still waiting, in order: sorted (perhaps by a merchant just learned), excluded or deleted ones drop out. */
         internal fun stillUnsorted(rows: List<TransactionEntity>, others: String): List<TransactionEntity> =

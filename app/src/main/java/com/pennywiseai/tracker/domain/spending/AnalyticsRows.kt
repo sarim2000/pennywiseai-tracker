@@ -14,6 +14,7 @@ import java.time.LocalDate
  * The rows an Analytics type view totals: those of [filter]'s types (Spending =
  * expense + card spend, #898), cut to what counts toward totals — loan-linked and
  * analytics-excluded parts drop out (#451, #800); they stay in history and balance.
+ * A transfer into a Loan account is in the Expense and Spending views, not Transfer (#1830).
  *
  * The Income view also drops refunds (INCOME + DEDUCT_SPENT): they offset spending
  * and are netted out of the spend views instead, so counting them as income too
@@ -24,8 +25,9 @@ internal fun analyticsRowsFor(
     filter: TransactionTypeFilter
 ): List<TransactionWithSplits> {
     val types = filter.transactionTypes
-    return (if (types == null) rows else rows.filter { it.transaction.transactionType in types })
-        .forTotals()
+    // Typed after forTotals: a loan EMI (#1830) is a transfer stored, an expense counted.
+    return rows.forTotals()
+        .filter { types == null || it.transaction.transactionType in types }
         .filter {
             !(filter == TransactionTypeFilter.INCOME &&
                 it.transaction.budgetImpactType == BudgetImpactType.DEDUCT_SPENT)

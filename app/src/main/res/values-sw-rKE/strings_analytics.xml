@@ -195,15 +195,11 @@
     <!-- %1$s = category name -->
     <string name="categories_msg_already_exists">Kategoria \'%1$s\' tayari ipo</string>
     <string name="categories_msg_created">Kategoria imeundwa</string>
-    <!-- %1$s = error detail -->
-    <string name="categories_msg_save_error">Hitilafu katika kuhifadhi kategoria: %1$s</string>
     <string name="categories_msg_system_not_deletable">Kategoria za mfumo haziwezi kufutwa</string>
     <string name="categories_msg_deleted">Kategoria imefutwa</string>
     <string name="categories_msg_cannot_delete">Kategoria hii haiwezi kufutwa</string>
-    <string name="categories_msg_delete_error">Hitilafu katika kufuta kategoria: %1$s</string>
     <string name="categories_msg_hidden">%1$s imefichwa</string>
     <string name="categories_msg_shown">%1$s inaonyeshwa</string>
-    <string name="categories_msg_update_error">Hitilafu katika kusasisha kategoria: %1$s</string>
     <!-- Category edit dialog -->
     <string name="category_edit_title_add">Ongeza Kategoria</string>
     <string name="category_edit_title_edit">Hariri Kategoria</string>

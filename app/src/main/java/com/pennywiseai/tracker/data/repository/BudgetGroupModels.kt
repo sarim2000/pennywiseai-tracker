@@ -1,9 +1,15 @@
 package com.pennywiseai.tracker.data.repository
 
+import com.pennywiseai.tracker.data.database.entity.BudgetEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
 import com.pennywiseai.tracker.data.database.entity.BudgetWithCategories
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
+import com.pennywiseai.tracker.data.database.entity.isCardBill
+import com.pennywiseai.tracker.domain.model.BudgetScopeName
+import com.pennywiseai.tracker.domain.model.BudgetScopes
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -134,8 +140,13 @@ data class BudgetGroupSpending(
      * mode, #670) or isn't in the base currency (otherwise; only set when
      * [BudgetSummaryProvider.summary] is asked to flag it).
      */
-    val hasUnconvertedSpend: Boolean = false
+    val hasUnconvertedSpend: Boolean = false,
+    /** What a budget limited to some accounts or one profile covers; null when it covers everything. */
+    val scopeName: BudgetScopeName? = null
 ) {
+    /** Stands for all of the user's spending: no categories, and not limited to some accounts or a profile. */
+    val coversAllSpending: Boolean get() = isTrackingAllExpenses && !group.budget.scope.isLimited
+
     val carryIncomplete: Boolean get() = carryGap != null
 
     /** The budget's own limit, before rollover's [carry]. */
@@ -171,6 +182,25 @@ data class BudgetOverallSummary(
      * / daily-allowance summary.
      */
     val pageWindow: BudgetWindow = BudgetWindow(LocalDate.now(), LocalDate.now(), 1)
+)
+
+/**
+ * The rows [group] counts: the one place its accounts or profile are applied, and where a budget
+ * for all spending leaves out a card's bill it already counts by its purchases (#1888). One
+ * with categories keeps it: the user may be budgeting for that very category.
+ */
+internal fun List<TransactionWithSplits>.countedBy(group: BudgetWithCategories, scopes: BudgetScopes): List<TransactionWithSplits> {
+    val scope = group.budget.scope
+    val counts = scopes.matcher(scope)
+    val rows = if (scope.isLimited) filter { counts(it.transaction) } else this
+    if (group.categories.isNotEmpty()) return rows
+    // A budget for the bank account alone doesn't see the card's purchases, so it keeps the bill.
+    return rows.filterNot { (tx, splits) -> tx.isCardBill && splits.isEmpty() && !tx.countsCardBill && counts(tx.asPurchaseOnPaidCard()) }
+}
+
+private fun TransactionEntity.asPurchaseOnPaidCard(): TransactionEntity = copy(
+    bankName = paysCard?.substringBeforeLast('_'), accountNumber = paysCard?.substringAfterLast('_'),
+    transactionType = TransactionType.CREDIT, profileId = null
 )
 
 /**
@@ -226,7 +256,9 @@ data class BudgetGroupSpendingRaw(
      */
     val carrySources: Map<Long, List<TransactionWithSplits>> = emptyMap(),
     /** Sub-category → parent name, for [budgetSpend]: live totals and [budgetCarry] alike. */
-    val parentOf: Map<String, String> = emptyMap()
+    val parentOf: Map<String, String> = emptyMap(),
+    /** For [countedBy]: [allTransactions] and [prevCycleTransactions] hold every account's rows. */
+    val scopes: BudgetScopes = BudgetScopes()
 ) {
     /**
      * The transactions in [budgetId]'s current window as the Budgets screen counts

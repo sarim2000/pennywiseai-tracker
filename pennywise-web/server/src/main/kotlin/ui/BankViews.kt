@@ -747,6 +747,7 @@ object BankViews {
             add("/tools/parse" to "0.9")
             add("/pro" to "1.0")
             add("/terms" to "0.3")
+            add("/privacy" to "0.3")
             GuideViews.paths.forEach { add(it to if (it == "/guide") "0.9" else "0.7") }
             add("/banks" to "0.9")
             SupportedBanks.countries.forEach {

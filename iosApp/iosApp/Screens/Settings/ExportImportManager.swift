@@ -324,7 +324,7 @@ final class ExportImportManager: ObservableObject {
                     presentShareSheet(fileURL: file.url, from: viewController)
                 }
             case .failure:
-                statusMessage = "Couldn't export a backup. Please try again."
+                statusMessage = String(localized: "Couldn't export a backup. Please try again.")
             }
         }
     }
@@ -530,7 +530,7 @@ final class ExportImportManager: ObservableObject {
         }.value
         guard facade.isCurrentProfileScope else { return }
         if let error = result.error {
-            statusMessage = "Restore failed, nothing was changed: \(error)"
+            statusMessage = String(localized: "Restore failed, nothing was changed: \(error)")
             return
         }
         SavedTransactionNotificationTargets.clear(profileID: facade.profileId)
@@ -571,19 +571,19 @@ final class ExportImportManager: ObservableObject {
             result.billShares, result.merchantMappings, result.rules, result.manualExchangeRates,
         ].reduce(0) { $0 + Int($1) }
         let skipped = Int(preview.skippedRows) + preview.unsupportedSections.values.reduce(0) { $0 + $1.intValue } + Int(result.skippedRows)
-        var summary = "Added \(added). Already present: \(result.existingRows). Skipped: \(skipped)."
+        var summary = String(localized: "Added \(added). Already present: \(result.existingRows). Skipped: \(skipped).")
         if preview.snapshot?.extras?.rules?.isEmpty == false {
             summary += " " + String(localized: "Smart rules added: \(result.rules).")
         }
         if result.unlinkedMovements > 0 {
-            summary += " Kept \(result.unlinkedMovements) goal or loan movements without a transaction link."
+            summary += " " + String(localized: "Kept \(result.unlinkedMovements) goal or loan movements without a transaction link.")
         }
         if !receipts.isEmpty || omitted > 0 {
             let ids = Dictionary(uniqueKeysWithValues: result.receiptTransactions.map { (Int($0.transactionIndex), $0.transactionId) })
             let facade = facade
             let saved = await receiptStore.merge(receipts, transactionIDs: ids, scopeIsAvailable: { facade.isCurrentProfileScope })
             guard facade.isCurrentProfileScope else { return }
-            summary += " Receipts added: \(saved.added). Kept existing: \(saved.existing). Skipped: \(saved.skipped + omitted)."
+            summary += " " + String(localized: "Receipts added: \(saved.added). Kept existing: \(saved.existing). Skipped: \(saved.skipped + omitted).")
         }
         statusMessage = summary
     }
@@ -647,20 +647,19 @@ enum BackupReader {
         var message: String {
             switch self {
             case .encryptedAndroid:
-                return "This encrypted backup requires a passphrase. Nothing was imported."
+                return String(localized: "This encrypted backup requires a passphrase. Nothing was imported.")
             case .android:
-                return "This is a PennyWise backup from Android. Nothing was imported."
+                return String(localized: "This is a PennyWise backup from Android. Nothing was imported.")
             case .newerVersion:
-                return "This backup was made by a newer version of PennyWise. "
-                    + "Update the app, then import it again. Nothing was imported."
+                return String(localized: "This backup was made by a newer version of PennyWise. Update the app, then import it again. Nothing was imported.")
             case .amountTooLarge:
-                return "An amount in this backup is too large to restore. Nothing was imported."
+                return String(localized: "An amount in this backup is too large to restore. Nothing was imported.")
             case .invalidReceipts:
-                return "This backup has an invalid or oversized receipt attachment. Nothing was imported."
+                return String(localized: "This backup has an invalid or oversized receipt attachment. Nothing was imported.")
             case .unsupportedBudgetBuckets:
                 return String(localized: "This backup contains a transaction-type budget bucket this app cannot restore. Nothing was imported.")
             case .unreadable:
-                return "This file isn't a PennyWise backup, or it's damaged. Nothing was imported."
+                return String(localized: "This file isn't a PennyWise backup, or it's damaged. Nothing was imported.")
             }
         }
     }

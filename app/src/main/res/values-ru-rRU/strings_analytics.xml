@@ -214,15 +214,11 @@
     <!-- %1$s = category name -->
     <string name="categories_msg_already_exists">Категория «%1$s» уже существует</string>
     <string name="categories_msg_created">Категория успешно создана</string>
-    <!-- %1$s = error detail -->
-    <string name="categories_msg_save_error">Ошибка сохранения категории: %1$s</string>
     <string name="categories_msg_system_not_deletable">Системные категории не могут быть удалены</string>
     <string name="categories_msg_deleted">Категория успешно удалена</string>
     <string name="categories_msg_cannot_delete">Не удается удалить эту категорию</string>
-    <string name="categories_msg_delete_error">Ошибка при удалении категории: %1$s</string>
     <string name="categories_msg_hidden">%1$s скрыто</string>
     <string name="categories_msg_shown">Показано %1$s</string>
-    <string name="categories_msg_update_error">Ошибка обновления категории: %1$s</string>
     <!-- Category edit dialog -->
     <string name="category_edit_title_add">Добавить категорию</string>
     <string name="category_edit_title_edit">Изменить категорию</string>

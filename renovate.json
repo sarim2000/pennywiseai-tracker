@@ -28,6 +28,13 @@
       "groupName": "Gradle dependencies (non-major)"
     },
     {
+      "description": "kotlinx-datetime's -compat builds (e.g. 0.8.0-0.6.x-compat) are compatibility variants, not upgrades.",
+      "matchPackageNames": [
+        "org.jetbrains.kotlinx:kotlinx-datetime"
+      ],
+      "allowedVersions": "!/-compat$/"
+    },
+    {
       "description": "One PR for all non-major npm updates (relay, dashboard, web, scripts).",
       "matchManagers": [
         "npm"

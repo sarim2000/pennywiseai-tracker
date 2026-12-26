@@ -28,8 +28,9 @@ class BalanceHistoryViewModel @Inject constructor(
     val bankName: String = savedStateHandle.get<String>("bankName") ?: ""
     val accountLast4: String = savedStateHandle.get<String>("accountLast4") ?: ""
 
-    private val _history = MutableStateFlow<List<AccountBalanceEntity>>(emptyList())
-    val history: StateFlow<List<AccountBalanceEntity>> = _history.asStateFlow()
+    /** Null until first read, so the empty state doesn't flash. */
+    private val _history = MutableStateFlow<List<AccountBalanceEntity>?>(null)
+    val history: StateFlow<List<AccountBalanceEntity>?> = _history.asStateFlow()
 
     init {
         reload()

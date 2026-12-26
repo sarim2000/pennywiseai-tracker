@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.pennywiseai.tracker.core.DateFormatStyle
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -16,6 +17,12 @@ object AppDates {
      * so screens already on show (Settings itself, Home on cold start) recompose when it lands.
      */
     var dateFormatStyle: DateFormatStyle by mutableStateOf(DateFormatStyle.AUTO)
+
+    /** The phone's 24-hour clock setting, pushed by PennyWiseApplication and MainActivity.onResume. */
+    var use24Hour: Boolean by mutableStateOf(false)
+
+    /** A time alone ("3:45 PM", or "15:45" on a 24-hour phone). */
+    fun timeFormatter(base: Locale = Locale.getDefault()): DateTimeFormatter = pattern(timePattern(), base)
 
     /**
      * The locale to format dates in: the app language, except that Arabic always uses
@@ -49,15 +56,19 @@ object AppDates {
     fun dayMonthFormatter(base: Locale = Locale.getDefault(), style: DateFormatStyle = dateFormatStyle): DateTimeFormatter =
         pattern(shortPattern(base, style), base)
 
+    /** [date] as day and month, with its year when that isn't [today]'s ("31 Oct", or "31 Oct 2027"). */
+    fun dayMonth(date: LocalDate, today: LocalDate = LocalDate.now()): String =
+        date.format(if (date.year == today.year) dayMonthFormatter() else dateFormatter())
+
     /** [dateFormatter] then the time ("31 Oct 2026 · 3:45 PM"), optionally led by the weekday. */
     fun dateTimeFormatter(weekday: Boolean = false, base: Locale = Locale.getDefault()): DateTimeFormatter =
-        pattern((if (weekday) "EEE, " else "") + fullPattern(base, dateFormatStyle) + TIME, base)
+        pattern((if (weekday) "EEE, " else "") + fullPattern(base, dateFormatStyle) + " · " + timePattern(), base)
 
     /** [dayMonthFormatter] then the time ("31 Oct · 3:45 PM"). */
     fun dayMonthTimeFormatter(base: Locale = Locale.getDefault()): DateTimeFormatter =
-        pattern(shortPattern(base, dateFormatStyle) + TIME, base)
+        pattern(shortPattern(base, dateFormatStyle) + " · " + timePattern(), base)
 
-    private const val TIME = " · h:mm a"
+    private fun timePattern() = if (use24Hour) "H:mm" else "h:mm a"
 
     private fun fullPattern(base: Locale, style: DateFormatStyle) = style.full ?: bestPattern(base, "yMMMd", "d MMM yyyy")
     private fun shortPattern(base: Locale, style: DateFormatStyle) = style.short ?: bestPattern(base, "MMMd", "d MMM")

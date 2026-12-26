@@ -69,7 +69,7 @@ class BudgetHistoryCycleTest {
             coEvery { getBudgetCycleStartDay() } returns 1
         }
         val categories = mockk<CategoryDao> { coEvery { getAllCategoriesList() } returns emptyList() }
-        BudgetGroupRepository(budgetDao, splitDao, prefs, categories, mockk<IgnoredAccountsStore> { every { keysFlow } returns flowOf(emptySet()) }, mockk(), mockk())
+        BudgetGroupRepository(budgetDao, splitDao, prefs, categories, mockk<IgnoredAccountsStore> { every { keysFlow } returns flowOf(emptySet()) }, mockk(), mockk(), mockk())
     }
 
     private fun history(month: Int, today: LocalDate) =

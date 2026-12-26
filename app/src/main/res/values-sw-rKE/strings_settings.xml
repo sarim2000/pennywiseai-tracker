@@ -165,25 +165,18 @@
     <!-- %1$d = current number of transactions -->
     <string name="settings_delete_all_result_count_changed">Miamala mipya imeingia ulipokuwa ukithibitisha, kwa hivyo hakuna kilichofutwa. Sasa kuna %1$d. Kagua namba kisha ujaribu tena.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_delete_all_result_error">Imeshindwa kufuta miamala: %1$s</string>
     <!-- Data Management → Backup / import status -->
     <string name="settings_backup_status_title">Hali ya Nakala</string>
     <string name="settings_backup_created_choose">Nakala imeundwa! Chagua mahali pa kuihifadhi.</string>
     <!-- %1$s = technical error detail -->
-    <string name="settings_export_failed">Kuhamisha kumeshindwa: %1$s</string>
-    <string name="settings_export_error">Hitilafu ya kuhamisha: %1$s</string>
     <string name="settings_backup_saved">Nakala imehifadhiwa!</string>
-    <string name="settings_backup_save_failed">Imeshindwa kuhifadhi nakala: %1$s</string>
     <string name="settings_importing_backup">Inaingiza nakala...</string>
     <string name="settings_import_backup_success">Imeingizwa! Miamala %1$d na kategoria %2$d zimeingizwa. Nakala rudufu %3$d zimerukwa.</string>
     <string name="settings_import_backup_success_with_skipped_rows">Imeingizwa! Miamala %1$d na kategoria %2$d zimeingizwa. Nakala rudufu %3$d zimerukwa. Safu %4$d hazikuweza kuingizwa.</string>
-    <string name="settings_import_failed">Kuingiza kumeshindwa: %1$s</string>
-    <string name="settings_import_error">Hitilafu ya kuingiza: %1$s</string>
     <string name="settings_importing_transactions">Inaingiza miamala...</string>
     <string name="settings_import_csv_success">Miamala %1$d imeingizwa, nakala rudufu %2$d zimerukwa</string>
     <string name="settings_import_csv_success_with_failed_rows">Miamala %1$d imeingizwa, nakala rudufu %2$d zimerukwa, safu %3$d hazikuweza kusomwa</string>
     <string name="settings_folder_backup_disabled">Nakala ya folda kiotomatiki imezimwa</string>
-    <string name="settings_folder_access_failed">Imeshindwa kufikia folda uliyochagua: %1$s</string>
     <string name="settings_folder_select_first">Chagua folda ya nakala kwanza</string>
     <string name="settings_folder_not_writable">Haiwezekani kuandika kwenye folda ya nakala uliyochagua</string>
     <string name="settings_folder_backup_saved">Nakala imehifadhiwa kwenye folda</string>
@@ -226,6 +219,7 @@
     <string name="settings_ai_error">Hitilafu</string>
     <!-- %1$d = downloaded megabytes, %2$d = total megabytes -->
     <string name="settings_ai_cancel_download">Sitisha Upakuaji</string>
+    <!-- %1$d = model size in megabytes -->
     <string name="settings_ai_info">Ongea na AI kuhusu matumizi yako na upate maarifa ya kifedha. Mazungumzo yote yanabaki faragha kwenye simu yako.</string>
     <!-- Developer -->
     <string name="settings_developer_section">Msanidi</string>

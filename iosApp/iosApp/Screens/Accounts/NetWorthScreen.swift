@@ -94,7 +94,7 @@ struct NetWorthScreen: View {
                 Section {
                     if section.hasTotal {
                         NetWorthRow(
-                            title: "Net Worth",
+                            title: String(localized: "Net Worth"),
                             subtitle: nil,
                             systemImage: "equal.circle.fill",
                             tint: .accentColor,
@@ -116,7 +116,7 @@ struct NetWorthScreen: View {
                     ForEach(section.loans) { loan in
                         NetWorthRow(
                             title: loan.personName,
-                            subtitle: loan.isLent ? "Owes you" : "You owe",
+                            subtitle: loan.isLent ? String(localized: "Owes you") : String(localized: "You owe"),
                             systemImage: loan.isLent ? "arrow.down.left.circle.fill" : "arrow.up.right.circle.fill",
                             tint: loan.isLent ? AppColors.income : AppColors.expense,
                             amountMinor: NetWorth.shared.signedLoanMinor(loan: loan),
@@ -126,7 +126,7 @@ struct NetWorthScreen: View {
                     ForEach(Array(section.cards.enumerated()), id: \.offset) { _, card in
                         NetWorthRow(
                             title: card.bankName,
-                            subtitle: "••\(card.last4) · Not counted",
+                            subtitle: String(localized: "••\(card.last4) · Not counted"),
                             systemImage: "creditcard.fill",
                             tint: .orange,
                             amountMinor: card.balanceMinor,

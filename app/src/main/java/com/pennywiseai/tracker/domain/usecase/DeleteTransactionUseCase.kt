@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.domain.usecase
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.manager.SmsTransferLinker
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import javax.inject.Inject
@@ -17,7 +18,9 @@ import javax.inject.Singleton
 open class DeleteTransactionUseCase @Inject constructor(
     private val database: PennyWiseDatabase,
     private val transactionRepository: TransactionRepository,
-    private val accountBalanceRepository: AccountBalanceRepository
+    private val accountBalanceRepository: AccountBalanceRepository,
+    /** Re-pairs transfers with receiving SMS around the rows deleted; null in tests that don't need it. */
+    private val transferLinker: SmsTransferLinker? = null
 ) {
     internal open suspend fun <R> runInTransaction(block: suspend () -> R): R =
         database.withTransaction(block)
@@ -28,11 +31,13 @@ open class DeleteTransactionUseCase @Inject constructor(
      */
     suspend operator fun invoke(transaction: TransactionEntity) {
         if (transaction.isDeleted) return
-        runInTransaction {
+        val deleted = runInTransaction {
             val current = transactionRepository.getTransactionById(transaction.id) ?: transaction
-            if (current.isDeleted) return@runInTransaction
+            if (current.isDeleted) return@runInTransaction false
             accountBalanceRepository.deleteWithBalanceShift(current) { transactionRepository.deleteTransaction(current) }
+            true
         }
+        if (deleted) transferLinker?.settleChanged(listOf(transaction.id))
     }
 
     /**
@@ -40,12 +45,14 @@ open class DeleteTransactionUseCase @Inject constructor(
      * @return true if the transaction existed and was deleted, false if missing or already deleted.
      */
     suspend operator fun invoke(transactionId: Long): Boolean {
-        return runInTransaction {
+        val deleted = runInTransaction {
             val transaction = transactionRepository.getTransactionById(transactionId) ?: return@runInTransaction false
             if (transaction.isDeleted) return@runInTransaction false
             accountBalanceRepository.deleteWithBalanceShift(transaction) { transactionRepository.deleteTransaction(transaction) }
             true
         }
+        if (deleted) transferLinker?.settleChanged(listOf(transactionId))
+        return deleted
     }
 
     /**
@@ -54,12 +61,14 @@ open class DeleteTransactionUseCase @Inject constructor(
     suspend operator fun invoke(transactions: List<TransactionEntity>) {
         val targets = transactions.filter { !it.isDeleted }
         if (targets.isEmpty()) return
-        runInTransaction {
-            targets.forEach { transaction ->
+        val deleted = runInTransaction {
+            targets.mapNotNull { transaction ->
                 val current = transactionRepository.getTransactionById(transaction.id) ?: transaction
-                if (current.isDeleted) return@forEach
+                if (current.isDeleted) return@mapNotNull null
                 accountBalanceRepository.deleteWithBalanceShift(current) { transactionRepository.deleteTransaction(current) }
+                current.id
             }
         }
+        if (deleted.isNotEmpty()) transferLinker?.settleChanged(deleted)
     }
 }

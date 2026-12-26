@@ -90,6 +90,33 @@ interface BudgetDao {
     @Query("UPDATE budgets SET rollover_since = :since WHERE id = :budgetId")
     suspend fun updateRolloverSince(budgetId: Long, since: LocalDate?)
 
+    @Query("UPDATE budgets SET rollover_since = :since WHERE rollover_enabled = 1 AND scope_profile_id IN (:profileIds)")
+    suspend fun restartProfileRollover(profileIds: Set<Long>, since: LocalDate)
+
+    @Query("SELECT * FROM budgets WHERE scope_accounts IS NOT NULL")
+    suspend fun getAccountLimitedBudgets(): List<BudgetEntity>
+
+    /**
+     * Budgets limited to account [old] count [new] instead: it was renamed, merged or deleted.
+     * Leaves `updated_at` and rollover alone while the spending counted stays the same. When it's
+     * merged into [mergedInto], a budget that counted only one of the two gains the other's past
+     * spending, so its rollover restarts today.
+     */
+    @Transaction
+    suspend fun replaceScopeAccount(old: String, new: Set<String>, mergedInto: String?) {
+        getAccountLimitedBudgets().forEach { budget ->
+            val keys = budget.scopeAccounts.orEmpty()
+            val restart = mergedInto != null && budget.rolloverEnabled && (old in keys) != (mergedInto in keys)
+            if (old !in keys && !restart) return@forEach
+            updateBudget(
+                budget.copy(
+                    scopeAccounts = if (old in keys) keys - old + new else keys,
+                    rolloverSince = if (restart) LocalDate.now() else budget.rolloverSince
+                )
+            )
+        }
+    }
+
     @Query("SELECT COUNT(*) FROM budgets WHERE is_active = 1")
     suspend fun getActiveGroupCount(): Int
 

@@ -6,6 +6,7 @@ struct ImportStep: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     @State private var showingPicker = false
     @State private var document: StatementDocument?
+    @State private var showingBankSmsSetup = false
 
     var body: some View {
         VStack(spacing: AppSpacing.xl) {
@@ -56,6 +57,11 @@ struct ImportStep: View {
             }
             .padding(.horizontal, AppSpacing.xl)
 
+            // The setup lives in Settings; a new user would not know to look there.
+            Button("Add bank texts automatically") { showingBankSmsSetup = true }
+                .font(AppTypography.body)
+                .foregroundColor(themeManager.accentColor)
+
             Spacer()
             Spacer()
         }
@@ -64,6 +70,16 @@ struct ImportStep: View {
             switch result {
             case .success(let url): document = StatementDocument(url: url)
             case .failure: viewModel.importResult = .fileUnavailable
+            }
+        }
+        .sheet(isPresented: $showingBankSmsSetup) {
+            NavigationStack {
+                BankSmsSetupScreen()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showingBankSmsSetup = false }
+                        }
+                    }
             }
         }
         .sheet(item: $document) { document in

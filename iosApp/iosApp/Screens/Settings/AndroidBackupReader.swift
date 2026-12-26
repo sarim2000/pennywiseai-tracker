@@ -17,11 +17,11 @@ enum AndroidBackupReader {
         var message: String {
             switch self {
             case .unsupported:
-                return "This encrypted backup version is unsupported. Nothing was imported."
+                return String(localized: "This encrypted backup version is unsupported. Nothing was imported.")
             case .damaged:
-                return "This encrypted backup is damaged or incomplete. Nothing was imported."
+                return String(localized: "This encrypted backup is damaged or incomplete. Nothing was imported.")
             case .authentication:
-                return "The passphrase is incorrect or the backup was changed. Nothing was imported."
+                return String(localized: "The passphrase is incorrect or the backup was changed. Nothing was imported.")
             }
         }
     }

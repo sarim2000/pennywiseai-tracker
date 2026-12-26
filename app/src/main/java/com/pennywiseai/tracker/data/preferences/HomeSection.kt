@@ -20,6 +20,7 @@ enum class HomeSection(val label: String, val visibleByDefault: Boolean = true) 
     GOALS("Goals"),
     ACCOUNTS("Bank Accounts"),
     LOANS("Loans"),
+    REIMBURSEMENTS("Reimbursements"),
     GROUPS("Groups"),
     MONEY_IN_MOTION("Money in motion"),
     ACTIVITY("Activity"),

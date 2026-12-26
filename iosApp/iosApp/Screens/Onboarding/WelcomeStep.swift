@@ -48,7 +48,7 @@ struct WelcomeStep: View {
         .padding(AppSpacing.lg)
     }
 
-    private func featureBullet(icon: String, text: String) -> some View {
+    private func featureBullet(icon: String, text: LocalizedStringKey) -> some View {
         HStack(spacing: AppSpacing.md) {
             Image(systemName: icon)
                 .font(.title2)

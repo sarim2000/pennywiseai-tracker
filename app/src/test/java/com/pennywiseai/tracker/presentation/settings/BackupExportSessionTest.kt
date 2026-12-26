@@ -142,7 +142,7 @@ class BackupExportSessionTest {
 
         assertEquals(0, written.size())
         assertEquals(
-            UiText.Res(R.string.settings_backup_save_failed, listOf("The backup is no longer available. Export it again")),
+            UiText.Res(R.string.settings_backup_gone),
             message
         )
     }

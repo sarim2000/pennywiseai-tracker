@@ -26,6 +26,7 @@ import com.pennywiseai.tracker.receiver.SmsBroadcastReceiver
 import com.pennywiseai.tracker.utils.withLatinDigits
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -42,6 +43,8 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_ADD_CATEGORY = "com.pennywiseai.tracker.ADD_CATEGORY"
         const val EXTRA_ADD_BANK = "com.pennywiseai.tracker.ADD_BANK"
         const val EXTRA_ADD_LAST4 = "com.pennywiseai.tracker.ADD_LAST4"
+        const val EXTRA_ADD_TO_BANK = "com.pennywiseai.tracker.ADD_TO_BANK"
+        const val EXTRA_ADD_TO_LAST4 = "com.pennywiseai.tracker.ADD_TO_LAST4"
 
         /** An SMS suggestion's notification (#994): what [AddTransaction] carries beyond the draft. */
         const val EXTRA_ADD_CURRENCY = "com.pennywiseai.tracker.ADD_CURRENCY"
@@ -116,6 +119,8 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var appLockRepository: AppLockRepository
     @Inject lateinit var chatDrafts: com.pennywiseai.tracker.data.manager.ChatDraftInbox
     @Inject lateinit var inAppUpdateManager: com.pennywiseai.tracker.data.manager.InAppUpdateManager
+    @Inject lateinit var smsScanManager: com.pennywiseai.tracker.worker.SmsScanManager
+    @Inject lateinit var userPreferencesRepository: com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 
     // Play's update sheet reports "No thanks" here, so only a real decline is remembered.
     private val updateFlow = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
@@ -164,6 +169,15 @@ class MainActivity : FragmentActivity() {
         // A binder call to the system on every launch; nothing on screen waits for it.
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) { registerQuickAddShortcut() }
 
+        // Before Android 9 a recreated window hands focus to its first text field, which
+        // opens the keyboard after a rotation or theme change (#1685). The content frame
+        // takes that default focus instead; a tap or an explicit request still focuses a field.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            findViewById<android.view.ViewGroup>(android.R.id.content).apply {
+                isFocusableInTouchMode = true
+                descendantFocusability = android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            }
+        }
         setContent {
             val updateReady by inAppUpdateManager.restartPrompt.collectAsStateWithLifecycle()
             PennyWiseApp(
@@ -205,8 +219,18 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Only once a scan has finished: before that, onboarding owns the first one.
+        lifecycleScope.launch {
+            if (userPreferencesRepository.getLastScanTimestamp().first() != null) smsScanManager.catchUpOnForeground()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        // The 24-hour clock is a system setting with no config change; pick it up on return.
+        com.pennywiseai.tracker.utils.AppDates.use24Hour = android.text.format.DateFormat.is24HourFormat(this)
         // SMS access and background limits are changed in system Settings, which the
         // tracking check-up widget can't hear about; coming back here is the moment.
         com.pennywiseai.tracker.widget.WidgetRefresher.refreshTrackingCheckup(this)
@@ -323,6 +347,8 @@ class MainActivity : FragmentActivity() {
                 category = intent?.getStringExtra(EXTRA_ADD_CATEGORY),
                 bankName = intent?.getStringExtra(EXTRA_ADD_BANK),
                 accountLast4 = intent?.getStringExtra(EXTRA_ADD_LAST4),
+                toBankName = intent?.getStringExtra(EXTRA_ADD_TO_BANK),
+                toAccountLast4 = intent?.getStringExtra(EXTRA_ADD_TO_LAST4),
                 currency = intent?.getStringExtra(EXTRA_ADD_CURRENCY),
                 type = intent?.getStringExtra(EXTRA_ADD_TYPE),
                 dateTime = intent?.getStringExtra(EXTRA_ADD_DATE_TIME),

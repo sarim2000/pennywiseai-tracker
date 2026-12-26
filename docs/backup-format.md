@@ -68,7 +68,7 @@ A FULL export also writes each soft-deleted transaction that has an `smsBody`
 into `database.transactions`, as an ordinary row with `"isDeleted": true`. Its
 links are cleared (`loanId`, `loanContribution`, `lentSharesTotal`,
 `receiptPath`, `groupId`, `transferPairId`, `reimbursementStatus`,
-`reimbursedById`). It keeps its `DELETED_<id>_` hash, `smsBody`, `smsSender`
+`reimbursedById`, `refundedTotal`, `refundLinkedTotal`). It keeps its `DELETED_<id>_` hash, `smsBody`, `smsSender`
 and `dateTime`, which the rescan uses (`getAnyBySms`) to skip an SMS the user
 deleted. Without the record, "Scan all messages again" after a restore would book
 the SMS again. Deleted manual rows are not exported: a rescan can't recreate them.
@@ -284,6 +284,24 @@ amount and links before remapping them to the restored ledger rows. An older
 archive restores no statement payment links. Android portable exports keep the
 transactions and report the omitted links.
 
+## Budgets limited to accounts or a profile
+
+`budgets[].scopeAccounts` (account keys, `bankName_last4`) or `scopeProfileId` limit what a
+budget counts. Both are absent or null in older backups, which count everything.
+`BackupImporter` maps the profile id like every other one, in both strategies. If the profile
+isn't there, the budget restores with no accounts and counts nothing, so it never widens.
+iPhone budgets count every account, so the iPhone import skips a limited budget and reports it
+under `account_or_profile_budgets`.
+
+## Goals for one profile
+
+`goals[].profileId` (#1695) only decides where a goal is listed; absent or null, as in older
+backups, means every profile. `BackupImporter` maps the id in both strategies, and a profile that
+isn't there leaves the goal listed everywhere. iPhone goals have no profile: a full import lists
+them all, and importing one profile brings its own goals whole and leaves out goals made for another.
+A profile that only has a goal can still be chosen there. Money from a deleted transaction is left out, and
+if that leaves more withdrawn than saved, the goal arrives with nothing saved instead of being dropped.
+
 ## Investment budget buckets on iPhone
 
 Native iPhone v21 archives preserve an investment bucket's transaction type
@@ -399,6 +417,20 @@ decode to no shares; older apps ignore them.
   with incomplete evidence can retain its recorded settlement without partial
   loan or share links. The iPhone portable preview reports those omissions.
 - `upi_id` fills in a missing one and never replaces one set on this device.
+- `loanCredit` (#1757, schema 80) is the part of a repayment the app capped off a
+  split bill's balance, offered to a later bill for that person. Nullable; older
+  backups lack it and restore with nothing to offer. It is kept only with the
+  row's restored `loanId`, and cleared on a deleted-row record.
+
+## Chosen account currency (#1865)
+
+`currencyChosen` on each balance row (schema 81, default `false`) says the user
+picked the account's currency, so it is shown whatever the newest row's source
+type. A backup from before schema 81 lacks it: before writing anything, the
+importer applies MIGRATION_80_81's rule to the backup's own rows
+(`withCurrencyChosenBackfilled`), flagging each backed-up account no SMS wrote a
+balance to that has a MANUAL or OPENING row. Local accounts are not touched. A merged row that lands on a
+local row keeps the local flag unless both are in the same currency.
 
 ## Reimbursable expenses (#1389)
 
@@ -420,6 +452,42 @@ the keys and restore as not reimbursable; older apps ignore them.
   that didn't restore leaves the row reimbursed, unlinked. In a MERGE the
   payment may be a local hash duplicate; a matched local expense keeps its own
   state.
+- Since #1525 the app writes `reimbursedById` no more, but an existing one
+  stays: MIGRATION_75_76 and a restore both keep it as it is, so no past
+  totals change until the user links something (below).
+
+## Money back (#1525)
+
+One table, `refund_links`, in `DatabaseSnapshot` as a defaulted list, plus a
+defaulted `total_refund_links` counter and two nullable totals on each
+transaction. Older backups lack the keys and decode to no links; older apps
+ignore them (and restore the purchases at their full amount).
+
+```json
+"refund_links": [ { "id": 4, "purchaseId": 3, "refundId": 9, "amount": "450", "createdAt": "…" } ]
+```
+
+- A link says incoming transaction `refundId` paid `amount` of purchase
+  `purchaseId` back. `refundedTotal` (purchase side) and `refundLinkedTotal`
+  (incoming side) are the sums of a row's live links.
+- **Export:** every mode, like `reimbursedById` (ids and amounts only), so a
+  restore never counts a linked pair at its gross again. Only links whose two
+  rows are exported live rows.
+- **Import (both strategies):** every transaction is inserted with both totals
+  null. A link is restored through the old→local id map once goals and loan
+  shares are in, when at least one of its rows is new to this device and it
+  still passes the linking rules (`RefundLinkDao.link`: purchase and refund
+  types, same currency, no split, loan or goal on the purchase, no loan or
+  transfer leg on the refund, within what is left on both). Any other link is
+  skipped and counted. Totals are rebuilt as links go in.
+- **MERGE:** a link between two matched local rows is the user's own already;
+  the unique `(purchase_id, refund_id)` index backs this up. A backup row can
+  also match a local row that has links: a goal contribution restored onto it
+  is kept without its transaction, and a split-bill share onto it is skipped
+  and counted, as the app allows neither on a linked row. A portable loan
+  repayment never matches a linked row: that loan's evidence is incomplete,
+  so an open loan isn't restored and a settled one keeps only its recorded
+  settlement.
 
 ## Resilience
 
@@ -575,6 +643,16 @@ default is applied — that's the only thing that protects real users' old files
 exports only: its text names the bank and whatever a message always says). Fields
 and enums travel by name. A template this version can't fully understand stays in
 the list, and in the next export, but reads nothing. Restore is additive by `id`.
+
+## Account order (#1395)
+
+`preferences.app.account_order` is a defaulted list of account keys
+(`"${bankName}_${accountLast4}"`, the `ignored_accounts` format) in the order
+the user dragged them into. FULL exports only: the keys name banks and account
+digits. On device it lives in the `account_prefs` SharedPreferences file under
+`account_order`, as a JSON array string. Restore replaces the device's order
+when the list is non-empty; an older backup without the key leaves it alone.
+Keys that match no account are ignored when sorting.
 
 ## Settings (`preferences.settings`)
 

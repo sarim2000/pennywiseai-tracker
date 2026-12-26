@@ -47,9 +47,10 @@ class IndusIndBankParser : BaseIndianBankParser() {
             lower.contains("spent") -> TransactionType.EXPENSE
             lower.contains("debited") -> TransactionType.EXPENSE
             lower.contains("purchase") -> TransactionType.EXPENSE
-            lower.contains("deposit") -> TransactionType.INVESTMENT
-            lower.contains("fd") -> TransactionType.INVESTMENT
-            lower.contains("ach") -> TransactionType.INVESTMENT
+            // Whole words, and never a credit: "received from SACHIN" is income (#1802).
+            !lower.contains("credited") && !lower.contains("deposited") &&
+                INVESTMENT_WORD.containsMatchIn(lower) ->
+                TransactionType.INVESTMENT
             else -> super.extractTransactionType(message)
         }
     }
@@ -339,6 +340,7 @@ class IndusIndBankParser : BaseIndianBankParser() {
             """\s+(?:Limited|Ltd\.?|Pvt\.?|Private).*$""",
             RegexOption.IGNORE_CASE
         )
+        private val INVESTMENT_WORD = Regex("""\b(?:deposit|fd|ach)\b""")
         private val INDUSB_SENDER = Regex("^[A-Z]{2}-INDUSB(?:-[A-Z])?$")
         private val INDUSIND_SENDER = Regex("^[A-Z]{2}-INDUSIND(?:-[A-Z])?$")
         private val INDUS_ROUTE_SENDER = Regex("^[A-Z]{2}-INDUS(?:[A-Z]{2,})?-[A-Z]$")

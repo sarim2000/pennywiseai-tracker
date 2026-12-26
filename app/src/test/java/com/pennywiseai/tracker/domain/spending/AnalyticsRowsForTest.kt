@@ -174,4 +174,20 @@ class AnalyticsRowsForTest {
         assertEquals(TransactionTypeFilter.SPENDING, defaultTypeFilter(countCreditCardAsExpense = true))
         assertEquals(TransactionTypeFilter.EXPENSE, defaultTypeFilter(countCreditCardAsExpense = false))
     }
+
+    @Test
+    fun `a transfer into a loan account is spending, not a transfer`() {
+        // #1830
+        val emi = tx(10, TransactionType.TRANSFER, "5000").let {
+            it.copy(transaction = it.transaction.copy(countsAsSpending = true))
+        }
+        val all = rows + emi
+        fun ids(filter: TransactionTypeFilter) = analyticsRowsFor(all, filter).map { it.transaction.id }
+        assertEquals(1, ids(TransactionTypeFilter.EXPENSE).count { it == 10L })
+        assertEquals(1, ids(TransactionTypeFilter.SPENDING).count { it == 10L })
+        assertFalse(10L in ids(TransactionTypeFilter.INCOME))
+        assertFalse(10L in ids(TransactionTypeFilter.TRANSFER))
+        assertTrue(5L in ids(TransactionTypeFilter.TRANSFER))
+        assertFalse(5L in ids(TransactionTypeFilter.EXPENSE))
+    }
 }

@@ -220,6 +220,17 @@
       "reference": "1234567890",
       "balance": "10000.00"
     },
+    "Bank of Ceylon": {
+      "sender": "BOC",
+      "message": "ATM Cash Deposit Rs 12,500.00 To A/C No XXXXXXXXXX731. Balance available Rs 21,543.21 - Thank you for banking with BOC",
+      "currency": "LKR",
+      "amount": "12500.00",
+      "type": "INCOME",
+      "merchant": "ATM Cash Deposit",
+      "accountLast4": "731",
+      "reference": null,
+      "balance": "21543.21"
+    },
     "Bank of India": {
       "sender": "BOIIND",
       "message": "BOI -  Cash Rs. 500 deposited in your account XX5468 from Cash Acceptor Machine R0807030 at  MAIN ROAD ON 14-10-2025. Available balance Rs. 15000.50",
@@ -539,6 +550,17 @@
       "reference": "123456789012",
       "balance": "1245.46"
     },
+    "Fineco": {
+      "sender": "Fineco",
+      "message": "Fineco - SMS Gratuito: Autorizzato utilizzo Carta ***1234 Importo: 6,01 EUR, per: SumUp Bar Centrale Info: 0200000000",
+      "currency": "EUR",
+      "amount": "6.01",
+      "type": "EXPENSE",
+      "merchant": "SumUp Bar Centrale",
+      "accountLast4": "1234",
+      "reference": null,
+      "balance": null
+    },
     "First Abu Dhabi Bank": {
       "sender": "FAB",
       "message": "Dear Customer, Your payment instructions of AED 250.00 to 5xxx**1xxx has been processed on 10/09/2025 15:28",
@@ -671,6 +693,17 @@
       "reference": "510048508040",
       "balance": "105502.12"
     },
+    "JK Bank": {
+      "sender": "JM-JKBANK",
+      "message": "A/C XXX1111 Credited by INR 212.32 at 09:21 by RTGS-INDIAN CLEARING CORPO.A/C Bal is INR 304.47 Cr, Available Bal is INR 304.47 Cr JK BANK.",
+      "currency": "INR",
+      "amount": "212.32",
+      "type": "INCOME",
+      "merchant": "Indian Clearing Corporation",
+      "accountLast4": "1111",
+      "reference": null,
+      "balance": "304.47"
+    },
     "Jana Small Finance Bank": {
       "sender": "JM-JANABK-S",
       "message": "Dear Customer, Your acct XX005 is credited with INR 8.00 on 13-Jun-26 from NPCI BHIM. UPI Ref no 103475395201 . JANA SFB",
@@ -791,6 +824,17 @@
       "accountLast4": "7788",
       "reference": null,
       "balance": "11850.75"
+    },
+    "LazyPay": {
+      "sender": "BP-LZYPAY-S",
+      "message": "Dear LazyPay Customer, your payment of Rs. 235.76 for txn TXN100000001 on Zepto Marketplace Private Limited was successful. Pay by 18th January, 2030 using https://example.com/repay",
+      "currency": "INR",
+      "amount": "235.76",
+      "type": "CREDIT",
+      "merchant": "Zepto",
+      "accountLast4": null,
+      "reference": "TXN100000001",
+      "balance": null
     },
     "Liv Bank": {
       "sender": "Liv",
@@ -966,7 +1010,7 @@
       "merchant": "BILL PAYMENT VIA NATIONS",
       "accountLast4": "1234",
       "reference": null,
-      "balance": "12345.73"
+      "balance": null
     },
     "Navy Federal Credit Union": {
       "sender": "NAVYFED",
@@ -988,6 +1032,17 @@
       "merchant": "VISA Transaction",
       "accountLast4": "001",
       "reference": "42343244@4234234",
+      "balance": null
+    },
+    "OneCard": {
+      "sender": "CP-OneCrd-S",
+      "message": "Bon Voyage. You've made a booking of Rs. 95.00 on Test Toll, Benga on card ending XX1234 & earned some reward points: 1crd.in/OneCrd/txns -Team OneCard",
+      "currency": "INR",
+      "amount": "95.00",
+      "type": "CREDIT",
+      "merchant": "Test Toll, Benga",
+      "accountLast4": "1234",
+      "reference": null,
       "balance": null
     },
     "Opay": {
@@ -1233,14 +1288,14 @@
       "balance": "1500000.00"
     },
     "State Bank of India": {
-      "sender": "JD-SBICRD-S",
-      "message": "Rs.499.00 spent on your SBI Credit Card ending with 1234 at JIOPOSTPAID on 15/11/26. Trxn. not done by you? Report at https://sbicard.com/Dispute",
+      "sender": "AD-SBINB-S",
+      "message": "Dear Customer, Your a/c no. XXXXXXXX1234 is credited by Rs.2500.50 on 12-11-26 by a/c linked to mobile XXXXXXXXXX - SAMPLE USER (IMPS Ref no 510048508040).If not done by you, call 1800000000. -SBI",
       "currency": "INR",
-      "amount": "499.00",
-      "type": "CREDIT",
-      "merchant": "JIOPOSTPAID",
+      "amount": "2500.50",
+      "type": "INCOME",
+      "merchant": "SAMPLE USER",
       "accountLast4": "1234",
-      "reference": null,
+      "reference": "510048508040",
       "balance": null
     },
     "Suryoday Small Finance Bank": {
@@ -1330,6 +1385,17 @@
       "accountLast4": "1234",
       "reference": "123456789000",
       "balance": "12345.67"
+    },
+    "West Bengal State Co-operative Bank": {
+      "sender": "JK-WBCBL-S",
+      "message": "Your a/c no. XXXXXXXXXXX  is debited for Rs.19.00 on 18-11-26 and credited to a/c no. XXXXXXXXXXXX (UPI Ref no 3194317905336963).WBSCBL",
+      "currency": "INR",
+      "amount": "19.00",
+      "type": "EXPENSE",
+      "merchant": "UPI Payment",
+      "accountLast4": null,
+      "reference": "3194317905336963",
+      "balance": null
     },
     "Yes Bank": {
       "sender": "JX-YESBNK-S",

@@ -203,7 +203,7 @@ struct AddEditCategoryScreen: View {
                 parentId: parentId
             )
             if !success {
-                errorMessage = viewModel.errorMessage ?? "Failed to update"
+                errorMessage = viewModel.errorMessage ?? String(localized: "Failed to update category")
                 return
             }
         } else {
@@ -215,7 +215,7 @@ struct AddEditCategoryScreen: View {
                 parentId: parentId
             )
             if !success {
-                errorMessage = viewModel.errorMessage ?? "Failed to create"
+                errorMessage = viewModel.errorMessage ?? String(localized: "Couldn’t create the category. Check whether the name is already in use.")
                 return
             }
         }

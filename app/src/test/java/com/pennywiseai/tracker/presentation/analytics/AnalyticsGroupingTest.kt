@@ -84,8 +84,8 @@ class AnalyticsGroupingTest {
         val b = row(2, "10", bank = "SBI", account = "2222").tx
         val labels = mapOf(accountKeyOf(a) to "Salary")
         assertEquals("HDFC_1111", accountKeyOf(a))
-        assertEquals("Salary", accountLabelFor(accountKeyOf(a), a, labels))
-        assertEquals("SBI ••2222", accountLabelFor(accountKeyOf(b), b, labels))
+        assertEquals("Salary", accountLabelFor(accountKeyOf(a), a, labels, "Unknown account"))
+        assertEquals("SBI ••2222", accountLabelFor(accountKeyOf(b), b, labels, "Unknown account"))
     }
 
     @Test

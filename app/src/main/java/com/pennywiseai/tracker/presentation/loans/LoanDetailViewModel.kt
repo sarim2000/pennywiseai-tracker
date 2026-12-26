@@ -58,14 +58,19 @@ class LoanDetailViewModel @Inject constructor(
             // Opened straight from a transaction, Loans may not have run this yet.
             loanRepository.refreshActiveLoans()
             val loan = loanRepository.getLoanById(loanId)
-            _uiState.value = _uiState.value.copy(loan = loan, isLoading = false)
+            // Deleted meanwhile, or before the screen was restored: leave as a delete does.
+            _uiState.value = _uiState.value.copy(loan = loan, isLoading = false, isDeleted = loan == null)
         }
         viewModelScope.launch {
             loanRepository.getTransactionsForLoan(loanId).collect { txns ->
                 // Re-read the loan too: unlinking a row elsewhere (e.g. undoing a turn-around
                 // from the transaction screen) can change its direction and balance.
                 val loan = loanRepository.getLoanById(loanId)
-                _uiState.value = _uiState.value.copy(linkedTransactions = txns, loan = loan ?: _uiState.value.loan)
+                _uiState.value = _uiState.value.copy(
+                    linkedTransactions = txns,
+                    loan = loan ?: _uiState.value.loan,
+                    isDeleted = _uiState.value.isDeleted || loan == null
+                )
             }
         }
     }

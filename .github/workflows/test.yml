@@ -259,6 +259,12 @@ jobs:
     - name: ShellCheck
       run: git ls-files -z '*.sh' | xargs -0 -r pipx run --spec shellcheck-py==0.11.0.1 shellcheck --severity=warning
 
+    # A dependency update has dropped an entry from this lockfile twice (#1683). `npm ci`
+    # then fails at release time and the notes fall back to the plain commit list.
+    - name: Release notes generator installs
+      working-directory: scripts/release-notes
+      run: npm ci --ignore-scripts
+
   # Branch protection should require this job instead of each job above.
   # Upgrade Test (API 26) stays a separate, path-filtered workflow: it runs only
   # on schema/database PRs, so it can't be required — check it on those PRs.

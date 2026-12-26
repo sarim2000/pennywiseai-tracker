@@ -148,6 +148,7 @@ internal fun actionLabel(action: InsightAction): String = stringResource(
         is InsightAction.OpenTransaction -> R.string.insights_action_transaction
         is InsightAction.OpenAccount -> R.string.insights_action_account
         InsightAction.OpenSubscriptions -> R.string.insights_action_subscriptions
+        is InsightAction.UpdatePrice -> R.string.recurring_alert_update_price
         InsightAction.OpenAccounts -> R.string.insights_action_accounts
     }
 )

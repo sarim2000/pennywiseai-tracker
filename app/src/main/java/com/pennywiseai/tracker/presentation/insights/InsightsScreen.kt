@@ -71,6 +71,7 @@ import com.pennywiseai.tracker.domain.insights.Insight
 import com.pennywiseai.tracker.domain.insights.InsightAction
 import com.pennywiseai.tracker.domain.insights.InsightRules
 import com.pennywiseai.tracker.domain.insights.InsightSeverity
+import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.review.CycleTotal
 import com.pennywiseai.tracker.domain.review.ReviewRange
 import com.pennywiseai.tracker.domain.review.isCalendarMonth
@@ -88,6 +89,7 @@ import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
+import com.pennywiseai.tracker.ui.components.PriceUpdateDialog
 import com.pennywiseai.tracker.ui.components.ScopedChartDate
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
@@ -139,6 +141,49 @@ fun InsightsScreen(
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val hazeState = remember { HazeState() }
     val loaded = state
+    // The price card's "Update price" asks first; its dialog reads the card's own figures.
+    var pendingPriceUpdate by remember { mutableStateOf<InsightAction.UpdatePrice?>(null) }
+    val priceFact = pendingPriceUpdate?.let { action ->
+        loaded?.let { (it.insights + it.dismissed).firstOrNull { insight -> insight.action == action } }
+            ?.fact as? com.pennywiseai.tracker.domain.insights.InsightFact.PriceChange
+    }
+    val priceUpdate by viewModel.priceUpdate.collectAsStateWithLifecycle()
+    val priceUpdateText = when (val outcome = priceUpdate) {
+        is PriceUpdateOutcome.Updated -> stringResource(
+            R.string.recurring_alert_price_updated,
+            outcome.name,
+            outcome.price.format(),
+            outcome.nextPayment?.let { AppDates.dayMonth(it) }.orEmpty(),
+        )
+        is PriceUpdateOutcome.PlanDone -> stringResource(R.string.subscriptions_msg_plan_done, outcome.name, outcome.payments)
+        is PriceUpdateOutcome.Unchanged -> stringResource(R.string.price_update_failed, outcome.name)
+        is PriceUpdateOutcome.Failed -> stringResource(R.string.price_update_error, outcome.name)
+        null -> null
+    }
+    LaunchedEffect(priceUpdateText) {
+        priceUpdateText ?: return@LaunchedEffect
+        snackbarHostState.currentSnackbarData?.dismiss()
+        snackbarHostState.showSnackbar(priceUpdateText)
+        viewModel.priceUpdateShown()
+    }
+    if (pendingPriceUpdate != null && priceFact != null) {
+        val action = pendingPriceUpdate!!
+        PriceUpdateDialog(
+            merchantName = priceFact.name,
+            from = priceFact.tracked,
+            to = priceFact.charged,
+            secondaryLabel = stringResource(R.string.price_update_open_bill),
+            onUpdate = {
+                pendingPriceUpdate = null
+                viewModel.updatePrice(action, priceFact.name)
+            },
+            onSecondary = {
+                pendingPriceUpdate = null
+                onAction(action)
+            },
+            onDismiss = { pendingPriceUpdate = null },
+        )
+    }
 
     PennyWiseScaffold(
         modifier = Modifier.nestedScroll(scrollBehaviorLarge.nestedScrollConnection),
@@ -183,7 +228,9 @@ fun InsightsScreen(
                 padding = padding,
                 hazeState = hazeState,
                 onSelectCurrency = viewModel::selectCurrency,
-                onAction = onAction,
+                onAction = { action ->
+                    if (action is InsightAction.UpdatePrice) pendingPriceUpdate = action else onAction(action)
+                },
                 onOpenTransactions = onOpenTransactions,
                 onDismiss = { id ->
                     viewModel.dismiss(id)
@@ -231,8 +278,21 @@ private fun InsightsContent(
     if (cycleSelection != null && selectedCycle == null) {
         LaunchedEffect(cycleSelection) { cycleSelection = null }
     }
-    // Here with the selection, not in the summary's lazy item, which can scroll out of composition.
-    ClearSelectionOnBack(selected = selectedCycle != null) { cycleSelection = null }
+    // The income-and-spending chart's selected cycle, kept the same way. One selection at a
+    // time: picking a cycle in either chart drops the other's, so Back clears whichever shows.
+    var flowSelection by rememberSaveable { mutableStateOf<String?>(null) }
+    val flowShown = !AmountPrivacy.hidden && showsIncomeAndSpending(state.cycles)
+    val selectedFlowCycle = ScopedChartDate.decode(flowSelection)?.dayIn(cycleScope)
+        ?.let { day -> state.cycles.firstOrNull { it.start == day && it.hasChartActivity } }
+        ?.takeIf { flowShown }
+    if (flowSelection != null && selectedFlowCycle == null) {
+        LaunchedEffect(flowSelection) { flowSelection = null }
+    }
+    // Here with the selections, not in the charts' lazy items, which can scroll out of composition.
+    ClearSelectionOnBack(selected = selectedCycle != null || selectedFlowCycle != null) {
+        cycleSelection = null
+        flowSelection = null
+    }
     var showDismissed by rememberSaveable { mutableStateOf(false) }
     var showAllHeadsUp by rememberSaveable { mutableStateOf(false) }
     val sections = InsightSeverity.entries.mapNotNull { severity ->
@@ -334,13 +394,40 @@ private fun InsightsContent(
                     state = state,
                     showChart = chartShown,
                     selectedCycle = selectedCycle?.start,
-                    onSelectCycle = { cycleSelection = it?.let { day -> ScopedChartDate(day, cycleScope).encode() } },
+                    onSelectCycle = {
+                        cycleSelection = it?.let { day -> ScopedChartDate(day, cycleScope).encode() }
+                        if (it != null) flowSelection = null
+                    },
                     onSeeCycle = { cycle ->
                         state.currency?.let {
                             onOpenTransactions(CycleDrillDown(it, cycle.start, cycle.end, state.spendFilter, state.profileId))
                         }
                     },
                 )
+            }
+        }
+
+        val flowCurrency = state.currency
+        if (flowShown && flowCurrency != null) {
+            item(key = "flow") {
+                val openCycle = { cycle: CycleTotal, type: TransactionTypeFilter ->
+                    onOpenTransactions(CycleDrillDown(flowCurrency, cycle.start, cycle.end, type, state.profileId))
+                }
+                Column(Modifier.animateItem()) {
+                    SectionHeaderV2(title = stringResource(R.string.insights_flow_title))
+                    Spacer(Modifier.height(Spacing.Layout.headerToContent))
+                    IncomeSpendCard(
+                        cycles = state.cycles,
+                        currency = flowCurrency,
+                        selectedCycle = selectedFlowCycle?.start,
+                        onSelectCycle = {
+                            flowSelection = it?.let { day -> ScopedChartDate(day, cycleScope).encode() }
+                            if (it != null) cycleSelection = null
+                        },
+                        onSeeSpending = { openCycle(it, state.spendFilter) },
+                        onSeeIncome = { openCycle(it, TransactionTypeFilter.INCOME) },
+                    )
+                }
             }
         }
 
@@ -499,7 +586,7 @@ private fun PeriodSummaryCard(
  * cycle before. The running cycle isn't compared: it's still going.
  */
 // A fully refunded cycle still has spending rows to inspect.
-private val CycleTotal.hasChartActivity: Boolean get() = hasActivity || byCategory.isNotEmpty()
+internal val CycleTotal.hasChartActivity: Boolean get() = hasActivity || byCategory.isNotEmpty()
 
 @Composable
 private fun cycleReadout(

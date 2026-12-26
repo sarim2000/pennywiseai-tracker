@@ -14,8 +14,8 @@ class CIBEgyptParserTest {
     fun `CIB availability uses only the verified card purchase and EGP field`(): List<DynamicTest> {
         val card = "Your credit card ending with#1234 was charged for USD 20.00 at TEST SHOP on 01/01/30 at 10:00."
         val label = "Card available limit is"
-        val expected = ExpectedTransaction(
-            amount = BigDecimal("20.00"), currency = "USD", type = TransactionType.EXPENSE,
+        fun expected(type: TransactionType) = ExpectedTransaction(
+            amount = BigDecimal("20.00"), currency = "USD", type = type,
             accountLast4 = "1234", expectNullReportedAvailableCredit = true
         )
         val cases = listOf(
@@ -28,7 +28,9 @@ class CIBEgyptParserTest {
             "debit card" to card.replace("credit card", "debit card") + " $label EGP 1,000.00"
         )
         return ParserTestUtils.runTestSuite(CIBEgyptParser(), cases.map { (name, message) ->
-            ParserTestCase(name, message, "CIB", expected)
+            // A debit card spends the account's money; only a credit card charge is CREDIT.
+            val type = if (name == "debit card") TransactionType.EXPENSE else TransactionType.CREDIT
+            ParserTestCase(name, message, "CIB", expected(type))
         })
     }
 
@@ -51,7 +53,7 @@ class CIBEgyptParserTest {
                 expected = ExpectedTransaction(
                     amount = BigDecimal("118.00"),
                     currency = "EGP",
-                    type = TransactionType.EXPENSE,
+                    type = TransactionType.CREDIT,
                     merchant = "SAOOD MARKET",
                     accountLast4 = "8016",
                     isFromCard = true,
@@ -82,7 +84,7 @@ class CIBEgyptParserTest {
                 expected = ExpectedTransaction(
                     amount = BigDecimal("1500.00"),
                     currency = "EGP",
-                    type = TransactionType.EXPENSE,
+                    type = TransactionType.CREDIT,
                     merchant = "CARREFOUR EGYPT",
                     accountLast4 = "1234",
                     isFromCard = true
@@ -97,11 +99,148 @@ class CIBEgyptParserTest {
                 expected = ExpectedTransaction(
                     amount = BigDecimal("99.99"),
                     currency = "USD",
-                    type = TransactionType.EXPENSE,
+                    type = TransactionType.CREDIT,
                     merchant = "AMAZON",
                     accountLast4 = "5678",
                     isFromCard = true,
+                    // The card settles in EGP, so a USD charge must not make it a USD account.
+                    accountCurrency = "EGP",
                     reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("15000.50"), "EGP")
+                )
+            ),
+
+            // A debit card charge spends the linked account's money: EXPENSE, even when
+            // the merchant's name contains "credit card".
+            ParserTestCase(
+                name = "Debit Card Charge - merchant named like a credit card",
+                message = "Your debit card ending with#4321 was charged for EGP 20.00 at CREDIT CARD SERVICES on 01/01/30  at 10:00.",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("20.00"),
+                    currency = "EGP",
+                    type = TransactionType.EXPENSE,
+                    accountLast4 = "4321",
+                    isFromCard = true,
+                    expectNullAccountCurrency = true
+                )
+            ),
+
+            // Extra spacing in "credit  card" still names a credit card.
+            ParserTestCase(
+                name = "Credit Card Charge - extra spacing",
+                message = "Your credit  card ending with#1234 was charged for EGP 75.00 at TEST SHOP on 01/01/30  at 10:00.",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("75.00"),
+                    currency = "EGP",
+                    type = TransactionType.CREDIT,
+                    merchant = "TEST SHOP",
+                    accountLast4 = "1234",
+                    isFromCard = true,
+                    expectNullAccountCurrency = true
+                )
+            ),
+
+            // A dot in the merchant ("NETFLIX.COM") used to leave it unknown.
+            ParserTestCase(
+                name = "Credit Card Charge - merchant with a dot",
+                message = "Your credit card #1234 was charged for EGP 99.99 at NETFLIX.COM on 01/01/30  at 10:00. Available limit is  10000.00 and the available international limit to use is EGP 5000",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("99.99"),
+                    currency = "EGP",
+                    type = TransactionType.CREDIT,
+                    merchant = "NETFLIX.COM",
+                    accountLast4 = "1234",
+                    isFromCard = true
+                )
+            ),
+            ParserTestCase(
+                name = "Credit Card Charge - dotted web merchant",
+                message = "Your credit card #1234 was charged for USD 9.99 at WWW.TEST-SHOP.COM on 01/01/30  at 10:00. Available limit is  10000.00 and the available international limit to use is EGP 5000",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("9.99"),
+                    currency = "USD",
+                    type = TransactionType.CREDIT,
+                    merchant = "WWW.TEST-SHOP.COM",
+                    accountLast4 = "1234",
+                    isFromCard = true
+                )
+            ),
+
+            // A dot before a space ends the sentence: the name must not run on to a
+            // later "on <date>".
+            ParserTestCase(
+                name = "Credit Card Charge - merchant does not cross a sentence",
+                message = "Your credit card #1234 was charged for EGP 50.00 at TEST SHOP. Ref 000000 on 01/01/30  at 10:00.",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("50.00"),
+                    currency = "EGP",
+                    type = TransactionType.CREDIT,
+                    accountLast4 = "1234",
+                    isFromCard = true,
+                    expectNullMerchant = true
+                )
+            ),
+
+            // Only the "at" after the charge counts: a later sentence's "at <name> on
+            // <date>" must not become the merchant.
+            ParserTestCase(
+                name = "Credit Card Charge - later sentence does not supply the merchant",
+                message = "Your credit card #1234 was charged for EGP 50.00 at TEST SHOP. Visit us at HELP.DESK on 01/01/30",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("50.00"),
+                    currency = "EGP",
+                    type = TransactionType.CREDIT,
+                    accountLast4 = "1234",
+                    isFromCard = true,
+                    expectNullMerchant = true
+                )
+            ),
+
+            ParserTestCase(
+                name = "Credit Card Charge - a later sentence's merchant is not used when the charge has none",
+                message = "Your credit card #1234 was charged for EGP 50.00. Visit us at HELP.DESK on 01/01/30",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("50.00"),
+                    currency = "EGP",
+                    type = TransactionType.CREDIT,
+                    accountLast4 = "1234",
+                    isFromCard = true,
+                    expectNullMerchant = true
+                )
+            ),
+
+            // A very long name must not overflow the regex engine's stack.
+            ParserTestCase(
+                name = "Credit Card Charge - very long merchant name",
+                message = "Your credit card #1234 was charged for EGP 50.00 at ${"A".repeat(5000)} on 01/01/30  at 10:00.",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("50.00"),
+                    currency = "EGP",
+                    type = TransactionType.CREDIT,
+                    merchant = "A".repeat(5000),
+                    accountLast4 = "1234",
+                    isFromCard = true
+                )
+            ),
+
+            // A cheque drawn at a branch: the trailing dot of "BR." is dropped.
+            ParserTestCase(
+                name = "Account cheque - branch name with dots",
+                message = "Your EGP account No ********1234 was charged for EGP 1000.00 being check No 000000000 at C.I.B SAMPLE BR. on 01 OCT 2030",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("1000.00"),
+                    currency = "EGP",
+                    type = TransactionType.EXPENSE,
+                    merchant = "C.I.B SAMPLE BR",
+                    accountLast4 = "1234"
                 )
             ),
 
@@ -263,15 +402,30 @@ class CIBEgyptParserTest {
             ),
             ParserTestCase(
                 name = "Debit card ATM withdrawal with available balance",
-                message = "تم سحب مبلغ  EGP 2000.00  من بطاقة الخصم المباشر المنتهية بـ **8765 من CIB NASR CITY BR في 08/01/26 20:49 ، الرصيد المتاح EGP 10500.50",
+                message = "تم سحب مبلغ  EGP 2000.00  من بطاقة الخصم المباشر المنتهية بـ **8765 من CIB SAMPLE BR في 08/01/26 20:49 ، الرصيد المتاح EGP 10500.50",
                 sender = "CIB",
                 expected = ExpectedTransaction(
                     amount = BigDecimal("2000.00"),
                     currency = "EGP",
                     type = TransactionType.EXPENSE,
-                    merchant = "CIB NASR CITY BR",
+                    merchant = "ATM - CIB SAMPLE BR",
                     accountLast4 = "8765",
                     balance = BigDecimal("10500.50"),
+                    isFromCard = true,
+                    expectNullAccountCurrency = true
+                )
+            ),
+            ParserTestCase(
+                name = "Debit card withdrawal naming no place is an ATM withdrawal",
+                message = "تم سحب مبلغ  EGP 500.00  من بطاقة الخصم المباشر المنتهية بـ **1111 في 10/01/26 09:00 ، الرصيد المتاح EGP 1000.00",
+                sender = "CIB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500.00"),
+                    currency = "EGP",
+                    type = TransactionType.EXPENSE,
+                    merchant = "ATM Withdrawal",
+                    accountLast4 = "1111",
+                    balance = BigDecimal("1000.00"),
                     isFromCard = true,
                     expectNullAccountCurrency = true
                 )
@@ -338,7 +492,7 @@ class CIBEgyptParserTest {
     fun `factory routes CIB Arabic messages to CIB Egypt and drops the rest`(): List<DynamicTest> {
         val routed = listOf(
             "يرجى العلم انه تم تنفيذ تحويل لحظي بمبلغ 1500.00 جم إلى حسابك المنتهي بـ ********5678 من JANE DOE برقم مرجعي a1b2c3d4 بتاريخ 05-01-2026 18:21",
-            "تم سحب مبلغ  EGP 2000.00  من بطاقة الخصم المباشر المنتهية بـ **8765 من CIB NASR CITY BR في 08/01/26 20:49 ، الرصيد المتاح EGP 10500.50",
+            "تم سحب مبلغ  EGP 2000.00  من بطاقة الخصم المباشر المنتهية بـ **8765 من CIB SAMPLE BR في 08/01/26 20:49 ، الرصيد المتاح EGP 10500.50",
         ).map { message ->
             SimpleTestCase(
                 bankName = "CIB Egypt",

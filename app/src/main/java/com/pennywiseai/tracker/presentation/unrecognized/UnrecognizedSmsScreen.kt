@@ -59,10 +59,12 @@ fun UnrecognizedSmsScreen(
     onAddSuggestion: (AddTransaction) -> Unit,
     viewModel: UnrecognizedSmsViewModel = hiltViewModel()
 ) {
-    val unrecognizedMessages by viewModel.unrecognizedMessages.collectAsStateWithLifecycle()
+    val loadedMessages by viewModel.unrecognizedMessages.collectAsStateWithLifecycle()
+    val unrecognizedMessages = loadedMessages.orEmpty()
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val showReported by viewModel.showReported.collectAsStateWithLifecycle()
     val formatChanged by viewModel.formatChanged.collectAsStateWithLifecycle()
+    val unreadable by viewModel.unreadable.collectAsStateWithLifecycle()
     val taughtTemplates by viewModel.taughtTemplates.collectAsStateWithLifecycle()
     val taughtSenders by viewModel.taughtSenders.collectAsStateWithLifecycle()
     val autoAddOffers by viewModel.autoAddOffers.collectAsStateWithLifecycle()
@@ -76,6 +78,7 @@ fun UnrecognizedSmsScreen(
     }
     var selectedMessage by remember { mutableStateOf<UnrecognizedSmsEntity?>(null) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var reportMessage by remember { mutableStateOf<UnrecognizedSmsEntity?>(null) }
 
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -246,7 +249,9 @@ fun UnrecognizedSmsScreen(
                 }
             }
 
-            if (unrecognizedMessages.isEmpty()) {
+            if (loadedMessages == null) {
+                // Nothing until the first emission: the empty state would flash on every open.
+            } else if (unrecognizedMessages.isEmpty()) {
                 // Empty State
                 item {
                     PennyWiseEmptyState(
@@ -272,10 +277,9 @@ fun UnrecognizedSmsScreen(
                                 }
                             },
                             formatChanged = message.id in formatChanged,
+                            unreadable = message.id in unreadable,
                             onTeach = { viewModel.teachWaiting(message) },
-                            onReport = {
-                                viewModel.reportMessage(message)
-                            },
+                            onReport = { reportMessage = message },
                             onDelete = {
                                 selectedMessage = message
                                 showDeleteConfirmation = true
@@ -316,6 +320,25 @@ fun UnrecognizedSmsScreen(
             onAutoAdd = viewModel::setAutoAdd,
             onDelete = viewModel::deleteTemplate,
             onDismiss = { showTaughtTemplates = false }
+        )
+    }
+
+    // Reporting hands the whole message to a web page: say so before the browser opens.
+    reportMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { reportMessage = null },
+            title = { Text(stringResource(R.string.unrecognized_report_confirm_title)) },
+            text = { Text(stringResource(R.string.unrecognized_report_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { reportMessage = null; viewModel.reportMessage(message) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.unrecognized_report_confirm_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { reportMessage = null }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.unrecognized_cancel))
+                }
+            }
         )
     }
 
@@ -366,6 +389,7 @@ private fun UnrecognizedSmsItem(
     suggestion: ParsedTransaction?,
     onAddSuggestion: (ParsedTransaction) -> Unit,
     formatChanged: Boolean,
+    unreadable: Boolean,
     onTeach: () -> Unit,
     onReport: () -> Unit,
     onDelete: () -> Unit,
@@ -426,11 +450,11 @@ private fun UnrecognizedSmsItem(
                 SuggestionLine(tx, onAdd = { onAddSuggestion(tx) })
             }
 
-            if (formatChanged) {
+            if (formatChanged || unreadable) {
                 Text(
-                    text = stringResource(R.string.teach_format_changed),
+                    text = stringResource(if (formatChanged) R.string.teach_format_changed else R.string.teach_unreadable),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 

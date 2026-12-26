@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -31,7 +32,10 @@ import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
 import com.pennywiseai.tracker.data.repository.GoalProgress
 import com.pennywiseai.tracker.data.repository.GroupSummary
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
+import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.spending.CardTotals
+import com.pennywiseai.tracker.presentation.accounts.displayName
+import com.pennywiseai.tracker.presentation.reimbursements.pendingByCurrency
 import com.pennywiseai.tracker.ui.components.AmountByCurrency
 import com.pennywiseai.tracker.ui.components.BrandIcon
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
@@ -142,8 +146,8 @@ internal fun HomeLoansSection(
 @Composable
 private fun ActiveLoansSummaryCard(
     loans: List<com.pennywiseai.tracker.data.database.entity.LoanEntity>,
-    totalLentRemaining: java.math.BigDecimal,
-    totalBorrowedRemaining: java.math.BigDecimal,
+    totalLentRemaining: Map<String, com.pennywiseai.tracker.utils.Money>,
+    totalBorrowedRemaining: Map<String, com.pennywiseai.tracker.utils.Money>,
     currency: String,
     onClick: () -> Unit = {}
 ) {
@@ -174,11 +178,11 @@ private fun ActiveLoansSummaryCard(
                 // Both directions, what you owe first — a lender who also borrows
                 // used to see only "owed to you". Nothing in this currency → no line.
                 val subtitle = listOfNotNull(
-                    totalBorrowedRemaining.takeIf { it > java.math.BigDecimal.ZERO }?.let {
-                        stringResource(R.string.home_loans_you_owe, CurrencyFormatter.formatCurrency(it, currency))
+                    totalBorrowedRemaining.takeIf { t -> t.values.any { it.isPositive } }?.let {
+                        stringResource(R.string.home_loans_you_owe, CurrencyFormatter.formatByCurrency(it, fallbackCurrency = currency))
                     },
-                    totalLentRemaining.takeIf { it > java.math.BigDecimal.ZERO }?.let {
-                        stringResource(R.string.home_loans_owed_to_you, CurrencyFormatter.formatCurrency(it, currency))
+                    totalLentRemaining.takeIf { t -> t.values.any { it.isPositive } }?.let {
+                        stringResource(R.string.home_loans_owed_to_you, CurrencyFormatter.formatByCurrency(it, fallbackCurrency = currency))
                     },
                 ).joinToString(" · ")
                 if (subtitle.isNotEmpty()) {
@@ -195,6 +199,57 @@ private fun ActiveLoansSummaryCard(
                 color = loanColor,
                 fontWeight = FontWeight.Medium
             )
+        }
+    }
+}
+
+/** Money still to be paid back (#1725), one figure per currency; opens Reimbursements. */
+@Composable
+internal fun HomeReimbursementsSection(
+    pending: List<com.pennywiseai.tracker.data.database.entity.TransactionEntity>,
+    onNavigateToReimbursements: () -> Unit
+) {
+    val totals = remember(pending) { pendingByCurrency(pending) }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(Spacing.Layout.headerToContent)
+    ) {
+        HomeSectionHeader(
+            title = stringResource(R.string.reimburse_screen_title),
+            onSeeAll = onNavigateToReimbursements,
+            modifier = Modifier.padding(horizontal = Dimensions.Padding.content)
+        )
+        PennyWiseCardV2(
+            modifier = Modifier
+                .padding(horizontal = Dimensions.Padding.content)
+                .fillMaxWidth(),
+            onClick = onNavigateToReimbursements
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(Dimensions.Icon.medium)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    // Never one figure across currencies: "$600 · ₹500", or one mask when amounts are hidden.
+                    Text(
+                        text = CurrencyFormatter.formatByCurrency(totals),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = stringResource(R.string.reimburse_waiting_label) + " · " +
+                            pluralStringResource(R.plurals.reimburse_pending_count, pending.size, pending.size),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
     }
 }
@@ -328,7 +383,8 @@ internal fun HomeRecentTransactionsList(
  * currency (pre-converted in unified mode when a rate was found). Low balances say so in error.
  * A card's row is what's owed on it (#684); the cards' unused limit is one last row of its own,
  * per currency, over the cards with a limit set (#1393). It opens Accounts, where the cards'
- * totals are. Hidden amounts follow Home's one eye, on the hero.
+ * totals are; [showUnusedLimit] off drops that row (#1845). Hidden amounts follow Home's one
+ * eye, on the hero.
  */
 @Composable
 internal fun HomeAccountsSection(
@@ -336,9 +392,10 @@ internal fun HomeAccountsSection(
     creditCards: List<AccountBalanceEntity>,
     onNavigateToManageAccounts: () -> Unit,
     onAccountClick: (bankName: String, accountLast4: String) -> Unit,
+    showUnusedLimit: Boolean,
 ) {
     val accounts = accountBalances + creditCards
-    val cardsWithLimit = creditCards.count(CardTotals::hasLimit)
+    val cardsWithLimit = if (showUnusedLimit) creditCards.count(CardTotals::hasLimit) else 0
     val rowCount = accounts.size + if (cardsWithLimit > 0) 1 else 0
     Column(
         verticalArrangement = Arrangement.spacedBy(Spacing.Layout.headerToContent)
@@ -356,13 +413,8 @@ internal fun HomeAccountsSection(
                 val isLow = !isCard && account.lowBalanceThreshold?.let { account.balance <= it } == true
                 val subtitle = listOfNotNull(
                     "••${account.accountLast4}".takeIf { account.accountLast4 != AccountBalanceEntity.WALLET_ACCOUNT_MARKER },
-                    stringResource(
-                        when {
-                            isLow -> R.string.account_card_low_balance
-                            isCard -> R.string.account_card_type_credit
-                            else -> R.string.account_card_type_savings
-                        }
-                    )
+                    // The account's own type: a Current, Cash or Wallet account isn't "Savings".
+                    if (isLow) stringResource(R.string.account_card_low_balance) else account.getAccountType().displayName()
                 ).joinToString(" · ")
                 GroupedRow(
                     position = ListItemPosition.from(index, rowCount),

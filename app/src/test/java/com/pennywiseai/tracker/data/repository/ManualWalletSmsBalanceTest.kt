@@ -82,6 +82,29 @@ class ManualWalletSmsBalanceTest {
     @After
     fun tearDown() = unmockkStatic(ROOM_COMPAT)
 
+    // #1805: the account was deleted and added again; its old entry is still there.
+    @Test
+    fun `an account added over existing entries shows the typed balance and counts them once`() = runBlocking {
+        opening = null
+        manual = null
+        coEvery { balanceDao.insertBalance(any()) } answers {
+            val row = firstArg<AccountBalanceEntity>()
+            if (row.sourceType == AccountBalanceRepository.SOURCE_OPENING) opening = row.copy(id = 1) else manual = row.copy(id = 2)
+            1L
+        }
+        ledger += TransactionEntity(
+            id = 1, amount = BigDecimal("1000"), merchantName = "Synthetic", category = "Others",
+            transactionType = TransactionType.EXPENSE, dateTime = created, transactionHash = "h1",
+            bankName = BANK, accountNumber = ACCT, currency = "INR"
+        )
+
+        repo.seedManualAccount(balanceRow(AccountBalanceRepository.SOURCE_MANUAL, "4000"), BigDecimal("4000"))
+        assertBalance("4000")
+
+        spendByHand(2, "100")
+        assertBalance("3900")
+    }
+
     @Test
     fun `a spend entered by hand comes off the balance the SMS stated`() = runBlocking {
         smsStates("880")

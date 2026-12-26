@@ -12,7 +12,7 @@ import kotlinx.html.*
 /** /terms: the Terms of Service URL given to Google Play. */
 object TermsViews {
 
-    private const val PRIVACY_URL = "https://github.com/sarim2000/pennywiseai-tracker/blob/main/PRIVACY.md"
+    private const val PRIVACY_URL = "/privacy"
     private const val LICENSE_URL = "https://github.com/sarim2000/pennywiseai-tracker/blob/main/LICENSE"
     private const val ISSUES_URL = "https://github.com/sarim2000/pennywiseai-tracker/issues"
     private const val DISCORD_URL = "https://discord.gg/H3xWeMWjKQ"
@@ -120,7 +120,7 @@ object TermsViews {
         }
     }
 
-    private val termsStyles = """
+    internal val termsStyles = """
         .terms h1 { margin-bottom: 14px; }
         .terms-updated { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; margin: 0 0 20px !important; border-radius: var(--r-full); background: var(--secondary-container); color: var(--on-secondary-container) !important; font-size: 14px; font-weight: 600; }
         .terms .lede { margin: 0 0 8px; }

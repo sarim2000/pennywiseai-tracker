@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,7 @@ import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.CurrencyUtils
+import com.pennywiseai.tracker.utils.toUtcDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -131,6 +133,7 @@ internal fun DateTimeField(
                 .padding(Spacing.sm)
                 .clickable(
                     onClick = { showDatePicker = true },
+                    role = Role.Button,
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() }
                 ),
@@ -169,7 +172,7 @@ internal fun DateTimeField(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = Spacing.sm, vertical = Spacing.sm)
-                .clickable { showTimePicker = true },
+                .clickable(role = Role.Button) { showTimePicker = true },
             contentAlignment = Alignment.CenterEnd
         ) {
             Row(
@@ -177,9 +180,9 @@ internal fun DateTimeField(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End
             ) {
-                val hour = if (dateTime.hour % 12 == 0) 12 else dateTime.hour % 12
+                val use24Hour = AppDates.use24Hour
+                val hour = if (use24Hour) dateTime.hour else if (dateTime.hour % 12 == 0) 12 else dateTime.hour % 12
                 val minute = dateTime.minute
-                val amPm = if (dateTime.hour < 12) "AM" else "PM"
 
                 Box(
                     modifier = Modifier
@@ -216,9 +219,9 @@ internal fun DateTimeField(
                         modifier = Modifier.padding(Spacing.xs)
                     )
                 }
-                Box(modifier = Modifier.padding(Spacing.xs)) {
+                if (!use24Hour) Box(modifier = Modifier.padding(Spacing.xs)) {
                     Text(
-                        text = amPm,
+                        text = dateTime.format(AppDates.pattern("a")),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -237,9 +240,7 @@ internal fun DateTimeField(
             confirmButton = {
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let { millis ->
-                        val newDate = java.time.Instant.ofEpochMilli(millis)
-                            .atZone(java.time.ZoneId.systemDefault())
-                            .toLocalDate()
+                        val newDate = millis.toUtcDate()
                         onDateTimeChange(dateTime.withYear(newDate.year)
                             .withMonth(newDate.monthValue)
                             .withDayOfMonth(newDate.dayOfMonth))

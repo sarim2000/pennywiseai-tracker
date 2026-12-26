@@ -19,6 +19,7 @@ import com.pennywiseai.tracker.data.database.dao.MerchantAliasDao
 import com.pennywiseai.tracker.data.database.dao.MerchantMappingDao
 import com.pennywiseai.tracker.data.database.dao.ProfileDao
 import com.pennywiseai.tracker.data.database.dao.RecurringTransactionDao
+import com.pennywiseai.tracker.data.database.dao.RefundLinkDao
 import com.pennywiseai.tracker.data.database.dao.RuleApplicationDao
 import com.pennywiseai.tracker.data.database.dao.RuleDao
 import com.pennywiseai.tracker.data.database.dao.SubscriptionDao
@@ -49,6 +50,7 @@ import com.pennywiseai.tracker.data.database.entity.MerchantAliasEntity
 import com.pennywiseai.tracker.data.database.entity.MerchantMappingEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.RecurringTransactionEntity
+import com.pennywiseai.tracker.data.database.entity.RefundLinkEntity
 import com.pennywiseai.tracker.data.database.entity.RuleApplicationEntity
 import com.pennywiseai.tracker.data.database.entity.RuleEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
@@ -71,7 +73,7 @@ import com.pennywiseai.tracker.data.database.entity.WebhookProfileEntity
  * that needs to record the version it was exported against. Bump this in lock-
  * step with any schema change.
  */
-const val SCHEMA_VERSION = 75
+const val SCHEMA_VERSION = 84
 
 /**
  * The PennyWise Room database.
@@ -84,7 +86,7 @@ const val SCHEMA_VERSION = 75
  * @property autoMigrations List of automatic migrations between versions.
  */
 @Database(
-    entities = [TransactionEntity::class, SubscriptionEntity::class, ChatMessage::class, MerchantMappingEntity::class, MerchantAliasEntity::class, CategoryEntity::class, AccountBalanceEntity::class, UnrecognizedSmsEntity::class, CardEntity::class, RuleEntity::class, RuleApplicationEntity::class, ExchangeRateEntity::class, BudgetEntity::class, BudgetCategoryEntity::class, BudgetMonthSnapshotEntity::class, BudgetCategoryMonthSnapshotEntity::class, TransactionSplitEntity::class, BankNotificationEntity::class, LoanEntity::class, TransactionGroupEntity::class, ProfileEntity::class, TagEntity::class, TransactionTagCrossRef::class, RecurringTransactionEntity::class, WebhookProfileEntity::class, WebhookLogEntity::class, WebhookCursorEntity::class, WebhookDeliveredTransactionEntity::class, GoalEntity::class, GoalContributionEntity::class, LoanShareEntity::class, TripExclusionEntity::class],
+    entities = [TransactionEntity::class, SubscriptionEntity::class, ChatMessage::class, MerchantMappingEntity::class, MerchantAliasEntity::class, CategoryEntity::class, AccountBalanceEntity::class, UnrecognizedSmsEntity::class, CardEntity::class, RuleEntity::class, RuleApplicationEntity::class, ExchangeRateEntity::class, BudgetEntity::class, BudgetCategoryEntity::class, BudgetMonthSnapshotEntity::class, BudgetCategoryMonthSnapshotEntity::class, TransactionSplitEntity::class, BankNotificationEntity::class, LoanEntity::class, TransactionGroupEntity::class, ProfileEntity::class, TagEntity::class, TransactionTagCrossRef::class, RecurringTransactionEntity::class, WebhookProfileEntity::class, WebhookLogEntity::class, WebhookCursorEntity::class, WebhookDeliveredTransactionEntity::class, GoalEntity::class, GoalContributionEntity::class, LoanShareEntity::class, TripExclusionEntity::class, RefundLinkEntity::class],
     version = SCHEMA_VERSION,
     exportSchema = true,
     autoMigrations = [
@@ -147,12 +149,30 @@ const val SCHEMA_VERSION = 75
         // table (#1463) — purely additive (ADD COLUMN + CREATE TABLE).
         AutoMigration(from = 72, to = 73),
         // 74→75 indexes transactions.date_time for period queries — purely additive (CREATE INDEX).
-        AutoMigration(from = 74, to = 75)
+        AutoMigration(from = 74, to = 75),
+        // 76→77 adds subscriptions.my_share_amount and share_split_count, a shared
+        // bill's part that is yours — purely additive (ADD COLUMN).
+        AutoMigration(from = 76, to = 77),
+        // 78→79 adds transactions.counts_as_investment and account_balances.invested_base
+        // (#1799) — purely additive; no account is of the Investment type before it.
+        AutoMigration(from = 78, to = 79),
+        // 79→80 adds transactions.loan_credit (#1757), null on every existing row — purely additive.
+        AutoMigration(from = 79, to = 80),
+        // 81→82 adds budgets.scope_profile_id and scope_accounts (#1750, #1695), null on
+        // every existing budget, which keeps counting every account — purely additive.
+        AutoMigration(from = 81, to = 82),
+        // 82→83 adds transactions.pays_card and counts_card_bill (#1888).
+        AutoMigration(from = 82, to = 83),
+        // 83→84 adds goals.profile_id (#1695), null on every existing goal, which stays listed in every profile.
+        AutoMigration(from = 83, to = 84),
         // 67→68 adds transactions.transfer_pair_id and links existing pairs: manual.
         // 68→69 adds the card bill columns to account_balances: manual.
         // 69→70 adds the rollover setting to budgets: manual.
         // 70→71 adds subscriptions.total_payments and payments_made: manual.
         // 71→72 adds transactions.reimbursement_status and reimbursed_by_id: manual.
+        // 75→76 adds refund_links and the two refund totals, and turns reimbursement links into refund links: manual.
+        // 77→78 adds transactions.counts_as_spending and flags transfers into Loan accounts (#1830): manual.
+        // 80→81 adds account_balances.currency_chosen and backfills it (#1865): manual.
     ]
 )
 @ColumnTypeConverters(Converters::class)
@@ -183,6 +203,7 @@ abstract class PennyWiseDatabase : RoomDatabase() {
     abstract fun webhookDeliveredTransactionDao(): WebhookDeliveredTransactionDao
     abstract fun webhookCursorDao(): WebhookCursorDao
     abstract fun goalDao(): GoalDao
+    abstract fun refundLinkDao(): RefundLinkDao
 
     companion object {
         const val DATABASE_NAME = "pennywise_database"

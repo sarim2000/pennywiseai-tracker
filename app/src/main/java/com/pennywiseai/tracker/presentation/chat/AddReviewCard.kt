@@ -86,7 +86,6 @@ import com.pennywiseai.tracker.utils.CurrencyFormatter
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 
 /**
  * What the model proposed from one message. Nothing is written until the user taps Add (#170).
@@ -390,4 +389,4 @@ private fun ReviewRowEditSheet(
 }
 
 // Built on each use: one built once keeps the language the app started in.
-private val DATE get() = DateTimeFormatter.ofPattern("d MMM yyyy")
+private val DATE get() = com.pennywiseai.tracker.utils.AppDates.dateFormatter()

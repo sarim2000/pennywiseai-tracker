@@ -16,6 +16,7 @@ class AppDatesTest {
     @After
     fun reset() {
         AppDates.dateFormatStyle = DateFormatStyle.AUTO
+        AppDates.use24Hour = false
     }
 
     @Test
@@ -23,6 +24,13 @@ class AppDatesTest {
         for (tag in listOf("ar", "ar-JO", "ar-LB", "ar-IQ", "ar-MA", "ar-DZ", "ar-SA")) {
             assertEquals(tag, "31 أكتوبر", oct31.format(AppDates.pattern("d MMMM", Locale.forLanguageTag(tag))))
         }
+    }
+
+    @Test
+    fun dayMonth_addsTheYearOnlyWhenItIsNotThisOne() {
+        AppDates.dateFormatStyle = DateFormatStyle.DAY_MONTH_YEAR
+        assertEquals(oct31.format(AppDates.dayMonthFormatter()), AppDates.dayMonth(oct31, today = LocalDate.of(2026, 1, 1)))
+        assertEquals(oct31.format(AppDates.dateFormatter()), AppDates.dayMonth(oct31, today = LocalDate.of(2025, 12, 31)))
     }
 
     @Test
@@ -55,5 +63,16 @@ class AppDatesTest {
         assertEquals("31/10/2026 · 3:45 PM", at.format(AppDates.dateTimeFormatter(base = Locale.ENGLISH)))
         assertEquals("Sat, 31/10/2026 · 3:45 PM", at.format(AppDates.dateTimeFormatter(weekday = true, base = Locale.ENGLISH)))
         assertEquals("31/10 · 3:45 PM", at.format(AppDates.dayMonthTimeFormatter(Locale.ENGLISH)))
+    }
+
+    @Test
+    fun time_followsThePhones24HourSetting() {
+        AppDates.dateFormatStyle = DateFormatStyle.DMY_NUMERIC
+        val at = LocalDateTime.of(2026, 10, 31, 15, 45)
+        AppDates.use24Hour = true
+        assertEquals("15:45", at.format(AppDates.timeFormatter(Locale.ENGLISH)))
+        assertEquals("31/10 · 15:45", at.format(AppDates.dayMonthTimeFormatter(Locale.ENGLISH)))
+        AppDates.use24Hour = false
+        assertEquals("3:45 PM", at.format(AppDates.timeFormatter(Locale.ENGLISH)))
     }
 }

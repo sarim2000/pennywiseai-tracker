@@ -26,6 +26,7 @@ class FaysalBankParserTest {
                     type = TransactionType.TRANSFER,
                     merchant = "DEMO RECIPIENT",
                     accountLast4 = "1234",
+                    fromAccount = "1234",
                     reference = "960855"
                 )
             ),
@@ -39,6 +40,7 @@ class FaysalBankParserTest {
                     type = TransactionType.TRANSFER,
                     merchant = "SAMPLE BENEFICIARY",
                     accountLast4 = "1234",
+                    fromAccount = "1234",
                     reference = "950900"
                 )
             ),

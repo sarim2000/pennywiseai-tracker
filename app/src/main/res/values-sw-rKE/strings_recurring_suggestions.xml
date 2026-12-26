@@ -24,6 +24,7 @@
     <string name="subscription_suggestion_sheet_next">Malipo yajayo yanatarajiwa %1$s</string>
     <string name="subscription_suggestion_sheet_track">Fuatilia bili</string>
     <string name="subscription_suggestion_sheet_helper">Utapata kikumbusho siku moja kabla ya kila malipo.</string>
+    <!-- A payment in the review sheet, tapped open to show its SMS -->
     <!-- Snackbars. %1$s: merchant name -->
     <string name="subscriptions_suggestion_tracked">Sasa inafuatilia %1$s</string>
     <string name="subscriptions_suggestion_already_tracked">%1$s tayari inafuatiliwa</string>

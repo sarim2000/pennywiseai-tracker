@@ -3,4 +3,6 @@
     <!-- "Bill due tomorrow" reminder for subscriptions -->
     <!-- %1$s: the subscription's name, e.g. "Rent" -->
     <!-- %1$s: amount with currency; %2$s: billing cycle, e.g. "Monthly" -->
+    <!-- %1$s: the credit card's name, e.g. "HDFC Regalia" -->
+    <!-- %1$s: the credit card's name; %2$d: days until the due date -->
 </resources>

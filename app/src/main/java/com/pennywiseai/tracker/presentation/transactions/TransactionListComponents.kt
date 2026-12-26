@@ -217,15 +217,16 @@ private fun dayFlows(
     convertedAmounts: Map<Long, BigDecimal>,
     displayCurrency: String?
 ): List<Pair<String, BigDecimal>> = rows.mapNotNull { tx ->
-    val sign = when (tx.transactionType) {
+    // As the totals count it: loans, lent shares and excluded rows drop out, and a loan EMI is spent (#1830).
+    val countedRow = (if (splitShares != null) splitShares.forTotals(tx) else tx.forTotals())
+        ?: return@mapNotNull null
+    val sign = when (countedRow.transactionType) {
         TransactionType.INCOME -> BigDecimal.ONE
         TransactionType.EXPENSE -> BigDecimal.ONE.negate()
         // Card spend, like transfers, stays out of Spent / Money in, so out of the net too.
         TransactionType.CREDIT, TransactionType.TRANSFER, TransactionType.INVESTMENT -> return@mapNotNull null
     }
-    // As the totals count it: loans, lent shares and excluded rows drop out.
-    val counted = (if (splitShares != null) splitShares.forTotals(tx) else tx.forTotals())?.amount
-        ?: return@mapNotNull null
+    val counted = countedRow.amount
     val shown = splitShares?.shownAmount(tx) ?: tx.amount
     val converted = convertedAmounts[tx.id]
     if (converted != null && displayCurrency != null && shown.signum() != 0) {
@@ -308,21 +309,29 @@ internal fun dayTitle(day: LocalDate, today: LocalDate = LocalDate.now()): Strin
 internal fun EmptyTransactionsState(
     searchQuery: String,
     selectedPeriod: TimePeriod,
+    /** A filter other than the period narrows the list. */
+    hasFilters: Boolean = false,
+    onClearFilters: () -> Unit = {},
     onAddClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val headline = when {
         searchQuery.isNotEmpty() -> stringResource(R.string.txn_list_empty_no_results, searchQuery)
+        hasFilters -> stringResource(R.string.txn_list_empty_filtered)
         selectedPeriod != TimePeriod.ALL -> stringResource(R.string.txn_list_empty_period, selectedPeriod.label.lowercase())
         else -> stringResource(R.string.txn_list_empty_title)
     }
     val description = when {
         searchQuery.isNotEmpty() -> stringResource(R.string.txn_list_empty_search_hint)
+        hasFilters -> stringResource(R.string.txn_list_empty_filtered_hint)
         selectedPeriod != TimePeriod.ALL -> stringResource(R.string.txn_list_empty_period_hint)
         else -> stringResource(R.string.txn_list_empty_hint)
     }
-    val actionLabel = if (searchQuery.isEmpty() && selectedPeriod == TimePeriod.ALL) stringResource(R.string.txn_list_add_transaction) else null
-    val onAction = if (actionLabel != null) onAddClick else null
+    val (actionLabel, onAction) = when {
+        searchQuery.isNotEmpty() || hasFilters -> stringResource(R.string.txn_list_clear_filters) to onClearFilters
+        selectedPeriod == TimePeriod.ALL -> stringResource(R.string.txn_list_add_transaction) to onAddClick
+        else -> null to null
+    }
 
     Box(
         modifier = modifier

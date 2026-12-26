@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:configure="com.pennywiseai.tracker.widget.GoalWidgetConfigActivity"
     android:widgetFeatures="reconfigurable"
     android:initialLayout="@layout/widget_loading"
@@ -15,4 +16,6 @@
     android:previewLayout="@layout/goal_widget_preview"
     android:description="@string/widget_description_goal"
     android:updatePeriodMillis="1800000"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    app:widgetStyle="colorful"
+    app:widgetSize="medium" />

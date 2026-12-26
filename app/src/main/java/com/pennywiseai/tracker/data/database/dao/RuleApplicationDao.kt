@@ -20,6 +20,15 @@ interface RuleApplicationDao {
     @Query("SELECT COUNT(*) FROM rule_applications WHERE rule_id = :ruleId")
     suspend fun getApplicationCountForRule(ruleId: String): Int
 
+    /** The rules that changed a transaction, by their current names, oldest first. */
+    @Query(
+        """
+        SELECT r.name FROM rule_applications a JOIN transaction_rules r ON r.id = a.rule_id
+        WHERE a.transaction_id = :transactionId GROUP BY r.id ORDER BY MIN(a.applied_at)
+        """
+    )
+    fun observeRuleNamesForTransaction(transactionId: String): Flow<List<String>>
+
     @Query("DELETE FROM rule_applications")
     suspend fun deleteAllApplications()
 

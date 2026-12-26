@@ -9,10 +9,12 @@ import com.pennywiseai.tracker.data.database.entity.CardEntity
 import com.pennywiseai.tracker.data.database.entity.CardType
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.preferences.AccountOrderStore
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.CardRepository
+import com.pennywiseai.tracker.data.repository.moveScopedBudgets
 import com.pennywiseai.tracker.domain.model.AccountType
 import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.model.toDatabaseString
@@ -41,7 +43,8 @@ data class ManageAccountsUiState(
     val orphanedCards: List<CardEntity> = emptyList(),
     /** Where each credit card stands with its bill, for the cards' totals. */
     val cardBills: List<CardBillStatus> = emptyList(),
-    val isLoading: Boolean = false,
+    /** True until the accounts' first emission, so the empty state doesn't flash. */
+    val isLoading: Boolean = true,
     val errorMessage: UiText? = null,
     val successMessage: UiText? = null,
     // F-Droid-only contextual support nudge after a merge (a Pro-equivalent
@@ -49,19 +52,24 @@ data class ManageAccountsUiState(
     val showSupportNudge: Boolean = false
 )
 
-/** Cash and wallets have no card or account number, so their identifier is optional. */
+/** Cash, wallets and investments have no card or account number, so their identifier is optional. */
 internal val AccountType.identifierIsOptional: Boolean
-    get() = this == AccountType.CASH || this == AccountType.WALLET
+    get() = this == AccountType.CASH || this == AccountType.WALLET || this == AccountType.INVESTMENT
+
+/** A bank account can be overdrawn, so its balance may be entered below zero; nothing else's can. */
+internal val AccountType.canBeOverdrawn: Boolean
+    get() = this == AccountType.SAVINGS || this == AccountType.CURRENT
 
 /**
  * The identifier an account is saved under: what was typed, else "CASH" for cash and the
  * marker SMS-parsed wallets already use ([AccountBalanceEntity.WALLET_ACCOUNT_MARKER]) so
- * a manual wallet named like the parser's ("PhonePe Wallet") is the same account.
+ * a manual wallet named like the parser's ("PhonePe Wallet") is the same account. An
+ * investment (#1799) takes the marker too: it's known by its name alone.
  */
 internal fun accountIdentifier(type: AccountType, typed: String): String = when {
     typed.isNotEmpty() -> typed
     type == AccountType.CASH -> "CASH"
-    type == AccountType.WALLET -> AccountBalanceEntity.WALLET_ACCOUNT_MARKER
+    type == AccountType.WALLET || type == AccountType.INVESTMENT -> AccountBalanceEntity.WALLET_ACCOUNT_MARKER
     else -> typed
 }
 
@@ -81,18 +89,30 @@ internal fun isAccountFormValid(bankName: String, last4: String, balance: String
     bankName.isNotBlank() &&
         (type.identifierIsOptional || last4.length == 4) &&
         balance.isNotBlank() &&
-        balance.toDoubleOrNull() != null
+        balance.toDoubleOrNull() != null &&
+        // Switching to another type after typing an overdraft mustn't save it there.
+        (type.canBeOverdrawn || !balance.startsWith("-"))
+
+/** A card's limit: blank for none, else above zero. A limit of 0 would show as no credit left. */
+internal fun isCreditLimitValid(limit: String): Boolean =
+    limit.isBlank() || (limit.toBigDecimalOrNull()?.signum() ?: 0) > 0
 
 data class AccountFormState(
     val bankName: String = "",
     val accountLast4: String = "",
     val balance: String = "",
     val creditLimit: String = "",
+    val invested: String = "",
     val accountType: AccountType = AccountType.SAVINGS,
     val currency: String = "INR",
     val isValid: Boolean = false,
     val errorMessage: UiText? = null
-)
+) {
+    /** [isValid], what was invested is a number when typed (left blank, it's the value, #1799), and a card's limit is valid. */
+    val canSave: Boolean
+        get() = isValid && (accountType != AccountType.INVESTMENT || invested.isBlank() || invested.toBigDecimalOrNull() != null) &&
+            (accountType != AccountType.CREDIT || isCreditLimitValid(creditLimit))
+}
 
 data class PendingProfileReassign(
     val bankName: String,
@@ -115,6 +135,10 @@ class ManageAccountsViewModel @Inject constructor(
     private val cardBillsLoader: CardBillsLoader,
 ) : ViewModel() {
     private val bankAccountMerges = BankAccountMergeStore(context)
+    private val accountOrderStore = AccountOrderStore(context)
+
+    /** The user's account order (#1395); [uiState]'s accounts are sorted by it. */
+    private val accountOrder = MutableStateFlow(accountOrderStore.keys())
 
     /**
      * Drives the Merge-accounts action — Pro-only gate. Free users still
@@ -148,9 +172,9 @@ class ManageAccountsViewModel @Inject constructor(
                 .collect { keys -> _uiState.update { it.copy(unanchoredAccounts = keys) } }
         }
         viewModelScope.launch {
-            accountBalanceRepository.getAllLatestBalances()
+            combine(accountBalanceRepository.getAllLatestBalances(), accountOrder, AccountOrderStore::sorted)
                 .collect { accounts ->
-                    _uiState.update { it.copy(accounts = accounts) }
+                    _uiState.update { it.copy(accounts = accounts, isLoading = false) }
                 }
         }
         loadHiddenAccounts()
@@ -211,6 +235,7 @@ class ManageAccountsViewModel @Inject constructor(
         _formState.update {
             it.copy(
                 bankName = name,
+                errorMessage = null,
                 isValid = validateForm(name, it.accountLast4, it.balance, it.accountType)
             )
         }
@@ -224,6 +249,7 @@ class ManageAccountsViewModel @Inject constructor(
                 val id = accountIdentifier(type, last4)
                 it.copy(
                     accountLast4 = id,
+                    errorMessage = null,
                     isValid = validateForm(it.bankName, id, it.balance, it.accountType)
                 )
             }
@@ -231,8 +257,8 @@ class ManageAccountsViewModel @Inject constructor(
     }
 
     fun updateBalance(balance: String) {
-        // Only allow valid numeric input
-        if (balance.isEmpty() || balance.matches(Regex("^\\d*\\.?\\d*$"))) {
+        // Only allow valid numeric input; an overdraft's minus is checked in the form's validity.
+        if (balance.isEmpty() || balance.matches(Regex("^-?\\d*\\.?\\d*$"))) {
             _formState.update {
                 it.copy(
                     balance = balance,
@@ -249,12 +275,19 @@ class ManageAccountsViewModel @Inject constructor(
         }
     }
 
+    fun updateInvested(invested: String) {
+        if (invested.isEmpty() || invested.matches(Regex("^\\d*\\.?\\d*$"))) {
+            _formState.update { it.copy(invested = invested) }
+        }
+    }
+
     fun updateAccountType(type: AccountType) {
         _formState.update {
             val id = identifierAfterTypeChange(it.accountType, type, it.accountLast4)
             it.copy(
                 accountType = type,
                 accountLast4 = id,
+                errorMessage = null,
                 isValid = validateForm(it.bankName, id, it.balance, type)
             )
         }
@@ -264,9 +297,11 @@ class ManageAccountsViewModel @Inject constructor(
         return isAccountFormValid(bankName, last4, balance, accountType)
     }
 
-    fun addAccount() {
+    /** Calls [onSaved] once the account is written; a duplicate shows the form's error instead. */
+    fun addAccount(onSaved: () -> Unit) {
         val state = _formState.value
-        if (!state.isValid) return
+        if (!state.canSave) return
+        _formState.update { it.copy(errorMessage = null) }
 
         viewModelScope.launch {
             // Check for duplicates
@@ -296,6 +331,7 @@ class ManageAccountsViewModel @Inject constructor(
                 isCreditCard = isCredit,
                 accountType = state.accountType.toDatabaseString(),
                 currency = state.currency,
+                currencyChosen = true,
                 sourceType = "MANUAL"
             )
             if (template.isLiability) {
@@ -306,11 +342,16 @@ class ManageAccountsViewModel @Inject constructor(
             } else {
                 // Cash/regular manual account: seed an OPENING anchor + current row so
                 // its balance derives from opening + Σ(transactions) going forward.
-                accountBalanceRepository.seedManualAccount(template, BigDecimal(state.balance))
+                accountBalanceRepository.seedManualAccount(
+                    template,
+                    BigDecimal(state.balance),
+                    invested = (state.invested.toBigDecimalOrNull() ?: BigDecimal(state.balance)).takeIf { template.isInvestment }
+                )
             }
 
             // Clear form (keep the base currency as the next default)
             _formState.value = AccountFormState(currency = baseCurrency)
+            onSaved()
         }
     }
 
@@ -329,7 +370,8 @@ class ManageAccountsViewModel @Inject constructor(
                     bankName = bankName,
                     accountLast4 = accountLast4,
                     balance = newBalance,
-                    creditLimit = newLimit,
+                    // A blank or zero limit is no limit, not one the whole balance is over.
+                    creditLimit = newLimit.takeIf { it.signum() > 0 },
                     timestamp = LocalDateTime.now(),
                     isCreditCard = true,
                     // Keep the resolved currency (see updateAccountBalance) so stamping
@@ -337,7 +379,8 @@ class ManageAccountsViewModel @Inject constructor(
                     currency = CurrencyFormatter.resolveAccountCurrency(
                         sourceType = latestBalance?.sourceType,
                         storedCurrency = latestBalance?.currency ?: "INR",
-                        bankName = bankName
+                        bankName = bankName,
+                        currencyChosen = latestBalance?.currencyChosen == true
                     ),
                     accountType = latestBalance?.accountType,
                     profileId = latestBalance?.profileId ?: ProfileEntity.PERSONAL_ID,
@@ -370,6 +413,21 @@ class ManageAccountsViewModel @Inject constructor(
         // Update UI state
         _uiState.update { it.copy(hiddenAccounts = hidden) }
     }
+
+    /**
+     * Saves the order dragged in the reorder sheet: [keys] first, then every other
+     * account (ignored ones) where it was. Keys of deleted accounts are dropped.
+     */
+    fun reorderAccounts(keys: List<String>) {
+        val all = _uiState.value.accounts.map { IgnoredAccountsStore.keyFor(it.bankName, it.accountLast4) }
+        val order = (keys + all).distinct()
+        accountOrderStore.replaceAll(order)
+        accountOrder.value = order
+    }
+
+    /** Only an account kept by hand can be an investment (#1799): an SMS move can't tell money put in from gains. */
+    suspend fun canBeInvestment(account: AccountBalanceEntity): Boolean =
+        account.isInvestment || accountBalanceRepository.isManualAccount(account.bankName, account.accountLast4)
 
     fun isAccountHidden(bankName: String, accountLast4: String): Boolean {
         val key = IgnoredAccountsStore.keyFor(bankName, accountLast4)
@@ -469,22 +527,14 @@ class ManageAccountsViewModel @Inject constructor(
     ) {
         viewModelScope.launch {
             try {
-                val existing = cardRepository.getCardById(cardId)
-                if (existing == null) {
-                    // The card was removed from another session between the
-                    // dialog opening and Save. Surface it so the user isn't
-                    // left wondering why nothing happened.
-                    _uiState.update {
-                        it.copy(errorMessage = UiText.Res(R.string.manage_accounts_msg_card_missing))
-                    }
-                    return@launch
-                }
                 // One transaction: if the account can't be made, the card stays as it
                 // was rather than becoming a CREDIT card that no list shows.
                 // Under the SMS lock: an SMS saved between the replay reading the card's
-                // transactions and its own balance write would be counted twice.
-                val saved = BankAccountMergeStore.mutationMutex.withLock {
-                    database.withTransaction {
+                // transactions and its own balance write would be counted twice. The card
+                // is read under it too, so an SMS that updated it while Save waited is kept.
+                val (existing, saved) = BankAccountMergeStore.mutationMutex.withLock {
+                    val existing = cardRepository.getCardById(cardId) ?: return@withLock null
+                    existing to database.withTransaction {
                         // A credit card is its own account. The card list drops it once it
                         // isn't DEBIT, so give it that account now rather than at its next SMS.
                         // Under the card's bank before this edit: its SMS are stored there,
@@ -513,6 +563,14 @@ class ManageAccountsViewModel @Inject constructor(
                         )
                         true
                     }
+                } ?: run {
+                    // The card was removed from another session between the
+                    // dialog opening and Save. Surface it so the user isn't
+                    // left wondering why nothing happened.
+                    _uiState.update {
+                        it.copy(errorMessage = UiText.Res(R.string.manage_accounts_msg_card_missing))
+                    }
+                    return@launch
                 }
                 if (!saved) {
                     _uiState.update {
@@ -540,8 +598,11 @@ class ManageAccountsViewModel @Inject constructor(
     fun deleteAccount(bankName: String, accountLast4: String) {
         viewModelScope.launch {
             try {
-                // Unlink any cards linked to this account
-                val linkedCards = _uiState.value.linkedCards[accountLast4] ?: emptyList()
+                // Before the unlink: a budget limited to this account keeps counting its cards' rows.
+                database.moveScopedBudgets(bankName, accountLast4, to = null)
+
+                // Unlink any cards linked to this account, not to another bank's with the same last 4
+                val linkedCards = _uiState.value.linkedCards[accountLast4].orEmpty().filter { it.bankName == bankName }
                 linkedCards.forEach { card ->
                     cardRepository.unlinkCard(card.id)
                 }
@@ -629,7 +690,9 @@ class ManageAccountsViewModel @Inject constructor(
                     }
                     return@launch
                 }
-                if (source.isCreditCard != target.isCreditCard || source.isLoan != target.isLoan) {
+                if (source.isCreditCard != target.isCreditCard || source.isLoan != target.isLoan ||
+                    source.isInvestment || target.isInvestment
+                ) {
                     _uiState.update {
                         it.copy(errorMessage = UiText.Res(R.string.manage_accounts_msg_merge_card_mismatch))
                     }
@@ -643,6 +706,9 @@ class ManageAccountsViewModel @Inject constructor(
                 // exist after this block commits.
                 val moved = BankAccountMergeStore.mutationMutex.withLock {
                     val movedRows = database.withTransaction {
+                        database.moveScopedBudgets(
+                            source.bankName, source.accountLast4, to = target.bankName to target.accountLast4, merged = true
+                        )
                         // Self-transfer rows (#385) reference accounts via
                         // `fromAccount` / `toAccount`. Re-target any references
                         // to the source so the detail screen's From → To stays
@@ -707,6 +773,11 @@ class ManageAccountsViewModel @Inject constructor(
                 _uiState.update { it.copy(errorMessage = UiText.Res(R.string.manage_accounts_msg_merge_failed, listOf("${e.message}"))) }
             }
         }
+    }
+
+    /** Clears [shown] once its snackbar is done; a newer error stays to be shown. */
+    fun clearErrorMessage(shown: UiText) {
+        _uiState.update { if (it.errorMessage == shown) it.copy(errorMessage = null) else it }
     }
 
     fun dismissSupportNudge() {
@@ -816,59 +887,80 @@ class ManageAccountsViewModel @Inject constructor(
                         ignoredAccountsStore.replaceAll(hidden)
                         _uiState.update { it.copy(hiddenAccounts = hidden) }
                     }
+                    // The renamed account keeps its place in the user's order (#1395).
+                    if (oldKey in accountOrder.value) {
+                        // A key left behind by a deleted account of the new name would take the place instead.
+                        val order = accountOrder.value.filter { it != newKey }.map { if (it == oldKey) newKey else it }
+                        accountOrderStore.replaceAll(order)
+                        accountOrder.value = order
+                    }
                 }
 
-                // Type change (#792): re-tags every row of the account. It takes effect
-                // for totals and future balance math at once; past transactions and
-                // past balance figures are left as they are.
-                val beforeTypeChange = accountBalanceRepository.getLatestBalance(newBankName, accountLast4)
-                if (beforeTypeChange != null && beforeTypeChange.getAccountType() != newType) {
-                    accountBalanceRepository.setAccountType(newBankName, accountLast4, newType)
-                }
+                // One write: a run cut short between the type and the figures, then retried, would
+                // see an investment already and leave what was invested at the old balance (#1799).
+                accountBalanceRepository.inTransaction {
+                    // Type change (#792): re-tags every row of the account. It takes effect
+                    // for totals and future balance math at once; past transactions and
+                    // past balance figures are left as they are.
+                    val beforeTypeChange = accountBalanceRepository.getLatestBalance(newBankName, accountLast4)
+                    if (beforeTypeChange != null && beforeTypeChange.getAccountType() != newType) {
+                        accountBalanceRepository.setAccountType(newBankName, accountLast4, newType)
+                    }
 
-                // Get existing balance to preserve profileId and other properties
-                val latestBalance = accountBalanceRepository.getLatestBalance(newBankName, accountLast4)
-                val resolvedCurrency = newCurrency ?: CurrencyFormatter.resolveAccountCurrency(
-                    sourceType = latestBalance?.sourceType,
-                    storedCurrency = latestBalance?.currency ?: "INR",
-                    bankName = newBankName
-                )
-
-                if (latestBalance?.isLiability != true && accountBalanceRepository.isManualAccount(newBankName, accountLast4)) {
-                    // Manual/cash account: balance is derived. Atomically update the
-                    // currency on its anchor rows and back-solve the opening from the
-                    // typed balance (option b) instead of inserting a snapshot the next
-                    // recompute would overwrite.
-                    accountBalanceRepository.updateManualBalanceAndCurrency(
+                    // Get existing balance to preserve profileId and other properties
+                    val latestBalance = accountBalanceRepository.getLatestBalance(newBankName, accountLast4)
+                    val shownCurrency = CurrencyFormatter.resolveAccountCurrency(
+                        sourceType = latestBalance?.sourceType,
+                        storedCurrency = latestBalance?.currency ?: "INR",
                         bankName = newBankName,
-                        accountLast4 = accountLast4,
-                        currency = resolvedCurrency,
-                        targetBalance = newBalance
+                        currencyChosen = latestBalance?.currencyChosen == true
                     )
-                } else if (latestBalance == null || !latestBalance.matches(newBalance, newCreditLimit, resolvedCurrency)) {
-                    // Insert new balance record with updated values. Skipped when only the
-                    // name or type changed: a MANUAL row would make an SMS account look
-                    // manual (losing "Update Balance") and, surviving a force resync,
-                    // become the starting balance for every rebuilt SMS. The type itself
-                    // survives a resync through OptimizedSmsReaderWorker's snapshot.
-                    accountBalanceRepository.insertBalance(
-                        AccountBalanceEntity(
+                    val resolvedCurrency = newCurrency ?: shownCurrency
+
+                    if (latestBalance?.isLiability != true && accountBalanceRepository.isManualAccount(newBankName, accountLast4)) {
+                        // Manual/cash account: balance is derived. Atomically update the
+                        // currency on its anchor rows and back-solve the opening from the
+                        // typed balance (option b) instead of inserting a snapshot the next
+                        // recompute would overwrite.
+                        accountBalanceRepository.updateManualBalanceAndCurrency(
                             bankName = newBankName,
                             accountLast4 = accountLast4,
-                            balance = newBalance,
-                            creditLimit = newCreditLimit,
-                            timestamp = LocalDateTime.now(),
-                            isCreditCard = newType == AccountType.CREDIT,
-                            // Honor an explicit currency edit; otherwise resolve so stamping
-                            // MANUAL doesn't flip an SMS-tracked non-INR account to stored INR.
                             currency = resolvedCurrency,
-                            accountType = latestBalance?.accountType,
-                            profileId = latestBalance?.profileId ?: ProfileEntity.PERSONAL_ID,
-                            alias = latestBalance?.alias,
-                            lowBalanceThreshold = latestBalance?.lowBalanceThreshold,
-                            sourceType = "MANUAL"
-                        ).withAccountFieldsOf(latestBalance)
-                    )
+                            targetBalance = newBalance
+                        )
+                        // Just made an investment: no gain yet at the balance typed, not at the old one.
+                        if (newType == AccountType.INVESTMENT && beforeTypeChange?.isInvestment == false) {
+                            accountBalanceRepository.updateInvestment(newBankName, accountLast4, newBalance, newBalance)
+                        }
+                    } else if (latestBalance == null || !latestBalance.matches(newBalance, newCreditLimit, resolvedCurrency)) {
+                        // Insert new balance record with updated values. Skipped when only the
+                        // name or type changed: a MANUAL row would make an SMS account look
+                        // manual (losing "Update Balance") and, surviving a force resync,
+                        // become the starting balance for every rebuilt SMS. The type itself
+                        // survives a resync through OptimizedSmsReaderWorker's snapshot.
+                        accountBalanceRepository.insertBalance(
+                            AccountBalanceEntity(
+                                bankName = newBankName,
+                                accountLast4 = accountLast4,
+                                balance = newBalance,
+                                creditLimit = newCreditLimit,
+                                timestamp = LocalDateTime.now(),
+                                isCreditCard = newType == AccountType.CREDIT,
+                                // Honor an explicit currency edit; otherwise resolve so stamping
+                                // MANUAL doesn't flip an SMS-tracked non-INR account to stored INR.
+                                currency = resolvedCurrency,
+                                accountType = latestBalance?.accountType,
+                                profileId = latestBalance?.profileId ?: ProfileEntity.PERSONAL_ID,
+                                alias = latestBalance?.alias,
+                                lowBalanceThreshold = latestBalance?.lowBalanceThreshold,
+                                sourceType = "MANUAL"
+                            ).withAccountFieldsOf(latestBalance)
+                        )
+                    }
+                    // The form starts at the currency shown; a different one is the user's pick.
+                    if (resolvedCurrency != shownCurrency) {
+                        accountBalanceRepository.setCurrencyChosen(newBankName, accountLast4, resolvedCurrency)
+                    }
                 }
 
                 _uiState.update {
@@ -889,6 +981,7 @@ class ManageAccountsViewModel @Inject constructor(
     /** True when [this] row already holds these values, so an edit needs no new balance row. */
     private fun AccountBalanceEntity.matches(balance: BigDecimal, creditLimit: BigDecimal?, currency: String): Boolean {
         fun same(a: BigDecimal?, b: BigDecimal?) = if (a == null || b == null) a == b else a.compareTo(b) == 0
-        return same(this.balance, balance) && same(this.creditLimit, creditLimit) && this.currency == currency
+        // A stored limit of 0 or less is no limit (#1854): saving it blank changes nothing.
+        return same(this.balance, balance) && same(this.creditLimit?.takeIf { it.signum() > 0 }, creditLimit) && this.currency == currency
     }
 }

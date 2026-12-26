@@ -61,7 +61,7 @@ internal object SafeToSpend {
         .plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY)
 
     fun isSpendable(row: SharedAccountBalanceEntity): Boolean = !row.isCreditCard &&
-        row.accountType?.uppercase() !in setOf("CREDIT", "LOAN")
+        row.accountType?.uppercase() !in setOf("CREDIT", "LOAN", "INVESTMENT")
 
     fun account(row: SharedAccountBalanceEntity, item: SharedAccountItem, excluded: Set<SafeToSpendAccountIdentity>): SafeToSpendAccount {
         // Statement import can create a source-less zero before there is any known balance.

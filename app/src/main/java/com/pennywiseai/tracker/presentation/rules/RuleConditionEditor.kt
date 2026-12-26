@@ -64,7 +64,11 @@ private fun ConditionOperator.labelFor(field: TransactionField): Int = when (fie
     TransactionField.TRANSACTION_DATE -> when (this) {
         ConditionOperator.LESS_THAN -> R.string.rules_op_before
         ConditionOperator.GREATER_THAN -> R.string.rules_op_after
+        ConditionOperator.GREATER_THAN_OR_EQUAL -> R.string.rules_op_on_or_after
+        ConditionOperator.LESS_THAN_OR_EQUAL -> R.string.rules_op_on_or_before
         ConditionOperator.IN -> R.string.rules_op_is_any_of
+        ConditionOperator.NOT_EQUALS -> R.string.rules_op_is_not
+        ConditionOperator.NOT_IN -> R.string.rules_op_is_none_of
         else -> R.string.rules_op_is
     }
     TransactionField.TYPE,
@@ -72,11 +76,16 @@ private fun ConditionOperator.labelFor(field: TransactionField): Int = when (fie
     TransactionField.ACCOUNT -> when (this) {
         ConditionOperator.NOT_EQUALS -> R.string.rules_op_is_not
         ConditionOperator.IN -> R.string.rules_op_is_any_of
+        ConditionOperator.NOT_IN -> R.string.rules_op_is_none_of
         else -> R.string.rules_op_is
     }
     else -> when (this) {
         ConditionOperator.EQUALS -> R.string.rules_op_equals
         ConditionOperator.STARTS_WITH -> R.string.rules_op_starts_with
+        ConditionOperator.NOT_CONTAINS -> R.string.rules_op_does_not_contain
+        ConditionOperator.NOT_EQUALS -> R.string.rules_op_is_not
+        ConditionOperator.IN -> R.string.rules_op_is_any_of
+        ConditionOperator.NOT_IN -> R.string.rules_op_is_none_of
         else -> R.string.rules_op_contains
     }
 }
@@ -234,7 +243,14 @@ internal fun ConditionFieldSelector(
                 state = rememberSyncedTextFieldState(condition.value) { onConditionChange(condition.copy(value = it)) },
                 label = { Text(stringResource(R.string.rules_day_of_month_label)) },
                 placeholder = { Text(stringResource(R.string.rules_day_of_month_placeholder)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                // A list needs its commas, which some number pads don't have.
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (condition.operator == ConditionOperator.IN || condition.operator == ConditionOperator.NOT_IN) {
+                        KeyboardType.Text
+                    } else {
+                        KeyboardType.Number
+                    }
+                ),
                 modifier = Modifier.fillMaxWidth(),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 shape = RoundedField.shape,
@@ -272,7 +288,7 @@ internal fun ConditionFieldSelector(
                     onDismissRequest = { showTimePicker = false },
                     confirmButton = {
                         TextButton(onClick = {
-                            val formatted = String.format("%02d:%02d", timePickerState.hour, timePickerState.minute)
+                            val formatted = ruleTimeValue(timePickerState.hour, timePickerState.minute)
                             onConditionChange(condition.copy(value = formatted))
                             showTimePicker = false
                         }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.rules_ok)) }
@@ -340,6 +356,11 @@ internal fun ConditionFieldSelector(
                 } else {
                     KeyboardOptions.Default
                 },
+                supportingText = if (condition.operator == ConditionOperator.IN ||
+                    condition.operator == ConditionOperator.NOT_IN
+                ) {
+                    { Text(stringResource(R.string.rules_value_list_helper)) }
+                } else null,
                 modifier = Modifier.fillMaxWidth(),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 shape = RoundedField.shape,
@@ -438,3 +459,6 @@ internal fun RuleAccountPicker(
         }
     }
 }
+
+/** A time-of-day condition's value, "HH:mm" in ASCII digits whatever the locale (Arabic or Persian would fail validation). */
+internal fun ruleTimeValue(hour: Int, minute: Int): String = String.format(java.util.Locale.ROOT, "%02d:%02d", hour, minute)

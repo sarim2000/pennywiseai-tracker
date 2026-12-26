@@ -32,5 +32,10 @@
             android:name="com.pennywiseai.tracker.debug.BillReminderProbeReceiver"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+        <!-- Debug-only: read a receipt image with the build's OCR; see ReceiptOcrProbeReceiver. -->
+        <receiver
+            android:name="com.pennywiseai.tracker.debug.ReceiptOcrProbeReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>

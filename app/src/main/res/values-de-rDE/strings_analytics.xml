@@ -200,15 +200,11 @@
     <!-- %1$s = category name -->
     <string name="categories_msg_already_exists">Kategorie \'%1$s\' existiert bereits</string>
     <string name="categories_msg_created">Kategorie erfolgreich erstellt</string>
-    <!-- %1$s = error detail -->
-    <string name="categories_msg_save_error">Fehler beim Speichern der Kategorie: %1$s</string>
     <string name="categories_msg_system_not_deletable">Systemkategorien können nicht gelöscht werden</string>
     <string name="categories_msg_deleted">Kategorie erfolgreich gelöscht</string>
     <string name="categories_msg_cannot_delete">Diese Kategorie kann nicht gelöscht werden</string>
-    <string name="categories_msg_delete_error">Fehler beim Löschen der Kategorie: %1$s</string>
     <string name="categories_msg_hidden">%1$s verborgen</string>
     <string name="categories_msg_shown">%1$s angezeigt</string>
-    <string name="categories_msg_update_error">Fehler beim Aktualisieren der Kategorie: %1$s</string>
     <!-- Category edit dialog -->
     <string name="category_edit_title_add">Neue Kategorie</string>
     <string name="category_edit_title_edit">Kategorie bearbeiten</string>

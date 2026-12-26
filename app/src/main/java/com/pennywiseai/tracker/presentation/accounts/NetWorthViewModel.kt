@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.domain.spending.NetWorthDay
 import com.pennywiseai.tracker.domain.spending.NetWorthLoader
 import com.pennywiseai.tracker.domain.spending.NetWorthSnapshot
 import com.pennywiseai.tracker.domain.spending.NetWorthTotal
@@ -50,6 +51,10 @@ class NetWorthViewModel @Inject constructor(
         savedStateHandle.getStateFlow(KEY_CURRENCY, savedStateHandle.get<String>("currency")),
         ::netWorthUiState,
     ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Net worth day by day, per currency; empty while loading or with under two days of rows. */
+    val history: StateFlow<Map<String, List<NetWorthDay>>> = loader.observeHistory()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     fun selectCurrency(currency: String) {
         savedStateHandle[KEY_CURRENCY] = currency

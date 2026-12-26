@@ -71,6 +71,8 @@ fun TransactionGroupDetailScreen(
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val hazeState = remember { HazeState() }
     var showExportDialog by remember { mutableStateOf(false) }
+    var confirmStopTrip by remember { mutableStateOf(false) }
+    var removeTxn by remember { mutableStateOf<TransactionEntity?>(null) }
 
     LaunchedEffect(uiState.isDeleted) {
         if (uiState.isDeleted) onNavigateBack()
@@ -244,7 +246,7 @@ fun TransactionGroupDetailScreen(
                                     )
                                 }
                                 if (status == TripStatus.RUNNING) {
-                                    TextButton(onClick = { viewModel.stopTrip() }, shapes = ButtonDefaults.shapes()) {
+                                    TextButton(onClick = { confirmStopTrip = true }, shapes = ButtonDefaults.shapes()) {
                                         Text(stringResource(R.string.trip_stop))
                                     }
                                 }
@@ -410,7 +412,7 @@ fun TransactionGroupDetailScreen(
                 items(uiState.linkedTransactions, key = { it.id }) { txn ->
                     GroupTransactionItem(
                         transaction = txn,
-                        onRemove = { viewModel.removeTransaction(txn.id) },
+                        onRemove = { removeTxn = txn },
                         onClick = { onNavigateToTransactionDetail(txn.id) },
                         modifier = Modifier.animateItem()
                     )
@@ -513,6 +515,43 @@ fun TransactionGroupDetailScreen(
         )
     }
 
+    // Stopping can't be undone (and a free user can't start a trip again), so it asks first, as on Home.
+    if (confirmStopTrip && group != null) {
+        AlertDialog(
+            onDismissRequest = { confirmStopTrip = false },
+            title = { Text(stringResource(R.string.trip_stop_confirm_title, group.name)) },
+            text = { Text(stringResource(R.string.trip_stop_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { confirmStopTrip = false; viewModel.stopTrip() }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.trip_stop))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmStopTrip = false }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.group_cancel))
+                }
+            }
+        )
+    }
+
+    removeTxn?.let { txn ->
+        AlertDialog(
+            onDismissRequest = { removeTxn = null },
+            title = { Text(stringResource(R.string.group_remove_confirm_title)) },
+            text = { Text(stringResource(R.string.group_remove_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = { removeTxn = null; viewModel.removeTransaction(txn.id) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.group_detail_remove_from_group), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { removeTxn = null }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.group_cancel))
+                }
+            }
+        )
+    }
+
     // Delete dialog
     if (uiState.showDeleteDialog) {
         AlertDialog(
@@ -592,7 +631,7 @@ private fun GroupTransactionItem(
                 color = color
             )
             Spacer(modifier = Modifier.width(Spacing.xs))
-            IconButton(onClick = onRemove, modifier = Modifier.size(32.dp), shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = onRemove, modifier = Modifier.minimumInteractiveComponentSize().size(32.dp), shapes = IconButtonDefaults.shapes()) {
                 Icon(
                     Icons.Default.RemoveCircleOutline,
                     contentDescription = stringResource(R.string.group_detail_remove_from_group),

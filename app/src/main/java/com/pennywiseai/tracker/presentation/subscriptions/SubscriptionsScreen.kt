@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,6 +27,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
@@ -33,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
@@ -41,6 +45,8 @@ import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.formatAmount
+import com.pennywiseai.tracker.data.database.entity.isShared
+import com.pennywiseai.tracker.data.database.entity.myShare
 import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.spending.RecurringCharge
 import com.pennywiseai.tracker.domain.spending.RecurringSuggestion
@@ -103,6 +109,8 @@ fun SubscriptionsScreen(
     planTab: PlanTabHost? = null,
     /** The bill a Home row was tapped on: scrolled to and briefly tinted. */
     focusBillId: Long? = null,
+    /** Opens a transaction, from a payment in a suggested bill's review. */
+    onOpenTransaction: ((Long) -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
@@ -357,10 +365,7 @@ fun SubscriptionsScreen(
             if (uiState.activeSubscriptions.any { it.direction == SubscriptionDirection.EXPENSE }) {
                 item(key = "summary") {
                     TotalSubscriptionsSummary(
-                        totalAmount = uiState.totalMonthlyAmount,
-                        totalByCurrency = uiState.totalByCurrency,
-                        isUnified = uiState.isUnifiedMode,
-                        currency = uiState.displayCurrency
+                        totalByCurrency = uiState.totalByCurrency
                     )
                 }
             }
@@ -383,10 +388,12 @@ fun SubscriptionsScreen(
                             onTap = { markPaidTarget = subscription },
                             onHide = { viewModel.hideSubscription(subscription.id) },
                             onMarkAsEnded = { viewModel.markAsEnded(subscription.id) },
-                            onEdit = { merchantName, amount, nextDate, category, account, accountChanged, totalPayments, paymentsMade ->
-                                viewModel.updateSubscription(subscription.id, merchantName, amount, nextDate, category, account, accountChanged, totalPayments, paymentsMade)
+                            onEdit = { merchantName, amount, nextDate, category, account, accountChanged, totalPayments, paymentsMade, share ->
+                                viewModel.updateSubscription(subscription.id, merchantName, amount, nextDate, category, account, accountChanged, totalPayments, paymentsMade, share)
                             },
-                            onDelete = { viewModel.deleteSubscription(subscription.id) }
+                            onDelete = { viewModel.deleteSubscription(subscription.id) },
+                            newPrice = uiState.newPrices[subscription.id],
+                            onUpdatePrice = { charge -> viewModel.updatePrice(subscription.id, charge.id) },
                         )
                     }
                 }
@@ -491,11 +498,17 @@ fun SubscriptionsScreen(
     }
 
     reviewTarget?.let { target ->
+        // Null until read: the payments' SMS loads only once Review is tapped.
+        val paymentDetails by produceState<Map<Long, TransactionEntity>?>(null, target.key) {
+            value = viewModel.suggestionPayments(target)
+        }
         RecurringSuggestionSheet(
             suggestion = target,
+            paymentDetails = paymentDetails,
             onDismiss = { reviewTarget = null },
             onTrack = { amount -> viewModel.acceptSuggestion(target, amount) },
-            onNotRecurring = { viewModel.dismissSuggestion(target) }
+            onNotRecurring = { viewModel.dismissSuggestion(target) },
+            onOpenTransaction = onOpenTransaction,
         )
     }
 
@@ -515,6 +528,9 @@ fun SubscriptionsScreen(
                 },
                 onLinkExisting = { txn ->
                     viewModel.linkExistingTransaction(target.id, txn.id)
+                },
+                onLinkWithNewPrice = { txn, cycle ->
+                    viewModel.linkWithNewPrice(target.id, txn.id, cycle)
                 },
             )
         }
@@ -645,20 +661,13 @@ private fun EndedSubscriptionItem(
     }
 }
 
-/** Recurring costs normalized to one month, displayed in the loaded currency or per native currency. */
+/** Recurring costs normalized to one month, one line per currency. */
 @Composable
-private fun TotalSubscriptionsSummary(
-    totalAmount: BigDecimal,
-    totalByCurrency: Map<String, Money>,
-    isUnified: Boolean,
-    currency: String?
-) {
+private fun TotalSubscriptionsSummary(totalByCurrency: Map<String, Money>) {
     GroupedColumn(position = ListItemPosition.Single, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(stringResource(R.string.plan_bills_monthly_estimate), style = MaterialTheme.typography.titleSmall)
         when {
             AmountPrivacy.hidden -> Text(AmountPrivacy.MASK, style = PennyWiseText.amountLarge)
-            isUnified && currency != null ->
-                Text(CurrencyFormatter.formatCurrency(totalAmount, currency), style = PennyWiseText.amountLarge)
             else -> totalByCurrency.values.sortedBy { it.currency }.forEach { money ->
                 Text(CurrencyFormatter.formatCurrency(money.amount, money.currency), style = PennyWiseText.amountLarge)
             }
@@ -690,11 +699,15 @@ private fun SwipeableSubscriptionItem(
     onTap: () -> Unit = {},
     onHide: () -> Unit,
     onMarkAsEnded: () -> Unit = {},
-    onEdit: (merchantName: String, amount: BigDecimal, nextDate: LocalDate?, category: String?, account: AccountBalanceEntity?, accountChanged: Boolean, totalPayments: Int?, paymentsMade: Int) -> Unit = { _, _, _, _, _, _, _, _ -> },
-    onDelete: () -> Unit = {}
+    onEdit: (merchantName: String, amount: BigDecimal, nextDate: LocalDate?, category: String?, account: AccountBalanceEntity?, accountChanged: Boolean, totalPayments: Int?, paymentsMade: Int, share: BillShareInput) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onDelete: () -> Unit = {},
+    /** A charge at a new price nothing has settled yet: the menu offers "Update price". */
+    newPrice: TransactionEntity? = null,
+    onUpdatePrice: (TransactionEntity) -> Unit = {},
 ) {
     var showSmsBody by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showPriceUpdate by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     // Spending takes its colour; a recurring income gets its colour and a "+" so it reads apart without colour.
@@ -789,6 +802,16 @@ private fun SwipeableSubscriptionItem(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false }
                         ) {
+                            if (newPrice != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.recurring_alert_update_price)) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null) },
+                                    onClick = {
+                                        showMenu = false
+                                        showPriceUpdate = true
+                                    }
+                                )
+                            }
                             if (!subscription.smsBody.isNullOrBlank()) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.subscriptions_menu_view_source)) },
@@ -837,28 +860,55 @@ private fun SwipeableSubscriptionItem(
                         }
                     }
                 }
+                // "Mark as paid" sits at the row's end on the card's last line: its label shares that
+                // line's baseline, so every bill puts it in the same place however many lines the
+                // card has. When the amount and its lines don't fit beside it (large text, a narrow
+                // screen), it moves under them, still at the end, instead of squeezing the amount.
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    itemVerticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
                     val amount = if (convertedAmount != null && displayCurrency != null) {
                         CurrencyFormatter.formatCurrency(convertedAmount, displayCurrency)
                     } else subscription.formatAmount()
-                    Column {
+                    Column(modifier = Modifier.alignBy(LastBaseline)) {
                         Text(CurrencyFormatter.signed(amountPrefix, amount), style = PennyWiseText.amountRow, color = amountColor)
                         if (convertedAmount != null && displayCurrency != null) {
                             Text(subscription.formatAmount(), style = PennyWiseText.amountSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    }
-                    if (!isPaidThisCycle) {
-                        TextButton(onClick = onTap, shapes = ButtonDefaults.shapes()) {
-                            Text(stringResource(markLabel))
+                        // A shared bill: the full charge above, your part of it here.
+                        if (!isIncome && subscription.isShared) {
+                            Text(
+                                stringResource(R.string.bill_share_row, CurrencyFormatter.formatCurrency(subscription.myShare(), subscription.currency)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        paymentsProgress(subscription)?.let { progress ->
+                            Text(
+                                progress,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = Spacing.xs)
+                            )
                         }
                     }
-                }
-                paymentsProgress(subscription)?.let { progress ->
-                    Text(progress, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!isPaidThisCycle) {
+                        // Takes the rest of its line, so the button stays at the end on either line.
+                        Box(
+                            modifier = Modifier.weight(1f).alignBy(LastBaseline),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            TextButton(
+                                onClick = onTap,
+                                shapes = ButtonDefaults.shapes(),
+                                modifier = Modifier.overhangVertically(Spacing.smd)
+                            ) {
+                                // One line, so the row moves the button down rather than wrap its label.
+                                Text(stringResource(markLabel), maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
                 }
 
                 // The source SMS (or notes), opened from "View source".
@@ -916,10 +966,25 @@ private fun SwipeableSubscriptionItem(
             subscription = subscription,
             accounts = accounts,
             onDismiss = { showEditDialog = false },
-            onSave = { merchantName, amount, nextDate, category, account, accountChanged, totalPayments, paymentsMade ->
-                onEdit(merchantName, amount, nextDate, category, account, accountChanged, totalPayments, paymentsMade)
+            onSave = { merchantName, amount, nextDate, category, account, accountChanged, totalPayments, paymentsMade, share ->
+                onEdit(merchantName, amount, nextDate, category, account, accountChanged, totalPayments, paymentsMade, share)
                 showEditDialog = false
             }
+        )
+    }
+
+    if (showPriceUpdate && newPrice != null) {
+        PriceUpdateDialog(
+            merchantName = subscription.merchantName,
+            from = Money(subscription.amount, subscription.currency),
+            to = Money(newPrice.amount, newPrice.currency),
+            secondaryLabel = stringResource(R.string.price_update_cancel),
+            onUpdate = {
+                showPriceUpdate = false
+                onUpdatePrice(newPrice)
+            },
+            onSecondary = { showPriceUpdate = false },
+            onDismiss = { showPriceUpdate = false },
         )
     }
 
@@ -946,6 +1011,17 @@ private fun SwipeableSubscriptionItem(
             }
         )
     }
+}
+
+/**
+ * Lays the element out [overhang] shorter at the top and at the bottom, drawn and touchable
+ * where it was. A text button's 48dp touch target then neither pushes the line it sits on
+ * down nor adds space under a card's last line; it reaches into the card's own padding.
+ */
+private fun Modifier.overhangVertically(overhang: Dp) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val inset = overhang.roundToPx().coerceAtMost(placeable.height / 2)
+    layout(placeable.width, placeable.height - 2 * inset) { placeable.place(0, -inset) }
 }
 
 @Composable
@@ -996,7 +1072,7 @@ private fun EditSubscriptionDialog(
     subscription: SubscriptionEntity,
     accounts: List<AccountBalanceEntity> = emptyList(),
     onDismiss: () -> Unit,
-    onSave: (merchantName: String, amount: BigDecimal, nextDate: LocalDate?, category: String?, account: AccountBalanceEntity?, accountChanged: Boolean, totalPayments: Int?, paymentsMade: Int) -> Unit
+    onSave: (merchantName: String, amount: BigDecimal, nextDate: LocalDate?, category: String?, account: AccountBalanceEntity?, accountChanged: Boolean, totalPayments: Int?, paymentsMade: Int, share: BillShareInput) -> Unit
 ) {
     val merchantNameState = rememberTextFieldState(subscription.merchantName)
     val merchantName = merchantNameState.text.toString()
@@ -1043,8 +1119,13 @@ private fun EditSubscriptionDialog(
     val paymentsMade = paymentsMadeText.toIntOrNull() ?: 0
     val totalPaymentsError = totalPaymentsText.isNotEmpty() && totalPayments == null
     val paymentsMadeError = totalPayments != null && paymentsMade >= totalPayments
+    // Shared with others: only an expense has a share of yours.
+    val isExpense = subscription.direction == SubscriptionDirection.EXPENSE
+    val initialShare = remember(subscription.id) { BillShareInput.of(subscription) }
+    var share by remember(subscription.id) { mutableStateOf(initialShare) }
+    val shareError = if (isExpense) share.error(parsedAmount) else null
     val isValid = merchantName.isNotBlank() && parsedAmount != null && parsedAmount > BigDecimal.ZERO &&
-        !totalPaymentsError && !paymentsMadeError
+        !totalPaymentsError && !paymentsMadeError && shareError == null
 
     // Rows sit one tonal step above the sheet, or they vanish into it.
     val rowColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -1054,7 +1135,8 @@ private fun EditSubscriptionDialog(
         nextDate != subscription.nextPaymentDate ||
         accountChanged ||
         totalPaymentsText != subscription.totalPayments?.toString().orEmpty() ||
-        paymentsMadeText != subscription.paymentsMade.takeIf { subscription.totalPayments != null }?.toString().orEmpty()
+        paymentsMadeText != subscription.paymentsMade.takeIf { subscription.totalPayments != null }?.toString().orEmpty() ||
+        share != initialShare
     PennyWiseFormSheet(
         onDismissRequest = onDismiss,
         // A stray swipe shouldn't throw away an edited form; Cancel, back and the scrim still close it.
@@ -1069,10 +1151,12 @@ private fun EditSubscriptionDialog(
                     val totalText = totalPaymentsState.text.toString()
                     val total = totalText.toIntOrNull()?.takeIf { it > 0 }
                     val paid = paymentsMadeState.text.toString().toIntOrNull() ?: 0
+                    val savedShare = if (isExpense) share else BillShareInput(BillShareMode.NONE)
                     if (merchantName.isNotBlank() && amount != null &&
-                        (totalText.isEmpty() || total != null) && (total == null || paid < total)
+                        (totalText.isEmpty() || total != null) && (total == null || paid < total) &&
+                        savedShare.error(amount) == null
                     ) {
-                        onSave(merchantName, amount, nextDate, category, selectedAccount, accountChanged, total, paid)
+                        onSave(merchantName, amount, nextDate, category, selectedAccount, accountChanged, total, paid, savedShare)
                     }
                 },
                 confirmEnabled = isValid
@@ -1215,6 +1299,17 @@ private fun EditSubscriptionDialog(
                         )
                     }
                 }
+            }
+
+            // Shared with others: only an expense has a share of yours.
+            if (isExpense) {
+                BillShareFields(
+                    share = share,
+                    onShareChange = { share = it },
+                    billAmount = parsedAmount,
+                    currency = subscription.currency,
+                    error = shareError
+                )
             }
         }
     }

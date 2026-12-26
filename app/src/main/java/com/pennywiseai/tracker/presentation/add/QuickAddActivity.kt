@@ -17,7 +17,6 @@ import com.pennywiseai.tracker.data.model.VoiceEntry
 import com.pennywiseai.tracker.data.repository.AppLockRepository
 import com.pennywiseai.tracker.ui.security.BiometricAuthManager
 import com.pennywiseai.tracker.ui.viewmodel.PennyWiseUserTheme
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.withLatinDigits
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -128,6 +127,8 @@ class QuickAddActivity : FragmentActivity() {
                 .putExtra(MainActivity.EXTRA_ADD_CATEGORY, draft.category)
                 .putExtra(MainActivity.EXTRA_ADD_BANK, draft.account?.bankName)
                 .putExtra(MainActivity.EXTRA_ADD_LAST4, draft.account?.accountLast4)
+                .putExtra(MainActivity.EXTRA_ADD_TO_BANK, draft.toAccount?.bankName)
+                .putExtra(MainActivity.EXTRA_ADD_TO_LAST4, draft.toAccount?.accountLast4)
                 .putExtra(MainActivity.EXTRA_ADD_TYPE, draft.type.name)
                 .putExtra(MainActivity.EXTRA_ADD_CURRENCY, draft.currency)
                 .putExtra(MainActivity.EXTRA_ADD_DATE_TIME, draft.dateTime?.toString())
@@ -174,8 +175,9 @@ class QuickAddActivity : FragmentActivity() {
             chatOpen: Boolean,
             modelReady: Boolean,
             today: LocalDate = LocalDate.now(),
+            banks: List<String> = emptyList(),
             label: (String) -> String = { it }
-        ): VoiceRoute = VoiceEntry.parse(text, categories, baseCurrency, today, label)?.let { VoiceRoute.Fill(it) }
+        ): VoiceRoute = VoiceEntry.parse(text, categories, baseCurrency, today, label, banks)?.let { VoiceRoute.Fill(it) }
             ?: when {
                 VoiceEntry.asksOrPlans(text) -> if (chatOpen) VoiceRoute.Chat else VoiceRoute.ChatHidden
                 !chatOpen -> VoiceRoute.Unclear
@@ -186,7 +188,7 @@ class QuickAddActivity : FragmentActivity() {
         /**
          * The accounts the sheet can charge: the selected profile's (null: all profiles) in
          * the entry currency, cash first, each kind last used first. Not a loan: a quick
-         * spend charged to one would raise what's owed. Last used is the latest
+         * spend charged to one would raise what's owed. Nor an investment (#1799). Last used is the latest
          * balance move; every save moves its account's, so a changed pick leads next time.
          */
         internal fun accounts(
@@ -195,8 +197,8 @@ class QuickAddActivity : FragmentActivity() {
             profileId: Long?
         ): List<AccountBalanceEntity> = accounts
             .filter {
-                !it.isLoan &&
-                    CurrencyFormatter.resolveAccountCurrency(it.sourceType, it.currency, it.bankName) == currency &&
+                !it.isLoan && !it.isInvestment &&
+                    it.resolvedCurrency == currency &&
                     (profileId == null || it.profileId == profileId)
             }
             .sortedWith(compareBy<AccountBalanceEntity> { !isCash(it) }.thenByDescending { it.timestamp })
@@ -208,6 +210,25 @@ class QuickAddActivity : FragmentActivity() {
          */
         internal fun defaultAccount(accounts: List<AccountBalanceEntity>): AccountBalanceEntity? =
             accounts.firstOrNull(::isCash)
+
+        /**
+         * Where a spoken transfer goes: the one account of the selected profile (null: all profiles) at
+         * the bank named, other than [from]. Null when more than one fits: the user picks.
+         */
+        internal fun transferTarget(
+            words: String,
+            accounts: List<AccountBalanceEntity>,
+            currency: String,
+            profileId: Long?,
+            from: AccountBalanceEntity?
+        ): AccountBalanceEntity? = VoiceEntry.transferTargets(
+            words,
+            accounts.filter {
+                !it.isLoan && it.resolvedCurrency == currency && (profileId == null || it.profileId == profileId) &&
+                    (from == null || keyOf(it) != keyOf(from))
+            },
+            isCard = { it.isCreditCard }
+        ) { it.bankName }.singleOrNull()
 
         private fun isCash(account: AccountBalanceEntity) = account.accountType.equals(CASH, ignoreCase = true)
 

@@ -6,6 +6,65 @@ import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
+/**
+ * Leaves out the account a debit card made for itself before it was linked. Its purchases gave
+ * it balance rows under its own digits; once linked, the money is the account's, so listing
+ * both would count it twice. The rows stay, so unlinking the card lists it again.
+ *
+ * Any sign that it's an account of its own keeps it: a row not from a card's SMS (one set by
+ * hand, or an SMS that doesn't say "card"), a profile picked for it, a type that isn't a bank
+ * account's (a Cash wallet), or another card linked to it, whose purchases still move it.
+ *
+ * ponytail: "card" is matched in the languages the parsers read it in; a bank whose card SMS has
+ * no such word (STC Bank) keeps its leftover. Store isFromCard on the row if that matters.
+ */
+private const val NOT_A_LINKED_CARDS_LEFTOVER = """
+    NOT EXISTS (
+        SELECT 1 FROM cards c
+        INNER JOIN account_balances linked
+            ON linked.bank_name = c.bank_name AND linked.account_last4 = c.account_last4
+        WHERE c.card_type = 'DEBIT' AND c.bank_name = ab1.bank_name
+            AND c.card_last4 = ab1.account_last4 AND c.account_last4 <> c.card_last4
+            AND NOT EXISTS (
+                SELECT 1 FROM cards other
+                WHERE other.bank_name = ab1.bank_name AND other.account_last4 = ab1.account_last4
+                    AND other.card_last4 <> ab1.account_last4
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM account_balances own
+                WHERE own.bank_name = ab1.bank_name AND own.account_last4 = ab1.account_last4
+                    AND (IFNULL(own.source_type, '') <> 'TRANSACTION'
+                        OR own.profile_id <> 1
+                        OR UPPER(IFNULL(own.account_type, 'SAVINGS')) NOT IN ('SAVINGS', 'CURRENT')
+                        OR (own.sms_source NOT LIKE '%card%' AND own.sms_source NOT LIKE '%karta%'
+                            AND own.sms_source NOT LIKE '%بطاق%' AND own.sms_source NOT LIKE '%مدى%'
+                            AND own.sms_source NOT LIKE '%کارت%' AND own.sms_source NOT LIKE '%арт%'
+                            AND own.sms_source NOT LIKE '%АРТ%'))
+            )
+    )
+"""
+
+/** Every account's newest row, listed or not. */
+private const val EVERY_LATEST_BALANCE_SQL = """
+    SELECT DISTINCT ab1.*
+    FROM account_balances ab1
+    INNER JOIN (
+        SELECT bank_name, account_last4, MAX(timestamp) as max_timestamp
+        FROM account_balances
+        GROUP BY bank_name, account_last4
+    ) ab2
+    ON ab1.bank_name = ab2.bank_name
+    AND ab1.account_last4 = ab2.account_last4
+    AND ab1.timestamp = ab2.max_timestamp
+"""
+
+/** Every listed account's newest row; see [NOT_A_LINKED_CARDS_LEFTOVER] for the one left out. */
+internal const val ALL_LATEST_BALANCES_SQL = """
+    $EVERY_LATEST_BALANCE_SQL
+    WHERE $NOT_A_LINKED_CARDS_LEFTOVER
+    ORDER BY ab1.balance DESC
+"""
+
 /** Reads that can outgrow one CursorWindow are @Transaction: see [TransactionDao] (#1500). */
 @Dao
 interface AccountBalanceDao {
@@ -99,6 +158,27 @@ interface AccountBalanceDao {
     """)
     suspend fun getOwnBalanceRow(bankName: String, accountLast4: String, transactionId: Long): AccountBalanceEntity?
 
+    /**
+     * [getOwnBalanceRow] for a spend on a debit card: the SMS names the card, but its
+     * balance row is on the account the card is linked to (#1784).
+     */
+    @Query("""
+        SELECT ab.* FROM account_balances ab
+        JOIN cards c ON c.bank_name = ab.bank_name AND c.account_last4 = ab.account_last4
+        WHERE c.bank_name = :bankName AND c.card_last4 = :cardLast4 AND c.card_type = 'DEBIT'
+            AND ab.transaction_id = :transactionId
+        ORDER BY ab.timestamp ASC
+        LIMIT 1
+    """)
+    suspend fun getOwnBalanceRowViaDebitCard(bankName: String, cardLast4: String, transactionId: Long): AccountBalanceEntity?
+
+    /** Whether the account has a row stamped exactly [at]: inserting another there replaces it (unique index). */
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM account_balances
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4 AND timestamp = :at)
+    """)
+    suspend fun existsBalanceAt(bankName: String, accountLast4: String, at: LocalDateTime): Boolean
+
     @Query("""
         SELECT * FROM account_balances
         WHERE bank_name = :bankName AND account_last4 = :accountLast4
@@ -122,19 +202,7 @@ interface AccountBalanceDao {
     """)
     suspend fun getLatestBalanceByLast4(accountLast4: String): AccountBalanceEntity?
 
-    @Query("""
-        SELECT DISTINCT ab1.*
-        FROM account_balances ab1
-        INNER JOIN (
-            SELECT bank_name, account_last4, MAX(timestamp) as max_timestamp
-            FROM account_balances
-            GROUP BY bank_name, account_last4
-        ) ab2
-        ON ab1.bank_name = ab2.bank_name
-        AND ab1.account_last4 = ab2.account_last4
-        AND ab1.timestamp = ab2.max_timestamp
-        ORDER BY ab1.balance DESC
-    """)
+    @Query(ALL_LATEST_BALANCES_SQL)
     fun getAllLatestBalances(): Flow<List<AccountBalanceEntity>>
 
     /**
@@ -142,19 +210,12 @@ interface AccountBalanceDao {
      * list *inside* a database transaction — collecting a Flow there would
      * observe the very writes the transaction is making.
      */
-    @Query("""
-        SELECT ab1.* FROM account_balances ab1
-        INNER JOIN (
-            SELECT bank_name, account_last4, MAX(timestamp) as max_timestamp
-            FROM account_balances
-            GROUP BY bank_name, account_last4
-        ) ab2
-        ON ab1.bank_name = ab2.bank_name
-        AND ab1.account_last4 = ab2.account_last4
-        AND ab1.timestamp = ab2.max_timestamp
-        ORDER BY ab1.balance DESC
-    """)
+    @Query(ALL_LATEST_BALANCES_SQL)
     suspend fun getAllLatestBalancesOnce(): List<AccountBalanceEntity>
+
+    /** [getAllLatestBalancesOnce] with the account a linked debit card made for itself too. */
+    @Query(EVERY_LATEST_BALANCE_SQL)
+    suspend fun getEveryLatestBalanceOnce(): List<AccountBalanceEntity>
 
     /**
      * Removes balance rows the app derived from a transaction — the signed delta
@@ -307,8 +368,18 @@ interface AccountBalanceDao {
     @Query("UPDATE account_balances SET profile_id = :profileId WHERE bank_name = :bankName AND account_last4 = :accountLast4")
     suspend fun setAccountProfile(bankName: String, accountLast4: String, profileId: Long): Int
 
+    @Query("""
+        UPDATE account_balances SET currency_chosen = 1
+        WHERE bank_name = :bankName AND account_last4 = :accountLast4 AND currency = :currency
+    """)
+    suspend fun setCurrencyChosen(bankName: String, accountLast4: String, currency: String): Int
+
     @Query("UPDATE account_balances SET alias = :alias WHERE bank_name = :bankName AND account_last4 = :accountLast4")
     suspend fun setAccountAlias(bankName: String, accountLast4: String, alias: String?): Int
+
+    /** Sets an investment account's [AccountBalanceEntity.investedBase] on all of its rows. */
+    @Query("UPDATE account_balances SET invested_base = :base WHERE bank_name = :bankName AND account_last4 = :accountLast4")
+    suspend fun setInvestedBase(bankName: String, accountLast4: String, base: BigDecimal?): Int
 
     @Query("UPDATE account_balances SET account_type = :accountType, is_credit_card = :isCreditCard WHERE bank_name = :bankName AND account_last4 = :accountLast4")
     suspend fun updateAccountType(bankName: String, accountLast4: String, accountType: String, isCreditCard: Boolean): Int
@@ -408,21 +479,30 @@ interface AccountBalanceDao {
     """)
     suspend fun countTransactionLinkedBalances(bankName: String, accountLast4: String): Int
 
-    /**
-     * One row per distinct (account, source_type, did-the-linked-SMS-state-a-balance)
-     * — the input to [com.pennywiseai.tracker.data.ledger.BalanceCalculator.unanchoredAccounts].
-     * `statedBalance` is the linked transaction's `balance_after IS NOT NULL`, or
-     * null when the row has no (surviving) transaction. (#982)
-     */
-    @Query("""
-        SELECT DISTINCT ab.bank_name AS bankName, ab.account_last4 AS accountLast4,
-            ab.source_type AS sourceType,
-            CASE WHEN t.id IS NULL THEN NULL WHEN t.balance_after IS NULL THEN 0 ELSE 1 END AS statedBalance
-        FROM account_balances ab
-        LEFT JOIN transactions t ON t.id = ab.transaction_id
-    """)
+    /** See [BALANCE_SOURCE_ROWS_SQL]. */
+    @Query(BALANCE_SOURCE_ROWS_SQL)
     fun getBalanceSourceRows(): Flow<List<BalanceSourceRow>>
 }
+
+/**
+ * One row per distinct (account, source_type, did-the-bank-state-this-row's-balance):
+ * the input to [com.pennywiseai.tracker.data.ledger.BalanceCalculator.unanchoredAccounts].
+ * `statedBalance` is null when the row has no (surviving) transaction. A row counts as
+ * stated only when it holds its SMS's own figure (`sms_source` set) and that SMS stated
+ * a balance, the rule [AccountBalanceDao.getBalanceRowsAfter] uses for an anchor. A row
+ * the app wrote for a transaction (an edit's correction, a transfer leg) has
+ * no `sms_source`, so the stated balance of the account the SMS came from doesn't anchor
+ * it. (#982)
+ */
+internal const val BALANCE_SOURCE_ROWS_SQL = """
+    SELECT DISTINCT ab.bank_name AS bankName, ab.account_last4 AS accountLast4,
+        ab.source_type AS sourceType,
+        CASE WHEN t.id IS NULL THEN NULL
+            WHEN ab.sms_source IS NOT NULL AND t.balance_after IS NOT NULL THEN 1
+            ELSE 0 END AS statedBalance
+    FROM account_balances ab
+    LEFT JOIN transactions t ON t.id = ab.transaction_id
+"""
 
 /** See [AccountBalanceDao.getBalanceRowsAfter]. */
 data class BalanceRowAfter(val id: Long, val balance: BigDecimal, val creditLimit: BigDecimal?, val derived: Boolean)

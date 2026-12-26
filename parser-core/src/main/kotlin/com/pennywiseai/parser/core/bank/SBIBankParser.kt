@@ -46,7 +46,9 @@ class SBIBankParser : BaseIndianBankParser() {
     override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
         // Normalize Unicode text (SBI Card uses Mathematical Sans-Serif characters in RCS)
         val unicodeBody = normalizeUnicodeText(smsBody)
-        val normalizedBody = unicodeBody.replace(NON_ASCII, "")
+        // Dash variants become "-" first: stripping them outright glued the
+        // mobile mask to the payer's name, so a leading X was eaten as mask.
+        val normalizedBody = unicodeBody.replace(DASH_VARIANTS, "-").replace(NON_ASCII, "")
 
         val parsed = super.parse(normalizedBody, sender, timestamp) ?: return null
 
@@ -307,6 +309,9 @@ class SBIBankParser : BaseIndianBankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
+        // A benefit paid by the government names no payer: "DBT/Govt. payment of Rs. 2,000.00 credited …"
+        if (message.contains("DBT/Govt. payment", ignoreCase = true)) return "Government payment"
+
         // Pattern for "done at <location>": "done at -string of number redacted- on"
         val doneAtPattern =
             Regex("""done\s+at\s+([^.\n]+?)(?:\s+on\s+|$)""", RegexOption.IGNORE_CASE)
@@ -320,12 +325,16 @@ class SBIBankParser : BaseIndianBankParser() {
         // IMPS credit from a person: the payer follows the linked mobile
         // number - "by a/c linked to mobile XXXXXXXXXX-NAME (IMPS Ref no ...)".
         // Without this the base "to ..." pattern read "mobile ...-NAME (IMPS".
+        // Captured up to the "(" of the IMPS metadata (not every period), so a
+        // dotted name like "SAMPLE Q. USER" stays whole. parse() normalizes
+        // dash variants to "-" first; the separator stays optional for the
+        // separator-free form the bank sometimes sends.
         val linkedMobilePattern = Regex(
-            """linked\s+to\s+mobile\s+[X*\d]+[-–]\s*([^(\n.]+)""",
+            """linked\s+to\s+mobile\s+[X*\d]+\s*[-–]?\s*([^(\n]+)""",
             RegexOption.IGNORE_CASE
         )
         linkedMobilePattern.find(message)?.let { match ->
-            val merchant = cleanMerchantName(match.groupValues[1].trim())
+            val merchant = cleanMerchantName(match.groupValues[1].trim().trimEnd('.', ',', ';', '-'))
             if (isValidMerchantName(merchant)) {
                 return merchant
             }
@@ -401,6 +410,11 @@ class SBIBankParser : BaseIndianBankParser() {
         val debitCardPattern =
             Regex("""by\s+SBI\s+Debit\s+Card\s+([\w\-]+)""", RegexOption.IGNORE_CASE)
         debitCardPattern.find(message)?.let { match ->
+            return extractLast4Digits(match.groupValues[1])
+        }
+
+        // "credited to your Acc No. XXXXX861309"
+        Regex("""\bAcc\s+No\.?\s*([X*\d]*\d{4})(?![X*\d])""", RegexOption.IGNORE_CASE).find(message)?.let { match ->
             return extractLast4Digits(match.groupValues[1])
         }
 
@@ -681,6 +695,8 @@ class SBIBankParser : BaseIndianBankParser() {
 
     private companion object {
         val NON_ASCII = Regex("[^\\p{ASCII}]")
+        // Hyphen, non-breaking hyphen, figure dash, en/em dash and friends.
+        val DASH_VARIANTS = Regex("[\\u2010\\u2011\\u2012\\u2013\\u2014\\u2015]")
         val VERIFIED_CARD_PURCHASE = Regex(
             """^\s*Rs\.?\s*[0-9][0-9,]*(?:\.[0-9]{1,2})?\s+spent\s+on\s+your\s+SBI\s+Credit\s+Card\s+ending\s+(?:with\s+)?[0-9]{4}\b""",
             RegexOption.IGNORE_CASE

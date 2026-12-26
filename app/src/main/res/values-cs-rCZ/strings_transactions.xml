@@ -33,12 +33,10 @@
     <string name="txn_export_action_close">Zavřít</string>
     <string name="txn_export_action_retry">Opakovat</string>
     <!-- Transaction detail: errors -->
-    <string name="txn_detail_error_add_adjustment">Nelze přidat úpravu: %1$s</string>
     <string name="txn_detail_error_amount_positive_number">Částka musí být kladné číslo</string>
     <string name="txn_detail_error_category_exists_income">Kategorie s názvem \"%1$s\" už existuje jako příjem</string>
     <string name="txn_detail_error_category_exists_expense">Kategorie s názvem \"%1$s\" už existuje jako výdaj</string>
     <string name="txn_detail_error_category_exists_other_parent">Kategorie s názvem \"%1$s\" už existuje pod jinou nadřazenou kategorií</string>
-    <string name="txn_detail_error_create_category">Nelze vytvořit kategorii: %1$s</string>
     <string name="txn_detail_error_splits_unavailable">Rozdělené položky jsou k dispozici pouze pro výdaje a nákupy karet</string>
     <string name="txn_detail_error_splits_min">Vyžadují se alespoň 2 štěpky</string>
     <string name="txn_detail_error_splits_positive">Všechny rozdělené částky musí být kladné.</string>
@@ -48,11 +46,7 @@
     <string name="txn_detail_error_same_accounts">Zdrojové a cílové účty se musí lišit</string>
     <string name="txn_detail_error_loan_type_locked">Tato transakce je součástí půjčky. Než ji přepnete mezi příjmem a výdajem, odeberte ji z půjčky.</string>
     <string name="txn_detail_error_loan_currency_locked">Tato transakce je součástí půjčky. Než změníte její měnu, odeberte ji z půjčky.</string>
-    <string name="txn_detail_error_tag_rule">Uloženo, ale nelze vytvořit pravidlo štítku: %1$s</string>
-    <string name="txn_detail_error_save">Nepodařilo se uložit změny: %1$s</string>
     <string name="txn_detail_error_delete">Odstranění transakce se nezdařilo</string>
-    <string name="txn_detail_error_create_loan">Nepodařilo se vytvořit půjčku: %1$s</string>
-    <string name="txn_detail_error_unlink_loan">Nepodařilo se odpojit půjčku: %1$s</string>
     <!-- Transaction types -->
     <string name="txn_type_income">Výnosy</string>
     <string name="txn_type_expense">Výdaje</string>
@@ -107,6 +101,7 @@
         <item quantity="many">Štítky</item>
         <item quantity="other">Štítky</item>
     </plurals>
+    <!-- Label of a transaction detail row that names the user&apos;s rule(s) that ran on this transaction -->
     <string name="txn_detail_label_status">Stav</string>
     <string name="txn_detail_status_recurring">Opakování</string>
     <string name="txn_detail_label_classification">Klasifikace</string>
@@ -400,12 +395,14 @@
     <string name="quick_category_not_income">Není příjem</string>
     <!-- Walking the recap's unsorted rows: "2 of 3" -->
     <string name="quick_category_progress">%1$d z %2$d</string>
+    <!-- Walking unsorted rows: move on without a category; it stays unsorted for next time -->
     <string name="quick_category_save_failed">Uložení se nezdařilo. Zkuste to znovu.</string>
     <!-- Quick cash add sheet (the widgets' + and the evening recap) -->
     <string name="quick_add_more_details">Další podrobnosti</string>
     <string name="quick_add_where_hint">Kde? (nepovinné)</string>
     <!-- %1$s amount with currency, %2$s category -->
     <string name="quick_add_saved">Uloženo %1$s · %2$s</string>
+    <!-- The quick add number pad's backspace key: deletes the last character of the amount -->
     <!-- Amount sums: the operator row above the keyboard while an amount field has focus -->
     <!-- The sum is unfinished or doesn't make sense yet, e.g. "12+" or "1..2" -->
     <string name="date_range_title">Vybrat rozsah data</string>

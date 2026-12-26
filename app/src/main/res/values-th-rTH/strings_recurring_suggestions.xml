@@ -22,6 +22,7 @@
     <string name="subscription_suggestion_sheet_next">คาดว่าจะชำระครั้งถัดไป %1$s</string>
     <string name="subscription_suggestion_sheet_track">ติดตามบิล</string>
     <string name="subscription_suggestion_sheet_helper">คุณจะได้รับการแจ้งเตือนหนึ่งวันก่อนการชำระแต่ละครั้ง</string>
+    <!-- A payment in the review sheet, tapped open to show its SMS -->
     <!-- Snackbars. %1$s: merchant name -->
     <string name="subscriptions_suggestion_tracked">กำลังติดตาม %1$s</string>
     <string name="subscriptions_suggestion_already_tracked">ติดตาม %1$s อยู่แล้ว</string>

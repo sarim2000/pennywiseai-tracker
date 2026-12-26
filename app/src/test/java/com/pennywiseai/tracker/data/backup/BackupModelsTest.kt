@@ -7,6 +7,7 @@ import com.pennywiseai.shared.data.backup.SharedBackupManualExchangeRate
 import com.pennywiseai.shared.data.backup.SharedBackupSnapshot
 import com.pennywiseai.tracker.data.database.SCHEMA_VERSION
 import com.pennywiseai.tracker.data.database.entity.*
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.builtinKey
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -79,6 +80,78 @@ class BackupModelsTest {
         assertNull(restored.reimbursedById)
     }
 
+    /** A backup from before schema 78 has no flag: it restores unflagged, and the importer recomputes it (#1830). */
+    @Test
+    fun oldBackupTransferWithoutCountsAsSpending_restoresUnflagged() {
+        val oldShape = """
+            {"amount":"5000","merchantName":"Example EMI","category":"Others",
+             "transactionType":"TRANSFER","dateTime":"2026-01-01T00:00:00",
+             "transactionHash":"synthetic-old-emi","toBankName":"Bank","toAccount":"0002"}
+        """.trimIndent()
+        assertFalse(backupJson.decodeFromString<TransactionEntity>(oldShape).countsAsSpending)
+    }
+
+    /** #1757: a repayment's unused part; a backup before schema 80 has none, so nothing is offered. */
+    @Test
+    fun loanCreditSurvivesBackupRoundtrip_andIsNullWhenMissing() {
+        val oldShape = """
+            {"amount":"6000","merchantName":"Example payment","category":"Income",
+             "transactionType":"INCOME","dateTime":"2026-01-01T00:00:00",
+             "transactionHash":"synthetic-old-repayment","loanId":5,"loanContribution":"5000"}
+        """.trimIndent()
+        val old = backupJson.decodeFromString<TransactionEntity>(oldShape)
+        assertNull(old.loanCredit)
+        assertEquals(BigDecimal("5000"), old.loanContribution)
+
+        val capped = old.copy(loanCredit = BigDecimal("1000"))
+        assertEquals(BigDecimal("1000"), backupJson.decodeFromString<TransactionEntity>(backupJson.encodeToString(capped)).loanCredit)
+    }
+
+    @Test
+    fun countsAsSpendingSurvivesBackupRoundtrip() {
+        val emi = TransactionEntity(amount = BigDecimal("5000"), merchantName = "Example EMI", category = "Others",
+            transactionType = TransactionType.TRANSFER, dateTime = LocalDateTime.of(2026, 1, 1, 0, 0),
+            transactionHash = "synthetic-emi", toBankName = "Bank", toAccount = "0002", countsAsSpending = true)
+        assertTrue(backupJson.decodeFromString<TransactionEntity>(backupJson.encodeToString(emi)).countsAsSpending)
+    }
+
+    /** #1799: an investment account's money put in, and a SIP's flag; both missing from a backup before schema 79. */
+    @Test
+    fun investmentFieldsSurviveBackupRoundtrip_andDefaultWhenMissing() {
+        val at = LocalDateTime.of(2026, 1, 1, 0, 0)
+        val fund = AccountBalanceEntity(bankName = "Example Fund", accountLast4 = "WALLET", balance = BigDecimal("60000.00"),
+            timestamp = at, accountType = "INVESTMENT", investedBase = BigDecimal("50000.00"))
+        val json = backupJson.encodeToString(fund)
+        assertEquals(BigDecimal("50000.00"), backupJson.decodeFromString<AccountBalanceEntity>(json).investedBase)
+        val oldFund = """{"bankName":"Example Fund","accountLast4":"WALLET","balance":"60000.00","timestamp":"2026-01-01T00:00:00"}"""
+        assertNull(backupJson.decodeFromString<AccountBalanceEntity>(oldFund).investedBase)
+
+        val sip = TransactionEntity(amount = BigDecimal("5000"), merchantName = "Example SIP", category = "Investment",
+            transactionType = TransactionType.TRANSFER, dateTime = at, transactionHash = "synthetic-sip", countsAsInvestment = true)
+        assertTrue(backupJson.decodeFromString<TransactionEntity>(backupJson.encodeToString(sip)).countsAsInvestment)
+        val oldSip = """
+            {"amount":"5000","merchantName":"Example SIP","category":"Investment",
+             "transactionType":"TRANSFER","dateTime":"2026-01-01T00:00:00","transactionHash":"synthetic-old-sip"}
+        """.trimIndent()
+        assertFalse(backupJson.decodeFromString<TransactionEntity>(oldSip).countsAsInvestment)
+    }
+
+    /** #1888: missing from a backup before schema 83. */
+    @Test
+    fun cardBillFieldsSurviveBackupRoundtrip_andDefaultWhenMissing() {
+        val bill = TransactionEntity(amount = BigDecimal("6000"), merchantName = "Example bill", category = "Others",
+            transactionType = TransactionType.EXPENSE, dateTime = LocalDateTime.of(2026, 1, 1, 0, 0),
+            transactionHash = "synthetic-bill", paysCard = "Example Bank_0003", countsCardBill = true)
+        val restored = backupJson.decodeFromString<TransactionEntity>(backupJson.encodeToString(bill))
+        assertEquals("Example Bank_0003" to true, restored.paysCard to restored.countsCardBill)
+        val oldShape = """
+            {"amount":"6000","merchantName":"Example bill","category":"Others",
+             "transactionType":"EXPENSE","dateTime":"2026-01-01T00:00:00","transactionHash":"synthetic-old-bill"}
+        """.trimIndent()
+        val old = backupJson.decodeFromString<TransactionEntity>(oldShape)
+        assertEquals(null to false, old.paysCard to old.countsCardBill)
+    }
+
     @Test
     fun reimbursementSurvivesBackupRoundtrip() {
         val expense = TransactionEntity(id = 7, amount = BigDecimal("1200.00"), merchantName = "Example hotel",
@@ -121,6 +194,50 @@ class BackupModelsTest {
         assertEquals(deleted.transactionHash, restored.transactionHash)
         assertEquals(listOf(null, null, null, null, null, null), listOf(restored.loanId, restored.groupId,
             restored.receiptPath, restored.transferPairId, restored.reimbursementStatus, restored.reimbursedById))
+    }
+
+    /**
+     * A backup from before money back (#1525, schema 76) has no refund_links, no
+     * total_refund_links counter and no refund totals on its rows: it restores with no
+     * links and every purchase at its full amount.
+     */
+    @Test
+    fun oldBackupWithoutMoneyBack_restoresNoLinks() {
+        val oldShape = """
+            {"_format":"PennyWise Backup v1.3",
+             "metadata":{"statistics":{"total_transactions":2,"total_loan_shares":0}},
+             "database":{"transactions":[
+              {"id":1,"amount":"400","merchantName":"Example shop","category":"Shopping","transactionType":"EXPENSE",
+               "dateTime":"2026-01-01T00:00:00","transactionHash":"synthetic-old-purchase"},
+              {"id":2,"amount":"150","merchantName":"Example shop","category":"Shopping","transactionType":"INCOME",
+               "dateTime":"2026-01-03T00:00:00","transactionHash":"synthetic-old-refund"}],
+             "loan_shares":[]}}
+        """.trimIndent()
+        val backup = backupJson.decodeFromString<PennyWiseBackup>(oldShape)
+        assertEquals(emptyList<Any>(), backup.database.refundLinks)
+        assertEquals(0, backup.metadata.statistics.totalRefundLinks)
+        assertEquals(listOf(null, null), backup.database.transactions.map { it.refundedTotal })
+        assertEquals(listOf(null, null), backup.database.transactions.map { it.refundLinkedTotal })
+    }
+
+    /** Money back (#1525): a link and its counter survive a round trip under their wire keys. */
+    @Test
+    fun refundLinksSurviveBackupRoundtrip() {
+        val link = RefundLinkEntity(id = 4, purchaseId = 3, refundId = 9, amount = BigDecimal("450.50"),
+            createdAt = LocalDateTime.of(2026, 11, 12, 18, 5, 30))
+        val backup = PennyWiseBackup(
+            metadata = BackupMetadata(statistics = BackupStatistics(totalRefundLinks = 1)),
+            database = DatabaseSnapshot(refundLinks = listOf(link))
+        )
+
+        val json = backupJson.encodeToString(backup)
+        val restored = backupJson.decodeFromString<PennyWiseBackup>(json)
+
+        assertTrue(json.contains("\"refund_links\""))
+        assertTrue(json.contains("\"total_refund_links\""))
+        assertEquals(listOf(link), restored.database.refundLinks)
+        assertEquals("450.50", restored.database.refundLinks.single().amount.toPlainString())
+        assertEquals(1, restored.metadata.statistics.totalRefundLinks)
     }
 
     /** #1690: a backup from before deleted records (no isDeleted key at all) restores every row live, as before. */
@@ -692,6 +809,46 @@ class BackupModelsTest {
         assertEquals(3, plan.paymentsMade)
     }
 
+    /** A backup from before schema 77 has no shared bills: every bill is all yours. */
+    @Test
+    fun oldBackupMissingBillShare_isNotShared() {
+        val json = """
+        {
+          "database": {
+            "subscriptions": [
+              { "id": 9, "merchantName": "Netflix", "amount": "499.00", "nextPaymentDate": "2023-06-01" },
+              { "id": 10, "merchantName": "Streamer", "amount": "300.00", "nextPaymentDate": "2023-06-05",
+                "myShareAmount": "120.50" },
+              { "id": 11, "merchantName": "Music", "amount": "90.00", "nextPaymentDate": "2023-06-07",
+                "shareSplitCount": 3 }
+            ]
+          }
+        }
+        """.trimIndent()
+
+        val subs = backupJson.decodeFromString<PennyWiseBackup>(json).database.subscriptions
+
+        val legacy = subs.single { it.id == 9L }
+        assertNull(legacy.myShareAmount)
+        assertNull(legacy.shareSplitCount)
+        assertEquals(0, BigDecimal("120.50").compareTo(subs.single { it.id == 10L }.myShareAmount))
+        assertEquals(3, subs.single { it.id == 11L }.shareSplitCount)
+    }
+
+    @Test
+    fun billShare_roundTrips() {
+        val sub = SubscriptionEntity(
+            id = 4, merchantName = "Streamer", amount = BigDecimal("300"), nextPaymentDate = null,
+            myShareAmount = BigDecimal("75.25"), shareSplitCount = null
+        )
+        val split = sub.copy(id = 5, myShareAmount = null, shareSplitCount = 4)
+        val decoded = backupJson.decodeFromString<List<SubscriptionEntity>>(backupJson.encodeToString(listOf(sub, split)))
+        assertEquals(0, BigDecimal("75.25").compareTo(decoded[0].myShareAmount))
+        assertNull(decoded[0].shareSplitCount)
+        assertNull(decoded[1].myShareAmount)
+        assertEquals(4, decoded[1].shareSplitCount)
+    }
+
     /**
      * #509 regression. An older backup's account_balances row predates the
      * per-account `lowBalanceThreshold` column, so the key is simply absent.
@@ -737,6 +894,31 @@ class BackupModelsTest {
         // Newer row carrying the key round-trips its BigDecimal value.
         val withThreshold = balances.first { it.id == 2L }
         assertEquals(BigDecimal("500.00"), withThreshold.lowBalanceThreshold)
+    }
+
+    /** A backup from before schema 81 has no currency_chosen: not chosen; the restore backfills it. */
+    @Test
+    fun oldBackupMissingCurrencyChosen_defaultsToFalse() {
+        val json = """
+        {
+          "database": {
+            "account_balances": [
+              {
+                "id": 1,
+                "bankName": "Test Bank",
+                "accountLast4": "1234",
+                "balance": "40.00",
+                "timestamp": "2024-01-01T10:00:00",
+                "currency": "USD"
+              }
+            ]
+          }
+        }
+        """.trimIndent()
+
+        val row = backupJson.decodeFromString<PennyWiseBackup>(json).database.accountBalances.single()
+        assertFalse(row.currencyChosen)
+        assertEquals("USD", row.currency)
     }
 
     /** A backup from before schema 69 has no card bill: all unknown. */
@@ -1380,5 +1562,35 @@ class BackupModelsTest {
         assertNull(restored.database.transactionGroups.single().tripEnd)
         assertEquals(listOf(exclusion), restored.database.tripExclusions)
         assertEquals(1, restored.metadata.statistics.totalTripExclusions)
+    }
+
+    /** #1395: a backup written before account reordering restores with no order. */
+    @Test
+    fun oldBackupWithoutAccountOrder_restoresNoOrder() {
+        val json = """
+        {
+          "_format": "PennyWise Backup v1.3",
+          "preferences": {
+            "app": { "has_shown_scan_tutorial": true, "ignored_accounts": ["Zqt Bank_1111"] }
+          }
+        }
+        """.trimIndent()
+
+        val app = backupJson.decodeFromString<PennyWiseBackup>(json).preferences.app
+
+        assertTrue(app.accountOrder.isEmpty())
+        assertEquals(listOf("Zqt Bank_1111"), app.ignoredAccounts)
+    }
+
+    @Test
+    fun accountOrderSurvivesBackupRoundtrip() {
+        val order = listOf("Qrx Bank_3333", "Zqt Bank_1111", "Zqt Bank_2222")
+        val backup = PennyWiseBackup(preferences = PreferencesSnapshot(app = AppPreferences(accountOrder = order)))
+
+        val json = backupJson.encodeToString(backup)
+        val restored = backupJson.decodeFromString<PennyWiseBackup>(json)
+
+        assertTrue(json.contains("\"account_order\""))
+        assertEquals(order, restored.preferences.app.accountOrder)
     }
 }

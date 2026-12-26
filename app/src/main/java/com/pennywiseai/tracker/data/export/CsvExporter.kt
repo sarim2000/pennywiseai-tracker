@@ -122,6 +122,7 @@ class CsvExporter @Inject constructor(
                 fileSizeBytes = file.length()
             ))
         } catch (e: Exception) {
+            android.util.Log.e("CsvExporter", "CSV export failed", e)
             emit(ExportResult.Error(
                 message = "Failed to export transactions: ${e.message}",
                 exception = e

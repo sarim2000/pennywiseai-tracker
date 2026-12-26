@@ -10,6 +10,7 @@ object SharedComponents {
     const val PLAY_STORE_URL =
         "https://play.google.com/store/apps/details?id=com.pennywiseai.tracker"
     const val APP_STORE_URL = "https://apps.apple.com/app/id6793073167"
+    const val IOS_SETUP_VIDEO_URL = "https://youtube.com/shorts/-SfDE6eKOnc"
     const val FDROID_URL = "https://f-droid.org/packages/com.pennywiseai.tracker/"
     const val RELEASES_URL = "https://github.com/sarim2000/pennywiseai-tracker/releases"
     const val GITHUB_URL = "https://github.com/sarim2000/pennywiseai-tracker"
@@ -145,7 +146,7 @@ object SharedComponents {
                 footerCol("Get the app", listOf("Google Play" to PLAY_STORE_URL, "App Store" to APP_STORE_URL, "F-Droid" to FDROID_URL, "GitHub releases" to RELEASES_URL))
                 footerCol("Learn", listOf("Guide" to "/guide", "Supported banks" to "/banks", "SMS parser" to "/tools/parse"))
                 footerCol("Community", listOf("GitHub" to GITHUB_URL, "Discord" to DISCORD_URL))
-                footerCol("PennyWise Pro", listOf("Get Pro" to "/pro", "Terms" to "/terms"))
+                footerCol("PennyWise Pro", listOf("Get Pro" to "/pro", "Terms" to "/terms", "Privacy" to "/privacy"))
             }
         }
     }

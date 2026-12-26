@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.utils
 
 import com.pennywiseai.tracker.core.NumberFormatStyle
+import com.pennywiseai.tracker.ui.theme.CurrencySigns
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,7 +30,8 @@ class CurrencyFormatterTest {
             CurrencyFormatter.resolveAccountCurrency(
                 sourceType = "MANUAL",
                 storedCurrency = "NGN",
-                bankName = "Cash"
+                bankName = "Cash",
+                currencyChosen = false
             )
         )
     }
@@ -46,7 +48,8 @@ class CurrencyFormatterTest {
                 CurrencyFormatter.resolveAccountCurrency(
                     sourceType = sourceType,
                     storedCurrency = "INR",
-                    bankName = "Liv Bank"
+                    bankName = "Liv Bank",
+                    currencyChosen = false
                 )
             )
         }
@@ -59,7 +62,8 @@ class CurrencyFormatterTest {
             CurrencyFormatter.resolveAccountCurrency(
                 sourceType = null,
                 storedCurrency = "INR",
-                bankName = "Totally Unknown Bank"
+                bankName = "Totally Unknown Bank",
+                currencyChosen = false
             )
         )
     }
@@ -71,7 +75,8 @@ class CurrencyFormatterTest {
             CurrencyFormatter.resolveAccountCurrency(
                 sourceType = null,
                 storedCurrency = "USD",
-                bankName = "Totally Unknown Bank"
+                bankName = "Totally Unknown Bank",
+                currencyChosen = false
             )
         )
     }
@@ -79,15 +84,23 @@ class CurrencyFormatterTest {
     @Test
     fun `an account in a currency of one of its bank's markets keeps it`() {
         // Arab Bank's parser serves Egypt and Jordan and defaults to EGP: a Jordan account is JOD.
-        assertEquals("JOD", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "JOD", "Arab Bank"))
-        assertEquals("EGP", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "EGP", "Arab Bank"))
-        assertEquals("EGP", CurrencyFormatter.resolveAccountCurrency("SMS_BALANCE", "INR", "Arab Bank"))
+        assertEquals("JOD", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "JOD", "Arab Bank", false))
+        assertEquals("EGP", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "EGP", "Arab Bank", false))
+        assertEquals("EGP", CurrencyFormatter.resolveAccountCurrency("SMS_BALANCE", "INR", "Arab Bank", false))
+    }
+
+    @Test
+    fun `a currency the user chose is kept after a transaction row becomes the newest`() {
+        // A USD card added by hand under an Indian bank's name: its first spend writes a
+        // TRANSACTION row, which must not turn the card into INR (#1865).
+        assertEquals("USD", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "USD", "HDFC Bank", true))
+        assertEquals("INR", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "USD", "HDFC Bank", false))
     }
 
     @Test
     fun `an account stored in a foreign spend's currency is in its bank's`() {
         // A card whose first SMS was a EUR purchase stored EUR; the card is INR.
-        assertEquals("INR", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "EUR", "IDFC First Bank"))
+        assertEquals("INR", CurrencyFormatter.resolveAccountCurrency("TRANSACTION", "EUR", "IDFC First Bank", false))
     }
 
     // numberFormatStyle is a process-wide @Volatile field; reset after each test.
@@ -459,5 +472,45 @@ class CurrencyFormatterTest {
                 assertEquals("$code ($style): $text", separator, CurrencyFormatter.decimalSeparator(code))
             }
         }
+    }
+
+    // #1764: the riyal, dirham and Omani rial signs only where they can be drawn.
+
+    @Test
+    fun `a new sign is shown only where it can be drawn`() {
+        val riyal = "\u20C1"
+        assertEquals(riyal, CurrencyFormatter.signOrLetters(riyal, setOf(riyal)))
+        assertEquals("SR", CurrencyFormatter.signOrLetters(riyal, emptySet()))
+        assertEquals("AED", CurrencyFormatter.signOrLetters("\u20C3", setOf(riyal)))
+        assertEquals("RO", CurrencyFormatter.signOrLetters("\u20C4", emptySet()))
+    }
+
+    @Test
+    fun `text leaving the app spells only the signs that can't be drawn`() {
+        val text = "\u20C11,200 · \u20C35 · \u20C40.250 · ₹300 · \$4"
+        assertEquals("SR1,200 · AED5 · RO0.250 · ₹300 · \$4", CurrencyFormatter.plainSigns(text, emptySet()))
+        assertEquals("\u20C11,200 · AED5 · RO0.250 · ₹300 · \$4", CurrencyFormatter.plainSigns(text, setOf("\u20C1")))
+        assertEquals("₹300 · \$4", CurrencyFormatter.plainSigns("₹300 · \$4", emptySet()))
+    }
+
+    @Test
+    fun `without a font that has them the Gulf currencies keep their letters`() {
+        // Off a device no font draws the signs: every surface gets letters, as before.
+        assertEquals("SR", CurrencyFormatter.getCurrencySymbol("SAR"))
+        assertEquals("AED", CurrencyFormatter.getCurrencySymbol("AED"))
+        assertEquals("RO", CurrencyFormatter.getCurrencySymbol("OMR"))
+        for (code in listOf("SAR", "AED", "OMR")) {
+            val amount = BigDecimal("12.5")
+            assertEquals(
+                CurrencyFormatter.formatCurrency(amount, code),
+                CurrencyFormatter.formatCurrency(amount, code, maskIfHidden = false)
+            )
+        }
+        assertEquals("SR 3", CurrencyFormatter.plainSigns("\u20C1 3"))
+    }
+
+    @Test
+    fun `the formatter knows which signs the theme font draws`() {
+        assertEquals(CurrencySigns.SIGNS, CurrencyFormatter.FONT_SIGNS)
     }
 }

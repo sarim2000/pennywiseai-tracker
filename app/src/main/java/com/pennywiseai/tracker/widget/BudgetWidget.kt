@@ -33,7 +33,6 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
-import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.Spacer
@@ -93,7 +92,7 @@ class BudgetWidget : GlanceAppWidget() {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(GlanceTheme.colors.widgetBackground)
+                .widgetSurface()
                 .padding(WidgetDefaults.padding)
                 .clickable(openBudgets(context)),
             verticalAlignment = Alignment.CenterVertically,
@@ -171,7 +170,7 @@ class BudgetWidget : GlanceAppWidget() {
                             WidgetLabel(context.getString(if (over) R.string.widget_budget_over_label else R.string.widget_budget_left_label))
                         }
                         val figure = totalText(data.remaining.abs(), data.currency)
-                        Text(
+                        WidgetText(
                             text = figure,
                             maxLines = 1,
                             style = TextStyle(
@@ -201,7 +200,7 @@ class BudgetWidget : GlanceAppWidget() {
             if (!amountsHidden()) {
                 Spacer(GlanceModifier.height(Spacing.sm))
                 WidgetRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    item { WidgetLabel(budgetMeta(data), GlanceModifier.defaultWeight()) }
+                    item { WidgetLabel(fastBudgetLine(data) ?: budgetMeta(data), GlanceModifier.defaultWeight()) }
                     if (large && data.totalIncome > BigDecimal.ZERO) {
                         item { Spacer(GlanceModifier.width(Spacing.sm)) }
                         item { Savings(data) }
@@ -240,7 +239,7 @@ class BudgetWidget : GlanceAppWidget() {
                 item { PercentUsed(data, statusColor) }
             }
         }
-        Text(
+        WidgetText(
             text = totalText(data.remaining.abs(), data.currency),
             maxLines = 1,
             style = TextStyle(
@@ -267,7 +266,7 @@ class BudgetWidget : GlanceAppWidget() {
             if (saved) R.string.widget_budget_saved else R.string.widget_budget_overspent,
             totalText(data.netSavings.abs(), data.currency)
         ) + arrow
-        Text(
+        WidgetText(
             text = text,
             maxLines = 1,
             style = TextStyle(
@@ -332,6 +331,16 @@ internal fun budgetMeta(data: BudgetWidgetData): String {
     if (data.dailyAllowance <= BigDecimal.ZERO) return limit
     return limit + " · " + context.getString(R.string.widget_budget_per_day, totalText(data.dailyAllowance, data.currency))
 }
+
+/**
+ * "Eating out is ahead of pace" while the owl is Thinking: says which budget it is
+ * worried about, so it doesn't seem to disagree with the combined figure (#1444).
+ * Only on this widget, the one with the owl.
+ */
+@Composable
+private fun fastBudgetLine(data: BudgetWidgetData): String? =
+    data.fastBudget?.takeIf { budgetMood(data) == MascotMood.Thinking }
+        ?.let { LocalContext.current.getString(R.string.widget_budget_fast_budget, it) }
 
 /**
  * The owl's read of the budget: over the limit (as the figure says it) is Worried, a

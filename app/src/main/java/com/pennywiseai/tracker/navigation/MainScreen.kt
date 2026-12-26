@@ -40,8 +40,6 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.NavDisplay
 import com.pennywiseai.tracker.R
-import com.pennywiseai.tracker.data.contacts.LocalMerchantDisplay
-import com.pennywiseai.tracker.data.contacts.displayMerchantName
 import com.pennywiseai.tracker.data.model.ChatLink
 import com.pennywiseai.tracker.data.model.PlanLink
 import com.pennywiseai.tracker.data.preferences.NavBarStyle
@@ -130,7 +128,7 @@ internal fun transactionsFor(rows: HomeFigureRows) = Transactions(
     profileId = rows.profileId,
 )
 
-/** The list behind a budget's category line: its category, its days, its currency, every profile. */
+/** The list behind a budget's category line: its category, its days, its currency, every profile or the accounts it's limited to. */
 internal fun transactionsFor(rows: BudgetCategoryRows) = TransactionsWithFilter(
     category = rows.category,
     period = TimePeriod.CUSTOM.name,
@@ -140,6 +138,7 @@ internal fun transactionsFor(rows: BudgetCategoryRows) = TransactionsWithFilter(
     currencyOnly = rows.currencyOnly,
     allProfiles = true,
     withoutCategories = rows.without,
+    budgetScope = rows.scope,
 )
 
 /** The full Add form, carrying what the quick sheet held so nothing is typed twice. */
@@ -149,6 +148,8 @@ private fun QuickAddDraft.toRoute(form: AddForm = AddForm.TRANSACTION) = AddTran
     category = category,
     bankName = account?.bankName,
     accountLast4 = account?.accountLast4,
+    toBankName = toAccount?.bankName,
+    toAccountLast4 = toAccount?.accountLast4,
     currency = currency,
     type = type.name,
     dateTime = dateTime?.toString(),
@@ -220,7 +221,8 @@ fun MainScreen(
     // The tab a link (e.g. Ask's "see your bills") jumped to Plan from: Back from Plan's
     // first screen returns there instead of Home. Cleared by any other tab switch.
     var planReturnRoute by rememberSaveable { mutableStateOf<String?>(null) }
-    val currentTab = BottomNavItem.all.firstOrNull { it.route == currentTabRoute } ?: BottomNavItem.Home
+    fun shownTab() = BottomNavItem.all.firstOrNull { it.route == currentTabRoute } ?: BottomNavItem.Home
+    val currentTab = shownTab()
     val stack = tabStacks.getValue(currentTab)
     val topKey = stack.last()
     // The bar shows on a tab-level screen and always highlights the tab on screen,
@@ -324,19 +326,6 @@ fun MainScreen(
     // What's New dialog state
     val whatsNewVersion by mainViewModel.whatsNewVersion.collectAsStateWithLifecycle()
 
-    // UPI VPA → contact name. Read the toggle as state; the lambda closes
-    // over the current value + the singleton resolver, and is provided
-    // through a CompositionLocal so every transaction-rendering composable
-    // (TransactionItem, TransactionDetailScreen header, etc.) can apply the
-    // same rule without prop-drilling the resolver everywhere.
-    val useContactsForVpa by mainViewModel.useContactsForVpa.collectAsStateWithLifecycle()
-    val merchantAliases by mainViewModel.merchantAliases.collectAsStateWithLifecycle()
-    val merchantDisplay = remember(useContactsForVpa, merchantAliases) {
-        { raw: String? ->
-            displayMerchantName(raw, useContactsForVpa, mainViewModel.contactsResolver, merchantAliases)
-        }
-    }
-
     // Haze state for blur effects
     val hazeState = remember { HazeState() }
 
@@ -401,11 +390,12 @@ fun MainScreen(
 
     // A tab's own first screen ends its header in the avatar, which opens Settings in that tab.
     val profile by mainViewModel.profile.collectAsStateWithLifecycle()
+    val isPro by mainViewModel.isProEntitled.collectAsStateWithLifecycle()
 
     @Composable
     fun TabRoot(tab: BottomNavItem, show: Boolean = true, content: @Composable () -> Unit) {
         val tabProfile = profile?.takeIf { show }?.let { look ->
-            TabProfile(look.name, look.imageUri, look.backgroundColor) { open(tab, Settings) }
+            TabProfile(look.name, look.imageUri, look.backgroundColor, isPro) { open(tab, Settings) }
         }
         CompositionLocalProvider(LocalTabProfile provides tabProfile, content = content)
     }
@@ -467,6 +457,9 @@ fun MainScreen(
                 },
                 onNavigateToLoans = {
                     openRoot(Loans)
+                },
+                onNavigateToReimbursements = {
+                    openRoot(Reimbursements)
                 },
                 onLoanClick = { loanId ->
                     openRoot(LoanDetail(loanId))
@@ -559,7 +552,8 @@ fun MainScreen(
                 },
                 onAddSubscriptionClick = {
                     openRoot(AddTransaction(form = AddForm.SUBSCRIPTION))
-                }
+                },
+                onOpenTransaction = { openRoot(TransactionDetail(it)) },
             )
         }
 
@@ -605,6 +599,7 @@ fun MainScreen(
                                     planTab = host,
                                     focusBillId = focus,
                                     onAddSubscriptionClick = { openRoot(AddTransaction(form = AddForm.SUBSCRIPTION)) },
+                                    onOpenTransaction = { openRoot(TransactionDetail(it)) },
                                 )
                                 PlanSection.GOALS -> PlanGoalsScreen(
                                     host = host,
@@ -793,7 +788,7 @@ fun MainScreen(
                 }
             )
         }
-    })
+    }).letTouchesThroughOnceClosed { it in tabStacks.getValue(tab) && (tab == BottomNavItem.Home || tab == shownTab()) }
     val decoratedTabs = BottomNavItem.all.associateWith { tab ->
         key(tab.route) {
             rememberDecoratedNavEntries(tabStacks.getValue(tab), rememberEntryDecorators(), tabEntries(tab))
@@ -805,7 +800,6 @@ fun MainScreen(
         if (currentTab == BottomNavItem.Home) emptyList() else decoratedTabs.getValue(currentTab)
 
     CompositionLocalProvider(
-        LocalMerchantDisplay provides merchantDisplay,
         LocalNavDock provides dockForTabs,
         LocalHideNavBar provides hideNavBar,
     ) {
@@ -813,6 +807,7 @@ fun MainScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .dropSecondTapAfterClose { tabStacks.getValue(shownTab()) }
         ) {
             // What's New Dialog
             whatsNewVersion?.let { version ->

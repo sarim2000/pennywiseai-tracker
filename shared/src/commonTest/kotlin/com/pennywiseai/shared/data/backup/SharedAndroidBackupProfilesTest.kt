@@ -104,6 +104,115 @@ class SharedAndroidBackupProfilesTest {
     }
 
     @Test
+    fun aGoalMadeForAnotherProfileIsNotBroughtInAsShared() {
+        val goals = """[{"id":71,"uid":"both","name":"Test Both"},{"id":72,"uid":"mine","name":"Test Mine","profileId":42},{"id":73,"uid":"other","name":"Test Other","profileId":1}]"""
+            .replace("}", ""","targetAmount":"100.00","currency":"USD","dueDate":"2027-06-01","alreadySaved":"10.00","createdAt":"2026-06-01T00:00:00"}""")
+        val raw = ANDROID_MULTI_PROFILE_BACKUP.replaceFirst(""""goals":[""", """"goals":${goals.dropLast(1)},""")
+        val source = assertNotNull(SharedAndroidBackupReader.inspect(raw).source)
+        val snapshot = assertNotNull(source.preview(42, includeShared = true, timeZoneId = "UTC").snapshot)
+        assertEquals(listOf("both", "mine"), snapshot.goals?.map { it.uid }?.filter { it in setOf("both", "mine", "other") })
+    }
+
+    @Test
+    fun aGoalMadeForTheProfileComesWholeAndOneMadeForAnotherStaysOut() {
+        fun goals(profileId: Long, includeShared: Boolean) = assertNotNull(
+            assertNotNull(
+                SharedAndroidBackupReader.inspect(
+                    ANDROID_MULTI_PROFILE_BACKUP.replaceFirst(""""uid":"shared-goal",""", """"uid":"shared-goal","profileId":42,""")
+                ).source
+            ).preview(profileId, includeShared, timeZoneId = "UTC").snapshot
+        ).goals.orEmpty()
+        val own = goals(42, includeShared = false).single()
+        assertEquals(7_500L, own.alreadySavedMinor)
+        // Personal money put into it stays on it, only without its transaction.
+        assertEquals(setOf("personal-deposit", "work-deposit"), own.contributions.map { it.uid }.toSet())
+        assertNull(own.contributions.single { it.uid == "personal-deposit" }.sourceTransactionIndex)
+        assertTrue(goals(1, includeShared = false).isEmpty())
+        assertTrue(goals(1, includeShared = true).isEmpty())
+    }
+
+    @Test
+    fun aProfileWithOnlyAGoalCanBeChosenAndMoneyFromADeletedTransactionIsNotSaved() {
+        fun source(goalProfile: Long) = assertNotNull(SharedAndroidBackupReader.inspect(
+            """
+            {"_format":"PennyWise Backup v1.3","database":{
+              "profiles":[{"id":1,"name":"Personal"},{"id":2,"name":"Business"}],
+              "transactions":[
+                {"id":1,"amount":"50.00","currency":"INR","transactionType":"EXPENSE",
+                 "dateTime":"2026-07-02T11:00:00","transactionHash":"kept","profileId":1},
+                {"id":2,"amount":"100.00","currency":"INR","transactionType":"EXPENSE","isDeleted":true,
+                 "dateTime":"2026-07-02T12:00:00","transactionHash":"deleted","profileId":1}
+              ],
+              "goals":[{"id":8,"uid":"test-goal","name":"Test Goal","currency":"INR","targetAmount":"900.00","profileId":$goalProfile}],
+              "goal_contributions":[
+                {"goalId":8,"uid":"kept","date":"2026-07-02","amount":"50.00","transactionId":1},
+                {"goalId":8,"uid":"deleted","date":"2026-07-02","amount":"100.00","transactionId":2}
+              ]
+            }}
+            """.trimIndent()
+        ).source)
+        fun SharedAndroidBackupSource.saved(profile: Long, includeShared: Boolean) =
+            assertNotNull(preview(profile, includeShared, timeZoneId = "UTC").snapshot).goals.orEmpty().map { goal -> goal.contributions.map { it.uid } }
+
+        val business = source(goalProfile = 2)
+        assertEquals(listOf(1L, 2L), business.profiles.map { it.id })
+        assertEquals(emptyList(), business.saved(1, includeShared = true))
+        assertEquals(listOf(listOf("kept")), business.saved(2, includeShared = false))
+
+        // A profile the file doesn't know lists the goal everywhere, and a single profile imports without a choice.
+        val unknown = source(goalProfile = 99)
+        assertEquals(listOf(1L), unknown.profiles.map { it.id })
+        assertEquals(listOf(listOf("kept")), unknown.saved(1, includeShared = true))
+    }
+
+    @Test
+    fun deletedMoneyNeverTakesItsGoalWithItOrComesBackAsSaved() {
+        fun goal(transactions: String, goalProfile: String, profile: Long, includeShared: Boolean, vararg contributions: String) =
+            assertNotNull(assertNotNull(SharedAndroidBackupReader.inspect(
+                """
+                {"_format":"PennyWise Backup v1.3","database":{
+                  "profiles":[{"id":1,"name":"Personal"},{"id":2,"name":"Business"}],
+                  "transactions":[$transactions],
+                  "goals":[{"id":8,"uid":"g","name":"Test Goal","currency":"INR","targetAmount":"900.00","alreadySaved":"10.00"$goalProfile},
+                           {"id":9,"uid":"work","name":"Test Work","currency":"INR","targetAmount":"900.00","profileId":2}],
+                  "goal_contributions":[${contributions.joinToString()}]
+                }}
+                """.trimIndent()
+            ).source).preview(profile, includeShared, timeZoneId = "UTC").snapshot).goals.orEmpty().singleOrNull { it.uid == "g" }
+        val live = """{"id":1,"amount":"50.00","currency":"INR","transactionType":"EXPENSE","dateTime":"2026-07-02T11:00:00","transactionHash":"live","profileId":1}"""
+        val deleted = """{"id":2,"amount":"100.00","currency":"INR","transactionType":"EXPENSE","isDeleted":true,"dateTime":"2026-07-02T12:00:00","transactionHash":"deleted","profileId":1}"""
+        val deposit = """{"goalId":8,"uid":"deposit","date":"2026-07-02","amount":"100.00","transactionId":2}"""
+        val withdrawal = """{"goalId":8,"uid":"withdrawal","date":"2026-07-03","amount":"-40.00"}"""
+
+        // The withdrawal stays and nothing is saved, as Android shows it.
+        val short = assertNotNull(goal("$live,$deleted", "", 1, true, deposit, withdrawal))
+        assertEquals(listOf(-4_000L), short.contributions.map { it.amountMinor })
+        assertEquals(4_000L, short.alreadySavedMinor)
+
+        // A goal whose only transaction was deleted is still shared, with its opening savings.
+        val shared = assertNotNull(goal("$live,$deleted", "", 1, true, deposit))
+        assertEquals(1_000L, shared.alreadySavedMinor)
+        assertTrue(shared.contributions.isEmpty())
+
+        // A deleted manual transaction isn't in the file at all.
+        val own = assertNotNull(goal(live, ""","profileId":1""", 1, false, deposit))
+        assertEquals(1_000L, own.alreadySavedMinor)
+        assertTrue(own.contributions.isEmpty())
+
+        // Money left out because it is another profile's doesn't become opening savings here.
+        val business = """{"id":3,"amount":"90.00","currency":"INR","transactionType":"EXPENSE","dateTime":"2026-07-02T13:00:00","transactionHash":"work","profileId":2}"""
+        assertNull(
+            goal(
+                "$live,$deleted,$business", "", 1, true,
+                """{"goalId":8,"uid":"personal","date":"2026-07-02","amount":"20.00","transactionId":1}""",
+                """{"goalId":8,"uid":"work-deposit","date":"2026-07-02","amount":"90.00","transactionId":3}""",
+                """{"goalId":8,"uid":"small","date":"2026-07-02","amount":"1.00","transactionId":2}""",
+                """{"goalId":8,"uid":"out","date":"2026-07-03","amount":"-50.00"}"""
+            )
+        )
+    }
+
+    @Test
     fun aGoalWithProfileWithdrawalsThatDependOnSharedSavingsIsOmittedAndCounted() {
         val source = assertNotNull(SharedAndroidBackupReader.inspect(
             """

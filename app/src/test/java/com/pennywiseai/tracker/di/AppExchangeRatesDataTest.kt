@@ -49,6 +49,7 @@ class AppExchangeRatesDataTest {
     @Test
     fun `writes delegate to the conversion service`() = runTest {
         val rate = BigDecimal("83.250000")
+        coEvery { service.refreshExchangeRates(any()) } returns true
         data.refreshExchangeRates(listOf("INR"))
         data.setCustomRate("USD", "INR", rate)
         data.clearCustomRate("USD", "INR")
@@ -58,6 +59,12 @@ class AppExchangeRatesDataTest {
         coVerify(exactly = 1) { service.setCustomRate("USD", "INR", rate) }
         coVerify(exactly = 1) { service.clearCustomRate("USD", "INR") }
         coVerify(exactly = 1) { service.clearAllCustomRates() }
+    }
+
+    @Test
+    fun `a refresh the service could not fetch fails, so the screen can say so`() {
+        coEvery { service.refreshExchangeRates(any()) } returns false // offline, or in the failed-fetch cooldown
+        assertThrows(IllegalStateException::class.java) { runTest { data.refreshExchangeRates(listOf("INR", "USD")) } }
     }
 
     @Test

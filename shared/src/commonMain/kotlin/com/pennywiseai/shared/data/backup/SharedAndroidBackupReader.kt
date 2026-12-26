@@ -133,6 +133,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
     private var skipped = 0
     private var omitted = 0
     private var unsupportedBudgetTypes = 0
+    private var limitedBudgets = 0
     private val handledSections = mutableSetOf<String>()
 
     fun convert(root: JsonObject): SharedAndroidBackupPreview {
@@ -224,6 +225,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val (receipts, rejectedReceipts) = receiptCandidates(root["receipts"], transactionRecords.values.toList())
         if (rejectedReceipts > 0) unsupported["receipts"] = rejectedReceipts
         if (unsupportedBudgetTypes > 0) unsupported["transaction_type_budget_buckets"] = unsupportedBudgetTypes
+        if (limitedBudgets > 0) unsupported["account_or_profile_budgets"] = limitedBudgets
         if (ruleRows.size > rules.size) unsupported["unsupported_smart_rules"] = ruleRows.size - rules.size
         if (rateRows.size > rates.size) unsupported["unsupported_or_market_exchange_rates"] = rateRows.size - rates.size
         val preferences = root["preferences"] as? JsonObject
@@ -459,6 +461,11 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
     }
 
     private fun budget(row: JsonObject, limits: List<JsonObject>, isPortableIPhone: Boolean): SharedBackupBudget? {
+        // iPhone budgets count every account: one limited to some accounts or a profile would silently widen.
+        if (row.hasValue("scopeProfileId") || row.hasValue("scopeAccounts")) {
+            limitedBudgets++
+            return null
+        }
         val currency = row.currency()
         val period = row.required("periodType").lowercase()
         val group = row.string("groupType") ?: "LIMIT"
@@ -646,10 +653,11 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         val currency = row.currency()
         val name = row.required("name")
         val target = row.money("targetAmount", currency)
-        val saved = row.moneyOrZero("alreadySaved", currency)
+        val opening = row.moneyOrZero("alreadySaved", currency)
         val created = row.string("createdAt")
-        require(SavingsGoals.goalProblem(name, target, currency, saved) == null)
-        val entries = validRows(contributions) { item ->
+        require(SavingsGoals.goalProblem(name, target, currency, opening) == null)
+        val (deleted, live) = contributions.partition { it.bool(SOURCE_DELETED) }
+        val entries = validRows(live) { item ->
             val amount = item.money("amount", currency)
             require(amount != 0L)
             val source = item.primitive("transactionId")?.longOrNull?.let { sources[it] }
@@ -671,6 +679,11 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
                 sourceTransactionIndex = linked?.index
             )
         }
+        // Money taken out after its deposit was deleted: Android shows nothing saved, so this starts there too.
+        // Only when the deleted money explains all of it: a shortfall left by another profile's money is still refused.
+        val deletedMoney = SavingsGoals.savedMinor(0L, deleted.mapNotNull { optional { it.money("amount", currency) } }) ?: 0L
+        val shortfall = SavingsGoals.savedMinor(opening, entries.map { it.amountMinor })?.takeIf { it < 0 && -it <= deletedMoney } ?: 0L
+        val saved = opening - shortfall
         require(SavingsGoals.savedProblem(SavingsGoals.savedMinor(saved, entries.map { it.amountMinor })) == null)
         return SharedBackupGoal(
             uid = row.string("uid") ?: row.androidId("goal", created.orEmpty(), name),

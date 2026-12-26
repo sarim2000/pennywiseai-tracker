@@ -35,7 +35,8 @@ fun supportedActionTypes(field: TransactionField): Set<ActionType> = when (field
     TransactionField.BANK_NAME -> setOf(ActionType.SET, ActionType.CLEAR)
     TransactionField.TAGS -> setOf(ActionType.ADD_TAG, ActionType.REMOVE_TAG)
     TransactionField.TRANSFER_FROM_ACCOUNT,
-    TransactionField.TRANSFER_TO_ACCOUNT -> setOf(ActionType.SET)
+    TransactionField.TRANSFER_TO_ACCOUNT,
+    TransactionField.EXCLUDE_FROM_ANALYTICS -> setOf(ActionType.SET)
     else -> emptySet()
 }
 
@@ -60,6 +61,8 @@ data class RuleAction(
                 TransactionField.TYPE -> parseRuleTransactionType(value) != null
                 TransactionField.TRANSFER_FROM_ACCOUNT,
                 TransactionField.TRANSFER_TO_ACCOUNT -> parseRuleAccountKey(value) != null
+                // Only ever turns the switch on, so a file asking for "false" is refused, not obeyed backwards.
+                TransactionField.EXCLUDE_FROM_ANALYTICS -> value.isBlank()
                 else -> value.isNotBlank()
             }
             ActionType.APPEND, ActionType.PREPEND -> value.isNotBlank()

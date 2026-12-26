@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.data.ledger
 
 import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -19,6 +20,11 @@ import java.math.RoundingMode
  * - Split with other people (#346): only your part. Their shares
  *   ([TransactionEntity.lentSharesTotal], the sum of its loan shares) are
  *   money owed to you under Loans, not your spend.
+ * - Money back (#1525): a purchase counts less what came back for it
+ *   ([TransactionEntity.refundedTotal]), in its own month, and the incoming
+ *   rows that paid it back count only their unlinked part
+ *   ([TransactionEntity.refundLinkedTotal]). Balances aren't totals: they
+ *   still move by the full amounts.
  *
  * Screen-specific conditions (expense-only, date range, category, ...) are
  * layered on by the caller; this only covers the universal rules (#800).
@@ -27,25 +33,42 @@ fun TransactionEntity.countedAmount(): BigDecimal {
     if (excludedFromAnalytics) return BigDecimal.ZERO
     val loanPart = if (loanId == null) BigDecimal.ZERO else loanContribution ?: amount
     val sharesPart = lentSharesTotal ?: BigDecimal.ZERO
-    return (amount - loanPart - sharesPart).coerceAtLeast(BigDecimal.ZERO)
+    val moneyBack = (refundedTotal ?: BigDecimal.ZERO) + (refundLinkedTotal ?: BigDecimal.ZERO)
+    return (amount - loanPart - sharesPart - moneyBack).coerceAtLeast(BigDecimal.ZERO)
 }
 
 /**
+ * The type totals count this transaction as. A transfer into a Loan account is an EMI (#1830):
+ * it lowers what's owed but is money spent. One into an Investment account, a SIP say (#1799),
+ * is invested. Anything else is its stored type; so is a paired leg: the pair counts as a transfer.
+ */
+val TransactionEntity.totalsType: TransactionType
+    get() = when {
+        transactionType != TransactionType.TRANSFER || isPairedTransferLeg -> transactionType
+        countsAsSpending -> TransactionType.EXPENSE
+        countsAsInvestment -> TransactionType.INVESTMENT
+        else -> transactionType
+    }
+
+/**
  * This transaction as a total should see it: [TransactionEntity.amount] cut to
- * [countedAmount], or null when nothing of it counts. Only for computing
- * totals — never display the result, its amount isn't what the user paid.
+ * [countedAmount], or null when nothing of it counts, with its
+ * [totalsType]. Only for computing totals — never display the result or move
+ * a balance with it: its amount isn't what the user paid, nor its type what was stored.
  *
- * The cut copy drops its loan link and split shares (the counted part is
- * neither), which also makes this idempotent: callers that re-check rows
- * already passed through here don't subtract those parts twice.
+ * The cut copy drops its loan link, split shares and money back (the counted
+ * part is none of them), which also makes this idempotent: callers that re-check rows
+ * already passed through here don't subtract those parts twice. A retyped row is
+ * no longer a transfer, so it isn't retyped again.
  */
 fun TransactionEntity.forTotals(): TransactionEntity? {
     val counted = countedAmount()
-    return when {
-        counted.signum() == 0 -> null
-        counted.compareTo(amount) == 0 -> this
-        else -> copy(amount = counted, loanId = null, loanContribution = null, lentSharesTotal = null)
-    }
+    if (counted.signum() == 0) return null
+    val row = if (totalsType != transactionType) copy(transactionType = totalsType) else this
+    return if (counted.compareTo(amount) == 0) row else row.copy(
+        amount = counted, loanId = null, loanContribution = null, lentSharesTotal = null,
+        refundedTotal = null, refundLinkedTotal = null
+    )
 }
 
 fun Iterable<TransactionEntity>.forTotals(): List<TransactionEntity> = mapNotNull { it.forTotals() }
@@ -59,7 +82,7 @@ fun Iterable<TransactionEntity>.forTotals(): List<TransactionEntity> = mapNotNul
 fun TransactionWithSplits.forTotals(): TransactionWithSplits? {
     val counted = transaction.forTotals() ?: return null
     if (counted === transaction) return this
-    if (splits.isEmpty()) return copy(transaction = counted)
+    if (splits.isEmpty() || counted.amount.compareTo(transaction.amount) == 0) return copy(transaction = counted)
     var running = BigDecimal.ZERO
     var assigned = BigDecimal.ZERO
     val scaled = splits.mapIndexed { i, split ->

@@ -58,6 +58,8 @@ private fun ruleConditionText(condition: RuleCondition): String {
             TransactionField.TAGS -> R.string.rules_preview_field_tags
             TransactionField.TRANSFER_FROM_ACCOUNT -> R.string.rules_preview_field_transfer_from_account
             TransactionField.TRANSFER_TO_ACCOUNT -> R.string.rules_preview_field_transfer_to_account
+            // Action-only, so no rule can carry it here.
+            TransactionField.EXCLUDE_FROM_ANALYTICS -> R.string.rules_preview_field_generic
         }
     )
     val operatorText = stringResource(
@@ -65,6 +67,8 @@ private fun ruleConditionText(condition: RuleCondition): String {
             // before/after reads as time; amounts compare as numbers.
             condition.field == TransactionField.AMOUNT && condition.operator == ConditionOperator.LESS_THAN -> R.string.rules_preview_op_less_than
             condition.field == TransactionField.AMOUNT && condition.operator == ConditionOperator.GREATER_THAN -> R.string.rules_preview_op_greater_than
+            condition.field == TransactionField.TRANSACTION_DATE && condition.operator == ConditionOperator.LESS_THAN_OR_EQUAL -> R.string.rules_preview_op_on_or_before
+            condition.field == TransactionField.TRANSACTION_DATE && condition.operator == ConditionOperator.GREATER_THAN_OR_EQUAL -> R.string.rules_preview_op_on_or_after
             else -> when (condition.operator) {
                 ConditionOperator.LESS_THAN -> R.string.rules_preview_op_before
                 ConditionOperator.GREATER_THAN -> R.string.rules_preview_op_after
@@ -75,6 +79,8 @@ private fun ruleConditionText(condition: RuleCondition): String {
                 ConditionOperator.STARTS_WITH -> R.string.rules_preview_op_starts_with
                 ConditionOperator.IN -> R.string.rules_preview_op_is_any_of
                 ConditionOperator.NOT_EQUALS -> R.string.rules_preview_op_is_not
+                ConditionOperator.NOT_CONTAINS -> R.string.rules_preview_op_does_not_contain
+                ConditionOperator.NOT_IN -> R.string.rules_preview_op_is_none_of
                 else -> R.string.rules_preview_op_matches
             }
         }
@@ -104,6 +110,9 @@ private fun ruleConditionText(condition: RuleCondition): String {
 private fun ruleActionText(action: RuleAction): String {
     if (action.actionType == ActionType.BLOCK) {
         return stringResource(R.string.rules_preview_action_block)
+    }
+    if (action.field == TransactionField.EXCLUDE_FROM_ANALYTICS) {
+        return stringResource(R.string.rules_preview_action_exclude_analytics)
     }
     if (action.field == TransactionField.TAGS) {
         return stringResource(

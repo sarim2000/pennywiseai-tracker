@@ -21,9 +21,10 @@ class HomeSectionLayoutTest {
             HomeSection.ACCOUNTS to true,
             HomeSection.SUBSCRIPTIONS to true,
             HomeSection.MONEY_IN_MOTION to false,
+            HomeSection.REIMBURSEMENTS to false,
         )
         val encoded = HomeSectionLayout.encode(layout)
-        assertEquals("ACTIVITY,!SAFE_TO_SPEND,SHORTCUTS,!GROUPS,BUDGETS,!UNSORTED,!INSIGHTS,!GOALS,LOANS,!RECENT_TRANSACTIONS,ACCOUNTS,SUBSCRIPTIONS,!MONEY_IN_MOTION", encoded)
+        assertEquals("ACTIVITY,!SAFE_TO_SPEND,SHORTCUTS,!GROUPS,BUDGETS,!UNSORTED,!INSIGHTS,!GOALS,LOANS,!RECENT_TRANSACTIONS,ACCOUNTS,SUBSCRIPTIONS,!MONEY_IN_MOTION,!REIMBURSEMENTS", encoded)
         assertEquals(layout, HomeSectionLayout.decode(encoded))
     }
 
@@ -39,7 +40,7 @@ class HomeSectionLayoutTest {
     fun `missing sections are added at their default position and visibility`() {
         val decoded = HomeSectionLayout.decode("!ACTIVITY,ACCOUNTS")
         assertEquals(
-            "SAFE_TO_SPEND,SHORTCUTS,UNSORTED,!INSIGHTS,RECENT_TRANSACTIONS,SUBSCRIPTIONS,BUDGETS,GOALS,!ACTIVITY,LOANS,GROUPS,MONEY_IN_MOTION,ACCOUNTS",
+            "SAFE_TO_SPEND,SHORTCUTS,UNSORTED,!INSIGHTS,RECENT_TRANSACTIONS,SUBSCRIPTIONS,BUDGETS,GOALS,!ACTIVITY,LOANS,REIMBURSEMENTS,GROUPS,MONEY_IN_MOTION,ACCOUNTS",
             HomeSectionLayout.encode(decoded),
         )
     }
@@ -49,8 +50,8 @@ class HomeSectionLayoutTest {
         // A layout saved before Money in motion was a section (it used to be a fixed card on top).
         val saved = "SAFE_TO_SPEND,BUDGETS,GOALS,LOANS,GROUPS,RECENT_TRANSACTIONS,ACCOUNTS,SUBSCRIPTIONS,ACTIVITY"
         val decoded = HomeSectionLayout.decode(saved).map { it.first.name }
-        assertEquals(saved.split(','), decoded - "MONEY_IN_MOTION" - "UNSORTED" - "SHORTCUTS" - "INSIGHTS")
-        assertEquals(11, decoded.indexOf("MONEY_IN_MOTION"))
+        assertEquals(saved.split(','), decoded - "MONEY_IN_MOTION" - "REIMBURSEMENTS" - "UNSORTED" - "SHORTCUTS" - "INSIGHTS")
+        assertEquals(12, decoded.indexOf("MONEY_IN_MOTION"))
     }
 
     @Test
@@ -64,7 +65,7 @@ class HomeSectionLayoutTest {
         assertEquals(HomeSection.SHORTCUTS to true, decoded[1])
         assertEquals(
             listOf("ACTIVITY", "BUDGETS", "GOALS", "LOANS", "!GROUPS", "RECENT_TRANSACTIONS", "ACCOUNTS", "SUBSCRIPTIONS"),
-            decoded.drop(2).filter { it.first !in setOf(HomeSection.MONEY_IN_MOTION, HomeSection.UNSORTED, HomeSection.INSIGHTS) }
+            decoded.drop(2).filter { it.first !in setOf(HomeSection.MONEY_IN_MOTION, HomeSection.REIMBURSEMENTS, HomeSection.UNSORTED, HomeSection.INSIGHTS) }
                 .map { (s, v) -> (if (v) "" else "!") + s.name },
         )
     }
@@ -72,7 +73,7 @@ class HomeSectionLayoutTest {
     @Test
     fun `a layout never reordered moves to the new default order and keeps what's hidden`() {
         val old = "SAFE_TO_SPEND,BUDGETS,UNSORTED,RECENT_TRANSACTIONS,ACCOUNTS,!SUBSCRIPTIONS,LOANS,GOALS,GROUPS,MONEY_IN_MOTION,!ACTIVITY"
-        val updated = "SAFE_TO_SPEND,SHORTCUTS,UNSORTED,!INSIGHTS,RECENT_TRANSACTIONS,!SUBSCRIPTIONS,BUDGETS,GOALS,ACCOUNTS,LOANS,GROUPS,MONEY_IN_MOTION,!ACTIVITY"
+        val updated = "SAFE_TO_SPEND,SHORTCUTS,UNSORTED,!INSIGHTS,RECENT_TRANSACTIONS,!SUBSCRIPTIONS,BUDGETS,GOALS,ACCOUNTS,LOANS,REIMBURSEMENTS,GROUPS,MONEY_IN_MOTION,!ACTIVITY"
         assertEquals(updated, HomeSectionLayout.encode(HomeSectionLayout.decode(old)))
         assertEquals(updated, HomeSectionLayout.encode(HomeSectionLayout.decode(old.replace("UNSORTED,", "UNSORTED,!INSIGHTS,"))))
         assertEquals(
@@ -85,8 +86,17 @@ class HomeSectionLayoutTest {
 
     @Test
     fun `a reordered layout keeps its order`() {
-        val custom = "BUDGETS,SAFE_TO_SPEND,SHORTCUTS,UNSORTED,RECENT_TRANSACTIONS,ACCOUNTS,SUBSCRIPTIONS,LOANS,GOALS,GROUPS,MONEY_IN_MOTION,ACTIVITY,!INSIGHTS"
+        val custom = "BUDGETS,SAFE_TO_SPEND,SHORTCUTS,UNSORTED,RECENT_TRANSACTIONS,ACCOUNTS,SUBSCRIPTIONS,LOANS,GOALS,GROUPS,!REIMBURSEMENTS,MONEY_IN_MOTION,ACTIVITY,!INSIGHTS"
         assertEquals(custom, HomeSectionLayout.encode(HomeSectionLayout.decode(custom)))
+    }
+
+    @Test
+    fun `reimbursements join a saved layout visible, right after loans when never reordered`() {
+        // A layout saved before Reimbursements was a section (#1725).
+        val saved = "SAFE_TO_SPEND,SHORTCUTS,UNSORTED,!INSIGHTS,RECENT_TRANSACTIONS,SUBSCRIPTIONS,BUDGETS,GOALS,ACCOUNTS,LOANS,!GROUPS,MONEY_IN_MOTION,ACTIVITY"
+        val decoded = HomeSectionLayout.decode(saved)
+        assertEquals(HomeSection.REIMBURSEMENTS to true, decoded[decoded.indexOfFirst { it.first == HomeSection.LOANS } + 1])
+        assertEquals(saved.split(','), HomeSectionLayout.encode(decoded).split(',') - "REIMBURSEMENTS")
     }
 
     @Test

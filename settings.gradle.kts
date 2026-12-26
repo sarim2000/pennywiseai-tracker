@@ -25,6 +25,11 @@ dependencyResolutionManagement {
         } else {
             mavenCentral()
         }
+        // Tesseract4Android (receipt scan OCR) is published on JitPack only; nothing else
+        // may be fetched from there.
+        maven("https://jitpack.io") {
+            content { includeGroup("cz.adaptech.tesseract4android") }
+        }
     }
 }
 

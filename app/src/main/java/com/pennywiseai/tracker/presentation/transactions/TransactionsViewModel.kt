@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.presentation.transactions
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.R
@@ -24,6 +25,9 @@ import com.pennywiseai.tracker.data.repository.ProfileRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.domain.model.BudgetScope
+import com.pennywiseai.tracker.domain.model.BudgetScopeName
+import com.pennywiseai.tracker.domain.model.BudgetScopes
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
@@ -35,6 +39,7 @@ import com.pennywiseai.tracker.presentation.common.accountOptions
 import com.pennywiseai.tracker.presentation.common.filterTrackedTransactionsByAccount
 import com.pennywiseai.tracker.presentation.common.getCycleAwareDateRange
 import com.pennywiseai.tracker.ui.UiText
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.CurrencyUtils
 import com.pennywiseai.tracker.utils.dateQueryWindow
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -130,9 +135,30 @@ class TransactionsViewModel @Inject constructor(
     private val _profileAccountKeys = MutableStateFlow<Map<Long, Set<String>>>(emptyMap())
     val profileAccountKeys: StateFlow<Map<Long, Set<String>>> = _profileAccountKeys.asStateFlow()
 
+    // Each linked card's key to its account's, so the account filter keeps the card's purchases.
+    private val _cardAccounts = MutableStateFlow<Map<String, String>>(emptyMap())
+
     // Account filter — null means "All accounts". Key is "bankName_accountLast4".
     private val _accountFilter = MutableStateFlow<String?>(null)
     val accountFilter: StateFlow<String?> = _accountFilter.asStateFlow()
+
+    // Set by a limited budget's drill-down: the rows it counts, matched as the budget matches them.
+    private val budgetScope = MutableStateFlow<BudgetScope?>(null)
+    private var budgetScopeSet = false
+    private val budgetScopes: StateFlow<BudgetScopes?> = budgetScope
+        .flatMapLatest { scope ->
+            if (scope == null) flowOf(null) else combine(
+                cardRepository.getAllCards(),
+                accountBalanceRepository.getAllLatestBalances(),
+                ignoredAccountsStore.keysFlow,
+                profileRepository.observeAllProfiles(),
+                ::BudgetScopes
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val budgetScopeName: StateFlow<BudgetScopeName?> = combine(budgetScope, budgetScopes) { scope, scopes ->
+        scope?.let { scopes?.name(it) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // Tag filter — null means "All tags". Matches any transaction that carries the tag.
     private val _tagFilter = MutableStateFlow<String?>(null)
@@ -471,7 +497,11 @@ class TransactionsViewModel @Inject constructor(
                     it.reimbursementStatus, it.reimbursedById)
             }
 
-            transactionRepository.markAsTransferPair(expense, income)
+            // Money back (#1525) would be dropped, and Undo restores only the rows: unlink first.
+            if (!transactionRepository.markAsTransferPair(expense, income)) {
+                _bulkSnack.value = BulkSnack(UiText.Res(R.string.money_back_error_unlink_first))
+                return@launch
+            }
             refreshWidgets()
             _bulkSnack.value = BulkSnack(
                 message = UiText.Res(R.string.txn_list_bulk_marked_transfer),
@@ -653,6 +683,13 @@ class TransactionsViewModel @Inject constructor(
             ).collect { _ignoredAccountKeys.value = it }
         }
         viewModelScope.launch {
+            combine(
+                cardRepository.getAllCards(),
+                accountBalanceRepository.getAllLatestBalances(),
+                IgnoredAccountsStore.Companion::linkedCardAccounts,
+            ).collect { _cardAccounts.value = it }
+        }
+        viewModelScope.launch {
             availableTags.collect { tags ->
                 setTags(_tagFilter.value, _alsoTagFilter.value) { name -> tags.any { it.equals(name, ignoreCase = true) } }
             }
@@ -720,7 +757,10 @@ class TransactionsViewModel @Inject constructor(
             _selectedProfileId.map { Unit },
             _profileAccountKeys.map { Unit },
             _ignoredAccountKeys.map { Unit },
+            _cardAccounts.map { Unit },
             _accountFilter.map { Unit },
+            budgetScope.map { Unit },
+            budgetScopes.map { Unit },
             tagFilter.map { Unit },
             alsoTagFilter.map { Unit },
             selectedCurrency.map { Unit },
@@ -728,7 +768,8 @@ class TransactionsViewModel @Inject constructor(
             sortOption.map { Unit },
             transactionTagsMap.map { Unit },
             categories.map { Unit },
-            merchantAliases.map { Unit }
+            merchantAliases.map { Unit },
+            snapshotFlow { AmountPrivacy.hidden }.map { Unit }
         )
         combine(periodData, filterChanges) { data, _ -> data }
             .mapLatest { loaded ->
@@ -744,6 +785,8 @@ class TransactionsViewModel @Inject constructor(
 
                 val profileId = _selectedProfileId.value
                 val accountKey = _accountFilter.value
+                // Not until the accounts are read: every account's rows would show first.
+                val inBudget = budgetScope.value?.let { (budgetScopes.value ?: return@mapLatest null).matcher(it) }
                 val tag = _tagFilter.value
                 val alsoTag = _alsoTagFilter.value
 
@@ -751,11 +794,12 @@ class TransactionsViewModel @Inject constructor(
                 // Apply profile, account, then tag filters
                 fun scoped(rows: List<TransactionEntity>) = filterByTag(
                     filterTrackedTransactionsByAccount(
-                        rows,
+                        inBudget?.let(rows::filter) ?: rows,
                         accountKey,
                         profileId,
                         _ignoredAccountKeys.value,
-                        _profileAccountKeys.value
+                        _profileAccountKeys.value,
+                        _cardAccounts.value
                     ),
                     tag,
                     transactionTagsMap.value,
@@ -887,6 +931,17 @@ class TransactionsViewModel @Inject constructor(
     /** Sets the account filter; null clears it ("All accounts"). */
     fun setAccountFilter(accountKey: String?) {
         _accountFilter.value = accountKey
+    }
+
+    /** Lists only the rows a budget limited to [scope] counts. As with [pinProfile], only the first call counts. */
+    fun limitToBudget(scope: BudgetScope) {
+        if (budgetScopeSet) return
+        budgetScopeSet = true
+        budgetScope.value = scope
+    }
+
+    fun clearBudgetScope() {
+        budgetScope.value = null
     }
 
     /** Sets the tag filter; null clears it ("All tags"). */
@@ -1059,6 +1114,7 @@ class TransactionsViewModel @Inject constructor(
         selectPeriod(TimePeriod.THIS_MONTH)
         setTransactionTypeFilter(TransactionTypeFilter.ALL)
         setAccountFilter(null)
+        clearBudgetScope()
         clearTagFilter()
         _selectedProfileId.value = null  // reset local state only; does not update the shared DataStore preference
         setSortOption(SortOption.DATE_NEWEST)
@@ -1306,7 +1362,7 @@ class TransactionsViewModel @Inject constructor(
         val splitShares = effectiveCategories?.let { CategorySplitShares(it, data.splits) }
 
         fun searched(list: List<TransactionEntity>) =
-            filterBySearch(list, searchQuery, transactionTagsMap.value, merchantAliases.value, splitShares.amountOf())
+            filterBySearch(list, searchQuery, transactionTagsMap.value, merchantAliases.value, splitShares.amountOf(), AmountPrivacy.hidden)
 
         val refundRows = if (typeFilter.netsRefunds) searched(rows.filter { it.isRefund() }) else emptyList()
         // A category spend view lists refunds; the unfiltered spend view nets them off its total (#629).

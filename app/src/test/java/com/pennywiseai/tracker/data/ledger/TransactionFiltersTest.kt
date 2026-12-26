@@ -143,4 +143,91 @@ class TransactionFiltersTest {
         )
         assertNull(row.forTotals())
     }
+    @Test
+    fun `a purchase counts less what came back for it, once`() {
+        // #1525: ₹1,000 with ₹450 back counts ₹550; the cut copy isn't cut again.
+        val counted = tx(amount = "1000").copy(refundedTotal = BigDecimal("450")).forTotals()!!
+        assertEquals(BigDecimal("550"), counted.amount)
+        assertNull(counted.refundedTotal)
+        assertEquals(BigDecimal("550"), counted.forTotals()!!.amount)
+        assertNull(tx(amount = "300").copy(refundedTotal = BigDecimal("300")).forTotals())
+    }
+
+    @Test
+    fun `money in counts only what isn't linked as money back`() {
+        val refund = tx(amount = "900").copy(transactionType = TransactionType.INCOME, refundLinkedTotal = BigDecimal("700"))
+        assertEquals(BigDecimal("200"), refund.countedAmount())
+        assertNull(refund.copy(refundLinkedTotal = BigDecimal("900")).forTotals())
+    }
+
+    @Test
+    fun `a split row with money back shrinks each part in proportion`() {
+        val row = TransactionWithSplits(
+            tx(amount = "1000").copy(refundedTotal = BigDecimal("500")),
+            listOf(
+                TransactionSplitEntity(transactionId = 7, category = "Food", amount = BigDecimal("600")),
+                TransactionSplitEntity(transactionId = 7, category = "Travel", amount = BigDecimal("400")),
+            )
+        )
+        assertEquals(listOf(BigDecimal("300.00"), BigDecimal("200.00")), row.forTotals()!!.splits.map { it.amount })
+    }
+
+    private fun emi(pairId: String? = null) = tx(amount = "5000").copy(
+        transactionType = TransactionType.TRANSFER, countsAsSpending = true, transferPairId = pairId,
+        fromBankName = "Bank", fromAccount = "0001", toBankName = "Bank", toAccount = "0002"
+    )
+
+    @Test
+    fun `a transfer into a loan account counts as an expense, once`() {
+        // #1830: the EMI stays a transfer stored, keeps its currency, and is spending in totals.
+        val counted = emi().copy(currency = "USD").forTotals()!!
+        assertEquals(TransactionType.EXPENSE, counted.transactionType)
+        assertEquals(BigDecimal("5000"), counted.amount)
+        assertEquals("USD", counted.currency)
+        assertEquals(counted, counted.forTotals())
+    }
+
+    @Test
+    fun `an unflagged transfer and a flagged paired leg stay transfers`() {
+        val plain = emi().copy(countsAsSpending = false)
+        assertSame(plain, plain.forTotals())
+        val leg = emi(pairId = "pair")
+        assertSame(leg, leg.forTotals())
+    }
+
+    @Test
+    fun `a flagged transfer with splits keeps them and turns expense`() {
+        val row = TransactionWithSplits(emi(), listOf(
+            TransactionSplitEntity(transactionId = 7, category = "Loan", amount = BigDecimal("5000"))
+        ))
+        val counted = row.forTotals()!!
+        assertEquals(TransactionType.EXPENSE, counted.transaction.transactionType)
+        assertEquals(listOf(BigDecimal("5000")), counted.splits.map { it.amount })
+    }
+
+    @Test
+    fun `Home's spent counts a flagged transfer and not an unflagged one`() {
+        val coffee = tx(amount = "100")
+        assertEquals(BigDecimal("5100"), breakdownByCurrency(listOf(coffee, emi()))["INR"]!!.expenses)
+        assertEquals(
+            BigDecimal("100"),
+            breakdownByCurrency(listOf(coffee, emi().copy(countsAsSpending = false)))["INR"]!!.expenses
+        )
+    }
+
+    @Test
+    fun `a flagged transfer in another currency stays in its own bucket`() {
+        val totals = breakdownByCurrency(listOf(tx(amount = "100"), emi().copy(currency = "USD")))
+        assertEquals(BigDecimal("100"), totals["INR"]!!.expenses)
+        assertEquals(BigDecimal("5000"), totals["USD"]!!.expenses)
+    }
+
+    @Test
+    fun `a transfer into an investment account counts as invested, never as spent`() {
+        val sip = emi().copy(countsAsSpending = false, countsAsInvestment = true)
+        assertEquals(TransactionType.INVESTMENT, sip.forTotals()!!.transactionType)
+        val totals = breakdownByCurrency(listOf(tx(amount = "100"), sip))["INR"]!!
+        assertEquals(BigDecimal("100"), totals.expenses)
+        assertSame(sip.copy(transferPairId = "pair").let { it.forTotals() }?.transactionType, TransactionType.TRANSFER)
+    }
 }

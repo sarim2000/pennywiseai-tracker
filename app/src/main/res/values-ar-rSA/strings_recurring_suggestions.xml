@@ -32,6 +32,7 @@
     <string name="subscription_suggestion_sheet_next">الدفعة التالية متوقعة في %1$s</string>
     <string name="subscription_suggestion_sheet_track">تتبع الفاتورة</string>
     <string name="subscription_suggestion_sheet_helper">ستتلقى تذكيرًا قبل يوم من كل دفعة.</string>
+    <!-- A payment in the review sheet, tapped open to show its SMS -->
     <!-- Snackbars. %1$s: merchant name -->
     <string name="subscriptions_suggestion_tracked">بدأ تتبع %1$s</string>
     <string name="subscriptions_suggestion_already_tracked">يتم تتبع %1$s بالفعل</string>

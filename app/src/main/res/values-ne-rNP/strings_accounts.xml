@@ -133,6 +133,7 @@
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
     <string name="manage_accounts_section_loan_accounts">ऋण खाताहरू</string>
     <string name="manage_accounts_hidden_header">बेवास्ता गरिएका खाता (%1$d)</string>
+    <!-- Content description of a row's drag handle; %1$s is the account's name -->
     <string name="manage_accounts_reassign_title">भइरहेका लेनदेन सार्ने?</string>
     <plurals name="manage_accounts_reassign_message">
         <item quantity="one">यो खाताको %1$d लेनदेन अर्कै प्रोफाइलमा सेट छ। यसलाई पनि नयाँ प्रोफाइलमा सार्ने?</item>
@@ -265,6 +266,8 @@
     <!-- %1$s = person name, %2$s = formatted extra amount -->
     <!-- %1$s = person name -->
     <!-- %1$s = person name -->
+    <!-- #1757: a person's payment on a closed split bill was more than they owed. %1$s = person name, %2$s = formatted extra amount -->
+    <!-- %1$s = date of the payment -->
     <string name="loan_detail_delete_title">ऋण मेटाउनुहोस्</string>
     <string name="loan_detail_delete_message">यो ऋण मेटाउने? लिंक गरिएका लेनदेन अनलिंक हुन्छन् तर मेटाइँदैनन्।</string>
     <string name="loan_detail_original_chip">अभिलेख</string>

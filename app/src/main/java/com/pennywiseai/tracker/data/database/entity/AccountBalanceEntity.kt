@@ -4,6 +4,7 @@ import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import com.pennywiseai.tracker.utils.CurrencyFormatter
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 import java.math.BigDecimal
@@ -54,7 +55,7 @@ data class AccountBalanceEntity(
     val sourceType: String? = null, // TRANSACTION, SMS_BALANCE, MANUAL, CARD_LINK
 
     @ColumnInfo(name = "account_type")
-    val accountType: String? = null, // SAVINGS, CURRENT, CREDIT, CASH, WALLET, LOAN
+    val accountType: String? = null, // SAVINGS, CURRENT, CREDIT, CASH, WALLET, LOAN, INVESTMENT
 
     @ColumnInfo(name = "created_at")
     @Contextual
@@ -94,7 +95,24 @@ data class AccountBalanceEntity(
     /** When [cardBillAmount] was entered: it belongs to the statement closed by then. */
     @ColumnInfo(name = "card_bill_as_of", defaultValue = "NULL")
     @Contextual
-    val cardBillAsOf: LocalDateTime? = null
+    val cardBillAsOf: LocalDateTime? = null,
+
+    /**
+     * An investment account's money put in before its recorded transfers (#1799): what's
+     * invested is this plus them, so a value update moves the gain, never this. Account-level
+     * like alias; null when it isn't known.
+     */
+    @ColumnInfo(name = "invested_base", defaultValue = "NULL")
+    @Contextual
+    val investedBase: BigDecimal? = null,
+
+    /**
+     * The user picked [currency] (Add Account, or a new one in Edit Account), so it is the
+     * account's currency whatever the newest row's source type. Account-level like alias;
+     * false for accounts SMS made, whose stored currency may be a stale default.
+     */
+    @ColumnInfo(name = "currency_chosen", defaultValue = "0")
+    val currencyChosen: Boolean = false
 ) {
     /**
      * Label to show wherever the user picks or reads this account: the user-set
@@ -105,9 +123,17 @@ data class AccountBalanceEntity(
     val displayLabel: String
         get() = alias?.takeIf { it.isNotBlank() } ?: accountLabel(bankName, accountLast4)
 
+    /** The account's currency, read from this (newest) row: see [CurrencyFormatter.resolveAccountCurrency]. */
+    val resolvedCurrency: String
+        get() = CurrencyFormatter.resolveAccountCurrency(sourceType, currency, bankName, currencyChosen)
+
     /** A bank loan account (home, car, personal loan) — not the person-to-person Loans feature. (#792) */
     val isLoan: Boolean
         get() = accountType.equals(LOAN_TYPE, ignoreCase = true)
+
+    /** Money held in a fund, stocks or a deposit: counts in net worth, never as money to spend. (#1799) */
+    val isInvestment: Boolean
+        get() = accountType.equals(INVESTMENT_TYPE, ignoreCase = true)
 
     /**
      * The balance is an amount owed, not money held: credit cards and loan
@@ -122,7 +148,7 @@ data class AccountBalanceEntity(
      * This row carrying the account-level fields the user set (statement and due day,
      * card bill) from [from], an earlier row of the same account.
      * Every path that builds a fresh row for an existing account goes through this,
-     * so a new SMS or a manual edit can't drop them. A bill amount is in the old
+     * so a new SMS or a manual edit can't drop them, nor the chosen currency. A bill amount is in the old
      * row's currency, so a row in another currency drops it (the due day stays):
      * INR 4000 isn't USD 4000, and the card asks for the bill again.
      */
@@ -136,6 +162,9 @@ data class AccountBalanceEntity(
                 cardDueDay = from.cardDueDay,
                 cardBillAmount = from.cardBillAmount.takeIf { sameCurrency },
                 cardBillAsOf = from.cardBillAsOf.takeIf { sameCurrency },
+                investedBase = from.investedBase.takeIf { sameCurrency },
+                // A row in another currency isn't the one the user chose.
+                currencyChosen = currencyChosen || (from.currencyChosen && sameCurrency),
             )
         }
 
@@ -148,6 +177,9 @@ data class AccountBalanceEntity(
 
         /** Stored `account_type` of a bank loan account; see [isLoan]. */
         const val LOAN_TYPE = "LOAN"
+
+        /** Stored `account_type` of an investment account; see [isInvestment]. */
+        const val INVESTMENT_TYPE = "INVESTMENT"
 
         /**
          * Human-readable label for an account. Mobile-money wallets have no

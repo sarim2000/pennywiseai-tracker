@@ -40,6 +40,19 @@ class JanaSmallFinanceBankParserTest {
                     reference = "103475395202",
                     accountLast4 = "005"
                 )
+            ),
+            ParserTestCase(
+                name = "UPI debit, Ref UPI/DR wording",
+                message = "Ref UPI/DR/100000000001/Test Shop for INR 40.00 is debited from your A/C XX1234 on 01-JAN-2030. Call JSFB 18002080 for dispute",
+                sender = "JM-JANABK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("40.00"),
+                    currency = "INR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "Test Shop",
+                    reference = "100000000001",
+                    accountLast4 = "1234"
+                )
             )
         )
 

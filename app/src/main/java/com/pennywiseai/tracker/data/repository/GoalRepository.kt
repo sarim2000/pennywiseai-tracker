@@ -82,6 +82,7 @@ class GoalRepository @Inject constructor(
         dueDate: LocalDate,
         color: String,
         alreadySaved: BigDecimal = BigDecimal.ZERO,
+        profileId: Long? = null,
     ): Long {
         require(name.isNotBlank()) { "Goal name is blank" }
         require(targetAmount.signum() > 0) { "Target amount must be positive" }
@@ -90,7 +91,7 @@ class GoalRepository @Inject constructor(
         return goalDao.insertGoal(
             GoalEntity(
                 name = name.trim(), targetAmount = targetAmount, currency = currency, dueDate = dueDate,
-                color = color, alreadySaved = alreadySaved, createdAt = now, updatedAt = now
+                color = color, alreadySaved = alreadySaved, createdAt = now, updatedAt = now, profileId = profileId
             )
         )
     }
@@ -291,6 +292,9 @@ class GoalRepository @Inject constructor(
         }
         val transaction = checkNotNull(transactionDao.getTransactionById(transactionId)) { "Transaction $transactionId not found" }
         require(!transaction.isDeleted) { "Transaction $transactionId is deleted" }
+        // A row with money back (#1525) counts less than its amount; unlink it first. Only a link
+        // to a live row counts: restoring a deleted one drops the link if this row can't hold it.
+        require(!database.refundLinkDao().hasLiveLinks(transactionId)) { "Transaction $transactionId has money back linked" }
         require(c.originalCurrency == null || c.originalCurrency == transaction.currency) {
             "A transaction share is in the transaction's currency"
         }

@@ -22,10 +22,10 @@ enum BillDue: Equatable {
     func label(for due: Date) -> String {
         let date = due.formatted(.dateTime.day().month(.abbreviated))
         switch self {
-        case .overdue: return "Overdue since \(date)"
-        case .today: return "Due today"
-        case .tomorrow: return "Due tomorrow"
-        case .later: return "Due \(date)"
+        case .overdue: return String(localized: "Overdue since \(date)")
+        case .today: return String(localized: "Due today")
+        case .tomorrow: return String(localized: "Due tomorrow")
+        case .later: return String(localized: "Due \(date)")
         }
     }
 }

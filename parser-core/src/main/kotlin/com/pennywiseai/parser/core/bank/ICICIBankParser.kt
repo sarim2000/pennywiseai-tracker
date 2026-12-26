@@ -262,6 +262,16 @@ class ICICIBankParser : BaseIndianBankParser() {
             if (isValidMerchantName(merchant)) return merchant
         }
 
+        // UPI from the phone app, since December 2026: "… on 25-Dec-26 at 08:59:27 for payment
+        // received from NAME via UPI App" and "… for payment to NAME from UPI App".
+        Regex(
+            """\bfor\s+payment\s+(?:to|received\s+from)\s+(.+?)\s+(?:from|via)\s+UPI\s+App\b""",
+            RegexOption.IGNORE_CASE
+        ).find(message)?.let { match ->
+            val merchant = cleanMerchantName(match.groupValues[1].trim())
+            if (isValidMerchantName(merchant)) return merchant
+        }
+
         // Pattern 0b: Incoming NEFT credit - "Info NEFT-<refcode>-<PAYER NAME>"
         // The payer name follows the NEFT reference code (after the last hyphen),
         // e.g. "Info NEFT-FDRLM4175907234-JOHN JOSE." -> "JOHN JOSE".

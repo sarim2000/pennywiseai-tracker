@@ -458,7 +458,8 @@ private fun BreakdownSheet(
             }
 
             Spacer(modifier = Modifier.height(Spacing.xs))
-            Text(
+            // "Over by ••••" vs "•••• left" tells the status the hidden figures would; the "X of Y" line above stays.
+            if (!AmountPrivacy.hidden) Text(
                 text = when {
                     isOver -> stringResource(R.string.budgets_over_by, CurrencyFormatter.formatCurrency(-remaining, currency))
                     remaining > BigDecimal.ZERO -> stringResource(R.string.budgets_remaining, CurrencyFormatter.formatCurrency(remaining, currency))

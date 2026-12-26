@@ -156,7 +156,7 @@ class WebhookPayloadBuilder @Inject constructor(
         accounts.getAllLatestBalances().first().filter { it.currency.equals(currency, true) }.map {
             WebhookAccountPayload("account_${it.bankName}_${it.accountLast4}", it.bankName, it.accountLast4,
                 it.balance.asPlainStringSafe(), it.currency, it.creditLimit?.asPlainStringSafe(), it.isCreditCard,
-                it.accountLast4 == AccountBalanceEntity.WALLET_ACCOUNT_MARKER, it.timestamp.toString(), isLoan = it.isLoan)
+                it.accountLast4 == AccountBalanceEntity.WALLET_ACCOUNT_MARKER && !it.isInvestment, it.timestamp.toString(), isLoan = it.isLoan, isInvestment = it.isInvestment)
         }
 
     private suspend fun subscriptionPayloads(currency: String): List<WebhookSubscriptionPayload> =
@@ -223,7 +223,11 @@ internal fun webhookTransactionPayload(transaction: TransactionEntity, currency:
         transaction.dateTime.toString(), transaction.updatedAt.toString(), transaction.bankName, transaction.accountNumber?.takeLast(4))
 
 internal fun webhookSummary(rows: List<TransactionWithSplits>, currency: String, countCredit: Boolean): WebhookSummaryPayload {
-    val selected = rows.filter { it.transaction.currency == currency && !it.transaction.isDeleted }.forTotals()
+    // By stored type: receivers are promised a summary without transfers (docs/webhooks.md), so a
+    // loan EMI, which forTotals counts as spending, stays out as its TRANSFER row does.
+    val selected = rows.filter {
+        it.transaction.currency == currency && !it.transaction.isDeleted && it.transaction.transactionType != TransactionType.TRANSFER
+    }.forTotals()
     val income = selected.filter { it.transaction.transactionType == TransactionType.INCOME }.sumOf { it.transaction.amount }
     val expenses = selected.filter { it.transaction.transactionType == TransactionType.EXPENSE ||
         (countCredit && it.transaction.transactionType == TransactionType.CREDIT) }

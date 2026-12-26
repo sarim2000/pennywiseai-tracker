@@ -9,6 +9,95 @@ import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
+/** A transfer's source bank. A source with no bank that is the row's own account is at the
+ * row's bank, as shiftTransferLeg reads it. */
+private const val FROM_BANK_SQL = """IFNULL(transactions.from_bank_name,
+            CASE WHEN transactions.account_number = transactions.from_account THEN transactions.bank_name END)"""
+
+/** The newest stored type of a transfer's source account, '' when it has none. */
+private const val FROM_TYPE_SQL = """IFNULL((
+        SELECT UPPER(ab.account_type) FROM account_balances ab
+        WHERE ab.bank_name = $FROM_BANK_SQL
+          AND ab.account_last4 = transactions.from_account
+          AND ab.account_type IS NOT NULL
+        ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '')"""
+
+/** The newest stored type of a transfer's destination account, '' when it has none. */
+private const val TO_TYPE_SQL = """IFNULL((
+        SELECT UPPER(ab.account_type) FROM account_balances ab
+        WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account
+          AND ab.account_type IS NOT NULL
+        ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1), '')"""
+
+/** The currency a transfer's destination account is kept in; null when it has none. */
+private const val TO_CURRENCY_SQL = """(
+        SELECT ab.currency FROM account_balances ab
+        WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account
+        ORDER BY ab.timestamp DESC, ab.id DESC LIMIT 1)"""
+
+private const val TO_ACCOUNT_DELETED_SQL = """(to_bank_name IS NOT NULL AND to_account IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM account_balances ab
+        WHERE ab.bank_name = transactions.to_bank_name AND ab.account_last4 = transactions.to_account))"""
+
+private const val FROM_ACCOUNT_DELETED_SQL = """(from_account IS NOT NULL AND $FROM_BANK_SQL IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM account_balances ab
+        WHERE ab.bank_name = $FROM_BANK_SQL AND ab.account_last4 = transactions.from_account))"""
+
+/** Into a Loan account, not from another one. */
+private const val SPENDING_NOW_SQL = "($FROM_TYPE_SQL != 'LOAN' AND $TO_TYPE_SQL = 'LOAN')"
+
+/** Into an Investment account, not from another one, in the currency the account is kept in:
+ * its balance and what was put in count only that currency's transfers. */
+private const val INVESTMENT_NOW_SQL =
+    "($FROM_TYPE_SQL != 'INVESTMENT' AND $TO_TYPE_SQL = 'INVESTMENT' AND transactions.currency = $TO_CURRENCY_SQL)"
+
+/** A transfer into or out of an Investment account, a fund-to-fund switch included. */
+internal const val MOVES_INVESTMENT_SQL = "(transaction_type = 'TRANSFER' AND 'INVESTMENT' IN ($FROM_TYPE_SQL, $TO_TYPE_SQL))"
+
+// `counts_as_spending` and `counts_as_investment` as they should be stored: a TRANSFER whose
+// destination is a Loan account (#1830), or an Investment one (#1799). A credit card is neither,
+// so a card bill payment stays out of spending. Nor is a transfer between two loans (refinancing
+// spends nothing) or between two investments (a switch invests nothing new).
+// An account's type is its newest typed row's: a backup merge can leave older rows of another type.
+// A row whose destination account no longer exists keeps its flag: deleting a
+// paid-off loan or a sold fund must not change past months' totals.
+internal const val COUNTS_AS_SPENDING_SQL = """
+    UPDATE transactions SET
+      counts_as_spending = (transaction_type = 'TRANSFER' AND CASE WHEN $TO_ACCOUNT_DELETED_SQL
+        THEN counts_as_spending ELSE $SPENDING_NOW_SQL END),
+      counts_as_investment = (transaction_type = 'TRANSFER' AND CASE WHEN $TO_ACCOUNT_DELETED_SQL
+        THEN counts_as_investment ELSE $INVESTMENT_NOW_SQL END)
+"""
+
+// [COUNTS_AS_SPENDING_SQL] for rows nobody just wrote: a row whose named source account no
+// longer exists also keeps its flag while its destination is still of the type, as that source's
+// type is gone. A switch out of a deleted fund must not turn into money newly invested. A row
+// just written (a debit-card SIP: the card has no balance row) is still flagged from scratch.
+internal const val REFRESH_ALL_COUNTS_SQL = """
+    UPDATE transactions SET
+      counts_as_spending = (transaction_type = 'TRANSFER' AND CASE
+        WHEN $TO_ACCOUNT_DELETED_SQL OR ($FROM_ACCOUNT_DELETED_SQL AND $TO_TYPE_SQL = 'LOAN')
+        THEN counts_as_spending ELSE $SPENDING_NOW_SQL END),
+      counts_as_investment = (transaction_type = 'TRANSFER' AND CASE
+        WHEN $TO_ACCOUNT_DELETED_SQL OR ($FROM_ACCOUNT_DELETED_SQL AND $TO_TYPE_SQL = 'INVESTMENT')
+        THEN counts_as_investment ELSE $INVESTMENT_NOW_SQL END)
+    WHERE transaction_type = 'TRANSFER' OR counts_as_spending = 1 OR counts_as_investment = 1
+"""
+
+/** Whether counts_as_spending or counts_as_investment may need setting or clearing after writing this row. */
+private fun TransactionEntity.mayCountAsSpending() =
+    transactionType == TransactionType.TRANSFER || countsAsSpending || countsAsInvestment
+
+/** Whether row `t` belongs to the `:profileId` profile (null for all); see [MERCHANT_SUGGESTIONS_SQL]. */
+internal const val IN_PROFILE_SQL = """
+    (:profileId IS NULL OR COALESCE(
+        t.profile_id,
+        (SELECT b.profile_id FROM account_balances b
+            WHERE b.bank_name = t.bank_name AND b.account_last4 = t.account_number LIMIT 1),
+        1
+    ) = :profileId)
+"""
+
 /**
  * Past merchants for a merchant field (#1392): those whose name or alias contains `:term`
  * (escaped with [MerchantSuggestions.likeTerm]), from the `:profileId` profile (null for
@@ -30,12 +119,7 @@ internal const val MERCHANT_SUGGESTIONS_SQL = """
                 AND (t.merchant_name LIKE '%' || :term || '%' ESCAPE '\'
                     OR t.merchant_name COLLATE NOCASE IN (SELECT merchant_name FROM merchant_aliases
                         WHERE alias LIKE '%' || :term || '%' ESCAPE '\'))
-                AND (:profileId IS NULL OR COALESCE(
-                    t.profile_id,
-                    (SELECT b.profile_id FROM account_balances b
-                        WHERE b.bank_name = t.bank_name AND b.account_last4 = t.account_number LIMIT 1),
-                    1
-                ) = :profileId)
+                AND $IN_PROFILE_SQL
             GROUP BY t.merchant_name COLLATE NOCASE
         )
         SELECT COALESCE(a.merchant_name, m.name) AS merchantName, a.alias AS alias, m.uses AS uses, m.lastUsed AS lastUsed
@@ -52,13 +136,25 @@ internal const val MERCHANT_SUGGESTIONS_SQL = """
     """
 
 /**
+ * Every past merchant name in the `:profileId` profile (null for all), scoped like
+ * [MERCHANT_SUGGESTIONS_SQL]; rows the quick add named after their category aren't merchants.
+ */
+internal const val PROFILE_MERCHANTS_SQL = """
+        SELECT DISTINCT t.merchant_name FROM transactions t
+        WHERE t.is_deleted = 0 AND t.merchant_name != t.category AND $IN_PROFILE_SQL
+        ORDER BY t.merchant_name ASC
+    """
+
+/**
  * An account's rows for its details screen: those filed under it (or under its bank
  * with no account), plus standalone transfers that name it on either side. A transfer
  * is one row filed under one account (the source for a manual one, the account whose
  * SMS created it otherwise), so the other side only finds it by `to_bank_name` /
  * `to_account` or `from_bank_name` / `from_account`, matched exactly. A bank name is
- * only set when the user, a rule or ATM routing chose that account, so plain parsed
- * SMS transfers (no bank) never match. Marked pairs, whose legs are already filed one
+ * only set when the user, a rule or ATM routing chose that account, on the side that is
+ * the SMS's own account (#1742), or when a transfer SMS moved your other account at the
+ * same bank (SmsTransferLinker), so a side an SMS
+ * only names by last 4 never matches. Marked pairs, whose legs are already filed one
  * per account, are left to their own rows. One SELECT, so a row that matches more
  * than one way is listed once. Mirrors `TransferRows.isStandaloneTransferFor`.
  *
@@ -210,6 +306,10 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :transactionId")
     suspend fun getTransactionById(transactionId: Long): TransactionEntity?
 
+    /** For a handful of ids (a suggested bill's payments), not a whole ledger. */
+    @Query("SELECT * FROM transactions WHERE id IN (:ids)")
+    suspend fun getTransactionsByIds(ids: List<Long>): List<TransactionEntity>
+
     @Transaction
     @Query("""
         SELECT * FROM transactions
@@ -281,6 +381,11 @@ interface TransactionDao {
     @Query(MERCHANT_SUGGESTIONS_SQL)
     suspend fun suggestMerchants(term: String, profileId: Long?, limit: Int): List<MerchantSuggestion>
 
+    /** Past merchant names in one profile (null for all); see [PROFILE_MERCHANTS_SQL]. */
+    @Transaction
+    @Query(PROFILE_MERCHANTS_SQL)
+    suspend fun getMerchantsInProfile(profileId: Long?): List<String>
+
     /** The trip running at [now] (#1463); at most one, since saving a trip refuses overlaps. */
     @Query("""
         SELECT * FROM transaction_groups
@@ -302,13 +407,14 @@ interface TransactionDao {
 
     /**
      * Saves a row that may have just joined a trip and clears a group deleted since the lookup,
-     * as one commit. Neither statement throws (the insert ignores a duplicate), so nesting this
-     * inside a caller's transaction cannot fail it.
+     * as one commit, with its counts_as_spending (#1830). No statement throws (the insert ignores
+     * a duplicate), so nesting this inside a caller's transaction cannot fail it.
      */
     @Transaction
     suspend fun insertClearingDanglingGroup(transaction: TransactionEntity): Long {
         val id = insertTransaction(transaction)
         if (id != -1L && transaction.groupId != null) clearDanglingGroup(id)
+        if (id != -1L && transaction.mayCountAsSpending()) refreshCountsAsSpending(listOf(id))
         return id
     }
 
@@ -317,6 +423,8 @@ interface TransactionDao {
     suspend fun insertAllClearingDanglingGroups(transactions: List<TransactionEntity>): List<Long> {
         val ids = insertTransactions(transactions)
         transactions.filter { it.groupId != null }.map { it.transactionHash }.chunked(500).forEach { clearDanglingGroups(it) }
+        ids.filterIndexed { i, id -> id != -1L && transactions[i].mayCountAsSpending() }
+            .chunked(500).forEach { refreshCountsAsSpending(it) }
         return ids
     }
 
@@ -372,7 +480,11 @@ interface TransactionDao {
      * rebuild — active, parsed from an SMS, and not loan-linked, grouped
      * (#401), split with people (#346), put toward a goal (#914: the hard delete would cascade the
      * contribution away), marked reimbursable or the payment that paid one back (#1389: a
-     * re-parsed row has no mark, and the link has no foreign key). Everything else is kept,
+     * re-parsed row has no mark, and the link has no foreign key), or linked as money back
+     * (#1525: the hard delete would cascade the link away), or turned into a transfer into a
+     * loan or investment account (#1830, #1799: the re-parsed row wouldn't name it, and the
+     * account would lose the money put in), or a transfer out of an investment account (a
+     * switch between two funds counts as neither, but would lose its funds all the same). Everything else is kept,
      * since nothing would bring it back:
      * manual / chat / CSV / recurring rows (no sender), PDF imports ("… PDF"
      * sender), bank-app notification rows ([notificationAliases]), and rows
@@ -394,6 +506,10 @@ interface TransactionDao {
           AND id NOT IN (SELECT transaction_id FROM loan_shares)
           AND reimbursement_status IS NULL
           AND id NOT IN (SELECT reimbursed_by_id FROM transactions WHERE reimbursed_by_id IS NOT NULL)
+          AND id NOT IN (SELECT purchase_id FROM refund_links)
+          AND id NOT IN (SELECT refund_id FROM refund_links)
+          AND counts_as_spending = 0 AND counts_as_investment = 0
+          AND NOT $MOVES_INVESTMENT_SQL
           AND sms_sender IS NOT NULL
           AND sms_sender NOT LIKE '% PDF'
           AND sms_sender NOT IN (:notificationAliases)
@@ -446,6 +562,37 @@ interface TransactionDao {
     @Query("UPDATE transactions SET category = :category, updated_at = :updatedAt WHERE id = :transactionId")
     suspend fun updateCategoryById(transactionId: Long, category: String, updatedAt: LocalDateTime)
 
+    /**
+     * Money that may have left an account to pay a card's bill between [from] and [to]. Transfers
+     * and deleted rows are in it so that a payment the user already dealt with that way still
+     * stands for its receipt; CRED's note about a payment isn't the debit itself.
+     */
+    @Query("""
+        SELECT * FROM transactions
+        WHERE transaction_type IN ('EXPENSE', 'TRANSFER') AND COALESCE(bank_name, '') != 'CRED'
+        AND currency = :currency AND date_time BETWEEN :from AND :to
+    """)
+    suspend fun getPossibleCardBills(currency: String, from: LocalDateTime, to: LocalDateTime): List<TransactionEntity>
+
+    /** Purchases on [bankName]'s cards between [from] and [to] that spending counts. */
+    @Query("""
+        SELECT * FROM transactions
+        WHERE transaction_type = 'CREDIT' AND is_deleted = 0 AND excluded_from_analytics = 0
+        AND bank_name = :bankName AND account_number IS NOT NULL AND currency = :currency AND date_time BETWEEN :from AND :to
+    """)
+    suspend fun getCardPurchases(bankName: String, currency: String, from: LocalDateTime, to: LocalDateTime): List<TransactionEntity>
+
+    /** A renamed or merged card's bills follow it to its new "bank_last4" key. */
+    @Query("UPDATE transactions SET pays_card = :to WHERE pays_card = :from")
+    suspend fun movePaysCard(from: String, to: String)
+
+    /** Marks the row as paying [card]'s bill, unless it's marked already. */
+    @Query("UPDATE transactions SET pays_card = :card WHERE id = :id AND pays_card IS NULL")
+    suspend fun setPaysCard(id: Long, card: String): Int
+
+    @Query("UPDATE transactions SET counts_card_bill = :counts, updated_at = :updatedAt WHERE id = :id")
+    suspend fun setCountsCardBill(id: Long, counts: Boolean, updatedAt: LocalDateTime)
+
     /** Flips only the "don't count" flag; 0 when it already had that value. */
     @Query("UPDATE transactions SET excluded_from_analytics = :excluded, updated_at = :updatedAt WHERE id = :transactionId AND excluded_from_analytics != :excluded")
     suspend fun setExcludedFromAnalytics(transactionId: Long, excluded: Boolean, updatedAt: LocalDateTime): Int
@@ -457,6 +604,14 @@ interface TransactionDao {
     @Query("UPDATE transactions SET reimbursement_status = :status, reimbursed_by_id = :reimbursedById, updated_at = :updatedAt WHERE id = :transactionId")
     suspend fun setReimbursement(transactionId: Long, status: String?, reimbursedById: Long?, updatedAt: LocalDateTime): Int
 
+    /** A duplicate's card bill mark, and the user's answer to it (#1888), go to the row kept. */
+    @Query("""
+        UPDATE transactions SET pays_card = (SELECT pays_card FROM transactions WHERE id = :fromId),
+            counts_card_bill = (SELECT counts_card_bill FROM transactions WHERE id = :fromId)
+        WHERE id = :toId AND pays_card IS NULL
+    """)
+    suspend fun copyCardBill(fromId: Long, toId: Long)
+
     /**
      * Soft-deletes a duplicate (#1389): the keeper takes its reimbursement when it has none, and
      * expenses it paid back point at the keeper instead. One transaction, so a cancel can't leave
@@ -467,6 +622,7 @@ interface TransactionDao {
         if (fromId == toId) return
         copyReimbursementIfUnset(fromId, toId)
         repointReimbursedBy(fromId, toId)
+        copyCardBill(fromId, toId)
         softDeleteTransaction(fromId)
     }
 
@@ -490,9 +646,9 @@ interface TransactionDao {
     @Query("UPDATE transactions SET reimbursed_by_id = :reimbursedById WHERE id = :transactionId")
     suspend fun setReimbursedById(transactionId: Long, reimbursedById: Long?)
 
-    /** Every reimbursable expense, pending or reimbursed, newest first. */
+    /** Every purchase waiting to be paid back, or paid back (#1389, #1525: linked money back too), newest first. */
     @Transaction
-    @Query("SELECT * FROM transactions WHERE reimbursement_status IS NOT NULL AND is_deleted = 0 ORDER BY date_time DESC")
+    @Query("SELECT * FROM transactions WHERE (reimbursement_status IS NOT NULL OR refunded_total IS NOT NULL) AND is_deleted = 0 ORDER BY date_time DESC")
     fun observeReimbursables(): Flow<List<TransactionEntity>>
 
     /** One live transaction as it changes; emits null once it's gone or deleted. */
@@ -507,18 +663,6 @@ interface TransactionDao {
     @Transaction
     @Query("SELECT * FROM transactions WHERE reimbursed_by_id = :paymentId AND is_deleted = 0 ORDER BY date_time DESC")
     fun observeReimbursedBy(paymentId: Long): Flow<List<TransactionEntity>>
-
-    /**
-     * Incoming payments in [currency] from [since] on, newest first: what could have paid an
-     * expense back. Uncapped, so an old claim's payment stays reachable however many came after.
-     */
-    @Transaction
-    @Query("""
-        SELECT * FROM transactions
-        WHERE transaction_type = 'INCOME' AND is_deleted = 0 AND currency = :currency AND date_time >= :since
-        ORDER BY date_time DESC
-    """)
-    suspend fun getReimbursementCandidates(currency: String, since: LocalDateTime): List<TransactionEntity>
 
     @Query("SELECT COUNT(*) FROM transactions WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId")
     suspend fun countExplicitProfileMismatchForAccount(bankName: String, accountLast4: String, profileId: Long): Int
@@ -618,6 +762,7 @@ interface TransactionDao {
      *  - it still holds the amount being repaired (anything the user saved since
      *    — category, note — is untouched, and a changed amount isn't overwritten)
      *  - it has no category splits or split-bill shares (#346) (they were sized to the old amount)
+     *  - it has no money back linked, on either side (#1525): those amounts were sized to it too
      *  - it isn't linked to a loan, unless the currency stays the same (loan
      *    totals sum their linked rows as one currency)
      *  - it holds no goal contributions, unless the currency stays the same (their
@@ -631,6 +776,7 @@ interface TransactionDao {
         WHERE id = :id AND amount = :expectedAmount AND currency = :expectedCurrency
           AND NOT EXISTS (SELECT 1 FROM transaction_splits WHERE transaction_id = :id)
           AND NOT EXISTS (SELECT 1 FROM loan_shares WHERE transaction_id = :id)
+          AND NOT EXISTS (SELECT 1 FROM refund_links WHERE purchase_id = :id OR refund_id = :id)
           AND (loan_id IS NULL OR currency = :currency)
           AND (currency = :currency OR NOT EXISTS (SELECT 1 FROM goal_contributions WHERE transaction_id = :id))
         """
@@ -650,43 +796,40 @@ interface TransactionDao {
      * without issuing a per-row lookup.
      */
     @Transaction
-    @Query("SELECT transaction_hash FROM transactions WHERE transaction_hash IN (:hashes)")
-    suspend fun getExistingHashes(hashes: List<String>): List<String>
+    @Query("SELECT transaction_hash, bank_name FROM transactions WHERE transaction_hash IN (:hashes)")
+    suspend fun getExistingHashes(hashes: List<String>): List<StoredHash>
+
+    /** The fields a CSV import matches entries on (#1804), for every row dated from [from] to [to]. */
+    @Query("SELECT date_time, merchant_name, amount, transaction_type, currency, bank_name, account_number FROM transactions WHERE date_time >= :from AND date_time <= :to")
+    suspend fun getImportMatchRows(from: LocalDateTime, to: LocalDateTime): List<ImportMatchRow>
 
     /**
-     * Find recent EXPENSE transactions whose merchant AND amount match —
-     * used to surface candidate auto-pay charges when the user opens the
-     * mark-as-paid sheet for a subscription (#412). Both filters matter:
-     * a one-off ₹789 Netflix purchase shouldn't show up as a candidate
-     * for a ₹499 monthly sub.
+     * Recent EXPENSE transactions at [merchant] in [currency], at any amount, newest first:
+     * what the mark-as-paid sheet picks the payments it offers to link from (#412,
+     * [com.pennywiseai.tracker.domain.spending.RecurringCharge.linkCandidates]).
      *
      * Skips phantom rows we created ourselves (`subpay-...`, `autopay-...`
      * transaction hashes) so the user only sees real bank-derived
-     * payments to link against.
-     *
-     * Amount comparison: `CAST(amount AS REAL)` handles the BigDecimal
-     * text representation drift ("499" vs "499.00"). Tiny epsilon
-     * (±₹0.01) absorbs any float-conversion rounding without matching
-     * meaningfully different amounts.
+     * payments to link against, and charges already recorded against a bill.
+     * Those are marked recurring, so a charge the user marked recurring by hand
+     * is skipped too: nothing tells the two apart.
      */
     @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE LOWER(merchant_name) = LOWER(:merchant)
-          AND CAST(amount AS REAL) BETWEEN CAST(:amount AS REAL) - 0.01
-                                       AND CAST(:amount AS REAL) + 0.01
           AND transaction_type = 'EXPENSE'
+          AND UPPER(currency) = UPPER(:currency)
           AND is_deleted = 0
+          AND is_recurring = 0
           AND date_time >= :since
           AND (transaction_hash NOT LIKE 'subpay-%' AND transaction_hash NOT LIKE 'autopay-%')
         ORDER BY date_time DESC
-        LIMIT :limit
     """)
-    suspend fun findRecentExpensesByMerchantAndAmount(
+    suspend fun findRecentExpensesByMerchant(
         merchant: String,
-        amount: java.math.BigDecimal,
+        currency: String,
         since: LocalDateTime,
-        limit: Int = 5,
     ): List<TransactionEntity>
 
     @Transaction
@@ -805,6 +948,19 @@ interface TransactionDao {
     @Query("UPDATE transactions SET transfer_pair_id = :pairId WHERE id IN (:ids)")
     suspend fun linkTransferPair(pairId: String, ids: List<Long>)
 
+    /** Sets [ids]' counts_as_spending and counts_as_investment from their type and destination; call after writing either. */
+    @Query(COUNTS_AS_SPENDING_SQL + " WHERE id IN (:ids)")
+    suspend fun refreshCountsAsSpending(ids: List<Long>)
+
+    /** [refreshCountsAsSpending] for every row that is or was flagged: after an account's type changes, or a restore. */
+    @Query(REFRESH_ALL_COUNTS_SQL)
+    suspend fun refreshAllCountsAsSpending()
+
+    /** Flags the transfers into one account from scratch: its type was just changed, so even a row
+     * whose source account has no balance row (a card) must follow the new type. */
+    @Query(COUNTS_AS_SPENDING_SQL + " WHERE to_bank_name = :bankName AND to_account = :accountLast4")
+    suspend fun refreshCountsAsSpendingInto(bankName: String, accountLast4: String)
+
     /**
      * Total transactions on an account, including soft-deleted ones. Used by
      * the account-merge confirmation dialog (#368) — must match
@@ -864,7 +1020,7 @@ interface TransactionDao {
                    WHERE seed.transaction_type = 'TRANSFER' AND candidate.transaction_type = 'TRANSFER'
                      AND seed.reference IS NOT NULL AND TRIM(seed.reference) != ''
                      AND candidate.reference = seed.reference
-                     AND candidate.currency = seed.currency AND candidate.amount = seed.amount
+                     AND candidate.currency = seed.currency AND CAST(candidate.amount AS REAL) = CAST(seed.amount AS REAL)
                      AND candidate.from_account IS seed.from_account AND candidate.to_account IS seed.to_account
                      AND julianday(candidate.date_time) BETWEEN julianday(seed.date_time, '-5 minutes') AND julianday(seed.date_time, '+5 minutes')
                ))
@@ -889,6 +1045,93 @@ interface TransactionDao {
         targetAccountLast4: String,
         updatedAt: LocalDateTime
     ): Int
+
+    /**
+     * Names a transfer's destination as the user's account at [bankName], once the transfer
+     * moved that account's balance (SmsTransferLinker). Only a side that named no bank.
+     */
+    @Query("""
+        UPDATE transactions SET to_bank_name = :bankName, to_account = :accountLast4, updated_at = :updatedAt
+        WHERE id = :id AND to_bank_name IS NULL
+    """)
+    suspend fun setTransferToSide(id: Long, bankName: String, accountLast4: String, updatedAt: LocalDateTime): Int
+
+    /** [setTransferToSide] for the transfer's source. */
+    @Query("""
+        UPDATE transactions SET from_bank_name = :bankName, from_account = :accountLast4, updated_at = :updatedAt
+        WHERE id = :id AND from_bank_name IS NULL
+    """)
+    suspend fun setTransferFromSide(id: Long, bankName: String, accountLast4: String, updatedAt: LocalDateTime): Int
+
+    /**
+     * Undoes [setTransferToSide] / [setTransferFromSide] for the side naming [bankName] /
+     * [accountLast4], once that account's own SMS for the same money arrived: the side
+     * names the account by its last 4 only again, as the transfer no longer moves it.
+     */
+    @Query("""
+        UPDATE transactions SET
+            to_bank_name = CASE WHEN to_bank_name = :bankName AND to_account = :accountLast4 THEN NULL ELSE to_bank_name END,
+            from_bank_name = CASE WHEN from_bank_name = :bankName AND from_account = :accountLast4 THEN NULL ELSE from_bank_name END,
+            updated_at = :updatedAt
+        WHERE id = :id
+    """)
+    suspend fun clearTransferSide(id: Long, bankName: String, accountLast4: String, updatedAt: LocalDateTime): Int
+
+    /** The live rows filed under the account and dated from [from] to [to], inclusive. */
+    @Query("""
+        SELECT * FROM transactions
+        WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0
+        AND date_time BETWEEN :from AND :to
+    """)
+    suspend fun getAccountRowsBetween(
+        bankName: String,
+        accountLast4: String,
+        from: LocalDateTime,
+        to: LocalDateTime
+    ): List<TransactionEntity>
+
+    /** Whether a live SMS row is filed under the account: it is one an SMS keeps, not one kept by hand. */
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM transactions
+        WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND sms_body IS NOT NULL)
+    """)
+    suspend fun hasSmsRowsOn(bankName: String, accountLast4: String): Boolean
+
+    /**
+     * Live unpaired SMS transfers at [bankName] dated from [from] to [to] with a side that
+     * names no bank: the ones whose far side SmsTransferLinker left unmoved.
+     */
+    @Query("""
+        SELECT * FROM transactions
+        WHERE is_deleted = 0 AND transaction_type = 'TRANSFER' AND transfer_pair_id IS NULL
+        AND sms_body IS NOT NULL AND bank_name = :bankName
+        AND (to_bank_name IS NULL OR from_bank_name IS NULL)
+        AND date_time BETWEEN :from AND :to
+    """)
+    suspend fun getUnlinkedSmsTransfersAt(
+        bankName: String,
+        from: LocalDateTime,
+        to: LocalDateTime
+    ): List<TransactionEntity>
+
+    /**
+     * Live unpaired SMS transfers dated from [from] to [to] whose source or destination
+     * names the account with its bank: the ones that may have moved it as their far side.
+     */
+    @Query("""
+        SELECT * FROM transactions
+        WHERE is_deleted = 0 AND transaction_type = 'TRANSFER' AND transfer_pair_id IS NULL
+        AND sms_body IS NOT NULL
+        AND ((to_bank_name = :bankName AND to_account = :accountLast4)
+            OR (from_bank_name = :bankName AND from_account = :accountLast4))
+        AND date_time BETWEEN :from AND :to
+    """)
+    suspend fun getSmsTransfersNaming(
+        bankName: String,
+        accountLast4: String,
+        from: LocalDateTime,
+        to: LocalDateTime
+    ): List<TransactionEntity>
 
     @Transaction
     @Query("""
@@ -1006,3 +1249,20 @@ private const val RECATEGORIZABLE_FOR_MERCHANT = """
     AND lent_shares_total IS NULL
     AND id NOT IN (SELECT transaction_id FROM transaction_splits)
 """
+
+/** A stored row's hash and bank. See [TransactionDao.getExistingHashes]. */
+data class StoredHash(
+    @androidx.room3.ColumnInfo(name = "transaction_hash") val hash: String,
+    @androidx.room3.ColumnInfo(name = "bank_name") val bankName: String?,
+)
+
+/** See [TransactionDao.getImportMatchRows]. */
+data class ImportMatchRow(
+    @androidx.room3.ColumnInfo(name = "date_time") val dateTime: LocalDateTime,
+    @androidx.room3.ColumnInfo(name = "merchant_name") val merchantName: String,
+    val amount: java.math.BigDecimal,
+    @androidx.room3.ColumnInfo(name = "transaction_type") val transactionType: com.pennywiseai.tracker.data.database.entity.TransactionType,
+    val currency: String,
+    @androidx.room3.ColumnInfo(name = "bank_name") val bankName: String?,
+    @androidx.room3.ColumnInfo(name = "account_number") val accountNumber: String?,
+)

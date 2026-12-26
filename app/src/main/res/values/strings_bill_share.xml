@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Edit bill sheet: a bill shared with other people, where only part of it is the user's -->
+    <!-- The three choices share one row of equal buttons: keep each label short (about 8 characters) -->
+    <string name="bill_share_title">Shared with others</string>
+    <string name="bill_share_hint">Your card pays the full bill. Your monthly total counts only your part.</string>
+    <string name="bill_share_mode_none">Just me</string>
+    <string name="bill_share_mode_fixed">My share</string>
+    <string name="bill_share_mode_equal">Equally</string>
+    <!-- %1$s: currency code, e.g. "EGP" -->
+    <string name="bill_share_amount">Your share (%1$s)</string>
+    <!-- Error under the share field. %1$s: the bill amount with currency -->
+    <string name="bill_share_amount_too_high">Can\'t be more than the bill (%1$s)</string>
+    <string name="bill_share_people">Number of people, you included</string>
+    <string name="bill_share_people_too_few">Enter 2 or more</string>
+    <!-- Under the people field. %1$s: the user's share with currency -->
+    <string name="bill_share_each">%1$s each</string>
+
+    <!-- Bill row: the user's part of a shared bill. %1$s: amount with currency -->
+    <string name="bill_share_row">Your share %1$s</string>
+</resources>

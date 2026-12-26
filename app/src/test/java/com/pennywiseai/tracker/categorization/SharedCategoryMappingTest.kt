@@ -197,4 +197,21 @@ class SharedCategoryMappingTest {
         assertCategory("Others", "SHREE GANESH GENERAL STORES")
         assertCategory("Mobile", "SHARMA MOBILE STORES")
     }
+
+    // --- a subscription billed through PayPal is not shopping ---
+
+    @Test
+    fun `a Vuclip subscription billed through PayPal is Entertainment`() {
+        // Shopping is checked before Entertainment and lists "paypal", so the
+        // processor name used to win and hide the charge from bill suggestions.
+        assertCategory("Entertainment", "PAYPAL *VUCLIPM")
+        assertCategory("Entertainment", "Paypal Vuclipm")
+        assertCategory("Entertainment", "VUCLIP")
+    }
+
+    @Test
+    fun `other PayPal merchants are still Shopping`() {
+        assertCategory("Shopping", "PAYPAL *EXAMPLESHOP")
+        assertCategory("Shopping", "PAYPAL")
+    }
 }

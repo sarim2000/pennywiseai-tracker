@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.EditNote
@@ -34,8 +35,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,12 +49,16 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.contacts.LocalMerchantDisplay
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.LoanDirection
 import com.pennywiseai.tracker.data.database.entity.LoanEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.formatAmount
+import com.pennywiseai.tracker.data.database.entity.isCardBill
+import com.pennywiseai.tracker.data.ledger.TransferRows
+import com.pennywiseai.tracker.data.ledger.totalsType
 import com.pennywiseai.tracker.domain.loan.LoanMath
 import com.pennywiseai.tracker.presentation.common.ReceiptPreview
 import com.pennywiseai.tracker.ui.LocalNavAnimatedVisibilityScope
@@ -185,10 +194,12 @@ internal fun TransactionReceipt(
 
         // ── More details: everything the SMS said, tucked away until asked for ──
         val detailTags by viewModel.transactionTags.collectAsStateWithLifecycle()
+        val appliedRules by viewModel.appliedRules.collectAsStateWithLifecycle()
         val accountCurrency by viewModel.accountCurrency.collectAsStateWithLifecycle()
         val discrepancy by viewModel.balanceDiscrepancy.collectAsStateWithLifecycle()
         val receiptUri by viewModel.receiptUri.collectAsStateWithLifecycle()
         val receiptMissing by viewModel.receiptMissing.collectAsStateWithLifecycle()
+        if (transaction.isCardBill) CardBillRow(transaction, viewModel::setCountsCardBill)
         var moreExpanded by rememberSaveable { mutableStateOf(false) }
         // A real balance mismatch stays in view beside the account.
         val showMore = moreExpanded || discrepancy != null
@@ -214,7 +225,12 @@ internal fun TransactionReceipt(
                 // ── Exclude from analytics (#451) ──
                 GroupedRow(
                     position = ListItemPosition.Single,
-                    onClick = { viewModel.setExcludedFromAnalytics(!transaction.excludedFromAnalytics) }
+                    onClick = { viewModel.setExcludedFromAnalytics(!transaction.excludedFromAnalytics) },
+                    // The Switch has no callback, so the row carries the state TalkBack reads.
+                    modifier = Modifier.semantics {
+                        role = Role.Switch
+                        toggleableState = ToggleableState(transaction.excludedFromAnalytics)
+                    }
                 ) {
                     DetailIcon(Icons.Default.QueryStats)
                     RowLabels(
@@ -233,6 +249,7 @@ internal fun TransactionReceipt(
                     moreRows(
                         transaction = transaction,
                         tags = detailTags,
+                        rules = appliedRules,
                         accountProfileId = accountProfileId,
                         accountCurrency = accountCurrency,
                         discrepancy = discrepancy
@@ -417,7 +434,12 @@ private fun DetailHero(
         }
 
         // The type, once; the date is the Date row below.
-        val typeLabel = stringResource(transactionTypeLabel(transaction.transactionType))
+        val storedTypeLabel = stringResource(transactionTypeLabel(transaction.transactionType))
+        val typeLabel = if (transaction.totalsType == TransactionType.INVESTMENT && transaction.transactionType != TransactionType.INVESTMENT) {
+            "$storedTypeLabel · ${stringResource(R.string.txn_counts_as_invested)}"
+        } else {
+            storedTypeLabel
+        }
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -520,7 +542,7 @@ private fun primaryRows(
     // Account, or both legs of a paired transfer. An account without a number
     // (a Cash account is ("Cash", "")) shows its name instead of a blank (#913).
     val accountText = transaction.accountNumber?.takeIf { it.isNotBlank() }?.let { number ->
-        listOfNotNull(transaction.bankName, "••" + number.takeLast(4)).joinToString(" ")
+        listOfNotNull(transaction.bankName, TransferRows.shortAccount(number)?.let { "••$it" }).joinToString(" ").ifEmpty { null }
     } ?: transaction.bankName
     val showTransferLegs = transaction.fromAccount != null && transaction.toAccount != null
     // A one-legged transfer shows its leg under the details below instead.
@@ -611,6 +633,7 @@ private fun primaryRows(
 private fun moreRows(
     transaction: TransactionEntity,
     tags: List<String>,
+    rules: List<String>,
     accountProfileId: Long?,
     accountCurrency: String?,
     discrepancy: com.pennywiseai.tracker.data.ledger.BalanceDiscrepancy?
@@ -618,6 +641,7 @@ private fun moreRows(
     val effectiveProfileId = transaction.profileId ?: accountProfileId
     val isEffectivelyBusiness = effectiveProfileId == ProfileEntity.BUSINESS_ID
     val tagsLabel = pluralStringResource(R.plurals.txn_detail_label_tags, tags.size)
+    val rulesLabel = pluralStringResource(R.plurals.txn_detail_label_rules, rules.size)
     val recurringLabel = stringResource(R.string.txn_detail_label_status)
     val recurringValue = stringResource(R.string.txn_detail_status_recurring)
     val classificationLabel = stringResource(R.string.txn_detail_label_classification)
@@ -642,6 +666,9 @@ private fun moreRows(
     return buildList {
         if (tags.isNotEmpty()) {
             add { DetailValueRow(it, Icons.Outlined.Sell, tagsLabel, tags.joinToString(", ")) }
+        }
+        if (rules.isNotEmpty()) {
+            add { DetailValueRow(it, Icons.Outlined.AutoFixHigh, rulesLabel, rules.joinToString(", ")) }
         }
         if (transaction.isRecurring) {
             add { DetailValueRow(it, Icons.Default.Repeat, recurringLabel, recurringValue) }
@@ -715,7 +742,8 @@ private fun BalanceAdjustmentAction(
 
 /** A leg's account: its last four digits masked, or the bank name when it has no number. */
 private fun maskedLeg(account: String, bank: String?): String = when {
-    account.isBlank() -> bank ?: account
+    // No number to show: a blank one, or the marker a wallet or investment account is saved under.
+    TransferRows.shortAccount(account) == null -> bank ?: account
     account.length > 4 -> "••" + account.takeLast(4)
     else -> account
 }
@@ -967,4 +995,30 @@ private fun LoanPartLine(transaction: TransactionEntity) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center
     )
+}
+
+/** A card bill's row (#1888): budgets for all spending leave it out until the user switches it on. */
+@Composable
+private fun CardBillRow(transaction: TransactionEntity, onCountsChange: (Boolean) -> Unit) {
+    val counts = transaction.countsCardBill
+    val card = transaction.paysCard.orEmpty()
+    GroupedRow(
+        position = ListItemPosition.Single,
+        onClick = { onCountsChange(!counts) },
+        // The Switch has no callback, so the row carries the state TalkBack reads.
+        modifier = Modifier.semantics {
+            role = Role.Switch
+            toggleableState = ToggleableState(counts)
+        }
+    ) {
+        DetailIcon(Icons.Default.CreditCard)
+        RowLabels(
+            title = stringResource(R.string.txn_detail_card_bill_title),
+            subtitle = stringResource(
+                if (counts) R.string.txn_detail_card_bill_counted else R.string.txn_detail_card_bill_left_out,
+                AccountBalanceEntity.accountLabel(card.substringBeforeLast('_'), card.substringAfterLast('_'))
+            )
+        )
+        Switch(checked = counts, onCheckedChange = null)
+    }
 }

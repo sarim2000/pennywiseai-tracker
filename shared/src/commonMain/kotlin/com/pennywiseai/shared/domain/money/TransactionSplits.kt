@@ -9,7 +9,10 @@ import com.pennywiseai.shared.data.model.SharedTransactionSplit
  */
 object TransactionSplits {
 
-    /** Why [parts] can't split [parentAmountMinor], or null when they can (or when [parts] is empty). */
+    /**
+     * Why [parts] can't split [parentAmountMinor], or null when they can (or when [parts] is empty).
+     * Each English message is also its key in iosApp's Localizable.xcstrings: reword both together.
+     */
     fun problem(parentAmountMinor: Long, parts: List<SharedTransactionSplit>): String? {
         if (parts.isEmpty()) return null
         if (parts.size < 2) return "A split needs at least two parts."

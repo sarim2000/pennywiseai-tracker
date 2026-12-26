@@ -26,6 +26,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -37,6 +38,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
 import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.domain.model.AccountType
+import com.pennywiseai.tracker.domain.spending.CardTotals
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.*
@@ -75,6 +77,7 @@ fun AccountDetailScreen(
     // scrolled away. A selected point is saved with the range and currency it was picked in,
     // so another range drops it, and it goes with the chart (collapsed, or amounts hidden).
     var chartExpanded by rememberSaveable { mutableStateOf(false) }
+    var showUpdateValue by rememberSaveable { mutableStateOf(false) }
     var balanceSelection by rememberSaveable { mutableStateOf<String?>(null) }
     val chartReady = uiState.balanceChartRange == selectedDateRange
     val balanceBuckets = rememberBalanceBuckets(uiState.balanceChartData)
@@ -99,6 +102,18 @@ fun AccountDetailScreen(
     val scrollBehaviorSmall = TopAppBarDefaults.pinnedScrollBehavior()
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val hazeState = remember { HazeState() }
+
+    uiState.currentBalance?.takeIf { showUpdateValue }?.let { account ->
+        UpdateInvestmentDialog(
+            account = account,
+            invested = uiState.invested,
+            onDismiss = { showUpdateValue = false },
+            onConfirm = { value, invested ->
+                viewModel.updateInvestment(value, invested)
+                showUpdateValue = false
+            }
+        )
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehaviorLarge.nestedScrollConnection),
@@ -139,13 +154,17 @@ fun AccountDetailScreen(
             item {
                 CurrentBalanceCard(
                     balance = uiState.currentBalance?.balance ?: BigDecimal.ZERO,
-                    creditLimit = uiState.currentBalance?.creditLimit,
+                    creditLimit = uiState.currentBalance?.takeIf(CardTotals::hasLimit)?.creditLimit,
                     isLoan = uiState.currentBalance?.isLoan == true,
+                    isCard = uiState.currentBalance?.isCreditCard == true,
                     bankName = uiState.bankName,
                     accountLast4 = uiState.accountLast4,
-                    primaryCurrency = uiState.primaryCurrency,
+                    accountCurrency = uiState.accountCurrency,
                     billedOutstanding = uiState.billedOutstanding,
-                    unbilledOutstanding = uiState.unbilledOutstanding
+                    unbilledOutstanding = uiState.unbilledOutstanding,
+                    isInvestment = uiState.currentBalance?.isInvestment == true,
+                    invested = uiState.invested,
+                    onUpdateValue = { showUpdateValue = true }
                 )
             }
 
@@ -197,16 +216,18 @@ fun AccountDetailScreen(
                 }
             }
 
-            // Summary Statistics
-            item {
-                SummaryStatistics(
-                    totalIncome = uiState.totalIncome,
-                    totalExpenses = uiState.totalExpenses,
-                    netBalance = uiState.netBalance,
-                    period = stringResource(selectedDateRange.labelRes),
-                    primaryCurrency = uiState.primaryCurrency,
-                    hasMultipleCurrencies = uiState.hasMultipleCurrencies
-                )
+            // Summary Statistics: income and spending, which an investment account has none of.
+            if (uiState.currentBalance?.isInvestment != true) {
+                item {
+                    SummaryStatistics(
+                        totalIncome = uiState.totalIncome,
+                        totalExpenses = uiState.totalExpenses,
+                        netBalance = uiState.netBalance,
+                        period = stringResource(selectedDateRange.labelRes),
+                        primaryCurrency = uiState.primaryCurrency,
+                        hasMultipleCurrencies = uiState.hasMultipleCurrencies
+                    )
+                }
             }
 
             // Transactions Header
@@ -234,7 +255,7 @@ fun AccountDetailScreen(
                         transaction = transaction,
                         splitCount = splitCounts[transaction.id] ?: 0,
                         viewedAccountKey = TransferRows.accountKey(uiState.bankName, uiState.accountLast4),
-                        primaryCurrency = uiState.primaryCurrency,
+                        accountCurrency = uiState.accountCurrency,
                         onClick = { onTransactionClick(transaction.id) },
                         modifier = Modifier.animateItem()
                     )
@@ -361,14 +382,56 @@ private fun CurrentBalanceCard(
     balance: BigDecimal,
     creditLimit: BigDecimal? = null,
     isLoan: Boolean = false,
+    isCard: Boolean = false,
     bankName: String,
     accountLast4: String,
-    primaryCurrency: String,
+    accountCurrency: String,
     billedOutstanding: BigDecimal? = null,
-    unbilledOutstanding: BigDecimal? = null
+    unbilledOutstanding: BigDecimal? = null,
+    isInvestment: Boolean = false,
+    invested: BigDecimal? = null,
+    onUpdateValue: () -> Unit = {}
 ) {
-    // A limit left over from an account re-typed from credit card to loan is ignored (#792).
-    val isCreditCard = creditLimit != null && !isLoan
+    // A limit left over from an account re-typed from credit card to another type is ignored (#792).
+    val isCreditCard = creditLimit != null && !isLoan && !isInvestment
+
+    val billedSplit: @Composable () -> Unit = {
+        // Show billed/unbilled split when statement day is configured
+        if (billedOutstanding != null && unbilledOutstanding != null) {
+            Spacer(modifier = Modifier.height(Spacing.xs))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = CurrencyFormatter.formatCurrency(billedOutstanding, accountCurrency),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        text = stringResource(R.string.account_detail_billed),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = CurrencyFormatter.formatCurrency(unbilledOutstanding, accountCurrency),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.credit
+                    )
+                    Text(
+                        text = stringResource(R.string.account_detail_unbilled),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
 
     PennyWiseCardV2(
         modifier = Modifier.fillMaxWidth()
@@ -393,7 +456,7 @@ private fun CurrentBalanceCard(
                     // outstanding shown below, as on the Manage Accounts card.
                     text = CurrencyFormatter.formatCurrency(
                         BalanceCalculator.availableCredit(creditLimit, balance),
-                        primaryCurrency
+                        accountCurrency
                     ),
                     style = MaterialTheme.typography.headlineMedium.money(),
                     fontWeight = FontWeight.Bold,
@@ -403,72 +466,47 @@ private fun CurrentBalanceCard(
                 if (balance > BigDecimal.ZERO) {
                     Spacer(modifier = Modifier.height(Spacing.xs))
                     Text(
-                        text = stringResource(R.string.account_detail_outstanding, CurrencyFormatter.formatCurrency(balance, primaryCurrency)),
+                        text = stringResource(R.string.account_detail_outstanding, CurrencyFormatter.formatCurrency(balance, accountCurrency)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
-                    // Show billed/unbilled split when statement day is configured
-                    if (billedOutstanding != null && unbilledOutstanding != null) {
-                        Spacer(modifier = Modifier.height(Spacing.xs))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = CurrencyFormatter.formatCurrency(billedOutstanding, primaryCurrency),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                                Text(
-                                    text = stringResource(R.string.account_detail_billed),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = CurrencyFormatter.formatCurrency(unbilledOutstanding, primaryCurrency),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.credit
-                                )
-                                Text(
-                                    text = stringResource(R.string.account_detail_unbilled),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
+                    billedSplit()
                 }
             } else {
                 // Regular account layout
                 Text(
-                    text = if (isLoan) stringResource(R.string.manage_accounts_outstanding)
-                    else stringResource(R.string.account_detail_current_balance),
+                    text = stringResource(
+                        when {
+                            // A card with no limit set owes its balance too.
+                            isLoan || isCard -> R.string.manage_accounts_outstanding
+                            isInvestment -> R.string.investment_current_value
+                            else -> R.string.account_detail_current_balance
+                        }
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(Spacing.xs))
                 Text(
-                    text = CurrencyFormatter.formatCurrency(balance, primaryCurrency),
+                    text = CurrencyFormatter.formatCurrency(balance, accountCurrency),
                     style = MaterialTheme.typography.headlineMedium.money(),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                if (isInvestment && invested != null) InvestedAndGain(invested, balance, accountCurrency)
+                if (isCard && balance > BigDecimal.ZERO) billedSplit()
             }
 
-            Spacer(modifier = Modifier.height(Spacing.xs))
+            Spacer(modifier = Modifier.height(if (isInvestment) Spacing.md else Spacing.xs))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = when {
-                        isCreditCard -> Icons.Default.CreditCard
+                        isCreditCard || isCard -> Icons.Default.CreditCard
                         isLoan -> AccountType.LOAN.icon
+                        isInvestment -> AccountType.INVESTMENT.icon
                         else -> Icons.Default.AccountBalance
                     },
                     contentDescription = null,
@@ -481,7 +519,51 @@ private fun CurrentBalanceCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (isInvestment) {
+                Spacer(modifier = Modifier.height(Spacing.md))
+                FilledTonalButton(onClick = onUpdateValue, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.investment_update_value))
+                }
+                Spacer(modifier = Modifier.height(Spacing.sm))
+                Text(
+                    text = stringResource(R.string.investment_transfers_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
+    }
+}
+
+/** What was put into an investment, and what it made or lost on top of that. */
+@Composable
+private fun InvestedAndGain(invested: BigDecimal, value: BigDecimal, currency: String) {
+    val gain = value - invested
+    Spacer(modifier = Modifier.height(Spacing.md))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        LabelledAmount(
+            stringResource(R.string.investment_invested),
+            CurrencyFormatter.formatCurrency(invested, currency),
+            MaterialTheme.colorScheme.onSurface
+        )
+        LabelledAmount(
+            stringResource(if (gain.signum() < 0) R.string.investment_loss else R.string.investment_gain),
+            CurrencyFormatter.formatCurrency(gain.abs(), currency),
+            when (gain.signum()) {
+                1 -> MaterialTheme.colorScheme.income
+                -1 -> MaterialTheme.colorScheme.expense
+                else -> MaterialTheme.colorScheme.onSurface
+            }
+        )
+    }
+}
+
+@Composable
+private fun LabelledAmount(label: String, amount: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(amount, style = MaterialTheme.typography.titleMedium.money(), color = color)
     }
 }
 
@@ -620,7 +702,7 @@ private fun AccountTransactionItem(
     splitCount: Int,
     /** This screen's account, `"${bankName}_${accountLast4}"`: signs a transfer by its direction. */
     viewedAccountKey: String,
-    primaryCurrency: String,
+    accountCurrency: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -644,7 +726,7 @@ private fun AccountTransactionItem(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clickable { onClick() },
+            .clickable(role = Role.Button) { onClick() },
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         )
@@ -707,7 +789,7 @@ private fun AccountTransactionItem(
                         // a transfer listed here by its other side carries that side's balance.
                         transaction.balanceAfter?.takeIf { TransferRows.balanceAfterBelongsTo(transaction, viewedAccountKey) }?.let { balance ->
                             Text(
-                                text = stringResource(R.string.account_detail_balance_after, CurrencyFormatter.formatCurrency(balance, primaryCurrency)),
+                                text = stringResource(R.string.account_detail_balance_after, CurrencyFormatter.formatCurrency(balance, accountCurrency)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

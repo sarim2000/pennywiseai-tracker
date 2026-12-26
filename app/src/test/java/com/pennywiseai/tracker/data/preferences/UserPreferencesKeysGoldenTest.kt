@@ -169,6 +169,7 @@ class UserPreferencesKeysGoldenTest {
             "shake_to_hide_amounts" to "Boolean",
             "shake_to_hide_hint_shown" to "Boolean",
             "share_prompt_handled_month" to "String",
+            "show_unused_card_limit" to "Boolean",
             "sms_scan_all_time" to "Boolean",
             "sms_scan_custom_date" to "Long",
             "sms_scan_months" to "Int",

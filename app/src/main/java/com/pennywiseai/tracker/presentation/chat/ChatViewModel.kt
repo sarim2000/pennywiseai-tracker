@@ -17,6 +17,7 @@ import com.pennywiseai.tracker.data.repository.ModelRepository
 import com.pennywiseai.tracker.data.repository.ModelState
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.SETTLED_HOLD_MILLIS
+import com.pennywiseai.tracker.ui.components.canRunAiModel
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.TokenUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -407,6 +408,17 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Stops the reply being written, keeping the question. A reply shows only once it's whole, so
+     * there's nothing partial to keep: cancelling closes the live conversation, and the next send
+     * rebuilds it from the saved chat, which never replays a question left without a reply.
+     */
+    fun stopReply() {
+        if (!_uiState.value.isLoading) return
+        // A card already on screen stays: it writes nothing until the user confirms it.
+        sendJob?.cancel()
+    }
+
     fun clearChat() {
         if (_isConfirming.value) return
         // Same thread as the send's own code, so it can't propose a card after this line.
@@ -436,7 +448,15 @@ class ChatViewModel @Inject constructor(
             "not downloaded" in message -> UiText.Res(R.string.chat_error_model_not_downloaded)
             else -> {
                 android.util.Log.w(LlmRepository.TIMING, "Chat send failed (${error.javaClass.simpleName})")
-                UiText.Res(fallback)
+                // A model reply on a 32-bit install: the reason, and the way to get the storage
+                // back. Quick actions don't use the model and keep their own message.
+                UiText.Res(
+                    if (fallback == R.string.chat_error_generate_failed && !canRunAiModel()) {
+                        R.string.chat_error_model_unsupported
+                    } else {
+                        fallback
+                    }
+                )
             }
         }
     }

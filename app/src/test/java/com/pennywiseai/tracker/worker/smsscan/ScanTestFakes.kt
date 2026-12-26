@@ -2,6 +2,8 @@ package com.pennywiseai.tracker.worker.smsscan
 
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.CardEntity
+import com.pennywiseai.tracker.data.database.entity.CardType
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
@@ -134,6 +136,8 @@ internal class ScanHarness(
     ),
 ) {
     val store = FakeTransactionStore()
+    /** Rows the writer left for the end-of-scan settle (SmsTransferLinker). */
+    val rowsToSettle: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     val balanceTimes: MutableList<LocalDateTime> = CopyOnWriteArrayList()
     val builtBalances: MutableList<AccountBalanceEntity> = CopyOnWriteArrayList()
     val filedUnrecognized: MutableList<List<UnrecognizedSmsEntity>> = CopyOnWriteArrayList()
@@ -162,6 +166,9 @@ internal class ScanHarness(
         // A relaxed mock answers a nullable lookup with a mock, not null.
         coEvery { subscriptions.matchTransactionToSubscription(any()) } returns null
         coEvery { cards.getCard(any(), any()) } returns null
+        coEvery { cards.findOrCreateCard(any(), any(), any()) } answers {
+            CardEntity(cardLast4 = firstArg(), bankName = secondArg(), cardType = if (thirdArg()) CardType.CREDIT else CardType.DEBIT)
+        }
         coEvery { balances.getLatestBalance(any(), any()) } returns null
 
         coEvery { transactions.getTransactionByHash(any()) } answers { store.byHash(firstArg()) }
@@ -194,6 +201,7 @@ internal class ScanHarness(
         database = database,
         bankAccountMerges = merges,
         scanContext = scanContext,
+        rowsToSettle = rowsToSettle,
     )
 
     val classifier = SmsScanClassifier(

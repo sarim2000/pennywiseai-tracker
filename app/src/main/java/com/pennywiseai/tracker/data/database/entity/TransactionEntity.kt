@@ -4,6 +4,7 @@ import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 import java.math.BigDecimal
@@ -112,6 +113,14 @@ data class TransactionEntity(
     @Contextual
     val loanContribution: BigDecimal? = null,
 
+    // #1757, on a loan repayment: the part the app left out (counted as income or spend)
+    // when it capped the payment at what a split bill's balance still owed. A later bill
+    // for the same person may use it, only after the user says so. Null: nothing to offer
+    // (not capped by the app, a typed amount, Settle up, or the user kept it separate).
+    @ColumnInfo(name = "loan_credit", defaultValue = "NULL")
+    @Contextual
+    val loanCredit: BigDecimal? = null,
+
     // Split bill (#346): the sum of this transaction's loan_shares rows, the
     // part other people owe you. Null when it isn't split. LoanRepository keeps
     // it in step with the rows so countedAmount() can subtract it without a join.
@@ -148,12 +157,62 @@ data class TransactionEntity(
     // null when the user marked it reimbursed without one. One payment can
     // pay back many expenses (an employer settling a whole claim).
     @ColumnInfo(name = "reimbursed_by_id", defaultValue = "NULL")
-    val reimbursedById: Long? = null
+    val reimbursedById: Long? = null,
+
+    // Money back (#1525), on a purchase: the sum of its live refund_links rows, what came
+    // back for it. Null when none. RefundLinkDao.syncRefundTotals keeps it in step with
+    // the rows so countedAmount() can subtract it without a join.
+    @ColumnInfo(name = "refunded_total", defaultValue = "NULL")
+    @Contextual
+    val refundedTotal: BigDecimal? = null,
+
+    // Money back (#1525), on an incoming transaction: the sum of its live refund_links
+    // rows, the part that paid back purchases and so isn't income. Null when none.
+    @ColumnInfo(name = "refund_linked_total", defaultValue = "NULL")
+    @Contextual
+    val refundLinkedTotal: BigDecimal? = null,
+
+    // A TRANSFER into a Loan account (#1830): a loan EMI. It stays a transfer for
+    // balances and the list, but totals count it as spending (see forTotals). Kept
+    // in step with the account's type by TransactionDao.refreshCountsAsSpending.
+    @ColumnInfo(name = "counts_as_spending", defaultValue = "0")
+    val countsAsSpending: Boolean = false,
+
+    // A TRANSFER into an Investment account (#1799), a SIP say: totals count it as
+    // invested. Kept in step the same way as counts_as_spending.
+    @ColumnInfo(name = "counts_as_investment", defaultValue = "0")
+    val countsAsInvestment: Boolean = false,
+
+    // #1888: on a bank debit that paid a card's bill, that card's "bank_last4" key, matched
+    // from the card's own "payment received" SMS (CardBillMatcher). Its purchases are spending
+    // already, so a budget for all spending leaves this row out. Null: not known to pay one.
+    @ColumnInfo(name = "pays_card", defaultValue = "NULL")
+    val paysCard: String? = null,
+
+    // The user asked for this card bill to count in budgets anyway.
+    @ColumnInfo(name = "counts_card_bill", defaultValue = "0")
+    val countsCardBill: Boolean = false
 )
+
+/**
+ * A bank debit known to pay a card's bill, unless the user has since retyped it or filed it as something else.
+ * A transfer into a loan account ([TransactionEntity.countsAsSpending]) reads as an expense in totals, but was retyped.
+ */
+val TransactionEntity.isCardBill: Boolean
+    get() = paysCard != null && transactionType == TransactionType.EXPENSE && !countsAsSpending && isFiledAsCardBill
+
+/** Whether the row sits where a card's bill lands by itself, or in a card category of the user's own. */
+val TransactionEntity.isFiledAsCardBill: Boolean
+    get() = CARD_CATEGORY.containsMatchIn(category) || BILL_CATEGORIES.any { BuiltinCategoryNames.current(it) == category }
+
+private val CARD_CATEGORY = Regex("""\bcards?\b""", RegexOption.IGNORE_CASE)
+
+/** CRED, a UPI id and most banks' wordings are "Others". */
+private val BILL_CATEGORIES = listOf("Credit Card Payment", "Banking", "Others")
 
 /** Whether [txn] can be marked reimbursable: money out that isn't one already. */
 fun canMarkReimbursable(txn: TransactionEntity): Boolean =
-    txn.reimbursementStatus == null &&
+    txn.reimbursementStatus == null && txn.refundedTotal == null &&
         !txn.isDeleted &&
         (txn.transactionType == TransactionType.EXPENSE || txn.transactionType == TransactionType.CREDIT)
 

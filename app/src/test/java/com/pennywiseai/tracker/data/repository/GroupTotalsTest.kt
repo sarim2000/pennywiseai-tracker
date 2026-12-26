@@ -45,6 +45,18 @@ class GroupTotalsTest {
     }
 
     @Test
+    fun `a transfer into a fund is invested, one into a loan is spent`() {
+        val totals = groupTotalsOf(
+            listOf(
+                tx("500", TransactionType.TRANSFER).copy(countsAsInvestment = true),
+                tx("900", TransactionType.TRANSFER).copy(countsAsSpending = true)
+            )
+        )
+        assertEquals(0, BigDecimal("500").compareTo(totals.invested.getValue("INR").amount))
+        assertEquals(0, BigDecimal("900").compareTo(totals.expense.getValue("INR").amount))
+    }
+
+    @Test
     fun `account shares split per account and per currency, largest first`() {
         fun at(t: TransactionEntity, bank: String?, last4: String?) = t.copy(bankName = bank, accountNumber = last4)
         val shares = accountSharesOf(listOf(

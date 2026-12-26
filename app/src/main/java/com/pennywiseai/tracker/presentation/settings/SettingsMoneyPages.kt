@@ -46,6 +46,7 @@ internal fun AccountsPage(
 ) {
     val context = LocalContext.current
     val countCreditCardAsExpense by settingsViewModel.countCreditCardAsExpense.collectAsStateWithLifecycle(initialValue = false)
+    val showUnusedCardLimit by settingsViewModel.showUnusedCardLimit.collectAsStateWithLifecycle(initialValue = true)
     val atmCashToWallet by settingsViewModel.atmCashToWallet.collectAsStateWithLifecycle(initialValue = false)
     val useContactsForVpa by settingsViewModel.useContactsForVpa.collectAsStateWithLifecycle(initialValue = false)
     val upiId by settingsViewModel.upiId.collectAsStateWithLifecycle(initialValue = null)
@@ -67,7 +68,7 @@ internal fun AccountsPage(
         if (granted) settingsViewModel.setUseContactsForVpa(true)
     }
 
-    val behaviorRows = 3 + if (accounts.isNotEmpty()) 1 else 0
+    val behaviorRows = 4 + if (accounts.isNotEmpty()) 1 else 0
     var behaviorIndex = 0
     SettingsGroup {
         // Accounts, categories and rules are the hub tiles. This page keeps the
@@ -96,6 +97,14 @@ internal fun AccountsPage(
             subtitle = stringResource(R.string.settings_card_spend_as_expense_subtitle),
             checked = countCreditCardAsExpense,
             onCheckedChange = { settingsViewModel.setCountCreditCardAsExpense(it) },
+            position = ListItemPosition.from(behaviorIndex++, behaviorRows)
+        )
+        SettingsSwitchRow(
+            icon = Icons.Default.CreditScore,
+            title = stringResource(R.string.settings_show_unused_card_limit_title),
+            subtitle = stringResource(R.string.settings_show_unused_card_limit_subtitle),
+            checked = showUnusedCardLimit,
+            onCheckedChange = { settingsViewModel.setShowUnusedCardLimit(it) },
             position = ListItemPosition.from(behaviorIndex++, behaviorRows)
         )
         SettingsSwitchRow(

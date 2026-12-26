@@ -80,6 +80,32 @@ class ICICIBankParserTest {
                 )
             ),
             ParserTestCase(
+                name = "UPI app payment, December 2026 wording",
+                message = "ICICI Bank Savings Account XX123 is debited for Rs 60.00 on 01-Jan-30 at 12:07:21 for payment to TEST TIFFIN C from UPI App. UPI Ref. No.: 100000000001. Call 18002662 for dispute.",
+                sender = "AX-ICICIT-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("60.00"),
+                    currency = "INR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "TEST TIFFIN C",
+                    accountLast4 = "123",
+                    reference = "100000000001"
+                )
+            ),
+            ParserTestCase(
+                name = "UPI app payment received, December 2026 wording",
+                message = "ICICI Bank Savings Account XX123 is credited with Rs 6.00 on 01-Jan-30 at 08:59:27 for payment received from TEST INDIA DI via UPI App. UPI Ref. No.: 100000000002.",
+                sender = "AX-ICICIT-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("6.00"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "TEST INDIA DI",
+                    accountLast4 = "123",
+                    reference = "100000000002"
+                )
+            ),
+            ParserTestCase(
                 name = "Future autopay notification",
                 message = "Your account will be debited with Rs 649.00 on 03-Oct-25 towards Netflix Entertainment Ser for AutoPay MERCHANTMANDATE, RRN 421723106963-ICICI Bank.",
                 sender = "AX-ICICIT-S",
@@ -95,6 +121,42 @@ class ICICIBankParserTest {
                     type = TransactionType.EXPENSE,
                     merchant = "Netflix Entertainment Ser",
                     balance = BigDecimal("10000.00"),
+                    reference = "421723106963"
+                )
+            ),
+            ParserTestCase(
+                name = "Auto debit skipped because the bill was already paid",
+                message = "Auto debit of SAMPLEFIBER bill of Rs 1234.50 for 100000000001 not processed as bill already paid via ICICI Bank on 01-Jan-30",
+                sender = "BP-ICICIT-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Actual debit that also mentions a skipped duplicate",
+                message = "Your account has been debited with Rs 649.00 towards Netflix Entertainment Ser for AutoPay MERCHANTMANDATE. RRN 421723106963. Duplicate request not processed as bill already paid.",
+                sender = "AX-ICICIT-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("649.00"),
+                    currency = "INR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "Netflix Entertainment Ser",
+                    reference = "421723106963"
+                )
+            ),
+            ParserTestCase(
+                name = "Personal loan advert",
+                message = "Get a Personal Loan up to Rs 10 lakh credited to your Savings Account through your ICICI Bank Credit Card. Give a missed call to 08000000000. T&Cs apply.",
+                sender = "JM-ICICIS-P",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Actual debit with a loan advert appended",
+                message = "Your account has been debited with Rs 649.00 towards Netflix Entertainment Ser for AutoPay MERCHANTMANDATE. RRN 421723106963. Get a Personal Loan up to Rs 10 lakh.",
+                sender = "AX-ICICIT-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("649.00"),
+                    currency = "INR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "Netflix Entertainment Ser",
                     reference = "421723106963"
                 )
             ),

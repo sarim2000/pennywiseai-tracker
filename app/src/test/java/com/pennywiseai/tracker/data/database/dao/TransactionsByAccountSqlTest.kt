@@ -208,6 +208,24 @@ class TransactionsByAccountSqlTest {
         assertEquals(listOf(credit), listed(TARGET_BANK, "0100"))
     }
 
+    @Test
+    fun `a transfer SMS linked to your other account at the bank shows in both, and an unlinked one only in its own`() {
+        // Out of 5202, its own side named by last 4 only, the far side's bank set by the link.
+        val linked = row(
+            type = "TRANSFER", fromAccount = "5202", fromBank = null, toBank = SOURCE_BANK, toAccount = "7300",
+            smsBody = "synthetic message",
+        )
+        // Into 5202 from 7400: the far account wasn't one of yours, so its side keeps no bank.
+        val unlinked = row(
+            type = "TRANSFER", fromAccount = "7400", fromBank = null, toBank = null, toAccount = "5202",
+            smsBody = "synthetic message", time = "15:00:00",
+        )
+
+        assertEquals(listOf(linked, unlinked), listed(SOURCE_BANK, "5202").sorted())
+        assertEquals(listOf(linked), listed(SOURCE_BANK, "7300"))
+        assertEquals(emptyList<Long>(), listed(SOURCE_BANK, "7400"))
+    }
+
     private fun transfer(
         toBank: String? = TARGET_BANK,
         toAccount: String = "0100",

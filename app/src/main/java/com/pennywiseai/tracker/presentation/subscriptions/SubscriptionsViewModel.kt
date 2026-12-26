@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.entity.myShare
 import com.pennywiseai.tracker.data.events.MascotMoment
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
@@ -20,16 +21,21 @@ import com.pennywiseai.tracker.domain.spending.RecurringSuggestion
 import com.pennywiseai.tracker.domain.spending.SubscriptionCost
 import com.pennywiseai.tracker.domain.usecase.MarkSubscriptionPaidUseCase
 import com.pennywiseai.tracker.domain.usecase.RecurringSuggestionsUseCase
+import com.pennywiseai.tracker.domain.usecase.TrackRepeatChargeUseCase
 import com.pennywiseai.tracker.ui.UiText
+import com.pennywiseai.tracker.utils.AppDates
+import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.Money
-import com.pennywiseai.tracker.utils.sumByCurrency
+import com.pennywiseai.tracker.utils.sumConvertedByCurrency
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -44,6 +50,7 @@ class SubscriptionsViewModel @Inject constructor(
     private val markSubscriptionPaidUseCase: MarkSubscriptionPaidUseCase,
     private val transactionRepository: com.pennywiseai.tracker.data.repository.TransactionRepository,
     private val recurringSuggestionsUseCase: RecurringSuggestionsUseCase,
+    private val trackRepeatChargeUseCase: TrackRepeatChargeUseCase,
     accountBalanceRepository: AccountBalanceRepository,
     private val mascotMoments: MascotMoments,
 ) : ViewModel() {
@@ -58,6 +65,7 @@ class SubscriptionsViewModel @Inject constructor(
 
     init {
         loadSubscriptions()
+        watchNewPrices()
         viewModelScope.launch {
             recurringSuggestionsUseCase.suggestions.collect { suggestions ->
                 _uiState.value = _uiState.value.copy(suggestions = suggestions)
@@ -79,6 +87,16 @@ class SubscriptionsViewModel @Inject constructor(
             )
         }
     }
+
+    /**
+     * The transactions behind [suggestion]'s payments, by id, for its review sheet:
+     * read only when the sheet opens, so the suggestion lists (here and on Home)
+     * don't carry every payment's SMS. A deleted one is left out, as if it were gone.
+     */
+    suspend fun suggestionPayments(suggestion: RecurringSuggestion): Map<Long, TransactionEntity> =
+        transactionRepository.getTransactionsByIds(suggestion.payments.map { it.transactionId })
+            .filterNot { it.isDeleted }
+            .associateBy { it.id }
 
     /** "Not recurring": never suggested again (undoable from the snackbar). */
     fun dismissSuggestion(suggestion: RecurringSuggestion) {
@@ -109,31 +127,19 @@ class SubscriptionsViewModel @Inject constructor(
                 userPreferencesRepository.displayCurrency,
                 userPreferencesRepository.baseCurrency
             ) { subscriptions, endedSubscriptions, isUnified, displayCurrency, baseCurrency ->
-                // Unified mode collapses everything into displayCurrency, so a
-                // single figure is honest. Native mode keeps each currency apart —
-                // a ₹ + $ mix can't be one figure — so we expose a per-currency map
-                // the header renders as "₹399 · $30" (no sub silently dropped).
+                // Native mode keeps each currency apart — a ₹ + $ mix can't be one
+                // figure — so the header renders a per-currency map, one line each.
                 // The total is what you pay per month: expenses only (a salary
-                // isn't a cost), each normalized by its billing cycle.
+                // isn't a cost), each normalized by its billing cycle. A shared
+                // bill counts only your share of it.
                 val monthlyCosts = subscriptions
                     .filter { it.direction == SubscriptionDirection.EXPENSE }
-                    .map { it to SubscriptionCost.monthlyEquivalent(it.amount, it.billingCycle) }
-                val totalMonthlyAmount = if (isUnified) {
-                    var total = BigDecimal.ZERO
-                    for ((sub, monthly) in monthlyCosts) {
-                        total += currencyConversionService.convertAmountOrNull(
-                            monthly, sub.currency, displayCurrency
-                        ) ?: continue // never-rated pair — skip, don't face-value (#670)
-                    }
-                    total
-                } else {
-                    BigDecimal.ZERO
-                }
-                val totalByCurrency: Map<String, Money> = if (isUnified) {
-                    emptyMap()
-                } else {
-                    monthlyCosts.sumByCurrency({ it.first.currency }, { it.second })
-                }
+                    .map { it to SubscriptionCost.monthlyEquivalent(it.myShare(), it.billingCycle) }
+                // Unified mode converts into displayCurrency; a bill with no rate keeps its
+                // own currency beside it rather than silently dropping out (#670).
+                val totalByCurrency = monthlyCosts.sumConvertedByCurrency(
+                    displayCurrency.takeIf { isUnified }, { it.first.currency }, { it.second }
+                ) { amount, from, to -> currencyConversionService.convertAmountOrNull(amount, from, to) }
 
                 val convertedAmounts = if (isUnified) {
                     val map = mutableMapOf<Long, BigDecimal>()
@@ -179,7 +185,6 @@ class SubscriptionsViewModel @Inject constructor(
                     activeSubscriptions = ordered,
                     paidThisCycleIds = paidIds,
                     endedSubscriptions = endedSubscriptions,
-                    totalMonthlyAmount = totalMonthlyAmount,
                     totalByCurrency = totalByCurrency,
                     convertedAmounts = convertedAmounts,
                     displayCurrency = if (isUnified) displayCurrency else baseCurrency,
@@ -241,9 +246,11 @@ class SubscriptionsViewModel @Inject constructor(
         accountChanged: Boolean,
         totalPayments: Int?,
         paymentsMade: Int,
+        share: BillShareInput,
     ) {
         viewModelScope.launch {
             val existing = subscriptionRepository.getSubscriptionById(id) ?: return@launch
+            val (myShareAmount, shareSplitCount) = share.toColumns(existing, amount)
             subscriptionRepository.updateSubscription(
                 existing.copy(
                     merchantName = merchantName.trim(),
@@ -261,6 +268,8 @@ class SubscriptionsViewModel @Inject constructor(
                     // The count runs only while the plan has an end, so removing the end resets it.
                     totalPayments = totalPayments,
                     paymentsMade = if (totalPayments == null) 0 else paymentsMade,
+                    myShareAmount = myShareAmount,
+                    shareSplitCount = shareSplitCount,
                     updatedAt = java.time.LocalDateTime.now()
                 )
             )
@@ -285,22 +294,26 @@ class SubscriptionsViewModel @Inject constructor(
                 com.pennywiseai.tracker.worker.MoneyAlertWorker.enqueue(appContext)
             }
             val merchant = _uiState.value.activeSubscriptions.find { it.id == subscriptionId }?.merchantName
-                ?: "Subscription"
+                ?: UiText.Res(R.string.calendar_kind_subscription)
             val message = when (result) {
                 is MarkSubscriptionPaidUseCase.Result.Created ->
-                    UiText.Res(R.string.subscriptions_msg_marked_paid, listOf(merchant, "${result.nextPaymentDate}"))
+                    UiText.Res(R.string.subscriptions_msg_marked_paid, listOf(merchant, result.nextPaymentDate.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())))
                 is MarkSubscriptionPaidUseCase.Result.Linked ->
-                    UiText.Res(R.string.subscriptions_msg_linked, listOf(merchant, "${result.nextPaymentDate}"))
+                    UiText.Res(R.string.subscriptions_msg_linked, listOf(merchant, result.nextPaymentDate.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())))
                 is MarkSubscriptionPaidUseCase.Result.AlreadyMarked ->
-                    UiText.Res(R.string.subscriptions_msg_already_marked, listOf(merchant, "${result.nextPaymentDate}"))
+                    UiText.Res(R.string.subscriptions_msg_already_marked, listOf(merchant, result.nextPaymentDate.format(com.pennywiseai.tracker.utils.AppDates.dateFormatter())))
                 MarkSubscriptionPaidUseCase.Result.NoScheduledDate ->
                     UiText.Res(R.string.subscriptions_msg_no_scheduled_date, listOf(merchant))
                 MarkSubscriptionPaidUseCase.Result.SubscriptionNotFound ->
                     UiText.Res(R.string.subscriptions_msg_not_found)
+                MarkSubscriptionPaidUseCase.Result.PaysAnotherBill ->
+                    UiText.Res(R.string.price_update_failed, listOf(merchant))
             }
             val paid = result is MarkSubscriptionPaidUseCase.Result.Created || result is MarkSubscriptionPaidUseCase.Result.Linked
+            // Read before the copy: a refresh during this wait would be overwritten by it.
+            val finished = if (paid) finishedPlan(subscriptionId) else null
             _uiState.value = _uiState.value.copy(
-                markPaidMessage = (if (paid) finishedPlan(subscriptionId) else null) ?: message,
+                markPaidMessage = finished ?: message,
                 settledSubscriptionId = subscriptionId.takeIf { paid } ?: _uiState.value.settledSubscriptionId,
             )
             announceBillPaid(subscriptionId, result)
@@ -323,8 +336,11 @@ class SubscriptionsViewModel @Inject constructor(
     /** "All 12 payments made" when that payment was a plan's last (#1061): its row has moved to Cancelled. */
     private suspend fun finishedPlan(subscriptionId: Long): UiText? =
         subscriptionRepository.getSubscriptionById(subscriptionId)
-            ?.takeIf { it.state == SubscriptionState.ENDED && it.totalPayments != null }
-            ?.let { UiText.Res(R.string.subscriptions_msg_plan_done, listOf(it.merchantName, it.paymentsMade)) }
+            ?.takeIf(RecurringCharge::isPlanDone)
+            ?.let(::planDoneMessage)
+
+    private fun planDoneMessage(sub: SubscriptionEntity): UiText =
+        UiText.Res(R.string.subscriptions_msg_plan_done, listOf(sub.merchantName, sub.paymentsMade))
 
     /** Ends the settled check on [subscriptionId]'s row, unless a newer one took over. */
     fun clearSettled(subscriptionId: Long) {
@@ -344,22 +360,107 @@ class SubscriptionsViewModel @Inject constructor(
      * SMS already created a transaction — we surface those here so the
      * user can link instead of creating a duplicate phantom.
      *
-     * Matching: case-insensitive merchant exact + amount exact (±₹0.01)
-     * over the last 30 days, EXPENSE only, excluding phantoms we've
-     * created ourselves. Amount match is required — a one-off ₹789
-     * Netflix purchase shouldn't surface as a candidate for a ₹499 sub.
+     * Matching: case-insensitive merchant exact, in the bill's currency, over
+     * the last 30 days and after the bill's last payment, EXPENSE only, excluding
+     * phantoms we've created ourselves and charges already recorded against a
+     * bill (or marked recurring by hand, which looks the same). Of those,
+     * [RecurringCharge.linkCandidates]: charges at the bill's price first, then any
+     * at another price around its due date, which the sheet marks as a new price,
+     * unless it's another bill's payment.
+     * None for an income subscription, which an expense never pays.
      */
     suspend fun candidatesFor(
         sub: SubscriptionEntity,
     ): List<com.pennywiseai.tracker.data.database.entity.TransactionEntity> {
-        val cutoff = java.time.LocalDate.now().minusDays(30).atStartOfDay()
-        return transactionRepository.findRecentExpensesByMerchantAndAmount(
+        if (sub.direction == SubscriptionDirection.INCOME) return emptyList()
+        // A charge on or before the last payment is that payment, or older than it.
+        val cutoff = listOfNotNull(java.time.LocalDate.now().minusDays(30), sub.lastPaidAt?.plusDays(1))
+            .max().atStartOfDay()
+        val charges = transactionRepository.findRecentExpensesByMerchant(
             merchant = sub.merchantName,
-            amount = sub.amount,
+            currency = sub.currency,
             since = cutoff,
-            limit = 5,
         )
+        val bills = subscriptionRepository.activeExpenseSubscriptionsFor(sub.merchantName, sub.currency)
+        return RecurringCharge.linkCandidates(sub, charges, bills, limit = 5)
     }
+
+    /**
+     * "Link and update" on a candidate at another price: link it as this cycle's
+     * payment, and bill its amount from now on, every [billingCycle] (null keeps it).
+     */
+    fun linkWithNewPrice(subscriptionId: Long, transactionId: Long, billingCycle: String?) {
+        viewModelScope.launch {
+            val result = runCatching {
+                markSubscriptionPaidUseCase.linkWithNewPrice(subscriptionId, transactionId, billingCycle)
+            }.getOrElse { return@launch showError(subscriptionId) }
+            val updated = subscriptionRepository.getSubscriptionById(subscriptionId)
+            val message = if (result is MarkSubscriptionPaidUseCase.Result.Linked && updated != null) {
+                priceUpdatedMessage(updated)
+            } else {
+                linkMessage(subscriptionId, result)
+            }
+            showLinkResult(subscriptionId, result, message)
+        }
+    }
+
+    /**
+     * Each active bill's charge at a new price that nothing has settled yet
+     * ([RecurringCharge.pendingNewPrice]), for its row menu's "Update price".
+     * Reads only the last [NEW_PRICE_LOOKBACK_DAYS] days, off the main thread, and
+     * again only when the bills or those days' transactions change.
+     */
+    private fun watchNewPrices() {
+        val from = java.time.LocalDate.now().minusDays(NEW_PRICE_LOOKBACK_DAYS).atStartOfDay()
+        viewModelScope.launch {
+            combine(
+                subscriptionRepository.getActiveSubscriptions(),
+                transactionRepository.getTransactionsBetweenDates(from, java.time.LocalDateTime.of(9999, 12, 31, 0, 0)),
+            ) { subscriptions, transactions ->
+                val spends = transactions.filter { it.transactionType in RecurringCharge.SPEND_TYPES }
+                subscriptions.mapNotNull { sub ->
+                    RecurringCharge.pendingNewPrice(sub, spends, bills = subscriptions)?.let { sub.id to it }
+                }.toMap()
+            }.flowOn(Dispatchers.Default).collect { pending ->
+                _uiState.value = _uiState.value.copy(newPrices = pending)
+            }
+        }
+    }
+
+    /** "Update price" from a bill's menu: [transactionId] is its payment at a new price. */
+    fun updatePrice(subscriptionId: Long, transactionId: Long) {
+        viewModelScope.launch {
+            val updated = runCatching { trackRepeatChargeUseCase.applyPriceChangeTo(subscriptionId, transactionId) }
+                .getOrElse { return@launch showError(subscriptionId) }
+            val merchant = _uiState.value.activeSubscriptions.find { it.id == subscriptionId }?.merchantName
+                ?: UiText.Res(R.string.calendar_kind_subscription)
+            _uiState.value = _uiState.value.copy(
+                markPaidMessage = updated?.let(::priceUpdatedMessage)
+                    ?: UiText.Res(R.string.price_update_failed, listOf(merchant)),
+                settledSubscriptionId = subscriptionId.takeIf { updated != null } ?: _uiState.value.settledSubscriptionId,
+            )
+        }
+    }
+
+    private fun showError(subscriptionId: Long) {
+        val merchant = _uiState.value.activeSubscriptions.find { it.id == subscriptionId }?.merchantName
+            ?: UiText.Res(R.string.calendar_kind_subscription)
+        _uiState.value = _uiState.value.copy(markPaidMessage = UiText.Res(R.string.price_update_error, listOf(merchant)))
+    }
+
+    private fun priceUpdatedMessage(sub: SubscriptionEntity): UiText =
+        if (RecurringCharge.isPlanDone(sub)) {
+            planDoneMessage(sub)
+        } else {
+            UiText.Res(
+                R.string.recurring_alert_price_updated,
+                listOf(
+                    sub.merchantName,
+                    CurrencyFormatter.formatCurrency(sub.amount, sub.currency),
+                    sub.nextPaymentDate?.let(AppDates::dayMonth).orEmpty(),
+                )
+            )
+        }
 
     /**
      * Link an existing bank-derived transaction as this subscription's
@@ -368,25 +469,43 @@ class SubscriptionsViewModel @Inject constructor(
     fun linkExistingTransaction(subscriptionId: Long, transactionId: Long) {
         viewModelScope.launch {
             val result = markSubscriptionPaidUseCase.linkExisting(subscriptionId, transactionId)
-            val merchant = _uiState.value.activeSubscriptions.find { it.id == subscriptionId }?.merchantName
-                ?: "Subscription"
-            val message = when (result) {
-                is MarkSubscriptionPaidUseCase.Result.Linked ->
-                    UiText.Res(R.string.subscriptions_msg_linked_existing, listOf(merchant, "${result.nextPaymentDate}"))
-                MarkSubscriptionPaidUseCase.Result.NoScheduledDate ->
-                    UiText.Res(R.string.subscriptions_msg_no_scheduled_date, listOf(merchant))
-                MarkSubscriptionPaidUseCase.Result.SubscriptionNotFound ->
-                    UiText.Res(R.string.subscriptions_msg_not_found)
-                else -> UiText.Res(R.string.subscriptions_msg_linked_generic)
-            }
-            val linked = result is MarkSubscriptionPaidUseCase.Result.Linked
-            _uiState.value = _uiState.value.copy(
-                markPaidMessage = (if (linked) finishedPlan(subscriptionId) else null) ?: message,
-                settledSubscriptionId = subscriptionId.takeIf { linked }
-                    ?: _uiState.value.settledSubscriptionId,
-            )
-            announceBillPaid(subscriptionId, result)
+            showLinkResult(subscriptionId, result, linkMessage(subscriptionId, result))
         }
+    }
+
+    private fun linkMessage(subscriptionId: Long, result: MarkSubscriptionPaidUseCase.Result): UiText {
+        val merchant = _uiState.value.activeSubscriptions.find { it.id == subscriptionId }?.merchantName
+            ?: UiText.Res(R.string.calendar_kind_subscription)
+        return when (result) {
+            is MarkSubscriptionPaidUseCase.Result.Linked ->
+                UiText.Res(R.string.subscriptions_msg_linked_existing, listOf(merchant, result.nextPaymentDate.format(AppDates.dateFormatter())))
+            is MarkSubscriptionPaidUseCase.Result.AlreadyMarked ->
+                UiText.Res(R.string.subscriptions_msg_already_marked, listOf(merchant, result.nextPaymentDate.format(AppDates.dateFormatter())))
+            MarkSubscriptionPaidUseCase.Result.NoScheduledDate ->
+                UiText.Res(R.string.subscriptions_msg_no_scheduled_date, listOf(merchant))
+            MarkSubscriptionPaidUseCase.Result.SubscriptionNotFound ->
+                UiText.Res(R.string.subscriptions_msg_not_found)
+            MarkSubscriptionPaidUseCase.Result.PaysAnotherBill ->
+                UiText.Res(R.string.price_update_failed, listOf(merchant))
+            else -> UiText.Res(R.string.subscriptions_msg_linked_generic)
+        }
+    }
+
+    private suspend fun showLinkResult(subscriptionId: Long, result: MarkSubscriptionPaidUseCase.Result, message: UiText) {
+        val linked = result is MarkSubscriptionPaidUseCase.Result.Linked
+        // Read before the copy: a refresh during this wait would be overwritten by it.
+        val finished = if (linked) finishedPlan(subscriptionId) else null
+        _uiState.value = _uiState.value.copy(
+            markPaidMessage = finished ?: message,
+            settledSubscriptionId = subscriptionId.takeIf { linked }
+                ?: _uiState.value.settledSubscriptionId,
+        )
+        announceBillPaid(subscriptionId, result)
+    }
+
+    private companion object {
+        /** A quarterly bill's cycle and its window, so an unanswered new price is still found. */
+        const val NEW_PRICE_LOOKBACK_DAYS = 100L
     }
 }
 
@@ -411,9 +530,7 @@ data class SubscriptionsUiState(
     /** IDs of subs in [activeSubscriptions] whose current cycle is paid — used to drive the row badge. */
     val paidThisCycleIds: Set<Long> = emptySet(),
     val endedSubscriptions: List<SubscriptionEntity> = emptyList(),
-    /** Unified-mode header total, already converted to [displayCurrency]. */
-    val totalMonthlyAmount: BigDecimal = BigDecimal.ZERO,
-    /** Native-mode header totals, kept per-currency so no sub is dropped. */
+    /** Header totals per currency (unified mode: [displayCurrency] plus any bill with no rate). */
     val totalByCurrency: Map<String, Money> = emptyMap(),
     val convertedAmounts: Map<Long, BigDecimal> = emptyMap(),
     val displayCurrency: String? = null,
@@ -428,4 +545,6 @@ data class SubscriptionsUiState(
     /** Repeating payments found in history that aren't tracked yet. Never counted in the totals. */
     val suggestions: List<RecurringSuggestion> = emptyList(),
     val lastDismissedSuggestion: RecurringSuggestion? = null,
+    /** Bill id → its charge at a new price nothing has settled yet: the row menu offers "Update price". */
+    val newPrices: Map<Long, TransactionEntity> = emptyMap(),
 )

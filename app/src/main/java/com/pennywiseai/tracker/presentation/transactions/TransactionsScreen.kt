@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -45,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.domain.model.BudgetScope
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.presentation.common.ExportTransactionsDialog
 import com.pennywiseai.tracker.presentation.common.TimePeriod
@@ -57,10 +60,12 @@ import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.*
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
+import com.pennywiseai.tracker.ui.components.cards.text
 import com.pennywiseai.tracker.ui.components.skeleton.TransactionItemSkeleton
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
 import com.pennywiseai.tracker.ui.theme.*
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.DateRangeUtils
 import dev.chrisbanes.haze.HazeState
@@ -97,6 +102,8 @@ fun TransactionsScreen(
     rowProfileId: Long? = null,
     // A budget's other lines, left out of initialCategory's list where they're its sub-categories (#1425)
     excludedCategories: List<String> = emptyList(),
+    // The accounts or profile a budget is limited to: only the rows it counts
+    budgetScope: BudgetScope? = null,
     // Account key / tag carried by an analytics group drill-down (#422)
     initialAccount: String? = null,
     initialTag: String? = null,
@@ -143,6 +150,7 @@ fun TransactionsScreen(
     val profileAccountKeys by viewModel.profileAccountKeys.collectAsStateWithLifecycle()
     val accountFilter by viewModel.accountFilter.collectAsStateWithLifecycle()
     val accountOptions by viewModel.accountOptions.collectAsStateWithLifecycle()
+    val budgetScopeName by viewModel.budgetScopeName.collectAsStateWithLifecycle()
     val tagFilter by viewModel.tagFilter.collectAsStateWithLifecycle()
     val alsoTagFilter by viewModel.alsoTagFilter.collectAsStateWithLifecycle()
     val availableTags by viewModel.availableTags.collectAsStateWithLifecycle()
@@ -190,6 +198,7 @@ fun TransactionsScreen(
         transactionTypeFilter != TransactionTypeFilter.ALL ||
         selectedProfileId != null ||
         accountFilter != null ||
+        budgetScopeName != null ||
         tagFilter != null ||
         hasCurrencyFilter ||
         customDateRange != null
@@ -197,6 +206,14 @@ fun TransactionsScreen(
     // Remember scroll position across navigation
     val listState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState()
+    }
+    // A new search starts at its first result, not under the old scroll position (#1685).
+    var scrolledFor by rememberSaveable { mutableStateOf(searchQuery) }
+    LaunchedEffect(searchQuery) {
+        if (searchQuery != scrolledFor) {
+            scrolledFor = searchQuery
+            listState.scrollToItem(0)
+        }
     }
     // Cache expensive operations
     val timePeriods = remember { TimePeriod.values().toList() }
@@ -248,6 +265,9 @@ fun TransactionsScreen(
                 ?: stringResource(R.string.txn_list_filter_account)
             add(ActiveFilter("account", label, Icons.Default.AccountBalanceWallet) { viewModel.setAccountFilter(null) })
         }
+        budgetScopeName?.let { scopeName ->
+            add(ActiveFilter("budgetScope", scopeName.text(), Icons.Default.AccountBalanceWallet, onRemove = viewModel::clearBudgetScope))
+        }
         tagFilter?.let { tag ->
             add(ActiveFilter("tag", tag, Icons.Default.Sell) { viewModel.removeTagFilter() })
         }
@@ -284,6 +304,7 @@ fun TransactionsScreen(
 
     // Apply initial filters only once when screen is first created
     LaunchedEffect(Unit) {
+        budgetScope?.let(viewModel::limitToBudget)
         // Before the filters: each one re-filters the list, and the pin isn't a flow that would.
         if (categoryPinned) initialCategory?.let(viewModel::pinCategory)
         viewModel.applyInitialFilters(
@@ -367,14 +388,17 @@ fun TransactionsScreen(
 
     // Focus search field if requested
     var searchFocused by remember { mutableStateOf(false) }
+    // Once per visit: a rotation or theme change restarts this effect, and must not reopen the keyboard (#1685).
+    var searchFocusRequested by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(focusSearch) {
-        if (focusSearch) {
+        if (focusSearch && !searchFocusRequested) {
             // Opened from Home, the screen slides in: a request made before the field is
             // placed is dropped, so keep asking for a few frames until it lands.
             repeat(SEARCH_FOCUS_FRAMES) {
                 withFrameNanos { }
                 runCatching { searchFocusRequester.requestFocus() }
                 if (searchFocused) {
+                    searchFocusRequested = true
                     keyboardController?.show()
                     return@LaunchedEffect
                 }
@@ -454,6 +478,9 @@ fun TransactionsScreen(
                     scrollBehaviorSmall = scrollBehaviorSmall,
                     scrollBehaviorLarge = scrollBehaviorLarge,
                     title = stringResource(R.string.nav_transactions),
+                    // Only while hidden: with the overflow and the avatar, a third item
+                    // ellipsizes the big title on a narrow phone ("Transacciones").
+                    revealAmountsAction = AmountPrivacy.hidden,
                     // The period chip scrolls away with the list; this keeps the
                     // active period readable above the title.
                     overline = headerOverline,
@@ -707,6 +734,9 @@ fun TransactionsScreen(
                         EmptyTransactionsState(
                             searchQuery = searchQuery,
                             selectedPeriod = selectedPeriod,
+                            // Sort orders, the period has its own message: neither hides rows by itself.
+                            hasFilters = activeFilters.any { it.key != "period" && it.key != "sort" },
+                            onClearFilters = viewModel::resetFilters,
                             onAddClick = onAddTransactionClick
                         )
                     }
@@ -893,7 +923,8 @@ fun TransactionsScreen(
             val result = snackbarHostState.showSnackbar(
                 message = bulkSnackText.orEmpty(),
                 actionLabel = snack.undo?.let { undoLabel },
-                duration = SnackbarDuration.Short
+                // A bulk change can touch many rows; give its Undo time to be read and tapped.
+                duration = if (snack.undo != null) SnackbarDuration.Long else SnackbarDuration.Short
             )
             if (result == SnackbarResult.ActionPerformed) snack.undo?.invoke()
             viewModel.consumeBulkSnack()
@@ -948,7 +979,9 @@ private fun ActivityRow(
             // Long-press lives on the row's own gesture surface, which cooperates
             // with the swipe box around it (bulk-edit didn't fire when nested).
             onLongClick = onLongPress,
-            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else null
+            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else null,
+            // The fill alone shows selection; TalkBack needs the state too.
+            modifier = if (selectionMode) Modifier.semantics { selected = isSelected } else Modifier
         )
     }
     if (selectionMode) {

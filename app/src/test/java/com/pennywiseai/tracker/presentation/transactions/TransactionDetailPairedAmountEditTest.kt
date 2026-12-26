@@ -85,6 +85,7 @@ class TransactionDetailPairedAmountEditTest {
         coEvery { getOwnBalanceRow(any(), any(), any()) } answers {
             latest[secondArg()]?.takeIf { it.transactionId == thirdArg<Long>() }
         }
+        coEvery { getOwnBalanceRowViaDebitCard(any(), any(), any()) } returns null // no cards here
         coEvery { updateBalanceById(any(), any()) } answers {
             val entry = latest.entries.first { it.value.id == firstArg<Long>() }
             latest[entry.key] = entry.value.copy(balance = secondArg())

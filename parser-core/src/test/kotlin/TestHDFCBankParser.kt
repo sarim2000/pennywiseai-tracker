@@ -103,16 +103,38 @@ T&C. Ignore if paid""",
                 )
             ),
 
-            // Wallet spend uses "Deducted" (#1136)
+            // #1801: "sip" and "kite" inside a payee's name are not investments
             ParserTestCase(
-                name = "Wallet deduction - Expense",
+                name = "Sent to a payee whose name contains sip - Expense",
+                message = "Sent Rs.450.00 From HDFC Bank A/C *1234 To GOSSIP CAFE On 12/12/26 Ref 567890567890 Not You? Call 18005556789/SMS BLOCK UPI to 7305556789",
+                sender = "HDFCBK",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("450.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    accountLast4 = "1234",
+                    merchant = "GOSSIP CAFE"
+                )
+            ),
+            ParserTestCase(
+                name = "UPI debit to a handle containing kite - Expense",
+                message = "Rs.500.00 debited from A/c XX1234 on 20-Oct-25 to testkitepayee@okaxis (UPI Ref No 123456789012)",
+                sender = "CP-HDFCBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    accountLast4 = "1234",
+                    reference = "123456789012"
+                )
+            ),
+
+            // PayZapp Wallet spends (#1136) are left to PayZappWalletParser, the wallet's own account (#1678)
+            ParserTestCase(
+                name = "PayZapp Wallet deduction is left to the wallet parser",
                 message = "Rs.50 Deducted\nFrom PayZapp Wallet\nOn 05-11-2026 10:19:24\nBal: Rs.120.00\nNot you? Report:\nhttps://1.hdfc.bank.in/HDFCBK/s/9 or SMS BLOCKXXW to 5676712",
                 sender = "VM-HDFCBK-S",
-                expected = ExpectedTransaction(
-                    amount = BigDecimal("50"),
-                    currency = "INR",
-                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE
-                )
+                shouldParse = false
             ),
 
             // NEFT deposit (salary/income)
@@ -141,7 +163,9 @@ T&C. Ignore if paid""",
                     amount = BigDecimal("34274.66"),
                     currency = "INR",
                     type = com.pennywiseai.parser.core.TransactionType.INCOME,
-                    accountLast4 = "1111"
+                    accountLast4 = "1111",
+                    // "To receive your Refund" is not a payee.
+                    expectNullMerchant = true
                 )
             ),
 
@@ -252,4 +276,39 @@ T&C. Ignore if paid""",
             ),
             "HDFC Pixel Play Factory Tests"
         )
+
+    @TestFactory
+    fun `hdfc deposits name interest and the paying company`(): List<DynamicTest> = ParserTestUtils.runTestSuite(
+        HDFCBankParser(),
+        listOf(
+            ParserTestCase(
+                name = "Interest",
+                message = "Update! INR 13,460.00 deposited in HDFC Bank A/c XX1111 on 30-JUN-30 for Interest paid till 30-JUN-2030.Avl bal INR 20,580.25. Cheque deposits in A/C are subject to clearing",
+                sender = "JM-HDFCBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("13460.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "Interest",
+                    accountLast4 = "1111",
+                    balance = BigDecimal("20580.25")
+                )
+            ),
+            ParserTestCase(
+                name = "Fund transfer from a broker",
+                message = "Update! INR 10,000.00 deposited in HDFC Bank A/c XX1111 on 16-OCT-30 for FT- TESTREF0001-BSE-XXXXXXXXXX1111 - TEST BROKER PVT LTD DSCNB A/C -.Avl bal INR 11,653.89. Cheque deposits in A/C are subject to clearing",
+                sender = "VM-HDFCBK",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("10000.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "TEST BROKER",
+                    accountLast4 = "1111",
+                    balance = BigDecimal("11653.89")
+                )
+            )
+        ),
+        emptyList(),
+        "HDFC Bank deposits"
+    )
 }

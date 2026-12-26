@@ -1530,6 +1530,7 @@ class TransferPairChangeException :
     IllegalArgumentException("This is one side of a transfer. Edit it as a transfer to change its amount, date or accounts.")
 
 /** The row a write named was deleted, or never existed. */
+// The message is also a key in iosApp's Localizable.xcstrings (split sheet): reword both together.
 class TransactionGoneException : IllegalStateException("This transaction was deleted")
 
 /** The bank text a row was being added from was already added or dismissed. */

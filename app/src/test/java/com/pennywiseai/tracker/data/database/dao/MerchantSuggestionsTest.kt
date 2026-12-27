@@ -37,7 +37,7 @@ class MerchantSuggestionsTest {
         tables = Json.parseToJsonElement(latest.readText()).jsonObject["database"]!!.jsonObject["entities"]!!.jsonArray
             .map { it.jsonObject }
             .associateBy { it["tableName"]!!.jsonPrimitive.content }
-        listOf("transactions", "account_balances", "merchant_aliases").forEach { name ->
+        listOf("transactions", "account_balances", "cards", "merchant_aliases").forEach { name ->
             connection.execSQL(tables.getValue(name)["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", name))
         }
     }
@@ -129,6 +129,19 @@ class MerchantSuggestionsTest {
         assertEquals(setOf("Gym Work", "Gym Account"), names(suggest("gym", profileId = 2)).toSet())
         assertEquals(setOf("Gym Home", "Gym Moved"), names(suggest("gym", profileId = 1)).toSet())
         assertEquals(4, suggest("gym", profileId = null).size)
+    }
+
+    @Test
+    fun `a linked debit card's row has its account's profile`() {
+        account("Test Bank", "0001", profileId = 2)
+        card("Test Bank", "4444", linkedTo = "0001")
+        account("Test Bank", "4444", profileId = 1) // left behind from before the card was linked
+        card("Test Bank", "5555", linkedTo = "0001", type = "CREDIT")
+        tx("Gym Card", bank = "Test Bank", last4 = "4444")
+        tx("Gym Credit", bank = "Test Bank", last4 = "5555")
+
+        assertEquals(listOf("Gym Card"), names(suggest("gym", profileId = 2)))
+        assertEquals(listOf("Gym Credit"), names(suggest("gym", profileId = 1)))
     }
 
     @Test
@@ -231,6 +244,9 @@ class MerchantSuggestionsTest {
 
     private fun account(bank: String, last4: String, profileId: Long) =
         insert("account_balances", mapOf("bank_name" to bank, "account_last4" to last4, "profile_id" to profileId))
+
+    private fun card(bank: String, last4: String, linkedTo: String, type: String = "DEBIT") =
+        insert("cards", mapOf("bank_name" to bank, "card_last4" to last4, "card_type" to type, "account_last4" to linkedTo))
 
     private fun alias(merchant: String, alias: String) =
         insert("merchant_aliases", mapOf("merchant_name" to merchant, "alias" to alias))

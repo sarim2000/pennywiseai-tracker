@@ -57,6 +57,7 @@ class TransactionDetailStaleSaveTest {
     // anything that "lands" between the save's early read and that transaction.
     private var beforeTransaction: () -> Unit = {}
     private val balances = mockk<AccountBalanceRepository>(relaxed = true) {
+        every { profileAccountKeys() } returns flowOf(emptyMap())
         coEvery { inTransaction<Any?>(any()) } coAnswers {
             beforeTransaction()
             firstArg<suspend () -> Any?>().invoke()

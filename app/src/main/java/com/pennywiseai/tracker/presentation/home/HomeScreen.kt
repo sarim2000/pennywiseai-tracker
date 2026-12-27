@@ -116,6 +116,7 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val safeToSpend by viewModel.safeToSpend.collectAsStateWithLifecycle()
+    val profileAccountKeys by viewModel.profileAccountKeys.collectAsStateWithLifecycle()
     val splitCounts by viewModel.splitCounts.collectAsStateWithLifecycle()
     // Time to full display: the hero and recent list show data, not skeletons.
     ReportDrawnWhen { !uiState.isLoading && uiState.isHeroReady(safeToSpend) }
@@ -794,7 +795,7 @@ fun HomeScreen(
                                             )
                                             else -> HomeRecentTransactionsList(
                                                 recentItems = uiState.recentItems,
-                                                accountBalances = uiState.accountBalances,
+                                                profileAccountKeys = profileAccountKeys,
                                                 isUnifiedMode = uiState.isUnifiedMode,
                                                 selectedCurrency = uiState.selectedCurrency,
                                                 splitCounts = splitCounts,

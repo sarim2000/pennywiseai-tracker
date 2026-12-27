@@ -1,6 +1,5 @@
 package com.pennywiseai.tracker.domain.review
 
-import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.database.entity.parentNameOf
@@ -11,7 +10,6 @@ import com.pennywiseai.tracker.data.repository.CardRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.LoanRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
-import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.isTracked
 import com.pennywiseai.tracker.utils.dateQueryWindow
 import kotlinx.coroutines.flow.Flow
@@ -64,9 +62,9 @@ class PeriodReviewLoader @Inject constructor(
                 rowsIn(range.previousStart, range.previousEnd),
                 ignoredKeys(),
                 profileIds ?: userPreferencesRepository.selectedProfileId,
-                accountBalanceRepository.getAllLatestBalances(),
-            ) { rows, previousRows, ignored, profileId, balances ->
-                val keep = scopeOf(ignored, profileId, balances)
+                accountBalanceRepository.profileAccountKeys(),
+            ) { rows, previousRows, ignored, profileId, profileKeys ->
+                val keep = scopeOf(ignored, profileId, profileKeys)
                 val creditAsExpense = userPreferencesRepository.countCreditCardAsExpense.first()
                 val parentOf = categoryRepository.getAllCategories().first().parentNameOf()
                 buildPeriodReview(
@@ -147,9 +145,9 @@ class PeriodReviewLoader @Inject constructor(
         rowsIn(start, end),
         ignoredKeys(),
         profileId,
-        accountBalanceRepository.getAllLatestBalances(),
-    ) { rows, ignored, profileId, balances ->
-        val keep = scopeOf(ignored, profileId, balances)
+        accountBalanceRepository.profileAccountKeys(),
+    ) { rows, ignored, profileId, profileKeys ->
+        val keep = scopeOf(ignored, profileId, profileKeys)
         rows.filter { keep(it.transaction) }
     }
 
@@ -165,7 +163,7 @@ class PeriodReviewLoader @Inject constructor(
     private suspend fun currentScope(): (TransactionEntity) -> Boolean = scopeOf(
         ignoredKeys().first(),
         userPreferencesRepository.selectedProfileId.first(),
-        accountBalanceRepository.getAllLatestBalances().first(),
+        accountBalanceRepository.profileAccountKeys().first(),
     )
 
     /** Asks SQL for a wider window and filters to the exact dates: see [dateQueryWindow]. */
@@ -192,11 +190,8 @@ class PeriodReviewLoader @Inject constructor(
     private fun scopeOf(
         ignored: Set<String>,
         profileId: Long?,
-        balances: List<AccountBalanceEntity>,
-    ): (TransactionEntity) -> Boolean {
-        val profileKeys = buildProfileAccountKeys(balances)
-        return { it.isTracked(profileId, ignored, profileKeys) }
-    }
+        profileKeys: Map<Long, Set<String>>,
+    ): (TransactionEntity) -> Boolean = { it.isTracked(profileId, ignored, profileKeys) }
 
     private suspend fun settlementLoss(
         start: LocalDate,

@@ -152,7 +152,7 @@ class LoanRepository @Inject constructor(
         val candidates = loanDao.getPaymentsWithLoanCredit(personName, currency)
         if (candidates.isEmpty()) return null
         val bill = transactionDao.getTransactionById(billId) ?: return null
-        val keys = buildProfileAccountKeys(database.accountBalanceDao().getAllLatestBalancesOnce())
+        val keys = buildProfileAccountKeys(database.accountBalanceDao().getAllLatestBalancesOnce(), database.cardDao().getAllCards().first())
         val profile = bill.effectiveProfileId(keys)
         for (row in candidates) {
             if (row.effectiveProfileId(keys) != profile) continue

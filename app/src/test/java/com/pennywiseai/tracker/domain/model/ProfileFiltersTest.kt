@@ -1,6 +1,8 @@
 package com.pennywiseai.tracker.domain.model
 
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.CardEntity
+import com.pennywiseai.tracker.data.database.entity.CardType
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity.Companion.BUSINESS_ID
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity.Companion.PERSONAL_ID
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -26,6 +28,7 @@ class ProfileFiltersTest {
 
     private val keys = buildProfileAccountKeys(
         listOf(account("Bank A", "1111", PERSONAL_ID), account("Bank B", "2222", BUSINESS_ID)),
+        emptyList(),
     )
 
     private val rows = listOf(
@@ -39,6 +42,23 @@ class ProfileFiltersTest {
     @Test
     fun `keys group accounts by profile`() {
         assertEquals(mapOf(PERSONAL_ID to setOf("Bank A_1111"), BUSINESS_ID to setOf("Bank B_2222")), keys)
+    }
+
+    @Test
+    fun `a linked debit card has its account's profile`() {
+        fun card(last4: String, account: String?, type: CardType = CardType.DEBIT) =
+            CardEntity(cardLast4 = last4, cardType = type, bankName = "Bank B", accountLast4 = account)
+        val accounts = listOf(account("Bank B", "2222", BUSINESS_ID), account("Bank B", "5555", PERSONAL_ID))
+        val cards = listOf(
+            card("4444", "2222"),
+            card("5555", "2222"), // shares a Personal account's digits: stays Personal
+            card("6666", "2222", CardType.CREDIT), // its spending is its own
+            card("7777", "0000"), // linked to an account that isn't here
+        )
+        assertEquals(
+            mapOf(BUSINESS_ID to setOf("Bank B_2222", "Bank B_4444"), PERSONAL_ID to setOf("Bank B_5555")),
+            buildProfileAccountKeys(accounts, cards)
+        )
     }
 
     @Test

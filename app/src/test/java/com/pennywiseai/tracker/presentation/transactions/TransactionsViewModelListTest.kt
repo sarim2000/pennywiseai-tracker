@@ -154,7 +154,10 @@ class TransactionsViewModelListTest {
             every { budgetCycleStartDay } returns flowOf(1)
             coEvery { getBudgetCycleStartDay() } returns 1
         }
-        val accounts = mockk<AccountBalanceRepository> { every { getAllLatestBalances() } returns flowOf(emptyList()) }
+        val accounts = mockk<AccountBalanceRepository> {
+            every { getAllLatestBalances() } returns flowOf(emptyList())
+            every { profileAccountKeys() } returns flowOf(emptyMap())
+        }
         val cards = mockk<CardRepository> { every { getAllCards() } returns flowOf(emptyList()) }
         val ignored = mockk<IgnoredAccountsStore> { every { keysFlow } returns flowOf(ignoredKeys) }
         val profiles = mockk<ProfileRepository> { every { observeAllProfiles() } returns flowOf(emptyList()) }

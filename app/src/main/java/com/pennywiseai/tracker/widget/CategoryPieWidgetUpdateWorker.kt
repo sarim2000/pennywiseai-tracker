@@ -23,7 +23,6 @@ import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
-import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
 import com.pennywiseai.tracker.domain.spending.analyticsRowsFor
 import com.pennywiseai.tracker.domain.spending.defaultTypeFilter
@@ -110,10 +109,10 @@ class CategoryPieWidgetUpdateWorker @AssistedInject constructor(
             // Every row of the cycle, scoped to the selected profile with hidden
             // accounts dropped, mirroring Home and Analytics. All types are kept:
             // refunds (INCOME) come off spending in [pieSpend].
-            val hidden = ignoredAccountsStore.keys()
+            val hidden = accountBalanceRepository.withLinkedCards(ignoredAccountsStore.keys())
             val selectedProfileId = userPreferencesRepository.selectedProfileId.first()
             val profileKeys =
-                buildProfileAccountKeys(accountBalanceRepository.getAllLatestBalances().first())
+                accountBalanceRepository.profileAccountKeys().first()
             val cycleRows = transactionRepository
                 .getTransactionsWithSplitsFiltered(cycleStart, now)
                 .first()

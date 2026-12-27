@@ -1,15 +1,12 @@
 package com.pennywiseai.tracker.domain.conscience
 
-import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
-import com.pennywiseai.tracker.data.database.entity.CardEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
-import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.effectiveProfileId
 
 object ConscienceEligibility {
@@ -21,24 +18,6 @@ object ConscienceEligibility {
     fun inScope(ignoredKeys: Set<String>, profileAccountKeys: Map<Long, Set<String>>): (TransactionEntity) -> Boolean = { tx ->
         !IgnoredAccountsStore.isIgnored(ignoredKeys, tx.bankName, tx.accountNumber) &&
             tx.effectiveProfileId(profileAccountKeys) != ProfileEntity.BUSINESS_ID
-    }
-
-    /**
-     * [buildProfileAccountKeys] plus each debit card under its account's profile: a card
-     * purchase is stored under the card's digits, so a business account's card would read
-     * as Personal otherwise. A card whose key is also an account's stays out, as in
-     * [IgnoredAccountsStore.withLinkedCards].
-     */
-    fun profileAccountKeys(balances: List<AccountBalanceEntity>, cards: List<CardEntity>): Map<Long, Set<String>> {
-        val keys = buildProfileAccountKeys(balances)
-        val accountKeys = keys.values.flatten().toSet()
-        val profileOf = balances.associate { "${it.bankName}_${it.accountLast4}" to it.profileId }
-        val cardKeys = cards.mapNotNull { card ->
-            val profile = card.accountLast4?.let { profileOf["${card.bankName}_$it"] } ?: return@mapNotNull null
-            val cardKey = "${card.bankName}_${card.cardLast4}"
-            if (cardKey in accountKeys) null else profile to cardKey
-        }.groupBy({ it.first }, { it.second })
-        return keys + cardKeys.mapValues { (profile, added) -> keys[profile].orEmpty() + added }
     }
 
     /** Whether [tx] may trigger a line. Stricter than [historyOf]: a planned or shared charge earns no joke. */

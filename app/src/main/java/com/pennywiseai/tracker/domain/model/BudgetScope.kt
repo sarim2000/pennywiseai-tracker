@@ -46,13 +46,12 @@ class BudgetScopes(
      * whichever side it's filed under.
      */
     fun matcher(scope: BudgetScope): (TransactionEntity) -> Boolean {
-        fun withCards(keys: Set<String>) = IgnoredAccountsStore.withLinkedCards(keys, cards, balances)
         if (scope.accountKeys != null) {
-            val keys = withCards(scope.accountKeys)
+            val keys = IgnoredAccountsStore.withLinkedCards(scope.accountKeys, cards, balances)
             return { tx -> tx.paidFrom().let { (bank, account) -> IgnoredAccountsStore.isIgnored(keys, bank, account) } }
         }
         if (scope.profileId == null) return { true }
-        val profileKeys = buildProfileAccountKeys(balances).mapValues { withCards(it.value) }
+        val profileKeys = buildProfileAccountKeys(balances, cards)
         return { tx ->
             val (bank, account) = tx.paidFrom()
             tx.copy(bankName = bank, accountNumber = account?.takeIf { it.isNotBlank() } ?: AccountBalanceEntity.WALLET_ACCOUNT_MARKER)

@@ -16,15 +16,19 @@ import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
 import com.pennywiseai.tracker.data.ledger.ledgerType
 import com.pennywiseai.tracker.data.ledger.netTransfersInto
 import com.pennywiseai.tracker.data.ledger.signedAccountSum
+import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.NotificationPreferences
 import com.pennywiseai.tracker.data.trip.withTripGroup
 import com.pennywiseai.tracker.domain.model.AccountType
+import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.toDatabaseString
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -277,6 +281,15 @@ open class AccountBalanceRepository @Inject constructor(
     fun getAllLatestBalances(): Flow<List<AccountBalanceEntity>> {
         return accountBalanceDao.getAllLatestBalances()
     }
+
+    /** Which profile each account and linked card belongs to; see [buildProfileAccountKeys]. */
+    fun profileAccountKeys(): Flow<Map<Long, Set<String>>> =
+        combine(getAllLatestBalances(), database.cardDao().getAllCards(), ::buildProfileAccountKeys)
+
+    /** [ignored] with the cards linked to those accounts; see [IgnoredAccountsStore.withLinkedCards]. */
+    suspend fun withLinkedCards(ignored: Set<String>): Set<String> = IgnoredAccountsStore.withLinkedCards(
+        ignored, database.cardDao().getAllCards().first(), getAllLatestBalancesOnce()
+    )
 
     /** Every balance row of every account, newest first. */
     fun getAllBalances(): Flow<List<AccountBalanceEntity>> = accountBalanceDao.getAllBalances()

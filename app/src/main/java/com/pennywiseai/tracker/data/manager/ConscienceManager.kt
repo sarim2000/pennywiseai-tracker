@@ -15,6 +15,7 @@ import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.conscience.ConscienceDetectors
 import com.pennywiseai.tracker.domain.conscience.ConscienceEligibility
 import com.pennywiseai.tracker.domain.conscience.ConscienceRemark
+import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -75,7 +76,7 @@ class ConscienceManager @Inject constructor(
         val cards = cardRepository.getAllCards().first()
         val inScope = ConscienceEligibility.inScope(
             IgnoredAccountsStore.withLinkedCards(ignoredAccountsStore.keys(), cards, balances),
-            ConscienceEligibility.profileAccountKeys(balances, cards)
+            buildProfileAccountKeys(balances, cards)
         )
         if (!inScope(saved)) return
 

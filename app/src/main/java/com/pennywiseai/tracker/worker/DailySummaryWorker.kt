@@ -29,7 +29,6 @@ import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.insights.InsightSeverity
 import com.pennywiseai.tracker.domain.insights.InsightsLoader
 import com.pennywiseai.tracker.domain.insights.InsightsSnapshot
-import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
 import com.pennywiseai.tracker.receiver.QuickCategoryPickerActivity
 import com.pennywiseai.tracker.utils.CurrencyFormatter
@@ -85,9 +84,9 @@ class DailySummaryWorker @AssistedInject constructor(
 
         // Same rows as Home and the widgets: the selected profile, no ignored accounts.
         val today = now.toLocalDate()
-        val ignored = ignoredAccountsStore.keys()
+        val ignored = accountBalanceRepository.withLinkedCards(ignoredAccountsStore.keys())
         val profileId = userPreferencesRepository.selectedProfileId.first()
-        val profileKeys = buildProfileAccountKeys(accountBalanceRepository.getAllLatestBalances().first())
+        val profileKeys = accountBalanceRepository.profileAccountKeys().first()
         fun counted(rows: List<TransactionEntity>) = filterTransactionsByProfile(
             rows.filterNot { IgnoredAccountsStore.isIgnored(ignored, it.bankName, it.accountNumber) },
             profileId,

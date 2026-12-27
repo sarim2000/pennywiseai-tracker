@@ -65,6 +65,7 @@ class TransactionDetailPairedAmountEditTest {
     }
 
     private val balanceDao = mockk<AccountBalanceDao>(relaxed = true) {
+        every { getAllLatestBalances() } returns flowOf(emptyList())
         coEvery { getOpeningRow(any(), any()) } answers { opening[secondArg()] }
         coEvery { getLatestBalance(any(), any()) } answers { latest[secondArg()] }
         coEvery { countSmsSourcedBalances(any(), any()) } returns 0
@@ -102,7 +103,9 @@ class TransactionDetailPairedAmountEditTest {
         }
         coEvery { getTransactionsForAccountStrict(any(), any()) } returns emptyList()
     }
-    private val database = mockk<PennyWiseDatabase>()
+    private val database = mockk<PennyWiseDatabase> {
+        every { cardDao() } returns mockk { every { getAllCards() } returns flowOf(emptyList()) }
+    }
     private val balances = AccountBalanceRepository(
         balanceDao, transactionDao, database, mockk(relaxed = true),
         kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined)

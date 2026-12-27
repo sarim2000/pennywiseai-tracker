@@ -39,8 +39,10 @@ class UpcomingPaymentsLoader @Inject constructor(
         cardRepository.getAllCards(),
         userPreferencesRepository.selectedProfileId,
     ) { accounts, keys, linkedCards, profileId ->
-        Triple(accounts, IgnoredAccountsStore.withLinkedCards(keys, linkedCards, accounts), profileId)
-    }.flatMapLatest { (accounts, ignored, profileId) ->
+        val ignored = IgnoredAccountsStore.withLinkedCards(keys, linkedCards, accounts)
+        Triple(accounts, ignored to buildProfileAccountKeys(accounts, linkedCards), profileId)
+    }.flatMapLatest { (accounts, scope, profileId) ->
+        val (ignored, profileKeys) = scope
         // Matched exactly, as a transaction's profile and ignored keys are, so a subscription
         // is never hidden from the profile it's counted in.
         val byKey = accounts.associateBy { it.bankName to it.accountLast4 }
@@ -49,7 +51,6 @@ class UpcomingPaymentsLoader @Inject constructor(
             val account = if (bank == null || last4 == null) null else byKey[bank to last4]
             return profileId != null && account != null && account.profileId != profileId
         }
-        val profileKeys = buildProfileAccountKeys(accounts)
         fun subscriptionProfile(bank: String?, last4: String?): Long =
             profileKeys.entries.firstOrNull { (_, keys) -> "${bank}_$last4" in keys }?.key ?: ProfileEntity.PERSONAL_ID
         val cards = accounts.filter { it.isCreditCard }

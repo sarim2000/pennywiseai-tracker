@@ -88,12 +88,23 @@ internal const val REFRESH_ALL_COUNTS_SQL = """
 private fun TransactionEntity.mayCountAsSpending() =
     transactionType == TransactionType.TRANSFER || countsAsSpending || countsAsInvestment
 
-/** Whether row `t` belongs to the `:profileId` profile (null for all); see [MERCHANT_SUGGESTIONS_SQL]. */
+/**
+ * Whether row `t` belongs to the `:profileId` profile (null for all); see [MERCHANT_SUGGESTIONS_SQL].
+ * A linked debit card's row has its account's profile, even where the card left an account of its
+ * own behind (Personal, as nobody chose its profile).
+ *
+ * ponytail: a listed Personal account with the card's digits (a separate one, or the card's own
+ * leftover that isn't recognised as one) follows the card here, unlike in `buildProfileAccountKeys`.
+ * Only the recent list and merchant suggestions read this.
+ */
 internal const val IN_PROFILE_SQL = """
     (:profileId IS NULL OR COALESCE(
         t.profile_id,
-        (SELECT b.profile_id FROM account_balances b
-            WHERE b.bank_name = t.bank_name AND b.account_last4 = t.account_number LIMIT 1),
+        NULLIF((SELECT b.profile_id FROM account_balances b
+            WHERE b.bank_name = t.bank_name AND b.account_last4 = t.account_number LIMIT 1), 1),
+        (SELECT b.profile_id FROM cards c
+            INNER JOIN account_balances b ON b.bank_name = c.bank_name AND b.account_last4 = c.account_last4
+            WHERE c.card_type = 'DEBIT' AND c.bank_name = t.bank_name AND c.card_last4 = t.account_number LIMIT 1),
         1
     ) = :profileId)
 """

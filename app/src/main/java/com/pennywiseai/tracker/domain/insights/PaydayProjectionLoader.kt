@@ -39,14 +39,19 @@ class PaydayProjectionLoader @Inject constructor(
                     accountBalanceRepository.getUnanchoredAccounts(),
                     periodReviewLoader.ignoredKeys(),
                     upcomingPaymentsLoader.observe(today, today.plusDays(PaydayProjection.MAX_DAYS)),
-                    combine(subscriptionRepository.getActiveSubscriptions(), recurringTransactionRepository.getActive(), ::Pair),
-                ) { balances, unanchored, ignored, bills, (subscriptions, recurring) ->
+                    combine(
+                        subscriptionRepository.getActiveSubscriptions(),
+                        recurringTransactionRepository.getActive(),
+                        accountBalanceRepository.profileAccountKeys(),
+                        ::Triple
+                    ),
+                ) { balances, unanchored, ignored, bills, (subscriptions, recurring, profileKeys) ->
                     val accounts = balances.filter {
                         !IgnoredAccountsStore.isIgnored(ignored, it.bankName, it.accountLast4) &&
                             (profileId == null || it.profileId == profileId)
                     }
                     val incomes = PaydayProjection.incomesFrom(
-                        scopedSubscriptions(subscriptions, ignored, profileId, balances),
+                        scopedSubscriptions(subscriptions, ignored, profileId, profileKeys),
                         recurring.filter {
                             !IgnoredAccountsStore.isIgnored(ignored, it.bankName, it.accountLast4) &&
                                 (profileId == null || it.profileId == profileId)

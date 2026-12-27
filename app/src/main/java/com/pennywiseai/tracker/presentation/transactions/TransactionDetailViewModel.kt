@@ -821,7 +821,7 @@ class TransactionDetailViewModel @Inject constructor(
             _budgetCategory.value = null
             _editableTransaction.update { current ->
                 current?.copy(transactionType = type, budgetImpactType = null, budgetCategory = null)
-                    ?.withKnownTransferLeg(current?.let { it.copy(bankName = resolvedBankName(it)) })
+                    ?.withKnownTransferLeg(current?.let { withResolvedAccount(it) })
             }
         } else {
             _editableTransaction.update { current ->
@@ -1175,7 +1175,7 @@ class TransactionDetailViewModel @Inject constructor(
                 // reads as untouched, so a bank inferred here can't override one changed elsewhere.
                 val accountEdited = opened == null || toSave.accountNumber != opened.accountNumber ||
                     toSave.bankName != opened.bankName
-                val edited = if (accountEdited) toSave.copy(bankName = resolvedBankName(toSave, opened)) else toSave
+                val edited = if (accountEdited) withResolvedAccount(toSave, opened) else toSave
                 // Fields this session didn't change keep what the database holds now (#1484):
                 // the row may have been edited elsewhere while the screen was open.
                 // Loan linkage (loanId / loanContribution) is owned by mark-as-loan
@@ -1439,6 +1439,13 @@ class TransactionDetailViewModel @Inject constructor(
     /** [txn]'s bank as the edit form shows it and Save stores it; see [bankFor]. */
     fun resolvedBankName(txn: TransactionEntity, opened: TransactionEntity? = editStart): String? =
         availableAccounts.value.bankFor(txn.accountNumber, txn.bankName, opened)
+
+    /** [txn] on the listed account its field shows, so a full number typed out moves that account's balance. */
+    internal fun withResolvedAccount(txn: TransactionEntity, opened: TransactionEntity? = editStart): TransactionEntity {
+        val bank = resolvedBankName(txn, opened)
+        val account = availableAccounts.value.matchFor(txn.accountNumber, bank)
+        return txn.copy(bankName = bank, accountNumber = account?.accountLast4 ?: txn.accountNumber)
+    }
 
     /**
      * "Between my accounts" (#1050). If the other leg already arrived (same amount the

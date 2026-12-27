@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.presentation.transactions
 
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.repository.TransactionRepository
@@ -9,8 +10,10 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -63,6 +66,20 @@ class TransactionDetailUnsavedEditsTest {
         vm.updateAccountNumber("2222")
         assertEquals("HDFC Bank", vm.resolvedBankName(vm.editableTransaction.value!!))
         assertFalse(vm.hasUnsavedEdits.value)
+    }
+
+    @Test
+    fun `a full number typed out is saved as the listed account it names`() = runTest(UnconfinedTestDispatcher()) {
+        coEvery { transactions.getTransactionById(1) } returns stored.copy(accountNumber = "2222", bankName = "HDFC Bank")
+        every { accounts.getAllLatestBalances() } returns flowOf(
+            listOf(AccountBalanceEntity(bankName = "ICICI Bank", accountLast4 = "3333", balance = BigDecimal.TEN, timestamp = stored.dateTime))
+        )
+        val vm = openedVm()
+        backgroundScope.launch { vm.availableAccounts.collect {} }
+        vm.enterEditMode()
+        vm.updateAccountNumber("XXXXXX3333")
+        val saved = vm.withResolvedAccount(vm.editableTransaction.value!!)
+        assertEquals("ICICI Bank" to "3333", saved.bankName to saved.accountNumber)
     }
 
     @Test

@@ -1,11 +1,11 @@
 package com.pennywiseai.core.decimal.storedformats
 
+import com.pennywiseai.core.dates.LocalDate
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.localDateOf
+import com.pennywiseai.core.dates.localDateTimeOf
 import com.pennywiseai.core.decimal.Decimal
 import com.pennywiseai.core.decimal.GoldenRow
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.LocalTime
-import kotlinx.datetime.number
 import kotlinx.serialization.ContextualSerializer
 import kotlinx.serialization.builtins.ListSerializer
 
@@ -41,15 +41,16 @@ object StoredFormatsOps {
 
     private fun dateTime(a: List<String>): LocalDateTime {
         val n = a.map(String::toInt)
-        return LocalDateTime(LocalDate(n[0], n[1], n[2]), LocalTime(n[3], n[4], n[5], n[6]))
+        return localDateTimeOf(localDateOf(n[0], n[1], n[2]), n[3], n[4], n[5], n[6])
     }
 
-    private fun date(a: List<String>): LocalDate = a.map(String::toInt).let { LocalDate(it[0], it[1], it[2]) }
+    private fun date(a: List<String>): LocalDate = a.map(String::toInt).let { localDateOf(it[0], it[1], it[2]) }
 
-    private fun canonical(v: LocalDateTime) =
-        canonicalDateTime(v.year, v.month.number, v.day, v.hour, v.minute, v.second, v.nanosecond)
+    private fun canonical(v: LocalDateTime) = v.toLocalDate().let { d ->
+        canonicalDateTime(d.getYear(), d.getMonthValue(), d.getDayOfMonth(), v.getHour(), v.getMinute(), v.getSecond(), v.getNano())
+    }
 
-    private fun canonical(v: LocalDate) = canonicalDate(v.year, v.month.number, v.day)
+    private fun canonical(v: LocalDate) = canonicalDate(v.getYear(), v.getMonthValue(), v.getDayOfMonth())
 }
 
 /** A read date-time as its fields, the same on every platform. */

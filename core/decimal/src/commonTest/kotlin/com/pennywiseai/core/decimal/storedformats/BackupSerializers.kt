@@ -1,9 +1,9 @@
 package com.pennywiseai.core.decimal.storedformats
 
+import com.pennywiseai.core.dates.LocalDate
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.StoredDates
 import com.pennywiseai.core.decimal.Decimal
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.format
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
@@ -14,7 +14,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.modules.SerializersModule
 
 // Spike S2: app/.../data/backup/BackupSerializers.kt with BigDecimal → Decimal and java.time →
-// kotlinx-datetime. The serial names stay the JVM class names; they never reach the JSON.
+// core/dates. The serial names stay the JVM class names; they never reach the JSON.
 
 object BigDecimalSerializer : KSerializer<Decimal> {
     override val descriptor: SerialDescriptor =
@@ -33,11 +33,11 @@ object LocalDateTimeSerializer : KSerializer<LocalDateTime> {
         PrimitiveSerialDescriptor("java.time.LocalDateTime", PrimitiveKind.STRING)
 
     override fun serialize(encoder: Encoder, value: LocalDateTime) {
-        encoder.encodeString(value.format(JavaTimeText.ISO_LOCAL_DATE_TIME))
+        encoder.encodeString(StoredDates.write(value))
     }
 
     override fun deserialize(decoder: Decoder): LocalDateTime =
-        JavaTimeText.parseIsoLocalDateTime(decoder.decodeString())
+        StoredDates.parseIsoDateTime(decoder.decodeString())
 }
 
 object LocalDateSerializer : KSerializer<LocalDate> {
@@ -45,11 +45,11 @@ object LocalDateSerializer : KSerializer<LocalDate> {
         PrimitiveSerialDescriptor("java.time.LocalDate", PrimitiveKind.STRING)
 
     override fun serialize(encoder: Encoder, value: LocalDate) {
-        encoder.encodeString(value.format(JavaTimeText.ISO_LOCAL_DATE))
+        encoder.encodeString(StoredDates.write(value))
     }
 
     override fun deserialize(decoder: Decoder): LocalDate =
-        JavaTimeText.parseIsoLocalDate(decoder.decodeString())
+        StoredDates.parseIsoDate(decoder.decodeString())
 }
 
 val backupSerializersModule: SerializersModule = SerializersModule {

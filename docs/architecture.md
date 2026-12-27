@@ -142,6 +142,7 @@ app/
 core/designsystem/               # PennyWiseTheme, ui.theme tokens, fonts, LocalBlurEffects,
 │                                #   overscroll effect, appearance enums (same packages as before the move)
 │                                #   Android-only for now; becomes Compose Multiplatform later
+core/dates/                      # Kotlin Multiplatform: LocalDate, LocalDateTime and their stored text
 core/decimal/                    # Kotlin Multiplatform: Decimal, the amount type of common code
 feature/exchangerates/           # Exchange-rates screen + ViewModel (package presentation.exchangerates)
 feature/learnedcategories/       # Learned-categories screen + ViewModel (package presentation.settings)
@@ -203,7 +204,7 @@ graph as a whole.
 The `core/*` modules other than `:core:designsystem` are Kotlin Multiplatform
 (`android`, plus `iosArm64` and `iosSimulatorArm64` on Mac hosts), built with the
 `pennywise.kmp.*` plugins ([`build-logic`](#build-logic)) in package
-`com.pennywiseai.core.<name>`. `:core:decimal` is the only one so far. A module is
+`com.pennywiseai.core.<name>`. `:core:decimal` and `:core:dates` are the only ones so far. A module is
 added in the PR that moves code into it, one mechanical, behaviour-preserving PR at
 a time. Its README.md lists what belongs there and what it may depend on.
 
@@ -211,7 +212,7 @@ a time. Its README.md lists what belongs there and what it may depend on.
   `feature/<name>` in package `com.pennywiseai.feature.<name>`, when that
   feature's screens move to shared code. The two existing feature modules stay
   Android libraries until `:core:designsystem` is Compose Multiplatform.
-- **iOS** links `:shared`'s `Shared` framework. No app uses `:core:decimal` yet.
+- **iOS** links `:shared`'s `Shared` framework. Neither app uses `:core:decimal` or `:core:dates` yet.
 - **Guards:** `ArchitectureTest` keeps commonMain free of `android.*`, `java.*`,
   `javax.*` and `R` imports, stops a feature importing another feature, and,
   once those modules exist, keeps feature code out of `:core:ui` and Compose out of

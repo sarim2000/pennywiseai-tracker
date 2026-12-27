@@ -18,6 +18,8 @@
 :app -> :parser-core
 :app -> :shared
 :baselineprofile -> :app
+# Tests only: the stored-format tables hold amounts and dates.
+:core:decimal -> :core:dates
 :feature:exchangerates -> :core:designsystem
 :feature:learnedcategories -> :core:designsystem
 :shared -> :parser-core

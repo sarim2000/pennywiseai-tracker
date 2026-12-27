@@ -53,6 +53,14 @@ class TrendDrillDownTest {
     }
 
     @Test
+    fun `left-out accounts carry over, except into one account's own rows`() {
+        val without = state.copy(accountFilter = null, leftOutAccounts = setOf("Bank_1234"))
+        assertEquals(setOf("Bank_1234"), TransactionsDrillDown(category = "Food").inScopeOf(without).leftOutAccounts)
+        assertEquals(emptySet<String>(), TransactionsDrillDown(account = "Bank_9999").inScopeOf(without).leftOutAccounts)
+        assertFalse(without.selectionScope() == without.copy(leftOutAccounts = emptySet()).selectionScope())
+    }
+
+    @Test
     fun `a selection survives saving and holds while its view does`() {
         val scope = state.selectionScope(ChartType.HEATMAP)
         val day = LocalDate.of(2026, 11, 14)

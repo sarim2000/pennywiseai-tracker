@@ -217,6 +217,22 @@ class TransactionsViewModelListTest {
         assertListed(listOf(1L))
     }
 
+    @Test
+    fun `accounts are left out one by one, and a single-account pick replaces them`() = runTest(dispatcher) {
+        start(rows = listOf(row(1), row(2, last4 = "5678"), row(3, last4 = "9999")))
+        viewModel.setSortOption(SortOption.DATE_OLDEST)
+        viewModel.toggleLeftOutAccount("Test Bank_1234")
+        assertListed(listOf(2L, 3L))
+        viewModel.toggleLeftOutAccount("Test Bank_9999")
+        assertListed(listOf(2L))
+        viewModel.setAccountFilter("Test Bank_1234")
+        assertListed(listOf(1L))
+        viewModel.toggleLeftOutAccount("Test Bank_1234")
+        assertListed(listOf(2L, 3L))
+        viewModel.toggleLeftOutAccount("Test Bank_1234")
+        assertListed(listOf(1L, 2L, 3L))
+    }
+
     // Apart from the list above: a row the account filter keeps can't also be on an ignored account.
     @Test
     fun `an ignored account's rows stay out`() = runTest(dispatcher) {

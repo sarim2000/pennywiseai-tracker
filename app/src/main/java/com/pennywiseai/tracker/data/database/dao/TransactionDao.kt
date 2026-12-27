@@ -93,8 +93,9 @@ private fun TransactionEntity.mayCountAsSpending() =
  * A linked debit card's row has its account's profile, even where the card left an account of its
  * own behind (Personal, as nobody chose its profile).
  *
- * ponytail: a real Personal account sharing the card's digits follows the card here, unlike in
- * `buildProfileAccountKeys`. Only the recent list and merchant suggestions read this.
+ * ponytail: a listed Personal account with the card's digits (a separate one, or the card's own
+ * leftover that isn't recognised as one) follows the card here, unlike in `buildProfileAccountKeys`.
+ * Only the recent list and merchant suggestions read this.
  */
 internal const val IN_PROFILE_SQL = """
     (:profileId IS NULL OR COALESCE(

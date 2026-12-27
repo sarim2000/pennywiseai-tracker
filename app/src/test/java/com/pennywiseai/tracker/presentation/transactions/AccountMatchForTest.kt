@@ -1,8 +1,12 @@
 package com.pennywiseai.tracker.presentation.transactions
 
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.math.BigDecimal
+import java.time.LocalDateTime
 
 /** #876: the edit screen showed "Wallet" after picking HDFC ••1155. */
 class AccountMatchForTest {
@@ -39,6 +43,30 @@ class AccountMatchForTest {
     fun `unknown bank falls back to the only account with that number`() {
         assertEquals(hdfc, listOf(hdfc).matchFor("1155", "Manual Entry"))
     }
+
+    /** An HDFC card linked to its account isn't listed, while an SBI account ends in the same digits. */
+    @Test
+    fun `another bank's account with the same number is not the row's account`() {
+        val sbi = acc("State Bank of India", "2222", "SBI ••2222")
+        val row = row("2222", "HDFC Bank")
+        assertNull(listOf(sbi).matchFor("2222", "HDFC Bank"))
+        assertEquals("HDFC Bank", listOf(sbi).bankFor("2222", "HDFC Bank", row))
+        assertEquals("picked from the list", "State Bank of India", listOf(sbi).bankFor("2222", "State Bank of India", row))
+    }
+
+    @Test
+    fun `a typed number takes the bank of the only account that has it`() {
+        val row = row("9999", "Paytm")
+        assertEquals("HDFC Bank", listOf(hdfc).bankFor("1155", "Paytm", row))
+        assertEquals("two accounts have it", "Paytm", listOf(wallet, hdfc).bankFor("1155", "Paytm", row))
+        assertEquals("nobody has it", "Paytm", listOf(hdfc).bankFor("115", "Paytm", row))
+        assertEquals("no known bank", "HDFC Bank", listOf(hdfc).bankFor("1155", "Manual Entry", row("1155", "Manual Entry")))
+    }
+
+    private fun row(last4: String, bank: String) = TransactionEntity(
+        amount = BigDecimal.ONE, merchantName = "Store", category = "Others", transactionType = TransactionType.EXPENSE,
+        dateTime = LocalDateTime.of(2026, 1, 1, 10, 0), transactionHash = "h", accountNumber = last4, bankName = bank
+    )
 
     @Test
     fun `blank number matches nothing`() {

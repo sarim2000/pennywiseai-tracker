@@ -124,7 +124,7 @@ internal fun EditableTransactionHeader(
                     } else {
                         // #1541: a manual account's balance counts only rows in its own currency.
                         val rowCurrency = transaction.currency.ifEmpty { primaryCurrency }
-                        accounts.matchFor(transaction.accountNumber, transaction.bankName)
+                        accounts.matchFor(transaction.accountNumber, viewModel.resolvedBankName(transaction))
                             ?.manualCurrency?.takeIf { it != rowCurrency }
                             ?.let { accountCurrency ->
                                 { Text(stringResource(R.string.txn_detail_currency_not_in_balance, rowCurrency, accountCurrency)) }
@@ -349,7 +349,7 @@ internal fun EditableExtractedInfoCard(
                     viewModel = viewModel,
                     // Without the bank, two accounts sharing a number (HDFC ••1155
                     // and a wallet ••1155) were indistinguishable (#876).
-                    bankName = transaction.bankName
+                    bankName = viewModel.resolvedBankName(transaction)
                 )
             }
 

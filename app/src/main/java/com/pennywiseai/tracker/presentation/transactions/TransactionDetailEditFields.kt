@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.ui.components.CategoryEditDialog
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
@@ -470,7 +471,7 @@ internal fun AccountNumberField(
 
 /**
  * The account an edit field's [accountNumber] (and [bankName]) refers to (#876).
- * Same bank and number first; failing that, the one account with that number.
+ * With a known bank, only that bank's account; without one, the one account with that number.
  * The number must match whole — a short or empty last-4 used to suffix-match
  * every account, so picking HDFC ••1155 could show some other account.
  */
@@ -487,5 +488,22 @@ internal fun List<TransactionDetailViewModel.AccountInfo>.matchFor(
         it.accountLast4 == accountNumber ||
             (it.accountLast4.length >= 4 && accountNumber.endsWith(it.accountLast4))
     }
-    return bankName?.let { bank -> sameNumber.find { it.bankName == bank } } ?: sameNumber.singleOrNull()
+    return if (isUnknownBank(bankName)) sameNumber.singleOrNull() else sameNumber.find { it.bankName == bankName }
+}
+
+/** No bank, or the placeholder a hand-added row without an account is saved under. */
+private fun isUnknownBank(bankName: String?) = bankName.isNullOrBlank() || bankName == "Manual Entry"
+
+/**
+ * The bank of an edited row's account. A number typed over the one the edit [opened] with, or one
+ * without a known bank, takes the bank of the only account that has it. Otherwise the row's own
+ * bank stands: its card may not be listed while another bank's account ends in the same digits.
+ */
+internal fun List<TransactionDetailViewModel.AccountInfo>.bankFor(
+    accountNumber: String?,
+    bankName: String?,
+    opened: TransactionEntity?
+): String? {
+    if (accountNumber == opened?.accountNumber && !isUnknownBank(bankName)) return bankName
+    return filter { it.accountLast4 == accountNumber }.singleOrNull()?.bankName ?: bankName
 }

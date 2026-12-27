@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.GoalEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import io.mockk.every
@@ -19,6 +20,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.math.BigDecimal
+import java.time.LocalDateTime
 
 /** The profile a goal is for comes back from a backup as this phone's id for it (#1695). */
 class BackupGoalProfileTest {
@@ -105,4 +107,15 @@ class BackupGoalProfileTest {
     @Test
     fun `a merge keeps this phone's name for Personal`() =
         assertEquals(listOf("Personal", "Business", "Personal"), restoredWithRenamedPersonal(ImportStrategy.MERGE))
+
+    @Test
+    fun `a backup that lists no profiles never files an account under this phone's added ones`() = runBlocking {
+        db.profileDao().insertAll(listOf(ProfileEntity(1, "Personal", "#000000"), ProfileEntity(2, "Business", "#000000", 1), ProfileEntity(3, "Mother", "#000000", 2)))
+        fun account(last4: String, profile: Long) = AccountBalanceEntity(
+            bankName = "Test Bank", accountLast4 = last4, balance = BigDecimal.TEN, timestamp = LocalDateTime.of(2026, 12, 1, 9, 0), profileId = profile
+        )
+        val masked = backup.copy(database = DatabaseSnapshot(accountBalances = listOf(account("0002", 2), account("0003", 3))))
+        restore(backupJson.encodeToString(masked), ImportStrategy.MERGE)
+        assertEquals(mapOf("0002" to 2L, "0003" to 1L), db.accountBalanceDao().getAllLatestBalancesOnce().associate { it.accountLast4 to it.profileId })
+    }
 }

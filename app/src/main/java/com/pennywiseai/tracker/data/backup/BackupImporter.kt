@@ -298,15 +298,14 @@ class BackupImporter @Inject constructor(
             // orphan pointer (ghost-linking unrelated transactions).
             // Strip orphan refs at import so those columns are NULL by
             // the time anything new is inserted; for profile_id we keep
-            // refs that still point at a surviving local profile.
+            // Personal and Business, which every phone has.
             val backupLoanIds = backup.database.loans.map { it.id }.toSet()
             val backupGroupIds = backup.database.transactionGroups.map { it.id }.toSet()
-            val survivingProfileIds = database.profileDao().getAllProfiles()
-                .map { it.id }.toSet()
             fun resolveProfileId(oldId: Long?): Long? = when {
                 oldId == null -> null
                 profileIdMap.containsKey(oldId) -> profileIdMap[oldId]
-                oldId in survivingProfileIds -> oldId
+                // A masked backup lists no profiles, and its added ones may be other people here.
+                oldId in SEEDED_PROFILE_IDS -> oldId
                 else -> null
             }
             fun cleanTransaction(tx: TransactionEntity): TransactionEntity = tx.copy(
@@ -622,12 +621,11 @@ class BackupImporter @Inject constructor(
             // loans/groups — a stale backup profile_id can collide with a
             // future user-created profile and ghost-link transactions).
             val profileIdMap = importProfilesAndBuildMap(backup.database.profiles, replace = false)
-            val survivingProfileIds = database.profileDao().getAllProfiles()
-                .map { it.id }.toSet()
             fun resolveProfileId(oldId: Long?): Long? = when {
                 oldId == null -> null
                 profileIdMap.containsKey(oldId) -> profileIdMap[oldId]
-                oldId in survivingProfileIds -> oldId
+                // A masked backup lists no profiles, and its added ones may be other people here.
+                oldId in SEEDED_PROFILE_IDS -> oldId
                 else -> null
             }
 
@@ -1311,7 +1309,9 @@ class BackupImporter @Inject constructor(
                 map[profile.id] = profile.id
                 continue
             }
-            val finalId = addedByName[profile.name.trim().lowercase()]?.id
+            val matched = addedByName[profile.name.trim().lowercase()]
+            if (matched != null && replace) dao.update(profile.copy(id = matched.id))
+            val finalId = matched?.id
                 ?: (if (profile.id in takenIds || dao.countBudgets(profile.id) > 0) nextId++ else profile.id).also {
                     dao.insert(profile.copy(id = it))
                     takenIds += it

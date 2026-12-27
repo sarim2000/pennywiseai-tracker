@@ -156,6 +156,8 @@ class ProfileEditViewModel @Inject constructor(
             val result = runCatching {
                 // First, or a stop in between would leave Home on a profile that is gone.
                 if (userPreferencesRepository.selectedProfileId.first() == id) userPreferencesRepository.updateSelectedProfileId(null)
+                // A challenge on it would count no spending from here on, and be won for nothing.
+                userPreferencesRepository.updateChallenges { if (it.active?.profileId == id) it.copy(active = null) else it }
                 profileRepository.delete(id)
             }
             _uiState.update { it.copy(isSaving = false, saveFailed = result.isFailure, done = result.isSuccess) }

@@ -196,8 +196,8 @@ class ArchitectureTest {
     @Test
     fun `KMP modules are discovered`() {
         assertTrue(
-            "core/common isn't seen as a KMP module. Did KMP_MODULES stop reading the plugins in build.gradle.kts?",
-            "core/common" in KMP_MODULES,
+            "core/decimal isn't seen as a KMP module. Did KMP_MODULES stop reading the plugins in build.gradle.kts?",
+            "core/decimal" in KMP_MODULES,
         )
         assertTrue("core/designsystem is Android-only and must not count as a KMP module.", "core/designsystem" !in KMP_MODULES)
     }

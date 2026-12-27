@@ -93,8 +93,8 @@ jobs:
           )"
           echo "device=$device" >> "$GITHUB_OUTPUT"
       # By task name, so every KMP module (:shared, :parser-core, core/*,
-      # feature/*, :iosUmbrella) compiles for the simulator and runs its iOS tests
-      # without being listed here.
+      # feature/*) compiles for the simulator and runs its iOS tests without
+      # being listed here.
       - name: Run Kotlin/Native tests
         run: ./gradlew compileKotlinIosSimulatorArm64 iosSimulatorArm64Test --build-cache --continue
       - name: Run Swift tests

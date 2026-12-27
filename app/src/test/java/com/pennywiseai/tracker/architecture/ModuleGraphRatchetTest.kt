@@ -61,7 +61,7 @@ class ModuleGraphRatchetTest {
     @Test
     fun `every included module is read`() {
         val modules = ModuleGraph.modules(ROOT)
-        for (module in listOf(":app", ":shared", ":parser-core", ":core:common", ":iosUmbrella")) {
+        for (module in listOf(":app", ":shared", ":parser-core", ":core:decimal")) {
             assertTrue("$module is not in settings.gradle.kts any more. Did the include parsing break?", module in modules)
         }
     }

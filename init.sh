@@ -16,7 +16,7 @@
 #   ./init.sh parser     # parser-core JVM tests only  (fast; use for parser work)
 #   ./init.sh app        # app compile + unit tests (:app, :core:designsystem, :feature:*) only
 #   ./init.sh kmp        # KMP modules (:shared, core/*): JVM host tests; on macOS also
-#                        # their iOS simulator compile and the PennyWiseKit framework link
+#                        # their iOS simulator compile
 #   ./init.sh all        # same as no argument (format, parser, app and kmp)
 #   ./init.sh format     # format check only (what the .githooks/pre-push hook runs)
 #   ./init.sh jdk-home   # print the path to an already installed JDK 21
@@ -147,9 +147,6 @@ verify_kmp() {
       tasks+=("$module:compileKotlinIosSimulatorArm64")
     fi
   done < <(kmp_modules)
-  if [[ "$(uname)" == "Darwin" ]]; then
-    tasks+=(":iosUmbrella:linkDebugFrameworkIosSimulatorArm64")
-  fi
   run ./gradlew "${tasks[@]}"
 }
 
@@ -159,7 +156,7 @@ case "$TARGET" in
   app)    verify_format; verify_app ;;
   kmp)    verify_format; verify_kmp ;;
   all)
-    # verify_kmp adds the iOS compile and framework link on macOS only.
+    # verify_kmp adds the iOS compile on macOS only.
     verify_format; verify_parser; verify_app; verify_kmp
     ;;
   *)

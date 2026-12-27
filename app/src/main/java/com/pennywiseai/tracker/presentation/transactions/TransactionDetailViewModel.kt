@@ -579,7 +579,10 @@ class TransactionDetailViewModel @Inject constructor(
         val bankName = transaction.bankName ?: return
         val accountLast4 = transaction.accountNumber ?: return
         val balance = accountBalanceRepository.getLatestBalance(bankName, accountLast4)
-        _accountProfileId.value = balance?.profileId
+        // A linked card's purchase has its account's profile.
+        val key = IgnoredAccountsStore.keyFor(bankName, accountLast4)
+        _accountProfileId.value = accountBalanceRepository.profileAccountKeys().first()
+            .entries.firstOrNull { (_, keys) -> key in keys }?.key
         _accountCurrency.value = balance?.let {
             it.resolvedCurrency
         }
@@ -1472,7 +1475,7 @@ class TransactionDetailViewModel @Inject constructor(
         return ownTransferPartner(
             txn,
             transactionRepository.getTransactionsBetweenDatesList(txn.dateTime.minus(window), txn.dateTime.plus(window)),
-            com.pennywiseai.tracker.domain.model.buildProfileAccountKeys(accountBalanceRepository.getAllLatestBalancesOnce()),
+            accountBalanceRepository.profileAccountKeys().first(),
             transactionRepository.observeSplitsForActiveTransactions().first().mapTo(HashSet()) { it.transactionId },
             transactionRepository.getMoneyBackLinkedIds()
         )

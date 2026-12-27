@@ -47,7 +47,6 @@ import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.homeBudgetSummary
 import com.pennywiseai.tracker.domain.insights.scopedSubscriptions
 import com.pennywiseai.tracker.domain.model.BudgetCycle
-import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
 import com.pennywiseai.tracker.domain.review.GUESS_HISTORY_WEEKS
 import com.pennywiseai.tracker.domain.review.GUESS_SETTLE_MS
@@ -279,6 +278,10 @@ class HomeViewModel @Inject constructor(
     private val _cachedAccountBalances = MutableStateFlow<List<AccountBalanceEntity>?>(null)
     private val cachedAccountBalances: List<AccountBalanceEntity> get() = _cachedAccountBalances.value ?: emptyList()
 
+    /** Which profile each account and linked card belongs to. */
+    val profileAccountKeys: StateFlow<Map<Long, Set<String>>> = accountBalanceRepository.profileAccountKeys()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     // Which rows Home's figures count: the profile shown, and nothing from an ignored
     // account or its linked cards (#826), by the rule the Transactions list and the chat
     // use. Null until the balances load.
@@ -428,7 +431,7 @@ class HomeViewModel @Inject constructor(
         // With the cards linked to an ignored account, as Insights scopes them.
         periodReviewLoader.ignoredKeys(),
         userPreferencesRepository.selectedProfileId,
-        accountBalanceRepository.getAllLatestBalances(),
+        accountBalanceRepository.profileAccountKeys(),
         ::scopedSubscriptions,
     )
 
@@ -641,7 +644,7 @@ class HomeViewModel @Inject constructor(
         return filterTransactionsByProfile(
             transactions,
             _uiState.value.selectedProfileId,
-            buildProfileAccountKeys(cachedAccountBalances)
+            profileAccountKeys.value
         )
     }
 
@@ -981,9 +984,9 @@ class HomeViewModel @Inject constructor(
                     endDate = LocalDate.now()
                 ),
                 userPreferencesRepository.selectedProfileId,
-                _cachedAccountBalances.filterNotNull()
-            ) { transactions, profileId, balances ->
-                filterTransactionsByProfile(transactions, profileId, buildProfileAccountKeys(balances))
+                accountBalanceRepository.profileAccountKeys(),
+            ) { transactions, profileId, keys ->
+                filterTransactionsByProfile(transactions, profileId, keys)
             }.flowOn(Dispatchers.Default).collect { transactions ->
                 val heatmap = transactions
                     .groupBy { it.dateTime.toLocalDate().toEpochDay() }
@@ -1004,10 +1007,9 @@ class HomeViewModel @Inject constructor(
                     .map { rows -> rows.map { HomeRecentItem.SingleTransaction(it) } },
                 combine(
                     rawGroupsFlow,
-                    _cachedAccountBalances,
+                    accountBalanceRepository.profileAccountKeys(),
                     userPreferencesRepository.selectedProfileId
-                ) { groupPairs, balances, profileId ->
-                    val keys = buildProfileAccountKeys(balances ?: emptyList())
+                ) { groupPairs, keys, profileId ->
                     groupPairs.mapNotNull { (group, txns) ->
                         val filtered = filterTransactionsByProfile(txns, profileId, keys)
                         if (filtered.isEmpty()) null

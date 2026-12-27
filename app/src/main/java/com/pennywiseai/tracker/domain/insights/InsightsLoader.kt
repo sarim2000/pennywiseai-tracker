@@ -110,8 +110,8 @@ class InsightsLoader @Inject constructor(
     private fun subscriptions(profileId: Long?): Flow<List<SubscriptionEntity>> = combine(
         subscriptionRepository.getActiveSubscriptions(),
         periodReviewLoader.ignoredKeys(),
-        accountBalanceRepository.getAllLatestBalances(),
-    ) { subscriptions, ignored, balances -> scopedSubscriptions(subscriptions, ignored, profileId, balances) }
+        accountBalanceRepository.profileAccountKeys(),
+    ) { subscriptions, ignored, profileKeys -> scopedSubscriptions(subscriptions, ignored, profileId, profileKeys) }
 
     /**
      * The profile's accounts the user hasn't ignored, with the (bank, last 4) keys of
@@ -151,14 +151,13 @@ internal fun scopedSubscriptions(
     subscriptions: List<SubscriptionEntity>,
     ignored: Set<String>,
     profileId: Long?,
-    balances: List<AccountBalanceEntity>,
+    profileAccountKeys: Map<Long, Set<String>>,
 ): List<SubscriptionEntity> {
     // Accounts as the payment matcher compares them (RecurringCharge.couldBePaidFrom):
     // trimmed and ignoring case, as a subscription may spell its bank another way.
-    fun accountKey(bank: String?, last4: String?) = "${bank?.trim()?.lowercase()}_${last4?.trim()}"
-    val profiles = balances.groupBy({ accountKey(it.bankName, it.accountLast4) }, { it.profileId })
+    val profiles = profileAccountKeys.flatMap { (profile, keys) -> keys.map { it.trim().lowercase() to profile } }.toMap()
     return subscriptions.filter { sub ->
-        val profile = profiles[accountKey(sub.bankName, sub.accountLast4)]?.firstOrNull() ?: ProfileEntity.PERSONAL_ID
+        val profile = profiles["${sub.bankName?.trim()?.lowercase()}_${sub.accountLast4?.trim()?.lowercase()}"] ?: ProfileEntity.PERSONAL_ID
         !IgnoredAccountsStore.isIgnored(ignored, sub.bankName, sub.accountLast4) &&
             (profileId == null || profile == profileId)
     }

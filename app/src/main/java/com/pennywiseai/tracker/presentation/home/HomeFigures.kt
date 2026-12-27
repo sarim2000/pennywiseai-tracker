@@ -29,7 +29,7 @@ internal fun trackedRowsFilter(
     cards: Flow<List<CardEntity>>,
 ): Flow<(TransactionEntity) -> Boolean> = combine(profileId, balances, ignored, cards) { profile, accounts, keys, allCards ->
     val ignoredKeys = IgnoredAccountsStore.withLinkedCards(keys, allCards, accounts)
-    val accountKeys = buildProfileAccountKeys(accounts)
+    val accountKeys = buildProfileAccountKeys(accounts, allCards)
     val keep: (TransactionEntity) -> Boolean = { it.isTracked(profile, ignoredKeys, accountKeys) }
     keep
 }

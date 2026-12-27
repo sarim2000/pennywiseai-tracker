@@ -47,6 +47,7 @@ class SpendingCalendarLoaderTest {
         every { cards.getAllCards() } returns flowOf(emptyList())
         every { ignored.keysFlow } returns flowOf(emptySet())
         every { balances.getAllLatestBalances() } returns flowOf(emptyList())
+        every { balances.profileAccountKeys() } returns flowOf(emptyMap())
         every { transactions.getTransactionsWithSplitsFiltered(any<LocalDate>(), any<LocalDate>()) } returns flowOf(emptyList())
         every { upcoming.observe(any(), any(), any()) } returns flowOf(listOf(cardBill))
     }

@@ -26,7 +26,6 @@ import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.LoanRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.BudgetCycle
-import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
 import com.pennywiseai.tracker.ui.components.cards.avatarCorner
 import com.pennywiseai.tracker.ui.icons.BrandIcons
@@ -117,7 +116,7 @@ class RecentTransactionsWidgetUpdateWorker @AssistedInject constructor(
             // the pie widget and the Transactions list.
             val ignored = ignoredAccountsStore.keys()
             val profileId = userPreferencesRepository.selectedProfileId.first()
-            val profileKeys = buildProfileAccountKeys(accountBalanceRepository.getAllLatestBalances().first())
+            val profileKeys = accountBalanceRepository.profileAccountKeys().first()
             fun counted(rows: List<com.pennywiseai.tracker.data.database.entity.TransactionEntity>) = filterTransactionsByProfile(
                 rows.filterNot { IgnoredAccountsStore.isIgnored(ignored, it.bankName, it.accountNumber) },
                 profileId,

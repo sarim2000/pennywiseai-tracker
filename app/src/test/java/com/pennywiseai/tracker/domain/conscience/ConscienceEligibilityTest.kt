@@ -9,6 +9,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
+import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -69,7 +70,7 @@ class ConscienceEligibilityTest {
         fun card(last4: String, account: String?) = CardEntity(
             cardLast4 = last4, cardType = CardType.DEBIT, bankName = "Test Bank", accountLast4 = account,
         )
-        val keys = ConscienceEligibility.profileAccountKeys(
+        val keys = buildProfileAccountKeys(
             listOf(balance("1234", ProfileEntity.BUSINESS_ID), balance("5678", ProfileEntity.PERSONAL_ID)),
             listOf(card("4321", "1234"), card("8765", "5678"), card("5678", "1234"), card("1111", null)),
         )

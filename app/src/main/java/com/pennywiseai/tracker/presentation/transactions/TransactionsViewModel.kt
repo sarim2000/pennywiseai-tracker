@@ -29,7 +29,6 @@ import com.pennywiseai.tracker.domain.model.BudgetScope
 import com.pennywiseai.tracker.domain.model.BudgetScopeName
 import com.pennywiseai.tracker.domain.model.BudgetScopes
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
-import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
 import com.pennywiseai.tracker.domain.usecase.RestoreTransactionUseCase
 import com.pennywiseai.tracker.presentation.common.AccountOption
@@ -674,9 +673,7 @@ class TransactionsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            accountBalanceRepository.getAllLatestBalances().collect { balances ->
-                _profileAccountKeys.value = buildProfileAccountKeys(balances)
-            }
+            accountBalanceRepository.profileAccountKeys().collect { _profileAccountKeys.value = it }
         }
         viewModelScope.launch {
             // Expand the set once and the plain match below covers both (#826).

@@ -51,6 +51,7 @@ class PeriodReviewLoaderTest {
         every { cards.getAllCards() } returns flowOf(emptyList())
         every { ignored.keysFlow } returns flowOf(emptySet())
         every { balances.getAllLatestBalances() } returns flowOf(emptyList())
+        every { balances.profileAccountKeys() } returns flowOf(emptyMap())
         every { transactions.observeActiveTransactionCount() } returns flowOf(0)
     }
 

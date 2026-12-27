@@ -64,8 +64,8 @@ class UpcomingPaymentsLoaderTest {
 
     @Test
     fun `a subscription with no known account shows only for Personal`() = runTest {
-        assertEquals(listOf("Bill 1", "Bill 3", "Bill 4"), names(ProfileEntity.PERSONAL_ID))
-        assertEquals(listOf("Bill 2"), names(business))
+        assertEquals(listOf("Bill 1", "Bill 3"), names(ProfileEntity.PERSONAL_ID))
+        assertEquals(listOf("Bill 2", "Bill 4"), names(business)) // 4 is on the business account's card
         assertEquals(listOf("Bill 1", "Bill 2", "Bill 3", "Bill 4"), names(null))
     }
 

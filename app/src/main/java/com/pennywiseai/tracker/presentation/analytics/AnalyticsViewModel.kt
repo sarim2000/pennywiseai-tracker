@@ -327,7 +327,7 @@ class AnalyticsViewModel @Inject constructor(
             ): List<TransactionWithSplits> {
                 val hidden = IgnoredAccountsStore.withLinkedCards(ignoredKeys, cards, balances)
                 val cardAccounts = IgnoredAccountsStore.linkedCardAccounts(cards, balances).filterValues { it !in hidden }
-                val profileKeys = buildProfileAccountKeys(balances)
+                val profileKeys = buildProfileAccountKeys(balances, cards)
                 val keptIds = filterTransactionsByProfile(
                     txs.map { it.transaction },
                     filterState.profileId,

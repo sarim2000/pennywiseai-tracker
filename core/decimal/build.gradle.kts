@@ -29,11 +29,13 @@ val goldenDir = file("src/commonTest/golden").absolutePath
 val goldenRegen = providers.environmentVariable("GOLDEN_REGEN").orElse("")
 val decimalBench = providers.environmentVariable("DECIMAL_BENCH").orElse("")
 tasks.withType<Test>().configureEach {
+    inputs.dir(goldenDir).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("goldenTables")
     systemProperty("pennywise.golden.dir", goldenDir)
     inputs.property("goldenRegen", goldenRegen)
     inputs.property("decimalBench", decimalBench)
 }
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+    inputs.dir(goldenDir).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("goldenTables")
     environment("SIMCTL_CHILD_GOLDEN_DIR", goldenDir)
     environment("SIMCTL_CHILD_DECIMAL_BENCH", System.getenv("DECIMAL_BENCH") ?: "0")
 }

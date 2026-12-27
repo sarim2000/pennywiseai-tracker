@@ -18,6 +18,22 @@ class ProOfferTest {
         assertTrue(ProViews.offerActive(Instant.parse("2027-01-04T18:29:59Z")))
         assertFalse(ProViews.offerActive(Instant.parse("2027-01-04T18:30:00Z")))
     }
+
+    @Test
+    fun `cached pages expire when the offer starts and when it ends`() {
+        val starts = Instant.parse("2026-12-30T18:30:00Z")
+        val ends = Instant.parse("2027-01-04T18:30:00Z")
+        assertEquals(starts, ProViews.offerChangesAt(Instant.parse("2026-12-28T00:00:00Z")))
+        assertEquals(ends, ProViews.offerChangesAt(starts))
+        assertEquals(null, ProViews.offerChangesAt(ends))
+    }
+
+    @Test
+    fun `every page with the offer on it says when it changes`() = testApplication {
+        application { configureRouting() }
+        val expected = ProViews.offerChangesAt()?.toEpochMilli()?.toString()
+        for (page in listOf("/", "/pro", "/tools/parse")) assertEquals(expected, client.get(page).headers["X-Valid-Until"], page)
+    }
 }
 
 class TermsRouteTest {

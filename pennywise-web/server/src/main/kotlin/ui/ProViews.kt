@@ -34,10 +34,18 @@ object ProViews {
     // first cycle only. These figures must match it.
     const val OFFER_CODE = "HELLO2027"
     private val OFFER_STARTS: Instant = Instant.parse("2026-12-30T18:30:00Z") // 31 Dec, midnight IST
-    private val OFFER_ENDS: Instant = Instant.parse("2027-01-04T18:29:59Z") // 4 Jan, 11:59:59 pm IST
+    private val OFFER_ENDS: Instant = Instant.parse("2027-01-04T18:30:00Z") // 5 Jan, midnight IST
 
     /** Checked per request, so the offer comes and goes without a deploy. */
-    fun offerActive(now: Instant = Instant.now()) = now in OFFER_STARTS..OFFER_ENDS
+    fun offerActive(now: Instant = Instant.now()) = now >= OFFER_STARTS && now < OFFER_ENDS
+
+    /** When the offer next starts or ends, if it still will. */
+    fun offerChangesAt(now: Instant = Instant.now()): Instant? = listOf(OFFER_STARTS, OFFER_ENDS).firstOrNull { it > now }
+
+    /** Every page that shows the offer sends this, so no edge copy outlives the prices on it (src/edge-cache.js). */
+    fun ApplicationCall.expireWithOffer() {
+        offerChangesAt()?.let { response.headers.append("X-Valid-Until", it.toEpochMilli().toString()) }
+    }
 
     // Live Dodo product IDs — see memory/dodo-products-and-pricing.
     val plans = listOf(
@@ -165,6 +173,7 @@ object ProViews {
     )
 
     suspend fun ApplicationCall.respondProPage() {
+        expireWithOffer()
         val offer = offerActive()
         respondHtml(HttpStatusCode.OK) {
             lang = "en"

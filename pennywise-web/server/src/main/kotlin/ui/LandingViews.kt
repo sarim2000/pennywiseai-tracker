@@ -1,6 +1,7 @@
 package com.example.ui
 
 import com.example.SupportedBanks
+import com.example.ui.ProViews.expireWithOffer
 import com.example.ui.SharedComponents.APP_STORE_URL
 import com.example.ui.SharedComponents.DISCORD_URL
 import com.example.ui.SharedComponents.GITHUB_URL
@@ -22,6 +23,7 @@ import kotlinx.html.*
 object LandingViews {
 
     suspend fun ApplicationCall.respondLandingPage() {
+        expireWithOffer()
         val bankCount = SupportedBanks.catalogue.totalBanks
         val countryCount = SupportedBanks.catalogue.totalCountries
         respondHtml(HttpStatusCode.OK) {

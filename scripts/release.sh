@@ -151,6 +151,12 @@ if [ -z "$NO_RELAY" ] && { [ -z "$LAST_TAG" ] || ! git diff --quiet "$LAST_TAG" 
     DO_RELAY="true"
 fi
 
+# Commit subjects for the store notes. Website and iOS changes aren't in this app, and
+# Play doesn't allow a website offer (such as a Pro sale) in What's New.
+app_commits() {
+    git log "$LAST_TAG"..HEAD --pretty=format:"%s" | grep -vE '^[a-z]+\((web|ios)\)' || true
+}
+
 # Generate release notes via the Claude Agent SDK with schema-enforced
 # structured output. Runs on the local Claude subscription (same auth as the
 # `claude` CLI — no API key). One call returns {summary, highlights[]}; both the
@@ -197,7 +203,7 @@ if [ -z "$NO_CLAUDE" ] && [ -n "$LAST_TAG" ] && command -v node &> /dev/null && 
         # Capture the generator's stderr so a real failure (bad install, SDK
         # API change, auth, timeout) is surfaced on fallback instead of lost.
         NOTES_ERR=$(mktemp)
-        COMMITS=$(git log "$LAST_TAG"..HEAD --pretty=format:"- %s")
+        COMMITS=$(app_commits | sed 's/^/- /')
         echo -e "${YELLOW}    → generator: $NOTES_DIR/index.mjs  model: ${RELEASE_NOTES_MODEL:-claude-sonnet-4-6}${NC}"
         echo -e "${YELLOW}    → this can take 30-120s; it is Ctrl+C-safe (no version changes made yet)...${NC}"
 
@@ -328,8 +334,8 @@ if [ "$USE_CLAUDE" = false ]; then
         echo "Version $NEXT_VERSION" > "$CHANGELOG_FILE"
         echo "" >> "$CHANGELOG_FILE"
         # Get features
-        FEATURES=$(git log $LAST_TAG..HEAD --pretty=format:"%s" | grep "^feat" 2>/dev/null | sed -E 's/^feat(\([^)]*\))?!?: */• /' | head -5)
-        FIXES=$(git log $LAST_TAG..HEAD --pretty=format:"%s" | grep "^fix" 2>/dev/null | sed -E 's/^fix(\([^)]*\))?!?: */• /' | head -5)
+        FEATURES=$(app_commits | grep "^feat" 2>/dev/null | sed -E 's/^feat(\([^)]*\))?!?: */• /' | head -5)
+        FIXES=$(app_commits | grep "^fix" 2>/dev/null | sed -E 's/^fix(\([^)]*\))?!?: */• /' | head -5)
 
         if [ -n "$FEATURES" ]; then
             echo "New Features:" >> "$CHANGELOG_FILE"
@@ -344,7 +350,7 @@ if [ "$USE_CLAUDE" = false ]; then
 
         # If no conventional commits, just use recent commits
         if [ -z "$FEATURES" ] && [ -z "$FIXES" ]; then
-            git log $LAST_TAG..HEAD --pretty=format:"• %s" | head -5 >> "$CHANGELOG_FILE"
+            app_commits | sed 's/^/• /' | head -5 >> "$CHANGELOG_FILE"
         fi
     else
         echo "Initial release" > "$CHANGELOG_FILE"

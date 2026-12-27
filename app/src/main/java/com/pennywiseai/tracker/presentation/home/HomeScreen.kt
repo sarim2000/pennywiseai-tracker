@@ -616,6 +616,9 @@ fun HomeScreen(
                 val visibleSections = homeSectionLayout.filter { it.second }.map { it.first }
                 // Mirrors each branch's own data guard below, so an empty section first in
                 // line doesn't drag the promo up under the balance card.
+                // The year's review comes once a year, so it goes straight under the balance card.
+                val promoFirst = reviewPrompt?.kind == ReviewKind.YEAR
+                if (promoFirst) promoSlot()
                 val promoAfter = visibleSections.firstOrNull { section ->
                     when (section) {
                         HomeSection.SAFE_TO_SPEND -> false // ponytail: a line in the hero, not a row of its own
@@ -886,10 +889,10 @@ fun HomeScreen(
                             }
                         }
                     }
-                    if (section == promoAfter) promoSlot()
+                    if (section == promoAfter && !promoFirst) promoSlot()
                 }
                 // Nothing shown to anchor on: the promo still gets a slot.
-                if (promoAfter == null) promoSlot()
+                if (promoAfter == null && !promoFirst) promoSlot()
             }
 
             if (navDock != null) {

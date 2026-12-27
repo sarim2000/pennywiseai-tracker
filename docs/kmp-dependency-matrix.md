@@ -21,12 +21,12 @@ table pins them in one place.
   0.20.x), [Kotlin 2.5](#kotlin-25) says why.
 - Before you bump one, read its compatibility source below. Then run
   `./init.sh`, assemble both flavors and link the iOS frameworks. `:shared`
-  must keep building, because the Android app uses it. The legacy iOS app is
-  frozen: it gets no fixes, and it stops being a CI gate when the rebuilt app
-  replaces it (M1.5). Until then a bump has to keep its CI job green.
+  must keep building, because the Android app uses it. The current iOS app
+  keeps shipping until the rebuilt one replaces it (M1.5), so a bump has to keep
+  its CI job green.
 
 A catalog entry nothing uses yet is fine: each one waits for the module that
-needs it. Checked on 2026-12-04.
+needs it. Checked on 2026-12-04; Ktor and Coil on 2026-12-28.
 
 ## Toolchain
 
@@ -37,7 +37,7 @@ needs it. Checked on 2026-12-04.
 | Android Gradle Plugin | 9.5.3 | Android and KMP-Android modules (`com.android.kotlin.multiplatform.library`) | [AGP release notes](https://developer.android.com/build/releases/gradle-plugin) | Has the `compileSdk { version = release(37) { minorApiLevel = 1 } }` DSL, both in `android {}` and in KMP `kotlin { android {} }` |
 | compileSdk | 37.1 | `app/build.gradle.kts`, `baselineprofile/build.gradle.kts`, `build-logic/.../pennywise.android.compose-library.gradle.kts`, `build-logic/.../pennywise.kmp.library.gradle.kts` (`shared` and the KMP modules) | [CMP 1.13.0 release notes](https://github.com/JetBrains/compose-multiplatform/releases/tag/v1.13.0) ("`compileSdk` 37.1 is required") | `targetSdk` stays 36 and `minSdk` 26 (CMP 1.13 needs 24 or later). On CI, AGP downloads `platforms;android-37.1` itself, because `setup-android` installs only `platform-tools` |
 | Gradle | 9.9.3 | wrapper | [Gradle compatibility matrix](https://docs.gradle.org/current/userguide/compatibility.html) | Runs on JDK 21 (`./init.sh jdk-home`) |
-| Xcode | 27.2 (iOS 27.2 SDK) | Kotlin/Native link, the rebuilt `iosApp` | [Xcode support](https://developer.apple.com/support/xcode/), [KMP compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html) | Newer than the guide's tested 26.4; the iOS frameworks link with it. Minimum iOS 26.0, set on every target in the iOS rebuild PR. The legacy app is frozen and doesn't have to build |
+| Xcode | 27.2 (iOS 27.2 SDK) | Kotlin/Native link, the rebuilt `iosApp` | [Xcode support](https://developer.apple.com/support/xcode/), [KMP compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html) | Newer than the guide's tested 26.4; the iOS frameworks link with it. Minimum iOS 26.0, set on every target in the iOS rebuild PR |
 | Swift | 6.4 (6.4.2 in Xcode 27.2), Swift 6 language mode | the rebuilt `iosApp` shell, intents, widgets, adapters | [Swift releases](https://www.swift.org/install/) | Complete strict concurrency. Set (`SWIFT_VERSION = 6`) in the iOS rebuild PR; the legacy project still says 5.0. New Swift tests use Swift Testing |
 
 ## Compose
@@ -68,13 +68,13 @@ needs it. Checked on 2026-12-04.
 | Room (`androidx.room3`) | 3.0.3 | `app`, `shared`, later `core/database` | [Room releases](https://developer.android.com/jetpack/androidx/releases/room) | Room 3 is KMP. KSP runs once per target (`kspAndroid`, `kspIosArm64`, `kspIosSimulatorArm64`). 3.1 is still alpha |
 | `androidx.sqlite` (`sqlite-bundled`, `sqlite-framework`) | 2.7.1 | `app`, `shared` | [SQLite releases](https://developer.android.com/jetpack/androidx/releases/sqlite) | 2.7 dropped `iosX64`, so `shared` builds no Intel simulator. Android keeps the framework driver; the bundled driver is iOS (and test) only |
 | DataStore (`androidx.datastore:datastore-preferences-core`) | 1.3.0 | `core/datastore` | [DataStore releases](https://developer.android.com/jetpack/androidx/releases/datastore) | `-core` is the KMP artifact. `app` already uses `datastore-preferences` 1.3.0 |
-| Ktor (`ktor-client-*`) | 3.6.2 | `app` (OkHttp engine), later `core/network` | [Ktor releases](https://github.com/ktorio/ktor/releases) | `ktor-client-darwin` uses the same `ktorVersion`. 3.6.1 required `kotlinx-datetime` 0.8.0-0.6.x-compat (through `ktor-openapi-schema`); 3.6.2 requires 0.6.2, so the catalog's 0.8.0 wins |
+| Ktor (`ktor-client-*`) | 3.6.3 | `app` (OkHttp engine), later `core/network` | [Ktor releases](https://github.com/ktorio/ktor/releases) | `ktor-client-darwin` uses the same `ktorVersion`. 3.6.1 required `kotlinx-datetime` 0.8.0-0.6.x-compat (through `ktor-openapi-schema`); 3.6.2 and later require 0.6.2, so the catalog's 0.8.0 wins |
 | kotlinx-coroutines | 1.11.0 | all | [releases](https://github.com/Kotlin/kotlinx.coroutines/releases) | Keep 1.11.0 or later (LiteRT-LM, see the catalog comment) |
 | kotlinx-serialization-json | 1.13.0 | all | [releases](https://github.com/Kotlin/kotlinx.serialization/releases) | Needs the serialization compiler plugin at the Kotlin version |
 | kotlinx-datetime | 0.8.0 | `parser-core` (`api`), `shared` | [releases](https://github.com/Kotlin/kotlinx-datetime/releases) | Common date type behind the `AppDates` layer (D5). Every module and target resolves 0.8.0, not the `-0.6.x-compat` build. `Instant` and `Clock` are `kotlin.time`'s; the `kotlinx.datetime` aliases are deprecated |
 | Metro (`dev.zacsweers.metro`) | 1.6.1 | `pennywise.kmp.feature`, the common DI graph | [Metro compatibility](https://github.com/ZacSweers/metro/blob/main/docs/compatibility.md), [releases](https://github.com/ZacSweers/metro/releases) | 1.2.0 and later support Kotlin 2.4.20. 2.4.21 has no compat module of its own and uses the 2.4.20 one, the nearest version below it. 1.6.1 also supports Kotlin 2.5.0. Hilt interop (`includeHilt()`) and scoping are proven in spike S3 |
 | cryptography-kotlin (`dev.whyoleg.cryptography`) | 0.6.0 | `core/backup` (PWENC), transaction hashes | [repository](https://github.com/whyoleg/cryptography-kotlin), [operations by provider](https://whyoleg.github.io/cryptography-kotlin/primitives/operations) | Chosen over hand-written expect/actual crypto. PWENC needs PBKDF2-HMAC-SHA256 and AES-GCM, and hashes need MD5 and SHA-256. On JVM/Android the `jdk` provider calls the same JCA code `app` uses today. On Apple, `cryptokit` supplies AES-GCM and `apple` (CommonCrypto) the rest; `provider-optimal` picks between them. Built with Kotlin 2.3.20, which a 2.4 compiler can consume. Common tests must prove byte-identical output against the JVM before PWENC moves |
-| Coil 3 (`io.coil-kt.coil3:coil-compose`) | 3.6.3 | `app`; KMP | [Coil releases](https://github.com/coil-kt/coil/releases) | Built against CMP 1.12.0, which CMP 1.13 runs |
+| Coil 3 (`io.coil-kt.coil3:coil-compose`) | 3.7.0 | `app`; KMP | [Coil releases](https://github.com/coil-kt/coil/releases) | Built against CMP 1.13.0 |
 | Haze (`dev.chrisbanes.haze`) | 2.2.0 | `app`, `feature/exchangerates`; KMP | [Haze releases](https://github.com/chrisbanes/haze/releases) | Needs CMP 1.12.2 or later |
 
 ## Kotlin 2.5

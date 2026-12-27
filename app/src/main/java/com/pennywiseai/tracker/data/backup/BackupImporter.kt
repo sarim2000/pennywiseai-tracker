@@ -260,8 +260,8 @@ class BackupImporter @Inject constructor(
             database.recurringTransactionDao().deleteAll()
             database.goalDao().deleteAllGoals() // cascades goal_contributions
             // Note: budget categories and transaction splits are deleted via cascade (budget categories via budget deletion, transaction splits via transaction deletion)
-            // Profiles deliberately preserved — defaults (Personal=1, Business=2)
-            // are seeded on first launch and we don't want to wipe them.
+            // Profiles aren't wiped here: Personal and Business are always there, and
+            // importProfilesAndBuildMap drops the added ones the backup doesn't have.
 
             // Import loans / groups / profiles BEFORE transactions and
             // account balances so the foreign-key references on those
@@ -270,7 +270,7 @@ class BackupImporter @Inject constructor(
             // Loans & groups: both DAOs respect the explicit `id` field on
             // @Insert when non-zero, so backup IDs are preserved.
             // Profiles: explicit primary key, but local defaults (1, 2)
-            // already exist — importProfilesAndBuildMap dedups by name and
+            // already exist — importProfilesAndBuildMap matches them and
             // returns a backup-id → final-local-id map so callers can
             // remap each entity's profileId field.
             backup.database.loans.insertEachCounting({ skippedRows++ }) { loan ->
@@ -287,7 +287,7 @@ class BackupImporter @Inject constructor(
                 check(exclusion.groupId in restoredGroupIds) { "Group ${exclusion.groupId} not in backup" }
                 database.transactionGroupDao().insertTripExclusion(exclusion)
             }
-            val profileIdMap = importProfilesAndBuildMap(backup.database.profiles)
+            val profileIdMap = importProfilesAndBuildMap(backup.database.profiles, replace = true)
 
             // Older backups (pre-v1.1) didn't serialize loans / groups,
             // and profiles were never in v1.0 either. The transactions
@@ -298,15 +298,14 @@ class BackupImporter @Inject constructor(
             // orphan pointer (ghost-linking unrelated transactions).
             // Strip orphan refs at import so those columns are NULL by
             // the time anything new is inserted; for profile_id we keep
-            // refs that still point at a surviving local profile.
+            // Personal and Business, which every phone has.
             val backupLoanIds = backup.database.loans.map { it.id }.toSet()
             val backupGroupIds = backup.database.transactionGroups.map { it.id }.toSet()
-            val survivingProfileIds = database.profileDao().getAllProfiles()
-                .map { it.id }.toSet()
             fun resolveProfileId(oldId: Long?): Long? = when {
                 oldId == null -> null
                 profileIdMap.containsKey(oldId) -> profileIdMap[oldId]
-                oldId in survivingProfileIds -> oldId
+                // A masked backup lists no profiles, and its added ones may be other people here.
+                oldId in SEEDED_PROFILE_IDS -> oldId
                 else -> null
             }
             fun cleanTransaction(tx: TransactionEntity): TransactionEntity = tx.copy(
@@ -492,6 +491,7 @@ class BackupImporter @Inject constructor(
 
             // Import preferences
             importPreferences(backup.preferences) { profileIdMap[it] }
+            userPreferencesRepository.forgetMissingProfiles(database.profileDao().getAllProfiles().map { it.id }.toSet())
 
             ImportResult.Success(
                 importedTransactions = importedTransactions,
@@ -621,13 +621,12 @@ class BackupImporter @Inject constructor(
             // balances can remap profile_id during insert (same hazard as
             // loans/groups — a stale backup profile_id can collide with a
             // future user-created profile and ghost-link transactions).
-            val profileIdMap = importProfilesAndBuildMap(backup.database.profiles)
-            val survivingProfileIds = database.profileDao().getAllProfiles()
-                .map { it.id }.toSet()
+            val profileIdMap = importProfilesAndBuildMap(backup.database.profiles, replace = false)
             fun resolveProfileId(oldId: Long?): Long? = when {
                 oldId == null -> null
                 profileIdMap.containsKey(oldId) -> profileIdMap[oldId]
-                oldId in survivingProfileIds -> oldId
+                // A masked backup lists no profiles, and its added ones may be other people here.
+                oldId in SEEDED_PROFILE_IDS -> oldId
                 else -> null
             }
 
@@ -1063,7 +1062,9 @@ class BackupImporter @Inject constructor(
         // Every row comes in as history. Where this phone already has a row at that account and
         // time, the backup's row still brings the account's settings, but the figure stays the phone's.
         balances.insertEachCounting(onSkip) { balance ->
+            // Not known here (a masked backup lists no profiles): an account this phone has stays put.
             val mappedProfileId = resolveProfileId(balance.profileId)
+                ?: database.accountBalanceDao().getLatestBalance(balance.bankName, balance.accountLast4)?.profileId
                 ?: ProfileEntity.PERSONAL_ID
             val newBalance = balance.remappedForMerge(mappedProfileId, oldToNewTransactionIdMap)
             val local = database.accountBalanceDao()
@@ -1283,54 +1284,45 @@ class BackupImporter @Inject constructor(
      * tables (transactions, account balances) can rewrite their profile_id
      * column to point at the surviving local profile.
      *
-     * Dedup priority:
-     *  1. Match by `name` — if a local profile with the same name already
-     *     exists, the backup profile is treated as the same logical profile
-     *     and we map to its local id (no insert).
-     *  2. No name match, original id unused locally — insert with the
-     *     backup's original id.
-     *  3. No name match, original id collides with a different local
-     *     profile — insert under a fresh id (max existing + 1) so we don't
-     *     overwrite the local row of a different identity.
-     *
-     * This keeps default profiles (Personal=1, Business=2) stable across
-     * imports because they match by name; only genuine new custom profiles
-     * get inserted.
+     *  1. Personal (1) and Business (2) map to themselves by id: they can be renamed, so matching
+     *     them by name would bring a renamed one back as a second profile. A full restore
+     *     ([replace]) takes the backup's name and colour; a merge keeps this phone's.
+     *  2. An added profile with an added local one's name (ignoring case) is that profile.
+     *  3. Otherwise it is inserted under its own id, or a fresh one if a local profile has that id
+     *     or a local budget still names it for a profile that was deleted.
      */
     private suspend fun importProfilesAndBuildMap(
-        profiles: List<ProfileEntity>
+        profiles: List<ProfileEntity>,
+        replace: Boolean
     ): Map<Long, Long> {
         if (profiles.isEmpty()) return emptyMap()
 
-        val existing = database.profileDao().getAllProfiles()
-        val existingByName = existing.associateBy { it.name }
-        val takenIds = existing.map { it.id }.toMutableSet()
-        var nextId = (takenIds.maxOrNull() ?: 0L) + 1
+        val dao = database.profileDao()
+        val (seeded, added) = dao.getAllProfiles().partition { it.id in SEEDED_PROFILE_IDS }
+        val addedByName = added.associateBy { it.name.trim().lowercase() }
+        val takenIds = (seeded + added).map { it.id }.toMutableSet()
+        var nextId = maxOf(dao.highestUsedId(), profiles.maxOf { it.id }) + 1
 
         val map = mutableMapOf<Long, Long>()
         for (profile in profiles) {
-            val matched = existingByName[profile.name]
-            val finalId = when {
-                matched != null -> matched.id
-                profile.id !in takenIds -> {
-                    database.profileDao().insert(profile)
-                    takenIds.add(profile.id)
-                    profile.id
-                }
-                else -> {
-                    // Advance past any ids that case 2 above has inserted
-                    // during this same loop, otherwise `nextId` might already
-                    // belong to a freshly-imported profile and trip the
-                    // UNIQUE PK constraint on insert.
-                    while (nextId in takenIds) nextId++
-                    val newId = nextId++
-                    database.profileDao().insert(profile.copy(id = newId))
-                    takenIds.add(newId)
-                    newId
-                }
+            // Personal and Business are the same two everywhere, whatever they are called.
+            if (profile.id in SEEDED_PROFILE_IDS) {
+                if (profile.id !in takenIds) dao.insert(profile) else if (replace) dao.update(profile)
+                takenIds += profile.id
+                map[profile.id] = profile.id
+                continue
             }
+            val matched = addedByName[profile.name.trim().lowercase()]
+            if (matched != null && replace) dao.update(profile.copy(id = matched.id))
+            val finalId = matched?.id
+                ?: (if (profile.id in takenIds || dao.countBudgets(profile.id) > 0) nextId++ else profile.id).also {
+                    dao.insert(profile.copy(id = it))
+                    takenIds += it
+                }
             map[profile.id] = finalId
         }
+        // A full restore leaves what the backup had. Everything filed under these is already gone.
+        if (replace) added.filter { it.id !in map.values }.forEach { dao.deleteById(it.id) }
         return map
     }
 
@@ -1561,6 +1553,9 @@ internal fun PennyWiseBackup.withCurrencyChosenBackfilled(): PennyWiseBackup {
     val balances = database.accountBalances.map { if ((it.bankName to it.accountLast4) in handMade) it.copy(currencyChosen = true) else it }
     return copy(database = database.copy(accountBalances = balances))
 }
+
+/** Every install has these two, under these ids. */
+private val SEEDED_PROFILE_IDS = setOf(ProfileEntity.PERSONAL_ID, ProfileEntity.BUSINESS_ID)
 
 /** The schema that records a currency the user chose (MIGRATION_80_81). */
 private const val CURRENCY_CHOSEN_SCHEMA = 81

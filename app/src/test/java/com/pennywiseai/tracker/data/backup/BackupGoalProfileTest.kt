@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.GoalEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import io.mockk.every
@@ -19,6 +20,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.math.BigDecimal
+import java.time.LocalDateTime
 
 /** The profile a goal is for comes back from a backup as this phone's id for it (#1695). */
 class BackupGoalProfileTest {
@@ -69,6 +71,9 @@ class BackupGoalProfileTest {
         assertTrue(sideWork != 3L)
         // "Lost" has no profile in the backup: listed everywhere rather than under a stranger's profile.
         assertEquals(mapOf("Everywhere" to null, "Side work" to sideWork, "Lost" to null), restored)
+        val names = runBlocking { db.profileDao().getAllProfiles() }.map { it.name }.toSet()
+        val own = if (strategy == ImportStrategy.MERGE) setOf("Family", "Unrelated") else emptySet()
+        assertEquals(own + "Side work", names)
     }
 
     @Test
@@ -83,5 +88,39 @@ class BackupGoalProfileTest {
         val json = backupJson.encodeToString(old).replace(Regex(""",\s*"profileId":\s*null"""), "")
         assertFalse(json.contains("profileId"))
         assertEquals(mapOf("Everywhere" to null), restore(json, ImportStrategy.REPLACE_ALL))
+    }
+
+    private fun restoredWithRenamedPersonal(strategy: ImportStrategy): List<String> = runBlocking {
+        db.profileDao().insertAll(listOf(ProfileEntity(1, "Personal", "#000000"), ProfileEntity(2, "Business", "#000000", 1)))
+        // The user renamed Personal, then used its old name for a profile of their own.
+        val renamed = backup.copy(
+            database = backup.database.copy(
+                profiles = listOf(ProfileEntity(1, "Me", "#111111"), ProfileEntity(2, "Business", "#000000", 1), ProfileEntity(3, "Personal", "#222222", 2)),
+                goals = listOf(goal(1, "Mine", 1), goal(2, "Own", 3))
+            )
+        )
+        assertEquals(mapOf("Mine" to 1L, "Own" to 3L), restore(backupJson.encodeToString(renamed), strategy))
+        db.profileDao().getAllProfiles().map { it.name }
+    }
+
+    @Test
+    fun `a full restore brings a renamed Personal back under its new name, not as another profile`() =
+        assertEquals(listOf("Me", "Business", "Personal"), restoredWithRenamedPersonal(ImportStrategy.REPLACE_ALL))
+
+    @Test
+    fun `a merge keeps this phone's name for Personal`() =
+        assertEquals(listOf("Personal", "Business", "Personal"), restoredWithRenamedPersonal(ImportStrategy.MERGE))
+
+    @Test
+    fun `a backup that lists no profiles never files an account under this phone's added ones`() = runBlocking {
+        db.profileDao().insertAll(listOf(ProfileEntity(1, "Personal", "#000000"), ProfileEntity(2, "Business", "#000000", 1), ProfileEntity(3, "Mother", "#000000", 2)))
+        fun account(last4: String, profile: Long) = AccountBalanceEntity(
+            bankName = "Test Bank", accountLast4 = last4, balance = BigDecimal.TEN, timestamp = LocalDateTime.of(2026, 12, 1, 9, 0), profileId = profile
+        )
+        val masked = backup.copy(database = DatabaseSnapshot(accountBalances = listOf(account("0002", 2), account("0003", 3), account("0004", 3))))
+        // This phone already has 0004, in Mother: it stays there.
+        db.accountBalanceDao().insertBalance(account("0004", 3))
+        restore(backupJson.encodeToString(masked), ImportStrategy.MERGE)
+        assertEquals(mapOf("0002" to 2L, "0003" to 1L, "0004" to 3L), db.accountBalanceDao().getAllLatestBalancesOnce().associate { it.accountLast4 to it.profileId })
     }
 }

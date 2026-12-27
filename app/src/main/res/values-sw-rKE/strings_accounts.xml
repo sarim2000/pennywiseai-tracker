@@ -142,7 +142,6 @@
     <string name="manage_accounts_reassign_move">Hamisha</string>
     <string name="manage_accounts_reassign_keep">Acha ilivyo</string>
     <string name="manage_accounts_hidden_badge">Imepuuzwa</string>
-    <string name="manage_accounts_business_badge">Biashara</string>
     <string name="manage_accounts_outstanding">Deni</string>
     <string name="manage_accounts_credit_limit">Kikomo cha Mkopo</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
@@ -163,8 +162,6 @@
     <!-- %1$d = day of month -->
     <string name="manage_accounts_menu_statement_date">Tarehe ya taarifa: %1$d</string>
     <string name="manage_accounts_menu_set_statement_date">Weka tarehe ya taarifa</string>
-    <string name="manage_accounts_menu_mark_personal">Weka kuwa Binafsi</string>
-    <string name="manage_accounts_menu_mark_business">Weka kuwa Biashara</string>
     <string name="manage_accounts_menu_set_alias">Weka jina mbadala</string>
     <string name="manage_accounts_menu_rename">Badilisha jina</string>
     <string name="manage_accounts_menu_edit_low_balance_alert">Hariri tahadhari ya salio la chini</string>

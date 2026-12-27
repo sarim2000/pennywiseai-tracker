@@ -129,9 +129,6 @@
     </plurals>
     <string name="txn_detail_label_status">Status</string>
     <string name="txn_detail_status_recurring">Recurring</string>
-    <string name="txn_detail_label_classification">Classification</string>
-    <string name="txn_detail_personal">Personal</string>
-    <string name="txn_detail_business">Business</string>
     <string name="txn_detail_label_account">Account</string>
     <string name="txn_detail_label_from">From</string>
     <string name="txn_detail_label_to">To</string>

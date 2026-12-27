@@ -49,8 +49,8 @@ import com.pennywiseai.tracker.presentation.common.filterIcon
 import com.pennywiseai.tracker.presentation.common.label
 import com.pennywiseai.tracker.ui.components.AccountFilterModeRow
 import com.pennywiseai.tracker.ui.components.CategoryIcon
+import com.pennywiseai.tracker.ui.components.ProfileBadge
 import com.pennywiseai.tracker.ui.components.displayName
-import com.pennywiseai.tracker.ui.components.profileIcon
 import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
@@ -196,7 +196,7 @@ internal fun TransactionFiltersSheet(
                             SheetChip(
                                 selected = selectedProfileId == profile.id,
                                 text = profile.displayName(),
-                                icon = profileIcon(profile),
+                                leading = { ProfileBadge(profile, FilterChipDefaults.IconSize) },
                                 onClick = { onProfileSelected(profile.id) }
                             )
                         }

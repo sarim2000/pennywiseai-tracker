@@ -178,6 +178,14 @@ data class GoalDetail(val goalId: Long) : NavKey
 @Serializable
 data class GoalEdit(val goalId: Long = -1L) : NavKey
 
+/** The list of profiles, to add and edit. */
+@Serializable
+data object Profiles : NavKey
+
+/** Create (profileId = -1) or edit a profile. */
+@Serializable
+data class ProfileEdit(val profileId: Long = -1L) : NavKey
+
 @Serializable
 data object Loans : NavKey
 

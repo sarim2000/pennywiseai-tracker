@@ -67,6 +67,7 @@ import com.pennywiseai.tracker.navigation.ImportStatement
 import com.pennywiseai.tracker.navigation.LearnedCategories
 import com.pennywiseai.tracker.navigation.Loans
 import com.pennywiseai.tracker.navigation.ManageAccounts
+import com.pennywiseai.tracker.navigation.Profiles
 import com.pennywiseai.tracker.navigation.RecurringTransactions
 import com.pennywiseai.tracker.navigation.Reimbursements
 import com.pennywiseai.tracker.navigation.Rules
@@ -144,6 +145,7 @@ internal fun settingsSearchIndex(sdkInt: Int = Build.VERSION.SDK_INT): List<Sett
     )
     section(
         R.string.settings_accounts_categories_title, R.string.settings_accounts_categories_summary, Icons.Default.AccountBalance, SettingsSection.ACCOUNTS,
+        Row(R.string.profiles_title, R.string.profiles_settings_subtitle, Profiles),
         Row(LearnedCategoriesR.string.learned_categories_title, LearnedCategoriesR.string.learned_categories_subtitle, LearnedCategories),
         Row(R.string.settings_card_spend_as_expense_title, R.string.settings_card_spend_as_expense_subtitle),
         Row(R.string.settings_show_unused_card_limit_title, R.string.settings_show_unused_card_limit_subtitle),

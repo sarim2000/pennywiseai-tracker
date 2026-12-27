@@ -310,6 +310,9 @@ fun ManageAccountsScreen(
                         accountToEdit = card
                         showEditDialog = true
                     },
+                    onSetProfile = { profileId ->
+                        viewModel.setAccountProfile(card.bankName, card.accountLast4, profileId)
+                    },
                     onSetStatementDay = { day ->
                         viewModel.setStatementDay(card.bankName, card.accountLast4, day)
                     }

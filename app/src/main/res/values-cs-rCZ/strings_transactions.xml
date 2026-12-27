@@ -104,9 +104,6 @@
     <!-- Label of a transaction detail row that names the user&apos;s rule(s) that ran on this transaction -->
     <string name="txn_detail_label_status">Stav</string>
     <string name="txn_detail_status_recurring">Opakování</string>
-    <string name="txn_detail_label_classification">Klasifikace</string>
-    <string name="txn_detail_personal">Osobní</string>
-    <string name="txn_detail_business">Podniky</string>
     <string name="txn_detail_label_account">Účet</string>
     <string name="txn_detail_label_from">Od</string>
     <string name="txn_detail_label_to">Komu</string>

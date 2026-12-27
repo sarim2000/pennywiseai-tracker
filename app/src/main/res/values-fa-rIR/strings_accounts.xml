@@ -144,7 +144,6 @@
     <string name="manage_accounts_reassign_move">انتقال</string>
     <string name="manage_accounts_reassign_keep">به همین شکل بماند</string>
     <string name="manage_accounts_hidden_badge">نادیده گرفته‌شده</string>
-    <string name="manage_accounts_business_badge">تجاری</string>
     <string name="manage_accounts_outstanding">باقیمانده</string>
     <string name="manage_accounts_credit_limit">سقف اعتبار</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
@@ -179,8 +178,6 @@
     <!-- %1$d = day of month -->
     <string name="manage_accounts_menu_statement_date">تاریخ صورتحساب: %1$d</string>
     <string name="manage_accounts_menu_set_statement_date">تنظیم تاریخ صورتحساب</string>
-    <string name="manage_accounts_menu_mark_personal">علامت‌گذاری به عنوان شخصی</string>
-    <string name="manage_accounts_menu_mark_business">علامت‌گذاری به عنوان تجاری</string>
     <string name="manage_accounts_menu_set_alias">تنظیم نام مستعار</string>
     <string name="manage_accounts_menu_rename">تغییر نام</string>
     <string name="manage_accounts_menu_edit_low_balance_alert">ویرایش هشدار موجودی کم</string>

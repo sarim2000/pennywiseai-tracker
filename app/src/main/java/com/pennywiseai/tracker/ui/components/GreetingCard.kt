@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
@@ -53,6 +55,7 @@ fun GreetingCard(
     profiles: List<ProfileEntity> = emptyList(),
     selectedProfileId: Long? = null,
     onProfileSelected: (Long?) -> Unit = {},
+    onManageProfiles: () -> Unit = {},
     isProEntitled: Boolean = false,
     /** A line under the name, e.g. when SMS were last read. */
     status: (@Composable () -> Unit)? = null,
@@ -97,17 +100,27 @@ fun GreetingCard(
             if (profiles.size > 1) {
                 var showProfileMenu by remember { mutableStateOf(false) }
                 Box {
-                    HeaderIcon(
-                        icon = profileFilterIcon(profiles, selectedProfileId),
-                        label = stringResource(R.string.greeting_profile_filter),
-                        onClick = { showProfileMenu = true }
-                    )
+                    val label = stringResource(R.string.greeting_profile_filter)
+                    IconButton(
+                        onClick = { showProfileMenu = true },
+                        modifier = Modifier
+                            .size(Dimensions.Component.minTouchTarget)
+                            .semantics { contentDescription = label },
+                        shapes = IconButtonDefaults.shapes()
+                    ) {
+                        ProfileFilterIcon(
+                            profiles.find { it.id == selectedProfileId },
+                            Dimensions.Icon.medium,
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     ProfileFilterDropdown(
                         expanded = showProfileMenu,
                         profiles = profiles,
                         selectedProfileId = selectedProfileId,
                         onProfileSelected = onProfileSelected,
-                        onDismiss = { showProfileMenu = false }
+                        onDismiss = { showProfileMenu = false },
+                        onManage = onManageProfiles
                     )
                 }
             }

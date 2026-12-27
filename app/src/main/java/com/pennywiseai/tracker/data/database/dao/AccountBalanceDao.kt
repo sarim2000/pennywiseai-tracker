@@ -18,7 +18,7 @@ import java.time.LocalDateTime
  * ponytail: "card" is matched in the languages the parsers read it in; a bank whose card SMS has
  * no such word (STC Bank) keeps its leftover. Store isFromCard on the row if that matters.
  */
-private const val NOT_A_LINKED_CARDS_LEFTOVER = """
+internal const val NOT_A_LINKED_CARDS_LEFTOVER = """
     NOT EXISTS (
         SELECT 1 FROM cards c
         INNER JOIN account_balances linked

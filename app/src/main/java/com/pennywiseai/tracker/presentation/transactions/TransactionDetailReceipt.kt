@@ -15,12 +15,11 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Warning
@@ -66,6 +65,7 @@ import com.pennywiseai.tracker.ui.LocalSharedTransitionScope
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.CategoryIcon
+import com.pennywiseai.tracker.ui.components.LocalProfiles
 import com.pennywiseai.tracker.ui.components.SettledCheck
 import com.pennywiseai.tracker.ui.components.SplitBreakdownCard
 import com.pennywiseai.tracker.ui.components.SplitItem
@@ -77,6 +77,7 @@ import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.TransactionAvatar
 import com.pennywiseai.tracker.ui.components.cards.needsCategory
 import com.pennywiseai.tracker.ui.components.cards.unsorted
+import com.pennywiseai.tracker.ui.components.displayName
 import com.pennywiseai.tracker.ui.components.mascot.Mascot
 import com.pennywiseai.tracker.ui.components.mascot.MascotMood
 import com.pennywiseai.tracker.ui.icons.CategoryMapping
@@ -638,14 +639,14 @@ private fun moreRows(
     accountCurrency: String?,
     discrepancy: com.pennywiseai.tracker.data.ledger.BalanceDiscrepancy?
 ): List<DetailRowSlot> {
-    val effectiveProfileId = transaction.profileId ?: accountProfileId
-    val isEffectivelyBusiness = effectiveProfileId == ProfileEntity.BUSINESS_ID
+    val profiles = LocalProfiles.current
+    val profile = (transaction.profileId ?: accountProfileId ?: ProfileEntity.PERSONAL_ID).let { id -> profiles.firstOrNull { it.id == id } }
     val tagsLabel = pluralStringResource(R.plurals.txn_detail_label_tags, tags.size)
     val rulesLabel = pluralStringResource(R.plurals.txn_detail_label_rules, rules.size)
     val recurringLabel = stringResource(R.string.txn_detail_label_status)
     val recurringValue = stringResource(R.string.txn_detail_status_recurring)
-    val classificationLabel = stringResource(R.string.txn_detail_label_classification)
-    val classificationValue = stringResource(if (isEffectivelyBusiness) R.string.txn_detail_business else R.string.txn_detail_personal)
+    val profileLabel = stringResource(R.string.txn_list_filter_profile)
+    val profileName = profile?.displayName()
     val fromLabel = stringResource(R.string.txn_detail_label_from)
     val toLabel = stringResource(R.string.txn_detail_label_to)
     val balanceLabel = stringResource(R.string.txn_detail_label_balance)
@@ -673,13 +674,8 @@ private fun moreRows(
         if (transaction.isRecurring) {
             add { DetailValueRow(it, Icons.Default.Repeat, recurringLabel, recurringValue) }
         }
-        add {
-            DetailValueRow(
-                it,
-                if (isEffectivelyBusiness) Icons.Outlined.Business else Icons.Outlined.Person,
-                classificationLabel,
-                classificationValue
-            )
+        profileName?.let { name ->
+            add { DetailValueRow(it, Icons.Outlined.AccountCircle, profileLabel, name) }
         }
         if (!pairedTransfer) {
             transaction.fromAccount?.let { from ->

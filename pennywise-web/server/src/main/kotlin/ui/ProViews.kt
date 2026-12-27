@@ -30,13 +30,22 @@ object ProViews {
         val offerCadence: String? = null,
     )
 
-    // The Diwali code lives in the Dodo dashboard: 25% off Annual and Lifetime,
+    // The New Year code lives in the Dodo dashboard: 25% off Annual and Lifetime,
     // first cycle only. These figures must match it.
-    const val OFFER_CODE = "DIWALI25"
-    private val OFFER_ENDS: Instant = Instant.parse("2026-11-10T18:29:59Z") // 11:59:59 pm IST
+    const val OFFER_CODE = "HELLO2027"
+    private val OFFER_STARTS: Instant = Instant.parse("2026-12-30T18:30:00Z") // 31 Dec, midnight IST
+    private val OFFER_ENDS: Instant = Instant.parse("2027-01-04T18:30:00Z") // 5 Jan, midnight IST
 
-    /** Checked per request, so the offer leaves the site without a deploy. */
-    fun offerActive(now: Instant = Instant.now()) = !now.isAfter(OFFER_ENDS)
+    /** Checked per request, so the offer comes and goes without a deploy. */
+    fun offerActive(now: Instant = Instant.now()) = now >= OFFER_STARTS && now < OFFER_ENDS
+
+    /** When the offer next starts or ends, if it still will. */
+    fun offerChangesAt(now: Instant = Instant.now()): Instant? = listOf(OFFER_STARTS, OFFER_ENDS).firstOrNull { it > now }
+
+    /** Every page that shows the offer sends this, so no edge copy outlives the prices on it (src/edge-cache.js). */
+    fun ApplicationCall.expireWithOffer() {
+        offerChangesAt()?.let { response.headers.append("X-Valid-Until", it.toEpochMilli().toString()) }
+    }
 
     // Live Dodo product IDs — see memory/dodo-products-and-pricing.
     val plans = listOf(
@@ -164,6 +173,7 @@ object ProViews {
     )
 
     suspend fun ApplicationCall.respondProPage() {
+        expireWithOffer()
         val offer = offerActive()
         respondHtml(HttpStatusCode.OK) {
             lang = "en"
@@ -290,9 +300,15 @@ object ProViews {
 
     private fun FlowContent.offerPanel() {
         section(classes = "offer") {
-            id = "diwali-offer"
-            h2 { +"25% off Pro for Diwali" }
-            p { +"On Annual and Lifetime, until 11:59 pm IST on 10 November. Enter this code at checkout." }
+            id = "new-year-offer"
+            // Rests on 2027; the last digit rolls over from 6 as the page opens.
+            div(classes = "year") {
+                attributes["aria-hidden"] = "true"
+                +"202"
+                span(classes = "year-digit") { span { +"6" }; span { +"7" } }
+            }
+            h2 { +"That’s a wrap on 2026."; br(); +"Pro is 25% off." }
+            p { +"On Annual and Lifetime, until 11:59 pm IST on 4 January. Enter this code at checkout." }
             button(type = ButtonType.button, classes = "offer-code") {
                 attributes["data-code"] = OFFER_CODE
                 span(classes = "offer-code-value") { +OFFER_CODE }
@@ -301,12 +317,12 @@ object ProViews {
                     +"Copy code"
                 }
             }
-            div(classes = "diyas") {
+            div(classes = "sky") {
                 attributes["aria-hidden"] = "true"
-                repeat(11) { i ->
-                    span(classes = "diya") {
+                repeat(7) { i ->
+                    span(classes = "firework") {
                         style = "--i:$i"
-                        unsafe { +diyaSvg }
+                        unsafe { +fireworkSvg }
                     }
                 }
             }
@@ -314,13 +330,19 @@ object ProViews {
         script { unsafe { +offerScript } }
     }
 
-    private const val diyaSvg = """<svg viewBox="0 0 64 72"><g class="flame"><path fill="#FF8F3A" d="M32 12c6 12 11 20 0 34c-11-14-6-22 0-34z"/><path fill="#FFE08A" d="M32 26c3 6 5 10 0 19c-5-9-3-13 0-19z"/></g><path fill="#B4592C" d="M4 48c6 18 44 22 54 3l5-5c-7 1-13 3-18 3c-14 1-28 1-41-1z"/><path fill="#3E1B12" d="M9 48c12 3 28 3 40 0c-11 5-29 5-40 0z"/></svg>"""
+    // One rocket: a trail up from the ground, then two rings of sparks (12 long, 12 short).
+    private val fireworkSvg = buildString {
+        append("""<svg viewBox="0 0 100 130"><path class="trail" d="M50 900V60"/><g class="burst">""")
+        repeat(12) { append("""<path class="spark" transform="rotate(${it * 30} 50 50)" d="M50 34V6"/>""") }
+        repeat(12) { append("""<circle class="ember" transform="rotate(${it * 30 + 15} 50 50)" cx="50" cy="16" r="2.4"/>""") }
+        append("</g></svg>")
+    }
 
     private const val checkSvg = """<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9.55 17.6 4.4 12.45l1.6-1.6 3.55 3.55 8.45-8.45 1.6 1.6z"/></svg>"""
 
     private const val offerScript = """
         (function () {
-          var panel = document.getElementById('diwali-offer');
+          var panel = document.getElementById('new-year-offer');
           var button = panel.querySelector('.offer-code');
           var action = panel.querySelector('.offer-code-action');
           button.addEventListener('click', function () {
@@ -401,15 +423,15 @@ object ProViews {
         }
     """
 
-    // A warm Diwali container (flat — no gradients) with its own light/dark roles.
-    // Everything rests in its lit, final state; the animations only run from dark
-    // to there, so reduced motion just switches them off.
+    // Midnight on 31 December: a night-sky container (flat — no gradients) in both themes.
+    // Everything rests in its final state (2027, fireworks open); the animations only
+    // lead up to there, so reduced motion just switches them off.
     private val offerStyles = """
-        :root { --offer-bg: #FFDCBE; --offer-on: #2C1600; --offer-on-variant: #5A3A1C; --offer-accent: #8B5000; --offer-on-accent: #FFFFFF; }
+        :root { --offer-bg: #14204A; --offer-on: #FFFFFF; --offer-on-variant: #C9D3F5; --offer-accent: #FFC65C; --offer-on-accent: #2B1B00; --offer-price: #1F4FC4; }
         @media (prefers-color-scheme: dark) {
-          :root { --offer-bg: #45290C; --offer-on: #FFDCBE; --offer-on-variant: #F0CBA8; --offer-accent: #FFB95C; --offer-on-accent: #4A2800; }
+          :root { --offer-bg: #1B2A5E; --offer-price: #FFC65C; }
         }
-        .offer { overflow: hidden; margin: 36px 0 0; padding: clamp(24px, 5vw, 44px) clamp(20px, 5vw, 44px) 0; border-radius: var(--r-2xl); background: var(--offer-bg); color: var(--offer-on); }
+        .offer { position: relative; overflow: hidden; margin: 36px 0 0; padding: clamp(24px, 5vw, 44px) clamp(20px, 5vw, 44px) 0; border-radius: var(--r-2xl); background: var(--offer-bg); color: var(--offer-on); }
         .offer h2 { font-size: clamp(32px, 6vw, 52px); line-height: 1.04; letter-spacing: -.03em; font-weight: 800; color: var(--offer-on); margin: 0 0 12px; }
         .offer p { color: var(--offer-on-variant); font-size: 17px; line-height: 1.5; max-width: 52ch; margin: 0 0 22px; }
         .offer button.offer-code { display: inline-flex; align-items: center; gap: 14px; height: auto; padding: 8px 8px 8px 20px; background: color-mix(in srgb, var(--offer-accent) 10%, transparent); color: var(--offer-on); border: 2px dashed var(--offer-accent); border-radius: var(--r-full); cursor: pointer; transition: background .2s; }
@@ -418,24 +440,51 @@ object ProViews {
         .offer button.offer-code:focus-visible { outline: 3px solid var(--offer-on); outline-offset: 3px; border-radius: var(--r-full); }
         .offer-code-value { font-family: var(--mono); font-size: 20px; font-weight: 500; letter-spacing: .06em; }
         .offer-code-action { background: var(--offer-accent); color: var(--offer-on-accent); font-weight: 700; font-size: 14px; padding: 8px 16px; border-radius: var(--r-full); }
-        .diyas { display: flex; justify-content: space-between; margin: clamp(22px, 4vw, 36px) -6px 0; }
-        .diya { position: relative; display: block; width: clamp(34px, 7vw, 62px); }
-        .diya svg { position: relative; display: block; width: 100%; height: auto; overflow: visible; transform-origin: 50% 100%; }
-        .flame { transform-box: fill-box; transform-origin: 50% 100%; animation: diya-light .6s calc(var(--i) * 130ms + 300ms) both cubic-bezier(.2,1.5,.4,1), diya-flicker calc(1.7s + var(--i) * 110ms) calc(var(--i) * 130ms + 900ms) infinite ease-in-out; }
-        .offer.flare .diya svg { animation: diya-flare .6s calc(var(--i) * 30ms) ease-out; }
+        .year { display: flex; font-family: var(--display); font-size: clamp(72px, 17vw, 168px); font-weight: 800; line-height: 1; letter-spacing: -.05em; font-variant-numeric: tabular-nums; color: var(--offer-accent); margin: 0 0 clamp(10px, 2vw, 18px); }
+        .year-digit { display: block; height: 1em; overflow: hidden; padding-right: .06em; }
+        .year-digit span { display: block; height: 1em; transform: translateY(-100%); animation: year-roll .9s .7s both cubic-bezier(.6,-.2,.2,1.15); }
+        .sky { display: flex; align-items: flex-end; justify-content: space-between; margin: clamp(8px, 2vw, 16px) -8px 0; }
+        .firework { display: block; width: clamp(38px, 11vw, 104px); }
+        .firework svg { display: block; width: 100%; height: auto; overflow: visible; }
+        .firework:nth-child(3n+1) { color: #FFC65C; }
+        .firework:nth-child(3n+2) { color: #8FB0FF; }
+        .firework:nth-child(3n) { color: #FF9E8A; }
+        .firework:nth-child(even) { margin-bottom: clamp(-30px, -3vw, -10px); }
+        /* Wide screens: the bursts fill the sky beside the text instead of a strip under it. */
+        @media (min-width: 961px) {
+          .offer { padding-bottom: 44px; }
+          .offer > :not(.sky) { position: relative; z-index: 1; }
+          .offer p { max-width: 44ch; }
+          .sky { position: absolute; inset: 0 0 0 60%; margin: 0; }
+          .firework, .firework:nth-child(even) { position: absolute; margin: 0; left: var(--x); top: var(--y); width: var(--w); }
+          .firework:nth-child(1) { --x: 1%; --y: 68%; --w: 80px; }
+          .firework:nth-child(2) { --x: 14%; --y: 7%; --w: 150px; }
+          .firework:nth-child(3) { --x: 66%; --y: 12%; --w: 116px; }
+          .firework:nth-child(4) { --x: 42%; --y: 36%; --w: 176px; }
+          .firework:nth-child(5) { --x: 21%; --y: 52%; --w: 92px; }
+          .firework:nth-child(6) { --x: 80%; --y: 60%; --w: 84px; }
+          .firework:nth-child(7) { --x: 83%; --y: 38%; --w: 60px; }
+        }
+        .trail { stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 2 7; opacity: .3; fill: none; }
+        .spark { stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; fill: none; }
+        .ember { fill: currentColor; }
+        .trail { stroke-dashoffset: 0; animation: trail-rise .5s calc(var(--i) * 170ms + 1.2s) both ease-out; }
+        .burst { transform-box: view-box; transform-origin: 50px 50px; animation: burst-open .7s calc(var(--i) * 170ms + 1.6s) both cubic-bezier(.2,1.4,.4,1), burst-glow 3.2s calc(var(--i) * 310ms + 2.6s) infinite ease-in-out; }
+        .offer.flare .burst { animation: burst-open .7s calc(var(--i) * 60ms) both cubic-bezier(.2,1.4,.4,1); }
         .plan-was { position: relative; align-self: flex-start; height: 23px; line-height: 23px; margin-top: 14px; color: var(--on-variant); font-size: 16px; font-variant-numeric: tabular-nums; }
         .plan.featured .plan-was { color: inherit; }
         .plan-was:not(:empty)::after { content: ""; position: absolute; left: -2px; right: -2px; top: 52%; height: 1.5px; background: currentColor; transform-origin: left; animation: price-strike .4s 1.7s both ease-out; }
-        .plan-price.plan-price-offer { color: var(--offer-accent); animation: price-arrive .5s 1.95s both cubic-bezier(.2,1.2,.4,1); }
+        .plan-price.plan-price-offer { color: var(--offer-price); animation: price-arrive .5s 1.95s both cubic-bezier(.2,1.2,.4,1); }
         .plan-was + .plan-price { margin-top: 0; }
-        @keyframes diya-light { from { opacity: 0; transform: scale(.1, .1); } }
-        @keyframes diya-flicker { 0%, 100% { transform: scale(1, 1) rotate(0); } 30% { transform: scale(.95, 1.06) rotate(-2deg); } 65% { transform: scale(1.03, .96) rotate(1.5deg); } }
-        @keyframes diya-flare { 40% { transform: translateY(-6px) scale(1.12); } }
+        @keyframes year-roll { from { transform: translateY(0); } }
+        @keyframes trail-rise { from { opacity: 0; transform: translateY(60px); } }
+        @keyframes burst-open { from { opacity: 0; transform: scale(.05) rotate(-20deg); } }
+        @keyframes burst-glow { 50% { opacity: .55; transform: scale(.93); } }
         @keyframes price-strike { from { transform: scaleX(0); } }
         @keyframes price-arrive { from { opacity: 0; transform: translateY(8px); } }
-        @media (max-width: 640px) { .diya:nth-child(n+8), .plan-was:empty { display: none; } }
+        @media (max-width: 640px) { .firework:nth-child(n+6), .plan-was:empty { display: none; } }
         @media (prefers-reduced-motion: reduce) {
-          .flame, .plan-was::after, .plan-price-offer, .offer.flare .diya svg { animation: none !important; }
+          .year-digit span, .trail, .burst, .offer.flare .burst, .plan-was::after, .plan-price-offer { animation: none !important; }
         }
     """
 }

@@ -109,7 +109,7 @@ fun ProfileBadge(profile: ProfileEntity, size: Dp, modifier: Modifier = Modifier
     ) {
         Text(
             text = letter,
-            style = if (size >= Dimensions.Icon.list) MaterialTheme.typography.titleMediumEmphasized else MaterialTheme.typography.labelMediumEmphasized,
+            style = if (size >= Dimensions.Icon.list) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.inkOnWash(color, Dimensions.Alpha.categoryTint)
         )
     }

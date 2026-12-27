@@ -668,6 +668,27 @@ class DeleteKeepsStatedBalanceTest {
     }
 
     @Test
+    fun `a linked debit card's spend turned into a transfer still leaves its account once`() {
+        debitCards[BANK to CARD] = ACCT
+        onCard += 2
+        withoutLaterAnchor()
+        val before = snapshot()
+        val spend = txn(2)
+        val transfer = spend.copy(transactionType = TransactionType.TRANSFER, fromAccount = CARD, fromBankName = BANK)
+
+        runBlocking { repo.reflectTransactionEdit(spend, transfer) }
+        assertEquals("the money left either way", before, snapshot())
+        runBlocking { repo.reflectTransactionEdit(transfer, spend) }
+        assertEquals("and back", before, snapshot())
+        runBlocking { repo.reflectTransactionEdit(spend, transfer) }
+        assertEquals("a duplicate is refunded", CARD, runBlocking { repo.duplicateToRefund(transfer) }?.fromAccount)
+        runBlocking { repo.applyDeleteBalanceShift(transfer) }
+        assertEquals(listOf(9 to "1000.00", 10 to "1000.00", 11 to "950.00"), history())
+        runBlocking { repo.applyRestoreBalanceShift(transfer) }
+        assertEquals(before, snapshot())
+    }
+
+    @Test
     fun `a linked debit card's duplicate still in the balance is refunded`() {
         debitCards[BANK to CARD] = ACCT
         onCard += 2

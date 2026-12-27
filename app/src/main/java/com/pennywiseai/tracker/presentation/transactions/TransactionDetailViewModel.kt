@@ -928,9 +928,13 @@ class TransactionDetailViewModel @Inject constructor(
         }
     }
 
+    /** A typed number says nothing of its bank, so one picked from the list before it goes; see [resolvedBankName]. */
     fun updateAccountNumber(accountNumber: String?) {
         _editableTransaction.update { current ->
-            current?.copy(accountNumber = if (accountNumber.isNullOrEmpty()) null else accountNumber)
+            current?.copy(
+                accountNumber = if (accountNumber.isNullOrEmpty()) null else accountNumber,
+                bankName = editStart?.bankName ?: current.bankName
+            )
         }
     }
 

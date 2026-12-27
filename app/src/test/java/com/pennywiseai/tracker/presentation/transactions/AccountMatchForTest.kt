@@ -58,6 +58,7 @@ class AccountMatchForTest {
     fun `a typed number takes the bank of the only account that has it`() {
         val row = row("9999", "Paytm")
         assertEquals("HDFC Bank", listOf(hdfc).bankFor("1155", "Paytm", row))
+        assertEquals("the full number", "HDFC Bank", listOf(hdfc).bankFor("XXXXXX1155", "Paytm", row))
         assertEquals("two accounts have it", "Paytm", listOf(wallet, hdfc).bankFor("1155", "Paytm", row))
         assertEquals("nobody has it", "Paytm", listOf(hdfc).bankFor("115", "Paytm", row))
         assertEquals("no known bank", "HDFC Bank", listOf(hdfc).bankFor("1155", "Manual Entry", row("1155", "Manual Entry")))

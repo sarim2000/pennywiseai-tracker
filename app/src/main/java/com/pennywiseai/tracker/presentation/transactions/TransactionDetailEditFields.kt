@@ -484,11 +484,13 @@ internal fun List<TransactionDetailViewModel.AccountInfo>.matchFor(
     if (accountNumber.isNullOrBlank()) {
         return if (accountNumber != null && bankName != null) find { it.accountLast4 == accountNumber && it.bankName == bankName } else null
     }
-    val sameNumber = filter {
-        it.accountLast4 == accountNumber ||
-            (it.accountLast4.length >= 4 && accountNumber.endsWith(it.accountLast4))
-    }
+    val sameNumber = withNumber(accountNumber)
     return if (isUnknownBank(bankName)) sameNumber.singleOrNull() else sameNumber.find { it.bankName == bankName }
+}
+
+/** Accounts [accountNumber] names, by their last 4 or by the full number typed out. */
+private fun List<TransactionDetailViewModel.AccountInfo>.withNumber(accountNumber: String) = filter {
+    it.accountLast4 == accountNumber || (it.accountLast4.length >= 4 && accountNumber.endsWith(it.accountLast4))
 }
 
 /** No bank, or the placeholder a hand-added row without an account is saved under. */
@@ -505,5 +507,5 @@ internal fun List<TransactionDetailViewModel.AccountInfo>.bankFor(
     opened: TransactionEntity?
 ): String? {
     if (accountNumber == opened?.accountNumber && !isUnknownBank(bankName)) return bankName
-    return filter { it.accountLast4 == accountNumber }.singleOrNull()?.bankName ?: bankName
+    return accountNumber?.let { withNumber(it) }?.singleOrNull()?.bankName ?: bankName
 }

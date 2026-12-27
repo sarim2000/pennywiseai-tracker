@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -36,19 +37,37 @@ class TransactionDetailUnsavedEditsTest {
         every { unifiedCurrencyMode } returns flowOf(false)
     }
 
+    private val accounts = mockk<com.pennywiseai.tracker.data.repository.AccountBalanceRepository>(relaxed = true) {
+        every { profileAccountKeys() } returns flowOf(emptyMap())
+    }
+
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
     @After fun tearDown() = Dispatchers.resetMain()
 
+    private fun openedVm() = TransactionDetailViewModel(
+        transactions, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
+        accounts, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
+        mockk(relaxed = true), mockk(relaxed = true), prefs, mockk(relaxed = true),
+        mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
+        mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true)
+    ).apply { loadTransaction(1) }
+
+    @Test
+    fun `typing the number back after picking another account restores its bank`() {
+        coEvery { transactions.getTransactionById(1) } returns stored.copy(accountNumber = "2222", bankName = "HDFC Bank")
+        val vm = openedVm()
+        vm.enterEditMode()
+        vm.selectAccount("9999", "Axis Bank")
+        assertEquals("Axis Bank", vm.resolvedBankName(vm.editableTransaction.value!!))
+        vm.updateAccountNumber(null)
+        vm.updateAccountNumber("2222")
+        assertEquals("HDFC Bank", vm.resolvedBankName(vm.editableTransaction.value!!))
+        assertFalse(vm.hasUnsavedEdits.value)
+    }
+
     @Test
     fun `an edit is unsaved only while it differs from the opened transaction`() {
-        val vm = TransactionDetailViewModel(
-            transactions, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
-            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
-            mockk(relaxed = true), mockk(relaxed = true), prefs, mockk(relaxed = true),
-            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
-            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true)
-        ).apply { loadTransaction(1) }
-
+        val vm = openedVm()
         vm.enterEditMode()
         assertFalse("opening the editor changes nothing", vm.hasUnsavedEdits.value)
         vm.updateAmount("55")

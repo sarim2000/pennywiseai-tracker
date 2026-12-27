@@ -21,8 +21,8 @@ Regenerate either with `GOLDEN_REGEN=1 ./gradlew :core:decimal:testAndroidHostTe
 
 | | Rule | Code |
 |---|---|---|
-| Write | `BigDecimal.toString()` | `Converters.kt:28-31`; SQL written by migrations does the same (`PennyWiseMigrations.kt:689`) |
-| Read | `BigDecimal(String)`: an optional sign, digits with at most one `.`, an optional `e`/`E` exponent. Any Unicode decimal digit counts (`"١٢٣"` reads as 123). Anything else throws, so the row fails to load | `Converters.kt:33-36` |
+| Write | `BigDecimal.toString()` | `Converters.kt`; SQL written by migrations does the same (`PennyWiseMigrations.kt`) |
+| Read | `BigDecimal(String)`: an optional sign, digits with at most one `.`, an optional `e`/`E` exponent. Any Unicode decimal digit counts (`"١٢٣"` reads as 123). Anything else throws, so the row fails to load | `Converters.kt` |
 
 `toString()` keeps the scale (`450.00` stays `450.00`, never `450`). It uses
 **scientific notation** when the scale is negative, or when the adjusted exponent
@@ -38,19 +38,19 @@ Regenerate either with `GOLDEN_REGEN=1 ./gradlew :core:decimal:testAndroidHostTe
 | 0, 7 | `0E-7` | |
 
 No writer today is known to store a negative-scale amount: the statement importer
-resets the scale to 2 after `stripTrailingZeros()` (`StatementTable.kt:268`). But
+resets the scale to 2 after `stripTrailingZeros()` (`StatementTable.kt`). But
 nothing prevents one, so **readers must accept every form above**. SQL compares amounts
-with `CAST(amount AS REAL)` (`TransactionDao.kt:87,669`), which reads every form.
+with `CAST(amount AS REAL)` (`TransactionDao.kt`), which reads every form.
 
 ### Date-times: `LocalDateTime` as TEXT
 
-**Write**, `Converters.kt:38-41`: `DateTimeFormatter.ISO_LOCAL_DATE_TIME`.
+**Write**, `Converters.kt`: `DateTimeFormatter.ISO_LOCAL_DATE_TIME`.
 
 - **Seconds are always written**: `2026-11-01T10:00:00`. `LocalDateTime.toString()` would write `2026-11-01T10:00`.
 - The fraction has as many digits as it needs, up to 9, with trailing zeros dropped: `.5`, `.12`, `.000000001`. `toString()` pads to groups of three (`.500`).
 - The year has four digits. Past 9999 it takes a `+` (`+10000-01-01T00:00:00`). Negative years take a `-` and are padded (`-0001-…`).
 
-**Read**, `Converters.kt:43-54`: the fast path `parseStoredDateTime` (`Converters.kt:180-218`).
+**Read**, `Converters.kt`: the fast path `parseStoredDateTime` (`Converters.kt`).
 For anything it doesn't take, `ISO_LOCAL_DATE_TIME` is tried (STRICT), then
 `ofPattern("yyyy-MM-dd HH:mm:ss")` (strict parsing, SMART resolving). If both fail, the
 read **throws**. The app's `StoredDateTimeParseTest` pins the fast path to that chain.
@@ -60,8 +60,8 @@ Forms that are really in databases, and where they come from:
 | Form | Example | Written by |
 |---|---|---|
 | ISO, seconds, minimal fraction | `2026-11-01T10:00:00`, `…:00.5` | `Converters.fromLocalDateTime`: every entity write |
-| ISO with milliseconds, local time | `2026-11-01T10:00:00.123` | DAO SQL `strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime')`, e.g. `CategoryDao.kt:102`, `TransactionDao.kt:142`, `LoanDao.kt:106` |
-| Space-separated, **UTC** | `2026-11-01 10:00:00` | DAO SQL `datetime('now')`: `SubscriptionDao.kt:56`, `RecurringTransactionDao.kt:40`, `BudgetDao.kt:86`, `DatabaseModule.kt:322`, `PennyWiseMigrations.kt:818`. These `updated_at` values are UTC while the app's own writes are device-local time. Faithfully reproduce, don't "fix", during a port |
+| ISO with milliseconds, local time | `2026-11-01T10:00:00.123` | DAO SQL `strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime')`, e.g. `CategoryDao.kt`, `TransactionDao.kt`, `LoanDao.kt` |
+| Space-separated, **UTC** | `2026-11-01 10:00:00` | DAO SQL `datetime('now')`: `SubscriptionDao.kt`, `RecurringTransactionDao.kt`, `BudgetDao.kt`, `DatabaseCallback.kt`, `PennyWiseMigrations.kt`. These `updated_at` values are UTC while the app's own writes are device-local time. Faithfully reproduce, don't "fix", during a port |
 | ISO without seconds | `2026-11-01T10:00` | Older writers (`toString()`). Read by the fast path |
 
 What the reader does with each shape (all rows are in `stored-formats.tsv`):
@@ -87,20 +87,21 @@ What the reader does with each shape (all rows are in `stored-formats.tsv`):
 than the writer writes (`2026-11-01 08:30:15` and `2026-11-01T00:00` sort before
 `2026-11-01T00:00:00`, and `2026-10-31 24:00:00` reads as November 1), `dateQueryWindow`
 widens the SQL window by two days before and one after, and callers filter the parsed
-values (`DateQueryWindow.kt:5-14`).
+values (`DateQueryWindow.kt`).
 
 ### Dates: `LocalDate` as TEXT
 
 | | Rule | Code |
 |---|---|---|
-| Write | `ISO_LOCAL_DATE`: `2026-11-01`, same year rules as above | `Converters.kt:56-59` |
-| Read | `"0000-00-00"` or blank → `null`. Otherwise a STRICT `ISO_LOCAL_DATE` parse of the whole text; anything else (`2026-02-30`, `2026-11-01T00:00`, `2026-11-1`, a trailing space) → `null` with a log line, never a throw | `Converters.kt:61-75` |
+| Write | `ISO_LOCAL_DATE`: `2026-11-01`, same year rules as above | `Converters.kt` |
+| Read | `"0000-00-00"` or blank → `null`. Otherwise a STRICT `ISO_LOCAL_DATE` parse of the whole text; anything else (`2026-02-30`, `2026-11-01T00:00`, `2026-11-1`, a trailing space) → `null` with a log line, never a throw | `Converters.kt` |
 
 ### Everything else
 
 | Kotlin type | Stored as | Code |
 |---|---|---|
-| Enums (`TransactionType`, `SubscriptionState`, `BudgetPeriodType`, `LoanStatus`, `WebhookDataType`, …) | TEXT, the constant's `name`; read with `valueOf`, which throws on an unknown name | `Converters.kt:77-170` |
+| Enums (`TransactionType`, `SubscriptionState`, `BudgetPeriodType`, `LoanStatus`, `WebhookDataType`, …) | TEXT, the constant's `name`; read with `valueOf`, which throws on an unknown name | `Converters.kt` |
+| `Set<String>` (a budget's accounts) | TEXT, a JSON array of strings | `Converters.kt` |
 | `Boolean` | INTEGER `0` / `1` (Room) | |
 | `Int`, `Long` | INTEGER | |
 | `String` | TEXT | |
@@ -109,16 +110,16 @@ values (`DateQueryWindow.kt:5-14`).
 
 | Type | JSON | Read | Code |
 |---|---|---|---|
-| `BigDecimal` | a string of `toPlainString()`: `"450.00"`, `"1000"` for `1E+3`, `"0"` for `0E+2`, `"0.0000001"` for `1E-7` | `BigDecimal(decodeString())`. `isLenient` also takes unquoted numbers (`499.00`, `1e3`) | `BackupSerializers.kt:32-42` |
-| `LocalDateTime` | `ISO_LOCAL_DATE_TIME`, as in the database | STRICT `ISO_LOCAL_DATE_TIME` only: no space form, no SMART fixes. `"2026-10-31 24:00:00"` **throws** | `BackupSerializers.kt:44-56` |
-| `LocalDate` | `ISO_LOCAL_DATE` | STRICT `ISO_LOCAL_DATE` | `BackupSerializers.kt:58-70` |
+| `BigDecimal` | a string of `toPlainString()`: `"450.00"`, `"1000"` for `1E+3`, `"0"` for `0E+2`, `"0.0000001"` for `1E-7` | `BigDecimal(decodeString())`. `isLenient` also takes unquoted numbers (`499.00`, `1e3`) | `BackupSerializers.kt` |
+| `LocalDateTime` | `ISO_LOCAL_DATE_TIME`, as in the database | STRICT `ISO_LOCAL_DATE_TIME` only: no space form, no SMART fixes. `"2026-10-31 24:00:00"` **throws** | `BackupSerializers.kt` |
+| `LocalDate` | `ISO_LOCAL_DATE` | STRICT `ISO_LOCAL_DATE` | `BackupSerializers.kt` |
 | Enums | the constant's name | | kotlinx default |
-| `_created` (metadata) | `LocalDateTime.now().toString()`: **not** the formatter, so zero seconds are dropped and fractions are padded to groups of three | informational, never parsed for import | `BackupModels.kt:36-37` |
+| `_created` (metadata) | `LocalDateTime.now().toString()`: **not** the formatter, so zero seconds are dropped and fractions are padded to groups of three | informational, never parsed for import | `BackupModels.kt` |
 
 The three serializers are registered contextually (`backupSerializersModule`,
-`BackupSerializers.kt:76-80`); entity fields of these types are `@Contextual`. The
+`BackupSerializers.kt`); entity fields of these types are `@Contextual`. The
 `Json` settings are `ignoreUnknownKeys`, `coerceInputValues`, `encodeDefaults`,
-`isLenient` (`BackupSerializers.kt:96-102`).
+`isLenient` (`BackupSerializers.kt`).
 
 **The backup is not a byte copy of the database.** Amounts go through `toPlainString()`,
 so a stored `1E+3` restores as `1000`: equal by `compareTo`, a different scale and TEXT.

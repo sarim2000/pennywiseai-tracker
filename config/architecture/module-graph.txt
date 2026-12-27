@@ -20,5 +20,4 @@
 :baselineprofile -> :app
 :feature:exchangerates -> :core:designsystem
 :feature:learnedcategories -> :core:designsystem
-:iosUmbrella -> :core:common
 :shared -> :parser-core

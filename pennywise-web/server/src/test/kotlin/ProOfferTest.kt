@@ -12,9 +12,11 @@ import kotlin.test.assertTrue
 
 class ProOfferTest {
     @Test
-    fun `the offer runs until 1159 pm IST on 10 Nov`() {
-        assertTrue(ProViews.offerActive(Instant.parse("2026-11-10T18:29:59Z")))
-        assertFalse(ProViews.offerActive(Instant.parse("2026-11-10T18:30:00Z")))
+    fun `the offer runs from 31 Dec to 1159 pm IST on 4 Jan`() {
+        assertFalse(ProViews.offerActive(Instant.parse("2026-12-30T18:29:59Z")))
+        assertTrue(ProViews.offerActive(Instant.parse("2026-12-30T18:30:00Z")))
+        assertTrue(ProViews.offerActive(Instant.parse("2027-01-04T18:29:59Z")))
+        assertFalse(ProViews.offerActive(Instant.parse("2027-01-04T18:30:00Z")))
     }
 }
 

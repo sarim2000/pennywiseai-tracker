@@ -10,6 +10,7 @@ import com.example.ui.SharedComponents.SITE_ORIGIN
 import com.example.ui.SharedComponents.commonHead
 import com.example.ui.SharedComponents.commonStyles
 import com.example.ui.SharedComponents.downloadButtons
+import com.example.ui.SharedComponents.proBanner
 import com.example.ui.SharedComponents.siteFooter
 import com.example.ui.SharedComponents.siteHeader
 import io.ktor.http.*
@@ -46,6 +47,8 @@ object LandingViews {
             body {
                 siteHeader()
                 main {
+                    // The page has its own Pro section further down; only a sale earns the top.
+                    if (ProViews.offerActive()) div(classes = "lp-wrap") { proBanner() }
                     hero(bankCount, countryCount)
                     howItWorks()
                     features()

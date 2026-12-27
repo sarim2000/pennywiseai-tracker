@@ -53,6 +53,8 @@ class ScopedSubscriptionsTest {
     fun `a bill's bank is matched ignoring case and spaces`() {
         val bill = subscription(4, "2222").copy(bankName = " test bank ")
         assertEquals(listOf(4L), scopedSubscriptions(listOf(bill), emptySet(), business, keys).map { it.id })
+        val spaced = buildProfileAccountKeys(listOf(account("2222", business).copy(bankName = "Test Bank ")), emptyList())
+        assertEquals(listOf(2L), scopedSubscriptions(subscriptions, emptySet(), business, spaced).map { it.id })
     }
 
     @Test

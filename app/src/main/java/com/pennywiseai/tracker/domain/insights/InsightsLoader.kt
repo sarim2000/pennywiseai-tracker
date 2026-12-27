@@ -155,9 +155,12 @@ internal fun scopedSubscriptions(
 ): List<SubscriptionEntity> {
     // Accounts as the payment matcher compares them (RecurringCharge.couldBePaidFrom):
     // trimmed and ignoring case, as a subscription may spell its bank another way.
-    val profiles = profileAccountKeys.flatMap { (profile, keys) -> keys.map { it.trim().lowercase() to profile } }.toMap()
+    fun accountKey(bank: String?, last4: String?) = "${bank?.trim()?.lowercase()}_${last4?.trim()?.lowercase()}"
+    val profiles = profileAccountKeys.flatMap { (profile, keys) ->
+        keys.map { accountKey(it.substringBeforeLast('_'), it.substringAfterLast('_')) to profile }
+    }.toMap()
     return subscriptions.filter { sub ->
-        val profile = profiles["${sub.bankName?.trim()?.lowercase()}_${sub.accountLast4?.trim()?.lowercase()}"] ?: ProfileEntity.PERSONAL_ID
+        val profile = profiles[accountKey(sub.bankName, sub.accountLast4)] ?: ProfileEntity.PERSONAL_ID
         !IgnoredAccountsStore.isIgnored(ignored, sub.bankName, sub.accountLast4) &&
             (profileId == null || profile == profileId)
     }

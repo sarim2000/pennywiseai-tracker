@@ -142,7 +142,6 @@
     <string name="manage_accounts_reassign_move">ले जाएँ</string>
     <string name="manage_accounts_reassign_keep">जैसा है रहने दें</string>
     <string name="manage_accounts_hidden_badge">अनदेखा</string>
-    <string name="manage_accounts_business_badge">बिज़नेस</string>
     <string name="manage_accounts_outstanding">बकाया</string>
     <string name="manage_accounts_credit_limit">क्रेडिट सीमा</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
@@ -163,8 +162,6 @@
     <!-- %1$d = day of month -->
     <string name="manage_accounts_menu_statement_date">स्टेटमेंट तारीख: %1$d</string>
     <string name="manage_accounts_menu_set_statement_date">स्टेटमेंट तारीख सेट करें</string>
-    <string name="manage_accounts_menu_mark_personal">पर्सनल के रूप में मार्क करें</string>
-    <string name="manage_accounts_menu_mark_business">बिज़नेस के रूप में मार्क करें</string>
     <string name="manage_accounts_menu_set_alias">उपनाम सेट करें</string>
     <string name="manage_accounts_menu_rename">नाम बदलें</string>
     <string name="manage_accounts_menu_edit_low_balance_alert">कम बैलेंस अलर्ट बदलें</string>

@@ -155,7 +155,6 @@
     <string name="manage_accounts_reassign_move">Переместить</string>
     <string name="manage_accounts_reassign_keep">Оставить как</string>
     <string name="manage_accounts_hidden_badge">Игнорируется</string>
-    <string name="manage_accounts_business_badge">Бизнес</string>
     <string name="manage_accounts_outstanding">Непогашенный</string>
     <string name="manage_accounts_credit_limit">Кредитный лимит</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
@@ -176,8 +175,6 @@
     <!-- %1$d = day of month -->
     <string name="manage_accounts_menu_statement_date">Дата выписки: %1$d</string>
     <string name="manage_accounts_menu_set_statement_date">Установить дату выписки</string>
-    <string name="manage_accounts_menu_mark_personal">Отметить как персональное</string>
-    <string name="manage_accounts_menu_mark_business">Отметить как бизнес</string>
     <string name="manage_accounts_menu_set_alias">Установить псевдоним</string>
     <string name="manage_accounts_menu_rename">Переименовать</string>
     <string name="manage_accounts_menu_edit_low_balance_alert">Оповещение о низком балансе</string>

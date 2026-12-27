@@ -210,7 +210,6 @@
     <string name="txn_item_tag_transfer">Transférer</string>
     <string name="txn_item_tag_investment">Investissement</string>
     <string name="txn_item_tag_recurring">Récurrents</string>
-    <string name="txn_item_tag_business">Entreprise</string>
     <string name="txn_item_tag_excluded">Exclus</string>
     <!-- A split row in a category-filtered list: its full amount, e.g. "Split of ₹10,000" -->
     <string name="txn_item_balance_after">Solde %1$s</string>

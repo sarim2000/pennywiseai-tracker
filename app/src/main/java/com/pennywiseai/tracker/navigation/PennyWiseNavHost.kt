@@ -49,6 +49,7 @@ import com.pennywiseai.tracker.ui.animations.LocalNavEntrance
 import com.pennywiseai.tracker.ui.animations.pwPop
 import com.pennywiseai.tracker.ui.animations.pwPredictivePop
 import com.pennywiseai.tracker.ui.animations.pwPush
+import com.pennywiseai.tracker.ui.components.LocalProfiles
 import com.pennywiseai.tracker.ui.viewmodel.MainViewModel
 import kotlinx.serialization.serializer
 
@@ -202,6 +203,7 @@ fun PennyWiseNavHost(
     val mainViewModel: MainViewModel = hiltViewModel()
     val useContactsForVpa by mainViewModel.useContactsForVpa.collectAsStateWithLifecycle()
     val merchantAliases by mainViewModel.merchantAliases.collectAsStateWithLifecycle()
+    val profiles by mainViewModel.profiles.collectAsStateWithLifecycle()
     val merchantDisplay = remember(useContactsForVpa, merchantAliases) {
         { raw: String? ->
             displayMerchantName(raw, useContactsForVpa, mainViewModel.contactsResolver, merchantAliases)
@@ -211,6 +213,7 @@ fun PennyWiseNavHost(
         CompositionLocalProvider(
             LocalSharedTransitionScope provides this@SharedTransitionLayout,
             LocalMerchantDisplay provides merchantDisplay,
+            LocalProfiles provides profiles,
         ) {
             NavDisplay(
                 backStack = backStack,
@@ -476,6 +479,19 @@ fun PennyWiseNavHost(
 
                     entry<GoalEdit> { key ->
                         com.pennywiseai.tracker.presentation.goals.GoalEditScreen(
+                            onNavigateBack = { backStack.pop(key) }
+                        )
+                    }
+
+                    entry<Profiles> { key ->
+                        com.pennywiseai.tracker.presentation.profiles.ProfilesScreen(
+                            onNavigateBack = { backStack.pop(key) },
+                            onEditProfile = { profileId -> backStack.navigate(ProfileEdit(profileId)) },
+                        )
+                    }
+
+                    entry<ProfileEdit> { key ->
+                        com.pennywiseai.tracker.presentation.profiles.ProfileEditScreen(
                             onNavigateBack = { backStack.pop(key) }
                         )
                     }

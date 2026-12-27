@@ -168,7 +168,6 @@
     <string name="manage_accounts_reassign_move">نقل</string>
     <string name="manage_accounts_reassign_keep">إبقاؤها كما هي</string>
     <string name="manage_accounts_hidden_badge">متجاهَل</string>
-    <string name="manage_accounts_business_badge">أعمال</string>
     <string name="manage_accounts_outstanding">المستحق</string>
     <string name="manage_accounts_credit_limit">حد الائتمان</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
@@ -211,8 +210,6 @@
     <!-- %1$d = day of month -->
     <string name="manage_accounts_menu_statement_date">تاريخ كشف الحساب: %1$d</string>
     <string name="manage_accounts_menu_set_statement_date">تحديد تاريخ كشف الحساب</string>
-    <string name="manage_accounts_menu_mark_personal">تعيين كحساب شخصي</string>
-    <string name="manage_accounts_menu_mark_business">تعيين كحساب أعمال</string>
     <string name="manage_accounts_menu_set_alias">تعيين اسم مستعار</string>
     <string name="manage_accounts_menu_rename">إعادة تسمية</string>
     <string name="manage_accounts_menu_edit_low_balance_alert">تعديل تنبيه انخفاض الرصيد</string>

@@ -84,4 +84,25 @@ class BackupGoalProfileTest {
         assertFalse(json.contains("profileId"))
         assertEquals(mapOf("Everywhere" to null), restore(json, ImportStrategy.REPLACE_ALL))
     }
+
+    private fun restoredWithRenamedPersonal(strategy: ImportStrategy): List<String> = runBlocking {
+        db.profileDao().insertAll(listOf(ProfileEntity(1, "Personal", "#000000"), ProfileEntity(2, "Business", "#000000", 1)))
+        // The user renamed Personal, then used its old name for a profile of their own.
+        val renamed = backup.copy(
+            database = backup.database.copy(
+                profiles = listOf(ProfileEntity(1, "Me", "#111111"), ProfileEntity(2, "Business", "#000000", 1), ProfileEntity(3, "Personal", "#222222", 2)),
+                goals = listOf(goal(1, "Mine", 1), goal(2, "Own", 3))
+            )
+        )
+        assertEquals(mapOf("Mine" to 1L, "Own" to 3L), restore(backupJson.encodeToString(renamed), strategy))
+        db.profileDao().getAllProfiles().map { it.name }
+    }
+
+    @Test
+    fun `a full restore brings a renamed Personal back under its new name, not as another profile`() =
+        assertEquals(listOf("Me", "Business", "Personal"), restoredWithRenamedPersonal(ImportStrategy.REPLACE_ALL))
+
+    @Test
+    fun `a merge keeps this phone's name for Personal`() =
+        assertEquals(listOf("Personal", "Business", "Personal"), restoredWithRenamedPersonal(ImportStrategy.MERGE))
 }

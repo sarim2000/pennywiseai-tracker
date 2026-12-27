@@ -5,8 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.BuildConfig
 import com.pennywiseai.tracker.data.contacts.ContactsResolver
+import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.MerchantAliasRepository
+import com.pennywiseai.tracker.data.repository.ProfileRepository
 import com.pennywiseai.tracker.ui.components.WhatsNewContent
 import com.pennywiseai.tracker.ui.components.WhatsNewVersion
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,6 +29,7 @@ class MainViewModel @Inject constructor(
     private val merchantAliasRepository: MerchantAliasRepository,
     internal val contactsResolver: ContactsResolver,
     private val chatDrafts: com.pennywiseai.tracker.data.manager.ChatDraftInbox,
+    profileRepository: ProfileRepository,
     proEntitlement: com.pennywiseai.tracker.core.entitlement.ProEntitlement,
 ) : ViewModel() {
 
@@ -54,6 +57,10 @@ class MainViewModel @Inject constructor(
         merchantAliasRepository.getAllAliases()
             .map { list -> list.associate { it.merchantName to it.alias } }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** Every profile, in list order, for LocalProfiles. */
+    val profiles: StateFlow<List<ProfileEntity>> = profileRepository.observeAllProfiles()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** The user's name and picture, for the avatar ending each tab's header. Null until read. */
     val profile: StateFlow<ProfileLook?> = userPreferencesRepository.userPreferences

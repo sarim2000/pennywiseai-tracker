@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ══ Profiles: Personal, Business and the user's own, such as Father ══ -->
+    <string name="profiles_title">Profiles</string>
+    <string name="profiles_settings_subtitle">Keep accounts apart, such as Business or Father</string>
+    <!-- Last item of the profile menu on Home -->
+    <string name="profiles_manage">Manage profiles</string>
+    <!-- An account\'s menu -->
+    <string name="profiles_change">Change profile</string>
+    <string name="profiles_add">Add profile</string>
+    <string name="profiles_hint">Accounts you haven\'t sorted count as Personal.</string>
+    <plurals name="profiles_account_count">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d accounts</item>
+    </plurals>
+    <plurals name="upgrade_limit_profiles">
+        <item quantity="one">The free plan allows %1$d profile. Pro has no limit.</item>
+        <item quantity="other">The free plan allows %1$d profiles. Pro has no limit.</item>
+    </plurals>
+    <string name="upgrade_feature_profiles">Unlimited profiles</string>
+
+    <!-- Add or edit -->
+    <string name="profile_edit_title_new">New profile</string>
+    <string name="profile_edit_title_edit">Edit profile</string>
+    <string name="profile_edit_name">Name</string>
+    <string name="profile_edit_name_hint">Father, Mother, Side work…</string>
+    <string name="profile_edit_error_name">Enter a name</string>
+    <string name="profile_edit_error_taken">You already have a profile with this name</string>
+    <string name="profile_edit_color">Color</string>
+    <string name="profile_edit_accounts">Accounts</string>
+    <!-- Under an account. %1$s = the profile it belongs to -->
+    <string name="profile_edit_account_now_in">Now in %1$s</string>
+    <string name="profile_edit_accounts_personal">To take an account out of Personal, add it to another profile.</string>
+    <string name="profile_edit_save">Save</string>
+    <string name="profile_edit_create">Add profile</string>
+    <string name="profile_edit_failed">Couldn\'t save. Try again.</string>
+    <plurals name="profile_edit_move_rows">
+        <item quantity="one">%1$d transaction from these accounts is set to a different profile. Move it too?</item>
+        <item quantity="other">%1$d transactions from these accounts are set to a different profile. Move them too?</item>
+    </plurals>
+
+    <!-- Delete. %1$s = profile name -->
+    <string name="profile_delete">Delete profile</string>
+    <string name="profile_delete_title">Delete %1$s?</string>
+    <string name="profile_delete_message">Its accounts go back to Personal. No transactions are deleted.</string>
+    <plurals name="profile_delete_budgets">
+        <item quantity="one">%1$d budget counts only this profile. It will count nothing until you change it.</item>
+        <item quantity="other">%1$d budgets count only this profile. They will count nothing until you change them.</item>
+    </plurals>
+    <string name="profile_delete_confirm">Delete</string>
+</resources>

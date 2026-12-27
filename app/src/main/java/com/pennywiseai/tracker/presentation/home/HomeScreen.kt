@@ -99,6 +99,7 @@ fun HomeScreen(
     onLoanClick: (Long) -> Unit = {},
     onNavigateToAddScreen: () -> Unit = {},
     onNavigateToManageAccounts: () -> Unit = {},
+    onNavigateToProfiles: () -> Unit = {},
     onNavigateToBackgroundAccess: () -> Unit = {},
     onNavigateToSmsCheckup: () -> Unit = {},
     onNavigateToSearch: () -> Unit = {},
@@ -375,6 +376,7 @@ fun HomeScreen(
                         showProfileFilterMenu = showProfileFilterMenu,
                         onOpenProfileFilter = { showProfileFilterMenu = true },
                         onProfileSelected = { viewModel.updateSelectedProfile(it) },
+                        onManageProfiles = onNavigateToProfiles,
                         onDismissProfileFilter = { showProfileFilterMenu = false },
                         onMoreClick = { showMenuSheet = true }
                     )
@@ -389,6 +391,7 @@ fun HomeScreen(
                         profiles = uiState.profiles,
                         selectedProfileId = uiState.selectedProfileId,
                         onProfileSelected = { viewModel.updateSelectedProfile(it) },
+                        onManageProfiles = onNavigateToProfiles,
                         isProEntitled = isProEntitled,
                         status = {
                             HomeSyncStatus(

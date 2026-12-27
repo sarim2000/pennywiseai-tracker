@@ -110,6 +110,19 @@ internal const val IN_PROFILE_SQL = """
 """
 
 /**
+ * Rows of account `:accountLast4` (of `:bankName`), or of a debit card linked to it. Not a card
+ * whose digits are also an account's with a profile of its own: those rows follow that one.
+ */
+private const val IN_ACCOUNT_OR_ITS_CARDS = """
+    (account_number = :accountLast4 OR account_number IN (
+        SELECT c.card_last4 FROM cards c
+        WHERE c.card_type = 'DEBIT' AND c.bank_name = :bankName AND c.account_last4 = :accountLast4
+            AND NOT EXISTS (SELECT 1 FROM account_balances b
+                WHERE b.bank_name = c.bank_name AND b.account_last4 = c.card_last4 AND b.profile_id <> 1)
+    ))
+"""
+
+/**
  * Past merchants for a merchant field (#1392): those whose name or alias contains `:term`
  * (escaped with [MerchantSuggestions.likeTerm]), from the `:profileId` profile (null for
  * all), names starting with it first, then by use and by last use. Spellings that differ
@@ -675,7 +688,7 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE reimbursed_by_id = :paymentId AND is_deleted = 0 ORDER BY date_time DESC")
     fun observeReimbursedBy(paymentId: Long): Flow<List<TransactionEntity>>
 
-    @Query("SELECT COUNT(*) FROM transactions WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId")
+    @Query("SELECT COUNT(*) FROM transactions WHERE bank_name = :bankName AND $IN_ACCOUNT_OR_ITS_CARDS AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId")
     suspend fun countExplicitProfileMismatchForAccount(bankName: String, accountLast4: String, profileId: Long): Int
 
     // Non-deleted transactions still attributed to a bank + account. Used to detect a
@@ -684,7 +697,7 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0")
     suspend fun countActiveTransactionsForAccount(bankName: String, accountLast4: String): Int
 
-    @Query("UPDATE transactions SET profile_id = :profileId, updated_at = :updatedAt WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId")
+    @Query("UPDATE transactions SET profile_id = :profileId, updated_at = :updatedAt WHERE bank_name = :bankName AND $IN_ACCOUNT_OR_ITS_CARDS AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId")
     suspend fun setProfileForAccountTransactions(bankName: String, accountLast4: String, profileId: Long, updatedAt: LocalDateTime): Int
 
     @Transaction

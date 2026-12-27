@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
@@ -34,6 +36,8 @@ import com.pennywiseai.tracker.presentation.add.ReceiptPickerSection
 import com.pennywiseai.tracker.ui.components.BrandIcon
 import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
+import com.pennywiseai.tracker.ui.components.LocalProfiles
+import com.pennywiseai.tracker.ui.components.ProfileBadge
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
 import com.pennywiseai.tracker.ui.components.SplitEditor
@@ -41,6 +45,7 @@ import com.pennywiseai.tracker.ui.components.SplitItem
 import com.pennywiseai.tracker.ui.components.TagInputField
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.toShape
+import com.pennywiseai.tracker.ui.components.displayName
 import com.pennywiseai.tracker.ui.components.orSupporting
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
 import com.pennywiseai.tracker.ui.icons.categoryLabel
@@ -444,29 +449,36 @@ internal fun EditableExtractedInfoCard(
             }
         }
 
-        // Classification toggle
+        // Which profile the row counts in
         val accountDefault = accountProfileId ?: ProfileEntity.PERSONAL_ID
         val effectiveProfileId = transaction.profileId ?: accountDefault
-        val isEffectivelyBusiness = effectiveProfileId == ProfileEntity.BUSINESS_ID
         Text(
-            text = stringResource(R.string.txn_detail_label_classification),
+            text = stringResource(R.string.txn_list_filter_profile),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(modifier = Modifier.height(Spacing.xs))
-        ConnectedChoiceRow(
-            options = listOf(ProfileEntity.PERSONAL_ID, ProfileEntity.BUSINESS_ID),
-            selected = if (isEffectivelyBusiness) ProfileEntity.BUSINESS_ID else ProfileEntity.PERSONAL_ID,
-            onSelect = { profileId ->
-                // Picking the account's own default clears the override.
-                viewModel.updateProfileId(if (accountDefault == profileId) null else profileId)
-            },
-            label = { profileId ->
-                stringResource(
-                    if (profileId == ProfileEntity.BUSINESS_ID) R.string.txn_detail_business else R.string.txn_detail_personal
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            LocalProfiles.current.forEach { profile ->
+                val selected = profile.id == effectiveProfileId
+                FilterChip(
+                    selected = selected,
+                    // Picking the account's own default clears the override.
+                    onClick = { viewModel.updateProfileId(profile.id.takeIf { it != accountDefault }) },
+                    shapes = FilterChipDefaults.shapes(shape = MaterialTheme.shapes.medium),
+                    label = { Text(profile.displayName(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = {
+                        if (selected) {
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize))
+                        } else {
+                            ProfileBadge(profile, FilterChipDefaults.IconSize)
+                        }
+                    }
                 )
             }
-        )
+        }
 
         // Recurring
         Row(

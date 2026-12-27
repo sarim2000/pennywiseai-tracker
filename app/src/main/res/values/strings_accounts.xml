@@ -165,7 +165,6 @@
     <string name="manage_accounts_reassign_move">Move</string>
     <string name="manage_accounts_reassign_keep">Keep as is</string>
     <string name="manage_accounts_hidden_badge">Ignored</string>
-    <string name="manage_accounts_business_badge">Business</string>
     <string name="manage_accounts_outstanding">Outstanding</string>
     <string name="manage_accounts_credit_limit">Credit Limit</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
@@ -200,8 +199,6 @@
     <!-- %1$d = day of month -->
     <string name="manage_accounts_menu_statement_date">Statement date: %1$d</string>
     <string name="manage_accounts_menu_set_statement_date">Set statement date</string>
-    <string name="manage_accounts_menu_mark_personal">Mark as Personal</string>
-    <string name="manage_accounts_menu_mark_business">Mark as Business</string>
     <string name="manage_accounts_menu_set_alias">Set alias</string>
     <string name="manage_accounts_menu_rename">Rename</string>
     <string name="manage_accounts_menu_edit_low_balance_alert">Edit low-balance alert</string>

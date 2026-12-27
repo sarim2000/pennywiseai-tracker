@@ -154,7 +154,6 @@
     <string name="manage_accounts_reassign_move">Перанесці</string>
     <string name="manage_accounts_reassign_keep">Пакінуць як ёсць</string>
     <string name="manage_accounts_hidden_badge">Ігнаруецца</string>
-    <string name="manage_accounts_business_badge">Бізнес</string>
     <string name="manage_accounts_outstanding">Запазычанасць</string>
     <string name="manage_accounts_credit_limit">Крэдытны ліміт</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
@@ -175,8 +174,6 @@
     <!-- %1$d = day of month -->
     <string name="manage_accounts_menu_statement_date">Дата выпіскі: %1$d</string>
     <string name="manage_accounts_menu_set_statement_date">Задаць дату выпіскі</string>
-    <string name="manage_accounts_menu_mark_personal">Пазначыць як асабісты</string>
-    <string name="manage_accounts_menu_mark_business">Пазначыць як бізнес</string>
     <string name="manage_accounts_menu_set_alias">Задаць псеўданім</string>
     <string name="manage_accounts_menu_rename">Перайменаваць</string>
     <string name="manage_accounts_menu_edit_low_balance_alert">Папярэджанне пра нізкі баланс</string>

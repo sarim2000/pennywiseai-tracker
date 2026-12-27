@@ -95,6 +95,14 @@ class TransactionDetailUnsavedEditsTest {
         vm.updateFromAccount("4444", "Axis Bank")
         val moved = vm.editableTransaction.value!!
         assertEquals("the row follows its own leg", "Axis Bank" to "4444", moved.bankName to moved.accountNumber)
+
+        // Out of Transfer and back with a number typed in the leg: still one account.
+        vm.updateFromAccount("XXXXXX3333")
+        vm.updateTransactionType(TransactionType.EXPENSE)
+        vm.updateTransactionType(TransactionType.TRANSFER)
+        vm.updateFromAccount("5555", "Kotak Bank")
+        val back = vm.editableTransaction.value!!
+        assertEquals("Kotak Bank" to "5555", back.bankName to back.accountNumber)
     }
 
     @Test

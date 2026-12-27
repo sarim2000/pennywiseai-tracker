@@ -96,5 +96,10 @@ expect fun Decimal.unscaledValueString(): String
 /** Kotlin's `String.toBigDecimalOrNull()`: null for anything `BigDecimal(String)` rejects. Like it, reads any Unicode digit. */
 expect fun String.toDecimalOrNull(): Decimal?
 
-/** Kotlin's `Double.toBigDecimal()`, which is `BigDecimal(toString())` on the JVM. */
+/**
+ * Kotlin's `Double.toBigDecimal()`, which is `BigDecimal(toString())` on the JVM. The digits are
+ * the runtime's: iOS follows JDK 19+ (the shortest that reads back), while an Android version's
+ * `Double.toString` may print longer ones for a few values, such as 1e23. Don't compare or store
+ * the result across platforms; read amounts from text.
+ */
 expect fun Double.toDecimal(): Decimal

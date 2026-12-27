@@ -10,8 +10,8 @@ same bytes?
 **Decision: in-house.** `:core:decimal` has `expect class Decimal`. On Android it is
 `actual typealias Decimal = java.math.BigDecimal`; on iOS it is an arbitrary-precision
 `BigInt` unscaled value with an `Int` scale (about 800 lines with no dependencies). It
-matches the JDK on all 11,302 golden rows and 20,000 random property cases on the iOS
-simulator. ionspin is the wrong model: it has no scale (`1.0 == 1.00`, `450.00` reads
+matches the JDK on all 11,302 golden rows on the iOS simulator, and 20,000 random cases
+there keep the arithmetic identities (those aren't compared with the JDK). ionspin is the wrong model: it has no scale (`1.0 == 1.00`, `450.00` reads
 back as `450`), its `toString()` differs (`1.0E+3`), and it was 30–60× slower here. The
 converter and serializer copies write the app's bytes and read its forms on both
 platforms (9,839 golden rows). `docs/stored-formats.md` records those formats.
@@ -115,8 +115,8 @@ type.
 | `× rate` then `setScale(2, HALF_EVEN)` | 136–145 | 3,575–3,851 | 1–9 |
 | `stripTrailingZeros()` into a `HashSet` | 68–72 | 1,320–1,402 | 12–28 |
 
-That's under 1.5 µs per operation unoptimised. Reproduce with `DECIMAL_BENCH=1` (see
-`DecimalBenchmark`). Not measured: a release (`-opt`) binary or a device.
+That's under 1.5 µs per operation unoptimised. `DECIMAL_BENCH=1` reruns the `Decimal`
+columns (see `DecimalBenchmark`); the ionspin run wasn't kept. Not measured: a release (`-opt`) binary or a device.
 
 ### Size
 
@@ -142,7 +142,7 @@ Linked-binary growth wasn't measured (M0.6 measures the IPA).
 
 ## Follow-ups for M2.1 (productionizing)
 
-- `MathContext` isn't in the API: `divide(x, MathContext.DECIMAL64/128)` (`BalanceChart.kt:183`, `BudgetCarry.kt:132`) and `round(MathContext(n))` (`BudgetGroupRepository.kt:79`, `StatementTable.kt:268`). Add them, or rewrite those call sites with `divide(x, scale, mode)`.
+- `MathContext` isn't in the API: `divide(x, MathContext.DECIMAL64/128)` (`BalanceChart.kt:183`, `BudgetCarry.kt:132`) and `round(MathContext(n))` (`BudgetGroupRepository.kt:79`, `StatementTable.kt:268`). Add them. A `MathContext` rounds to significant digits, so a fixed-scale `divide(x, scale, mode)` isn't the same; use one only where the caller is shown to give the same result.
 - JVM-only stdlib helpers moved code uses: `Iterable.sumOf { BigDecimal }` (31 call sites to check), `Int/Long/String.toBigDecimal()` (covered by `toDecimal()`), and `BigDecimal.ZERO` → `Decimals.ZERO`.
 - Speed: add a `Long` fast path for the unscaled value, like the JDK's `intCompact`, if release-build numbers call for it.
 - Exception messages differ from the JDK's in places (e.g. `/ by zero`). The types match.

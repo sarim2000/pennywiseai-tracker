@@ -53,10 +53,10 @@ class TrendDrillDownTest {
     }
 
     @Test
-    fun `left-out accounts carry over, except into one account's own rows`() {
+    fun `left-out accounts carry over, even into one account's rows`() {
         val without = state.copy(accountFilter = null, leftOutAccounts = setOf("Bank_1234"))
         assertEquals(setOf("Bank_1234"), TransactionsDrillDown(category = "Food").inScopeOf(without).leftOutAccounts)
-        assertEquals(emptySet<String>(), TransactionsDrillDown(account = "Bank_9999").inScopeOf(without).leftOutAccounts)
+        assertEquals(setOf("Bank_1234"), TransactionsDrillDown(account = "Bank_9999").inScopeOf(without).leftOutAccounts)
         assertFalse(without.selectionScope() == without.copy(leftOutAccounts = emptySet()).selectionScope())
     }
 

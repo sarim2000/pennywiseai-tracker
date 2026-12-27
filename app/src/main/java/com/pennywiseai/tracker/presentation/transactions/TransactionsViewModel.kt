@@ -143,7 +143,7 @@ class TransactionsViewModel @Inject constructor(
     private val _accountFilter = MutableStateFlow<String?>(null)
     val accountFilter: StateFlow<String?> = _accountFilter.asStateFlow()
 
-    /** Accounts whose rows aren't shown; empty while [accountFilter] picks one. */
+    /** Accounts whose rows aren't shown. Only an Insights figure sets them together with [accountFilter]. */
     private val _leftOutAccounts = MutableStateFlow<Set<String>>(emptySet())
     val leftOutAccounts: StateFlow<Set<String>> = _leftOutAccounts.asStateFlow()
 
@@ -1193,7 +1193,7 @@ class TransactionsViewModel @Inject constructor(
         setTransactionTypeFilter(navigatedType(type))
         setSortOption(SortOption.DATE_NEWEST)
         setAccountFilter(account)
-        if (account == null) _leftOutAccounts.value = leftOutAccounts
+        _leftOutAccounts.value = leftOutAccounts
         setTagFilter(tag)
         if (tag != null) _alsoTagFilter.value = alsoTag?.takeIf { it.isNotBlank() }
 

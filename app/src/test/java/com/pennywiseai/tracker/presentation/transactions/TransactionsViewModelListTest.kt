@@ -233,6 +233,24 @@ class TransactionsViewModelListTest {
         assertListed(listOf(1L, 2L, 3L))
     }
 
+    @Test
+    fun `an Insights figure's account lists no transfers from a left-out one`() = runTest(dispatcher) {
+        val transferIn = row(2, type = TransactionType.TRANSFER, last4 = "9999")
+            .copy(fromBankName = "Test Bank", fromAccount = "9999", toBankName = "Test Bank", toAccount = "1234")
+        start(rows = listOf(row(1), transferIn))
+        viewModel.setSortOption(SortOption.DATE_OLDEST)
+        viewModel.setAccountFilter("Test Bank_1234")
+        assertListed(listOf(1L, 2L))
+
+        viewModel.applyNavigationFilters(
+            category = null, merchant = null, period = "ALL", currency = null,
+            account = "Test Bank_1234", leftOutAccounts = setOf("Test Bank_9999")
+        )
+        assertListed(listOf(1L))
+        viewModel.setAccountFilter(viewModel.accountFilter.value) // the left-out chip's ×
+        assertListed(listOf(1L, 2L))
+    }
+
     // Apart from the list above: a row the account filter keeps can't also be on an ignored account.
     @Test
     fun `an ignored account's rows stay out`() = runTest(dispatcher) {

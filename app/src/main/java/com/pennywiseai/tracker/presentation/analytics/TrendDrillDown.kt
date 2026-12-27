@@ -18,7 +18,8 @@ internal fun TransactionsDrillDown.inScopeOf(state: AnalyticsUiState): Transacti
     return copy(
         category = category ?: state.categoryFilter,
         account = account ?: state.accountFilter,
-        leftOutAccounts = if (account == null) state.leftOutAccounts else emptySet(),
+        // Even into one account: it also lists transfers from the left-out ones, which the figure didn't count.
+        leftOutAccounts = state.leftOutAccounts,
         tag = tag,
         alsoTag = alsoTag,
         type = state.typeFilter.name,

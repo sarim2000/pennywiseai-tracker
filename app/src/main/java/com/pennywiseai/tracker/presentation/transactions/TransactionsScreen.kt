@@ -270,7 +270,8 @@ fun TransactionsScreen(
             add(ActiveFilter("account", label, Icons.Default.AccountBalanceWallet) { viewModel.setAccountFilter(null) })
         }
         leftOutAccountsLabel(leftOutAccounts, accountOptions)?.let { label ->
-            add(ActiveFilter("account", label, Icons.Default.AccountBalanceWallet) { viewModel.setAccountFilter(null) })
+            // Keeps a picked account: an Insights figure can open one with others left out.
+            add(ActiveFilter("leftOutAccounts", label, Icons.Default.AccountBalanceWallet) { viewModel.setAccountFilter(accountFilter) })
         }
         budgetScopeName?.let { scopeName ->
             add(ActiveFilter("budgetScope", scopeName.text(), Icons.Default.AccountBalanceWallet, onRemove = viewModel::clearBudgetScope))

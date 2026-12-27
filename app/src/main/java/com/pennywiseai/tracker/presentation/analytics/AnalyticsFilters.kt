@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
@@ -295,8 +297,13 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
                     GroupedRow(
                         position = ListItemPosition.from(index, choices.size),
                         modifier = Modifier.semantics {
-                            role = if (choice.leavesOut) Role.Checkbox else Role.RadioButton
-                            selected = choice.selected
+                            if (choice.leavesOut) {
+                                role = Role.Checkbox
+                                toggleableState = ToggleableState(choice.selected)
+                            } else {
+                                role = Role.RadioButton
+                                selected = choice.selected
+                            }
                         },
                         onClick = {
                             choice.choose()

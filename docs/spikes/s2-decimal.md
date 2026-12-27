@@ -45,7 +45,6 @@ core/decimal
                storedformats/        Converters, parseStoredDateTime, BackupSerializers ported to Decimal +
                                      kotlinx-datetime; JavaTimeText (the three java.time formatters);
                                      StoredFormatsGoldenTest
-               money/                Money + sumByCurrency on Decimal, MoneyTotalsTest
                golden/               decimal.tsv, stored-formats.tsv
   androidHostTest  DecimalGoldenGenerator, jvmoracle/ (app code copied verbatim + StoredFormatsGoldenGenerator)
 ```
@@ -132,8 +131,8 @@ Linked-binary growth wasn't measured (M0.6 measures the IPA).
 
 - **`Converters`** amount and date pairs plus `parseStoredDateTime`: changed only in imports and the date constructor (`storedformats/Converters.kt`). Writing `ISO_LOCAL_DATE_TIME` takes a kotlinx format builder (`secondFraction(1, 9)` inside `optional`), which gives the JDK's bytes. Reading needs a hand-written parser (`JavaTimeText`) for the reasons above.
 - **`BackupSerializers`** (the three `KSerializer`s, the contextual module, `backupJson`): changed only in imports. Checked through `ContextualSerializer(Decimal::class)` with the module. Room's `@ColumnTypeConverter` and `@Serializable` entities weren't compiled here; spike S4 covers converters under Room KSP in common code.
-- **`Money` / `sumByCurrency`**: compile and pass unchanged, minus `Money.format`.
-- **`CurrencyFormatterTest`** (32 tests): only its 3 `Money`/`sumByCurrency` tests are ported (`MoneyTotalsTest`). The other 29 test `CurrencyFormatter` itself. That class can't compile for iOS yet: it uses `java.text.NumberFormat`, `java.text.DecimalFormatSymbols`, `java.util.Currency`, `java.util.Locale`, `BankParserFactory` (parser-core's JVM API) and `MinorUnits` (`:shared`). Moving it is M2.4.
+- **`Money` / `sumByCurrency`**: compile and pass unchanged, minus `Money.format`. The spike's copy (`MoneyTotalsTest`) isn't kept, so money has one definition; the tests move with the real `Money`.
+- **`CurrencyFormatterTest`** (32 tests): only its 3 `Money`/`sumByCurrency` tests were ported, in that copy. The other 29 test `CurrencyFormatter` itself. That class can't compile for iOS yet: it uses `java.text.NumberFormat`, `java.text.DecimalFormatSymbols`, `java.util.Currency`, `java.util.Locale`, `BankParserFactory` (parser-core's JVM API) and `MinorUnits` (`:shared`). Moving it is M2.4.
 
 ### parser-core
 

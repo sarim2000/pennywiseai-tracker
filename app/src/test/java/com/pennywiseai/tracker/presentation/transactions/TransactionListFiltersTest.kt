@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.model.filterTrackedByProfile
 import com.pennywiseai.tracker.presentation.common.filterTrackedTransactionsByAccount
 import com.pennywiseai.tracker.presentation.common.filterTransactionsByAccount
+import com.pennywiseai.tracker.presentation.common.withoutAccounts
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -251,6 +252,24 @@ class TransactionListFiltersTest {
     fun `no account filter keeps every row`() {
         val rows = listOf(tx(1), tx(2, last4 = "5678"))
         assertEquals(rows, filterTransactionsByAccount(rows, null))
+    }
+
+    @Test
+    fun `leaving accounts out drops their rows, their cards' and a wallet's, and keeps the rest`() {
+        val rows = listOf(
+            tx(1), tx(2, last4 = "7777"), tx(3, last4 = "5678"), tx(4, bank = "eMola", last4 = null), tx(5, bank = null, last4 = null)
+        )
+        val cards = mapOf("Test Bank_7777" to "Test Bank_1234")
+        fun left(vararg keys: String) = ids(withoutAccounts(rows, keys.toSet(), cards) { it })
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), left())
+        assertEquals(listOf(3L, 4L, 5L), left("Test Bank_1234"))
+        assertEquals(listOf(3L, 5L), left("Test Bank_1234", "eMola_WALLET"))
+    }
+
+    @Test
+    fun `leaving an account out keeps another account's transfer into it`() {
+        val rows = listOf(transfer(1, from = "5678", to = "1234"), transfer(2, from = "1234", to = "5678"))
+        assertEquals(listOf(1L), ids(withoutAccounts(rows, setOf("Test Bank_1234"), emptyMap()) { it }))
     }
 
     // ─── Tracked rows of one account ─────────────────────────────────────────

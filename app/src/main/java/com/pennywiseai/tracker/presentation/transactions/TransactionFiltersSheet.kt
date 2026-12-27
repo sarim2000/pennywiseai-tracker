@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.outlined.AccountBalance
@@ -28,6 +29,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -42,6 +47,7 @@ import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.presentation.common.AccountOption
 import com.pennywiseai.tracker.presentation.common.filterIcon
 import com.pennywiseai.tracker.presentation.common.label
+import com.pennywiseai.tracker.ui.components.AccountFilterModeRow
 import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.displayName
 import com.pennywiseai.tracker.ui.components.profileIcon
@@ -81,6 +87,8 @@ internal fun TransactionFiltersSheet(
     accountOptions: List<AccountOption>,
     accountFilter: String?,
     onAccountSelected: (String?) -> Unit,
+    leftOutAccounts: Set<String>,
+    onLeftOutToggled: (String) -> Unit,
     profiles: List<ProfileEntity>,
     selectedProfileId: Long?,
     onProfileSelected: (Long?) -> Unit,
@@ -94,6 +102,7 @@ internal fun TransactionFiltersSheet(
     onClearAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var leavingOut by rememberSaveable { mutableStateOf(leftOutAccounts.isNotEmpty()) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
@@ -146,19 +155,29 @@ internal fun TransactionFiltersSheet(
             }
             if (accountOptions.isNotEmpty()) {
                 item(key = "account") {
-                    FilterSection(stringResource(R.string.txn_list_filter_account)) {
+                    FilterSection(
+                        title = stringResource(R.string.txn_list_filter_account),
+                        hint = if (leavingOut) stringResource(R.string.filter_accounts_leave_out_hint) else null,
+                        header = {
+                            AccountFilterModeRow(leavingOut) {
+                                leavingOut = it
+                                onAccountSelected(null)
+                            }
+                        }
+                    ) {
                         SheetChip(
-                            selected = accountFilter == null,
+                            selected = accountFilter == null && leftOutAccounts.isEmpty(),
                             text = stringResource(R.string.txn_list_all_accounts),
                             icon = Icons.Outlined.AccountBalanceWallet,
                             onClick = { onAccountSelected(null) }
                         )
                         accountOptions.forEach { option ->
                             SheetChip(
-                                selected = accountFilter == option.key,
+                                selected = if (leavingOut) option.key in leftOutAccounts else accountFilter == option.key,
                                 text = option.label,
                                 icon = Icons.Outlined.AccountBalanceWallet,
-                                onClick = { onAccountSelected(option.key) }
+                                selectedIcon = if (leavingOut) Icons.Default.Block else Icons.Default.Check,
+                                onClick = { if (leavingOut) onLeftOutToggled(option.key) else onAccountSelected(option.key) }
                             )
                         }
                     }
@@ -245,6 +264,7 @@ internal fun TransactionFiltersSheet(
 private fun FilterSection(
     title: String,
     hint: String? = null,
+    header: (@Composable () -> Unit)? = null,
     chips: @Composable () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -263,6 +283,7 @@ private fun FilterSection(
                 )
             }
         }
+        header?.invoke()
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -279,6 +300,7 @@ private fun SheetChip(
     text: String,
     onClick: () -> Unit,
     icon: ImageVector? = null,
+    selectedIcon: ImageVector = Icons.Default.Check,
     leading: (@Composable () -> Unit)? = icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) } }
 ) {
     FilterChip(
@@ -287,7 +309,7 @@ private fun SheetChip(
         shapes = FilterChipDefaults.shapes(shape = MaterialTheme.shapes.medium),
         label = { Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = if (selected) {
-            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+            { Icon(selectedIcon, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
         } else {
             leading
         },

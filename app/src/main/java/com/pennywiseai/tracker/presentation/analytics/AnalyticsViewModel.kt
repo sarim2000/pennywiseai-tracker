@@ -32,6 +32,7 @@ import com.pennywiseai.tracker.presentation.common.TimePeriod
 import com.pennywiseai.tracker.presentation.common.accountOptions
 import com.pennywiseai.tracker.presentation.common.getCycleAwareDateRange
 import com.pennywiseai.tracker.presentation.common.getDateRangeForPeriod
+import com.pennywiseai.tracker.presentation.common.withoutAccounts
 import com.pennywiseai.tracker.ui.components.BalancePoint
 import com.pennywiseai.tracker.ui.components.PointSpan
 import com.pennywiseai.tracker.utils.CurrencyUtils
@@ -157,6 +158,10 @@ class AnalyticsViewModel @Inject constructor(
     private val _accountFilter = MutableStateFlow<String?>(null)
     val accountFilter: StateFlow<String?> = _accountFilter.asStateFlow()
 
+    /** Accounts whose rows aren't shown; empty while [accountFilter] picks one. */
+    private val _leftOutAccounts = MutableStateFlow<Set<String>>(emptySet())
+    val leftOutAccounts: StateFlow<Set<String>> = _leftOutAccounts.asStateFlow()
+
     // Tag filter — null means "All tags". Held by name, like the tag breakdown.
     private val _tagFilter = MutableStateFlow<String?>(null)
 
@@ -254,7 +259,7 @@ class AnalyticsViewModel @Inject constructor(
         customDateRange,
         transactionTypeFilter,
         currencyScope,
-        combine(_categoryFilter, selectedProfileId, _accountFilter, tagFilter, ::GroupFilters)
+        combine(_categoryFilter, selectedProfileId, _accountFilter, _leftOutAccounts, tagFilter, ::GroupFilters)
     ) { period, customRange, typeFilter, currencyScope, filters ->
         FilterState(
             period,
@@ -265,6 +270,7 @@ class AnalyticsViewModel @Inject constructor(
             filters.categoryFilter,
             filters.profileId,
             filters.accountFilter,
+            filters.leftOutAccounts,
             filters.tagFilter
         )
     }.combine(
@@ -329,7 +335,7 @@ class AnalyticsViewModel @Inject constructor(
                 ).mapTo(HashSet()) { it.id }
                 val accountKey = filterState.accountFilter
                 val tagged = filterByTag(txs, filterState.tagFilter, tagMap) { it.transaction.id }
-                return tagged.mapNotNull { tw ->
+                return withoutAccounts(tagged, filterState.leftOutAccounts, cardAccounts) { it.transaction }.mapNotNull { tw ->
                     val filedKey = accountKeyOf(tw.transaction)
                     // A linked card's row is its account's: filtered and grouped with it.
                     val account = cardAccounts[filedKey].takeIf { filedKey != accountKey }
@@ -614,6 +620,7 @@ class AnalyticsViewModel @Inject constructor(
                     typeFilter = filterState.typeFilter,
                     categoryFilter = filterState.categoryFilter,
                     accountFilter = filterState.accountFilter,
+                    leftOutAccounts = filterState.leftOutAccounts,
                     tagFilter = filterState.tagFilter,
                     isLoading = false,
                     spendingTrend = trend.line,
@@ -674,7 +681,14 @@ class AnalyticsViewModel @Inject constructor(
 
     /** Sets the account filter; null clears it ("All accounts"). */
     fun setAccountFilter(accountKey: String?) {
+        _leftOutAccounts.value = emptySet()
         _accountFilter.value = accountKey
+    }
+
+    /** Leaves the account out, or brings it back. Replaces a single-account pick. */
+    fun toggleLeftOutAccount(accountKey: String) {
+        _accountFilter.value = null
+        _leftOutAccounts.update { if (accountKey in it) it - accountKey else it + accountKey }
     }
 
     /** Sets the tag filter; null clears it ("All tags"). */
@@ -787,6 +801,7 @@ private data class FilterState(
     val categoryFilter: String? = null,
     val profileId: Long? = null,
     val accountFilter: String? = null,
+    val leftOutAccounts: Set<String> = emptySet(),
     val tagFilter: String? = null
 )
 
@@ -798,6 +813,7 @@ private data class GroupFilters(
     val categoryFilter: String?,
     val profileId: Long?,
     val accountFilter: String?,
+    val leftOutAccounts: Set<String>,
     val tagFilter: String?
 )
 
@@ -818,6 +834,7 @@ data class AnalyticsUiState(
     val typeFilter: TransactionTypeFilter = TransactionTypeFilter.EXPENSE,
     val categoryFilter: String? = null,
     val accountFilter: String? = null,
+    val leftOutAccounts: Set<String> = emptySet(),
     val tagFilter: String? = null,
     val isLoading: Boolean = true,
     val spendingTrend: List<BalancePoint> = emptyList(),

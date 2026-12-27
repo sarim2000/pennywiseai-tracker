@@ -18,6 +18,8 @@ internal fun TransactionsDrillDown.inScopeOf(state: AnalyticsUiState): Transacti
     return copy(
         category = category ?: state.categoryFilter,
         account = account ?: state.accountFilter,
+        // Even into one account: it also lists transfers from the left-out ones, which the figure didn't count.
+        leftOutAccounts = state.leftOutAccounts,
         tag = tag,
         alsoTag = alsoTag,
         type = state.typeFilter.name,
@@ -88,7 +90,7 @@ internal fun trendLineDays(
  * Encode each field with its length so user-entered delimiters and null filters stay distinct.
  */
 internal fun AnalyticsUiState.selectionScope(chart: ChartType? = null, grouping: AnalyticsGroupBy? = null): String = listOf(
-    period, dateRange, currency, isUnifiedMode, profileId, typeFilter, categoryFilter, accountFilter, tagFilter, chart, grouping
+    period, dateRange, currency, isUnifiedMode, profileId, typeFilter, categoryFilter, accountFilter, leftOutAccounts, tagFilter, chart, grouping
 ).joinToString(separator = "") { field ->
     val value = field?.toString()
     if (value == null) "-1:" else "${value.length}:$value"

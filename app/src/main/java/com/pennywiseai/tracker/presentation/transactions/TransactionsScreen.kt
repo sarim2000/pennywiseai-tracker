@@ -54,6 +54,7 @@ import com.pennywiseai.tracker.presentation.common.TimePeriod
 import com.pennywiseai.tracker.presentation.common.chipLabel
 import com.pennywiseai.tracker.presentation.common.filterIcon
 import com.pennywiseai.tracker.presentation.common.label
+import com.pennywiseai.tracker.presentation.common.leftOutAccountsLabel
 import com.pennywiseai.tracker.presentation.common.shortLabel
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
@@ -106,6 +107,7 @@ fun TransactionsScreen(
     budgetScope: BudgetScope? = null,
     // Account key / tag carried by an analytics group drill-down (#422)
     initialAccount: String? = null,
+    initialLeftOutAccounts: Set<String> = emptySet(),
     initialTag: String? = null,
     initialAlsoTag: String? = null,
     focusSearch: Boolean = false,
@@ -149,6 +151,7 @@ fun TransactionsScreen(
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
     val profileAccountKeys by viewModel.profileAccountKeys.collectAsStateWithLifecycle()
     val accountFilter by viewModel.accountFilter.collectAsStateWithLifecycle()
+    val leftOutAccounts by viewModel.leftOutAccounts.collectAsStateWithLifecycle()
     val accountOptions by viewModel.accountOptions.collectAsStateWithLifecycle()
     val budgetScopeName by viewModel.budgetScopeName.collectAsStateWithLifecycle()
     val tagFilter by viewModel.tagFilter.collectAsStateWithLifecycle()
@@ -198,6 +201,7 @@ fun TransactionsScreen(
         transactionTypeFilter != TransactionTypeFilter.ALL ||
         selectedProfileId != null ||
         accountFilter != null ||
+        leftOutAccounts.isNotEmpty() ||
         budgetScopeName != null ||
         tagFilter != null ||
         hasCurrencyFilter ||
@@ -263,7 +267,11 @@ fun TransactionsScreen(
         if (accountFilter != null) {
             val label = accountOptions.firstOrNull { it.key == accountFilter }?.label
                 ?: stringResource(R.string.txn_list_filter_account)
-            add(ActiveFilter("account", label, Icons.Default.AccountBalanceWallet) { viewModel.setAccountFilter(null) })
+            add(ActiveFilter("account", label, Icons.Default.AccountBalanceWallet, onRemove = viewModel::removePickedAccount))
+        }
+        leftOutAccountsLabel(leftOutAccounts, accountOptions)?.let { label ->
+            // Keeps a picked account: an Insights figure can open one with others left out.
+            add(ActiveFilter("leftOutAccounts", label, Icons.Default.AccountBalanceWallet) { viewModel.setAccountFilter(accountFilter) })
         }
         budgetScopeName?.let { scopeName ->
             add(ActiveFilter("budgetScope", scopeName.text(), Icons.Default.AccountBalanceWallet, onRemove = viewModel::clearBudgetScope))
@@ -317,7 +325,8 @@ fun TransactionsScreen(
             initialAccount,
             initialTag,
             initialTransactionType,
-            initialAlsoTag
+            initialAlsoTag,
+            initialLeftOutAccounts
         )
         if (currencyOnly || unifiedCurrencyPinned) {
             initialCurrency?.let { viewModel.pinCurrency(it, unified = unifiedCurrencyPinned) }
@@ -343,7 +352,8 @@ fun TransactionsScreen(
                 initialAccount,
                 initialTag,
                 initialTransactionType,
-                initialAlsoTag
+                initialAlsoTag,
+                initialLeftOutAccounts
             )
             // Setting the category above dropped it.
             initialCategory?.let { viewModel.leaveOutOf(it, excludedCategories) }
@@ -840,6 +850,8 @@ fun TransactionsScreen(
             accountOptions = accountOptions,
             accountFilter = accountFilter,
             onAccountSelected = { picked { viewModel.setAccountFilter(it) } },
+            leftOutAccounts = leftOutAccounts,
+            onLeftOutToggled = { picked { viewModel.toggleLeftOutAccount(it) } },
             profiles = profiles,
             selectedProfileId = selectedProfileId,
             onProfileSelected = { picked { viewModel.setSelectedProfile(it) } },

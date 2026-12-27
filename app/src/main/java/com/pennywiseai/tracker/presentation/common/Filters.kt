@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.presentation.common
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
@@ -193,6 +194,31 @@ fun filterTrackedTransactionsByAccount(
                 !accountIgnored && (profileId == null || (tx.profileId ?: accountProfile) == profileId)
         }
     }
+}
+
+/**
+ * [rows] without those filed under a left-out account: its own, a wallet's and its linked
+ * cards' ([cardAccounts]), as "show only" would list them. A row filed under another account
+ * stays, even a transfer into a left-out one. Rows with no known account always stay.
+ */
+fun <T> withoutAccounts(
+    rows: List<T>,
+    leftOut: Set<String>,
+    cardAccounts: Map<String, String>,
+    transactionOf: (T) -> TransactionEntity,
+): List<T> =
+    if (leftOut.isEmpty()) rows
+    else rows.filterNot { row -> leftOut.any { isFiledUnder(transactionOf(row), it, cardAccounts) } }
+
+/** What a filter leaving accounts out reads as: the one by name, several by number; null for none. */
+@Composable
+fun leftOutAccountsLabel(leftOut: Set<String>, options: List<AccountOption>): String? = when (leftOut.size) {
+    0 -> null
+    1 -> stringResource(
+        R.string.txn_list_categories_all_except,
+        options.firstOrNull { it.key in leftOut }?.label ?: leftOut.first().replace("_", " ••")
+    )
+    else -> pluralStringResource(R.plurals.filter_accounts_left_out, leftOut.size, leftOut.size)
 }
 
 /**

@@ -61,6 +61,8 @@ data class TransactionsDrillDown(
     val category: String? = null,
     val merchant: String? = null,
     val account: String? = null,
+    /** Accounts the figure left out. */
+    val leftOutAccounts: Set<String> = emptySet(),
     val tag: String? = null,
     /** A second tag the rows must carry as well (see [drillDownTags]). */
     val alsoTag: String? = null,

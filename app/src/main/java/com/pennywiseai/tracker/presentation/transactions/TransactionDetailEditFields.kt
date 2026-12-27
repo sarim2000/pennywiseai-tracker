@@ -506,6 +506,9 @@ internal fun List<TransactionDetailViewModel.AccountInfo>.bankFor(
     bankName: String?,
     opened: TransactionEntity?
 ): String? {
-    if (accountNumber == opened?.accountNumber && !isUnknownBank(bankName)) return bankName
+    // The full number of the same account is no change of account.
+    val sameNumber = accountNumber == opened?.accountNumber ||
+        opened?.accountNumber?.let { it.length >= 4 && accountNumber?.endsWith(it) == true } == true
+    if (sameNumber && !isUnknownBank(bankName)) return bankName
     return accountNumber?.let { withNumber(it) }?.singleOrNull()?.bankName ?: bankName
 }

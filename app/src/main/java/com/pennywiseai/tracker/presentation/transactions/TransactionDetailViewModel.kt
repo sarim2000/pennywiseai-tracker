@@ -820,8 +820,10 @@ class TransactionDetailViewModel @Inject constructor(
             _budgetImpactType.value = null
             _budgetCategory.value = null
             _editableTransaction.update { current ->
-                current?.copy(transactionType = type, budgetImpactType = null, budgetCategory = null)
-                    ?.withKnownTransferLeg(current?.let { withResolvedAccount(it) })
+                // The row takes the resolved account with its leg, so picking another source moves both.
+                val before = if (type == TransactionType.TRANSFER) current?.let { withResolvedAccount(it) } else current
+                before?.copy(transactionType = type, budgetImpactType = null, budgetCategory = null)
+                    ?.withKnownTransferLeg(before)
             }
         } else {
             _editableTransaction.update { current ->

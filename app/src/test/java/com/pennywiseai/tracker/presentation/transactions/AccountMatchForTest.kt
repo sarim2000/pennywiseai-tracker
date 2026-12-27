@@ -51,6 +51,7 @@ class AccountMatchForTest {
         val row = row("2222", "HDFC Bank")
         assertNull(listOf(sbi).matchFor("2222", "HDFC Bank"))
         assertEquals("HDFC Bank", listOf(sbi).bankFor("2222", "HDFC Bank", row))
+        assertEquals("its full number", "HDFC Bank", listOf(sbi).bankFor("XXXXXX2222", "HDFC Bank", row))
         assertEquals("picked from the list", "State Bank of India", listOf(sbi).bankFor("2222", "State Bank of India", row))
     }
 

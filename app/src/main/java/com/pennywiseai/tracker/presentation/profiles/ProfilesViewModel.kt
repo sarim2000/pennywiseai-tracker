@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.billing.EntitlementGate
+import com.pennywiseai.tracker.core.TransactionWidgets
 import com.pennywiseai.tracker.core.entitlement.FreeTierLimits
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
@@ -12,6 +13,7 @@ import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.ProfileRepository
 import com.pennywiseai.tracker.ui.components.PRESET_COLORS
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -87,6 +90,7 @@ class ProfileEditViewModel @Inject constructor(
     private val profileRepository: ProfileRepository,
     private val accountBalanceRepository: AccountBalanceRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
+    private val transactionWidgets: TransactionWidgets,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     private val profileId: Long = savedStateHandle.get<Long>("profileId") ?: -1L
@@ -137,6 +141,7 @@ class ProfileEditViewModel @Inject constructor(
                 val elsewhere = if (moveRows == null) profileRepository.countRowsSetElsewhere(state.original?.id, into, outOf) else 0
                 if (elsewhere == 0) {
                     profileRepository.save(state.original, state.form.name.trim(), state.form.color, into, outOf, moveRows == true)
+                    transactionWidgets.refresh()
                 }
                 elsewhere
             }
@@ -154,9 +159,12 @@ class ProfileEditViewModel @Inject constructor(
         _uiState.update { it.copy(isSaving = true) }
         viewModelScope.launch {
             val result = runCatching {
-                // First, or a stop in between would leave Home on a profile that is gone.
-                userPreferencesRepository.forgetMissingProfiles(profileRepository.getAllProfiles().map { it.id }.toSet() - id)
-                profileRepository.delete(id)
+                // Leaving the screen can't stop it halfway, with Home still on a profile that is gone.
+                withContext(NonCancellable) {
+                    profileRepository.delete(id)
+                    userPreferencesRepository.forgetMissingProfiles(profileRepository.getAllProfiles().map { it.id }.toSet())
+                    transactionWidgets.refresh()
+                }
             }
             _uiState.update { it.copy(isSaving = false, saveFailed = result.isFailure, done = result.isSuccess) }
         }

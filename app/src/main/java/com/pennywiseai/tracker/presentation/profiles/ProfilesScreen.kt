@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -91,6 +93,11 @@ fun ProfilesScreen(
             }
         },
     ) { padding ->
+        val list = profiles
+        if (list == null) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            return@PennyWiseScaffold
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -100,7 +107,6 @@ fun ProfilesScreen(
                 .padding(Dimensions.Padding.content),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
-            val list = profiles.orEmpty()
             GroupedList {
                 list.forEachIndexed { index, (profile, accounts) ->
                     GroupedRow(position = ListItemPosition.from(index, list.size), onClick = { onEditProfile(profile.id) }) {
@@ -177,7 +183,8 @@ fun ProfileEditScreen(
         ) {
             OutlinedTextField(
                 shape = RoundedField.shape,
-                state = rememberSyncedTextFieldState(form.name) { v -> viewModel.update { it.copy(name = v.take(MAX_NAME_LENGTH)) } },
+                state = rememberSyncedTextFieldState(form.name) { v -> viewModel.update { it.copy(name = v) } },
+                inputTransformation = InputTransformation.maxLength(MAX_NAME_LENGTH),
                 label = { Text(stringResource(R.string.profile_edit_name)) },
                 placeholder = { Text(stringResource(R.string.profile_edit_name_hint)) },
                 lineLimits = TextFieldLineLimits.SingleLine,

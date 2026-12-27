@@ -226,7 +226,7 @@ internal fun AccountItem(
                             // (and the masked number below) off-screen.
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        AccountProfileTag(account.profileId)
+                        AccountProfileTag(account.profileId, isLowBalance, isHidden)
                         if (isHidden) {
                             Icon(
                                 Icons.Default.VisibilityOff,
@@ -437,8 +437,9 @@ internal fun AccountItem(
 
 /** The account's profile, unless it is Personal, where every account starts. */
 @Composable
-internal fun AccountProfileTag(profileId: Long) {
-    LocalProfiles.current.firstOrNull { it.id == profileId && it.id != ProfileEntity.PERSONAL_ID }?.let { ProfileTag(it) }
+internal fun AccountProfileTag(profileId: Long, isLowBalance: Boolean = false, isHidden: Boolean = false) {
+    val rowFill = if (isLowBalance) accountRowContainer(true, isHidden).compositeOver(MaterialTheme.colorScheme.background) else null
+    LocalProfiles.current.firstOrNull { it.id == profileId && it.id != ProfileEntity.PERSONAL_ID }?.let { ProfileTag(it, rowFill = rowFill) }
 }
 
 @Composable

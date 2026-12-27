@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +36,7 @@ import com.pennywiseai.tracker.domain.model.seededNameRes
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.inkOnWash
+import com.pennywiseai.tracker.ui.theme.readableOn
 
 /** Every profile, in list order, so a row can name its own without each screen loading them. */
 val LocalProfiles = staticCompositionLocalOf<List<ProfileEntity>> { emptyList() }
@@ -125,20 +127,22 @@ fun ProfileFilterIcon(profile: ProfileEntity?, size: Dp, tint: Color = LocalCont
     }
 }
 
-/** The profile's name on a wash of its colour, beside an account's name. */
+/** The profile's name on a wash of its colour, beside an account's name. [rowFill]: the row's fill, when it isn't a neutral surface. */
 @Composable
-fun ProfileTag(profile: ProfileEntity, modifier: Modifier = Modifier) {
+fun ProfileTag(profile: ProfileEntity, modifier: Modifier = Modifier, rowFill: Color? = null) {
     val color = profile.colorHex.toColorOr(MaterialTheme.colorScheme.primary)
+    val wash = color.copy(alpha = Dimensions.Alpha.categoryTint)
     Text(
         text = profile.displayName(),
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.inkOnWash(color, Dimensions.Alpha.categoryTint),
+        color = rowFill?.let { color.readableOn(listOf(wash.compositeOver(it))) }
+            ?: MaterialTheme.colorScheme.inkOnWash(color, Dimensions.Alpha.categoryTint),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .widthIn(max = Dimensions.Component.profileTagMaxWidth)
             .clip(MaterialTheme.shapes.small)
-            .background(color.copy(alpha = Dimensions.Alpha.categoryTint))
+            .background(wash)
             .padding(horizontal = Spacing.xs, vertical = Spacing.xxs)
     )
 }

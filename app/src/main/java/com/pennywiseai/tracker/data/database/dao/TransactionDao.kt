@@ -111,14 +111,14 @@ internal const val IN_PROFILE_SQL = """
 
 /**
  * Rows of account `:accountLast4` (of `:bankName`), or of a debit card linked to it. Not a card
- * whose digits are also an account's with a profile of its own: those rows follow that one.
+ * whose digits are also a listed account's: those rows are that one's, as in `buildProfileAccountKeys`.
  */
 private const val IN_ACCOUNT_OR_ITS_CARDS = """
     (account_number = :accountLast4 OR account_number IN (
         SELECT c.card_last4 FROM cards c
         WHERE c.card_type = 'DEBIT' AND c.bank_name = :bankName AND c.account_last4 = :accountLast4
-            AND NOT EXISTS (SELECT 1 FROM account_balances b
-                WHERE b.bank_name = c.bank_name AND b.account_last4 = c.card_last4 AND b.profile_id <> 1)
+            AND NOT EXISTS (SELECT 1 FROM account_balances ab1
+                WHERE ab1.bank_name = c.bank_name AND ab1.account_last4 = c.card_last4 AND $NOT_A_LINKED_CARDS_LEFTOVER)
     ))
 """
 

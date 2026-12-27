@@ -89,6 +89,17 @@ class ProfileRepositoryTest {
     }
 
     @Test
+    fun `an account of its own with a linked card's digits keeps its rows`() = runBlocking {
+        db.accountBalanceDao().insertBalance(
+            AccountBalanceEntity(bankName = BANK, accountLast4 = "1111", balance = BigDecimal.TEN, timestamp = at, sourceType = "MANUAL")
+        )
+        val row = row("1111", 2)
+        assertEquals(0, repo.countRowsSetElsewhere(null, listOf(BANK to "0001"), emptyList()))
+        add("0001", moveRows = true)
+        assertEquals(2L, profileOfRow(row))
+    }
+
+    @Test
     fun `deleting a profile keeps everything it held`() = runBlocking<Unit> {
         val father = add("0001")
         val row = row("0002", father)

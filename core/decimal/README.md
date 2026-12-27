@@ -4,7 +4,7 @@
 
 - **Belongs here:** The `Decimal` expect/actual pair, its rounding modes and the scale-sensitivity tests.
 - **Doesn't belong here:** Money or currency logic (that is `core/model`).
-- **May depend on:** None. The JVM and Android actuals are the one place common code may reach `java.math`.
+- **May depend on:** None (its tests use `:core:dates` for the stored-format tables). The JVM and Android actuals are the one place common code may reach `java.math`.
 - **Package:** `com.pennywiseai.core.decimal`
 - **Owner:** maintainers
 

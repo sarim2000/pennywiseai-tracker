@@ -16,7 +16,8 @@ kotlin {
 
     sourceSets {
         commonTest.dependencies {
-            implementation(libs.kotlinx.datetime)
+            // The stored-format tables hold amounts and dates; nothing in main uses it.
+            implementation(project(":core:dates"))
             implementation(libs.kotlinx.serialization.json)
         }
     }

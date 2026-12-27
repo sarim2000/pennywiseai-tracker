@@ -1,5 +1,9 @@
 # Spike S2: `Decimal` in common code, and the stored formats
 
+> **Update (2026-12-28).** The date half (`JavaTimeText`, `parseStoredDateTime`) moved into
+> `:core:dates` as `StoredDates`, and the stored-format tests now run that code. The types there
+> are `java.time`'s on Android, not kotlinx-datetime's.
+
 **Question.** Can common code do Android's money arithmetic on iOS with exactly
 `java.math.BigDecimal`'s results (scale-sensitive `equals`, every rounding mode,
 `toString()` with exponent forms, since that's the stored TEXT)? Should the iOS side wrap

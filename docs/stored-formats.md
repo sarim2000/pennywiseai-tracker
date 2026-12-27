@@ -13,6 +13,8 @@ data. Both are written on the JVM and checked on Android (host) and the iOS simu
 | `stored-formats.tsv` (~9.8k rows) | the app's `Converters` and `BackupSerializers`, copied verbatim into `core/decimal/src/androidHostTest/.../jvmoracle/AppConverters.kt` | `StoredFormatsGoldenTest` | DB TEXT writes, DB reads (stored shapes, edge cases, 2,500 fuzzed strings), backup JSON writes and reads |
 | `decimal.tsv` (~11k rows) | `java.math.BigDecimal` | `DecimalGoldenTest` | `toString`, `toPlainString`, parsing, arithmetic, rounding, scale |
 
+The common date reader and writer are `StoredDates` in `:core:dates`; `StoredFormatsGoldenTest` runs them.
+
 Regenerate either with `GOLDEN_REGEN=1 ./gradlew :core:decimal:testAndroidHostTest --tests '*GoldenGenerator*'`.
 
 ## 1. Android database (Room, `PennyWiseDatabase`)

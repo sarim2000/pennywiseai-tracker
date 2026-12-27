@@ -72,6 +72,15 @@ fun NavBackStack<NavKey>.pop(key: NavKey) {
 }
 
 /**
+ * System back. A second press can land before the first one's screen change is drawn, while back is
+ * still taken by us; NavDisplay's own default would then remove the last screen, and it crashes on
+ * an empty stack.
+ */
+fun NavBackStack<NavKey>.back() {
+    if (size > 1) removeAt(lastIndex)
+}
+
+/**
  * Opens [key] from the screen [from]: back to it when it's the entry right under [from], so a
  * link from a row a list showed doesn't stack that list again; otherwise on top of [from]. Only the
  * direct parent counts, so no other screen deeper in the stack is ever dropped.
@@ -220,6 +229,7 @@ fun PennyWiseNavHost(
                 modifier = modifier
                     .background(MaterialTheme.colorScheme.background)
                     .dropSecondTapAfterClose { backStack },
+                onBack = { backStack.back() },
                 entryDecorators = rememberEntryDecorators(),
                 transitionSpec = { pwPush(motion) },
                 popTransitionSpec = { pwPop(motion) },

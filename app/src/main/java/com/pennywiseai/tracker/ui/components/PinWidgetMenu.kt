@@ -15,11 +15,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.pennywiseai.tracker.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Whether the launcher can pin a widget, false until it has answered. It's a call to the system's
+ * widget service, which can take seconds: on the main thread it froze the goal screen.
+ */
+@Composable
+fun rememberCanPin(isSupported: (Context) -> Boolean): Boolean {
+    val context = LocalContext.current
+    val canPin by produceState(false) { value = withContext(Dispatchers.IO) { isSupported(context) } }
+    return canPin
+}
 
 /**
  * A top bar overflow with "Add to home screen" for one widget, shown only where
@@ -29,7 +43,7 @@ import com.pennywiseai.tracker.R
 @Composable
 fun PinWidgetMenu(isSupported: (Context) -> Boolean, pin: (Context) -> Boolean) {
     val context = LocalContext.current
-    if (!remember { isSupported(context) }) return
+    if (!rememberCanPin(isSupported)) return
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, shapes = IconButtonDefaults.shapes()) {

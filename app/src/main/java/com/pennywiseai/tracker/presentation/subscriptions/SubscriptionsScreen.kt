@@ -44,9 +44,9 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
-import com.pennywiseai.tracker.data.database.entity.formatAmount
 import com.pennywiseai.tracker.data.database.entity.isShared
 import com.pennywiseai.tracker.data.database.entity.myShare
+import com.pennywiseai.tracker.data.mapper.formatAmount
 import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.spending.RecurringCharge
 import com.pennywiseai.tracker.domain.spending.RecurringSuggestion

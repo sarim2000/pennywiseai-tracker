@@ -26,7 +26,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.*
 import com.pennywiseai.tracker.data.webhook.WebhookHeader
-import com.pennywiseai.tracker.data.webhook.WebhookSyncReason
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.discardChangesGuard

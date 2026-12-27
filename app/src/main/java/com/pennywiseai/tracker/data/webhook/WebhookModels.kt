@@ -9,13 +9,6 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-enum class WebhookSyncReason {
-    MANUAL,
-    INTERVAL,
-    SCHEDULED,
-    TEST
-}
-
 @Serializable
 data class WebhookHeader(
     val key: String,

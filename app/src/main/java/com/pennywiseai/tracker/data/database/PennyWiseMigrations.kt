@@ -887,11 +887,9 @@ object PennyWiseMigrations {
  * - Removes sessionId column from chat_messages table
  * - Adds isSystemPrompt column to chat_messages table
  */
-@DeleteColumn.Entries(
-    DeleteColumn(
-        tableName = "chat_messages",
-        columnName = "sessionId"
-    )
+@DeleteColumn(
+    tableName = "chat_messages",
+    columnName = "sessionId"
 )
 class Migration4To5 : AutoMigrationSpec
 
@@ -969,9 +967,7 @@ class Migration27To28 : AutoMigrationSpec {
 
 class Migration34To35 : AutoMigrationSpec
 
-@DeleteTable.Entries(
-    DeleteTable(tableName = "category_budget_limits")
-)
+@DeleteTable(tableName = "category_budget_limits")
 class Migration35To36 : AutoMigrationSpec
 
 class Migration43To44 : AutoMigrationSpec {

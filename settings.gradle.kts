@@ -41,3 +41,7 @@ include(":core:designsystem")
 include(":feature:exchangerates")
 include(":feature:learnedcategories")
 include(":baselineprofile")
+// Throwaway spikes (docs/spikes/): only built with -Ppennywise.spikes=true.
+if (providers.gradleProperty("pennywise.spikes").orNull == "true") {
+    include(":spikes:room-common")
+}

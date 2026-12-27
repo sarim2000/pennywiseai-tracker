@@ -410,9 +410,13 @@ internal const val MIN_ROWS_FOR_REVIEW_PROMPT = 20
 /** The Home banner's offer: which review, and the key that marks it handled. */
 data class ReviewPrompt(val kind: ReviewKind, val key: String, val start: LocalDate, val end: LocalDate)
 
+/** The day in December the year's banner starts, while people are looking back on it. */
+private const val YEAR_PROMPT_FROM_DAY = 26
+
 /**
- * January's banner is the year that ended, until it's opened or dismissed; every other
- * time, the cycle that just finished. Keys: "2026" for a year, the month the cycle
+ * From 26 December to the end of January the banner is the year, until it's opened or
+ * dismissed (one key, so it's offered once); every other time, the cycle that just
+ * finished. Before 1 January that is the year so far. Keys: "2026" for a year, the month the cycle
  * ended in ("2026-10") for a cycle, which on calendar cycles is the value stored before.
  */
 internal suspend fun reviewPromptFor(
@@ -422,8 +426,9 @@ internal suspend fun reviewPromptFor(
     handledMonth: String?,
     rowCount: suspend (LocalDate, LocalDate) -> Int,
 ): ReviewPrompt? {
-    if (today.monthValue == 1) {
-        val year = reviewRange(ReviewKind.YEAR, -1, today, cycleStartDay, DayOfWeek.MONDAY)
+    if (today.monthValue == 1 || today.monthValue == 12 && today.dayOfMonth >= YEAR_PROMPT_FROM_DAY) {
+        val offset = defaultReviewOffset(ReviewKind.YEAR, today)
+        val year = reviewRange(ReviewKind.YEAR, offset, today, cycleStartDay, DayOfWeek.MONDAY)
         val key = year.start.year.toString()
         if (handledYear != key && rowCount(year.start, year.end) >= MIN_ROWS_FOR_REVIEW_PROMPT) {
             return ReviewPrompt(ReviewKind.YEAR, key, year.start, year.end)

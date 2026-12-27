@@ -54,10 +54,10 @@ import com.pennywiseai.tracker.data.database.entity.LoanEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.data.database.entity.formatAmount
 import com.pennywiseai.tracker.data.database.entity.isCardBill
 import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.data.ledger.totalsType
+import com.pennywiseai.tracker.data.mapper.formatAmount
 import com.pennywiseai.tracker.domain.loan.LoanMath
 import com.pennywiseai.tracker.presentation.common.ReceiptPreview
 import com.pennywiseai.tracker.ui.LocalNavAnimatedVisibilityScope

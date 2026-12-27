@@ -5,9 +5,15 @@ import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
-import com.pennywiseai.tracker.data.webhook.WebhookSyncReason
 import java.time.LocalDateTime
 import java.util.UUID
+
+enum class WebhookSyncReason {
+    MANUAL,
+    INTERVAL,
+    SCHEDULED,
+    TEST
+}
 
 @Entity(tableName = "webhook_profiles")
 data class WebhookProfileEntity(

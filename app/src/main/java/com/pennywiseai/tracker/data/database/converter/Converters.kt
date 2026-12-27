@@ -13,7 +13,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.WebhookDataType
 import com.pennywiseai.tracker.data.database.entity.WebhookLogStatus
 import com.pennywiseai.tracker.data.database.entity.WebhookRangePreset
-import com.pennywiseai.tracker.data.webhook.WebhookSyncReason
+import com.pennywiseai.tracker.data.database.entity.WebhookSyncReason
 import kotlinx.serialization.json.Json
 import java.math.BigDecimal
 import java.time.LocalDate

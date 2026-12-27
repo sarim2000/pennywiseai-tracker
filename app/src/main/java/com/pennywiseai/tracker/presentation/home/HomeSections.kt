@@ -26,8 +26,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
-import com.pennywiseai.tracker.data.database.entity.formatAmount
-import com.pennywiseai.tracker.data.database.entity.formatBalance
+import com.pennywiseai.tracker.data.mapper.formatAmount
+import com.pennywiseai.tracker.data.mapper.formatBalance
 import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
 import com.pennywiseai.tracker.data.repository.GoalProgress
 import com.pennywiseai.tracker.data.repository.GroupSummary

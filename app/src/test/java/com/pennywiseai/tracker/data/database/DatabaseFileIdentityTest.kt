@@ -6,7 +6,6 @@ import androidx.room3.useReaderConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.di.DatabaseCallback
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking

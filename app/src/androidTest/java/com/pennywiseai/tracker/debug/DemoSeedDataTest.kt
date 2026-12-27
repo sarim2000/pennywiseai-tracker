@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.currency.ExchangeRateProvider
+import com.pennywiseai.tracker.data.database.DatabaseCallback
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.ChatMessage
 import com.pennywiseai.tracker.data.database.entity.TransactionType
@@ -18,7 +19,6 @@ import com.pennywiseai.tracker.data.model.SpendingComparison
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.PlanningRepository
 import com.pennywiseai.tracker.data.repository.RuleRepositoryImpl
-import com.pennywiseai.tracker.di.DatabaseCallback
 import com.pennywiseai.tracker.domain.service.RuleEngine
 import com.pennywiseai.tracker.domain.service.RuleTemplateService
 import com.pennywiseai.tracker.domain.spending.RecurringCharge

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
+import androidx.sqlite.SQLiteException
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.core.entitlement.LicenseRestorer
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
@@ -76,7 +77,7 @@ class BackupImporter @Inject constructor(
                     ImportStrategy.REPLACE_ALL -> replaceAllData(backup)
                     ImportStrategy.MERGE -> mergeData(backup)
                 }
-            } catch (e: android.database.SQLException) {
+            } catch (e: SQLiteException) {
                 // Only here is "nothing was changed" true: the import transaction rolled back.
                 // Raw SQLite text ("... code 1811") means nothing to the user; the log keeps it.
                 Log.e("BackupImporter", "Import failed", e)
@@ -222,7 +223,7 @@ class BackupImporter @Inject constructor(
      * the whole import fails visibly.
      */
     private fun rethrowIfSql(e: Exception) {
-        if (e is android.database.SQLException) throw e
+        if (e is SQLiteException) throw e
     }
 
     /**

@@ -55,6 +55,20 @@ class DecimalEdgeTest {
     }
 
     @Test
+    fun exactDivideNearIntRange() {
+        assertEquals("0.5", decimalOf(1, max).divide(decimalOf(2, max)).toString())
+        assertEquals("0.5", decimalOf(1, min).divide(decimalOf(2, min)).toString())
+        // 5 at the lowest scale would fit, but the preferred scale is one below it.
+        assertFailsWith<ArithmeticException> { decimalOf(1, min).divide(decimalOf(2, 1)) }
+        assertFailsWith<ArithmeticException> { decimalOf(1, min).divide(decimalOf(1, 1)) }
+        assertFailsWith<ArithmeticException> { decimalOf(1, max).divide(decimalOf(1, -1)) }
+        // The quotient's own scale would fit; the JDK's longer working one doesn't.
+        assertFailsWith<ArithmeticException> { decimalOf(1, max).divide(decimalOf(1, 0)) }
+        assertEquals(decimalOf(1, max - 5), decimalOf(1, max - 5).divide(decimalOf(1, 0)))
+        assertZeroAt(min, decimalOf(0, min).divide(decimalOf(1, 1)))
+    }
+
+    @Test
     fun powChecksTheScaleBeforeComputing() {
         // 9^999999999 has almost a billion digits; the JDK throws without computing it.
         assertFailsWith<ArithmeticException> { decimalOf(9, 10).pow(999_999_999) }

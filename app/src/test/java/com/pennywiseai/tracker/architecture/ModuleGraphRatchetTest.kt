@@ -67,6 +67,16 @@ class ModuleGraphRatchetTest {
     }
 
     @Test
+    fun `parser reads every module of an include call`() {
+        val settings = """
+            include(":app")
+            include(":feature:a", ":feature:b",)
+            // include(":commented:out")
+        """.trimIndent()
+        assertEquals(setOf(":app", ":feature:a", ":feature:b"), ModuleGraph.includes(settings))
+    }
+
+    @Test
     fun `parser reads project references, accessors and convention plugins`() {
         val script = """
             plugins {
@@ -125,14 +135,18 @@ class ModuleGraphRatchetTest {
 
 /** Reads the project-to-project edges out of the build scripts. */
 internal object ModuleGraph {
-    private val INCLUDE = Regex("""include\(\s*"(:[\w:-]+)"\s*\)""")
+    private val INCLUDE = Regex("""\binclude\(([^)]*)\)""")
+    private val MODULE_LITERAL = Regex(""""(:[\w:-]+)"""")
     private val PROJECT_CALL = Regex("""(?:project\(\s*(?:path\s*=\s*)?|targetProjectPath\s*=\s*)"(:[\w:-]+)"""")
     private val PROJECT_ACCESSOR = Regex("""\bprojects((?:\.\w+)+)""")
     private val PLUGIN_ID = Regex("""id\(\s*"(pennywise\.[\w.-]+)"\s*\)""")
 
     /** Every included module path, e.g. `:core:ui`. */
-    fun modules(root: File): Set<String> =
-        INCLUDE.findAll(File(root, "settings.gradle.kts").readText().stripComments()).map { it.groupValues[1] }.toSet()
+    fun modules(root: File): Set<String> = includes(File(root, "settings.gradle.kts").readText())
+
+    /** The modules of every `include(...)`, which can name several. */
+    fun includes(settings: String): Set<String> = INCLUDE.findAll(settings.stripComments())
+        .flatMap { call -> MODULE_LITERAL.findAll(call.groupValues[1]).map { it.groupValues[1] } }.toSet()
 
     /** `:from -> :to` for every module dependency, direct or added by a convention plugin. */
     fun edges(root: File): Set<String> {

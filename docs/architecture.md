@@ -219,6 +219,8 @@ a time. Its README.md lists what belongs there and what it may depend on.
   `ModuleGraphRatchetTest` compares the Gradle module graph with
   `config/architecture/module-graph.txt` and rejects any feature-to-feature edge.
 - **Verify** with `./init.sh kmp` (included in `./init.sh`; the iOS compile runs on macOS only).
+  The guards are app unit tests, so after changing imports or a build script also run
+  `./init.sh app`.
 
 ### `:core:designsystem`
 

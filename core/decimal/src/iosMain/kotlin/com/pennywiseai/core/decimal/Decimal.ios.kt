@@ -56,11 +56,17 @@ actual class Decimal private constructor(
      * The JDK returns the exact quotient at the scale closest to this.scale - divisor.scale
      * that holds it. With the fraction n/d in lowest terms and d = 2^a·5^b, that is the
      * preferred scale + max(a, b); any other prime in d means it doesn't terminate.
+     * The JDK gets there by dividing to enough digits and stripping zeros, so it also
+     * throws when the preferred scale or that longer quotient's doesn't fit (1E-2147483647 / 1).
      */
     actual fun divide(divisor: Decimal): Decimal {
         checkDivisor(divisor)
-        val preferred = saturate(scale.toLong() - divisor.scale)
-        if (signum() == 0) return Decimal(BigInt.ZERO, preferred)
+        val preferred = scale.toLong() - divisor.scale
+        if (signum() == 0) return Decimal(BigInt.ZERO, saturate(preferred))
+        checkScale(unscaled, preferred)
+        val digits = precision() + kotlin.math.ceil(10.0 * divisor.precision() / 3.0).toLong()
+        val larger = Decimal(unscaled, precision()).compareMagnitude(Decimal(divisor.unscaled, divisor.precision())) > 0
+        checkScale(unscaled, preferred + divisor.precision() - (if (larger) 1 else 0) - precision() + digits)
         var d = divisor.unscaled.abs()
         val g = gcd(unscaled.abs(), d)
         d = d.divRem(g).first
@@ -79,7 +85,9 @@ actual class Decimal private constructor(
             fives++
         }
         if (d != BigInt.ONE) throw ArithmeticException("Non-terminating decimal expansion; no exact representable decimal result.")
-        return divide(divisor, checkScale(unscaled, preferred.toLong() + maxOf(twos, fives)), RoundingMode.UNNECESSARY)
+        val raise = maxOf(twos, fives)
+        val quotient = unscaled.timesPow10(raise).divRem(divisor.unscaled).first
+        return Decimal(quotient, checkScale(unscaled, preferred + raise))
     }
 
     actual fun divide(divisor: Decimal, roundingMode: RoundingMode): Decimal = divide(divisor, scale, roundingMode)

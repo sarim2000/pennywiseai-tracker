@@ -1335,13 +1335,14 @@ open class AccountBalanceRepository @Inject constructor(
         val atBank = bank?.let { accountBalanceDao.getLatestBalance(it, accountLast4) }
         val latest = atBank
             ?: (if (bankName == null) accountBalanceDao.getLatestBalanceByLast4(accountLast4) else null)
-            ?: return
-        if (isManualAccount(latest.bankName, latest.accountLast4)) {
+        if (latest != null && isManualAccount(latest.bankName, latest.accountLast4)) {
             ensureManualOpening(latest.bankName, latest.accountLast4)
             recomputeManualBalance(latest.bankName, latest.accountLast4)
             return
         }
-        val own = ownBalanceRow(latest.bankName, latest.accountLast4, txn.id)
+        // A linked debit card may have no row of its own: what it spent is on its account's.
+        val own = if (latest != null) ownBalanceRow(latest.bankName, latest.accountLast4, txn.id)
+        else bank?.let { ownBalanceRow(it, accountLast4, txn.id) }
         if (own != null) {
             // A row with no SMS text (a manual transfer's, or a transfer SMS's far leg) never
             // takes an amount in another currency than the one it was booked in: an edit to
@@ -1358,7 +1359,7 @@ open class AccountBalanceRepository @Inject constructor(
             shiftRowAndDerivedAfter(own, effect)
             return
         }
-        if (!nowRowIfNoOwnRow) return
+        if (latest == null || !nowRowIfNoOwnRow) return
         // A message's side found by its last 4 alone (a parsed SMS or statement line that
         // named no bank) never moves an SMS account: the last 4 may be another bank's
         // account, or someone else's. Only a manual account keeps that lookup, above, as

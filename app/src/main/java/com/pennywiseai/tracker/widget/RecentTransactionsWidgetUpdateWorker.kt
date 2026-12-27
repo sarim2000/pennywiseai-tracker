@@ -114,7 +114,7 @@ class RecentTransactionsWidgetUpdateWorker @AssistedInject constructor(
 
             // Scope to the selected profile and drop ignored accounts, like
             // the pie widget and the Transactions list.
-            val ignored = ignoredAccountsStore.keys()
+            val ignored = accountBalanceRepository.withLinkedCards(ignoredAccountsStore.keys())
             val profileId = userPreferencesRepository.selectedProfileId.first()
             val profileKeys = accountBalanceRepository.profileAccountKeys().first()
             fun counted(rows: List<com.pennywiseai.tracker.data.database.entity.TransactionEntity>) = filterTransactionsByProfile(

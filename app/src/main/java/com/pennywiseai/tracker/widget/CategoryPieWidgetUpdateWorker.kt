@@ -109,7 +109,7 @@ class CategoryPieWidgetUpdateWorker @AssistedInject constructor(
             // Every row of the cycle, scoped to the selected profile with hidden
             // accounts dropped, mirroring Home and Analytics. All types are kept:
             // refunds (INCOME) come off spending in [pieSpend].
-            val hidden = ignoredAccountsStore.keys()
+            val hidden = accountBalanceRepository.withLinkedCards(ignoredAccountsStore.keys())
             val selectedProfileId = userPreferencesRepository.selectedProfileId.first()
             val profileKeys =
                 accountBalanceRepository.profileAccountKeys().first()

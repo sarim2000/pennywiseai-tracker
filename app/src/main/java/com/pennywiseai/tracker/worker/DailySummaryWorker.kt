@@ -84,7 +84,7 @@ class DailySummaryWorker @AssistedInject constructor(
 
         // Same rows as Home and the widgets: the selected profile, no ignored accounts.
         val today = now.toLocalDate()
-        val ignored = ignoredAccountsStore.keys()
+        val ignored = accountBalanceRepository.withLinkedCards(ignoredAccountsStore.keys())
         val profileId = userPreferencesRepository.selectedProfileId.first()
         val profileKeys = accountBalanceRepository.profileAccountKeys().first()
         fun counted(rows: List<TransactionEntity>) = filterTransactionsByProfile(

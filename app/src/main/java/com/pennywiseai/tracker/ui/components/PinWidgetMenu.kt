@@ -24,14 +24,20 @@ import com.pennywiseai.tracker.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** The launcher's last answer: a collapsing top bar builds its menu again, and the button must not blink. */
+@Volatile
+private var lastCanPin = false
+
 /**
- * Whether the launcher can pin a widget, false until it has answered. It's a call to the system's
- * widget service, which can take seconds: on the main thread it froze the goal screen.
+ * Whether the launcher can pin a widget; its last answer (at first, no) until it has replied. It's a
+ * call to the system's widget service, which can take seconds: on the main thread it froze the goal screen.
  */
 @Composable
 fun rememberCanPin(isSupported: (Context) -> Boolean): Boolean {
     val context = LocalContext.current
-    val canPin by produceState(false) { value = withContext(Dispatchers.IO) { isSupported(context) } }
+    val canPin by produceState(lastCanPin) {
+        value = withContext(Dispatchers.IO) { isSupported(context) }.also { lastCanPin = it }
+    }
     return canPin
 }
 

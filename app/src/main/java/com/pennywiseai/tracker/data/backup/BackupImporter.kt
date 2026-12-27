@@ -260,8 +260,8 @@ class BackupImporter @Inject constructor(
             database.recurringTransactionDao().deleteAll()
             database.goalDao().deleteAllGoals() // cascades goal_contributions
             // Note: budget categories and transaction splits are deleted via cascade (budget categories via budget deletion, transaction splits via transaction deletion)
-            // Profiles deliberately preserved — defaults (Personal=1, Business=2)
-            // are seeded on first launch and we don't want to wipe them.
+            // Profiles aren't wiped here: Personal and Business are always there, and
+            // importProfilesAndBuildMap drops the added ones the backup doesn't have.
 
             // Import loans / groups / profiles BEFORE transactions and
             // account balances so the foreign-key references on those
@@ -491,6 +491,7 @@ class BackupImporter @Inject constructor(
 
             // Import preferences
             importPreferences(backup.preferences) { profileIdMap[it] }
+            userPreferencesRepository.forgetMissingProfiles(database.profileDao().getAllProfiles().map { it.id }.toSet())
 
             ImportResult.Success(
                 importedTransactions = importedTransactions,
@@ -1061,7 +1062,9 @@ class BackupImporter @Inject constructor(
         // Every row comes in as history. Where this phone already has a row at that account and
         // time, the backup's row still brings the account's settings, but the figure stays the phone's.
         balances.insertEachCounting(onSkip) { balance ->
+            // Not known here (a masked backup lists no profiles): an account this phone has stays put.
             val mappedProfileId = resolveProfileId(balance.profileId)
+                ?: database.accountBalanceDao().getLatestBalance(balance.bankName, balance.accountLast4)?.profileId
                 ?: ProfileEntity.PERSONAL_ID
             val newBalance = balance.remappedForMerge(mappedProfileId, oldToNewTransactionIdMap)
             val local = database.accountBalanceDao()
@@ -1318,6 +1321,8 @@ class BackupImporter @Inject constructor(
                 }
             map[profile.id] = finalId
         }
+        // A full restore leaves what the backup had. Everything filed under these is already gone.
+        if (replace) added.filter { it.id !in map.values }.forEach { dao.deleteById(it.id) }
         return map
     }
 

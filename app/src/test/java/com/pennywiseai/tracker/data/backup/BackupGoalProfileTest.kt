@@ -71,6 +71,9 @@ class BackupGoalProfileTest {
         assertTrue(sideWork != 3L)
         // "Lost" has no profile in the backup: listed everywhere rather than under a stranger's profile.
         assertEquals(mapOf("Everywhere" to null, "Side work" to sideWork, "Lost" to null), restored)
+        val names = runBlocking { db.profileDao().getAllProfiles() }.map { it.name }.toSet()
+        val own = if (strategy == ImportStrategy.MERGE) setOf("Family", "Unrelated") else emptySet()
+        assertEquals(own + "Side work", names)
     }
 
     @Test
@@ -114,8 +117,10 @@ class BackupGoalProfileTest {
         fun account(last4: String, profile: Long) = AccountBalanceEntity(
             bankName = "Test Bank", accountLast4 = last4, balance = BigDecimal.TEN, timestamp = LocalDateTime.of(2026, 12, 1, 9, 0), profileId = profile
         )
-        val masked = backup.copy(database = DatabaseSnapshot(accountBalances = listOf(account("0002", 2), account("0003", 3))))
+        val masked = backup.copy(database = DatabaseSnapshot(accountBalances = listOf(account("0002", 2), account("0003", 3), account("0004", 3))))
+        // This phone already has 0004, in Mother: it stays there.
+        db.accountBalanceDao().insertBalance(account("0004", 3))
         restore(backupJson.encodeToString(masked), ImportStrategy.MERGE)
-        assertEquals(mapOf("0002" to 2L, "0003" to 1L), db.accountBalanceDao().getAllLatestBalancesOnce().associate { it.accountLast4 to it.profileId })
+        assertEquals(mapOf("0002" to 2L, "0003" to 1L, "0004" to 3L), db.accountBalanceDao().getAllLatestBalancesOnce().associate { it.accountLast4 to it.profileId })
     }
 }

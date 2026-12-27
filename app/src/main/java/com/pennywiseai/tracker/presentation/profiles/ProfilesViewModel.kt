@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -76,8 +75,9 @@ data class ProfileEditUiState(
     val nameError: ProfileNameError?
         get() = when {
             form.name.isBlank() -> ProfileNameError.BLANK
-            // A backup knows an added profile by its name, so two can't share one.
-            profiles.any { it.id != original?.id && it.name.trim().equals(form.name.trim(), ignoreCase = true) } -> ProfileNameError.TAKEN
+            // A backup knows an added profile by its name, so two can't share one. A merge can still
+            // leave two alike: those stay editable until renamed.
+            form.name != openedForm.name && profiles.any { it.id != original?.id && it.name.trim().equals(form.name.trim(), ignoreCase = true) } -> ProfileNameError.TAKEN
             else -> null
         }
 }
@@ -155,9 +155,7 @@ class ProfileEditViewModel @Inject constructor(
         viewModelScope.launch {
             val result = runCatching {
                 // First, or a stop in between would leave Home on a profile that is gone.
-                if (userPreferencesRepository.selectedProfileId.first() == id) userPreferencesRepository.updateSelectedProfileId(null)
-                // A challenge on it would count no spending from here on, and be won for nothing.
-                userPreferencesRepository.updateChallenges { if (it.active?.profileId == id) it.copy(active = null) else it }
+                userPreferencesRepository.forgetMissingProfiles(profileRepository.getAllProfiles().map { it.id }.toSet() - id)
                 profileRepository.delete(id)
             }
             _uiState.update { it.copy(isSaving = false, saveFailed = result.isFailure, done = result.isSuccess) }

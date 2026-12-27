@@ -468,6 +468,12 @@ internal fun EditableExtractedInfoCard(
                     // Picking the account's own default clears the override.
                     onClick = { viewModel.updateProfileId(profile.id.takeIf { it != accountDefault }) },
                     shapes = FilterChipDefaults.shapes(shape = MaterialTheme.shapes.medium),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected),
                     label = { Text(profile.displayName(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = {
                         if (selected) {

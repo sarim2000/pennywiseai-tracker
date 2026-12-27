@@ -69,6 +69,16 @@ class TransactionDetailUnsavedEditsTest {
     }
 
     @Test
+    fun `a number typed on a row without a bank drops the bank picked before it`() {
+        coEvery { transactions.getTransactionById(1) } returns stored.copy(accountNumber = "2222", bankName = null)
+        val vm = openedVm()
+        vm.enterEditMode()
+        vm.selectAccount("9999", "Axis Bank")
+        vm.updateAccountNumber("2222")
+        assertEquals(null, vm.editableTransaction.value!!.bankName)
+    }
+
+    @Test
     fun `a full number typed out is saved as the listed account it names`() = runTest(UnconfinedTestDispatcher()) {
         coEvery { transactions.getTransactionById(1) } returns stored.copy(accountNumber = "2222", bankName = "HDFC Bank")
         every { accounts.getAllLatestBalances() } returns flowOf(

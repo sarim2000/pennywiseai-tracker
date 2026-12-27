@@ -933,7 +933,7 @@ class TransactionDetailViewModel @Inject constructor(
         _editableTransaction.update { current ->
             current?.copy(
                 accountNumber = if (accountNumber.isNullOrEmpty()) null else accountNumber,
-                bankName = editStart?.bankName ?: current.bankName
+                bankName = (editStart ?: current).bankName
             )
         }
     }

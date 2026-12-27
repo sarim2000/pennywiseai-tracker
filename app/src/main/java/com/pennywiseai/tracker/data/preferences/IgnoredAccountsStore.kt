@@ -98,7 +98,9 @@ class IgnoredAccountsStore @Inject constructor(
          * Each linked card's key to the key of the account it draws on, whose spending its
          * rows are. Left out: a card whose account isn't here. A card used before it was
          * linked may still list an account under its own digits, so unlike [withLinkedCards] that
-         * doesn't leave it out: here the cost of a real clash is a few extra rows, not hidden ones.
+         * doesn't leave it out, or that card's spending would never count as its account's. The
+         * cost, when another account really ends in the card's digits: its rows count as this
+         * account's too, in a filter showing only this account or leaving it out.
          */
         fun linkedCardAccounts(cards: List<CardEntity>, balances: List<AccountBalanceEntity>): Map<String, String> {
             val accountKeys = balances.map { keyFor(it.bankName, it.accountLast4) }.toSet()

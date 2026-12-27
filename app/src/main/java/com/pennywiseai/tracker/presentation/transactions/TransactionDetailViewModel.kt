@@ -820,8 +820,12 @@ class TransactionDetailViewModel @Inject constructor(
             _budgetImpactType.value = null
             _budgetCategory.value = null
             _editableTransaction.update { current ->
-                current?.copy(transactionType = type, budgetImpactType = null, budgetCategory = null)
-                    ?.withKnownTransferLeg(current?.let { it.copy(bankName = resolvedBankName(it)) })
+                // The row takes the resolved account with its new leg, so picking another source
+                // moves both. One that has legs already matches them as typed.
+                val newLeg = type == TransactionType.TRANSFER && current?.fromAccount == null && current?.toAccount == null
+                val before = if (newLeg) current?.let { withResolvedAccount(it) } else current
+                before?.copy(transactionType = type, budgetImpactType = null, budgetCategory = null)
+                    ?.withKnownTransferLeg(before)
             }
         } else {
             _editableTransaction.update { current ->
@@ -928,9 +932,13 @@ class TransactionDetailViewModel @Inject constructor(
         }
     }
 
+    /** A typed number says nothing of its bank, so one picked from the list before it goes; see [resolvedBankName]. */
     fun updateAccountNumber(accountNumber: String?) {
         _editableTransaction.update { current ->
-            current?.copy(accountNumber = if (accountNumber.isNullOrEmpty()) null else accountNumber)
+            current?.copy(
+                accountNumber = if (accountNumber.isNullOrEmpty()) null else accountNumber,
+                bankName = (editStart ?: current).bankName
+            )
         }
     }
 
@@ -1171,7 +1179,7 @@ class TransactionDetailViewModel @Inject constructor(
                 // reads as untouched, so a bank inferred here can't override one changed elsewhere.
                 val accountEdited = opened == null || toSave.accountNumber != opened.accountNumber ||
                     toSave.bankName != opened.bankName
-                val edited = if (accountEdited) toSave.copy(bankName = resolvedBankName(toSave)) else toSave
+                val edited = if (accountEdited) withResolvedAccount(toSave, opened) else toSave
                 // Fields this session didn't change keep what the database holds now (#1484):
                 // the row may have been edited elsewhere while the screen was open.
                 // Loan linkage (loanId / loanContribution) is owned by mark-as-loan
@@ -1432,12 +1440,16 @@ class TransactionDetailViewModel @Inject constructor(
         return null
     }
 
-    /** [txn]'s bank, or the one known account with its typed number when exactly one matches. */
-    private fun resolvedBankName(txn: TransactionEntity): String? = txn.accountNumber
-        ?.let { last4 -> availableAccounts.value.filter { it.accountLast4 == last4 } }
-        ?.singleOrNull()
-        ?.bankName
-        ?: txn.bankName
+    /** [txn]'s bank as the edit form shows it and Save stores it; see [bankFor]. */
+    fun resolvedBankName(txn: TransactionEntity, opened: TransactionEntity? = editStart): String? =
+        availableAccounts.value.bankFor(txn.accountNumber, txn.bankName, opened)
+
+    /** [txn] on the listed account its field shows, so a full number typed out moves that account's balance. */
+    internal fun withResolvedAccount(txn: TransactionEntity, opened: TransactionEntity? = editStart): TransactionEntity {
+        val bank = resolvedBankName(txn, opened)
+        val account = availableAccounts.value.matchFor(txn.accountNumber, bank)
+        return txn.copy(bankName = bank, accountNumber = account?.accountLast4 ?: txn.accountNumber)
+    }
 
     /**
      * "Between my accounts" (#1050). If the other leg already arrived (same amount the

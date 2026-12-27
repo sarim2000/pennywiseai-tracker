@@ -426,7 +426,7 @@ internal suspend fun reviewPromptFor(
     handledMonth: String?,
     rowCount: suspend (LocalDate, LocalDate) -> Int,
 ): ReviewPrompt? {
-    if (today.monthValue == 1 || today.monthValue == 12 && today.dayOfMonth >= YEAR_PROMPT_FROM_DAY) {
+    if (today.monthValue == 1 || (today.monthValue == 12 && today.dayOfMonth >= YEAR_PROMPT_FROM_DAY)) {
         val offset = defaultReviewOffset(ReviewKind.YEAR, today)
         val year = reviewRange(ReviewKind.YEAR, offset, today, cycleStartDay, DayOfWeek.MONDAY)
         val key = year.start.year.toString()

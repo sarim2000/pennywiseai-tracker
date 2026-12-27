@@ -267,7 +267,7 @@ fun TransactionsScreen(
         if (accountFilter != null) {
             val label = accountOptions.firstOrNull { it.key == accountFilter }?.label
                 ?: stringResource(R.string.txn_list_filter_account)
-            add(ActiveFilter("account", label, Icons.Default.AccountBalanceWallet) { viewModel.setAccountFilter(null) })
+            add(ActiveFilter("account", label, Icons.Default.AccountBalanceWallet, onRemove = viewModel::removePickedAccount))
         }
         leftOutAccountsLabel(leftOutAccounts, accountOptions)?.let { label ->
             // Keeps a picked account: an Insights figure can open one with others left out.

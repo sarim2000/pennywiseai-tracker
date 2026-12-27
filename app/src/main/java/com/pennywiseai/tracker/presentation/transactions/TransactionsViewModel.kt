@@ -945,6 +945,11 @@ class TransactionsViewModel @Inject constructor(
         _accountFilter.value = accountKey
     }
 
+    /** Unpicks the account but keeps the left-out ones, which have their own chip. */
+    fun removePickedAccount() {
+        _accountFilter.value = null
+    }
+
     /** Leaves the account out, or brings it back. Replaces a single-account pick. */
     fun toggleLeftOutAccount(accountKey: String) {
         _accountFilter.value = null

@@ -1114,9 +1114,10 @@ open class AccountBalanceRepository @Inject constructor(
     private suspend fun ownRowMoved(dup: TransactionEntity): Boolean {
         val bank = dup.bankName ?: return false
         val acct = dup.accountNumber ?: return false
-        val history = accountBalanceDao.getBalanceHistoryForAccount(bank, acct)
+        val own = ownBalanceRow(bank, acct, dup.id) ?: return false
+        val history = accountBalanceDao.getBalanceHistoryForAccount(bank, own.accountLast4)
             .sortedWith(compareBy<AccountBalanceEntity> { it.timestamp }.thenBy { it.id })
-        val i = history.indexOfFirst { it.transactionId == dup.id }
+        val i = history.indexOfFirst { it.id == own.id }
         if (i < 0) return false
         val before = history.getOrNull(i - 1)?.balance ?: BigDecimal.ZERO
         return history[i].balance.compareTo(before) != 0

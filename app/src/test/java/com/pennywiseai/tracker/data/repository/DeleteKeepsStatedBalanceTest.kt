@@ -681,6 +681,7 @@ class DeleteKeepsStatedBalanceTest {
         runBlocking { repo.reflectTransactionEdit(transfer, spend) }
         assertEquals("and back", before, snapshot())
         runBlocking { repo.reflectTransactionEdit(spend, transfer) }
+        assertEquals("a duplicate is refunded", CARD, runBlocking { repo.duplicateToRefund(transfer) }?.fromAccount)
         runBlocking { repo.applyDeleteBalanceShift(transfer) }
         assertEquals(listOf(9 to "1000.00", 10 to "1000.00", 11 to "950.00"), history())
         runBlocking { repo.applyRestoreBalanceShift(transfer) }

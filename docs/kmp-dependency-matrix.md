@@ -26,7 +26,7 @@ table pins them in one place.
   its CI job green.
 
 A catalog entry nothing uses yet is fine: each one waits for the module that
-needs it. Checked on 2026-12-04; Ktor and Coil on 2026-12-28.
+needs it. Checked on 2026-12-04; Ktor, Coil and Haze on 2026-12-28.
 
 ## Toolchain
 
@@ -75,7 +75,7 @@ needs it. Checked on 2026-12-04; Ktor and Coil on 2026-12-28.
 | Metro (`dev.zacsweers.metro`) | 1.6.1 | `pennywise.kmp.feature`, the common DI graph | [Metro compatibility](https://github.com/ZacSweers/metro/blob/main/docs/compatibility.md), [releases](https://github.com/ZacSweers/metro/releases) | 1.2.0 and later support Kotlin 2.4.20. 2.4.21 has no compat module of its own and uses the 2.4.20 one, the nearest version below it. 1.6.1 also supports Kotlin 2.5.0. Hilt interop (`includeHilt()`) and scoping are proven in spike S3 |
 | cryptography-kotlin (`dev.whyoleg.cryptography`) | 0.6.0 | `core/backup` (PWENC), transaction hashes | [repository](https://github.com/whyoleg/cryptography-kotlin), [operations by provider](https://whyoleg.github.io/cryptography-kotlin/primitives/operations) | Chosen over hand-written expect/actual crypto. PWENC needs PBKDF2-HMAC-SHA256 and AES-GCM, and hashes need MD5 and SHA-256. On JVM/Android the `jdk` provider calls the same JCA code `app` uses today. On Apple, `cryptokit` supplies AES-GCM and `apple` (CommonCrypto) the rest; `provider-optimal` picks between them. Built with Kotlin 2.3.20, which a 2.4 compiler can consume. Common tests must prove byte-identical output against the JVM before PWENC moves |
 | Coil 3 (`io.coil-kt.coil3:coil-compose`) | 3.7.0 | `app`; KMP | [Coil releases](https://github.com/coil-kt/coil/releases) | Built against CMP 1.13.0 |
-| Haze (`dev.chrisbanes.haze`) | 2.2.0 | `app`, `feature/exchangerates`; KMP | [Haze releases](https://github.com/chrisbanes/haze/releases) | Needs CMP 1.12.2 or later |
+| Haze (`dev.chrisbanes.haze`) | 2.3.0 | `app`, `feature/exchangerates`; KMP | [Haze releases](https://github.com/chrisbanes/haze/releases) | Needs CMP 1.13.0 or later |
 
 ## Kotlin 2.5
 

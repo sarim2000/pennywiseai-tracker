@@ -131,7 +131,7 @@ internal fun AccountPickerSheet(
             }
             shown.groupBy { it.getAccountType() }.forEach { (type, ofType) ->
                 item(key = type.name) { PickerLabel(type.displayName()) }
-                itemsIndexed(ofType, key = { _, a -> "${a.bankName}|${a.accountLast4}" }) { index, account ->
+                itemsIndexed(ofType, key = { _, a -> a.id }) { index, account ->
                     val isSelected = selected?.id == account.id
                     GroupedRow(
                         position = ListItemPosition.from(index, ofType.size),
@@ -141,6 +141,8 @@ internal fun AccountPickerSheet(
                         AccountGlyph(account)
                         RowLabels(
                             title = account.displayLabel,
+                            // The number that tells two accounts apart is at the end.
+                            titleMaxLines = 2,
                             subtitle = CurrencyFormatter.formatCurrency(account.balance, account.currency)
                         )
                         AccountProfileTag(account.profileId)

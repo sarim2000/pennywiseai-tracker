@@ -1544,6 +1544,32 @@ class TransactionDetailViewModel @Inject constructor(
         _saveSuccess.value = true
     }
 
+    /** Whether the menu offers "Not a transfer": the same check the action makes. */
+    val canUnmarkTransferPair: StateFlow<Boolean> = _transaction
+        .map { it != null && transactionRepository.canUnmarkTransferPair(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    /** "Not a transfer" (#801): both rows of the pair go back to an expense and an income. */
+    fun unmarkTransferPair() {
+        val txnId = _transaction.value?.id ?: return
+        viewModelScope.launch {
+            try {
+                if (!transactionRepository.unmarkTransferPair(txnId)) {
+                    _errorMessage.value = UiText.Res(R.string.txn_detail_error_save_failed)
+                    return@launch
+                }
+                loadTransaction(txnId)
+                com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+                _notice.value = UiText.Res(R.string.txn_detail_not_a_transfer_done)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("TransactionDetailVM", "Splitting the transfer failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save_failed)
+            }
+        }
+    }
+
     fun clearSaveSuccess() {
         _saveSuccess.value = false
     }

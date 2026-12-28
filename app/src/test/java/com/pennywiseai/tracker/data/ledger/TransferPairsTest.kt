@@ -2,10 +2,13 @@ package com.pennywiseai.tracker.data.ledger
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.asUnpaired
 import com.pennywiseai.tracker.data.database.rules.countingTransferPairsOnce
 import com.pennywiseai.tracker.data.database.rules.findUnlinkedTransferPairs
 import com.pennywiseai.tracker.data.database.rules.ledgerType
+import com.pennywiseai.tracker.data.database.rules.unpairLegs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.math.BigDecimal
 import java.time.LocalDateTime
@@ -53,6 +56,51 @@ class TransferPairsTest {
         val row = leg(1, "1111").copy(transactionType = TransactionType.EXPENSE)
         assertEquals(TransactionType.EXPENSE, row.ledgerType())
         assertEquals(listOf(row, row), listOf(row, row).countingTransferPairsOnce { it })
+    }
+
+    @Test
+    fun `unpairing gives each leg its own type and drops the transfer's accounts`() {
+        for ((row, type) in listOf(leg(1, "1111") to TransactionType.EXPENSE, leg(2, "2222") to TransactionType.INCOME)) {
+            assertEquals(
+                row.copy(
+                    transactionType = type, fromAccount = null, toAccount = null,
+                    fromBankName = null, toBankName = null, transferPairId = null
+                ),
+                row.asUnpaired()
+            )
+            // The same effect on its account before and after, so no balance moves.
+            assertEquals(row.ledgerType(), row.asUnpaired()!!.ledgerType())
+        }
+    }
+
+    @Test
+    fun `a standalone transfer and a leg with no direction can't be unpaired`() {
+        assertNull(leg(1, "1111", pairId = null).asUnpaired())
+        assertNull(leg(2, "1111", to = "1111").asUnpaired())
+    }
+
+    @Test
+    fun `a row already edited to an expense keeps its type and leaves the pair`() {
+        val edited = leg(1, "1111").copy(transactionType = TransactionType.INVESTMENT)
+        val unpaired = unpairLegs(listOf(edited, leg(2, "2222")))!!
+        assertEquals(listOf(TransactionType.INVESTMENT, TransactionType.INCOME), unpaired.map { it.transactionType })
+        assertEquals(listOf(null, null), unpaired.map { it.transferPairId })
+    }
+
+    @Test
+    fun `a leg with no account takes the side the other leg leaves`() {
+        // The expense names a bank but no account, the income neither, so the expense fits both sides.
+        val out = leg(1, null, from = null, to = null).copy(bankName = "Bank", fromBankName = "Bank")
+        val inn = leg(2, null, from = null, to = null).copy(fromBankName = "Bank")
+        assertNull(out.asUnpaired())
+        assertEquals(listOf(TransactionType.EXPENSE, TransactionType.INCOME), unpairLegs(listOf(out, inn))!!.map { it.transactionType })
+    }
+
+    @Test
+    fun `a pair whose sides can't be told is left alone`() {
+        assertNull(unpairLegs(listOf(leg(1, "1111"), leg(2, "3333"))))
+        val nowhere = leg(1, null, from = null, to = null)
+        assertNull(unpairLegs(listOf(nowhere, nowhere.copy(id = 2))))
     }
 
     @Test

@@ -40,6 +40,45 @@ private fun TransactionEntity.ownLegType(): TransactionType {
 fun TransactionEntity.ledgerType(): TransactionType =
     if (isPairedTransferLeg) ownLegType() else transactionType
 
+/**
+ * This leg of a marked pair as the expense or income it was before, or null when its
+ * accounts no longer say which side it is. It moves its account by the same amount either
+ * way ([ledgerType]), so balances stay as they are.
+ */
+fun TransactionEntity.asUnpaired(): TransactionEntity? =
+    if (isPairedTransferLeg) ownLegType().takeIf { it != TransactionType.TRANSFER }?.let(::unpairedAs) else null
+
+private fun TransactionEntity.unpairedAs(type: TransactionType) = copy(
+    transactionType = type,
+    fromAccount = null,
+    toAccount = null,
+    fromBankName = null,
+    toBankName = null,
+    transferPairId = null
+)
+
+/**
+ * Every row of one pair, unpaired; null when a side can't be told. A row the user already
+ * turned into something else keeps its type and only leaves the pair. A leg with no account
+ * moves no balance, so its side can come from the other leg.
+ */
+fun unpairLegs(legs: List<TransactionEntity>): List<TransactionEntity>? {
+    val sides = legs.mapNotNull { it.asUnpaired()?.transactionType }.toSet()
+    return legs.map { leg ->
+        when {
+            !leg.isPairedTransferLeg -> leg.copy(transferPairId = null)
+            else -> leg.asUnpaired() ?: run {
+                if (leg.accountNumber != null) return null
+                when (sides.singleOrNull()) {
+                    TransactionType.INCOME -> leg.unpairedAs(TransactionType.EXPENSE)
+                    TransactionType.EXPENSE -> leg.unpairedAs(TransactionType.INCOME)
+                    else -> return null
+                }
+            }
+        }
+    }
+}
+
 /** Drops the second leg of each pair. The source leg is the one kept: with a fee it's what was sent. */
 fun <T> Iterable<T>.countingTransferPairsOnce(row: (T) -> TransactionEntity): List<T> {
     val paired = filter { row(it).isPairedTransferLeg }

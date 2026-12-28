@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.*
@@ -235,6 +236,7 @@ fun TransactionDetailScreen(
     val hazeState = remember { HazeState() }
 
     // A one-off confirmation from the view model ("Got it, I'll remember").
+    val canUnmarkTransferPair by viewModel.canUnmarkTransferPair.collectAsStateWithLifecycle()
     val noticeText = viewModel.notice.collectAsStateWithLifecycle().value?.asString()
     LaunchedEffect(noticeText) {
         noticeText?.let {
@@ -361,6 +363,16 @@ fun TransactionDetailScreen(
                                 onClick = {
                                     dismiss()
                                     reimbursementViewModel.markPending()
+                                }
+                            )
+                        }
+                        if (canUnmarkTransferPair) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.txn_detail_menu_not_a_transfer)) },
+                                leadingIcon = { Icon(Icons.Outlined.LinkOff, contentDescription = null) },
+                                onClick = {
+                                    dismiss()
+                                    viewModel.unmarkTransferPair()
                                 }
                             )
                         }

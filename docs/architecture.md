@@ -481,6 +481,10 @@ Branch protection on `main` should require two checks, not the jobs under them:
   was skipped because the PR touches no iOS-relevant path. It fails when the
   tests failed or were cancelled, or the path check itself failed.
 
+`web-build.yml` builds the website's Docker image when `pennywise-web/` or
+`parser-core/` changes. It is path-filtered, so it can't be a required check:
+look at it on those PRs.
+
 `ios-tests.yml` runs on every PR to `main` and every push to `main`, with no
 top-level `paths:` filter. GitHub never reports a check for a workflow that a
 path filter skipped, so a required check from one would block unrelated PRs

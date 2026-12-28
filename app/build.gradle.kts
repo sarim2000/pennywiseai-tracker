@@ -153,6 +153,8 @@ android {
 
     testOptions {
         unitTests {
+            // The scan pipeline tests mock large inboxes; the whole suite no longer fits the default 512 MB.
+            all { it.maxHeapSize = "1g" }
             // Allow JVM unit tests to exercise code that touches android.util.Log
             // and other Android framework stubs without Robolectric.
             isReturnDefaultValues = true

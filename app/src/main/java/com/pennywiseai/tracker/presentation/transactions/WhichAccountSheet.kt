@@ -32,11 +32,13 @@ internal fun WhichAccountSheet(
     onDismiss: () -> Unit,
     onSave: (account: TransactionDetailViewModel.AccountInfo, remember: Boolean) -> Unit,
 ) {
-    var picked by remember { mutableStateOf(question.accounts.singleOrNull()) }
+    var picked by remember { mutableStateOf(question.rememberable) }
     var useForFuture by remember { mutableStateOf(false) }
     val canRemember = picked != null && picked == question.rememberable
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // Never half open: a long list would put Save below the screen.
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -58,7 +60,7 @@ internal fun WhichAccountSheet(
             }
             GroupedList(
                 modifier = Modifier
-                    .heightIn(max = Dimensions.Component.dialogListMaxHeight)
+                    .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
             ) {
                 question.accounts.forEachIndexed { index, account ->

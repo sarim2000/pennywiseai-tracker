@@ -1652,7 +1652,7 @@ open class AccountBalanceRepository @Inject constructor(
         val stated = updated.balanceAfter
         when {
             isManualAccount(bank, acct) ->
-                if (opening != null && updated.dateTime < opening.timestamp) setManualCurrentBalance(bank, acct, latest.balance)
+                if (opening != null && updated.dateTime < opening.timestamp) holdManualBalance(opening)
                 else settleManualBalance(bank, acct, updated)
             stated != null && !latest.isLiability && bank == original.bankName && updated.currency == accountCurrency(latest) ->
                 insertSmsTransactionBalance(bank, acct, updated.dateTime) {
@@ -1763,12 +1763,43 @@ open class AccountBalanceRepository @Inject constructor(
     /**
      * Re-derives a manual account after [row], a message's payment, landed on it. A balance the
      * message stated is this account's when the row still carries it, and wins when it is newer
-     * than the hand-kept figure.
+     * than the hand-kept figure. A payment older than a balance another of the account's messages
+     * stated is already in that balance, so it changes nothing.
      */
-    suspend fun settleManualBalance(bankName: String, accountLast4: String, row: TransactionEntity) {
-        val stated = row.balanceAfter?.takeIf { row.bankName == bankName && row.accountNumber == accountLast4 }
-        if (stated != null && anchorManualBalanceToSms(bankName, accountLast4, stated, row.currency, row.dateTime)) return
-        recomputeManualBalance(bankName, accountLast4)
+    suspend fun settleManualBalance(bankName: String, accountLast4: String, row: TransactionEntity) = database.withTransaction {
+        // Moved here by a rule or as cash from an ATM: the message was about another account.
+        if (row.bankName != bankName || row.accountNumber != accountLast4) {
+            recomputeManualBalance(bankName, accountLast4)
+            return@withTransaction
+        }
+        if (!isManualAccount(bankName, accountLast4)) return@withTransaction
+        val stated = row.balanceAfter
+        if (stated != null && anchorManualBalanceToSms(bankName, accountLast4, stated, row.currency, row.dateTime)) return@withTransaction
+        val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return@withTransaction
+        val counted = !opening.isLiability && !opening.isInvestment &&
+            transactionDao.getTransactionsForAccountStrict(bankName, accountLast4).any {
+                it.balanceAfter != null && it.smsBody != null && it.currency == opening.currency &&
+                    it.dateTime > row.dateTime && it.transactionHash != row.transactionHash
+            }
+        if (counted) {
+            holdManualBalance(opening)
+            return@withTransaction
+        }
+        // Dated by the payment, not "now": a scan reads past messages, and a newer one may
+        // still state a balance.
+        val latest = accountBalanceDao.getLatestBalance(bankName, accountLast4)?.timestamp
+        val current = opening.balance + signedTransactionSum(bankName, accountLast4, opening.currency)
+        writeManualCurrentRow(
+            bankName, accountLast4, opening, current,
+            listOfNotNull(latest, row.dateTime).max().plusNanos(1)
+        )
+    }
+
+    /** Keeps the shown balance of [opening]'s manual account after a row it already counts was added. */
+    private suspend fun holdManualBalance(opening: AccountBalanceEntity) {
+        val shown = accountBalanceDao.getLatestBalance(opening.bankName, opening.accountLast4) ?: return
+        val sum = signedTransactionSum(opening.bankName, opening.accountLast4, opening.currency)
+        accountBalanceDao.updateBalanceById(opening.id, shown.balance - sum)
     }
 
     /**

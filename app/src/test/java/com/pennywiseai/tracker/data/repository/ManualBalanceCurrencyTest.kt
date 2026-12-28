@@ -47,7 +47,7 @@ class ManualBalanceCurrencyTest {
         }
         coEvery { updateBalanceById(any(), any()) } answers { opening = opening!!.copy(balance = secondArg()) }
         coEvery { updateBalanceAndTimestampById(any(), any(), any()) } answers {
-            current = current.copy(balance = secondArg())
+            current = current.copy(balance = secondArg(), timestamp = thirdArg())
         }
     }
     private val transactionDao = mockk<TransactionDao>(relaxed = true) {
@@ -108,7 +108,10 @@ class ManualBalanceCurrencyTest {
         pick(row(2, "50", "INR").copy(dateTime = time.plusDays(1)))
         assertBalance("950")
         // One whose message states a newer balance takes it; a later change counts from there.
-        pick(row(3, "40", "INR").copy(dateTime = time.plusDays(2), balanceAfter = BigDecimal("500")))
+        pick(row(3, "40", "INR").copy(dateTime = time.plusDays(2), balanceAfter = BigDecimal("500"), smsBody = "sms"))
+        assertBalance("500")
+        // Older than that stated balance, which already counts it.
+        pick(row(5, "30", "INR").copy(dateTime = time.plusDays(1).plusHours(1)))
         assertBalance("500")
         import(row(4, "10", "INR").copy(dateTime = time.plusDays(3)))
         assertBalance("490")

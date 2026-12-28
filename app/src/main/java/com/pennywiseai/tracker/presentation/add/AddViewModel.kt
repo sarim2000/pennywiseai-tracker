@@ -19,6 +19,7 @@ import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.ledger.resolvedCurrency
+import com.pennywiseai.tracker.data.preferences.AccountOrderStore
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
@@ -306,7 +307,9 @@ class AddViewModel @Inject constructor(
         )
 
     // All accounts for selection in manual transaction entry
+    /** By name, unless the user has dragged their accounts into an order. */
     val accounts = accountBalanceRepository.getAllLatestBalances()
+        .map { AccountOrderStore.sorted(it.byName(), AccountOrderStore(appContext).keys()) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),

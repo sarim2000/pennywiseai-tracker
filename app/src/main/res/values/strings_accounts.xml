@@ -147,6 +147,10 @@
     <string name="manage_accounts_empty_title">No Accounts</string>
     <string name="manage_accounts_empty_description">Add your first bank account to start tracking.</string>
     <string name="manage_accounts_section_bank">Bank Accounts</string>
+    <!-- The sheet that picks an account for a new transaction -->
+    <string name="account_picker_title">Choose an account</string>
+    <string name="account_picker_search">Search accounts</string>
+    <string name="account_picker_no_match">No matching accounts</string>
     <string name="manage_accounts_section_cash">Cash &amp; Wallets</string>
     <string name="manage_accounts_section_unlinked_cards">Unlinked Cards</string>
     <string name="manage_accounts_section_credit_cards">Credit Cards</string>

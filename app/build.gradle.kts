@@ -32,8 +32,8 @@ android {
         applicationId = "com.pennywiseai.tracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 114
-        versionName = "2.30.0"
+        versionCode = 115
+        versionName = "2.30.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

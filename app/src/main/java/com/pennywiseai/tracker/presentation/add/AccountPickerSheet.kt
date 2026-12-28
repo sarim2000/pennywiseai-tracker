@@ -31,7 +31,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.domain.model.getAccountType
@@ -90,7 +89,7 @@ internal fun AccountPickerSheet(
     ) {
         // Before Android 9 a new window focuses its first focusable view: the search would
         // take it and the keyboard cover the accounts (#1629).
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) Spacer(Modifier.size(1.dp).focusable())
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) Spacer(Modifier.size(Dimensions.Component.dividerThickness).focusable())
         val inset = Modifier.padding(start = Dimensions.Padding.content, end = Dimensions.Padding.content, bottom = Spacing.sm)
         Text(
             text = stringResource(R.string.account_picker_title),

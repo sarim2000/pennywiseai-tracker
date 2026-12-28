@@ -1,13 +1,14 @@
 package com.pennywiseai.tracker.data.database.dao
 
 import androidx.room3.*
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.decimal.Decimal
+import com.pennywiseai.core.decimal.Decimals
 import com.pennywiseai.tracker.data.database.entity.LoanEntity
 import com.pennywiseai.tracker.data.database.entity.LoanShareEntity
 import com.pennywiseai.tracker.data.database.entity.LoanStatus
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import kotlinx.coroutines.flow.Flow
-import java.math.BigDecimal
-import java.time.LocalDateTime
 
 @Dao
 interface LoanDao {
@@ -27,7 +28,7 @@ interface LoanDao {
     suspend fun settleLoans(loanIds: List<Long>, now: LocalDateTime) {
         loanIds.forEach { id ->
             val loan = getLoanById(id) ?: return@forEach
-            updateLoan(loan.copy(status = LoanStatus.SETTLED, remainingAmount = BigDecimal.ZERO, settledAt = now, updatedAt = now))
+            updateLoan(loan.copy(status = LoanStatus.SETTLED, remainingAmount = Decimals.ZERO, settledAt = now, updatedAt = now))
         }
         // Settle up forgives what's left: no payment of these loans is offered to a later bill (#1757).
         clearLoanCredit(loanIds)
@@ -208,5 +209,5 @@ interface LoanDao {
 /** A split transaction with one person's share of it. */
 data class SharedTransaction(
     @Embedded val transaction: TransactionEntity,
-    @ColumnInfo(name = "share_amount") val shareAmount: BigDecimal
+    @ColumnInfo(name = "share_amount") val shareAmount: Decimal
 )

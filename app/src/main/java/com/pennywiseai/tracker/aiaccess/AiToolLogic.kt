@@ -7,14 +7,14 @@ import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.data.database.entity.isShared
-import com.pennywiseai.tracker.data.database.entity.myShare
 import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.ledger.totalsType
 import com.pennywiseai.tracker.data.rules.RuleSharingCodec
 import com.pennywiseai.tracker.domain.model.rule.ActionType
 import com.pennywiseai.tracker.domain.model.rule.TransactionField
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
+import com.pennywiseai.tracker.domain.spending.isShared
+import com.pennywiseai.tracker.domain.spending.myShare
 import com.pennywiseai.tracker.utils.sumByCurrency
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray

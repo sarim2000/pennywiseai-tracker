@@ -4,12 +4,13 @@ import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import com.pennywiseai.core.dates.LocalDate
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.currentDateTime
+import com.pennywiseai.core.decimal.Decimal
 import com.pennywiseai.tracker.domain.model.BudgetScope
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
-import java.math.BigDecimal
-import java.time.LocalDate
-import java.time.LocalDateTime
 
 @Entity(
     tableName = "budgets",
@@ -29,7 +30,7 @@ data class BudgetEntity(
 
     @ColumnInfo(name = "limit_amount")
     @Contextual
-    val limitAmount: BigDecimal,
+    val limitAmount: Decimal,
 
     @ColumnInfo(name = "period_type")
     val periodType: BudgetPeriodType,
@@ -43,7 +44,7 @@ data class BudgetEntity(
     val endDate: LocalDate,
 
     /**
-     * Anchor day-of-week (1=Mon..7=Sun, per [java.time.DayOfWeek.value]) for a
+     * Anchor day-of-week (1=Mon..7=Sun, ISO) for a
      * WEEKLY budget. Null for other period types. Read-time resolver uses
      * this to roll the [startDate, endDate] window forward automatically each
      * week — no DB writes needed.
@@ -81,11 +82,11 @@ data class BudgetEntity(
 
     @ColumnInfo(name = "created_at")
     @Contextual
-    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val createdAt: LocalDateTime = currentDateTime(),
 
     @ColumnInfo(name = "updated_at")
     @Contextual
-    val updatedAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = currentDateTime(),
 
     /**
      * A weekly or monthly LIMIT budget only: what was left of (or spent past) the

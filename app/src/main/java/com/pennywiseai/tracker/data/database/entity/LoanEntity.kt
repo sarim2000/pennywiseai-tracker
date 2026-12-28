@@ -5,8 +5,10 @@ import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
-import java.math.BigDecimal
-import java.time.LocalDateTime
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.currentDateTime
+import com.pennywiseai.core.decimal.Decimal
+import com.pennywiseai.core.decimal.Decimals
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 
@@ -32,11 +34,11 @@ data class LoanEntity(
 
     @ColumnInfo(name = "original_amount")
     @Contextual
-    val originalAmount: BigDecimal,
+    val originalAmount: Decimal,
 
     @ColumnInfo(name = "remaining_amount")
     @Contextual
-    val remainingAmount: BigDecimal,
+    val remainingAmount: Decimal,
 
     @ColumnInfo(name = "currency", defaultValue = "INR")
     val currency: String = "INR",
@@ -49,11 +51,11 @@ data class LoanEntity(
 
     @ColumnInfo(name = "created_at")
     @Contextual
-    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val createdAt: LocalDateTime = currentDateTime(),
 
     @ColumnInfo(name = "updated_at")
     @Contextual
-    val updatedAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = currentDateTime(),
 
     @ColumnInfo(name = "settled_at")
     @Contextual
@@ -90,11 +92,11 @@ data class LoanShareEntity(
 
     @ColumnInfo(name = "amount")
     @Contextual
-    val amount: BigDecimal = BigDecimal.ZERO,
+    val amount: Decimal = Decimals.ZERO,
 
     @ColumnInfo(name = "created_at")
     @Contextual
-    val createdAt: LocalDateTime = LocalDateTime.now()
+    val createdAt: LocalDateTime = currentDateTime()
 )
 
 @Serializable

@@ -1,11 +1,13 @@
 package com.pennywiseai.tracker.data.database.dao
 
 import androidx.room3.*
+import com.pennywiseai.core.dates.LocalDate
+import com.pennywiseai.core.dates.currentDate
+import com.pennywiseai.core.decimal.Decimal
 import com.pennywiseai.tracker.data.database.entity.BudgetCategoryEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetWithCategories
 import kotlinx.coroutines.flow.Flow
-import java.time.LocalDate
 
 @Dao
 interface BudgetDao {
@@ -78,13 +80,13 @@ interface BudgetDao {
     fun getAllAssignedCategoryNames(): Flow<List<String>>
 
     @Query("UPDATE budget_categories SET budget_amount = :amount WHERE budget_id = :budgetId AND category_name = :categoryName")
-    suspend fun updateCategoryBudgetAmount(budgetId: Long, categoryName: String, amount: java.math.BigDecimal)
+    suspend fun updateCategoryBudgetAmount(budgetId: Long, categoryName: String, amount: Decimal)
 
     @Query("DELETE FROM budget_categories WHERE budget_id = :budgetId AND category_name = :categoryName")
     suspend fun deleteCategoryFromBudget(budgetId: Long, categoryName: String)
 
     @Query("UPDATE budgets SET limit_amount = :amount, updated_at = datetime('now') WHERE id = :budgetId")
-    suspend fun updateBudgetLimitAmount(budgetId: Long, amount: java.math.BigDecimal)
+    suspend fun updateBudgetLimitAmount(budgetId: Long, amount: Decimal)
 
     /** Only the rollover start, so a row read earlier can't undo another save's other columns. */
     @Query("UPDATE budgets SET rollover_since = :since WHERE id = :budgetId")
@@ -111,7 +113,7 @@ interface BudgetDao {
             updateBudget(
                 budget.copy(
                     scopeAccounts = if (old in keys) keys - old + new else keys,
-                    rolloverSince = if (restart) LocalDate.now() else budget.rolloverSince
+                    rolloverSince = if (restart) currentDate() else budget.rolloverSince
                 )
             )
         }

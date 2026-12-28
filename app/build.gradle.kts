@@ -258,6 +258,8 @@ dependencies {
     // Local modules
     implementation(project(":parser-core"))
     implementation(project(":shared"))
+    implementation(project(":core:dates"))
+    implementation(project(":core:decimal"))
     implementation(project(":core:designsystem"))
     implementation(project(":feature:exchangerates"))
     implementation(project(":feature:learnedcategories"))

@@ -10,10 +10,10 @@ data. Both are written on the JVM and checked on Android (host) and the iOS simu
 
 | Table | Written from | Checked by | Covers |
 |---|---|---|---|
-| `stored-formats.tsv` (~9.8k rows) | the app's `Converters` and `BackupSerializers`, copied verbatim into `core/decimal/src/androidHostTest/.../jvmoracle/AppConverters.kt` | `StoredFormatsGoldenTest` | DB TEXT writes, DB reads (stored shapes, edge cases, 2,500 fuzzed strings), backup JSON writes and reads |
+| `stored-formats.tsv` (~9.8k rows) | the app's `BackupSerializers` and its java.time `Converters` (from before they used `StoredDates`), copied verbatim into `core/decimal/src/androidHostTest/.../jvmoracle/AppConverters.kt` | `StoredFormatsGoldenTest` | DB TEXT writes, DB reads (stored shapes, edge cases, 2,500 fuzzed strings), backup JSON writes and reads |
 | `decimal.tsv` (~11k rows) | `java.math.BigDecimal` | `DecimalGoldenTest` | `toString`, `toPlainString`, parsing, arithmetic, rounding, scale |
 
-The common date reader and writer are `StoredDates` in `:core:dates`; `StoredFormatsGoldenTest` runs them.
+The date reader and writer are `StoredDates` in `:core:dates`, which the app's `Converters` call; `StoredFormatsGoldenTest` runs them.
 
 Regenerate either with `GOLDEN_REGEN=1 ./gradlew :core:decimal:testAndroidHostTest --tests '*GoldenGenerator*'`.
 
@@ -46,16 +46,16 @@ with `CAST(amount AS REAL)` (`TransactionDao.kt`), which reads every form.
 
 ### Date-times: `LocalDateTime` as TEXT
 
-**Write**, `Converters.kt`: `DateTimeFormatter.ISO_LOCAL_DATE_TIME`.
+**Write**, `StoredDates.write`: what `DateTimeFormatter.ISO_LOCAL_DATE_TIME` writes.
 
 - **Seconds are always written**: `2026-11-01T10:00:00`. `LocalDateTime.toString()` would write `2026-11-01T10:00`.
 - The fraction has as many digits as it needs, up to 9, with trailing zeros dropped: `.5`, `.12`, `.000000001`. `toString()` pads to groups of three (`.500`).
 - The year has four digits. Past 9999 it takes a `+` (`+10000-01-01T00:00:00`). Negative years take a `-` and are padded (`-0001-…`).
 
-**Read**, `Converters.kt`: the fast path `parseStoredDateTime` (`Converters.kt`).
-For anything it doesn't take, `ISO_LOCAL_DATE_TIME` is tried (STRICT), then
-`ofPattern("yyyy-MM-dd HH:mm:ss")` (strict parsing, SMART resolving). If both fail, the
-read **throws**. The app's `StoredDateTimeParseTest` pins the fast path to that chain.
+**Read**, `StoredDates.readDateTime`: a fast path for the usual shapes, then the same forms
+as `ISO_LOCAL_DATE_TIME` (STRICT), then those of `ofPattern("yyyy-MM-dd HH:mm:ss")` (strict
+parsing, SMART resolving). If all fail, the read **throws**. The app's
+`StoredDateTimeParseTest` pins the converters to java.time's two formatters.
 
 Forms that are really in databases, and where they come from:
 
@@ -95,8 +95,8 @@ values (`DateQueryWindow.kt`).
 
 | | Rule | Code |
 |---|---|---|
-| Write | `ISO_LOCAL_DATE`: `2026-11-01`, same year rules as above | `Converters.kt` |
-| Read | `"0000-00-00"` or blank → `null`. Otherwise a STRICT `ISO_LOCAL_DATE` parse of the whole text; anything else (`2026-02-30`, `2026-11-01T00:00`, `2026-11-1`, a trailing space) → `null` with a log line, never a throw | `Converters.kt` |
+| Write | `ISO_LOCAL_DATE`: `2026-11-01`, same year rules as above | `StoredDates.write` |
+| Read | `"0000-00-00"` or blank → `null`. Otherwise a STRICT `ISO_LOCAL_DATE` parse of the whole text; anything else (`2026-02-30`, `2026-11-01T00:00`, `2026-11-1`, a trailing space) → `null`, never a throw | `StoredDates.readDateOrNull` |
 
 ### Everything else
 

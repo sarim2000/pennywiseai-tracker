@@ -5,6 +5,7 @@ import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.Query
 import androidx.room3.Update
+import com.pennywiseai.core.dates.LocalDateTime
 import com.pennywiseai.tracker.data.database.entity.GoalContributionEntity
 import com.pennywiseai.tracker.data.database.entity.GoalEntity
 import kotlinx.coroutines.flow.Flow
@@ -48,7 +49,7 @@ interface GoalDao {
     suspend fun updateGoal(goal: GoalEntity)
 
     @Query("UPDATE goals SET is_archived = :archived, updated_at = :updatedAt WHERE id = :id")
-    suspend fun setArchived(id: Long, archived: Boolean, updatedAt: java.time.LocalDateTime)
+    suspend fun setArchived(id: Long, archived: Boolean, updatedAt: LocalDateTime)
 
     /** Cascades to the goal's contributions; never touches transactions. */
     @Query("DELETE FROM goals WHERE id = :id")

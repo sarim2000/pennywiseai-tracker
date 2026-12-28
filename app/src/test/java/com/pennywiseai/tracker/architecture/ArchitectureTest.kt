@@ -58,6 +58,15 @@ class ArchitectureTest {
     ).check()
 
     @Test
+    fun `the database has no Java or Android types`() = Rule(
+        name = "data.database",
+        appliesTo = { it.isInPackage("$APP.data.database") },
+        // It moves to common code for the iPhone app: amounts are core/decimal's, dates core/dates'.
+        forbidden = COMMON_MAIN_FORBIDDEN,
+        allowlist = emptyMap(),
+    ).check()
+
+    @Test
     fun `utils and core do not import UI or Android entry points`() = Rule(
         name = "utils/core",
         appliesTo = { it.isInPackage("$APP.utils") || it.isInPackage("$APP.core") },

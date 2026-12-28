@@ -1,10 +1,11 @@
 package com.pennywiseai.tracker.data.database.dao
 
+import com.pennywiseai.core.decimal.Decimal
+import com.pennywiseai.core.decimal.plus
 import com.pennywiseai.tracker.data.database.entity.BudgetCategoryEntity
-import java.math.BigDecimal
 
 /** What to write so a budget that holds both names keeps one row with both amounts. */
-internal data class AllocationMerge(val keepId: Long, val amount: BigDecimal, val dropId: Long)
+internal data class AllocationMerge(val keepId: Long, val amount: Decimal, val dropId: Long)
 
 /**
  * Budgets where renaming [oldName] → [newName] would collide with the

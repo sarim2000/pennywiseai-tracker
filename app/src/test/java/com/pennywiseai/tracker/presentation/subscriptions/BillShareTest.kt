@@ -1,8 +1,8 @@
 package com.pennywiseai.tracker.presentation.subscriptions
 
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
-import com.pennywiseai.tracker.data.database.entity.isShared
-import com.pennywiseai.tracker.data.database.entity.myShare
+import com.pennywiseai.tracker.domain.spending.isShared
+import com.pennywiseai.tracker.domain.spending.myShare
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

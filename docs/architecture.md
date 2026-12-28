@@ -212,9 +212,9 @@ a time. Its README.md lists what belongs there and what it may depend on.
   `feature/<name>` in package `com.pennywiseai.feature.<name>`, when that
   feature's screens move to shared code. The two existing feature modules stay
   Android libraries until `:core:designsystem` is Compose Multiplatform.
-- **iOS** links `:shared`'s `Shared` framework. Neither app uses `:core:decimal` or `:core:dates` yet.
+- **iOS** links `:shared`'s `Shared` framework. It doesn't use `:core:decimal` or `:core:dates` yet; the Android app's `data/database` does.
 - **Guards:** `ArchitectureTest` keeps commonMain free of `android.*`, `java.*`,
-  `javax.*` and `R` imports, stops a feature importing another feature, and,
+  `javax.*` and `R` imports, and the app's `data/database` (next to move) free of the first three. It stops a feature importing another feature, and,
   once those modules exist, keeps feature code out of `:core:ui` and Compose out of
   `:core:domain`.
   `ModuleGraphRatchetTest` compares the Gradle module graph with

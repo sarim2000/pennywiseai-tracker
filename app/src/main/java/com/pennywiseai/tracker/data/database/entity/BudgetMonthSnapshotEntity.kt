@@ -3,7 +3,7 @@ package com.pennywiseai.tracker.data.database.entity
 import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
-import java.math.BigDecimal
+import com.pennywiseai.core.decimal.Decimal
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 
@@ -28,7 +28,7 @@ data class BudgetMonthSnapshotEntity(
 
     @ColumnInfo(name = "limit_amount")
     @Contextual
-    val limitAmount: BigDecimal,
+    val limitAmount: Decimal,
 
     @ColumnInfo(name = "include_all_categories", defaultValue = "0")
     val includeAllCategories: Boolean = false,

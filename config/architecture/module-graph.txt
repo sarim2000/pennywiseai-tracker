@@ -12,6 +12,8 @@
 # - A removed dependency fails the test too. Delete its line.
 
 :app -> :baselineprofile
+:app -> :core:dates
+:app -> :core:decimal
 :app -> :core:designsystem
 :app -> :feature:exchangerates
 :app -> :feature:learnedcategories

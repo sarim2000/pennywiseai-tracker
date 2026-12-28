@@ -16,6 +16,7 @@ import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.CardRepository
 import com.pennywiseai.tracker.data.repository.moveScopedBudgets
+import com.pennywiseai.tracker.data.statement.StatementTableParser
 import com.pennywiseai.tracker.domain.model.AccountType
 import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.model.toDatabaseString
@@ -191,7 +192,7 @@ class ManageAccountsViewModel @Inject constructor(
         loadHiddenAccounts()
         loadNumberlessAccounts()
         viewModelScope.launch {
-            database.transactionDao().observeMissingAccountCounts().collect { counts ->
+            database.transactionDao().observeMissingAccountCounts(StatementTableParser.STATEMENT_SENDER).collect { counts ->
                 _uiState.update { state -> state.copy(missingByBank = counts.associate { it.bankName to it.count }) }
             }
         }

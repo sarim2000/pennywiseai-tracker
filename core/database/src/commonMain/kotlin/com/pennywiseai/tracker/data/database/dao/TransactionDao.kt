@@ -496,9 +496,7 @@ interface TransactionDao {
             AND (sms_sender IS NULL OR (sms_sender != :statementSender AND sms_sender NOT LIKE '% PDF'))
         GROUP BY bank_name
     """)
-    fun observeMissingAccountCounts(
-        statementSender: String = com.pennywiseai.tracker.data.statement.StatementTableParser.STATEMENT_SENDER
-    ): Flow<List<MissingAccountCount>>
+    fun observeMissingAccountCounts(statementSender: String): Flow<List<MissingAccountCount>>
 
     /** Live count of transactions the user can see (soft-deleted rows excluded). */
     @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0")

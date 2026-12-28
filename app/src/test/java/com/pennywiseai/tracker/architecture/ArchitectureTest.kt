@@ -66,6 +66,16 @@ class ArchitectureTest {
         allowlist = emptyMap(),
     ).check()
 
+    /** So it can move to common code by itself. Rules it applies to its rows live in `data.database.rules`. */
+    @Test
+    fun `the database does not use the rest of the app`() {
+        val database = "$APP.data.database"
+        val outside = productionFiles.filter { it.isInPackage(database) }.flatMap { file ->
+            file.imports.filter { it.name.isWithin(APP) && !it.name.isWithin(database) }.map { "${file.repoPath}: ${it.name}" }
+        }
+        assertTrue("Move what the database needs into data.database.rules:\n" + outside.joinToString("\n"), outside.isEmpty())
+    }
+
     @Test
     fun `utils and core do not import UI or Android entry points`() = Rule(
         name = "utils/core",

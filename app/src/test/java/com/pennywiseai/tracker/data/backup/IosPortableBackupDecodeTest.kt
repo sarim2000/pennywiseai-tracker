@@ -17,7 +17,7 @@ import com.pennywiseai.shared.data.backup.SharedBackupTrip
 import com.pennywiseai.shared.data.model.SharedTransactionSplit
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.data.ledger.ledgerType
+import com.pennywiseai.tracker.data.database.rules.ledgerType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

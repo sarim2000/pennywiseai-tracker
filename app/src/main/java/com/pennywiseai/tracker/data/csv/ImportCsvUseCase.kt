@@ -138,7 +138,7 @@ class ImportCsvUseCase @Inject constructor(
         fun applyRules(rows: List<TransactionEntity>, rules: ImportRules): Pair<List<ImportRules.Outcome.Kept>, Int> {
             var blocked = 0
             // Others under either name: a file exported after the user renamed it carries the new one.
-            val others = com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames.current(CsvTransactionImporter.DEFAULT_CATEGORY)
+            val others = com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames.current(CsvTransactionImporter.DEFAULT_CATEGORY)
             val uncategorized = setOf(CsvTransactionImporter.DEFAULT_CATEGORY, others)
             val kept = rows.mapNotNull { raw ->
                 // Rules and the saved row see it under its current name, as a blank cell already is.

@@ -1,7 +1,7 @@
 package com.pennywiseai.tracker.navigation
 
 import androidx.navigation3.runtime.NavKey
-import com.pennywiseai.tracker.domain.model.BudgetScope
+import com.pennywiseai.tracker.data.database.entity.BudgetScope
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable

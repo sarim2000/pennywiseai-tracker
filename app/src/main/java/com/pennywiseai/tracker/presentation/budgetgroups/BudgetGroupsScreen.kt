@@ -41,8 +41,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
+import com.pennywiseai.tracker.data.database.entity.BudgetScope
 import com.pennywiseai.tracker.data.repository.BudgetGroupSpending
-import com.pennywiseai.tracker.domain.model.BudgetScope
 import com.pennywiseai.tracker.domain.spending.budgetPace
 import com.pennywiseai.tracker.presentation.home.heroBudget
 import com.pennywiseai.tracker.presentation.home.rememberToday

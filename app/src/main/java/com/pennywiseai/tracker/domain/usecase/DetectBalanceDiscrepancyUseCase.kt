@@ -2,8 +2,8 @@ package com.pennywiseai.tracker.domain.usecase
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.isPairedTransferLeg
 import com.pennywiseai.tracker.data.ledger.BalanceDiscrepancy
-import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import javax.inject.Inject

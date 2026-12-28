@@ -13,7 +13,7 @@ import com.pennywiseai.core.decimal.plus
 import com.pennywiseai.tracker.data.database.entity.LinkedTransaction
 import com.pennywiseai.tracker.data.database.entity.RefundLinkEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
-import com.pennywiseai.tracker.domain.refund.MoneyBack
+import com.pennywiseai.tracker.data.database.rules.MoneyBack
 import kotlinx.coroutines.flow.Flow
 
 /**

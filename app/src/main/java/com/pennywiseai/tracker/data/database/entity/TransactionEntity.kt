@@ -7,7 +7,6 @@ import androidx.room3.PrimaryKey
 import com.pennywiseai.core.dates.LocalDateTime
 import com.pennywiseai.core.dates.currentDateTime
 import com.pennywiseai.core.decimal.Decimal
-import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 

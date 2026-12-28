@@ -7,9 +7,9 @@ import com.pennywiseai.tracker.data.database.dao.TransactionDao
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.ledgerType
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
-import com.pennywiseai.tracker.data.ledger.ledgerType
 import com.pennywiseai.tracker.data.mapper.toEntity
 import io.mockk.coEvery
 import io.mockk.mockk

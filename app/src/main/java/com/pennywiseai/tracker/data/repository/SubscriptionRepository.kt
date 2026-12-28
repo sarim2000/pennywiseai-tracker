@@ -313,7 +313,7 @@ class SubscriptionRepository @Inject constructor(
 
     private fun determineCategory(merchantName: String): String {
         // Use unified category mapping
-        return com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames.current(SharedCategoryMapping.getCategory(merchantName))
+        return com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames.current(SharedCategoryMapping.getCategory(merchantName))
     }
 
     /**

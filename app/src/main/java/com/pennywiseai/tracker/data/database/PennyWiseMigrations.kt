@@ -14,8 +14,8 @@ import com.pennywiseai.shared.data.bootstrap.DefaultCategoryData
 import com.pennywiseai.tracker.data.database.converter.Converters
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.data.ledger.findUnlinkedTransferPairs
-import com.pennywiseai.tracker.data.ledger.signedAccountSum
+import com.pennywiseai.tracker.data.database.rules.findUnlinkedTransferPairs
+import com.pennywiseai.tracker.data.database.rules.signedAccountSum
 
 /**
  * Upgrade code for [PennyWiseDatabase]: the manual migrations registered in

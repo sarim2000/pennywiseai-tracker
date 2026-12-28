@@ -1,9 +1,10 @@
 package com.pennywiseai.tracker.data.ledger
 
+import com.pennywiseai.core.dates.durationUntil
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import java.time.Duration
+import com.pennywiseai.tracker.data.database.rules.MATCH_WINDOW
 
 /**
  * How a transfer row reads from one account's point of view.
@@ -55,7 +56,7 @@ object TransferRows {
                 "${own.bankName}_${own.accountNumber}" == key &&
                 own.currency == transfer.currency &&
                 own.amount.compareTo(transfer.amount) == 0 &&
-                Duration.between(own.dateTime, transfer.dateTime).abs() <= MATCH_WINDOW &&
+                own.dateTime.durationUntil(transfer.dateTime).absoluteValue <= MATCH_WINDOW &&
                 ((isTarget && own.transactionType in MONEY_IN) || (isSource && own.transactionType in MONEY_OUT))
         }
     }

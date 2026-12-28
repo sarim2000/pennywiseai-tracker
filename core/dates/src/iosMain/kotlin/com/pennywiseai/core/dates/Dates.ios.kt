@@ -5,8 +5,10 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlinx.datetime.LocalDate as KotlinDate
 import kotlinx.datetime.LocalDateTime as KotlinDateTime
 
@@ -67,3 +69,6 @@ actual fun currentDate(): LocalDate = currentDateTime().toLocalDate()
 
 actual fun currentDateTime(): LocalDateTime =
     LocalDateTime(Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()))
+
+actual fun LocalDateTime.durationUntil(other: LocalDateTime): Duration =
+    other.value.toInstant(TimeZone.UTC) - value.toInstant(TimeZone.UTC)

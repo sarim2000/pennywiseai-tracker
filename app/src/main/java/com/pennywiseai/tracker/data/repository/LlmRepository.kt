@@ -513,7 +513,7 @@ class LlmRepository @Inject constructor(
             noAccountLabel = context.getString(R.string.chat_account_none),
             ambiguousAccountLabel = context.getString(R.string.chat_account_ambiguous),
             fallbackCategory = { merchant ->
-                com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames.current(SharedCategoryMapping.getCategory(merchant))
+                com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames.current(SharedCategoryMapping.getCategory(merchant))
             }
         )
         if (drafts.isEmpty()) return context.getString(R.string.chat_reply_amount_unclear)

@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.data.mapper
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
 import com.pennywiseai.tracker.core.Constants
+import com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import java.time.Instant

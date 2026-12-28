@@ -6,8 +6,8 @@ import com.pennywiseai.core.decimal.Decimal
 import com.pennywiseai.core.decimal.Decimals
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.data.model.MerchantSuggestion
-import com.pennywiseai.tracker.data.model.MerchantSuggestions
+import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
+import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
 import kotlinx.coroutines.flow.Flow
 
 /** A transfer's source bank. A source with no bank that is the row's own account is at the

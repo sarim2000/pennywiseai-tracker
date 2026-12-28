@@ -7,6 +7,9 @@ import kotlin.test.assertFails
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.nanoseconds
 
 /** On the JVM these run against java.time itself, so each expectation is the JDK's. */
 class DatesTest {
@@ -55,6 +58,15 @@ class DatesTest {
         assertEquals(day, StoredDates.readDateOrNull("2026-11-01"))
         assertNull(StoredDates.readDateOrNull("0000-00-00"))
         assertFails { StoredDates.readDateTime("garbage") }
+    }
+
+    @Test
+    fun durationBetweenTwoTimes() {
+        val start = localDateTimeOf(localDateOf(2026, 12, 31), 23, 59, 59, 999_999_999)
+        val end = localDateTimeOf(localDateOf(2027, 1, 1), 1, 0)
+        assertEquals(1.hours + 1.nanoseconds, start.durationUntil(end))
+        assertEquals(-(1.hours + 1.nanoseconds), end.durationUntil(start))
+        assertEquals(366.days, localDateTimeOf(localDateOf(2024, 1, 1), 0, 0).durationUntil(localDateTimeOf(localDateOf(2025, 1, 1), 0, 0)))
     }
 
     /** 20,000 random steps folded into one number, the same on the JDK and on iOS. */

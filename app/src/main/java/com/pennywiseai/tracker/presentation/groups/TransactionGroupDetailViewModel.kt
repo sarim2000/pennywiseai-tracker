@@ -7,12 +7,11 @@ import com.pennywiseai.tracker.billing.EntitlementGate
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.canMarkReimbursable
+import com.pennywiseai.tracker.data.database.rules.TripOverlapException
 import com.pennywiseai.tracker.data.repository.AccountShare
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.accountSharesOf
 import com.pennywiseai.tracker.data.repository.groupTotalsOf
-import com.pennywiseai.tracker.data.trip.TripOverlapException
-import com.pennywiseai.tracker.data.trip.isTrip
 import com.pennywiseai.tracker.data.trip.tripEditNeedsPro
 import com.pennywiseai.tracker.data.trip.tripStartMovedEarlier
 import com.pennywiseai.tracker.utils.Money

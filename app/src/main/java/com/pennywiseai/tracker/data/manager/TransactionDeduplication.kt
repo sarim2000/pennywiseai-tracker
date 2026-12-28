@@ -4,8 +4,8 @@ import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
-import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
-import com.pennywiseai.tracker.data.ledger.ledgerType
+import com.pennywiseai.tracker.data.database.rules.isPairedTransferLeg
+import com.pennywiseai.tracker.data.database.rules.ledgerType
 import com.pennywiseai.tracker.data.mapper.toEntity
 import java.time.Duration
 import java.time.ZoneId

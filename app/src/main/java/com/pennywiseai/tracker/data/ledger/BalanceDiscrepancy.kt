@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.data.ledger
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.ledgerType
 import java.math.BigDecimal
 import java.time.LocalDateTime
 

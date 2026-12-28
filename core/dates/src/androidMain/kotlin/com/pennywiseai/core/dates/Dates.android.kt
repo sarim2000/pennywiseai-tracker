@@ -2,6 +2,8 @@ package com.pennywiseai.core.dates
 
 import java.time.chrono.ChronoLocalDate
 import java.time.chrono.ChronoLocalDateTime
+import kotlin.time.Duration
+import kotlin.time.toKotlinDuration
 
 actual typealias LocalDate = java.time.LocalDate
 
@@ -20,3 +22,6 @@ actual fun localDateTimeOf(date: LocalDate, hour: Int, minute: Int, second: Int,
 actual fun currentDate(): LocalDate = java.time.LocalDate.now()
 
 actual fun currentDateTime(): LocalDateTime = java.time.LocalDateTime.now()
+
+actual fun LocalDateTime.durationUntil(other: LocalDateTime): Duration =
+    java.time.Duration.between(this, other).toKotlinDuration()

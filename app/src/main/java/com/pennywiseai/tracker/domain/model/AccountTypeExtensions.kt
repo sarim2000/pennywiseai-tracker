@@ -45,3 +45,9 @@ fun AccountBalanceEntity.getAccountType(): AccountType = when {
     isCreditCard -> AccountType.CREDIT
     else -> accountType.toAccountType()
 }
+
+/** Cash in hand or a wallet, also one whose messages gave it no number: not a bank account. */
+val AccountBalanceEntity.isCashOrWallet: Boolean
+    get() = !isLiability && !isInvestment &&
+        (getAccountType().let { it == AccountType.CASH || it == AccountType.WALLET } ||
+            accountLast4 == AccountBalanceEntity.WALLET_ACCOUNT_MARKER)

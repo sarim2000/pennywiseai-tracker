@@ -6,10 +6,11 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.rules.signedAccountSum
 import com.pennywiseai.tracker.data.ledger.isManualLedger
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
+import com.pennywiseai.tracker.domain.model.isCashOrWallet
 import java.math.BigDecimal
 import java.time.LocalDate
 
-enum class NetWorthGroup { ASSETS, INVESTMENTS, CARDS, LOANS }
+enum class NetWorthGroup { ASSETS, CASH, INVESTMENTS, CARDS, LOANS }
 
 /** Which part of net worth [account] counts in: a liability is taken off, the rest is held. */
 val AccountBalanceEntity.netWorthGroup: NetWorthGroup
@@ -17,20 +18,24 @@ val AccountBalanceEntity.netWorthGroup: NetWorthGroup
         isLoan -> NetWorthGroup.LOANS
         isCreditCard -> NetWorthGroup.CARDS
         isInvestment -> NetWorthGroup.INVESTMENTS
+        isCashOrWallet -> NetWorthGroup.CASH
         else -> NetWorthGroup.ASSETS
     }
 
 /** One currency's net worth: what's held minus everything owed on cards and loan accounts. */
 data class NetWorthTotal(
     val currency: String,
+    /** What bank accounts hold; [cash] is apart. */
     val assets: BigDecimal,
     /** The full outstanding on cards, billed and not yet billed. */
     val cards: BigDecimal,
     val loans: BigDecimal,
     /** What investment accounts are worth now (#1799). */
     val investments: BigDecimal = BigDecimal.ZERO,
+    /** Cash in hand and wallets. */
+    val cash: BigDecimal = BigDecimal.ZERO,
 ) {
-    val net: BigDecimal get() = assets + investments - cards - loans
+    val net: BigDecimal get() = assets + cash + investments - cards - loans
 }
 
 /** Net worth at the end of [date]. */
@@ -52,6 +57,7 @@ object NetWorth {
                 cards = sum(NetWorthGroup.CARDS),
                 loans = sum(NetWorthGroup.LOANS),
                 investments = sum(NetWorthGroup.INVESTMENTS),
+                cash = sum(NetWorthGroup.CASH),
             )
         }.sortedByDescending { total -> accounts.count { it.currency == total.currency } }
 

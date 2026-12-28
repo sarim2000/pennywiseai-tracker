@@ -2,6 +2,8 @@ package com.pennywiseai.tracker.presentation.accounts
 
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.domain.spending.NetWorth
+import com.pennywiseai.tracker.domain.spending.NetWorthDay
+import com.pennywiseai.tracker.domain.spending.NetWorthHistory
 import com.pennywiseai.tracker.domain.spending.NetWorthSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -38,5 +40,15 @@ class NetWorthUiStateTest {
     @Test
     fun `no accounts is the empty page`() {
         assertTrue(netWorthUiState(NetWorthSnapshot(emptyList(), emptyList()), chosen = null).isEmpty)
+    }
+
+    @Test
+    fun `another profile's days are never shown under this one's total`() {
+        val total = snapshot.totals.first()
+        val day = NetWorthDay(java.time.LocalDate.of(2026, 12, 1), total)
+        val state = netWorthUiState(snapshot.copy(profileId = 3L), chosen = total.currency)
+
+        assertTrue(NetWorthHistory(profileId = null, mapOf(total.currency to listOf(day))).historyFor(state).isEmpty())
+        assertEquals(listOf(day), NetWorthHistory(profileId = 3L, mapOf(total.currency to listOf(day))).historyFor(state))
     }
 }

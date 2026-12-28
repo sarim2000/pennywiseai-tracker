@@ -17,7 +17,14 @@ import javax.inject.Inject
 data class NetWorthSnapshot(
     val accounts: List<AccountBalanceEntity>,
     val totals: List<NetWorthTotal>,
+    /** The active profile; null for all of them. */
+    val profileId: Long? = null,
+    /** The profiles with an account to count, for switching. */
+    val profileIds: Set<Long> = emptySet(),
 )
+
+/** Net worth day by day per currency, and the profile it counts. */
+data class NetWorthHistory(val profileId: Long?, val byCurrency: Map<String, List<NetWorthDay>>)
 
 /**
  * Loads net worth for the active profile, leaving out ignored accounts. Every change to
@@ -35,11 +42,14 @@ class NetWorthLoader @Inject constructor(
         userPreferencesRepository.selectedProfileId,
     ) { balances, ignored, profileId ->
         val accounts = netWorthAccounts(balances, ignored, profileId)
-        NetWorthSnapshot(accounts, NetWorth.totals(accounts))
+        NetWorthSnapshot(
+            accounts, NetWorth.totals(accounts), profileId,
+            profileIds = netWorthAccounts(balances, ignored, profileId = null).mapTo(HashSet()) { it.profileId }
+        )
     }
 
     /** Net worth day by day per currency, from every stored balance row; see [NetWorth.history]. */
-    fun observeHistory(): Flow<Map<String, List<NetWorthDay>>> = combine(
+    fun observeHistory(): Flow<NetWorthHistory> = combine(
         accountBalanceRepository.getAllBalances(),
         accountBalanceRepository.getAllLatestBalances(),
         // A manual account's past balances are derived from its transactions.
@@ -47,7 +57,7 @@ class NetWorthLoader @Inject constructor(
         ignoredAccountsStore.keysFlow,
         userPreferencesRepository.selectedProfileId,
     ) { rows, balances, transactions, ignored, profileId ->
-        NetWorth.history(rows, netWorthAccounts(balances, ignored, profileId), transactions, LocalDate.now())
+        NetWorthHistory(profileId, NetWorth.history(rows, netWorthAccounts(balances, ignored, profileId), transactions, LocalDate.now()))
     }.flowOn(Dispatchers.Default)
 }
 

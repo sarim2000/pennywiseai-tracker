@@ -161,6 +161,7 @@ internal class ScanHarness(
             secondArg<suspend () -> Any?>().invoke()
         }
         every { merges.resolve(any()) } answers { firstArg() }
+        coEvery { merges.withNumberlessAccount(any(), any()) } answers { firstArg() }
         every { merges.resolveSuffix(any(), any(), any()) } answers { thirdArg() }
 
         // A relaxed mock answers a nullable lookup with a mock, not null.

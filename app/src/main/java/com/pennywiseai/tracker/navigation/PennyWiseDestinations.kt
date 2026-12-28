@@ -261,6 +261,13 @@ data class TransactionsWithFilter(
     val account: String? = null
 ) : NavKey
 
+/** The payments whose bank message named no account (#801), whenever and in whatever profile. */
+internal val missingAccountTransactions = TransactionsWithFilter(
+    period = "ALL",
+    allProfiles = true,
+    account = com.pennywiseai.tracker.data.ledger.MissingAccounts.FILTER_KEY,
+)
+
 /**
  * The week, cycle and year reviews; [kind] is a ReviewKind name, the tab it opens on.
  * [weekStart] pins the Week tab to a date, for the recap that reported that week.

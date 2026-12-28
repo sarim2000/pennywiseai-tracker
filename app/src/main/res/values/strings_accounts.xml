@@ -358,4 +358,12 @@
     <string name="net_worth_investments">Investments</string>
     <string name="net_worth_loans">Loans</string>
     <string name="net_worth_history_title">Net worth over time</string>
+    <!-- Opens the list of payments whose bank message named no account (#801) -->
+    <plurals name="manage_accounts_missing_account">
+        <item quantity="one">%1$d payment has no account</item>
+        <item quantity="other">%1$d payments have no account</item>
+    </plurals>
+    <string name="manage_accounts_missing_account_hint">Open one to say which account it was</string>
+    <!-- Account menu: new messages from this bank with no account number no longer go to this account -->
+    <string name="manage_accounts_menu_stop_numberless">Stop using for messages with no account number</string>
 </resources>

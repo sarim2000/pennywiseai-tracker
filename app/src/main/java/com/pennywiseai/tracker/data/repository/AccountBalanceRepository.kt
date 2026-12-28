@@ -156,16 +156,29 @@ open class AccountBalanceRepository @Inject constructor(
         amount: BigDecimal,
         rebuildStartedAt: LocalDateTime? = null
     ): AccountBalanceEntity? = database.withTransaction {
-        val latest = accountBalanceDao.getLatestBalance(bankName, accountLast4) ?: return@withTransaction null
+        insertEffectAt(bankName, accountLast4, at, transactionId, rebuildStartedAt) { latest ->
+            BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount)
+        }
+    }
+
+    /** The row [insertTransferLegBalance] describes, for any [effect] on the account's latest row. */
+    private suspend fun insertEffectAt(
+        bankName: String,
+        accountLast4: String,
+        at: LocalDateTime,
+        transactionId: Long?,
+        rebuildStartedAt: LocalDateTime? = null,
+        effect: (latest: AccountBalanceEntity) -> BigDecimal
+    ): AccountBalanceEntity? {
+        val latest = accountBalanceDao.getLatestBalance(bankName, accountLast4) ?: return null
         var stamp = at
         while (accountBalanceDao.existsBalanceAt(bankName, accountLast4, stamp)) stamp = stamp.plusNanos(1_000_000)
         val prior = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, stamp)
-        if (!legAddsToSameCurrency(prior, latest)) return@withTransaction null
-        insertSmsTransactionBalance(bankName, accountLast4, stamp, rebuildStartedAt) { before ->
+        if (!legAddsToSameCurrency(prior, latest)) return null
+        return insertSmsTransactionBalance(bankName, accountLast4, stamp, rebuildStartedAt) { before ->
             latest.copy(
                 id = 0,
-                balance = (before ?: BigDecimal.ZERO) +
-                    BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount),
+                balance = (before ?: BigDecimal.ZERO) + effect(latest),
                 timestamp = stamp,
                 transactionId = transactionId,
                 creditLimit = prior?.creditLimit ?: latest.creditLimit,
@@ -859,8 +872,10 @@ open class AccountBalanceRepository @Inject constructor(
      * moves only when no such row follows. No row is written. A transaction with no
      * row on the account never reached its balance, so taking it back or putting it
      * back changes nothing. Only an edit that puts a transaction on an account it had
-     * no row on (an account move, a conversion to a transfer) still writes a signed
-     * row stamped now, the latest figure being all it has to go on (#636).
+     * no row on (an account move, a conversion to a transfer) writes a new one: a
+     * message's payment moved to an account at its own time, so a later bank-stated
+     * balance stands (#801), anything else a signed row stamped now, the latest figure
+     * being all it has to go on (#636).
      */
     suspend fun applyTransactionBalanceShift(
         original: TransactionEntity?,
@@ -1240,6 +1255,16 @@ open class AccountBalanceRepository @Inject constructor(
         var effect = BalanceCalculator.signedBalanceEffect(latest.isLiability, type, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return
+        // A payment read from a message goes in at its own time, so a balance the bank stated
+        // since, which already counts it, is left alone (#801). Before the account's first
+        // known balance there is nothing for it to move.
+        if (txn.smsBody != null) {
+            if (accountBalanceDao.getBalanceAtOrBefore(bank, acct, txn.dateTime) == null &&
+                accountBalanceDao.getBalanceRowsAfterPage(bank, acct, txn.dateTime, null, 1).firstOrNull()?.derived == false
+            ) return
+            insertEffectAt(bank, acct, txn.dateTime, transactionId) { effect }
+            return
+        }
         insertBalanceDelta(bank, acct, effect, LocalDateTime.now(), transactionId)
     }
 

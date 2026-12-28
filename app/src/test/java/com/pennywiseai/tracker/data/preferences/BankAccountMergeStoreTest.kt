@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.data.preferences
 
+import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.bank.PNBBankParser
 import com.pennywiseai.tracker.data.backup.AppPreferences
@@ -118,5 +119,32 @@ class BankAccountMergeStoreTest {
         val preferences = AppPreferences(bankAccountMerges = mapOf("Example Bank|INR|000" to "1000"))
         assertEquals(preferences, Json.decodeFromString<AppPreferences>(Json.encodeToString(preferences)))
         assertTrue(Json.decodeFromString<AppPreferences>("{}").bankAccountMerges.isEmpty())
+    }
+
+    @Test fun `a message with no number goes to the chosen account only while it is the bank's only one`() {
+        val parsed = PNBBankParser().parse("A/c X000 debited INR 125.00 to Example Shop thru UPI:000000000001-PNB", "PNB", 0)!!
+            .copy(accountLast4 = null, isFromCard = true)
+        val bank = parsed.bankName
+        val chosen = mapOf("$bank|INR" to "1000")
+        fun on(message: ParsedTransaction, vararg accounts: Pair<String, String>, picks: Map<String, String> = chosen) =
+            BankAccountMergeStore.withNumberlessAccount(message, picks, accounts.toList())
+
+        val placed = on(parsed, bank to "1000", "Another Bank" to "2000", bank to "WALLET", bank to "")
+        assertEquals("1000", placed.accountLast4)
+        assertEquals(false, placed.isFromCard)
+        assertEquals(parsed, on(parsed, bank to "1000", bank to "2000"))
+        assertEquals(parsed, on(parsed, bank to "2000"))
+        assertEquals(parsed, on(parsed, bank to "1000", picks = emptyMap()))
+        val unchanged = listOf(
+            parsed.copy(accountLast4 = "555"), parsed.copy(currency = "USD"), parsed.copy(isMobileWallet = true),
+            parsed.copy(type = TransactionType.TRANSFER), parsed.copy(type = TransactionType.CREDIT)
+        )
+        unchanged.forEach { assertEquals(it, on(it, bank to "1000")) }
+    }
+
+    @Test fun `numberless choices roundtrip in backup and older backups have none`() {
+        val preferences = AppPreferences(numberlessAccounts = mapOf("Example Bank|INR" to "1000"))
+        assertEquals(preferences, Json.decodeFromString<AppPreferences>(Json.encodeToString(preferences)))
+        assertTrue(Json.decodeFromString<AppPreferences>("{}").numberlessAccounts.isEmpty())
     }
 }

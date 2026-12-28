@@ -76,6 +76,15 @@
     <!-- Undoes "Mark as transfer" on a payment paired with another one (#801) -->
     <string name="txn_detail_menu_not_a_transfer">Not a transfer</string>
     <string name="txn_detail_not_a_transfer_done">Now counted as separate money out and money in</string>
+    <!-- Asked about a payment whose bank message named no account (#801) -->
+    <string name="which_account_title">Which account was this?</string>
+    <!-- %1$s is the bank's name -->
+    <string name="which_account_row_hint">%1$s\u2019s message didn\u2019t say</string>
+    <string name="which_account_message">The bank\u2019s message didn\u2019t say. The payment is added to the account you pick.</string>
+    <string name="which_account_remember">Use this for future messages like this</string>
+    <string name="which_account_remember_hint">You can turn this off in Manage Accounts</string>
+    <!-- The transactions list's filter for payments with no account -->
+    <string name="txn_list_filter_no_account">No account</string>
     <string name="txn_detail_menu_duplicate">Duplicate</string>
     <!-- Opens the transactions list for this merchant; %1$s is its name -->
     <string name="txn_detail_menu_more_from">More from %1$s</string>

@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.*
@@ -64,6 +65,7 @@ fun ManageAccountsScreen(
     onNavigateToAddAccount: () -> Unit,
     onNavigateToBalanceHistory: (bankName: String, accountLast4: String) -> Unit,
     onNavigateToNetWorth: () -> Unit = {},
+    onNavigateToMissingAccounts: () -> Unit = {},
     viewModel: ManageAccountsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -282,7 +284,10 @@ fun ManageAccountsScreen(
                     },
                     onSetLowBalanceThreshold = { threshold ->
                         viewModel.setLowBalanceThreshold(account.bankName, account.accountLast4, threshold)
-                    }
+                    },
+                    onStopNumberless = if ((account.bankName to account.accountLast4) in uiState.numberlessAccounts) {
+                        { viewModel.stopNumberless(account.bankName, account.accountLast4) }
+                    } else null
                 )
             }
 
@@ -375,8 +380,9 @@ fun ManageAccountsScreen(
                     }
                 }
 
+                val missingAccounts = uiState.missingAccountCount
                 item(key = "net_worth") {
-                    GroupedRow(position = ListItemPosition.Single, onClick = onNavigateToNetWorth) {
+                    GroupedRow(position = if (missingAccounts > 0) ListItemPosition.Top else ListItemPosition.Single, onClick = onNavigateToNetWorth) {
                         IconTile(
                             icon = Icons.AutoMirrored.Filled.ShowChart,
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -392,6 +398,28 @@ fun ManageAccountsScreen(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(Dimensions.Icon.inline)
                         )
+                    }
+                }
+
+                if (missingAccounts > 0) {
+                    item(key = "missing_accounts") {
+                        GroupedRow(position = ListItemPosition.Bottom, onClick = onNavigateToMissingAccounts) {
+                            IconTile(
+                                icon = Icons.AutoMirrored.Filled.HelpOutline,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.primary
+                            )
+                            RowLabels(
+                                title = pluralStringResource(R.plurals.manage_accounts_missing_account, missingAccounts, missingAccounts),
+                                subtitle = stringResource(R.string.manage_accounts_missing_account_hint)
+                            )
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(Dimensions.Icon.inline)
+                            )
+                        }
                     }
                 }
 

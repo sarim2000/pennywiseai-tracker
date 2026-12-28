@@ -22,8 +22,10 @@ import com.pennywiseai.tracker.data.database.rules.isPairedTransferLeg
 import com.pennywiseai.tracker.data.events.MascotMoment
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.ledger.BalanceDiscrepancy
+import com.pennywiseai.tracker.data.ledger.MissingAccounts
 import com.pennywiseai.tracker.data.ledger.resolvedCurrency
 import com.pennywiseai.tracker.data.mapper.withTransferAccount
+import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.receipt.ReceiptFiles
@@ -65,6 +67,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.math.BigDecimal
 import java.time.LocalDateTime
 import javax.inject.Inject
@@ -1544,6 +1547,65 @@ class TransactionDetailViewModel @Inject constructor(
         _saveSuccess.value = true
     }
 
+    /** The accounts to pick from for a payment whose message named none (#801), its bank's first. */
+    data class AccountQuestion(
+        val accounts: List<AccountInfo>,
+        /** The bank's only account, which later messages with no number can be put on too; null when that would be a guess. */
+        val rememberable: AccountInfo?
+    )
+
+    private val bankAccountMerges by lazy { BankAccountMergeStore(context) }
+
+    val accountQuestion: StateFlow<AccountQuestion?> =
+        combine(_transaction, availableAccounts, accountBalanceRepository.getAllLatestBalances()) { txn, listed, all ->
+            txn?.let { accountQuestionFor(it, listed, all) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** The user's answer: moves the payment onto [account], its balance included, as an edit would. */
+    fun assignAccount(account: AccountInfo, remember: Boolean) {
+        val shown = _transaction.value ?: return
+        viewModelScope.launch {
+            try {
+                val saved = BankAccountMergeStore.mutationMutex.withLock {
+                    val written = accountBalanceRepository.inTransaction {
+                        val fresh = transactionRepository.getTransactionById(shown.id)
+                        // Answered or deleted elsewhere, or the account is gone, since the sheet opened.
+                        if (fresh == null || fresh.isDeleted || !fresh.accountNumber.isNullOrBlank() ||
+                            fresh.transactionType == TransactionType.TRANSFER ||
+                            accountBalanceRepository.getLatestBalance(account.bankName, account.accountLast4) == null
+                        ) return@inTransaction false
+                        val updated = fresh.copy(
+                            bankName = account.bankName,
+                            accountNumber = account.accountLast4,
+                            // Another bank's stated balance isn't this account's.
+                            balanceAfter = fresh.balanceAfter.takeIf { account.bankName == fresh.bankName }
+                        )
+                        accountBalanceRepository.pinManualOpenings(fresh, updated)
+                        transactionRepository.updateTransaction(updated)
+                        accountBalanceRepository.reflectTransactionEdit(fresh, updated)
+                        true
+                    }
+                    if (written && remember) {
+                        bankAccountMerges.rememberNumberless(account.bankName, shown.currency, account.accountLast4)
+                    }
+                    written
+                }
+                loadTransaction(shown.id)
+                if (!saved) {
+                    _errorMessage.value = UiText.Res(R.string.txn_detail_error_save_failed)
+                    return@launch
+                }
+                com.pennywiseai.tracker.widget.WidgetRefresher.refreshTransactionWidgets(context)
+                _saveSuccess.value = true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("TransactionDetailVM", "Saving the account failed", e)
+                _errorMessage.value = UiText.Res(R.string.txn_detail_error_save_failed)
+            }
+        }
+    }
+
     /** Whether the menu offers "Not a transfer": the same check the action makes. */
     val canUnmarkTransferPair: StateFlow<Boolean> = _transaction
         .map { it != null && transactionRepository.canUnmarkTransferPair(it) }
@@ -2155,4 +2217,25 @@ internal fun ownTransferPartner(
         .filter { (_, minutes) -> minutes <= 60 }
         .minByOrNull { (_, minutes) -> minutes }
         ?.first
+}
+
+/**
+ * The question to ask about [txn], or null when its message named an account or there is no
+ * [listed] account at its bank to pick. [all] also has the ignored accounts, which still make
+ * a remembered choice a guess.
+ */
+internal fun accountQuestionFor(
+    txn: TransactionEntity,
+    listed: List<TransactionDetailViewModel.AccountInfo>,
+    all: List<AccountBalanceEntity>
+): TransactionDetailViewModel.AccountQuestion? {
+    val pickable = listed.filter { MissingAccounts.isPickable(it.accountLast4) }
+    if (!MissingAccounts.isMissing(txn, MissingAccounts.banks(listed.map { "${it.bankName}_${it.accountLast4}" }))) return null
+    val (atBank, others) = pickable.partition { it.bankName == txn.bankName }
+    val only = all.filter { it.bankName == txn.bankName && MissingAccounts.isPickable(it.accountLast4) }.singleOrNull()
+        ?.takeIf { !it.isLiability && it.resolvedCurrency == txn.currency && txn.transactionType != TransactionType.CREDIT }
+    return TransactionDetailViewModel.AccountQuestion(
+        accounts = atBank + others,
+        rememberable = only?.let { o -> atBank.find { it.accountLast4 == o.accountLast4 } }
+    )
 }

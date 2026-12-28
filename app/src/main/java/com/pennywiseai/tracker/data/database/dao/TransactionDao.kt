@@ -488,6 +488,15 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions")
     fun observeAllTransactionCount(): Flow<Int>
 
+    /** Per bank, the payments its messages named no account for; the rule is [com.pennywiseai.tracker.data.ledger.MissingAccounts.isMissing]. */
+    @Query("""
+        SELECT bank_name AS bankName, COUNT(*) AS count FROM transactions
+        WHERE (account_number IS NULL OR TRIM(account_number) = '') AND sms_body IS NOT NULL AND is_deleted = 0
+            AND transaction_type != 'TRANSFER' AND bank_name IS NOT NULL
+        GROUP BY bank_name
+    """)
+    fun observeMissingAccountCounts(): Flow<List<MissingAccountCount>>
+
     /** Live count of transactions the user can see (soft-deleted rows excluded). */
     @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0")
     fun observeActiveTransactionCount(): Flow<Int>
@@ -1280,6 +1289,8 @@ private const val RECATEGORIZABLE_FOR_MERCHANT = """
 """
 
 /** A stored row's hash and bank. See [TransactionDao.getExistingHashes]. */
+data class MissingAccountCount(val bankName: String, val count: Int)
+
 data class StoredHash(
     @androidx.room3.ColumnInfo(name = "transaction_hash") val hash: String,
     @androidx.room3.ColumnInfo(name = "bank_name") val bankName: String?,

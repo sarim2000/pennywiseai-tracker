@@ -9,6 +9,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.ledger.MissingAccounts
 import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.model.filterTrackedByProfile
@@ -176,6 +177,11 @@ fun filterTrackedTransactionsByAccount(
 ): List<TransactionEntity> {
     if (accountKey.isNullOrBlank()) {
         return filterTrackedByProfile(transactions, profileId, ignoredAccountKeys, profileAccountKeys)
+    }
+    if (accountKey == MissingAccounts.FILTER_KEY) {
+        val banks = MissingAccounts.banks(profileAccountKeys.values.flatten() - ignoredAccountKeys)
+        return filterTrackedByProfile(transactions, profileId, ignoredAccountKeys, profileAccountKeys)
+            .filter { MissingAccounts.isMissing(it, banks) }
     }
     val accountProfile = profileAccountKeys.entries.firstOrNull { (_, keys) -> accountKey in keys }?.key
         ?: ProfileEntity.PERSONAL_ID

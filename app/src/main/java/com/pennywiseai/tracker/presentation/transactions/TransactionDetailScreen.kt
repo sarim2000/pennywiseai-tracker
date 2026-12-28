@@ -161,6 +161,8 @@ fun TransactionDetailScreen(
     // Reimbursable (#1389): same reload after a change.
     LaunchedEffect(transaction) { reimbursementViewModel.setTransaction(transaction) }
     LaunchedEffect(Unit) { reimbursementViewModel.changed.collect { viewModel.loadTransaction(transactionId) } }
+    var showWhichAccount by rememberSaveable { mutableStateOf(false) }
+    val accountQuestion by viewModel.accountQuestion.collectAsStateWithLifecycle()
     var showPaidBackBy by rememberSaveable { mutableStateOf(false) }
     // Money received: "What did it pay back?".
     var showPaysBack by rememberSaveable { mutableStateOf(false) }
@@ -474,6 +476,7 @@ fun TransactionDetailScreen(
                         null -> Unit
                     }
                 },
+                onAskAccount = accountQuestion?.let { { showWhichAccount = true } },
                 hasClassificationAction = transaction?.let { whatWasThisOptions(it, loan != null, hasMoneyBack) }?.isNotEmpty() == true,
                 modifier = Modifier.padding(paddingValues)
             )
@@ -481,6 +484,19 @@ fun TransactionDetailScreen(
     }
 
     transaction?.let { SplitBillSheet(splitViewModel, it) }
+
+    if (showWhichAccount) {
+        accountQuestion?.let { question ->
+            WhichAccountSheet(
+                question = question,
+                onDismiss = { showWhichAccount = false },
+                onSave = { account, remember ->
+                    showWhichAccount = false
+                    viewModel.assignAccount(account, remember)
+                }
+            )
+        }
+    }
 
     if (showPaidBackBy) {
         transaction?.let { txn ->
@@ -795,6 +811,7 @@ private fun TransactionDetailContent(
     reimbursement: @Composable () -> Unit,
     whatWasThis: @Composable () -> Unit,
     onCategoryClick: () -> Unit,
+    onAskAccount: (() -> Unit)?,
     hasClassificationAction: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -853,6 +870,7 @@ private fun TransactionDetailContent(
                 whatWasThis = whatWasThis,
                 onCategoryClick = onCategoryClick,
                 onEditClick = { viewModel.enterEditMode() },
+                onAskAccount = onAskAccount,
                 hasClassificationAction = hasClassificationAction
             )
         }

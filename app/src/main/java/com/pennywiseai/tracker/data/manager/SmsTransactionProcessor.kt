@@ -164,7 +164,11 @@ class SmsTransactionProcessor @Inject constructor(
         // that texts and pushes at the same moment would otherwise let both pass
         // the duplicate check before either insert lands.
         try {
-            val parsedTransaction = bankAccountMerges.resolve(parsedInput)
+            val parsedTransaction = bankAccountMerges.resolve(
+                bankAccountMerges.withNumberlessAccount(parsedInput) {
+                    accountBalanceRepository.getAllLatestBalancesOnce().map { it.bankName to it.accountLast4 }
+                }
+            )
             // Convert to entity
             val entity = parsedTransaction.toEntity()
 

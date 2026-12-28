@@ -762,7 +762,8 @@ fun MainScreen(
                 },
                 onNavigateToNetWorth = {
                     openRoot(NetWorth())
-                }
+                },
+                onNavigateToMissingAccounts = { openRoot(missingAccountTransactions) }
             )
         }
 

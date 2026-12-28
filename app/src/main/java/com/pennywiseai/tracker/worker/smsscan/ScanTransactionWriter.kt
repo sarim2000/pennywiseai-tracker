@@ -98,6 +98,9 @@ internal class ScanRunContext(
      */
     val trackedAccounts: Set<Pair<String, String>> = emptySet(),
 
+    /** The ones of [trackedAccounts] shown as accounts: no linked debit card's leftover row. */
+    val listedAccounts: Set<Pair<String, String>> = emptySet(),
+
     /** Cash wallets an ATM withdrawal is booked into (#1062); empty when that setting is off. */
     val atmCashWallets: List<AccountBalanceEntity> = emptyList(),
 )
@@ -152,6 +155,9 @@ internal class ScanTransactionWriter(
     /** Accounts this scan has filed a row under as the SMS's own, a rule's target or not. Saver only. */
     private val ownAccounts = HashSet<Pair<String, String>>()
 
+    /** [ownAccounts] without debit cards, which are linked to an account rather than being one. */
+    private val seenAccounts = HashSet<Pair<String, String>>()
+
     /**
      * A row an earlier scan saved but may not have settled: that scan can stop (a cancel,
      * the process dying) after saving and before it settles, and a later scan then skips
@@ -201,7 +207,11 @@ internal class ScanTransactionWriter(
         var pendingBalance: DeferredBalanceUpdate? = null
         val outcome = BankAccountMergeStore.mutationMutex.withLock {
             coroutineScope {
-                val parsed = bankAccountMerges.resolve(parsedInput)
+                val parsedMessage = bankAccountMerges.withNumberlessAccount(parsedInput) {
+                    scanContext.listedAccounts + seenAccounts +
+                        accountBalanceRepository.getAllLatestBalancesOnce().map { it.bankName to it.accountLast4 }
+                }
+                val parsed = bankAccountMerges.resolve(parsedMessage)
                 val entity = parsed.toEntity()
 
                 // Same gate as the live receiver, including the linked account
@@ -279,7 +289,10 @@ internal class ScanTransactionWriter(
 
                 // Before the rules: a scan's balance rows land after its rows, so the guard
                 // below can't wait for them.
-                parsed.accountLast4?.let { ownAccounts += parsed.bankName to it }
+                parsed.accountLast4?.let {
+                    ownAccounts += parsed.bankName to it
+                    if (!parsed.isFromCard || parsed.type.toEntityType() == TransactionType.CREDIT) seenAccounts += parsed.bankName to it
+                }
                 val (withRules, ruleApps) = ruleEngine.evaluateRules(mapped, sms.body, activeRules, scanContext.merchantAliases)
                 val matchedSub = subscriptionRepository.matchTransactionToSubscription(withRules)
                 // The schedule advances only once the row commits (below) — a skipped
@@ -328,7 +341,7 @@ internal class ScanTransactionWriter(
                         }
                         if (SmsTransferLinker.linksAt(replacement.bankName)) rowsToSettle += duplicate.id
                         val replacementView = replacement.copy(transactionType = bankView.transactionType)
-                        pendingBalance = if (manualTarget != null) null else parsedInput.atEnqueuedAccount(parsed, replacementView)?.let {
+                        pendingBalance = if (manualTarget != null) null else parsedMessage.atEnqueuedAccount(parsed, replacementView)?.let {
                             DeferredBalanceUpdate(it, duplicate.id)
                         }
                         return@coroutineScope SaveOutcome.UPDATED_DUPLICATE
@@ -356,7 +369,7 @@ internal class ScanTransactionWriter(
 
                 saveRuleApplications(rowId, ruleApps)
                 if (SmsTransferLinker.linksAt(finalEntity.bankName)) rowsToSettle += rowId
-                pendingBalance = if (manualTarget != null) null else parsedInput.atEnqueuedAccount(parsed, bankView)?.let {
+                pendingBalance = if (manualTarget != null) null else parsedMessage.atEnqueuedAccount(parsed, bankView)?.let {
                     DeferredBalanceUpdate(it, rowId)
                 }
                 SaveOutcome.SAVED

@@ -14,8 +14,8 @@ import com.pennywiseai.tracker.data.database.entity.currentNameFor
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
 import com.pennywiseai.tracker.data.database.rules.MoneyBack
-import com.pennywiseai.tracker.data.database.rules.asUnpaired
 import com.pennywiseai.tracker.data.database.rules.ledgerType
+import com.pennywiseai.tracker.data.database.rules.unpairLegs
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
 import com.pennywiseai.tracker.data.notification.BankNotificationConfig
 import com.pennywiseai.tracker.data.preferences.BudgetPreferences
@@ -198,9 +198,7 @@ open class TransactionRepository @Inject constructor(
      */
     suspend fun unmarkTransferPair(transactionId: Long): Boolean = withContext(NonCancellable) {
         val pairId = transactionDao.getTransactionById(transactionId)?.transferPairId ?: return@withContext false
-        val legs = transactionDao.getPairLegs(pairId)
-        val unpaired = legs.mapNotNull { it.asUnpaired() }
-        if (unpaired.isEmpty() || unpaired.size != legs.size) return@withContext false
+        val unpaired = unpairLegs(transactionDao.getPairLegs(pairId)) ?: return@withContext false
         unpaired.forEach { updateTransaction(it) }
         true
     }

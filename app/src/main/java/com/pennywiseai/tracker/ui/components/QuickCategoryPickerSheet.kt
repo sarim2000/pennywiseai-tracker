@@ -200,9 +200,10 @@ fun QuickCategoryPickerSheet(
                 }
             }
         }
-        CategorySearchField(
+        SheetSearchField(
             query = query,
             onQueryChange = { query = it },
+            placeholder = stringResource(R.string.category_picker_search),
             modifier = Modifier.padding(start = Dimensions.Padding.content, end = Dimensions.Padding.content, bottom = Spacing.sm)
         )
         // LazyColumn so long category lists stay reachable when the sheet is
@@ -261,15 +262,15 @@ fun List<CategoryEntity>.mostUsed(usage: List<String>, limit: Int = 8): List<Cat
 }
 
 /**
- * The picker's name filter. Lives in this sheet, not the dropdown menus: an
+ * A picker sheet's name filter. Lives in a sheet, not the dropdown menus: an
  * ExposedDropdownMenu popup sets FLAG_ALT_FOCUSABLE_IM, so a field in it never
  * gets the keyboard. Not auto-focused, so the keyboard doesn't cover the list.
  */
 @Composable
-private fun CategorySearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun SheetSearchField(query: String, onQueryChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
     TextField(
         state = rememberSyncedTextFieldState(query, onQueryChange),
-        placeholder = { Text(stringResource(R.string.category_picker_search)) },
+        placeholder = { Text(placeholder) },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
         lineLimits = TextFieldLineLimits.SingleLine,
         shape = RoundedField.shape,

@@ -42,7 +42,6 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.receipt.ReceiptManager
 import com.pennywiseai.tracker.domain.model.AccountType
 import com.pennywiseai.tracker.domain.model.getAccountType
-import com.pennywiseai.tracker.presentation.accounts.displayName
 import com.pennywiseai.tracker.presentation.accounts.icon
 import com.pennywiseai.tracker.presentation.common.ReceiptPreview
 import com.pennywiseai.tracker.presentation.transactions.CountsAsInvested
@@ -68,7 +67,6 @@ import com.pennywiseai.tracker.ui.theme.*
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.money
 import com.pennywiseai.tracker.utils.AppDates
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -77,93 +75,6 @@ private enum class AccountPickerTarget { FROM, TO }
 
 /** The types on the face of the form; the rest sit under "More types" until picked. */
 private val MAIN_TYPES = listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER)
-
-/**
- * The accounts to pick from, grouped by type, with an optional "none" first. [accounts] is
- * already narrowed by the caller (a transfer's legs share a currency and differ).
- */
-@Composable
-internal fun AccountMenu(
-    expanded: Boolean,
-    accounts: List<AccountBalanceEntity>,
-    selected: AccountBalanceEntity?,
-    onPick: (AccountBalanceEntity?) -> Unit,
-    onDismiss: () -> Unit,
-    noneLabel: String? = null,
-    noneHint: String? = null,
-    // An empty transfer leg is a dead end otherwise: say why and offer to add an account.
-    emptyHint: String? = null,
-    onAddAccount: (() -> Unit)? = null
-) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, shape = MaterialTheme.shapes.large) {
-        if (accounts.isEmpty() && onAddAccount != null) {
-            DropdownMenuItem(
-                text = {
-                    Column {
-                        Text(stringResource(R.string.add_account_title))
-                        emptyHint?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                },
-                onClick = { onDismiss(); onAddAccount() },
-                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) }
-            )
-        }
-        if (noneLabel != null) {
-            SelectableDropdownMenuItem(
-                selected = selected == null,
-                shapes = MenuDefaults.itemShape(0, 1),
-                colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                text = {
-                    Column {
-                        Text(noneLabel)
-                        noneHint?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                },
-                onClick = { onPick(null) },
-                leadingIcon = { Icon(Icons.Default.Block, contentDescription = null) },
-                selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) }
-            )
-        }
-        accounts.groupBy { it.getAccountType() }.forEach { (accountType, accountList) ->
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        text = accountType.displayName(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                onClick = {},
-                enabled = false
-            )
-            accountList.forEachIndexed { index, account ->
-                SelectableDropdownMenuItem(
-                    selected = selected?.id == account.id,
-                    shapes = MenuDefaults.itemShape(index, accountList.size),
-                    colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                    text = {
-                        Column {
-                            Text(account.displayLabel)
-                            Text(
-                                CurrencyFormatter.formatCurrency(account.balance, account.currency),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    },
-                    onClick = { onPick(account) },
-                    leadingIcon = { Icon(accountType.icon, contentDescription = null) },
-                    selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) }
-                )
-            }
-        }
-    }
-}
 
 /** The leading glyph of an account row: the account's type, or a generic bank. */
 @Composable
@@ -328,7 +239,7 @@ fun TransactionTabContent(
                         onClick = { focusManager.clearFocus(); accountPickerTarget = AccountPickerTarget.FROM },
                         leading = { AccountGlyph(uiState.selectedAccount) },
                         menu = {
-                            AccountMenu(
+                            AccountPickerSheet(
                                 expanded = accountPickerTarget == AccountPickerTarget.FROM,
                                 accounts = accounts.filter { it.id != uiState.toAccount?.id },
                                 selected = uiState.selectedAccount,
@@ -348,7 +259,7 @@ fun TransactionTabContent(
                         menu = {
                             // Only a different account in the same currency can take the money.
                             val from = uiState.selectedAccount
-                            AccountMenu(
+                            AccountPickerSheet(
                                 expanded = accountPickerTarget == AccountPickerTarget.TO,
                                 accounts = accounts.filter { from == null || (it.id != from.id && it.currency == from.currency) },
                                 selected = uiState.toAccount,
@@ -388,7 +299,7 @@ fun TransactionTabContent(
                         onClick = { focusManager.clearFocus(); accountPickerTarget = AccountPickerTarget.FROM },
                         leading = { AccountGlyph(uiState.selectedAccount) },
                         menu = {
-                            AccountMenu(
+                            AccountPickerSheet(
                                 expanded = accountPickerTarget == AccountPickerTarget.FROM,
                                 accounts = accounts,
                                 selected = uiState.selectedAccount,

@@ -42,6 +42,7 @@ import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.receipt.ReceiptManager
+import com.pennywiseai.tracker.data.trip.tripClaiming
 import com.pennywiseai.tracker.domain.model.AccountType
 import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.presentation.accounts.icon
@@ -339,6 +340,10 @@ fun TransactionTabContent(
 
             alreadyRecorded?.let { AlreadyRecordedNote(it) }
 
+            // Without a pick, a running trip takes the row by itself.
+            val groups by viewModel.groups.collectAsStateWithLifecycle()
+            val shownGroup = uiState.group ?: tripClaiming(groups, uiState.transactionType, uiState.date)
+
             // ── More details: time, notes, reference, tags, budget impact, receipt ──
             val filled = listOfNotNull(
                 stringResource(R.string.add_detail_notes).takeIf { uiState.notes.isNotBlank() },
@@ -367,8 +372,8 @@ fun TransactionTabContent(
                     PickerRow(
                         position = ListItemPosition.Bottom,
                         label = stringResource(R.string.add_field_group),
-                        value = uiState.group?.name ?: stringResource(R.string.add_no_group),
-                        valueColor = if (uiState.group != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        value = shownGroup?.name ?: stringResource(R.string.add_no_group),
+                        valueColor = if (shownGroup != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = { focusManager.clearFocus(); showGroupSheet = true },
                         leading = { Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     )

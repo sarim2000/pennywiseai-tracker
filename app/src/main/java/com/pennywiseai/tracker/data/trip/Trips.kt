@@ -18,6 +18,12 @@ private fun TransactionGroupEntity.contains(at: LocalDateTime): Boolean {
 fun findOverlappingTrip(candidate: TransactionGroupEntity, all: List<TransactionGroupEntity>): TransactionGroupEntity? =
     all.firstOrNull { it.id != candidate.id && candidate.overlaps(it) }
 
+private val TransactionType.isTripSpending get() = this == TransactionType.EXPENSE || this == TransactionType.CREDIT
+
+/** The running trip of [groups] that a new row of [type] dated [at] will join by itself ([withTripGroup]), or null. */
+fun tripClaiming(groups: List<TransactionGroupEntity>, type: TransactionType, at: LocalDateTime, now: LocalDateTime = LocalDateTime.now()): TransactionGroupEntity? =
+    if (type.isTripSpending) groups.firstOrNull { it.contains(now) && it.contains(at) } else null
+
 /**
  * Whether a newly saved row joins [trip]: spending only (expense or card spend),
  * inside the window, not already grouped, not a subscription/EMI (`isRecurring`
@@ -27,7 +33,7 @@ fun joinsTrip(tx: TransactionEntity, trip: TransactionGroupEntity, excludedHashe
     tx.groupId == null &&
         tx.loanId == null &&
         !tx.isRecurring &&
-        (tx.transactionType == TransactionType.EXPENSE || tx.transactionType == TransactionType.CREDIT) &&
+        tx.transactionType.isTripSpending &&
         trip.contains(tx.dateTime) &&
         tx.transactionHash !in excludedHashes
 

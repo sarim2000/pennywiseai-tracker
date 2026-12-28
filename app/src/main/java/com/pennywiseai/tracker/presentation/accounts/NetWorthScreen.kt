@@ -109,7 +109,7 @@ fun NetWorthScreen(
                 }
                 else -> NetWorthContent(
                     state = loaded,
-                    history = history[loaded.currency].orEmpty(),
+                    history = history.historyFor(loaded),
                     onSelectCurrency = viewModel::selectCurrency,
                     onSelectProfile = viewModel::selectProfile,
                     onAccountClick = onAccountClick,

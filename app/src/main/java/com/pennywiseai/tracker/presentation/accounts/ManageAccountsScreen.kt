@@ -216,6 +216,11 @@ fun ManageAccountsScreen(
                     .padding(paddingValues),
                 contentAlignment = Alignment.Center
             ) {
+                // A profile can still be chosen, and a new account would go into it.
+                ProfileChoiceRow(
+                    emptySet(), uiState.selectedProfileId, viewModel::selectProfile,
+                    Modifier.align(Alignment.TopStart).padding(horizontal = Dimensions.Padding.content, vertical = Spacing.sm)
+                )
                 PennyWiseEmptyState(
                     icon = Icons.Default.AccountBalance,
                     headline = stringResource(R.string.manage_accounts_empty_title),

@@ -1,6 +1,6 @@
 package com.pennywiseai.tracker.data.repository
 
-import com.pennywiseai.shared.data.bootstrap.DefaultCategoryData
+import com.pennywiseai.tracker.data.database.DefaultCategoryData
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

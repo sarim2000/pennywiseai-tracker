@@ -16,7 +16,7 @@ reviews:
       - name: "API 26 migration evidence"
         mode: warning
         instructions: |
-          Pass if the PR changes no Room schema (app/schemas/**) and no migration code.
+          Pass if the PR changes no Room schema (core/database/schemas/**) and no migration code.
           Otherwise require the PR description to report an old-install upgrade and launch
           on the Api26_Migration AVD (docs/database-migrations.md). JVM tests alone do not
           meet this requirement.
@@ -33,8 +33,9 @@ reviews:
         across currencies (use sumByCurrency). Every backup-serialized field (Room entities and
         BackupModels.kt) must keep a Kotlin default value. Room migrations must work on Android 8
         (minSdk 26) SQLite.
-    - path: "app/{schemas/**,src/**/data/database/**}"
+    - path: "core/database/**"
       instructions: |
+        Entities are backed up as they are: every field must keep a Kotlin default value.
         Apply docs/database-migrations.md: SQL must run on SQLite 3.18 (no syntax newer than
         that, e.g. HAVING without GROUP BY), migrations registered in ALL_MIGRATIONS, schema
         JSON exported, no destructive fallback.
@@ -51,8 +52,8 @@ knowledge_base:
       - files: "docs/parser-test-standards.md"
         applyTo: "parser-core/src/test/**"
       - files: "docs/backup-format.md"
-        applyTo: "app/src/**/data/{backup,database/entity}/**"
+        applyTo: "app/src/**/data/backup/**,core/database/src/**/entity/**"
       - files: "docs/database-migrations.md"
-        applyTo: "app/{schemas/**,src/**/data/database/**},app/src/main/java/com/pennywiseai/tracker/di/DatabaseModule.kt"
+        applyTo: "core/database/**,app/src/main/java/com/pennywiseai/tracker/di/DatabaseModule.kt"
       - files: "docs/design.md"
         applyTo: "app/**/presentation/**,app/**/ui/**,app/**/widget/**,core/designsystem/**,feature/**"

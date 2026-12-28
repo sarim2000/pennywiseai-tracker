@@ -27,8 +27,8 @@ class BudgetScopes(
      * whichever side it's filed under.
      */
     fun matcher(scope: BudgetScope): (TransactionEntity) -> Boolean {
-        if (scope.accountKeys != null) {
-            val keys = IgnoredAccountsStore.withLinkedCards(scope.accountKeys, cards, balances)
+        scope.accountKeys?.let { accountKeys ->
+            val keys = IgnoredAccountsStore.withLinkedCards(accountKeys, cards, balances)
             return { tx -> tx.paidFrom().let { (bank, account) -> IgnoredAccountsStore.isIgnored(keys, bank, account) } }
         }
         if (scope.profileId == null) return { true }
@@ -45,8 +45,9 @@ class BudgetScopes(
         else bankName to accountNumber
 
     /** What a card or row says [scope] covers; null when it covers everything. */
-    fun name(scope: BudgetScope): BudgetScopeName? = when {
-        scope.accountKeys != null -> BudgetScopeName(accounts = scope.accountKeys.map(::account).sortedBy { it.label })
+    fun name(scope: BudgetScope): BudgetScopeName? = scope.accountKeys?.let { keys ->
+        BudgetScopeName(accounts = keys.map(::account).sortedBy { it.label })
+    } ?: when {
         scope.profileId != null -> BudgetScopeName(profile = profiles.firstOrNull { it.id == scope.profileId })
         else -> null
     }

@@ -26,6 +26,7 @@ kotlin {
                 implementation(libs.kotlinx.serialization.json)
                 implementation(libs.kotlinx.datetime)
                 implementation(project(":parser-core"))
+                implementation(project(":core:database"))
             }
         }
         val commonTest by getting {

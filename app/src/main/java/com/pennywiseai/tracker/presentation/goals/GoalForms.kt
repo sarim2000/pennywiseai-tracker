@@ -49,10 +49,11 @@ fun editContribution(
     newAbs!!
     val signed = if (isWithdrawal) newAbs.negate() else newAbs
     val changed = newAbs.compareTo(oldAbs) != 0
+    val oldOriginal = existing.originalAmount
     val (origAmount, origCurrency) = when {
-        !changed || existing.originalAmount == null -> existing.originalAmount to existing.originalCurrency
+        !changed || oldOriginal == null -> oldOriginal to existing.originalCurrency
         existing.transactionId == null -> null to null
-        else -> existing.originalAmount.multiply(newAbs)
+        else -> oldOriginal.multiply(newAbs)
             .divide(oldAbs, existing.originalCurrency?.let(MinorUnits::digits) ?: 2, RoundingMode.HALF_UP) to existing.originalCurrency
     }
     return Result.success(

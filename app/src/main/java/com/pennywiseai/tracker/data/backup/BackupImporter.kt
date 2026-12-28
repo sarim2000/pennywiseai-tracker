@@ -957,7 +957,7 @@ class BackupImporter @Inject constructor(
         }
 
         fun matches(source: TransactionEntity, local: TransactionEntity): Boolean {
-            val expected = if (source.profileId == null) inherited(source, archived) else remap(source.profileId)
+            val expected = source.profileId.let { if (it == null) inherited(source, archived) else remap(it) }
             val current = local.profileId ?: inherited(local, after)
             val previous = local.profileId ?: inherited(local, before)
             return expected != null && expected == current && (source.id in newlyInserted || previous == expected)

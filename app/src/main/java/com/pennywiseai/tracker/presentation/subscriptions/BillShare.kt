@@ -72,12 +72,9 @@ data class BillShareInput(
             typed.trim().takeIf { it.length <= MAX_PEOPLE_DIGITS && it.all(Char::isDigit) }
 
         /** The input that shows [subscription]'s stored share, at most the bill: its price may have dropped since. */
-        fun of(subscription: SubscriptionEntity): BillShareInput = when {
-            subscription.myShareAmount != null ->
-                BillShareInput(
-                    BillShareMode.FIXED,
-                    amountText = subscription.myShareAmount.min(subscription.amount).stripTrailingZeros().toPlainString()
-                )
+        fun of(subscription: SubscriptionEntity): BillShareInput = subscription.myShareAmount?.let {
+            BillShareInput(BillShareMode.FIXED, amountText = it.min(subscription.amount).stripTrailingZeros().toPlainString())
+        } ?: when {
             (subscription.shareSplitCount ?: 0) >= MIN_PEOPLE ->
                 BillShareInput(BillShareMode.EQUAL, peopleText = subscription.shareSplitCount.toString())
             else -> BillShareInput(BillShareMode.NONE)

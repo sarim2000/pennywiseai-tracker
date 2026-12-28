@@ -97,7 +97,7 @@ don't. If it does, do all of these:
    gets a `MIGRATION_N_N+1` in `PennyWiseMigrations.kt`, registered in `ALL_MIGRATIONS`
    and nowhere else (`MigrationRegistryTest` catches gaps).
 3. Compile. KSP writes
-   `app/schemas/com.pennywiseai.tracker.data.database.PennyWiseDatabase/<N+1>.json`.
+   `core/database/schemas/com.pennywiseai.tracker.data.database.PennyWiseDatabase/<N+1>.json`.
    Commit it and review its diff like code.
 4. The SQL must run on SQLite 3.18 — follow `docs/database-migrations.md` (it lists
    the syntax old phones reject). `MigrationSqlCompatibilityTest` only catches

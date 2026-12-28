@@ -192,9 +192,10 @@ class ManageAccountsViewModel @Inject constructor(
                 val orphaned = mutableListOf<CardEntity>()
 
                 for (card in allCards) {
+                    val linkedTo = card.accountLast4
                     when {
-                        card.cardType == CardType.DEBIT && card.accountLast4 != null -> {
-                            linkedCardsMap.getOrPut(card.accountLast4) { mutableListOf() }.add(card)
+                        card.cardType == CardType.DEBIT && linkedTo != null -> {
+                            linkedCardsMap.getOrPut(linkedTo) { mutableListOf() }.add(card)
                         }
                         card.cardType == CardType.DEBIT && card.accountLast4 == null -> {
                             orphaned.add(card)
@@ -460,7 +461,7 @@ class ManageAccountsViewModel @Inject constructor(
                         android.util.Log.d("ManageAccountsViewModel", "Balance copied to account. Insert ID: $insertedId")
 
                         // Show success message with balance
-                        val message = UiText.Res(R.string.manage_accounts_msg_card_linked_balance, listOf(CurrencyFormatter.formatCurrency(card.lastBalance, card.currency)))
+                        val message = UiText.Res(R.string.manage_accounts_msg_card_linked_balance, listOf(CurrencyFormatter.formatCurrency(card.lastBalance!!, card.currency)))
                         _uiState.update { it.copy(successMessage = message) }
                     } catch (e: Exception) {
                         android.util.Log.e("ManageAccountsViewModel", "Failed to copy balance: ${e.message}", e)

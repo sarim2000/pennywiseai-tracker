@@ -331,9 +331,7 @@ internal fun TransactionReceipt(
                 }
 
                 // ── SMS Section ──
-                if (!transaction.smsBody.isNullOrBlank()) {
-                    OriginalSmsSection(smsBody = transaction.smsBody)
-                }
+                transaction.smsBody?.takeIf { it.isNotBlank() }?.let { OriginalSmsSection(smsBody = it) }
             }
         }
     }

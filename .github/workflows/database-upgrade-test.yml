@@ -8,8 +8,7 @@ on:
   push:
     branches: [ main ]
     paths:
-    - 'app/schemas/**'
-    - 'app/src/main/java/com/pennywiseai/tracker/data/database/**'
+    - 'core/database/**'
     - 'app/src/androidTest/java/com/pennywiseai/tracker/data/database/**'
     - 'app/build.gradle.kts'
     - 'gradle/libs.versions.toml'
@@ -17,8 +16,7 @@ on:
   pull_request:
     branches: [ main ]
     paths:
-    - 'app/schemas/**'
-    - 'app/src/main/java/com/pennywiseai/tracker/data/database/**'
+    - 'core/database/**'
     - 'app/src/androidTest/java/com/pennywiseai/tracker/data/database/**'
     - 'app/build.gradle.kts'
     - 'gradle/libs.versions.toml'

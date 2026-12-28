@@ -113,7 +113,7 @@ has 1,200 `.kt` files in total, 499 of them in `:parser-core` and `:shared`.
 
 `:app` uses the other modules lightly: 29 files import `:parser-core`
 (`com.pennywiseai.parser.core`), and 6 import `:shared`, only for
-`SharedCategoryMapping` and `DefaultCategoryData`. `:shared` has its own entities,
+`SharedCategoryMapping` and `DefaultCategoryData` (now in `:core:database`). `:shared` has its own entities,
 DAOs and repositories for iOS. Check them before adding any model to a future core
 module, so money and transaction types don't get a second definition.
 

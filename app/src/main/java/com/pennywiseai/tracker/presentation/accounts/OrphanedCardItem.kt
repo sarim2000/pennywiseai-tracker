@@ -90,9 +90,9 @@ internal fun OrphanedCardItem(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     // Show last known balance if available
-                    if (card.lastBalance != null) {
+                    card.lastBalance?.let { lastBalance ->
                         Text(
-                            text = stringResource(R.string.manage_accounts_last_balance, CurrencyFormatter.formatCurrency(card.lastBalance, card.currency)),
+                            text = stringResource(R.string.manage_accounts_last_balance, CurrencyFormatter.formatCurrency(lastBalance, card.currency)),
                             style = PennyWiseText.metadata,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -101,12 +101,12 @@ internal fun OrphanedCardItem(
             }
 
             // Show source SMS that triggered card detection
-            if (card.lastBalanceSource != null) {
+            card.lastBalanceSource?.let { source ->
                 Text(
                     text = if (expandedSource) {
-                        stringResource(R.string.manage_accounts_card_sms, CurrencyFormatter.maskAmountsIn(card.lastBalanceSource))
+                        stringResource(R.string.manage_accounts_card_sms, CurrencyFormatter.maskAmountsIn(source))
                     } else {
-                        stringResource(R.string.manage_accounts_card_sms_truncated, CurrencyFormatter.maskAmountsIn(card.lastBalanceSource).take(80))
+                        stringResource(R.string.manage_accounts_card_sms_truncated, CurrencyFormatter.maskAmountsIn(source).take(80))
                     },
                     style = PennyWiseText.metadata,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

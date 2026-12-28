@@ -39,6 +39,7 @@ include(":parser-core")
 include(":shared")
 include(":core:designsystem")
 // Kotlin Multiplatform; each README.md says what belongs there.
+include(":core:database")
 include(":core:dates")
 include(":core:decimal")
 include(":feature:exchangerates")

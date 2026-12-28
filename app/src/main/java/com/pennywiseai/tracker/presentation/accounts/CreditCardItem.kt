@@ -212,8 +212,8 @@ internal fun CreditCardItem(
                 DropdownMenuItem(
                     text = {
                         Text(
-                            if (card.statementDay != null) stringResource(R.string.manage_accounts_menu_statement_date, card.statementDay)
-                            else stringResource(R.string.manage_accounts_menu_set_statement_date)
+                            card.statementDay?.let { stringResource(R.string.manage_accounts_menu_statement_date, it) }
+                                ?: stringResource(R.string.manage_accounts_menu_set_statement_date)
                         )
                     },
                     onClick = {

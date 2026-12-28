@@ -1,6 +1,6 @@
 # Database Migrations Guide
 
-PennyWise's current Room schema lives in `app/src/main/java/com/pennywiseai/tracker/data/database/PennyWiseDatabase.kt`: `SCHEMA_VERSION`, the entities and the `@Database` `autoMigrations` list. How older files reach it lives next door in `PennyWiseMigrations.kt`: every manual migration, `ALL_MIGRATIONS` and the auto-migration specs. Start with those two when you touch the schema; this doc explains how they are organized and which rules keep upgrades safe.
+PennyWise's current Room schema lives in `core/database/src/commonMain/kotlin/com/pennywiseai/tracker/data/database/PennyWiseDatabase.kt`: `SCHEMA_VERSION`, the entities and the `@Database` `autoMigrations` list. How older files reach it lives next door in `PennyWiseMigrations.kt`: every manual migration, `ALL_MIGRATIONS` and the auto-migration specs. Start with those two when you touch the schema; this doc explains how they are organized and which rules keep upgrades safe.
 
 ## The one rule: ALL_MIGRATIONS
 
@@ -54,7 +54,7 @@ Room 3 (`androidx.room3`) has no SupportSQLite. A `Migration.migrate`, an `AutoM
 1. Bump `SCHEMA_VERSION` at the top of `PennyWiseDatabase.kt`. It's a top-level constant so non-Room code like `BackupExporter` can stamp backups with the same number.
 2. Make your entity changes.
 3. Additive change: add an `AutoMigration` entry (plus spec if ambiguous). Anything else: write the `Migration` object **and** register it in `ALL_MIGRATIONS`.
-4. Build once. KSP exports `app/schemas/com.pennywiseai.tracker.data.database.PennyWiseDatabase/<version>.json` automatically (the `room.schemaLocation` arg lives in `app/build.gradle.kts`). Commit the JSON.
+4. Build once. KSP exports `core/database/schemas/com.pennywiseai.tracker.data.database.PennyWiseDatabase/<version>.json` automatically (the `room.schemaLocation` arg lives in the `pennywise.kmp.room` plugin). Commit the JSON.
 5. Test the upgrade against a real pre-change database if you touched existing rows.
 6. Verify a fresh install still works — migrations only run on existing database files.
 7. Run the update path on old Android (below). Not optional: the JVM tests can't catch it.
@@ -80,7 +80,7 @@ Avoid features newer than 3.18 in migration SQL — e.g. `HAVING` without `GROUP
 
 If the AVD is missing: `sdkmanager "system-images;android-26;google_apis;arm64-v8a"` then `avdmanager create avd -n Api26_Migration -k "system-images;android-26;google_apis;arm64-v8a" -d pixel_2`.
 
-**CI:** `.github/workflows/database-upgrade-test.yml` runs `FullUpgradeTest` (v47 → `SCHEMA_VERSION`) on an API 26 x86_64 emulator when the schemas or `data/database/` change. It uses the `standard` flavor because `fdroid` is ARM-only. It doesn't launch the app or start from a real older install, so still do the check above. To run the same test locally:
+**CI:** `.github/workflows/database-upgrade-test.yml` runs `FullUpgradeTest` (v47 → `SCHEMA_VERSION`) on an API 26 x86_64 emulator when `core/database/` changes. It uses the `standard` flavor because `fdroid` is ARM-only. It doesn't launch the app or start from a real older install, so still do the check above. To run the same test locally:
 
 ```bash
 ANDROID_SERIAL=emulator-5562 ./gradlew :app:connectedStandardDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.pennywiseai.tracker.data.database.FullUpgradeTest
@@ -92,12 +92,12 @@ Neither builder calls `fallbackToDestructiveMigration()`. A missing migration fa
 
 ## Schema files are contracts
 
-`app/schemas/` holds one generated JSON per shipped version. Review these diffs in PRs as carefully as code: they define exactly what Room expects on disk after each hop, and every future device will migrate through them. One known gap: `48.json` was never committed (history runs 47 → 49). Nothing migrates against it, but don't treat the gap as precedent.
+`core/database/schemas/` holds one generated JSON per shipped version. Review these diffs in PRs as carefully as code: they define exactly what Room expects on disk after each hop, and every future device will migrate through them. One known gap: `48.json` was never committed (history runs 47 → 49). Nothing migrates against it, but don't treat the gap as precedent.
 
 ## Troubleshooting
 
 **"Migration didn't properly handle"** — Room compared the migrated schema against the exported JSON and found drift. Usually a missing default value or an index your SQL forgot to create. Diff your post-migration schema against the target version's JSON.
 
-**"Cannot find the schema file"** — confirm `exportSchema = true` on the `@Database` annotation and the `ksp { arg("room.schemaLocation", ...) }` block in `app/build.gradle.kts`.
+**"Cannot find the schema file"** — confirm `exportSchema = true` on the `@Database` annotation and that `core/database/build.gradle.kts` still applies `pennywise.kmp.room`, which sets `room.schemaLocation`.
 
 **"Cannot add a NOT NULL column"** — add it nullable first, backfill with `UPDATE`, then rebuild the table with the constraint if you truly need it.

@@ -502,9 +502,9 @@ private fun LinkedCards(
                                 )
                             }
                         }
-                        if (card.lastBalanceDate != null) {
+                        card.lastBalanceDate?.let { updated ->
                             Text(
-                                text = stringResource(R.string.manage_accounts_card_updated, card.lastBalanceDate.format(AppDates.dayMonthFormatter())),
+                                text = stringResource(R.string.manage_accounts_card_updated, updated.format(AppDates.dayMonthFormatter())),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

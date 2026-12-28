@@ -58,25 +58,6 @@ class ArchitectureTest {
     ).check()
 
     @Test
-    fun `the database has no Java or Android types`() = Rule(
-        name = "data.database",
-        appliesTo = { it.isInPackage("$APP.data.database") },
-        // It moves to common code for the iPhone app: amounts are core/decimal's, dates core/dates'.
-        forbidden = COMMON_MAIN_FORBIDDEN,
-        allowlist = emptyMap(),
-    ).check()
-
-    /** So it can move to common code by itself. Rules it applies to its rows live in `data.database.rules`. */
-    @Test
-    fun `the database does not use the rest of the app`() {
-        val database = "$APP.data.database"
-        val outside = productionFiles.filter { it.isInPackage(database) }.flatMap { file ->
-            file.imports.filter { it.name.isWithin(APP) && !it.name.isWithin(database) }.map { "${file.repoPath}: ${it.name}" }
-        }
-        assertTrue("Move what the database needs into data.database.rules:\n" + outside.joinToString("\n"), outside.isEmpty())
-    }
-
-    @Test
     fun `utils and core do not import UI or Android entry points`() = Rule(
         name = "utils/core",
         appliesTo = { it.isInPackage("$APP.utils") || it.isInPackage("$APP.core") },
@@ -211,6 +192,22 @@ class ArchitectureTest {
         appliesTo = { it.module == "core/domain" },
         hint = "Use cases and business math stay UI-free; map to UI state in the feature's ViewModel",
     ) { _, import -> COMPOSE.any { import.isWithin(it) } }
+
+    /**
+     * Kotlin/Native's linker crashes on these (it can't read the class's `@Database` auto-migrations).
+     * Declare the function on `RoomDatabase`, or pass the database as a parameter.
+     */
+    @Test
+    fun `no suspend function extends PennyWiseDatabase in code iOS compiles`() {
+        val root = if (File("settings.gradle.kts").isFile) File(".") else File("..")
+        val extension = Regex("""suspend\s+(inline\s+)?fun\s+(<[^>]*>\s+)?PennyWiseDatabase\.""")
+        val hits = (KMP_MODULES + "shared").flatMap { module ->
+            File(root, "$module/src").listFiles().orEmpty()
+                .filter { it.isDirectory && !it.name.startsWith("android") }
+                .flatMap { dir -> dir.walkTopDown().filter { it.extension == "kt" && extension.containsMatchIn(it.readText()) } }
+        }
+        assertTrue("Crashes the iOS link:\n" + hits.joinToString("\n"), hits.isEmpty())
+    }
 
     @Test
     fun `KMP modules are discovered`() {

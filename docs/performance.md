@@ -109,8 +109,8 @@ CI (`.github/workflows/perf-report.yml`) is report-only, never a required check:
 ## Compose stability
 
 `compose_compiler_config.conf` marks `BigDecimal`, `BigInteger`, `java.time.*` and `Locale`
-stable. Entities made of them, like `TransactionEntity`, become stable too, so a row skips
-recomposition when Room re-emits an equal row. List only truly immutable types there.
+stable, and the entities in `:core:database`, which is built without the Compose compiler. So a
+row skips recomposition when Room re-emits an equal row. List only truly immutable types there.
 Stability reports: `./gradlew :app:compileStandardReleaseKotlin -PcomposeReports=true`,
 written to `app/build/compose-reports/`.
 

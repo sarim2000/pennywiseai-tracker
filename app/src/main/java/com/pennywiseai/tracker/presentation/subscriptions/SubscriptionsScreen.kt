@@ -571,9 +571,11 @@ internal enum class BillSection(@get:StringRes val title: Int) {
 internal fun SubscriptionEntity.billSection(today: LocalDate, paidIds: Set<Long>): BillSection = when {
     direction == SubscriptionDirection.INCOME -> BillSection.INCOME
     id in paidIds -> BillSection.PAID
-    nextPaymentDate == null -> BillSection.UNDATED
-    nextPaymentDate.isBefore(today) -> BillSection.OVERDUE
-    else -> BillSection.UPCOMING
+    else -> when (nextPaymentDate?.isBefore(today)) {
+        null -> BillSection.UNDATED
+        true -> BillSection.OVERDUE
+        false -> BillSection.UPCOMING
+    }
 }
 
 @Composable
@@ -1044,8 +1046,9 @@ private fun SubscriptionLabels(
             else -> dueDate.format(AppDates.dateFormatter())
         }
         val source = accountLabelFor(subscription, accounts) ?: subscription.category?.let { categoryLabel(it) }
-        val timing = if (isPaidThisCycle && subscription.lastPaidAt != null) {
-            stringResource(R.string.subscriptions_paid_on, subscription.lastPaidAt.format(AppDates.dayMonthFormatter()))
+        val lastPaidAt = subscription.lastPaidAt
+        val timing = if (isPaidThisCycle && lastPaidAt != null) {
+            stringResource(R.string.subscriptions_paid_on, lastPaidAt.format(AppDates.dayMonthFormatter()))
         } else due
         Text(
             text = if (source != null) stringResource(R.string.plan_bills_due_from, timing, source) else timing,

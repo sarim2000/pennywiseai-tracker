@@ -1,6 +1,7 @@
 package com.pennywiseai.shared.data.bootstrap
 
 import com.pennywiseai.shared.data.model.SharedCategory
+import com.pennywiseai.tracker.data.database.DefaultCategoryData
 
 internal object DefaultSharedCategories {
     fun create(nowEpochMillis: Long): List<SharedCategory> {

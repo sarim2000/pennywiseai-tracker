@@ -123,7 +123,7 @@ verify_parser() {
 
 verify_app() {
   run ./gradlew :app:compileStandardDebugKotlin --configuration-cache
-  run ./gradlew :app:testStandardDebugUnitTest :core:designsystem:testDebugUnitTest :feature:exchangerates:testDebugUnitTest :feature:learnedcategories:testDebugUnitTest :shared:testAndroidHostTest
+  run ./gradlew :app:testStandardDebugUnitTest :core:database:testAndroidHostTest :core:designsystem:testDebugUnitTest :feature:exchangerates:testDebugUnitTest :feature:learnedcategories:testDebugUnitTest :shared:testAndroidHostTest
 }
 
 # :shared and every core/* or feature/* module built with a pennywise.kmp.* plugin.

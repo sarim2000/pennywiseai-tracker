@@ -17,7 +17,9 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -136,6 +138,30 @@ class AddViewModelDraftTest {
         }
         withDraft(TransactionType.EXPENSE, "amount" to "12.500") { vm ->
             assertEquals("12.500", vm.transactionUiState.value.amount)
+        }
+    }
+
+    @Test
+    fun `a transfer from an account storing the INR default uses the currency it really holds`() {
+        fun account(id: Long, bank: String, last4: String, stored: String) = AccountBalanceEntity(
+            id = id, bankName = bank, accountLast4 = last4, balance = BigDecimal.TEN,
+            timestamp = LocalDateTime.of(2026, 1, 10, 9, 0), currency = stored, sourceType = "SMS_BALANCE"
+        )
+        val stale = account(1, "Abu Dhabi Commercial Bank", "1111", "INR")
+        val dirhams = account(2, "Abu Dhabi Commercial Bank", "2222", "AED")
+        val rupees = account(3, "HDFC Bank", "3333", "INR")
+        withDraft(TransactionType.TRANSFER, "amount" to "12", balances = listOf(stale, dirhams, rupees)) { vm ->
+            val offered = runBlocking { vm.accounts.first { it.isNotEmpty() } }.associateBy { it.id }
+            assertEquals(listOf("AED", "AED", "INR"), listOf(1L, 2L, 3L).map { offered.getValue(it).currency })
+            vm.updateSelectedAccount(offered.getValue(1))
+            vm.updateToAccount(offered.getValue(3))
+            assertFalse(vm.transactionUiState.value.isValid)
+            vm.updateToAccount(offered.getValue(2))
+            assertTrue(vm.transactionUiState.value.isValid)
+            vm.saveTransaction {}
+            coVerify(exactly = 1) {
+                addTransaction.executeTransfer(any(), any(), any(), any(), any(), "AED", "Abu Dhabi Commercial Bank", "1111", "Abu Dhabi Commercial Bank", "2222", any(), any())
+            }
         }
     }
 

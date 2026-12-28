@@ -43,6 +43,8 @@ class AddTransactionUseCase @Inject constructor(
         receiptPath: String? = null,
         budgetCategory: String? = null,
         budgetImpactType: BudgetImpactType? = null,
+        /** False to stay out of a running trip. */
+        joinTrip: Boolean = true,
         /** False when the caller shows the amount itself, where the Chat tab's chip would sit. */
         echoAmount: Boolean = true
     ): Long = insert(
@@ -60,7 +62,8 @@ class AddTransactionUseCase @Inject constructor(
         currency = currency,
         receiptPath = receiptPath,
         budgetCategory = budgetCategory,
-        budgetImpactType = budgetImpactType
+        budgetImpactType = budgetImpactType,
+        joinTrip = joinTrip
     ).also {
         if (it != -1L) transactionEvents.onSaved(type, TransactionOrigin.MANUAL, money = Money(amount, currency).takeIf { echoAmount })
     }
@@ -81,7 +84,8 @@ class AddTransactionUseCase @Inject constructor(
         currency: String = "INR",
         receiptPath: String? = null,
         budgetCategory: String? = null,
-        budgetImpactType: BudgetImpactType? = null
+        budgetImpactType: BudgetImpactType? = null,
+        joinTrip: Boolean = true
     ): Long {
         // Generate a unique hash for manual transactions
         val transactionHash = generateManualTransactionHash(
@@ -127,7 +131,8 @@ class AddTransactionUseCase @Inject constructor(
             val transactionId = accountBalanceRepository.insertTransactionWithBalance(
                 transaction = transaction,
                 bankName = bankName,
-                accountLast4 = accountLast4
+                accountLast4 = accountLast4,
+                joinTrip = joinTrip
             )
 
             // Link tags (create-or-select handled in the repository)

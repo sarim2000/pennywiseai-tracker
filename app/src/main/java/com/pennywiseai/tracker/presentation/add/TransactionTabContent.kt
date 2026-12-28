@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,8 +39,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
+import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.receipt.ReceiptManager
+import com.pennywiseai.tracker.data.trip.tripClaiming
 import com.pennywiseai.tracker.domain.model.AccountType
 import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.presentation.accounts.icon
@@ -53,6 +56,7 @@ import com.pennywiseai.tracker.ui.components.CategoryChip
 import com.pennywiseai.tracker.ui.components.CategoryEditDialog
 import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
+import com.pennywiseai.tracker.ui.components.GroupBottomSheet
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
@@ -99,6 +103,9 @@ fun TransactionTabContent(
     onAddAccount: () -> Unit = {}
 ) {
     val uiState by viewModel.transactionUiState.collectAsStateWithLifecycle()
+    // Without a pick, a running trip takes the row by itself.
+    val groups by viewModel.groups.collectAsStateWithLifecycle()
+    val shownGroup = uiState.group ?: tripClaiming(groups, uiState.transactionType, uiState.isRecurring, uiState.date).takeIf { uiState.joinTrip }
     val categories by viewModel.transactionCategories.collectAsStateWithLifecycle()
     val mostUsedCategories by viewModel.mostUsedCategories.collectAsStateWithLifecycle()
     // Non-null while the create dialog is open: its pre-filled name (#1058).
@@ -115,6 +122,7 @@ fun TransactionTabContent(
     var showMoreTypes by remember { mutableStateOf(false) }
     // Which account picker is open (null = closed). For a TRANSFER this routes the
     // chosen account to either the FROM or TO row; for other types only FROM is used.
+    var showGroupSheet by remember { mutableStateOf(false) }
     var accountPickerTarget by remember { mutableStateOf<AccountPickerTarget?>(null) }
     // The field takes a sum too ("120+35"). The form's amount is always what the sum comes
     // to (empty until it's finished), so Save checks that.
@@ -340,6 +348,7 @@ fun TransactionTabContent(
                 stringResource(R.string.add_detail_notes).takeIf { uiState.notes.isNotBlank() },
                 stringResource(R.string.add_detail_reference).takeIf { uiState.reference.isNotBlank() },
                 "${stringResource(R.string.add_detail_tags)} (${uiState.tags.size})".takeIf { uiState.tags.isNotEmpty() },
+                uiState.group?.name,
                 stringResource(R.string.txn_detail_budget_impact).takeIf { uiState.budgetImpactType != null },
                 stringResource(R.string.add_detail_receipt).takeIf { uiState.receiptUri != null }
             )
@@ -353,11 +362,19 @@ fun TransactionTabContent(
                 )
                 if (moreExpanded) {
                     PickerRow(
-                        position = ListItemPosition.Bottom,
+                        position = ListItemPosition.Middle,
                         label = stringResource(R.string.add_field_time),
                         value = timeText,
                         onClick = { focusManager.clearFocus(); showTimePicker = true },
                         leading = { Icon(Icons.Default.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    )
+                    PickerRow(
+                        position = ListItemPosition.Bottom,
+                        label = stringResource(R.string.add_field_group),
+                        value = shownGroup?.name ?: stringResource(R.string.add_no_group),
+                        valueColor = if (shownGroup != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = { focusManager.clearFocus(); showGroupSheet = true },
+                        leading = { Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     )
                 }
             }
@@ -413,6 +430,20 @@ fun TransactionTabContent(
 
             // Room for the Save bar laid over the end of the form.
             Spacer(modifier = Modifier.height(Dimensions.Component.fab + Spacing.xxl))
+        }
+
+        if (showGroupSheet) {
+            GroupBottomSheet(
+                currentGroup = shownGroup,
+                availableGroups = groups,
+                onDismiss = { showGroupSheet = false },
+                onAddToGroup = { id -> viewModel.updateTransactionGroup(groups.find { it.id == id }); showGroupSheet = false },
+                onRemoveFromGroup = { viewModel.updateTransactionGroup(null) },
+                onCreateGroup = { name, note ->
+                    viewModel.updateTransactionGroup(TransactionGroupEntity(name = name, note = note))
+                    showGroupSheet = false
+                }
+            )
         }
 
         // A sheet, not a dropdown menu, so its search field can get the keyboard (#1058).

@@ -705,11 +705,12 @@ class DeleteKeepsStatedBalanceTest {
     }
 
     /** Transaction 9, a debit of 40 at [hour] whose SMS named no account, put on the account (#801). */
-    private fun assignNumberless(hour: Int): TransactionEntity {
+    private fun assignNumberless(hour: Int, statedBalance: String? = null): TransactionEntity {
+        stated[9] = statedBalance != null
         types[9] = TransactionType.EXPENSE to "40.00"
-        val numberless = txn(9).copy(dateTime = at(hour), smsBody = "test sms 9", accountNumber = null)
+        val numberless = txn(9).copy(dateTime = at(hour), smsBody = "test sms 9", accountNumber = null, balanceAfter = statedBalance?.let(::BigDecimal))
         val assigned = numberless.copy(accountNumber = ACCT)
-        runBlocking { repo.reflectTransactionEdit(numberless, assigned) }
+        runBlocking { repo.reflectAccountPicked(numberless, assigned) }
         return assigned
     }
 
@@ -732,6 +733,13 @@ class DeleteKeepsStatedBalanceTest {
         assertEquals("810.00", latest().balance.toPlainString())
         runBlocking { repo.applyDeleteBalanceShift(assigned) }
         assertEquals("850.00", latest().balance.toPlainString())
+    }
+
+    @Test
+    fun `an account picked for a payment whose message stated a balance takes that balance`() {
+        withoutLaterAnchor()
+        assignNumberless(12, statedBalance = "500.00")
+        assertEquals("500.00", latest().balance.toPlainString())
     }
 
     @Test

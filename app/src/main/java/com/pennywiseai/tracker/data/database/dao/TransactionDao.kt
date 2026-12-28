@@ -493,9 +493,12 @@ interface TransactionDao {
         SELECT bank_name AS bankName, COUNT(*) AS count FROM transactions
         WHERE (account_number IS NULL OR TRIM(account_number) = '') AND sms_body IS NOT NULL AND is_deleted = 0
             AND transaction_type != 'TRANSFER' AND bank_name IS NOT NULL
+            AND (sms_sender IS NULL OR (sms_sender != :statementSender AND sms_sender NOT LIKE '% PDF'))
         GROUP BY bank_name
     """)
-    fun observeMissingAccountCounts(): Flow<List<MissingAccountCount>>
+    fun observeMissingAccountCounts(
+        statementSender: String = com.pennywiseai.tracker.data.statement.StatementTableParser.STATEMENT_SENDER
+    ): Flow<List<MissingAccountCount>>
 
     /** Live count of transactions the user can see (soft-deleted rows excluded). */
     @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0")

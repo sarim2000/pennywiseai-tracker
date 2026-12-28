@@ -1639,6 +1639,38 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /**
+     * [reflectTransactionEdit] for a payment whose message named no account ([original]) and is
+     * now on the one the user picked ([updated], #801). A balance the message stated is this
+     * account's, so it is kept as the bank's figure. A hand-kept account's balance was typed in
+     * after any payment older than the account itself, and already counts it.
+     */
+    suspend fun reflectAccountPicked(original: TransactionEntity, updated: TransactionEntity) = database.withTransaction {
+        val bank = updated.bankName ?: return@withTransaction
+        val acct = updated.accountNumber ?: return@withTransaction
+        val latest = getLatestBalance(bank, acct) ?: return@withTransaction
+        val opening = accountBalanceDao.getOpeningRow(bank, acct)
+        val stated = updated.balanceAfter
+        when {
+            isManualAccount(bank, acct) ->
+                if (opening != null && updated.dateTime < opening.timestamp) setManualCurrentBalance(bank, acct, latest.balance)
+                else recomputeManualBalance(bank, acct)
+            stated != null && !latest.isLiability && bank == original.bankName && updated.currency == accountCurrency(latest) ->
+                insertSmsTransactionBalance(bank, acct, updated.dateTime) {
+                    latest.copy(
+                        id = 0,
+                        balance = stated,
+                        timestamp = updated.dateTime,
+                        transactionId = updated.id,
+                        smsSource = updated.smsBody?.take(500),
+                        sourceType = "TRANSACTION",
+                        createdAt = LocalDateTime.now()
+                    )
+                }
+            else -> reflectTransactionEdit(original, updated)
+        }
+    }
+
+    /**
      * Ensures a manual account has an OPENING anchor, deriving it once so the
      * currently-displayed balance is preserved: opening = currentBalance − Σtxns.
      * No-op if an anchor already exists or the account has no balance row yet.

@@ -1582,7 +1582,7 @@ class TransactionDetailViewModel @Inject constructor(
                         )
                         accountBalanceRepository.pinManualOpenings(fresh, updated)
                         transactionRepository.updateTransaction(updated)
-                        accountBalanceRepository.reflectTransactionEdit(fresh, updated)
+                        accountBalanceRepository.reflectAccountPicked(fresh, updated)
                         true
                     }
                     if (written && remember) {

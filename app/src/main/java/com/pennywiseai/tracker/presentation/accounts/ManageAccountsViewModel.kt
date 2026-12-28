@@ -247,7 +247,7 @@ class ManageAccountsViewModel @Inject constructor(
     }
 
     private fun loadNumberlessAccounts() {
-        val chosen = bankAccountMerges.numberlessAccounts().mapTo(HashSet()) { (key, last4) -> key.substringBeforeLast('|') to last4 }
+        val chosen = bankAccountMerges.numberlessAccounts().mapTo(HashSet()) { (key, choice) -> key.substringBeforeLast('|') to BankAccountMergeStore.numberOf(choice) }
         _uiState.update { it.copy(numberlessAccounts = chosen) }
     }
 

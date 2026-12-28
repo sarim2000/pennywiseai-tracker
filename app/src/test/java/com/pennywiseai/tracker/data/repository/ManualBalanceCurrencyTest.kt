@@ -45,6 +45,7 @@ class ManualBalanceCurrencyTest {
             if (row.sourceType == AccountBalanceRepository.SOURCE_OPENING) opening = row else current = row
             1L
         }
+        coEvery { updateBalanceById(any(), any()) } answers { opening = opening!!.copy(balance = secondArg()) }
         coEvery { updateBalanceAndTimestampById(any(), any(), any()) } answers {
             current = current.copy(balance = secondArg())
         }
@@ -93,6 +94,19 @@ class ManualBalanceCurrencyTest {
         import(row(1, "100", "INR"), row(2, "10", "USD"))
 
         assertBalance("900")
+    }
+
+    /** #801: the balance typed when the account was added already counts what was paid before. */
+    @Test
+    fun `an account picked for a payment older than a hand-kept account leaves its balance`() = runBlocking {
+        suspend fun pick(payment: TransactionEntity) {
+            ledger += payment
+            repo.reflectAccountPicked(payment.copy(accountNumber = null), payment)
+        }
+        pick(row(1, "100", "INR").copy(dateTime = time.minusDays(1)))
+        assertBalance("1000")
+        pick(row(2, "50", "INR").copy(dateTime = time.plusDays(1)))
+        assertBalance("950")
     }
 
     @Test

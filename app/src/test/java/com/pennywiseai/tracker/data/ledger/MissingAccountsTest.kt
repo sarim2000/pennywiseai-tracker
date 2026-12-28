@@ -6,6 +6,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.presentation.common.filterTrackedTransactionsByAccount
 import com.pennywiseai.tracker.presentation.transactions.TransactionDetailViewModel.AccountInfo
 import com.pennywiseai.tracker.presentation.transactions.accountQuestionFor
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -42,13 +43,35 @@ class MissingAccountsTest {
     fun `the list shows just the payments missing an account`() {
         val rows = listOf(
             txn, txn.copy(id = 2, accountNumber = "1234"), txn.copy(id = 3, smsBody = null),
-            txn.copy(id = 4, transactionType = TransactionType.TRANSFER), txn.copy(id = 5, bankName = "Other"), txn.copy(id = 6, accountNumber = "")
+            txn.copy(id = 4, transactionType = TransactionType.TRANSFER), txn.copy(id = 5, bankName = "Other"), txn.copy(id = 6, accountNumber = ""),
+            txn.copy(id = 7, smsSender = "Slice PDF")
         )
         fun listed(ignored: Set<String> = emptySet()) = filterTrackedTransactionsByAccount(
             rows, MissingAccounts.FILTER_KEY, null, ignored, mapOf(1L to setOf("Test Bank_1234"))
         ).map { it.id }
         assertEquals(listOf(1L, 6L), listed())
         assertEquals(emptyList<Long>(), listed(setOf("Test Bank_1234")))
+    }
+
+    @Test
+    fun `the count in the database is of the same rows`() = kotlinx.coroutines.runBlocking {
+        val db = androidx.room3.Room.inMemoryDatabaseBuilder(
+            io.mockk.mockk<android.content.Context>(relaxed = true).also { io.mockk.every { it.applicationContext } returns it },
+            com.pennywiseai.tracker.data.database.PennyWiseDatabase::class.java
+        ).setDriver(androidx.sqlite.driver.bundled.BundledSQLiteDriver()).build()
+        try {
+            val rows = listOf(
+                txn, txn.copy(accountNumber = ""), txn.copy(smsSender = "TESTBK"), txn.copy(accountNumber = "1234"),
+                txn.copy(smsBody = null), txn.copy(isDeleted = true), txn.copy(transactionType = TransactionType.TRANSFER),
+                txn.copy(smsSender = "Slice PDF"), txn.copy(smsSender = com.pennywiseai.tracker.data.statement.StatementTableParser.STATEMENT_SENDER)
+            ).mapIndexed { i, row -> row.copy(id = 0, transactionHash = "h$i") }
+            rows.forEach { db.transactionDao().insertTransaction(it) }
+            val counted = db.transactionDao().observeMissingAccountCounts().first()
+            assertEquals(3, counted.single().count)
+            assertEquals(3, rows.count { MissingAccounts.isMissing(it, setOf("Test Bank")) })
+        } finally {
+            db.close()
+        }
     }
 
     @Test

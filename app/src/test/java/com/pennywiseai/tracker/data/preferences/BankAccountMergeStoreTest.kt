@@ -123,9 +123,9 @@ class BankAccountMergeStoreTest {
 
     @Test fun `a message with no number goes to the chosen account only while it is the bank's only one`() {
         val parsed = PNBBankParser().parse("A/c X000 debited INR 125.00 to Example Shop thru UPI:000000000001-PNB", "PNB", 0)!!
-            .copy(accountLast4 = null, isFromCard = true)
+            .copy(accountLast4 = null, isFromCard = true, timestamp = 50)
         val bank = parsed.bankName
-        val chosen = mapOf("$bank|INR" to "1000")
+        val chosen = mapOf("$bank|INR" to "1000@50")
         fun on(message: ParsedTransaction, vararg accounts: Pair<String, String>, picks: Map<String, String> = chosen) =
             BankAccountMergeStore.withNumberlessAccount(message, picks, accounts.toList())
 
@@ -136,14 +136,14 @@ class BankAccountMergeStoreTest {
         assertEquals(parsed, on(parsed, bank to "2000"))
         assertEquals(parsed, on(parsed, bank to "1000", picks = emptyMap()))
         val unchanged = listOf(
-            parsed.copy(accountLast4 = "555"), parsed.copy(currency = "USD"), parsed.copy(isMobileWallet = true),
+            parsed.copy(timestamp = 49), parsed.copy(accountLast4 = "555"), parsed.copy(currency = "USD"), parsed.copy(isMobileWallet = true),
             parsed.copy(type = TransactionType.TRANSFER), parsed.copy(type = TransactionType.CREDIT)
         )
         unchanged.forEach { assertEquals(it, on(it, bank to "1000")) }
     }
 
     @Test fun `numberless choices roundtrip in backup and older backups have none`() {
-        val preferences = AppPreferences(numberlessAccounts = mapOf("Example Bank|INR" to "1000"))
+        val preferences = AppPreferences(numberlessAccounts = mapOf("Example Bank|INR" to "1000@50"))
         assertEquals(preferences, Json.decodeFromString<AppPreferences>(Json.encodeToString(preferences)))
         assertTrue(Json.decodeFromString<AppPreferences>("{}").numberlessAccounts.isEmpty())
     }

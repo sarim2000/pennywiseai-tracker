@@ -212,6 +212,8 @@ internal class ScanTransactionWriter(
                         accountBalanceRepository.getAllLatestBalancesOnce().map { it.bankName to it.accountLast4 }
                 }
                 val parsed = bankAccountMerges.resolve(parsedMessage)
+                // The account came from the user's choice (#801), not from the message.
+                val accountFilledIn = parsedMessage !== parsedInput
                 val entity = parsed.toEntity()
 
                 // Same gate as the live receiver, including the linked account
@@ -261,7 +263,9 @@ internal class ScanTransactionWriter(
                     emptyList()
                 }
                 if (TransactionDeduplication.isBookedByOtherChannel(
-                        entity, otherChannel, BankNotificationConfig.notificationAliases, bankAccountMerges::resolve
+                        // The bank's other message may name a card of this account.
+                        if (accountFilledIn) entity.copy(accountNumber = null) else entity,
+                        otherChannel, BankNotificationConfig.notificationAliases, bankAccountMerges::resolve
                     )
                 ) {
                     return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
@@ -308,11 +312,13 @@ internal class ScanTransactionWriter(
                 // the write, with its opening pinned before so it can't absorb this row.
                 val walletLeg = if (mapped !== unrouted) finalEntity.walletLeg() else null
                 val bankView = if (walletLeg != null) finalEntity.copy(transactionType = unrouted.transactionType) else finalEntity
-                // Likewise a manual account a rule moved the row onto; it takes no SMS balance.
-                val manualTarget = finalEntity.movedOntoManualAccount(parsed, accountBalanceRepository::isManualAccount)
+                // Likewise a manual account a rule moved the row onto, or the user chose for the message; it takes no SMS balance.
+                val manualTarget = finalEntity.movedOntoManualAccount(if (accountFilledIn) parsedInput else parsed, accountBalanceRepository::isManualAccount)
                 val manualAccounts = listOfNotNull(walletLeg, manualTarget).distinct()
 
-                val duplicate = transactionRepository.findPotentialDuplicates(finalEntity).firstOrNull()
+                val duplicate = transactionRepository.findPotentialDuplicates(
+                    if (accountFilledIn) finalEntity.copy(accountNumber = null) else finalEntity
+                ).firstOrNull()
                 if (duplicate != null) {
                     if (TransactionDeduplication.shouldReplaceWithIncoming(duplicate, finalEntity)) {
                         val replacement = finalEntity.copy(

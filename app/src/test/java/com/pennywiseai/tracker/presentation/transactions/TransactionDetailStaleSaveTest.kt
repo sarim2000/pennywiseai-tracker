@@ -256,7 +256,7 @@ class TransactionDetailStaleSaveTest {
         val vm = viewModel()
         vm.assignAccount(account, remember = false)
         assertEquals(before.copy(accountNumber = "1234"), written.single())
-        io.mockk.coVerify(exactly = 1) { balances.reflectTransactionEdit(before, written.single()) }
+        io.mockk.coVerify(exactly = 1) { balances.reflectAccountPicked(before, written.single()) }
 
         stored = before.copy(accountNumber = "9999")
         vm.assignAccount(account, remember = false)

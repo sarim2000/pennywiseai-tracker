@@ -18,18 +18,18 @@ class BankAccountMergeStore(context: Context) {
         }.toMap()
 
     /**
-     * "bank|currency" to the account the user chose for messages that name none (#801),
-     * while it is their only one at that bank; see [withNumberlessAccount].
+     * "bank|currency" to "last4@when", the account the user chose for messages that name none
+     * (#801) and the epoch millis they chose it at; see [withNumberlessAccount].
      */
     fun numberlessAccounts(): Map<String, String> = prefs.getStringSet("numberless_accounts", emptySet())
         .orEmpty().filter { ':' in it }.associate { it.substringBeforeLast(':') to it.substringAfterLast(':') }
 
     fun rememberNumberless(bank: String, currency: String, last4: String) = synchronized(writeLock) {
-        writeNumberless(numberlessAccounts() + ("$bank|$currency" to last4))
+        writeNumberless(numberlessAccounts() + ("$bank|$currency" to "$last4@${System.currentTimeMillis()}"))
     }
 
     fun forgetNumberless(bank: String, last4: String) = synchronized(writeLock) {
-        writeNumberless(numberlessAccounts().filterNot { (key, account) -> key.substringBeforeLast('|') == bank && account == last4 })
+        writeNumberless(numberlessAccounts().filterNot { (key, account) -> key.substringBeforeLast('|') == bank && numberOf(account) == last4 })
     }
 
     fun restoreNumberless(imported: Map<String, String>) = synchronized(writeLock) {
@@ -123,6 +123,9 @@ class BankAccountMergeStore(context: Context) {
             )
         }
 
+        /** The account's last 4 in a [numberlessAccounts] value. */
+        fun numberOf(choice: String): String = choice.substringBeforeLast('@')
+
         /**
          * Only while the chosen account is still the bank's only one: with a second, the message
          * could be about either, so it is left for the user. A transfer or a card's spend isn't
@@ -136,7 +139,10 @@ class BankAccountMergeStore(context: Context) {
             if (!parsed.accountLast4.isNullOrBlank() || parsed.isMobileWallet ||
                 parsed.type !in setOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.INVESTMENT)
             ) return parsed
-            val account = chosen["${parsed.bankName}|${parsed.currency}"] ?: return parsed
+            val choice = chosen["${parsed.bankName}|${parsed.currency}"] ?: return parsed
+            // An earlier message stays as it is, even when a resync reads it again.
+            if (parsed.timestamp < (choice.substringAfterLast('@').toLongOrNull() ?: return parsed)) return parsed
+            val account = numberOf(choice)
             val atBank = accounts.filter { (bank, last4) -> bank == parsed.bankName && MissingAccounts.isPickable(last4) }
                 .mapTo(HashSet()) { it.second }
             // The account's own number, not a card's.

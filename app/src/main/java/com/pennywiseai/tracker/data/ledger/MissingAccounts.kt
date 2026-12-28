@@ -4,6 +4,7 @@ import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.statement.isStatementSender
 
 /**
  * Payments read from a bank message that named no account (#801). They're asked about only
@@ -29,5 +30,6 @@ object MissingAccounts {
     /** The same rows [com.pennywiseai.tracker.data.database.dao.TransactionDao.observeMissingAccountCounts] counts. */
     fun isMissing(transaction: TransactionEntity, banks: Set<String>): Boolean =
         transaction.accountNumber.isNullOrBlank() && transaction.smsBody != null && !transaction.isDeleted &&
+            transaction.smsSender?.let(::isStatementSender) != true &&
             transaction.transactionType != TransactionType.TRANSFER && transaction.bankName in banks
 }

@@ -342,7 +342,7 @@ fun TransactionTabContent(
 
             // Without a pick, a running trip takes the row by itself.
             val groups by viewModel.groups.collectAsStateWithLifecycle()
-            val shownGroup = uiState.group ?: tripClaiming(groups, uiState.transactionType, uiState.date)
+            val shownGroup = uiState.group ?: tripClaiming(groups, uiState.transactionType, uiState.isRecurring, uiState.date)
 
             // ── More details: time, notes, reference, tags, budget impact, receipt ──
             val filled = listOfNotNull(

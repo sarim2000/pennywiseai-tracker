@@ -116,11 +116,12 @@ class TripsTest {
     @Test
     fun theFormNamesTheRunningTripThatWillTakeTheRow() {
         val groups = listOf(TransactionGroupEntity(id = 11, name = "Plain"), trip)
-        fun claiming(type: TransactionType = TransactionType.EXPENSE, at: LocalDateTime = start, now: LocalDateTime = start) =
-            tripClaiming(groups, type, at, now)
+        fun claiming(type: TransactionType = TransactionType.EXPENSE, recurring: Boolean = false, at: LocalDateTime = start, now: LocalDateTime = start) =
+            tripClaiming(groups, type, recurring, at, now)
         assertEquals(trip, claiming())
         assertEquals(trip, claiming(TransactionType.CREDIT))
         assertNull("income stays out", claiming(TransactionType.INCOME))
+        assertNull("a copied subscription payment", claiming(recurring = true))
         assertNull("dated before the trip", claiming(at = start.minusDays(1)))
         assertNull("trip is over", claiming(now = end.plusDays(1)))
     }

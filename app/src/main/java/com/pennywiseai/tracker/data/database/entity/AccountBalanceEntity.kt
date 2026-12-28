@@ -7,7 +7,6 @@ import androidx.room3.PrimaryKey
 import com.pennywiseai.core.dates.LocalDateTime
 import com.pennywiseai.core.dates.currentDateTime
 import com.pennywiseai.core.decimal.Decimal
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 
@@ -123,10 +122,6 @@ data class AccountBalanceEntity(
      */
     val displayLabel: String
         get() = alias?.takeIf { it.isNotBlank() } ?: accountLabel(bankName, accountLast4)
-
-    /** The account's currency, read from this (newest) row: see [CurrencyFormatter.resolveAccountCurrency]. */
-    val resolvedCurrency: String
-        get() = CurrencyFormatter.resolveAccountCurrency(sourceType, currency, bankName, currencyChosen)
 
     /** A bank loan account (home, car, personal loan) — not the person-to-person Loans feature. (#792) */
     val isLoan: Boolean

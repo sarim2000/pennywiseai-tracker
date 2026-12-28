@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.ledger.resolvedCurrency
 import com.pennywiseai.tracker.ui.components.FormSheetButtons
 import com.pennywiseai.tracker.ui.components.HideableMeter
 import com.pennywiseai.tracker.ui.components.LocalProfiles

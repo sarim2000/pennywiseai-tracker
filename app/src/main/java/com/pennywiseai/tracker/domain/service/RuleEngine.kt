@@ -2,7 +2,7 @@ package com.pennywiseai.tracker.domain.service
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
+import com.pennywiseai.tracker.data.database.rules.isPairedTransferLeg
 import com.pennywiseai.tracker.data.mapper.withOwnLegOf
 import com.pennywiseai.tracker.domain.model.rule.*
 import com.pennywiseai.tracker.utils.toLatinDigits

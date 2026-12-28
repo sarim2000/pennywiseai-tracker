@@ -12,12 +12,13 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.core.DefaultDispatcher
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
+import com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
+import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
 import com.pennywiseai.tracker.data.events.MascotMoments
-import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
-import com.pennywiseai.tracker.data.model.MerchantSuggestion
-import com.pennywiseai.tracker.data.model.MerchantSuggestions
+import com.pennywiseai.tracker.data.ledger.resolvedCurrency
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository

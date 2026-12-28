@@ -3,8 +3,8 @@ package com.pennywiseai.tracker.data.database.dao
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
-import com.pennywiseai.tracker.data.model.MerchantSuggestion
-import com.pennywiseai.tracker.data.model.MerchantSuggestions
+import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
+import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray

@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.domain.refund
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.MoneyBack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -81,25 +82,25 @@ class MoneyBackTest {
     @Test
     fun `the budget month follows a cycle that doesn't start on the 1st`() {
         fun d(s: String) = java.time.LocalDate.parse(s)
-        assertEquals(d("2026-11-01") to d("2026-11-30"), MoneyBack.budgetMonthOf(d("2026-11-26"), 1))
+        assertEquals(d("2026-11-01") to d("2026-11-30"), MoneyBackTotals.budgetMonthOf(d("2026-11-26"), 1))
         // From the 25th: the 24th and the 26th are in different budget months.
-        assertEquals(d("2026-10-25") to d("2026-11-24"), MoneyBack.budgetMonthOf(d("2026-11-24"), 25))
-        assertEquals(d("2026-11-25") to d("2026-12-24"), MoneyBack.budgetMonthOf(d("2026-11-26"), 25))
+        assertEquals(d("2026-10-25") to d("2026-11-24"), MoneyBackTotals.budgetMonthOf(d("2026-11-24"), 25))
+        assertEquals(d("2026-11-25") to d("2026-12-24"), MoneyBackTotals.budgetMonthOf(d("2026-11-26"), 25))
     }
 
     @Test
     fun `a purchase that counts in no total can't take money back`() {
         val card = tx(TransactionType.CREDIT, "500")
-        assertFalse(MoneyBack.countsInTotals(card, countCreditAsExpense = false, ignoredAccounts = emptySet()))
-        assertTrue(MoneyBack.countsInTotals(card, countCreditAsExpense = true, ignoredAccounts = emptySet()))
+        assertFalse(MoneyBackTotals.countsInTotals(card, countCreditAsExpense = false, ignoredAccounts = emptySet()))
+        assertTrue(MoneyBackTotals.countsInTotals(card, countCreditAsExpense = true, ignoredAccounts = emptySet()))
         val onIgnored = tx(TransactionType.EXPENSE, "500").copy(bankName = "Example Bank", accountNumber = "1234")
         val ignored = setOf(com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore.keyFor("Example Bank", "1234"))
-        assertFalse(MoneyBack.countsInTotals(onIgnored, countCreditAsExpense = true, ignoredAccounts = ignored))
-        assertTrue(MoneyBack.countsInTotals(onIgnored, countCreditAsExpense = true, ignoredAccounts = emptySet()))
-        assertEquals(MoneyBack.Uncounted.CARD_SPEND_NOT_COUNTED, MoneyBack.uncountedReason(card, false, emptySet()))
-        assertEquals(MoneyBack.Uncounted.IGNORED_ACCOUNT, MoneyBack.uncountedReason(onIgnored, true, ignored))
+        assertFalse(MoneyBackTotals.countsInTotals(onIgnored, countCreditAsExpense = true, ignoredAccounts = ignored))
+        assertTrue(MoneyBackTotals.countsInTotals(onIgnored, countCreditAsExpense = true, ignoredAccounts = emptySet()))
+        assertEquals(MoneyBackTotals.Uncounted.CARD_SPEND_NOT_COUNTED, MoneyBackTotals.uncountedReason(card, false, emptySet()))
+        assertEquals(MoneyBackTotals.Uncounted.IGNORED_ACCOUNT, MoneyBackTotals.uncountedReason(onIgnored, true, ignored))
         // Excluded from analytics is still allowed: it and its money back both count 0.
-        assertTrue(MoneyBack.countsInTotals(tx(TransactionType.EXPENSE, "5").copy(excludedFromAnalytics = true), false, emptySet()))
+        assertTrue(MoneyBackTotals.countsInTotals(tx(TransactionType.EXPENSE, "5").copy(excludedFromAnalytics = true), false, emptySet()))
     }
 
     private val asPurchase = MoneyBack.LinkSides(asPurchase = true, asRefund = false)

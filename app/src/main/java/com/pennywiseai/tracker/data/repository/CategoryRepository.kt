@@ -3,11 +3,11 @@ package com.pennywiseai.tracker.data.repository
 import com.pennywiseai.shared.data.bootstrap.DefaultCategoryData
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.CategoryDao
+import com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.builtinKey
 import com.pennywiseai.tracker.data.database.entity.hierarchical
 import com.pennywiseai.tracker.data.database.withTransaction
-import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import com.pennywiseai.tracker.domain.repository.RuleRepository
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow

@@ -18,10 +18,11 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.isPairedTransferLeg
 import com.pennywiseai.tracker.data.events.MascotMoment
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.ledger.BalanceDiscrepancy
-import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
+import com.pennywiseai.tracker.data.ledger.resolvedCurrency
 import com.pennywiseai.tracker.data.mapper.withTransferAccount
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
@@ -1430,7 +1431,7 @@ class TransactionDetailViewModel @Inject constructor(
             if (merged.amount < shares) return res(R.string.split_error_amount_below_shares)
         }
         // Money back (#1525) stays on a row that can still hold it.
-        if (com.pennywiseai.tracker.domain.refund.MoneyBack.editBreaksLinks(fresh, merged, transactionRepository.moneyBackLinkSides(fresh.id))) {
+        if (com.pennywiseai.tracker.data.database.rules.MoneyBack.editBreaksLinks(fresh, merged, transactionRepository.moneyBackLinkSides(fresh.id))) {
             return res(R.string.money_back_error_unlink_first)
         }
         // Goal contributions keep their share in the transaction's currency (#914).

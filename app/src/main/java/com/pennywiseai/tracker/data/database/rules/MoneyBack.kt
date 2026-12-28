@@ -1,8 +1,11 @@
-package com.pennywiseai.tracker.domain.refund
+package com.pennywiseai.tracker.data.database.rules
 
+import com.pennywiseai.core.decimal.Decimal
+import com.pennywiseai.core.decimal.Decimals
+import com.pennywiseai.core.decimal.minus
+import com.pennywiseai.core.decimal.plus
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import java.math.BigDecimal
 
 /**
  * Money back (#1525): the rules for linking incoming transactions to the purchases they
@@ -22,12 +25,12 @@ object MoneyBack {
     const val PURCHASE_CANDIDATE_LIMIT = 300
 
     /** What's still to come back on [purchase]: its amount less its live links, never below 0. */
-    fun leftOn(purchase: TransactionEntity): BigDecimal =
-        (purchase.amount - (purchase.refundedTotal ?: BigDecimal.ZERO)).max(BigDecimal.ZERO)
+    fun leftOn(purchase: TransactionEntity): Decimal =
+        (purchase.amount - (purchase.refundedTotal ?: Decimals.ZERO)).max(Decimals.ZERO)
 
     /** What of [refund] isn't linked yet: its amount less its live links, never below 0. */
-    fun freeOn(refund: TransactionEntity): BigDecimal =
-        (refund.amount - (refund.refundLinkedTotal ?: BigDecimal.ZERO)).max(BigDecimal.ZERO)
+    fun freeOn(refund: TransactionEntity): Decimal =
+        (refund.amount - (refund.refundLinkedTotal ?: Decimals.ZERO)).max(Decimals.ZERO)
 
     /**
      * Whether [txn] can take money back, as far as the row itself says: a live spend that
@@ -38,34 +41,6 @@ object MoneyBack {
     fun canBePurchase(txn: TransactionEntity): Boolean =
         !txn.isDeleted && txn.loanId == null && txn.lentSharesTotal == null &&
             (txn.transactionType == TransactionType.EXPENSE || txn.transactionType == TransactionType.CREDIT)
-
-    /**
-     * The budget month [date] falls in, start and end inclusive, for a budget cycle that
-     * starts on [cycleStartDay] (1 = calendar months). Money back comes off the spending of
-     * the purchase's budget month, so the link sheet names that one.
-     */
-    fun budgetMonthOf(date: java.time.LocalDate, cycleStartDay: Int): Pair<java.time.LocalDate, java.time.LocalDate> =
-        com.pennywiseai.tracker.domain.model.BudgetCycle.currentCycle(date, cycleStartDay)
-
-    /**
-     * Whether [purchase] counts in any spending total, so money back has something to come
-     * off: not a card purchase while card spend isn't counted as an expense
-     * ([countCreditAsExpense], #705), and not on an account in [ignoredAccounts]. Excluded
-     * from analytics still counts here: it and its money back both count 0 (#1525 plan).
-     */
-    fun countsInTotals(purchase: TransactionEntity, countCreditAsExpense: Boolean, ignoredAccounts: Set<String>): Boolean =
-        uncountedReason(purchase, countCreditAsExpense, ignoredAccounts) == null
-
-    /** Why [purchase] counts in no spending total, or null when it counts. See [countsInTotals]. */
-    fun uncountedReason(purchase: TransactionEntity, countCreditAsExpense: Boolean, ignoredAccounts: Set<String>): Uncounted? = when {
-        com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore.isIgnored(ignoredAccounts, purchase.bankName, purchase.accountNumber) ->
-            Uncounted.IGNORED_ACCOUNT
-        purchase.transactionType == TransactionType.CREDIT && !countCreditAsExpense -> Uncounted.CARD_SPEND_NOT_COUNTED
-        else -> null
-    }
-
-    /** Why a purchase counts nowhere, so money back has nothing to come off. */
-    enum class Uncounted { CARD_SPEND_NOT_COUNTED, IGNORED_ACCOUNT }
 
     /** Whether [txn] can pay a purchase back: live money received that isn't a loan repayment or a transfer leg. */
     fun canBeRefund(txn: TransactionEntity): Boolean =
@@ -95,11 +70,11 @@ object MoneyBack {
     fun editBreaksLinks(stored: TransactionEntity, updated: TransactionEntity, linked: LinkSides): Boolean {
         val currencyChanged = !stored.currency.equals(updated.currency, ignoreCase = true)
         if (linked.asPurchase) {
-            val back = stored.refundedTotal ?: BigDecimal.ZERO
+            val back = stored.refundedTotal ?: Decimals.ZERO
             if (currencyChanged || !holdsAsPurchase(updated) || updated.amount < back) return true
         }
         if (linked.asRefund) {
-            val given = stored.refundLinkedTotal ?: BigDecimal.ZERO
+            val given = stored.refundLinkedTotal ?: Decimals.ZERO
             if (currencyChanged || !holdsAsRefund(updated) || updated.amount < given || updated.budgetImpactType != null) return true
         }
         return false
@@ -112,8 +87,8 @@ object MoneyBack {
      * ticks; the 75→76 migration and old-backup restores share a payment over the expenses it
      * paid back, oldest first.
      */
-    fun <K> fill(left: BigDecimal, items: List<Pair<K, BigDecimal>>): List<Pair<K, BigDecimal>> {
-        var remaining = left.max(BigDecimal.ZERO)
+    fun <K> fill(left: Decimal, items: List<Pair<K, Decimal>>): List<Pair<K, Decimal>> {
+        var remaining = left.max(Decimals.ZERO)
         return buildList {
             for ((key, capacity) in items) {
                 if (remaining.signum() <= 0) break

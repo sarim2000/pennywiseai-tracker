@@ -31,10 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.database.rules.TripStatus
+import com.pennywiseai.tracker.data.database.rules.isTrip
+import com.pennywiseai.tracker.data.database.rules.tripStatus
 import com.pennywiseai.tracker.data.repository.GroupSummary
-import com.pennywiseai.tracker.data.trip.TripStatus
-import com.pennywiseai.tracker.data.trip.isTrip
-import com.pennywiseai.tracker.data.trip.tripStatus
 import com.pennywiseai.tracker.presentation.paywall.UpgradeSheet
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.FormSheetButtons

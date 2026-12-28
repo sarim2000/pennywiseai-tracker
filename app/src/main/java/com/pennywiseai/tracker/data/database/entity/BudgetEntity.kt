@@ -8,7 +8,6 @@ import com.pennywiseai.core.dates.LocalDate
 import com.pennywiseai.core.dates.LocalDateTime
 import com.pennywiseai.core.dates.currentDateTime
 import com.pennywiseai.core.decimal.Decimal
-import com.pennywiseai.tracker.domain.model.BudgetScope
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 

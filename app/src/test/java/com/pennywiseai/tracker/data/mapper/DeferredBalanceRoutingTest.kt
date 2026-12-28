@@ -3,8 +3,8 @@ package com.pennywiseai.tracker.data.mapper
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.rules.signedAccountSum
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
-import com.pennywiseai.tracker.data.ledger.signedAccountSum
 import com.pennywiseai.tracker.domain.model.rule.ActionType
 import com.pennywiseai.tracker.domain.model.rule.ConditionOperator
 import com.pennywiseai.tracker.domain.model.rule.RuleAction

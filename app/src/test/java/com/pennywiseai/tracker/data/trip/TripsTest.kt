@@ -5,6 +5,11 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TripExclusionEntity
+import com.pennywiseai.tracker.data.database.rules.TripStatus
+import com.pennywiseai.tracker.data.database.rules.overlaps
+import com.pennywiseai.tracker.data.database.rules.resolveTripSave
+import com.pennywiseai.tracker.data.database.rules.tripExclusionFor
+import com.pennywiseai.tracker.data.database.rules.tripStatus
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk

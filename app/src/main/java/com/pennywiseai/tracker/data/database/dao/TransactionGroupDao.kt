@@ -6,9 +6,9 @@ import com.pennywiseai.core.dates.currentDateTime
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TripExclusionEntity
-import com.pennywiseai.tracker.data.trip.TripOverlapException
-import com.pennywiseai.tracker.data.trip.resolveTripSave
-import com.pennywiseai.tracker.data.trip.tripExclusionFor
+import com.pennywiseai.tracker.data.database.rules.TripOverlapException
+import com.pennywiseai.tracker.data.database.rules.resolveTripSave
+import com.pennywiseai.tracker.data.database.rules.tripExclusionFor
 import kotlinx.coroutines.flow.Flow
 
 @Dao

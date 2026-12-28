@@ -1,8 +1,12 @@
-package com.pennywiseai.tracker.data.ledger
+package com.pennywiseai.tracker.data.database.rules
 
+import com.pennywiseai.core.dates.durationUntil
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import java.time.Duration
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * A debit and a credit marked as one transfer (#385, #614) stay two rows, each
@@ -91,7 +95,7 @@ fun findUnlinkedTransferPairs(rows: List<TransactionEntity>): List<Pair<Long, Lo
  * ponytail: a real pair outside these bounds stays unlinked and counts as it did before.
  */
 private fun lookMarkedTogether(source: TransactionEntity, destination: TransactionEntity): Boolean =
-    Duration.between(source.updatedAt, destination.updatedAt).abs() <= MARK_WINDOW &&
+    source.updatedAt.durationUntil(destination.updatedAt).absoluteValue <= MARK_WINDOW &&
         dateGap(source, destination) <= MARKED_MAX_GAP &&
         (destination.currency != source.currency || destination.amount <= source.amount)
 
@@ -107,13 +111,13 @@ private fun sameBanks(source: TransactionEntity, destination: TransactionEntity)
 private fun bankAgrees(a: String?, b: String?): Boolean = a == null || b == null || a == b
 
 private fun dateGap(source: TransactionEntity, destination: TransactionEntity): Duration =
-    Duration.between(source.dateTime, destination.dateTime).abs()
+    source.dateTime.durationUntil(destination.dateTime).absoluteValue
 
 /** Matches the window that suggests a pair ([computeSelfTransferPairs]). */
-internal val MATCH_WINDOW: Duration = Duration.ofMinutes(60)
+internal val MATCH_WINDOW: Duration = 60.minutes
 
 /** Marking saves the two rows one after the other, so their updatedAt differs by milliseconds. */
-private val MARK_WINDOW: Duration = Duration.ofSeconds(1)
+private val MARK_WINDOW: Duration = 1.seconds
 
 /** The longest a bank transfer plausibly takes to arrive. */
-private val MARKED_MAX_GAP: Duration = Duration.ofDays(7)
+private val MARKED_MAX_GAP: Duration = 7.days

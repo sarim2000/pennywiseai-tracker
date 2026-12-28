@@ -54,6 +54,8 @@ class NetWorthLoaderTest {
         val snapshot = loader(profileId = PERSONAL).observe().first()
 
         assertEquals(listOf("1111"), snapshot.accounts.map { it.accountLast4 })
+        // The others stay on offer, to switch to.
+        assertEquals(setOf(PERSONAL, WORK), snapshot.profileIds)
         assertEquals(BigDecimal("1200"), snapshot.totals.single().net)
     }
 

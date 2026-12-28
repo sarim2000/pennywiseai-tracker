@@ -54,7 +54,9 @@ data class ManageAccountsUiState(
     /** Payments with no account, by bank (#801). */
     val missingByBank: Map<String, Int> = emptyMap(),
     /** (bankName, last4) of accounts that take their bank's messages that name none. */
-    val numberlessAccounts: Set<Pair<String, String>> = emptySet()
+    val numberlessAccounts: Set<Pair<String, String>> = emptySet(),
+    /** The app's one profile choice, which narrows the list; null for every profile. */
+    val selectedProfileId: Long? = null
 ) {
     /** How many of them an account shown here could be picked for. */
     val missingAccountCount: Int
@@ -191,6 +193,10 @@ class ManageAccountsViewModel @Inject constructor(
         loadHiddenAccounts()
         loadNumberlessAccounts()
         viewModelScope.launch {
+            userPreferencesRepository.selectedProfileId
+                .collect { id -> _uiState.update { it.copy(selectedProfileId = id) } }
+        }
+        viewModelScope.launch {
             database.transactionDao().observeMissingAccountCounts().collect { counts ->
                 _uiState.update { state -> state.copy(missingByBank = counts.associate { it.bankName to it.count }) }
             }
@@ -249,6 +255,10 @@ class ManageAccountsViewModel @Inject constructor(
     private fun loadNumberlessAccounts() {
         val chosen = bankAccountMerges.numberlessAccounts().mapTo(HashSet()) { (key, choice) -> key.substringBeforeLast('|') to BankAccountMergeStore.numberOf(choice) }
         _uiState.update { it.copy(numberlessAccounts = chosen) }
+    }
+
+    fun selectProfile(profileId: Long?) {
+        viewModelScope.launch { userPreferencesRepository.updateSelectedProfileId(profileId) }
     }
 
     /** Messages that name no account stop going to this one; the user is asked again. */
@@ -366,6 +376,8 @@ class ManageAccountsViewModel @Inject constructor(
                 accountType = state.accountType.toDatabaseString(),
                 currency = state.currency,
                 currencyChosen = true,
+                // In the profile being shown, or it would be missing from the list it was added to.
+                profileId = _uiState.value.selectedProfileId ?: ProfileEntity.PERSONAL_ID,
                 sourceType = "MANUAL"
             )
             if (template.isLiability) {

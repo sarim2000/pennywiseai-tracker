@@ -17,6 +17,10 @@ import javax.inject.Inject
 data class NetWorthSnapshot(
     val accounts: List<AccountBalanceEntity>,
     val totals: List<NetWorthTotal>,
+    /** The active profile; null for all of them. */
+    val profileId: Long? = null,
+    /** The profiles with an account to count, for switching. */
+    val profileIds: Set<Long> = emptySet(),
 )
 
 /**
@@ -35,7 +39,10 @@ class NetWorthLoader @Inject constructor(
         userPreferencesRepository.selectedProfileId,
     ) { balances, ignored, profileId ->
         val accounts = netWorthAccounts(balances, ignored, profileId)
-        NetWorthSnapshot(accounts, NetWorth.totals(accounts))
+        NetWorthSnapshot(
+            accounts, NetWorth.totals(accounts), profileId,
+            profileIds = netWorthAccounts(balances, ignored, profileId = null).mapTo(HashSet()) { it.profileId }
+        )
     }
 
     /** Net worth day by day per currency, from every stored balance row; see [NetWorth.history]. */

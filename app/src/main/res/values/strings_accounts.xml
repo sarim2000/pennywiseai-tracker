@@ -147,6 +147,7 @@
     <string name="manage_accounts_empty_title">No Accounts</string>
     <string name="manage_accounts_empty_description">Add your first bank account to start tracking.</string>
     <string name="manage_accounts_section_bank">Bank Accounts</string>
+    <string name="manage_accounts_section_cash">Cash &amp; Wallets</string>
     <string name="manage_accounts_section_unlinked_cards">Unlinked Cards</string>
     <string name="manage_accounts_section_credit_cards">Credit Cards</string>
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->

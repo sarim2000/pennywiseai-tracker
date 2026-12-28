@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.domain.spending.NetWorthDay
 import com.pennywiseai.tracker.domain.spending.NetWorthLoader
 import com.pennywiseai.tracker.domain.spending.NetWorthSnapshot
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** One currency's page: amounts in different currencies never share a figure. */
@@ -23,6 +25,8 @@ data class NetWorthUiState(
     val total: NetWorthTotal?,
     /** The selected currency's accounts. */
     val accounts: List<AccountBalanceEntity>,
+    val profileId: Long? = null,
+    val profileIds: Set<Long> = emptySet(),
 ) {
     val isEmpty: Boolean get() = currencies.isEmpty()
 }
@@ -35,6 +39,8 @@ internal fun netWorthUiState(snapshot: NetWorthSnapshot, chosen: String?): NetWo
         currency = currency,
         total = snapshot.totals.firstOrNull { it.currency == currency },
         accounts = snapshot.accounts.filter { it.currency == currency },
+        profileId = snapshot.profileId,
+        profileIds = snapshot.profileIds,
     )
 }
 
@@ -42,6 +48,7 @@ internal fun netWorthUiState(snapshot: NetWorthSnapshot, chosen: String?): NetWo
 class NetWorthViewModel @Inject constructor(
     loader: NetWorthLoader,
     private val savedStateHandle: SavedStateHandle,
+    private val userPreferencesRepository: UserPreferencesRepository,
 ) : ViewModel() {
 
     /** Null while loading. */
@@ -58,6 +65,11 @@ class NetWorthViewModel @Inject constructor(
 
     fun selectCurrency(currency: String) {
         savedStateHandle[KEY_CURRENCY] = currency
+    }
+
+    /** The app's one profile choice: Home and the other tabs follow it too. */
+    fun selectProfile(profileId: Long?) {
+        viewModelScope.launch { userPreferencesRepository.updateSelectedProfileId(profileId) }
     }
 
     private companion object {

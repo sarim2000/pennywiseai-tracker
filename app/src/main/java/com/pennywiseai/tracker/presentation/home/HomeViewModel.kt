@@ -48,6 +48,7 @@ import com.pennywiseai.tracker.data.repository.homeBudgetSummary
 import com.pennywiseai.tracker.domain.insights.scopedSubscriptions
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
+import com.pennywiseai.tracker.domain.model.isCashOrWallet
 import com.pennywiseai.tracker.domain.review.GUESS_HISTORY_WEEKS
 import com.pennywiseai.tracker.domain.review.GUESS_SETTLE_MS
 import com.pennywiseai.tracker.domain.review.PeriodReviewLoader
@@ -1843,10 +1844,7 @@ internal fun safeToSpendKey(account: AccountBalanceEntity) = "${account.bankName
  * is real debt and still counts.
  */
 internal fun isUncountedNegative(account: AccountBalanceEntity): Boolean =
-    account.balance.signum() < 0 &&
-        (account.accountType.equals("CASH", ignoreCase = true) ||
-            account.accountType.equals("WALLET", ignoreCase = true) ||
-            account.accountLast4 == AccountBalanceEntity.WALLET_ACCOUNT_MARKER)
+    account.balance.signum() < 0 && account.isCashOrWallet
 
 /** The accounts Safe to spend adds up: not left out by the user, not [isUncountedNegative]. */
 internal fun countedInSafeToSpend(accounts: List<AccountBalanceEntity>, excluded: Set<String>) =

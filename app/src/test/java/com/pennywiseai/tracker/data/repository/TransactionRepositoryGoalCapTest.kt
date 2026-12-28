@@ -89,6 +89,19 @@ class TransactionRepositoryGoalCapTest {
     }
 
     @Test
+    fun notATransferIsOfferedWhenOnlyTheTrashedLegKnowsItsSide() = runBlocking {
+        // The expense names a bank but no account and the income neither, so the expense alone fits both sides.
+        val out = leg(9, "").copy(accountNumber = null, fromAccount = null, toAccount = null, toBankName = null)
+        val inn = out.copy(id = 10, bankName = null, isDeleted = true)
+        coEvery { dao.getTransactionById(9) } returns out
+        coEvery { dao.getPairLegs("pair") } returns listOf(out, inn)
+        assertTrue(repo.canUnmarkTransferPair(out))
+        assertTrue(repo.unmarkTransferPair(9))
+        coVerify { dao.updateTransaction(match { it.id == 9L && it.transactionType == TransactionType.EXPENSE }) }
+        assertFalse(repo.canUnmarkTransferPair(txn("250")))
+    }
+
+    @Test
     fun removingADuplicateMovesItsContributionsFirst() = runBlocking {
         assertTrue(repo.deleteDuplicate(duplicateId = 8, keeperId = 9))
         coVerifyOrder {

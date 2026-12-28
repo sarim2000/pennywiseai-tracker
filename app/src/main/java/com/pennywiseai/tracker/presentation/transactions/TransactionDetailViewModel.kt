@@ -1544,6 +1544,11 @@ class TransactionDetailViewModel @Inject constructor(
         _saveSuccess.value = true
     }
 
+    /** Whether the menu offers "Not a transfer": the same check the action makes. */
+    val canUnmarkTransferPair: StateFlow<Boolean> = _transaction
+        .map { it != null && transactionRepository.canUnmarkTransferPair(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     /** "Not a transfer" (#801): both rows of the pair go back to an expense and an income. */
     fun unmarkTransferPair() {
         val txnId = _transaction.value?.id ?: return

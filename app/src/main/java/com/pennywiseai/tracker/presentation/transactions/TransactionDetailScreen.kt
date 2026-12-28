@@ -51,7 +51,6 @@ import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.canMarkReimbursable
-import com.pennywiseai.tracker.data.database.rules.asUnpaired
 import com.pennywiseai.tracker.data.mapper.formatAmount
 import com.pennywiseai.tracker.domain.loan.LoanOverflow
 import com.pennywiseai.tracker.presentation.goals.AddToGoalSheet
@@ -237,6 +236,7 @@ fun TransactionDetailScreen(
     val hazeState = remember { HazeState() }
 
     // A one-off confirmation from the view model ("Got it, I'll remember").
+    val canUnmarkTransferPair by viewModel.canUnmarkTransferPair.collectAsStateWithLifecycle()
     val noticeText = viewModel.notice.collectAsStateWithLifecycle().value?.asString()
     LaunchedEffect(noticeText) {
         noticeText?.let {
@@ -366,7 +366,7 @@ fun TransactionDetailScreen(
                                 }
                             )
                         }
-                        if (transaction?.asUnpaired() != null) {
+                        if (canUnmarkTransferPair) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.txn_detail_menu_not_a_transfer)) },
                                 leadingIcon = { Icon(Icons.Outlined.LinkOff, contentDescription = null) },

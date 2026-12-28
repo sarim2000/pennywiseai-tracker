@@ -14,6 +14,7 @@ import com.pennywiseai.tracker.data.database.entity.currentNameFor
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
 import com.pennywiseai.tracker.data.database.rules.MoneyBack
+import com.pennywiseai.tracker.data.database.rules.isPairedTransferLeg
 import com.pennywiseai.tracker.data.database.rules.ledgerType
 import com.pennywiseai.tracker.data.database.rules.unpairLegs
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
@@ -197,11 +198,16 @@ open class TransactionRepository @Inject constructor(
      * nothing written, when [transactionId] isn't in a pair or a row's side can't be told.
      */
     suspend fun unmarkTransferPair(transactionId: Long): Boolean = withContext(NonCancellable) {
-        val pairId = transactionDao.getTransactionById(transactionId)?.transferPairId ?: return@withContext false
-        val unpaired = unpairLegs(transactionDao.getPairLegs(pairId)) ?: return@withContext false
+        val unpaired = transactionDao.getTransactionById(transactionId)?.let { unpairedRows(it) } ?: return@withContext false
         unpaired.forEach { updateTransaction(it) }
         true
     }
+
+    /** Whether [unmarkTransferPair] would work on [transaction]: its side may only be known from the other row. */
+    suspend fun canUnmarkTransferPair(transaction: TransactionEntity): Boolean = unpairedRows(transaction) != null
+
+    private suspend fun unpairedRows(transaction: TransactionEntity): List<TransactionEntity>? =
+        transaction.takeIf { it.isPairedTransferLeg }?.transferPairId?.let { unpairLegs(transactionDao.getPairLegs(it)) }
 
     /** Ids of every row with money back linked to a live row (#1525), as [RefundLinkDao.hasLiveLinks] counts them. */
     suspend fun getMoneyBackLinkedIds(): Set<Long> = refundLinkDao.getLiveLinkedIds().toHashSet()

@@ -60,6 +60,34 @@ class TransactionRepositoryGoalCapTest {
         }
     }
 
+    private fun leg(id: Long, account: String) = txn("250").copy(
+        id = id, transactionHash = "h$id", transactionType = TransactionType.TRANSFER, bankName = "Bank", accountNumber = account,
+        fromAccount = "1111", toAccount = "2222", fromBankName = "Bank", toBankName = "Bank", transferPairId = "pair"
+    )
+
+    @Test
+    fun notATransferWritesBothLegsBackEvenOneInTheTrash() = runBlocking {
+        val out = leg(9, "1111")
+        val inn = leg(10, "2222").copy(isDeleted = true)
+        coEvery { dao.getTransactionById(9) } returns out
+        coEvery { dao.getTransactionById(10) } returns inn
+        coEvery { dao.getPairLegs("pair") } returns listOf(out, inn)
+        assertTrue(repo.unmarkTransferPair(9))
+        coVerify { dao.updateTransaction(match { it.id == 9L && it.transactionType == TransactionType.EXPENSE && it.transferPairId == null }) }
+        coVerify {
+            dao.updateTransaction(match { it.id == 10L && it.transactionType == TransactionType.INCOME && it.transferPairId == null && it.isDeleted })
+        }
+    }
+
+    @Test
+    fun notATransferWritesNothingWhenALegsSideIsUnknown() = runBlocking {
+        val out = leg(9, "1111")
+        coEvery { dao.getTransactionById(9) } returns out
+        coEvery { dao.getPairLegs("pair") } returns listOf(out, leg(10, "3333"))
+        assertFalse(repo.unmarkTransferPair(9))
+        coVerify(exactly = 0) { dao.updateTransaction(any()) }
+    }
+
     @Test
     fun removingADuplicateMovesItsContributionsFirst() = runBlocking {
         assertTrue(repo.deleteDuplicate(duplicateId = 8, keeperId = 9))

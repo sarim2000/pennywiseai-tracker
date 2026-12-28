@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.*
@@ -50,6 +51,7 @@ import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.canMarkReimbursable
+import com.pennywiseai.tracker.data.database.rules.asUnpaired
 import com.pennywiseai.tracker.data.mapper.formatAmount
 import com.pennywiseai.tracker.domain.loan.LoanOverflow
 import com.pennywiseai.tracker.presentation.goals.AddToGoalSheet
@@ -361,6 +363,16 @@ fun TransactionDetailScreen(
                                 onClick = {
                                     dismiss()
                                     reimbursementViewModel.markPending()
+                                }
+                            )
+                        }
+                        if (transaction?.asUnpaired() != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.txn_detail_menu_not_a_transfer)) },
+                                leadingIcon = { Icon(Icons.Outlined.LinkOff, contentDescription = null) },
+                                onClick = {
+                                    dismiss()
+                                    viewModel.unmarkTransferPair()
                                 }
                             )
                         }

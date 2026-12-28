@@ -970,6 +970,10 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE transfer_pair_id = :pairId AND id != :id AND is_deleted = 0 LIMIT 1")
     suspend fun getLivePairPartner(pairId: String, id: Long): TransactionEntity?
 
+    /** Every row of a marked pair, one in the trash included: restored later, it must not come back as half a pair. */
+    @Query("SELECT * FROM transactions WHERE transfer_pair_id = :pairId")
+    suspend fun getPairLegs(pairId: String): List<TransactionEntity>
+
     @Query("UPDATE transactions SET transfer_pair_id = :pairId WHERE id IN (:ids)")
     suspend fun linkTransferPair(pairId: String, ids: List<Long>)
 

@@ -40,6 +40,24 @@ private fun TransactionEntity.ownLegType(): TransactionType {
 fun TransactionEntity.ledgerType(): TransactionType =
     if (isPairedTransferLeg) ownLegType() else transactionType
 
+/**
+ * This leg of a marked pair as the expense or income it was before, or null when its
+ * accounts no longer say which side it is. It moves its account by the same amount either
+ * way ([ledgerType]), so balances stay as they are.
+ */
+fun TransactionEntity.asUnpaired(): TransactionEntity? {
+    if (!isPairedTransferLeg) return null
+    val type = ownLegType().takeIf { it != TransactionType.TRANSFER } ?: return null
+    return copy(
+        transactionType = type,
+        fromAccount = null,
+        toAccount = null,
+        fromBankName = null,
+        toBankName = null,
+        transferPairId = null
+    )
+}
+
 /** Drops the second leg of each pair. The source leg is the one kept: with a fee it's what was sent. */
 fun <T> Iterable<T>.countingTransferPairsOnce(row: (T) -> TransactionEntity): List<T> {
     val paired = filter { row(it).isPairedTransferLeg }

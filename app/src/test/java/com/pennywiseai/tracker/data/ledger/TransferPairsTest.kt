@@ -2,10 +2,12 @@ package com.pennywiseai.tracker.data.ledger
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.asUnpaired
 import com.pennywiseai.tracker.data.database.rules.countingTransferPairsOnce
 import com.pennywiseai.tracker.data.database.rules.findUnlinkedTransferPairs
 import com.pennywiseai.tracker.data.database.rules.ledgerType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.math.BigDecimal
 import java.time.LocalDateTime
@@ -53,6 +55,27 @@ class TransferPairsTest {
         val row = leg(1, "1111").copy(transactionType = TransactionType.EXPENSE)
         assertEquals(TransactionType.EXPENSE, row.ledgerType())
         assertEquals(listOf(row, row), listOf(row, row).countingTransferPairsOnce { it })
+    }
+
+    @Test
+    fun `unpairing gives each leg its own type and drops the transfer's accounts`() {
+        for ((row, type) in listOf(leg(1, "1111") to TransactionType.EXPENSE, leg(2, "2222") to TransactionType.INCOME)) {
+            assertEquals(
+                row.copy(
+                    transactionType = type, fromAccount = null, toAccount = null,
+                    fromBankName = null, toBankName = null, transferPairId = null
+                ),
+                row.asUnpaired()
+            )
+            // The same effect on its account before and after, so no balance moves.
+            assertEquals(row.ledgerType(), row.asUnpaired()!!.ledgerType())
+        }
+    }
+
+    @Test
+    fun `a standalone transfer and a leg with no direction can't be unpaired`() {
+        assertNull(leg(1, "1111", pairId = null).asUnpaired())
+        assertNull(leg(2, "1111", to = "1111").asUnpaired())
     }
 
     @Test

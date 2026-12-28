@@ -1,0 +1,41 @@
+name: Web Build
+
+# Builds the website's image the way pennywise-web/scripts/deploy.sh does. It compiles
+# parser-core with its own build file (build.docker.gradle.kts), which no other job uses:
+# a dependency update once broke it unnoticed until a deploy failed (#1952).
+# Path-filtered, so it can't be a required check: look at it on these PRs.
+on:
+  push:
+    branches: [ main ]
+    paths: &paths
+      - 'pennywise-web/**'
+      - 'parser-core/**'
+      - '!parser-core/src/test/**'
+      - '.github/workflows/web-build.yml'
+  pull_request:
+    branches: [ main ]
+    paths: *paths
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web-build:
+    name: Web Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Copy parser-core into the build context
+      run: bash pennywise-web/scripts/stage-parser.sh
+
+    - name: Build the website image
+      run: docker build pennywise-web

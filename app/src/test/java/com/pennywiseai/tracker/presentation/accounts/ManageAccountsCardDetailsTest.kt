@@ -48,6 +48,9 @@ class ManageAccountsCardDetailsTest {
         every { balances.getAllLatestBalances() } returns flowOf(emptyList())
         every { balances.getUnanchoredAccounts() } returns flowOf(emptySet())
         coEvery { cards.getCardById(card.id) } returns card
+        every { database.transactionDao() } returns mockk {
+            every { observeMissingAccountCounts(any()) } returns flowOf(emptyList())
+        }
         viewModel = ManageAccountsViewModel(
             context = mockk(relaxed = true),
             accountBalanceRepository = balances,

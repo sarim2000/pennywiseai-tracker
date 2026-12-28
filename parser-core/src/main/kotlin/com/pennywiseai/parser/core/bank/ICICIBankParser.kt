@@ -319,6 +319,9 @@ class ICICIBankParser : BaseIndianBankParser() {
             return "ATM Withdrawal"
         }
 
+        // iWish, ICICI's flexible recurring deposit: "InfoINF*IWISH <goal name>"
+        if (IWISH_DEPOSIT.containsMatchIn(message)) return "ICICI Bank iWish"
+
         // Pattern 2b: Bill-pay biller - "InfoBIL*<biller name>"
         // ICICI's generic bill-pay format. The biller name runs until the
         // sentence boundary: a ".", the "Avl/Avb Bal" balance clause, or end of
@@ -599,6 +602,12 @@ class ICICIBankParser : BaseIndianBankParser() {
             return false // Skip this confirmation message
         }
 
+        // "Your AutoPay mandate … is successfully created towards X … for Rs Y": permission for
+        // later debits, each of which has its own SMS.
+        if (lowerMessage.contains("mandate") && lowerMessage.contains("successfully created")) {
+            return false
+        }
+
         // Skip credit card bill payment confirmations - these are transfers between own accounts
         // Example: "Payment of Rs 26,266.00 has been received on your ICICI Bank Credit Card XX9006..."
         if (lowerMessage.contains("has been received on your icici bank credit card")) {
@@ -647,8 +656,13 @@ class ICICIBankParser : BaseIndianBankParser() {
         return super.extractTransactionType(message)
     }
 
+    override fun isInvestmentTransaction(lowerMessage: String): Boolean =
+        (IWISH_DEPOSIT.containsMatchIn(lowerMessage) && lowerMessage.contains("debited")) ||
+            super.isInvestmentTransaction(lowerMessage)
+
     private companion object {
         const val SPEND_AMOUNT = """(?:[0-9,]+(?:\.\d{1,2})?|\.\d{1,2})"""
+        val IWISH_DEPOSIT = Regex("""\bInfo\s*INF\*IWISH\b""", RegexOption.IGNORE_CASE)
         val CARD_SPEND = Regex(
             """^\s*[A-Z]{3}\s+$SPEND_AMOUNT\s+spent\s+using\s+ICICI\s+Bank\s+Card\s+[X*]*([0-9]{4})(?!\d)""",
             RegexOption.IGNORE_CASE

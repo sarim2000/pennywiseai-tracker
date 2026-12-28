@@ -14,7 +14,9 @@ import com.pennywiseai.tracker.data.database.entity.currentNameFor
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
 import com.pennywiseai.tracker.data.database.rules.MoneyBack
+import com.pennywiseai.tracker.data.database.rules.isPairedTransferLeg
 import com.pennywiseai.tracker.data.database.rules.ledgerType
+import com.pennywiseai.tracker.data.database.rules.unpairLegs
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
 import com.pennywiseai.tracker.data.notification.BankNotificationConfig
 import com.pennywiseai.tracker.data.preferences.BudgetPreferences
@@ -189,6 +191,25 @@ open class TransactionRepository @Inject constructor(
         }
         true
     }
+
+    /**
+     * "Not a transfer" (#801): turns both rows of a marked pair back into the expense and
+     * the income they were. Balances stay untouched, as in [markAsTransferPair]. False, with
+     * nothing written, when [transactionId] isn't in a pair or a row's side can't be told.
+     * One database transaction holds the reads and both writes, so it never leaves half a
+     * pair or undoes an edit made meanwhile.
+     */
+    suspend fun unmarkTransferPair(transactionId: Long): Boolean = goalRepository.writeAndCap(transactionId) {
+        val unpaired = transactionDao.getTransactionById(transactionId)?.let { unpairedRows(it) } ?: return@writeAndCap false
+        unpaired.forEach { updateTransaction(it) }
+        true
+    }
+
+    /** Whether [unmarkTransferPair] would work on [transaction]: its side may only be known from the other row. */
+    suspend fun canUnmarkTransferPair(transaction: TransactionEntity): Boolean = unpairedRows(transaction) != null
+
+    private suspend fun unpairedRows(transaction: TransactionEntity): List<TransactionEntity>? =
+        transaction.takeIf { it.isPairedTransferLeg }?.transferPairId?.let { unpairLegs(transactionDao.getPairLegs(it)) }
 
     /** Ids of every row with money back linked to a live row (#1525), as [RefundLinkDao.hasLiveLinks] counts them. */
     suspend fun getMoneyBackLinkedIds(): Set<Long> = refundLinkDao.getLiveLinkedIds().toHashSet()

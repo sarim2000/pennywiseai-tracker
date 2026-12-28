@@ -1443,6 +1443,8 @@ class BackupImporter @Inject constructor(
         // App preferences
         BankAccountMergeStore(context)
             .restore(preferences.app.bankAccountMerges)
+        BankAccountMergeStore(context)
+            .restoreNumberless(preferences.app.numberlessAccounts)
         userPreferencesRepository.updateHasShownScanTutorial(preferences.app.hasShownScanTutorial)
         preferences.app.firstLaunchTime?.let {
             userPreferencesRepository.updateFirstLaunchTime(it)

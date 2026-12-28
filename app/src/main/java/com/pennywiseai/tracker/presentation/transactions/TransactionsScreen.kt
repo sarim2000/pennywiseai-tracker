@@ -48,6 +48,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.BudgetScope
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.ledger.MissingAccounts
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.presentation.common.ExportTransactionsDialog
 import com.pennywiseai.tracker.presentation.common.TimePeriod
@@ -266,7 +267,9 @@ fun TransactionsScreen(
         }
         if (accountFilter != null) {
             val label = accountOptions.firstOrNull { it.key == accountFilter }?.label
-                ?: stringResource(R.string.txn_list_filter_account)
+                ?: stringResource(
+                    if (accountFilter == MissingAccounts.FILTER_KEY) R.string.txn_list_filter_no_account else R.string.txn_list_filter_account
+                )
             add(ActiveFilter("account", label, Icons.Default.AccountBalanceWallet, onRemove = viewModel::removePickedAccount))
         }
         leftOutAccountsLabel(leftOutAccounts, accountOptions)?.let { label ->

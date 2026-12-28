@@ -98,6 +98,9 @@ internal class ScanRunContext(
      */
     val trackedAccounts: Set<Pair<String, String>> = emptySet(),
 
+    /** The ones of [trackedAccounts] shown as accounts: no linked debit card's leftover row. */
+    val listedAccounts: Set<Pair<String, String>> = emptySet(),
+
     /** Cash wallets an ATM withdrawal is booked into (#1062); empty when that setting is off. */
     val atmCashWallets: List<AccountBalanceEntity> = emptyList(),
 )
@@ -152,6 +155,9 @@ internal class ScanTransactionWriter(
     /** Accounts this scan has filed a row under as the SMS's own, a rule's target or not. Saver only. */
     private val ownAccounts = HashSet<Pair<String, String>>()
 
+    /** [ownAccounts] without debit cards, which are linked to an account rather than being one. */
+    private val seenAccounts = HashSet<Pair<String, String>>()
+
     /**
      * A row an earlier scan saved but may not have settled: that scan can stop (a cancel,
      * the process dying) after saving and before it settles, and a later scan then skips
@@ -182,7 +188,7 @@ internal class ScanTransactionWriter(
         if (!ignoredAccountsStore.isIgnored(info.bankName, suffix)) {
             accountBalanceRepository.insertBalanceUpdate(
                 bankName = info.bankName,
-                accountLast4 = suffix ?: "XXXX",
+                accountLast4 = suffix ?: com.pennywiseai.tracker.data.ledger.MissingAccounts.UNKNOWN_NUMBER,
                 balance = info.balance,
                 timestamp = info.asOfDate?.toJavaLocalDateTime() ?: sms.timestamp.toLocalDateTime(),
                 currency = currency
@@ -201,7 +207,15 @@ internal class ScanTransactionWriter(
         var pendingBalance: DeferredBalanceUpdate? = null
         val outcome = BankAccountMergeStore.mutationMutex.withLock {
             coroutineScope {
-                val parsed = bankAccountMerges.resolve(parsedInput)
+                val parsedMessage = bankAccountMerges.withNumberlessAccount(parsedInput) {
+                    // A card's leftover row looks like an account until a rebuild re-reads its card.
+                    val leftovers = scanContext.trackedAccounts - scanContext.listedAccounts
+                    scanContext.listedAccounts + seenAccounts +
+                        (accountBalanceRepository.getAllLatestBalancesOnce().map { it.bankName to it.accountLast4 } - leftovers)
+                }
+                val parsed = bankAccountMerges.resolve(parsedMessage)
+                // The account came from the user's choice (#801), not from the message.
+                val accountFilledIn = parsedMessage !== parsedInput
                 val entity = parsed.toEntity()
 
                 // Same gate as the live receiver, including the linked account
@@ -251,7 +265,9 @@ internal class ScanTransactionWriter(
                     emptyList()
                 }
                 if (TransactionDeduplication.isBookedByOtherChannel(
-                        entity, otherChannel, BankNotificationConfig.notificationAliases, bankAccountMerges::resolve
+                        // The bank's other message may name a card of this account.
+                        if (accountFilledIn) entity.copy(accountNumber = null) else entity,
+                        otherChannel, BankNotificationConfig.notificationAliases, bankAccountMerges::resolve
                     )
                 ) {
                     return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
@@ -279,7 +295,10 @@ internal class ScanTransactionWriter(
 
                 // Before the rules: a scan's balance rows land after its rows, so the guard
                 // below can't wait for them.
-                parsed.accountLast4?.let { ownAccounts += parsed.bankName to it }
+                parsed.accountLast4?.let {
+                    ownAccounts += parsed.bankName to it
+                    if (!parsed.isFromCard || parsed.type.toEntityType() == TransactionType.CREDIT) seenAccounts += parsed.bankName to it
+                }
                 val (withRules, ruleApps) = ruleEngine.evaluateRules(mapped, sms.body, activeRules, scanContext.merchantAliases)
                 val matchedSub = subscriptionRepository.matchTransactionToSubscription(withRules)
                 // The schedule advances only once the row commits (below) — a skipped
@@ -295,11 +314,13 @@ internal class ScanTransactionWriter(
                 // the write, with its opening pinned before so it can't absorb this row.
                 val walletLeg = if (mapped !== unrouted) finalEntity.walletLeg() else null
                 val bankView = if (walletLeg != null) finalEntity.copy(transactionType = unrouted.transactionType) else finalEntity
-                // Likewise a manual account a rule moved the row onto; it takes no SMS balance.
-                val manualTarget = finalEntity.movedOntoManualAccount(parsed, accountBalanceRepository::isManualAccount)
+                // Likewise a manual account a rule moved the row onto, or the user chose for the message; it takes no SMS balance.
+                val manualTarget = finalEntity.movedOntoManualAccount(if (accountFilledIn) parsedInput.copy(isFromCard = false) else parsed, accountBalanceRepository::isManualAccount)
                 val manualAccounts = listOfNotNull(walletLeg, manualTarget).distinct()
 
-                val duplicate = transactionRepository.findPotentialDuplicates(finalEntity).firstOrNull()
+                val duplicate = transactionRepository.findPotentialDuplicates(
+                    if (accountFilledIn) finalEntity.copy(accountNumber = null) else finalEntity
+                ).firstOrNull()
                 if (duplicate != null) {
                     if (TransactionDeduplication.shouldReplaceWithIncoming(duplicate, finalEntity)) {
                         val replacement = finalEntity.copy(
@@ -323,12 +344,12 @@ internal class ScanTransactionWriter(
                             accountBalanceRepository.removeSmsTransactionBalances(duplicate.id, scanContext.rebuildStartedAt)
                             replaceRuleApplications(duplicate.id, ruleApps)
                             manualAccounts.forEach { (bank, account) ->
-                                accountBalanceRepository.recomputeManualBalance(bank, account)
+                                accountBalanceRepository.settleManualBalance(bank, account, replacement)
                             }
                         }
                         if (SmsTransferLinker.linksAt(replacement.bankName)) rowsToSettle += duplicate.id
                         val replacementView = replacement.copy(transactionType = bankView.transactionType)
-                        pendingBalance = if (manualTarget != null) null else parsedInput.atEnqueuedAccount(parsed, replacementView)?.let {
+                        pendingBalance = if (manualTarget != null) null else parsedMessage.atEnqueuedAccount(parsed, replacementView)?.let {
                             DeferredBalanceUpdate(it, duplicate.id)
                         }
                         return@coroutineScope SaveOutcome.UPDATED_DUPLICATE
@@ -347,7 +368,7 @@ internal class ScanTransactionWriter(
                     if (id != -1L) {
                         matchedSub?.let { subscriptionRepository.recordCharge(it, finalEntity.dateTime.toLocalDate()) }
                         manualAccounts.forEach { (bank, account) ->
-                            accountBalanceRepository.recomputeManualBalance(bank, account)
+                            accountBalanceRepository.settleManualBalance(bank, account, finalEntity)
                         }
                     }
                     id
@@ -356,7 +377,7 @@ internal class ScanTransactionWriter(
 
                 saveRuleApplications(rowId, ruleApps)
                 if (SmsTransferLinker.linksAt(finalEntity.bankName)) rowsToSettle += rowId
-                pendingBalance = if (manualTarget != null) null else parsedInput.atEnqueuedAccount(parsed, bankView)?.let {
+                pendingBalance = if (manualTarget != null) null else parsedMessage.atEnqueuedAccount(parsed, bankView)?.let {
                     DeferredBalanceUpdate(it, rowId)
                 }
                 SaveOutcome.SAVED

@@ -170,7 +170,9 @@ internal fun AccountItem(
     onEditAccount: () -> Unit = {},
     onSetProfile: (Long) -> Unit = {},
     onSetAlias: (String?) -> Unit = {},
-    onSetLowBalanceThreshold: (BigDecimal?) -> Unit = {}
+    onSetLowBalanceThreshold: (BigDecimal?) -> Unit = {},
+    /** Set when this account takes its bank's messages that name none (#801): turns that off. */
+    onStopNumberless: (() -> Unit)? = null
 ) {
     val isManualAccount = account.sourceType == "MANUAL"
     var showMenu by remember { mutableStateOf(false) }
@@ -391,6 +393,16 @@ internal fun AccountItem(
                             showThresholdDialog = true
                         },
                         leadingIcon = { Icon(Icons.Default.NotificationsActive, contentDescription = null) }
+                    )
+                }
+                if (onStopNumberless != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.manage_accounts_menu_stop_numberless)) },
+                        onClick = {
+                            showMenu = false
+                            onStopNumberless()
+                        },
+                        leadingIcon = { Icon(Icons.Default.LinkOff, contentDescription = null) }
                     )
                 }
                 DeleteAccountMenuItem(onClick = {

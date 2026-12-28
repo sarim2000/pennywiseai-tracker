@@ -32,8 +32,8 @@ android {
         applicationId = "com.pennywiseai.tracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 114
-        versionName = "2.30.0"
+        versionCode = 115
+        versionName = "2.30.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -153,6 +153,8 @@ android {
 
     testOptions {
         unitTests {
+            // The scan pipeline tests mock large inboxes; the whole suite no longer fits the default 512 MB.
+            all { it.maxHeapSize = "1g" }
             // Allow JVM unit tests to exercise code that touches android.util.Log
             // and other Android framework stubs without Robolectric.
             isReturnDefaultValues = true

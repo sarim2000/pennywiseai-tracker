@@ -3,11 +3,12 @@ package com.pennywiseai.tracker.data.database.entity
 import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
+import com.pennywiseai.core.dates.LocalDate
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.currentDateTime
+import com.pennywiseai.core.decimal.Decimal
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
-import java.math.BigDecimal
-import java.time.LocalDate
-import java.time.LocalDateTime
 
 @Entity(tableName = "subscriptions")
 @Serializable
@@ -21,7 +22,7 @@ data class SubscriptionEntity(
 
     @ColumnInfo(name = "amount")
     @Contextual
-    val amount: BigDecimal,
+    val amount: Decimal,
 
     @ColumnInfo(name = "next_payment_date")
     @Contextual
@@ -53,11 +54,11 @@ data class SubscriptionEntity(
 
     @ColumnInfo(name = "created_at")
     @Contextual
-    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val createdAt: LocalDateTime = currentDateTime(),
 
     @ColumnInfo(name = "updated_at")
     @Contextual
-    val updatedAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = currentDateTime(),
 
     @ColumnInfo(name = "currency", defaultValue = "INR")
     val currency: String = "INR",
@@ -119,31 +120,15 @@ data class SubscriptionEntity(
      */
     @ColumnInfo(name = "my_share_amount", defaultValue = "NULL")
     @Contextual
-    val myShareAmount: BigDecimal? = null,
+    val myShareAmount: Decimal? = null,
 
     /**
      * A bill split equally between this many people, you included (2 or more).
-     * Null when it isn't split equally. See [myShare].
+     * Null when it isn't split equally. See [com.pennywiseai.tracker.domain.spending.myShare].
      */
     @ColumnInfo(name = "share_split_count", defaultValue = "NULL")
     val shareSplitCount: Int? = null,
 )
-
-/**
- * The part of this bill that is yours: the fixed share (never above the bill,
- * which a later price change can bring below it), the bill divided equally, or
- * the whole bill when it isn't shared. Not rounded, like
- * [com.pennywiseai.tracker.domain.spending.SubscriptionCost]: the display rounds.
- */
-fun SubscriptionEntity.myShare(): BigDecimal {
-    myShareAmount?.let { return it.min(amount).max(BigDecimal.ZERO) }
-    shareSplitCount?.takeIf { it > 1 }?.let { return amount.divide(BigDecimal(it), java.math.MathContext.DECIMAL64) }
-    return amount
-}
-
-/** Whether only part of this bill is yours ([myShare] is less than the bill). */
-val SubscriptionEntity.isShared: Boolean
-    get() = myShareAmount != null || (shareSplitCount ?: 0) > 1
 
 @Serializable
 enum class SubscriptionState {

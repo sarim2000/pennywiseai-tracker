@@ -13,11 +13,11 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-// The app's JVM code the golden stored-formats.tsv is written from, copied verbatim from
-// app/.../data/database/converter/Converters.kt (amount and date converters, parseStoredDateTime;
-// Room annotations and the log line dropped) and app/.../data/backup/BackupSerializers.kt.
-// :core:decimal can't depend on :app; the app's StoredDateTimeParseTest pins
-// parseStoredDateTime to the formatter chain it shortcuts.
+// The app's JVM code the golden stored-formats.tsv is written from, copied verbatim: the
+// java.time Converters the app had before they used StoredDates (amount and date converters,
+// parseStoredDateTime; Room annotations and the log line dropped), and
+// app/.../data/backup/BackupSerializers.kt. :core:decimal can't depend on :app. Keep the
+// Converters copy as it is: it is what already stored rows were written with.
 
 class Converters {
     // Handle both ISO format (2025-08-01T18:17:16) and space format (2025-08-01 18:17:16)

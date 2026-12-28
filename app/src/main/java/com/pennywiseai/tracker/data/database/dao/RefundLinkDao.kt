@@ -5,13 +5,16 @@ import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Transaction
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.currentDateTime
+import com.pennywiseai.core.decimal.Decimal
+import com.pennywiseai.core.decimal.Decimals
+import com.pennywiseai.core.decimal.plus
 import com.pennywiseai.tracker.data.database.entity.LinkedTransaction
 import com.pennywiseai.tracker.data.database.entity.RefundLinkEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.domain.refund.MoneyBack
 import kotlinx.coroutines.flow.Flow
-import java.math.BigDecimal
-import java.time.LocalDateTime
 
 /**
  * Money back (#1525): links between a purchase and the incoming transactions that paid it
@@ -122,19 +125,19 @@ interface RefundLinkDao {
         SELECT l.amount FROM refund_links l JOIN transactions t ON t.id = l.refund_id
         WHERE l.purchase_id = :purchaseId AND t.is_deleted = 0
     """)
-    suspend fun getLiveAmountsAsPurchase(purchaseId: Long): List<BigDecimal>
+    suspend fun getLiveAmountsAsPurchase(purchaseId: Long): List<Decimal>
 
     @Query("""
         SELECT l.amount FROM refund_links l JOIN transactions t ON t.id = l.purchase_id
         WHERE l.refund_id = :refundId AND t.is_deleted = 0
     """)
-    suspend fun getLiveAmountsAsRefund(refundId: Long): List<BigDecimal>
+    suspend fun getLiveAmountsAsRefund(refundId: Long): List<Decimal>
 
     @Query("UPDATE transactions SET refunded_total = :total, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE id = :transactionId")
-    suspend fun setRefundedTotal(transactionId: Long, total: BigDecimal?)
+    suspend fun setRefundedTotal(transactionId: Long, total: Decimal?)
 
     @Query("UPDATE transactions SET refund_linked_total = :total, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE id = :transactionId")
-    suspend fun setRefundLinkedTotal(transactionId: Long, total: BigDecimal?)
+    suspend fun setRefundLinkedTotal(transactionId: Long, total: Decimal?)
 
     /**
      * Re-derives both refund totals of [transactionId] from its live links, the one source
@@ -254,10 +257,10 @@ interface RefundLinkDao {
      * (refund id, amount).
      */
     @Transaction
-    suspend fun link(purchaseId: Long, requests: List<Pair<Long, BigDecimal?>>, now: LocalDateTime = LocalDateTime.now()): List<Pair<Long, BigDecimal>> {
+    suspend fun link(purchaseId: Long, requests: List<Pair<Long, Decimal?>>, now: LocalDateTime = currentDateTime()): List<Pair<Long, Decimal>> {
         val purchase = getTransaction(purchaseId)?.takeIf { canTakeMoneyBack(it) } ?: return emptyList()
         var left = MoneyBack.leftOn(purchase)
-        val made = mutableListOf<Pair<Long, BigDecimal>>()
+        val made = mutableListOf<Pair<Long, Decimal>>()
         for ((refundId, requested) in requests) {
             if (left.signum() <= 0) break
             if (refundId == purchaseId || isLinked(purchaseId, refundId)) continue
@@ -287,8 +290,8 @@ interface RefundLinkDao {
      * time. Returns the links made, as (purchase id, amount).
      */
     @Transaction
-    suspend fun linkPurchases(refundId: Long, purchaseIds: List<Long>, now: LocalDateTime = LocalDateTime.now()): List<Pair<Long, BigDecimal>> {
-        val made = mutableListOf<Pair<Long, BigDecimal>>()
+    suspend fun linkPurchases(refundId: Long, purchaseIds: List<Long>, now: LocalDateTime = currentDateTime()): List<Pair<Long, Decimal>> {
+        val made = mutableListOf<Pair<Long, Decimal>>()
         for (purchaseId in purchaseIds) {
             val refund = getTransaction(refundId) ?: break
             if (MoneyBack.freeOn(refund).signum() <= 0) break
@@ -315,12 +318,12 @@ interface RefundLinkDao {
         val refundHolds = mutableMapOf<Long, Boolean>()
         suspend fun holdsAsPurchase(row: TransactionEntity) = purchaseHolds.getOrPut(row.id) {
             MoneyBack.holdsAsPurchase(row) && !isGoalLinked(row.id) &&
-                getLiveAmountsAsPurchase(row.id).fold(BigDecimal.ZERO, BigDecimal::add) <= row.amount
+                getLiveAmountsAsPurchase(row.id).fold(Decimals.ZERO, Decimal::add) <= row.amount
         }
         // A refund given a budget impact while its purchase was in the trash would count twice.
         suspend fun holdsAsRefund(row: TransactionEntity) = refundHolds.getOrPut(row.id) {
             MoneyBack.holdsAsRefund(row) && row.budgetImpactType == null && !isGoalLinked(row.id) &&
-                getLiveAmountsAsRefund(row.id).fold(BigDecimal.ZERO, BigDecimal::add) <= row.amount
+                getLiveAmountsAsRefund(row.id).fold(Decimals.ZERO, Decimal::add) <= row.amount
         }
         val broken = links.filter { link ->
             val purchase = rows[link.purchaseId]
@@ -363,8 +366,8 @@ interface RefundLinkDao {
         val keeper = getTransaction(toId)
         if (keeper != null) {
             val goal = isGoalLinked(toId)
-            var asPurchase = getLiveAmountsAsPurchase(toId).fold(BigDecimal.ZERO, BigDecimal::add)
-            var asRefund = getLiveAmountsAsRefund(toId).fold(BigDecimal.ZERO, BigDecimal::add)
+            var asPurchase = getLiveAmountsAsPurchase(toId).fold(Decimals.ZERO, Decimal::add)
+            var asRefund = getLiveAmountsAsRefund(toId).fold(Decimals.ZERO, Decimal::add)
             for (link in moving) {
                 val onPurchaseSide = link.purchaseId == fromId
                 val otherId = if (onPurchaseSide) link.refundId else link.purchaseId
@@ -372,7 +375,7 @@ interface RefundLinkDao {
                 val other = getTransaction(otherId) ?: continue
                 if (goal || !other.currency.equals(keeper.currency, ignoreCase = true)) continue
                 // A link to a row in the trash counts nowhere, so it takes none of the keeper's room.
-                val share = if (other.isDeleted) BigDecimal.ZERO else link.amount
+                val share = if (other.isDeleted) Decimals.ZERO else link.amount
                 if (onPurchaseSide) {
                     if (!MoneyBack.holdsAsPurchase(keeper) || isLinked(toId, otherId) || asPurchase + share > keeper.amount) continue
                     insertLinks(listOf(link.copy(id = 0, purchaseId = toId)))
@@ -393,7 +396,7 @@ interface RefundLinkDao {
     }
 }
 
-private fun List<BigDecimal>.sumOrNull(): BigDecimal? = if (isEmpty()) null else fold(BigDecimal.ZERO, BigDecimal::add)
+private fun List<Decimal>.sumOrNull(): Decimal? = if (isEmpty()) null else fold(Decimals.ZERO, Decimal::add)
 
-private fun sameAmount(a: BigDecimal?, b: BigDecimal?): Boolean =
+private fun sameAmount(a: Decimal?, b: Decimal?): Boolean =
     if (a == null || b == null) a == b else a.compareTo(b) == 0

@@ -5,9 +5,9 @@ import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Update
+import com.pennywiseai.core.dates.LocalDateTime
 import com.pennywiseai.tracker.data.database.entity.*
 import kotlinx.coroutines.flow.Flow
-import java.time.LocalDateTime
 
 @Dao
 interface WebhookProfileDao {

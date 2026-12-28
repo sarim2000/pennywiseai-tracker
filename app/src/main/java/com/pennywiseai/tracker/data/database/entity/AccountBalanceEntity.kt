@@ -4,11 +4,12 @@ import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.currentDateTime
+import com.pennywiseai.core.decimal.Decimal
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
-import java.math.BigDecimal
-import java.time.LocalDateTime
 
 @Entity(
     tableName = "account_balances",
@@ -32,7 +33,7 @@ data class AccountBalanceEntity(
 
     @ColumnInfo(name = "balance")
     @Contextual
-    val balance: BigDecimal,
+    val balance: Decimal,
 
     @ColumnInfo(name = "timestamp")
     @Contextual
@@ -43,7 +44,7 @@ data class AccountBalanceEntity(
 
     @ColumnInfo(name = "credit_limit")
     @Contextual
-    val creditLimit: BigDecimal? = null,
+    val creditLimit: Decimal? = null,
 
     @ColumnInfo(name = "is_credit_card", defaultValue = "0")
     val isCreditCard: Boolean = false,
@@ -59,7 +60,7 @@ data class AccountBalanceEntity(
 
     @ColumnInfo(name = "created_at")
     @Contextual
-    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val createdAt: LocalDateTime = currentDateTime(),
 
     @ColumnInfo(name = "currency", defaultValue = "INR")
     val currency: String = "INR",
@@ -76,10 +77,10 @@ data class AccountBalanceEntity(
     // Per-account low-balance alert threshold (#509). null = no alert set (off).
     // Account-level (same value on every balance row for a bank_name/account_last4),
     // like alias/profileId. @Contextual so the backup serializer emits the
-    // BigDecimal as a plain string and old backups without the key default to null.
+    // Decimal as a plain string and old backups without the key default to null.
     @ColumnInfo(name = "lowBalanceThreshold")
     @Contextual
-    val lowBalanceThreshold: BigDecimal? = null,
+    val lowBalanceThreshold: Decimal? = null,
 
     // A credit card's bill, as the user entered it. Account-level like alias:
     // the same on every row of the account, null on legacy rows ("unknown").
@@ -90,7 +91,7 @@ data class AccountBalanceEntity(
     /** The last statement's amount, in [currency]. */
     @ColumnInfo(name = "card_bill_amount", defaultValue = "NULL")
     @Contextual
-    val cardBillAmount: BigDecimal? = null,
+    val cardBillAmount: Decimal? = null,
 
     /** When [cardBillAmount] was entered: it belongs to the statement closed by then. */
     @ColumnInfo(name = "card_bill_as_of", defaultValue = "NULL")
@@ -104,7 +105,7 @@ data class AccountBalanceEntity(
      */
     @ColumnInfo(name = "invested_base", defaultValue = "NULL")
     @Contextual
-    val investedBase: BigDecimal? = null,
+    val investedBase: Decimal? = null,
 
     /**
      * The user picked [currency] (Add Account, or a new one in Edit Account), so it is the

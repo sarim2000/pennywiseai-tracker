@@ -1,13 +1,14 @@
 package com.pennywiseai.tracker.data.database.dao
 
 import androidx.room3.*
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.decimal.Decimal
+import com.pennywiseai.core.decimal.Decimals
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.model.MerchantSuggestion
 import com.pennywiseai.tracker.data.model.MerchantSuggestions
 import kotlinx.coroutines.flow.Flow
-import java.math.BigDecimal
-import java.time.LocalDateTime
 
 /** A transfer's source bank. A source with no bank that is the row's own account is at the
  * row's bank, as shiftTransferLeg reads it. */
@@ -257,10 +258,10 @@ interface TransactionDao {
 
     @Transaction
     @Query("SELECT amount FROM loan_shares WHERE transaction_id = :transactionId")
-    suspend fun getShareAmounts(transactionId: Long): List<BigDecimal>
+    suspend fun getShareAmounts(transactionId: Long): List<Decimal>
 
     @Query("UPDATE transactions SET lent_shares_total = :total, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE id = :transactionId")
-    suspend fun setLentSharesTotal(transactionId: Long, total: BigDecimal?)
+    suspend fun setLentSharesTotal(transactionId: Long, total: Decimal?)
 
     @Query("UPDATE loan_shares SET transaction_id = :toId WHERE transaction_id = :fromId")
     suspend fun repointShares(fromId: Long, toId: Long)
@@ -273,7 +274,7 @@ interface TransactionDao {
     suspend fun syncLentSharesTotal(transactionId: Long) {
         val current = getTransactionById(transactionId) ?: return
         val amounts = getShareAmounts(transactionId)
-        val total = if (amounts.isEmpty()) null else amounts.fold(BigDecimal.ZERO, BigDecimal::add)
+        val total = if (amounts.isEmpty()) null else amounts.fold(Decimals.ZERO, Decimal::add)
         val same = if (total == null || current.lentSharesTotal == null) total == current.lentSharesTotal
         else total.compareTo(current.lentSharesTotal) == 0
         if (!same) setLentSharesTotal(transactionId, total)
@@ -293,7 +294,7 @@ interface TransactionDao {
         val keeper = getTransactionById(toId) ?: return false
         val fits = keeper.transactionType == TransactionType.EXPENSE && keeper.loanId == null &&
             getShareAmounts(toId).isEmpty() && keeper.currency.equals(from.currency, ignoreCase = true) &&
-            moving.fold(BigDecimal.ZERO, BigDecimal::add) <= keeper.amount
+            moving.fold(Decimals.ZERO, Decimal::add) <= keeper.amount
         if (!fits) return false
         repointShares(fromId, toId)
         syncLentSharesTotal(fromId)
@@ -807,10 +808,10 @@ interface TransactionDao {
     )
     suspend fun repairParsedAmount(
         id: Long,
-        amount: BigDecimal,
+        amount: Decimal,
         currency: String,
         now: LocalDateTime,
-        expectedAmount: BigDecimal,
+        expectedAmount: Decimal,
         expectedCurrency: String
     ): Int
 
@@ -1182,7 +1183,7 @@ interface TransactionDao {
     """)
     suspend fun findPotentialDuplicatesByReference(
         reference: String,
-        amount: BigDecimal,
+        amount: Decimal,
         transactionType: TransactionType,
         currency: String,
         accountNumber: String?,
@@ -1211,7 +1212,7 @@ interface TransactionDao {
         AND date_time BETWEEN :dateStart AND :dateEnd
     """)
     suspend fun getTransactionByAmountAndDateIncludingDeleted(
-        amount: BigDecimal,
+        amount: Decimal,
         dateStart: LocalDateTime,
         dateEnd: LocalDateTime
     ): List<TransactionEntity>
@@ -1224,7 +1225,7 @@ interface TransactionDao {
         AND date_time BETWEEN :dateStart AND :dateEnd
     """)
     suspend fun getTransactionByAmountAndDate(
-        amount: BigDecimal,
+        amount: Decimal,
         dateStart: LocalDateTime,
         dateEnd: LocalDateTime
     ): List<TransactionEntity>
@@ -1284,7 +1285,7 @@ data class StoredHash(
 data class ImportMatchRow(
     @androidx.room3.ColumnInfo(name = "date_time") val dateTime: LocalDateTime,
     @androidx.room3.ColumnInfo(name = "merchant_name") val merchantName: String,
-    val amount: java.math.BigDecimal,
+    val amount: Decimal,
     @androidx.room3.ColumnInfo(name = "transaction_type") val transactionType: com.pennywiseai.tracker.data.database.entity.TransactionType,
     val currency: String,
     @androidx.room3.ColumnInfo(name = "bank_name") val bankName: String?,

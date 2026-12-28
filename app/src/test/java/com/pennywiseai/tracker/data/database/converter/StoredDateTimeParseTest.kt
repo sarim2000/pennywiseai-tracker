@@ -1,17 +1,16 @@
 package com.pennywiseai.tracker.data.database.converter
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.random.Random
 
-/** The fast path must read every stored date-time exactly as the formatters did. */
+/** The converters must read every stored date-time exactly as java.time's formatters did. */
 class StoredDateTimeParseTest {
     private val converters = Converters()
 
-    /** What toLocalDateTime did before the fast path. */
+    /** What toLocalDateTime did with java.time. */
     private fun formatterParse(text: String): Result<LocalDateTime> = runCatching {
         try {
             LocalDateTime.parse(text, DateTimeFormatter.ISO_LOCAL_DATE_TIME)
@@ -56,11 +55,5 @@ class StoredDateTimeParseTest {
             "2026-11-01", "", "garbage", "2026-11-01T10:00:00Z", "2026-11-01T10:00:00,5", "２０２６-11-01T10:00:00",
             "0000-01-01T10:00:00", "0000-01-01 10:00:00",
         ).forEach(::assertSameAsFormatters)
-    }
-
-    @Test
-    fun `shapes the fast path does not know are left to the formatters`() {
-        listOf("2026-11-01 10:00", "2026-11-01t10:00:00", "2026-10-31 24:00:00", "2026-02-30 10:00:00")
-            .forEach { assertNull(it, parseStoredDateTime(it)) }
     }
 }

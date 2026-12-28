@@ -1,9 +1,9 @@
 package com.pennywiseai.tracker.data.database.dao
 
 import androidx.room3.*
+import com.pennywiseai.core.dates.LocalDate
 import com.pennywiseai.tracker.data.database.entity.RecurringTransactionEntity
 import kotlinx.coroutines.flow.Flow
-import java.time.LocalDate
 
 @Dao
 interface RecurringTransactionDao {

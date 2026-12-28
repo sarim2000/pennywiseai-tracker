@@ -4,8 +4,8 @@ import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
-import java.math.BigDecimal
-import java.time.LocalDateTime
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.decimal.Decimal
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 
@@ -33,7 +33,7 @@ data class ExchangeRateEntity(
 
     @ColumnInfo(name = "rate")
     @Contextual
-    val rate: BigDecimal,
+    val rate: Decimal,
 
     @ColumnInfo(name = "provider")
     val provider: String,

@@ -48,7 +48,6 @@ import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.presentation.accounts.icon
 import com.pennywiseai.tracker.presentation.common.ReceiptPreview
 import com.pennywiseai.tracker.presentation.transactions.CountsAsInvested
-import com.pennywiseai.tracker.presentation.transactions.GroupBottomSheet
 import com.pennywiseai.tracker.presentation.transactions.InvestIntoChips
 import com.pennywiseai.tracker.presentation.transactions.transactionTypeLabel
 import com.pennywiseai.tracker.ui.UiText
@@ -57,6 +56,7 @@ import com.pennywiseai.tracker.ui.components.CategoryChip
 import com.pennywiseai.tracker.ui.components.CategoryEditDialog
 import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
+import com.pennywiseai.tracker.ui.components.GroupBottomSheet
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
@@ -103,6 +103,9 @@ fun TransactionTabContent(
     onAddAccount: () -> Unit = {}
 ) {
     val uiState by viewModel.transactionUiState.collectAsStateWithLifecycle()
+    // Without a pick, a running trip takes the row by itself.
+    val groups by viewModel.groups.collectAsStateWithLifecycle()
+    val shownGroup = uiState.group ?: tripClaiming(groups, uiState.transactionType, uiState.isRecurring, uiState.date).takeIf { uiState.joinTrip }
     val categories by viewModel.transactionCategories.collectAsStateWithLifecycle()
     val mostUsedCategories by viewModel.mostUsedCategories.collectAsStateWithLifecycle()
     // Non-null while the create dialog is open: its pre-filled name (#1058).
@@ -340,10 +343,6 @@ fun TransactionTabContent(
 
             alreadyRecorded?.let { AlreadyRecordedNote(it) }
 
-            // Without a pick, a running trip takes the row by itself.
-            val groups by viewModel.groups.collectAsStateWithLifecycle()
-            val shownGroup = uiState.group ?: tripClaiming(groups, uiState.transactionType, uiState.isRecurring, uiState.date)
-
             // ── More details: time, notes, reference, tags, budget impact, receipt ──
             val filled = listOfNotNull(
                 stringResource(R.string.add_detail_notes).takeIf { uiState.notes.isNotBlank() },
@@ -434,9 +433,8 @@ fun TransactionTabContent(
         }
 
         if (showGroupSheet) {
-            val groups by viewModel.groups.collectAsStateWithLifecycle()
             GroupBottomSheet(
-                currentGroup = uiState.group,
+                currentGroup = shownGroup,
                 availableGroups = groups,
                 onDismiss = { showGroupSheet = false },
                 onAddToGroup = { id -> viewModel.updateTransactionGroup(groups.find { it.id == id }); showGroupSheet = false },

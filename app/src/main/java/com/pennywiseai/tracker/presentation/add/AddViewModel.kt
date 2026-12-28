@@ -690,8 +690,9 @@ class AddViewModel @Inject constructor(
         }
     }
 
+    /** Null is "Remove": the entry then stays out of a running trip too. */
     fun updateTransactionGroup(group: TransactionGroupEntity?) {
-        _transactionUiState.update { it.copy(group = group) }
+        _transactionUiState.update { it.copy(group = group, joinTrip = group != null) }
     }
 
     /** Puts the saved row in the chosen group, created now if it's a new one. */
@@ -967,7 +968,8 @@ class AddViewModel @Inject constructor(
                         currency = state.currency,
                         receiptPath = receiptPath,
                         budgetCategory = state.budgetCategory,
-                        budgetImpactType = state.budgetImpactType
+                        budgetImpactType = state.budgetImpactType,
+                        joinTrip = state.joinTrip
                     )
                 } finally {
                     if (id == -1L) receiptPath?.let(receiptManager::deleteReceipt)
@@ -976,8 +978,8 @@ class AddViewModel @Inject constructor(
             }
             if (receiptSaveFailed) return@launch
             onTransactionOutcome(outcome, R.string.add_error_save_transaction, onSuccess) {
-                joinGroup(state.group, savedId)
                 bookedFromSuggestion(selectedAccount)
+                joinGroup(state.group, savedId)
             }
         }
     }
@@ -1053,10 +1055,10 @@ class AddViewModel @Inject constructor(
                 ).also { savedId = it }
             }
             onTransactionOutcome(outcome, R.string.add_error_save_transfer, onSuccess) {
-                joinGroup(state.group, savedId)
                 // A suggestion saved as a transfer is handled too (#994).
                 // The SMS speaks for one leg: the receiving account for a credit, the paying one otherwise.
                 bookedFromSuggestion(if (draftType == TransactionType.INCOME) to else from)
+                joinGroup(state.group, savedId)
             }
         }
     }
@@ -1273,6 +1275,8 @@ data class TransactionUiState(
     val tags: List<String> = emptyList(),
     /** Where the row goes once saved; a group with no id yet is created then. */
     val group: TransactionGroupEntity? = null,
+    /** Whether a running trip may take the row when no [group] is picked. */
+    val joinTrip: Boolean = true,
     val isRecurring: Boolean = false,
     val isLoading: Boolean = false,
     val error: UiText? = null,
@@ -1379,7 +1383,7 @@ data class SubscriptionUiState(
 
 /** The fields that hold the user's typing (or a receipt), not the ones a form fills by itself. */
 private fun typed(t: TransactionUiState, s: SubscriptionUiState): List<Any?> = listOf(
-    t.amount, t.merchant, t.notes, t.reference, t.tags, t.receiptUri,
+    t.amount, t.merchant, t.notes, t.reference, t.tags, t.group, t.receiptUri,
     s.serviceName, s.amount, s.notes, s.totalPayments, s.paymentsMade
 )
 

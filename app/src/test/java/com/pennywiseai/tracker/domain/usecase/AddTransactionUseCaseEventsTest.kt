@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.data.model.TransactionDraft
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.utils.Money
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
@@ -50,7 +51,7 @@ class AddTransactionUseCaseEventsTest {
     }
 
     private fun insertReturns(id: Long) {
-        coEvery { balances.insertTransactionWithBalance(any(), any(), any()) } returns id
+        coEvery { balances.insertTransactionWithBalance(any(), any(), any(), any()) } returns id
         coEvery { balances.insertTransferWithBalance(any(), any(), any(), any(), any()) } returns id
     }
 
@@ -129,5 +130,14 @@ class AddTransactionUseCaseEventsTest {
         )
         runBlocking { useCase.executeAll(listOf(draft, draft.copy(type = TransactionType.INCOME))) }
         assertEquals(emptyList<TransactionEvent>(), heard)
+    }
+
+    @Test
+    fun `an entry kept out of the running trip is saved that way`() {
+        insertReturns(1L)
+        add(TransactionType.EXPENSE)
+        coVerify(exactly = 1) { balances.insertTransactionWithBalance(any(), any(), any(), joinTrip = true) }
+        runBlocking { useCase.execute(BigDecimal.TEN, "Shop", "Food", TransactionType.EXPENSE, LocalDateTime.now(), joinTrip = false) }
+        coVerify(exactly = 1) { balances.insertTransactionWithBalance(any(), any(), any(), joinTrip = false) }
     }
 }

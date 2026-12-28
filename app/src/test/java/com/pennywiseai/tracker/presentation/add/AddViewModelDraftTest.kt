@@ -22,6 +22,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
 import java.time.LocalDateTime
@@ -140,7 +142,7 @@ class AddViewModelDraftTest {
     @Test
     fun `a saved transaction joins the group picked on the form`() {
         coEvery {
-            addTransaction.execute(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            addTransaction.execute(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
         } returns 7L
         withDraft(TransactionType.EXPENSE, "amount" to "12", "merchant" to "Shop") { vm ->
             vm.updateTransactionCategory("Others")
@@ -153,6 +155,19 @@ class AddViewModelDraftTest {
             vm.updateTransactionGroup(TransactionGroupEntity(name = "New trip"))
             vm.saveTransaction {}
             coVerify(exactly = 1) { groupRepository.createGroupWithTransaction("New trip", null, 7L) }
+        }
+    }
+
+    @Test
+    fun `removing the group keeps the entry out of a running trip, and leaving asks first`() {
+        withDraft(TransactionType.EXPENSE) { vm ->
+            assertTrue(vm.transactionUiState.value.joinTrip)
+            vm.updateTransactionGroup(TransactionGroupEntity(name = "New trip"))
+            assertTrue(vm.hasUnsavedChanges.value)
+            vm.updateTransactionGroup(null)
+            assertFalse(vm.transactionUiState.value.joinTrip)
+            vm.updateTransactionGroup(TransactionGroupEntity(id = 3, name = "Trip"))
+            assertTrue(vm.transactionUiState.value.joinTrip)
         }
     }
 }

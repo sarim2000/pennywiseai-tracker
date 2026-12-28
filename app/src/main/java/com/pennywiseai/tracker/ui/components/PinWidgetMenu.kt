@@ -13,9 +13,9 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -24,9 +24,8 @@ import com.pennywiseai.tracker.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The launcher's last answer: a collapsing top bar builds its menu again, and the button must not blink. */
-@Volatile
-private var lastCanPin = false
+/** The launcher's last answer, shared: a collapsing top bar shows its menu twice, and the button must not blink. */
+private var launcherCanPin by mutableStateOf(false)
 
 /**
  * Whether the launcher can pin a widget; its last answer (at first, no) until it has replied. It's a
@@ -35,10 +34,8 @@ private var lastCanPin = false
 @Composable
 fun rememberCanPin(isSupported: (Context) -> Boolean): Boolean {
     val context = LocalContext.current
-    val canPin by produceState(lastCanPin) {
-        value = withContext(Dispatchers.IO) { isSupported(context) }.also { lastCanPin = it }
-    }
-    return canPin
+    LaunchedEffect(Unit) { launcherCanPin = withContext(Dispatchers.IO) { isSupported(context) } }
+    return launcherCanPin
 }
 
 /**

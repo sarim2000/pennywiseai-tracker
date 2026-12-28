@@ -196,9 +196,11 @@ open class TransactionRepository @Inject constructor(
      * "Not a transfer" (#801): turns both rows of a marked pair back into the expense and
      * the income they were. Balances stay untouched, as in [markAsTransferPair]. False, with
      * nothing written, when [transactionId] isn't in a pair or a row's side can't be told.
+     * One database transaction holds the reads and both writes, so it never leaves half a
+     * pair or undoes an edit made meanwhile.
      */
-    suspend fun unmarkTransferPair(transactionId: Long): Boolean = withContext(NonCancellable) {
-        val unpaired = transactionDao.getTransactionById(transactionId)?.let { unpairedRows(it) } ?: return@withContext false
+    suspend fun unmarkTransferPair(transactionId: Long): Boolean = goalRepository.writeAndCap(transactionId) {
+        val unpaired = transactionDao.getTransactionById(transactionId)?.let { unpairedRows(it) } ?: return@writeAndCap false
         unpaired.forEach { updateTransaction(it) }
         true
     }

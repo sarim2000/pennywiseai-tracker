@@ -89,14 +89,12 @@ internal fun WhichAccountSheet(
                     onCheckedChange = null,
                     modifier = Modifier.minimumInteractiveComponentSize()
                 )
-                Column {
-                    Text(stringResource(R.string.which_account_remember), style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        stringResource(R.string.which_account_remember_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                RowLabels(
+                    title = stringResource(R.string.which_account_remember),
+                    subtitle = stringResource(R.string.which_account_remember_hint),
+                    titleMaxLines = Int.MAX_VALUE,
+                    subtitleMaxLines = Int.MAX_VALUE
+                )
             }
         }
     }

@@ -106,6 +106,25 @@ class ICICIBankParserTest {
                 )
             ),
             ParserTestCase(
+                name = "AutoPay mandate set up, no money moved",
+                message = "Your AutoPay mandate with ASPRESENTED is successfully created towards MUTUAL FUNDS NC from 01-Jan-30 to 01-Jan-60 for Rs 15000.00, RRN 100000000003-ICICI Bank.",
+                sender = "AX-ICICIT-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "iWish flexible recurring deposit",
+                message = "ICICI Bank Acc XX123 debited Rs. 39.00 on 01-Jan-30 InfoINF*IWISH ABC.Avl Bal Rs. 1,00,000.29.To dispute call 18002662 or SMS BLOCK 123 to 9215676766",
+                sender = "TX-ICICIT-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("39.00"),
+                    currency = "INR",
+                    type = TransactionType.INVESTMENT,
+                    merchant = "ICICI Bank iWish",
+                    accountLast4 = "123",
+                    balance = BigDecimal("100000.29")
+                )
+            ),
+            ParserTestCase(
                 name = "Future autopay notification",
                 message = "Your account will be debited with Rs 649.00 on 03-Oct-25 towards Netflix Entertainment Ser for AutoPay MERCHANTMANDATE, RRN 421723106963-ICICI Bank.",
                 sender = "AX-ICICIT-S",

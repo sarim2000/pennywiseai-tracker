@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.automirrored.filled.Input
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.AccountBalance
@@ -122,6 +123,8 @@ internal fun TransactionReceipt(
     whatWasThis: @Composable () -> Unit = {},
     onCategoryClick: () -> Unit = {},
     onEditClick: () -> Unit = {},
+    /** Set when the message named no account and one can be picked (#801). */
+    onAskAccount: (() -> Unit)? = null,
     /** True when [whatWasThis] will draw a row, so the unsorted nudge can step aside. */
     hasClassificationAction: Boolean = false
 ) {
@@ -155,7 +158,8 @@ internal fun TransactionReceipt(
                 splits = splits,
                 hasSplits = hasSplits,
                 onCategoryClick = onCategoryClick,
-                onEditClick = onEditClick
+                onEditClick = onEditClick,
+                onAskAccount = onAskAccount
             )
         )
 
@@ -521,7 +525,8 @@ private fun primaryRows(
     splits: List<SplitItem>,
     hasSplits: Boolean,
     onCategoryClick: () -> Unit,
-    onEditClick: () -> Unit
+    onEditClick: () -> Unit,
+    onAskAccount: (() -> Unit)?
 ): List<DetailRowSlot> {
     val isSplit = hasSplits && splits.isNotEmpty()
     val categoryText = when {
@@ -582,6 +587,22 @@ private fun primaryRows(
                     TransferFlowRow(
                         fromValue = maskedLeg(transaction.fromAccount!!, transaction.fromBankName),
                         toValue = maskedLeg(transaction.toAccount!!, transaction.toBankName)
+                    )
+                }
+            }
+        } else if (onAskAccount != null) {
+            add { position ->
+                GroupedRow(position = position, onClick = onAskAccount) {
+                    DetailIcon(Icons.Outlined.AccountBalance)
+                    RowLabels(
+                        title = stringResource(R.string.which_account_title),
+                        subtitle = stringResource(R.string.which_account_row_hint, transaction.bankName.orEmpty())
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(Dimensions.Icon.inline)
                     )
                 }
             }

@@ -152,7 +152,7 @@ internal class ScanHarness(
     private val rules = mockk<RuleRepository>(relaxed = true)
     private val tags = mockk<TagRepository>(relaxed = true)
     val ignored = mockk<IgnoredAccountsStore>(relaxed = true)
-    private val merges = mockk<BankAccountMergeStore>()
+    val merges = mockk<BankAccountMergeStore>()
     private val database = mockk<PennyWiseDatabase>()
 
     init {
@@ -161,6 +161,7 @@ internal class ScanHarness(
             secondArg<suspend () -> Any?>().invoke()
         }
         every { merges.resolve(any()) } answers { firstArg() }
+        coEvery { merges.withNumberlessAccount(any(), any()) } answers { firstArg() }
         every { merges.resolveSuffix(any(), any(), any()) } answers { thirdArg() }
 
         // A relaxed mock answers a nullable lookup with a mock, not null.

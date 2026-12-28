@@ -675,6 +675,7 @@ fun PennyWiseNavHost(
                                 backStack.navigate(BalanceHistory(bankName, accountLast4))
                             },
                             onNavigateToNetWorth = { backStack.navigate(NetWorth()) },
+                            onNavigateToMissingAccounts = { backStack.navigate(missingAccountTransactions) },
                         )
                     }
 

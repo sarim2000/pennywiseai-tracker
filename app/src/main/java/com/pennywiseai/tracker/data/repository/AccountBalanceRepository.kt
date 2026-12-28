@@ -156,16 +156,29 @@ open class AccountBalanceRepository @Inject constructor(
         amount: BigDecimal,
         rebuildStartedAt: LocalDateTime? = null
     ): AccountBalanceEntity? = database.withTransaction {
-        val latest = accountBalanceDao.getLatestBalance(bankName, accountLast4) ?: return@withTransaction null
+        insertEffectAt(bankName, accountLast4, at, transactionId, rebuildStartedAt) { latest ->
+            BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount)
+        }
+    }
+
+    /** The row [insertTransferLegBalance] describes, for any [effect] on the account's latest row. */
+    private suspend fun insertEffectAt(
+        bankName: String,
+        accountLast4: String,
+        at: LocalDateTime,
+        transactionId: Long?,
+        rebuildStartedAt: LocalDateTime? = null,
+        effect: (latest: AccountBalanceEntity) -> BigDecimal
+    ): AccountBalanceEntity? {
+        val latest = accountBalanceDao.getLatestBalance(bankName, accountLast4) ?: return null
         var stamp = at
         while (accountBalanceDao.existsBalanceAt(bankName, accountLast4, stamp)) stamp = stamp.plusNanos(1_000_000)
         val prior = accountBalanceDao.getBalanceAtOrBefore(bankName, accountLast4, stamp)
-        if (!legAddsToSameCurrency(prior, latest)) return@withTransaction null
-        insertSmsTransactionBalance(bankName, accountLast4, stamp, rebuildStartedAt) { before ->
+        if (!legAddsToSameCurrency(prior, latest)) return null
+        return insertSmsTransactionBalance(bankName, accountLast4, stamp, rebuildStartedAt) { before ->
             latest.copy(
                 id = 0,
-                balance = (before ?: BigDecimal.ZERO) +
-                    BalanceCalculator.transferLegEffect(latest.isLiability, incoming, amount),
+                balance = (before ?: BigDecimal.ZERO) + effect(latest),
                 timestamp = stamp,
                 transactionId = transactionId,
                 creditLimit = prior?.creditLimit ?: latest.creditLimit,
@@ -859,8 +872,10 @@ open class AccountBalanceRepository @Inject constructor(
      * moves only when no such row follows. No row is written. A transaction with no
      * row on the account never reached its balance, so taking it back or putting it
      * back changes nothing. Only an edit that puts a transaction on an account it had
-     * no row on (an account move, a conversion to a transfer) still writes a signed
-     * row stamped now, the latest figure being all it has to go on (#636).
+     * no row on (an account move, a conversion to a transfer) writes a new one: a
+     * message's payment moved to an account at its own time, so a later bank-stated
+     * balance stands (#801), anything else a signed row stamped now, the latest figure
+     * being all it has to go on (#636).
      */
     suspend fun applyTransactionBalanceShift(
         original: TransactionEntity?,
@@ -1240,6 +1255,16 @@ open class AccountBalanceRepository @Inject constructor(
         var effect = BalanceCalculator.signedBalanceEffect(latest.isLiability, type, amount)
         if (revert) effect = effect.negate()
         if (effect.signum() == 0) return
+        // A payment read from a message goes in at its own time, so a balance the bank stated
+        // since, which already counts it, is left alone (#801). Before the account's first
+        // known balance there is nothing for it to move.
+        if (txn.smsBody != null) {
+            if (accountBalanceDao.getBalanceAtOrBefore(bank, acct, txn.dateTime) == null &&
+                accountBalanceDao.getBalanceRowsAfterPage(bank, acct, txn.dateTime, null, 1).firstOrNull()?.derived == false
+            ) return
+            insertEffectAt(bank, acct, txn.dateTime, transactionId) { effect }
+            return
+        }
         insertBalanceDelta(bank, acct, effect, LocalDateTime.now(), transactionId)
     }
 
@@ -1614,6 +1639,38 @@ open class AccountBalanceRepository @Inject constructor(
     }
 
     /**
+     * [reflectTransactionEdit] for a payment whose message named no account ([original]) and is
+     * now on the one the user picked ([updated], #801). A balance the message stated is this
+     * account's, so it is kept as the bank's figure. A hand-kept account's balance was typed in
+     * after any payment older than the account itself, and already counts it.
+     */
+    suspend fun reflectAccountPicked(original: TransactionEntity, updated: TransactionEntity) = database.withTransaction {
+        val bank = updated.bankName ?: return@withTransaction
+        val acct = updated.accountNumber ?: return@withTransaction
+        val latest = getLatestBalance(bank, acct) ?: return@withTransaction
+        val opening = accountBalanceDao.getOpeningRow(bank, acct)
+        val stated = updated.balanceAfter
+        when {
+            isManualAccount(bank, acct) ->
+                if (opening != null && updated.dateTime < opening.timestamp) holdManualBalance(opening)
+                else settleManualBalance(bank, acct, updated)
+            stated != null && !latest.isLiability && bank == original.bankName && updated.currency == accountCurrency(latest) ->
+                insertSmsTransactionBalance(bank, acct, updated.dateTime) {
+                    latest.copy(
+                        id = 0,
+                        balance = stated,
+                        timestamp = updated.dateTime,
+                        transactionId = updated.id,
+                        smsSource = updated.smsBody?.take(500),
+                        sourceType = "TRANSACTION",
+                        createdAt = LocalDateTime.now()
+                    )
+                }
+            else -> reflectTransactionEdit(original, updated)
+        }
+    }
+
+    /**
      * Ensures a manual account has an OPENING anchor, deriving it once so the
      * currently-displayed balance is preserved: opening = currentBalance − Σtxns.
      * No-op if an anchor already exists or the account has no balance row yet.
@@ -1678,7 +1735,7 @@ open class AccountBalanceRepository @Inject constructor(
      *
      * No-op for an account with no OPENING row (an SMS-only wallet stays SMS-only), for a
      * card or loan, for a balance in another currency than the account's, and for an SMS
-     * no newer than the manual balance: an older message found by a rescan is not the
+     * no newer than the manual balance (false in all of these): an older message found by a rescan is not the
      * balance now, and neither is one from before the user last set the balance by hand.
      */
     suspend fun anchorManualBalanceToSms(
@@ -1687,20 +1744,62 @@ open class AccountBalanceRepository @Inject constructor(
         balance: BigDecimal,
         currency: String,
         at: LocalDateTime
-    ) {
+    ): Boolean =
         // One transaction: an account edit can't change the currency between the check and the write.
         database.withTransaction {
-            val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return@withTransaction
-            if (opening.isLiability || opening.isInvestment || !opening.currency.equals(currency, ignoreCase = true)) return@withTransaction
+            val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return@withTransaction false
+            if (opening.isLiability || opening.isInvestment || !opening.currency.equals(currency, ignoreCase = true)) return@withTransaction false
             val manual = accountBalanceDao.getManualCurrentRow(bankName, accountLast4)
-            if (manual != null && !at.isAfter(manual.timestamp)) return@withTransaction
+            if (manual != null && !at.isAfter(manual.timestamp)) return@withTransaction false
             val sum = signedTransactionSum(bankName, accountLast4, opening.currency)
             accountBalanceDao.updateBalanceById(opening.id, balance - sum)
             // Dated just after the SMS, not "now": a scan that reads several past messages
             // must still accept the next, newer one. A nanosecond later so the row stays the
             // account's latest and doesn't share the SMS row's (bank, account, timestamp) key.
             writeManualCurrentRow(bankName, accountLast4, opening, balance, at.plusNanos(1))
+            true
         }
+
+    /**
+     * Re-derives a manual account after [row], a message's payment, landed on it. A balance the
+     * message stated is this account's when the row still carries it, and wins when it is newer
+     * than the hand-kept figure. A payment older than a balance another of the account's messages
+     * stated is already in that balance, so it changes nothing.
+     */
+    suspend fun settleManualBalance(bankName: String, accountLast4: String, row: TransactionEntity) = database.withTransaction {
+        // Moved here by a rule or as cash from an ATM: the message was about another account.
+        if (row.bankName != bankName || row.accountNumber != accountLast4) {
+            recomputeManualBalance(bankName, accountLast4)
+            return@withTransaction
+        }
+        if (!isManualAccount(bankName, accountLast4)) return@withTransaction
+        val stated = row.balanceAfter
+        if (stated != null && anchorManualBalanceToSms(bankName, accountLast4, stated, row.currency, row.dateTime)) return@withTransaction
+        val opening = accountBalanceDao.getOpeningRow(bankName, accountLast4) ?: return@withTransaction
+        val counted = !opening.isLiability && !opening.isInvestment &&
+            transactionDao.getTransactionsForAccountStrict(bankName, accountLast4).any {
+                it.balanceAfter != null && it.smsBody != null && it.currency == opening.currency &&
+                    it.dateTime > row.dateTime && it.transactionHash != row.transactionHash
+            }
+        if (counted) {
+            holdManualBalance(opening)
+            return@withTransaction
+        }
+        // Dated by the payment, not "now": a scan reads past messages, and a newer one may
+        // still state a balance.
+        val latest = accountBalanceDao.getLatestBalance(bankName, accountLast4)?.timestamp
+        val current = opening.balance + signedTransactionSum(bankName, accountLast4, opening.currency)
+        writeManualCurrentRow(
+            bankName, accountLast4, opening, current,
+            listOfNotNull(latest, row.dateTime).max().plusNanos(1)
+        )
+    }
+
+    /** Keeps the shown balance of [opening]'s manual account after a row it already counts was added. */
+    private suspend fun holdManualBalance(opening: AccountBalanceEntity) {
+        val shown = accountBalanceDao.getLatestBalance(opening.bankName, opening.accountLast4) ?: return
+        val sum = signedTransactionSum(opening.bankName, opening.accountLast4, opening.currency)
+        accountBalanceDao.updateBalanceById(opening.id, shown.balance - sum)
     }
 
     /**

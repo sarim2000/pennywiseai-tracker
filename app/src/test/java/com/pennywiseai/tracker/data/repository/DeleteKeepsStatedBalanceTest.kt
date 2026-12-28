@@ -704,6 +704,52 @@ class DeleteKeepsStatedBalanceTest {
         assertEquals(listOf(9 to "1000.00", 10 to "900.00", 11 to "850.00"), history())
     }
 
+    /** Transaction 9, a debit of 40 at [hour] whose SMS named no account, put on the account (#801). */
+    private fun assignNumberless(hour: Int, statedBalance: String? = null): TransactionEntity {
+        stated[9] = statedBalance != null
+        types[9] = TransactionType.EXPENSE to "40.00"
+        val numberless = txn(9).copy(dateTime = at(hour), smsBody = "test sms 9", accountNumber = null, balanceAfter = statedBalance?.let(::BigDecimal))
+        val assigned = numberless.copy(accountNumber = ACCT)
+        runBlocking { repo.reflectAccountPicked(numberless, assigned) }
+        return assigned
+    }
+
+    @Test
+    fun `an account picked for an old payment keeps the balance the bank stated since`() {
+        withLaterAnchor()
+        val before = snapshot()
+        val assigned = assignNumberless(10)
+        assertEquals("680.00", latest().balance.toPlainString())
+        // Its own row, the derived one it shares the hour with untouched, the later derived one moved.
+        assertEquals(listOf("1000.00", "900.00", "860.00", "810.00", "700.00", "680.00"), history().map { it.second })
+        runBlocking { repo.applyDeleteBalanceShift(assigned) }
+        assertEquals(before.map { it.id to it.balance }, snapshot().filter { it.transactionId != 9L }.map { it.id to it.balance })
+    }
+
+    @Test
+    fun `an account picked for a payment the bank stated nothing after moves the balance, and a delete undoes it`() {
+        withoutLaterAnchor()
+        val assigned = assignNumberless(10)
+        assertEquals("810.00", latest().balance.toPlainString())
+        runBlocking { repo.applyDeleteBalanceShift(assigned) }
+        assertEquals("850.00", latest().balance.toPlainString())
+    }
+
+    @Test
+    fun `an account picked for a payment whose message stated a balance takes that balance`() {
+        withoutLaterAnchor()
+        assignNumberless(12, statedBalance = "500.00")
+        assertEquals("500.00", latest().balance.toPlainString())
+    }
+
+    @Test
+    fun `an account picked for a payment older than its first stated balance writes nothing`() {
+        withoutLaterAnchor()
+        val before = snapshot()
+        assignNumberless(8)
+        assertEquals(before, snapshot())
+    }
+
     private fun latest() = rows.filter { it.bankName == BANK && it.accountLast4 == ACCT }.maxBy { it.timestamp }
 
     private companion object {

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -23,6 +24,8 @@ import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.theme.*
 
+private val TransactionDetailViewModel.AccountInfo.key get() = "${bankName}_$accountLast4"
+
 /** "Which account was this?" (#801), for a payment whose message named no account. */
 @Composable
 internal fun WhichAccountSheet(
@@ -30,8 +33,10 @@ internal fun WhichAccountSheet(
     onDismiss: () -> Unit,
     onSave: (account: TransactionDetailViewModel.AccountInfo, remember: Boolean) -> Unit,
 ) {
-    var picked by remember { mutableStateOf(question.rememberable) }
-    var useForFuture by remember { mutableStateOf(false) }
+    // Saved as the account's key, so a rotation keeps the choice.
+    var pickedKey by rememberSaveable { mutableStateOf(question.rememberable?.key) }
+    val picked = question.accounts.find { it.key == pickedKey }
+    var useForFuture by rememberSaveable { mutableStateOf(false) }
     val canRemember = picked != null && picked == question.rememberable
 
     PennyWiseFormSheet(
@@ -51,7 +56,7 @@ internal fun WhichAccountSheet(
             question.accounts.forEachIndexed { index, account ->
                 GroupedRow(
                     position = ListItemPosition.from(index, question.accounts.size),
-                    onClick = { picked = account },
+                    onClick = { pickedKey = account.key },
                     modifier = Modifier.semantics { selected = picked == account }
                 ) {
                     Icon(

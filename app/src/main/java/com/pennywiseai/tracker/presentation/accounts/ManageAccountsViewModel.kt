@@ -253,8 +253,11 @@ class ManageAccountsViewModel @Inject constructor(
 
     /** Messages that name no account stop going to this one; the user is asked again. */
     fun stopNumberless(bankName: String, accountLast4: String) {
-        bankAccountMerges.forgetNumberless(bankName, accountLast4)
-        loadNumberlessAccounts()
+        viewModelScope.launch {
+            // Waits for a message being saved, so none lands here once the account shows as stopped.
+            BankAccountMergeStore.mutationMutex.withLock { bankAccountMerges.forgetNumberless(bankName, accountLast4) }
+            loadNumberlessAccounts()
+        }
     }
 
     private fun loadHiddenAccounts() {

@@ -152,7 +152,7 @@ internal class ScanHarness(
     private val rules = mockk<RuleRepository>(relaxed = true)
     private val tags = mockk<TagRepository>(relaxed = true)
     val ignored = mockk<IgnoredAccountsStore>(relaxed = true)
-    private val merges = mockk<BankAccountMergeStore>()
+    val merges = mockk<BankAccountMergeStore>()
     private val database = mockk<PennyWiseDatabase>()
 
     init {

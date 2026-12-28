@@ -208,8 +208,10 @@ internal class ScanTransactionWriter(
         val outcome = BankAccountMergeStore.mutationMutex.withLock {
             coroutineScope {
                 val parsedMessage = bankAccountMerges.withNumberlessAccount(parsedInput) {
+                    // A card's leftover row looks like an account until a rebuild re-reads its card.
+                    val leftovers = scanContext.trackedAccounts - scanContext.listedAccounts
                     scanContext.listedAccounts + seenAccounts +
-                        accountBalanceRepository.getAllLatestBalancesOnce().map { it.bankName to it.accountLast4 }
+                        (accountBalanceRepository.getAllLatestBalancesOnce().map { it.bankName to it.accountLast4 } - leftovers)
                 }
                 val parsed = bankAccountMerges.resolve(parsedMessage)
                 // The account came from the user's choice (#801), not from the message.

@@ -14,6 +14,7 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
@@ -32,6 +33,7 @@ import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.MerchantMappingRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
+import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository
 import com.pennywiseai.tracker.domain.repository.RuleRepository
@@ -73,6 +75,7 @@ class AddViewModel @Inject constructor(
     private val transactionRepository: TransactionRepository,
     private val merchantMappingRepository: MerchantMappingRepository,
     private val tagRepository: TagRepository,
+    private val transactionGroupRepository: TransactionGroupRepository,
     private val receiptManager: ReceiptManager,
     private val receiptTextRecognizer: ReceiptTextRecognizer,
     private val unrecognizedSmsRepository: UnrecognizedSmsRepository,
@@ -88,6 +91,9 @@ class AddViewModel @Inject constructor(
 
     /** All known tag names for autocomplete in the add form. */
     val allTagNames: StateFlow<List<String>> = tagRepository.observeAllTagNames()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val groups: StateFlow<List<TransactionGroupEntity>> = transactionGroupRepository.getAllGroups()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // When launched via "Duplicate", this holds the id of the source transaction
@@ -684,6 +690,19 @@ class AddViewModel @Inject constructor(
         }
     }
 
+    fun updateTransactionGroup(group: TransactionGroupEntity?) {
+        _transactionUiState.update { it.copy(group = group) }
+    }
+
+    /** Puts the saved row in the chosen group, created now if it's a new one. */
+    private suspend fun joinGroup(group: TransactionGroupEntity?, transactionId: Long) {
+        when {
+            group == null -> Unit
+            group.id == 0L -> transactionGroupRepository.createGroupWithTransaction(group.name, group.note, transactionId)
+            else -> transactionGroupRepository.addTransactionToGroup(transactionId, group.id)
+        }
+    }
+
     fun updateTransactionCurrency(currency: String) {
         _transactionUiState.update { currentState ->
             // An account in another currency can't take this amount: drop it rather than mix.
@@ -916,6 +935,7 @@ class AddViewModel @Inject constructor(
         viewModelScope.launch {
             val selectedAccount = state.selectedAccount
             var receiptSaveFailed = false
+            var savedId = -1L
             val outcome = saveGate.save {
                 _transactionUiState.update { it.copy(isLoading = true, error = null) }
                 val amount = BigDecimal(state.amount)
@@ -952,10 +972,11 @@ class AddViewModel @Inject constructor(
                 } finally {
                     if (id == -1L) receiptPath?.let(receiptManager::deleteReceipt)
                 }
-                id
+                id.also { savedId = it }
             }
             if (receiptSaveFailed) return@launch
             onTransactionOutcome(outcome, R.string.add_error_save_transaction, onSuccess) {
+                joinGroup(state.group, savedId)
                 bookedFromSuggestion(selectedAccount)
             }
         }
@@ -1011,6 +1032,7 @@ class AddViewModel @Inject constructor(
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
+            var savedId = -1L
             val outcome = saveGate.save {
                 _transactionUiState.update { it.copy(isLoading = true, error = null) }
                 addTransactionUseCase.executeTransfer(
@@ -1028,9 +1050,10 @@ class AddViewModel @Inject constructor(
                     // under the name typed while it was an Investment entry.
                     category = if (to.isInvestment && !from.isInvestment) "Investment" else "Others",
                     merchant = state.merchant.trim().takeIf { it.isNotEmpty() && to.isInvestment && !from.isInvestment } ?: "Transfer"
-                )
+                ).also { savedId = it }
             }
             onTransactionOutcome(outcome, R.string.add_error_save_transfer, onSuccess) {
+                joinGroup(state.group, savedId)
                 // A suggestion saved as a transfer is handled too (#994).
                 // The SMS speaks for one leg: the receiving account for a credit, the paying one otherwise.
                 bookedFromSuggestion(if (draftType == TransactionType.INCOME) to else from)
@@ -1248,6 +1271,8 @@ data class TransactionUiState(
     val notes: String = "",
     val reference: String = "",
     val tags: List<String> = emptyList(),
+    /** Where the row goes once saved; a group with no id yet is created then. */
+    val group: TransactionGroupEntity? = null,
     val isRecurring: Boolean = false,
     val isLoading: Boolean = false,
     val error: UiText? = null,

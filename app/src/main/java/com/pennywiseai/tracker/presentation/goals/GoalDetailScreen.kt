@@ -442,8 +442,10 @@ private fun ContributionRow(c: GoalContributionEntity, currency: String, merchan
     val withdrawal = c.amount.signum() < 0
     val subtitle = buildList {
         add(c.date.format(goalDateFormat))
-        if (c.originalAmount != null && c.originalCurrency != null && !c.originalCurrency.equals(currency, ignoreCase = true)) {
-            add(stringResource(R.string.goal_converted_from, CurrencyFormatter.formatCurrency(c.originalAmount.abs(), c.originalCurrency)))
+        val originalAmount = c.originalAmount
+        val originalCurrency = c.originalCurrency
+        if (originalAmount != null && originalCurrency != null && !originalCurrency.equals(currency, ignoreCase = true)) {
+            add(stringResource(R.string.goal_converted_from, CurrencyFormatter.formatCurrency(originalAmount.abs(), originalCurrency)))
         }
         c.note?.let(::add)
     }.joinToString(" · ")

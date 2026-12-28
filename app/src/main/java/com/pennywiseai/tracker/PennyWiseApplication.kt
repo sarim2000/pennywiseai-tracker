@@ -219,7 +219,7 @@ class PennyWiseApplication : Application(), Configuration.Provider {
                 }
                 shownOnWidgets = visuals
                 com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames.update(categories)
-                val seedColors = com.pennywiseai.shared.data.bootstrap.DefaultCategoryData.ALL.associate { it.name to it.colorHex }
+                val seedColors = com.pennywiseai.tracker.data.database.DefaultCategoryData.ALL.associate { it.name to it.colorHex }
                 val styles = categories.associate {
                     val key = it.builtinKey
                     it.name to CategoryMapping.UserStyle(

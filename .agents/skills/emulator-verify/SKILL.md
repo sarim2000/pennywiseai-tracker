@@ -8,7 +8,7 @@ description: Prove a PennyWise Android change works on an emulator by building t
 This is the "on-device check" row of the Verification table in [AGENTS.md](../../../AGENTS.md).
 Before you start, write down three things: what changed, the flow to exercise
 (entry point, steps, expected result), and whether the Room schema or
-`data/database/` changed.
+`core/database/` changed.
 
 ## Decide the route
 

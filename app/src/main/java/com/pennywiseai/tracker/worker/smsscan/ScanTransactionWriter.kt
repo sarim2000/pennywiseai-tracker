@@ -451,13 +451,14 @@ internal class ScanTransactionWriter(
             )
         } else null
 
+        val linkedAccount = card?.takeIf { it.cardType == CardType.DEBIT }?.accountLast4
         val targetAccount = when {
-            card == null                                                 -> accountLast4
-            card.cardType == CardType.CREDIT                             -> accountLast4
-            card.cardType == CardType.DEBIT && card.accountLast4 != null -> card.accountLast4
+            card == null                                         -> accountLast4
+            card.cardType == CardType.CREDIT                     -> accountLast4
+            linkedAccount != null                                -> linkedAccount
             // A rule made this a credit movement: it still reaches the account, as on live SMS.
-            parsed.type.toEntityType() == TransactionType.CREDIT         -> accountLast4
-            else                                                         -> return
+            parsed.type.toEntityType() == TransactionType.CREDIT -> accountLast4
+            else                                                 -> return
         }
 
         val isCreditCard = card?.cardType == CardType.CREDIT ||

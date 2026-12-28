@@ -125,7 +125,6 @@ app/
 │   │   ├── service/             # LlmService and friends
 │   │   └── repository/          # Repository interfaces
 │   ├── data/                    # Data Layer
-│   │   ├── database/            # Room database, DAOs, entities
 │   │   ├── repository/          # Repository implementations
 │   │   ├── manager/             # SmsTransactionProcessor, sync managers
 │   │   ├── preferences/         # "user_preferences" DataStore (UserPreferencesRepository, focused *Preferences contracts), small per-feature stores
@@ -142,6 +141,7 @@ app/
 core/designsystem/               # PennyWiseTheme, ui.theme tokens, fonts, LocalBlurEffects,
 │                                #   overscroll effect, appearance enums (same packages as before the move)
 │                                #   Android-only for now; becomes Compose Multiplatform later
+core/database/                   # Kotlin Multiplatform: Room database, DAOs, entities, migrations, schemas (package data.database)
 core/dates/                      # Kotlin Multiplatform: LocalDate, LocalDateTime and their stored text
 core/decimal/                    # Kotlin Multiplatform: Decimal, the amount type of common code
 feature/exchangerates/           # Exchange-rates screen + ViewModel (package presentation.exchangerates)
@@ -204,7 +204,8 @@ graph as a whole.
 The `core/*` modules other than `:core:designsystem` are Kotlin Multiplatform
 (`android`, plus `iosArm64` and `iosSimulatorArm64` on Mac hosts), built with the
 `pennywise.kmp.*` plugins ([`build-logic`](#build-logic)) in package
-`com.pennywiseai.core.<name>`. `:core:decimal` and `:core:dates` are the only ones so far. A module is
+`com.pennywiseai.core.<name>`: `:core:decimal`, `:core:dates` and `:core:database` (which kept
+`com.pennywiseai.tracker.data.database`) so far. A module is
 added in the PR that moves code into it, one mechanical, behaviour-preserving PR at
 a time. Its README.md lists what belongs there and what it may depend on.
 
@@ -212,9 +213,9 @@ a time. Its README.md lists what belongs there and what it may depend on.
   `feature/<name>` in package `com.pennywiseai.feature.<name>`, when that
   feature's screens move to shared code. The two existing feature modules stay
   Android libraries until `:core:designsystem` is Compose Multiplatform.
-- **iOS** links `:shared`'s `Shared` framework. It doesn't use `:core:decimal` or `:core:dates` yet; the Android app's `data/database` does.
+- **iOS** links `:shared`'s `Shared` framework. It has its own database and takes only the built-in category list from `:core:database`.
 - **Guards:** `ArchitectureTest` keeps commonMain free of `android.*`, `java.*`,
-  `javax.*` and `R` imports, and the app's `data/database` (next to move) free of the first three. It stops a feature importing another feature, and,
+  `javax.*` and `R` imports. It stops a feature importing another feature, and,
   once those modules exist, keeps feature code out of `:core:ui` and Compose out of
   `:core:domain`.
   `ModuleGraphRatchetTest` compares the Gradle module graph with
@@ -291,7 +292,7 @@ The Kotlin Multiplatform plugins build on each other. Versions are in
 |---|---|
 | `pennywise.kmp.base` | Kotlin Multiplatform, JDK 21 toolchain, `iosArm64` + `iosSimulatorArm64` on Mac hosts. `:parser-core` uses it with its own `jvm` and published iOS targets |
 | `pennywise.kmp.library` | + the Android target (compileSdk 37.1, minSdk 26, JVM target 17, host tests) and `kotlin-test` in `commonTest`. Used by `:shared` |
-| `pennywise.kmp.room` | + KSP with the Room compiler for every target, the Room runtime and `room.schemaLocation` = the module's `schemas/`. Used by `:shared` |
+| `pennywise.kmp.room` | + KSP with the Room compiler for every target, the Room runtime and `room.schemaLocation` = the module's `schemas/`. Used by `:shared` and `:core:database` |
 | `pennywise.kmp.compose` | + Compose Multiplatform, the Compose compiler with `:app`'s stability config, the Material 3 Expressive opt-in |
 | `pennywise.kmp.feature` | + JetBrains lifecycle (ViewModel, runtime-compose, Navigation 3 ViewModel scoping), Navigation 3 UI and Metro |
 

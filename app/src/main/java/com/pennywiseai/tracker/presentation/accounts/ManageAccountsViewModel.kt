@@ -16,6 +16,7 @@ import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.CardRepository
 import com.pennywiseai.tracker.data.repository.moveScopedBudgets
+import com.pennywiseai.tracker.data.statement.StatementTableParser
 import com.pennywiseai.tracker.domain.model.AccountType
 import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.model.toDatabaseString
@@ -191,7 +192,7 @@ class ManageAccountsViewModel @Inject constructor(
         loadHiddenAccounts()
         loadNumberlessAccounts()
         viewModelScope.launch {
-            database.transactionDao().observeMissingAccountCounts().collect { counts ->
+            database.transactionDao().observeMissingAccountCounts(StatementTableParser.STATEMENT_SENDER).collect { counts ->
                 _uiState.update { state -> state.copy(missingByBank = counts.associate { it.bankName to it.count }) }
             }
         }
@@ -209,9 +210,10 @@ class ManageAccountsViewModel @Inject constructor(
                 val orphaned = mutableListOf<CardEntity>()
 
                 for (card in allCards) {
+                    val linkedTo = card.accountLast4
                     when {
-                        card.cardType == CardType.DEBIT && card.accountLast4 != null -> {
-                            linkedCardsMap.getOrPut(card.accountLast4) { mutableListOf() }.add(card)
+                        card.cardType == CardType.DEBIT && linkedTo != null -> {
+                            linkedCardsMap.getOrPut(linkedTo) { mutableListOf() }.add(card)
                         }
                         card.cardType == CardType.DEBIT && card.accountLast4 == null -> {
                             orphaned.add(card)
@@ -494,7 +496,7 @@ class ManageAccountsViewModel @Inject constructor(
                         android.util.Log.d("ManageAccountsViewModel", "Balance copied to account. Insert ID: $insertedId")
 
                         // Show success message with balance
-                        val message = UiText.Res(R.string.manage_accounts_msg_card_linked_balance, listOf(CurrencyFormatter.formatCurrency(card.lastBalance, card.currency)))
+                        val message = UiText.Res(R.string.manage_accounts_msg_card_linked_balance, listOf(CurrencyFormatter.formatCurrency(card.lastBalance!!, card.currency)))
                         _uiState.update { it.copy(successMessage = message) }
                     } catch (e: Exception) {
                         android.util.Log.e("ManageAccountsViewModel", "Failed to copy balance: ${e.message}", e)

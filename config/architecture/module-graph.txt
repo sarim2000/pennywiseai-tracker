@@ -12,6 +12,7 @@
 # - A removed dependency fails the test too. Delete its line.
 
 :app -> :baselineprofile
+:app -> :core:database
 :app -> :core:dates
 :app -> :core:decimal
 :app -> :core:designsystem
@@ -20,8 +21,13 @@
 :app -> :parser-core
 :app -> :shared
 :baselineprofile -> :app
+# The database's stored types.
+:core:database -> :core:dates
+:core:database -> :core:decimal
 # Tests only: the stored-format tables hold amounts and dates.
 :core:decimal -> :core:dates
 :feature:exchangerates -> :core:designsystem
 :feature:learnedcategories -> :core:designsystem
+# The built-in category list.
+:shared -> :core:database
 :shared -> :parser-core

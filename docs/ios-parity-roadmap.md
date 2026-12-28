@@ -199,7 +199,7 @@ The original-message rule also blocked an actual local Shortcuts capture on the 
 
 [Architecture]: architecture.md
 [iOS database]: ../shared/src/commonMain/kotlin/com/pennywiseai/shared/data/local/SharedDatabase.kt
-[Android database]: ../app/src/main/java/com/pennywiseai/tracker/data/database/PennyWiseDatabase.kt
+[Android database]: ../core/database/src/commonMain/kotlin/com/pennywiseai/tracker/data/database/PennyWiseDatabase.kt
 [iOS facade]: ../shared/src/commonMain/kotlin/com/pennywiseai/shared/PennyWiseSharedFacade.kt
 [Xcode project]: ../iosApp/iosApp.xcodeproj/project.pbxproj
 [Current CI]: ../.github/workflows/test.yml

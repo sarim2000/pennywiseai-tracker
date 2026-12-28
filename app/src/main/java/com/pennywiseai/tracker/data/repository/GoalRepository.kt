@@ -283,7 +283,7 @@ class GoalRepository @Inject constructor(
      * transaction share and checks it fits. Caller is inside a DB transaction.
      */
     private suspend fun validated(c: GoalContributionEntity, goal: GoalEntity): GoalContributionEntity {
-        require(c.originalAmount == null || c.originalAmount.signum() == c.amount.signum()) {
+        require(c.originalAmount.let { it == null || it.signum() == c.amount.signum() }) {
             "The original amount has the amount's sign"
         }
         val transactionId = c.transactionId ?: run {

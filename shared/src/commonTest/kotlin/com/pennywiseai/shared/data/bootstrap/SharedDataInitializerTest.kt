@@ -2,6 +2,7 @@ package com.pennywiseai.shared.data.bootstrap
 
 import com.pennywiseai.shared.data.model.SharedCategory
 import com.pennywiseai.shared.data.repository.SharedCategoryRepository
+import com.pennywiseai.tracker.data.database.DefaultCategoryData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest

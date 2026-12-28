@@ -213,9 +213,9 @@ fun TransactionGroupDetailScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        if (!group.note.isNullOrBlank()) {
+                        group.note?.takeIf { it.isNotBlank() }?.let { note ->
                             Text(
-                                group.note,
+                                note,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

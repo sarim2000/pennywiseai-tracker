@@ -220,11 +220,6 @@ androidComponents.onVariants { variant ->
     }
 }
 
-// Configure Room schema export
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
-}
-
 // Copy changelog from fastlane to generated assets for What's New dialog
 val generatedAssetsDir = layout.buildDirectory.dir("generated/assets/changelog")
 
@@ -260,6 +255,7 @@ dependencies {
     // Local modules
     implementation(project(":parser-core"))
     implementation(project(":shared"))
+    implementation(project(":core:database"))
     implementation(project(":core:dates"))
     implementation(project(":core:decimal"))
     implementation(project(":core:designsystem"))
@@ -317,7 +313,6 @@ dependencies {
     // Room
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.sqlite.framework) // AndroidSQLiteDriver (system SQLite)
-    ksp(libs.androidx.room.compiler)
 
     // WorkManager
     implementation(libs.androidx.work.runtime.ktx)
@@ -394,7 +389,7 @@ dependencies {
     testImplementation(kotlin("test"))
 }
 
-android.sourceSets["androidTest"].assets.srcDir("$projectDir/schemas")
+android.sourceSets["androidTest"].assets.srcDir("$rootDir/core/database/schemas")
 // androidx.test asks for concurrent-futures 1.2.0, but AGP holds test classpaths to
 // the app's runtime version (1.1.0, via Glance), so no androidTest resolves without
 // this. Test-only: the app stays on 1.1.0.

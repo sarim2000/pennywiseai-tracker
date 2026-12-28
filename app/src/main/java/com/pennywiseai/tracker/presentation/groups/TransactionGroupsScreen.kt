@@ -212,9 +212,9 @@ private fun GroupListItem(
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            if (!summary.group.note.isNullOrBlank()) {
+            summary.group.note?.takeIf { it.isNotBlank() }?.let { note ->
                 Text(
-                    summary.group.note,
+                    note,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1

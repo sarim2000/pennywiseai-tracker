@@ -3,9 +3,7 @@ package com.pennywiseai.tracker.di
 import android.content.Context
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
-import com.pennywiseai.tracker.data.database.DatabaseCallback
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
-import com.pennywiseai.tracker.data.database.PennyWiseMigrations
 import com.pennywiseai.tracker.data.database.dao.AccountBalanceDao
 import com.pennywiseai.tracker.data.database.dao.BankNotificationDao
 import com.pennywiseai.tracker.data.database.dao.BudgetDao
@@ -32,6 +30,7 @@ import com.pennywiseai.tracker.data.database.dao.UnrecognizedSmsDao
 import com.pennywiseai.tracker.data.database.dao.WebhookCursorDao
 import com.pennywiseai.tracker.data.database.dao.WebhookLogDao
 import com.pennywiseai.tracker.data.database.dao.WebhookProfileDao
+import com.pennywiseai.tracker.data.database.withPennyWiseSetup
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -62,19 +61,12 @@ object DatabaseModule {
             PennyWiseDatabase::class.java,
             PennyWiseDatabase.DATABASE_NAME
         )
-            // Single source of truth lives in PennyWiseMigrations.ALL_MIGRATIONS.
-            .addMigrations(*PennyWiseMigrations.ALL_MIGRATIONS)
+            // Migrations and first-run rows, shared with iOS.
+            .withPennyWiseSetup()
             // System SQLite, the engine Room 2 used on this file. Keeps
             // migrations on the phone's own SQLite (docs/database-migrations.md)
             // rather than switching existing users' databases to a bundled build.
             .setDriver(AndroidSQLiteDriver())
-
-            // Enable auto-migrations
-            // Room will automatically detect schema changes between versions
-
-            // Add callback to seed default data on first creation
-            .addCallback(DatabaseCallback())
-
             .build()
 
         return database

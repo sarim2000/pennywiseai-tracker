@@ -65,7 +65,7 @@ needs it. Checked on 2026-12-04; Ktor, Coil and Haze on 2026-12-28.
 
 | Component | Version | Used by | Compatibility source | Notes |
 |---|---|---|---|---|
-| Room (`androidx.room3`) | 3.0.3 | `app`, `shared`, later `core/database` | [Room releases](https://developer.android.com/jetpack/androidx/releases/room) | Room 3 is KMP. KSP runs once per target (`kspAndroid`, `kspIosArm64`, `kspIosSimulatorArm64`). 3.1 is still alpha |
+| Room (`androidx.room3`) | 3.0.3 | `app`, `shared`, `core/database` | [Room releases](https://developer.android.com/jetpack/androidx/releases/room) | Room 3 is KMP. KSP runs once per target (`kspAndroid`, `kspIosArm64`, `kspIosSimulatorArm64`). 3.1 is still alpha |
 | `androidx.sqlite` (`sqlite-bundled`, `sqlite-framework`) | 2.7.1 | `app`, `shared` | [SQLite releases](https://developer.android.com/jetpack/androidx/releases/sqlite) | 2.7 dropped `iosX64`, so `shared` builds no Intel simulator. Android keeps the framework driver; the bundled driver is iOS (and test) only |
 | DataStore (`androidx.datastore:datastore-preferences-core`) | 1.3.0 | `core/datastore` | [DataStore releases](https://developer.android.com/jetpack/androidx/releases/datastore) | `-core` is the KMP artifact. `app` already uses `datastore-preferences` 1.3.0 |
 | Ktor (`ktor-client-*`) | 3.6.3 | `app` (OkHttp engine), later `core/network` | [Ktor releases](https://github.com/ktorio/ktor/releases) | `ktor-client-darwin` uses the same `ktorVersion`. 3.6.1 required `kotlinx-datetime` 0.8.0-0.6.x-compat (through `ktor-openapi-schema`); 3.6.2 and later require 0.6.2, so the catalog's 0.8.0 wins |

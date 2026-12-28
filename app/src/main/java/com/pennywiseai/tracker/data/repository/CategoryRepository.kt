@@ -1,6 +1,6 @@
 package com.pennywiseai.tracker.data.repository
 
-import com.pennywiseai.shared.data.bootstrap.DefaultCategoryData
+import com.pennywiseai.tracker.data.database.DefaultCategoryData
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.dao.CategoryDao
 import com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames

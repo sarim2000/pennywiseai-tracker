@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.data.ledger
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.statement.StatementTableParser
 import com.pennywiseai.tracker.presentation.common.filterTrackedTransactionsByAccount
 import com.pennywiseai.tracker.presentation.transactions.TransactionDetailViewModel.AccountInfo
 import com.pennywiseai.tracker.presentation.transactions.accountQuestionFor
@@ -66,7 +67,7 @@ class MissingAccountsTest {
                 txn.copy(smsSender = "Slice PDF"), txn.copy(smsSender = com.pennywiseai.tracker.data.statement.StatementTableParser.STATEMENT_SENDER)
             ).mapIndexed { i, row -> row.copy(id = 0, transactionHash = "h$i") }
             rows.forEach { db.transactionDao().insertTransaction(it) }
-            val counted = db.transactionDao().observeMissingAccountCounts().first()
+            val counted = db.transactionDao().observeMissingAccountCounts(StatementTableParser.STATEMENT_SENDER).first()
             assertEquals(3, counted.single().count)
             assertEquals(3, rows.count { MissingAccounts.isMissing(it, setOf("Test Bank")) })
         } finally {

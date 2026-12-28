@@ -26,7 +26,7 @@ class BalanceSourceRowsSqlTest {
 
     @Before
     fun createTables() {
-        val dir = listOf("schemas", "app/schemas")
+        val dir = listOf("../core/database/schemas", "core/database/schemas")
             .map { File(it, "com.pennywiseai.tracker.data.database.PennyWiseDatabase") }
             .first { it.isDirectory }
         val latest = dir.listFiles()!!.maxBy { it.nameWithoutExtension.toInt() }

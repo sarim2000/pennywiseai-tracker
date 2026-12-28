@@ -107,6 +107,11 @@ class ManualBalanceCurrencyTest {
         assertBalance("1000")
         pick(row(2, "50", "INR").copy(dateTime = time.plusDays(1)))
         assertBalance("950")
+        // One whose message states a newer balance takes it; a later change counts from there.
+        pick(row(3, "40", "INR").copy(dateTime = time.plusDays(2), balanceAfter = BigDecimal("500")))
+        assertBalance("500")
+        import(row(4, "10", "INR").copy(dateTime = time.plusDays(3)))
+        assertBalance("490")
     }
 
     @Test

@@ -35,7 +35,7 @@ class MissingAccountsTest {
 
     @Test
     fun `only banks with a numbered account are asked about, and never a wallet`() {
-        val keys = listOf("Test Bank_1234", "Test Bank_", "Cash_", "Mixed_WALLET", "Mixed_1111", "PhonePe Wallet_2222")
+        val keys = listOf("Test Bank_1234", "Test Bank_", "Cash_", "Mixed_WALLET", "Mixed_1111", "PhonePe Wallet_2222", "Unnamed_XXXX")
         assertEquals(setOf("Test Bank"), MissingAccounts.banks(keys))
     }
 

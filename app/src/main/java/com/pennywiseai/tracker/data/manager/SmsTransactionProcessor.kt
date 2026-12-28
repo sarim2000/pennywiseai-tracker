@@ -312,7 +312,7 @@ class SmsTransactionProcessor @Inject constructor(
             // opening first or the recompute after the insert absorbs this row.
             val walletLeg = finalEntity.walletLeg()
             // Likewise a manual account a rule moved the row onto, or the user chose for the message.
-            val manualTarget = finalEntity.movedOntoManualAccount(if (accountFilledIn) parsedInput else parsedTransaction, accountBalanceRepository::isManualAccount)
+            val manualTarget = finalEntity.movedOntoManualAccount(if (accountFilledIn) parsedInput.copy(isFromCard = false) else parsedTransaction, accountBalanceRepository::isManualAccount)
             val manualAccounts = listOfNotNull(walletLeg, manualTarget).distinct()
 
             val rowId = if (matchedSubscription == null && manualAccounts.isEmpty()) {
@@ -328,7 +328,7 @@ class SmsTransactionProcessor @Inject constructor(
                     if (id != -1L) {
                         matchedSubscription?.let { subscriptionRepository.recordCharge(it, finalEntity.dateTime.toLocalDate()) }
                         manualAccounts.forEach { (bank, account) ->
-                            accountBalanceRepository.recomputeManualBalance(bank, account)
+                            accountBalanceRepository.settleManualBalance(bank, account, finalEntity)
                         }
                     }
                     id

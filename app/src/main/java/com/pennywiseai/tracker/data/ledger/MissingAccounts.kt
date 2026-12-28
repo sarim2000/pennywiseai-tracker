@@ -15,9 +15,13 @@ object MissingAccounts {
     /** Stands for "no account" where the Transactions list takes an account key. */
     const val FILTER_KEY = "?"
 
+    /** Stands for the number of an account a balance message didn't name. */
+    const val UNKNOWN_NUMBER = "XXXX"
+
     /** An account a payment can be put on: it has a number, and isn't a numberless wallet's row. */
     fun isPickable(accountLast4: String): Boolean =
-        accountLast4.isNotBlank() && accountLast4 != AccountBalanceEntity.WALLET_ACCOUNT_MARKER
+        accountLast4.isNotBlank() && accountLast4 != AccountBalanceEntity.WALLET_ACCOUNT_MARKER &&
+            accountLast4 != UNKNOWN_NUMBER
 
     /** The banks to ask about, from the listed accounts' `"${bankName}_${accountLast4}"` keys. */
     fun banks(accountKeys: Collection<String>): Set<String> =

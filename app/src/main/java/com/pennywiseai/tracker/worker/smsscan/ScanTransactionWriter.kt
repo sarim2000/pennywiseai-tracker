@@ -188,7 +188,7 @@ internal class ScanTransactionWriter(
         if (!ignoredAccountsStore.isIgnored(info.bankName, suffix)) {
             accountBalanceRepository.insertBalanceUpdate(
                 bankName = info.bankName,
-                accountLast4 = suffix ?: "XXXX",
+                accountLast4 = suffix ?: com.pennywiseai.tracker.data.ledger.MissingAccounts.UNKNOWN_NUMBER,
                 balance = info.balance,
                 timestamp = info.asOfDate?.toJavaLocalDateTime() ?: sms.timestamp.toLocalDateTime(),
                 currency = currency
@@ -313,7 +313,7 @@ internal class ScanTransactionWriter(
                 val walletLeg = if (mapped !== unrouted) finalEntity.walletLeg() else null
                 val bankView = if (walletLeg != null) finalEntity.copy(transactionType = unrouted.transactionType) else finalEntity
                 // Likewise a manual account a rule moved the row onto, or the user chose for the message; it takes no SMS balance.
-                val manualTarget = finalEntity.movedOntoManualAccount(if (accountFilledIn) parsedInput else parsed, accountBalanceRepository::isManualAccount)
+                val manualTarget = finalEntity.movedOntoManualAccount(if (accountFilledIn) parsedInput.copy(isFromCard = false) else parsed, accountBalanceRepository::isManualAccount)
                 val manualAccounts = listOfNotNull(walletLeg, manualTarget).distinct()
 
                 val duplicate = transactionRepository.findPotentialDuplicates(
@@ -342,7 +342,7 @@ internal class ScanTransactionWriter(
                             accountBalanceRepository.removeSmsTransactionBalances(duplicate.id, scanContext.rebuildStartedAt)
                             replaceRuleApplications(duplicate.id, ruleApps)
                             manualAccounts.forEach { (bank, account) ->
-                                accountBalanceRepository.recomputeManualBalance(bank, account)
+                                accountBalanceRepository.settleManualBalance(bank, account, replacement)
                             }
                         }
                         if (SmsTransferLinker.linksAt(replacement.bankName)) rowsToSettle += duplicate.id
@@ -366,7 +366,7 @@ internal class ScanTransactionWriter(
                     if (id != -1L) {
                         matchedSub?.let { subscriptionRepository.recordCharge(it, finalEntity.dateTime.toLocalDate()) }
                         manualAccounts.forEach { (bank, account) ->
-                            accountBalanceRepository.recomputeManualBalance(bank, account)
+                            accountBalanceRepository.settleManualBalance(bank, account, finalEntity)
                         }
                     }
                     id

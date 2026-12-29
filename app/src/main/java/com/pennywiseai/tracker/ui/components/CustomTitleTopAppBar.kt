@@ -101,10 +101,11 @@ fun CustomTitleTopAppBar(
     }
 
     // Scrolling a list from code doesn't reach the header, so it opens by itself.
+    val open = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     OnTabReselect {
         val bar = scrollBehaviorLarge.state
         bar.contentOffset = 0f
-        animate(bar.heightOffset, 0f) { value, _ -> bar.heightOffset = value }
+        animate(bar.heightOffset, 0f, animationSpec = open) { value, _ -> bar.heightOffset = value }
     }
 
     // LargeTopAppBar — only when we have a separate large behavior

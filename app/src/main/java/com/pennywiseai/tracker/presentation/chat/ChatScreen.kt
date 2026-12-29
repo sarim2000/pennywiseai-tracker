@@ -318,7 +318,10 @@ fun ChatScreen(
                         QuickActionChips(
                             suggestions = suggestions,
                             enabled = !uiState.isLoading && !isConfirming,
-                            onAsk = viewModel::runQuickAction
+                            onAsk = { action, question ->
+                                following = true
+                                viewModel.runQuickAction(action, question)
+                            }
                         )
                         // With no messages the centred prompt above already holds these controls.
                         if (messages.isNotEmpty()) {
@@ -513,7 +516,10 @@ fun ChatScreen(
                                     QuickActionChips(
                                         suggestions = suggestions,
                                         enabled = !uiState.isLoading && !isConfirming,
-                                        onAsk = viewModel::runQuickAction,
+                                        onAsk = { action, question ->
+                                            following = true
+                                            viewModel.runQuickAction(action, question)
+                                        },
                                         leading = { if (voice.available) VoiceLanguageChip(voice) }
                                     )
                                 }

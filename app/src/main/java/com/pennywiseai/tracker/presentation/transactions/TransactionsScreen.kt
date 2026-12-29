@@ -215,9 +215,10 @@ fun TransactionsScreen(
     }
     OnTabReselect { listState.animateScrollToItem(0) }
     // A new search, filter or order starts at its first row, not under the old scroll position (#1685).
+    // Currency isn't here: it settles only once preferences load, which would lose a restored position.
     val listedBy = listOf(
         searchQuery, selectedPeriod, customDateRange, transactionTypeFilter, categoryFilter, categoriesFilter,
-        selectedProfileId, accountFilter, leftOutAccounts, tagFilter, alsoTagFilter, selectedCurrency, sortOption
+        selectedProfileId, accountFilter, leftOutAccounts, tagFilter, alsoTagFilter, budgetScopeName != null, sortOption
     ).toString()
     var scrolledFor by rememberSaveable { mutableStateOf(listedBy) }
     LaunchedEffect(listedBy) {
@@ -673,7 +674,10 @@ fun TransactionsScreen(
                                 CurrencyPickerPill(
                                     selectedCurrency = selectedCurrency,
                                     availableCurrencies = availableCurrencies,
-                                    onCurrencySelected = { viewModel.selectCurrency(it) }
+                                    onCurrencySelected = {
+                                        viewModel.selectCurrency(it)
+                                        scope.launch { listState.scrollToItem(0) }
+                                    }
                                 )
                             }
                         } else {

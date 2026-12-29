@@ -15,7 +15,7 @@ enum class PayeeRhythm {
     /** Paid once a month, about the same: rent, an EMI. */
     MONTHLY,
 
-    /** Paid again within weeks: a weekly shop. */
+    /** Paid again within two weeks: a weekly shop. */
     OFTEN
 }
 
@@ -25,21 +25,22 @@ data class Payment(val payee: String, val amount: BigDecimal, val rhythm: PayeeR
 /** What each payee was paid in the [DAYS] days before a period. */
 class PayeeHistory private constructor(private val byPayee: Map<String, List<TransactionEntity>>) {
 
+    /** Judged by past payments of about [tx]'s size: a shop's usual orders say nothing about a laptop from it. */
     fun rhythmOf(tx: TransactionEntity): PayeeRhythm {
-        val past = byPayee[payeeKey(tx.merchantName)] ?: return PayeeRhythm.UNKNOWN
-        val soonAgain = past.zipWithNext { a, b -> ChronoUnit.DAYS.between(a.dateTime.toLocalDate(), b.dateTime.toLocalDate()) }
-            .any { it < OFTEN_WITHIN_DAYS }
-        val last = past.last()
+        val two = BigDecimal(2)
+        val alike = byPayee[payeeKey(tx.merchantName)].orEmpty()
+            .filter { it.currency == tx.currency && it.amount * two >= tx.amount && it.amount <= tx.amount * two }
+        val gaps = (alike + tx).zipWithNext { a, b -> ChronoUnit.DAYS.between(a.dateTime.toLocalDate(), b.dateTime.toLocalDate()) }
         return when {
-            soonAgain -> PayeeRhythm.OFTEN
-            last.currency == tx.currency && (tx.amount - last.amount).abs() * BigDecimal(4) <= last.amount -> PayeeRhythm.MONTHLY
+            gaps.any { it <= OFTEN_WITHIN_DAYS } -> PayeeRhythm.OFTEN
+            alike.any { (tx.amount - it.amount).abs() * BigDecimal(4) <= it.amount } -> PayeeRhythm.MONTHLY
             else -> PayeeRhythm.UNKNOWN
         }
     }
 
     companion object {
         const val DAYS = 31L
-        private const val OFTEN_WITHIN_DAYS = 21L
+        private const val OFTEN_WITHIN_DAYS = 14L
 
         val EMPTY = PayeeHistory(emptyMap())
 
@@ -59,7 +60,7 @@ private fun payeeKey(name: String) = name.trim().lowercase()
  * How much of [payments] (one currency, one period, [daysElapsed] days in) won't repeat
  * this period, such as rent, so [projectedSpend] counts it once. The payee was paid just
  * once, and is one paid monthly; or, for a payee not seen last month, this is the only
- * payment so far, or it's over 3× the median payment and over a week of the everyday
+ * other payment so far, or it's over 3× the median payment and over a week of the everyday
  * spending (the smaller 80% of payments, by count).
  */
 fun oneOffTotal(payments: List<Payment>, daysElapsed: Int): BigDecimal {
@@ -71,7 +72,7 @@ fun oneOffTotal(payments: List<Payment>, daysElapsed: Int): BigDecimal {
     val everyday = sizes.take(sizes.size * 4 / 5).fold(BigDecimal.ZERO, BigDecimal::add)
     val big = once.filter {
         it.rhythm == PayeeRhythm.UNKNOWN && (
-            payments.size == 1 ||
+            sizes.size == 1 ||
                 (it.amount > median * BigDecimal(3) && it.amount * BigDecimal(daysElapsed) > everyday * BigDecimal(7))
             )
     }

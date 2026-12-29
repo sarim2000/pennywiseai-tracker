@@ -60,14 +60,17 @@ class OneOffsTest {
         val history = PayeeHistory.before(
             LocalDate.parse("2026-11-01"),
             listOf(
-                tx("Landlord", "20000", "2026-10-01"), tx("landlord", "20000", "2026-10-31"),
+                tx("landlord", "20000", "2026-10-02"),
                 tx("Market", "3000", "2026-10-10"), tx("Market", "3100", "2026-10-17"),
-                tx("Clinic", "300", "2026-10-05"), tx("Old", "500", "2026-09-05"),
+                tx("Landlord", "800", "2026-10-05"), tx("Clinic", "300", "2026-10-05"), tx("New shop", "3000", "2026-10-28"), tx("Old", "500", "2026-09-05"),
             )
         )
         fun rhythm(payee: String, amount: String) = history.rhythmOf(tx(payee, amount, "2026-11-03"))
         assertEquals(PayeeRhythm.MONTHLY, rhythm("Landlord", "22000"))
         assertEquals(PayeeRhythm.OFTEN, rhythm("Market", "3000"))
+        assertEquals(PayeeRhythm.OFTEN, rhythm("New shop", "3000"))
+        // Its usual orders say nothing about a far bigger one.
+        assertEquals(PayeeRhythm.UNKNOWN, rhythm("Market", "60000"))
         assertEquals(PayeeRhythm.UNKNOWN, rhythm("Clinic", "9000"))
         assertEquals(PayeeRhythm.UNKNOWN, rhythm("Old", "500"))
         assertEquals(PayeeRhythm.UNKNOWN, rhythm("New", "500"))
@@ -77,6 +80,8 @@ class OneOffsTest {
     fun `a budget of monthly bills projects their sum`() {
         val bills = listOf("20000", "15000", "12000").mapIndexed { i, a -> Payment("Bill $i", d(a), PayeeRhythm.MONTHLY) }
         assertEquals(d("47000"), projected(bills, 10))
+        // One other payment next to them is still no pace.
+        assertEquals(d("56000"), projected(bills + Payment("Dentist", d("9000")), 10))
     }
 
     @Test

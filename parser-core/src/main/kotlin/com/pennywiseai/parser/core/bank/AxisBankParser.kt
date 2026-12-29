@@ -13,6 +13,20 @@ class AxisBankParser : BaseIndianBankParser() {
 
     override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
         val parsed = super.parse(smsBody, sender, timestamp) ?: return null
+        // The card's surplus paid out to the savings account: the user's own money moving,
+        // already counted when it reached the card (as cashback or a payment), so not income.
+        EXCESS_PAID_OUT.find(smsBody)?.let { m ->
+            val card = extractLast4Digits(m.groupValues[2])
+            return parsed.copy(
+                amount = m.groupValues[1].replace(",", "").toBigDecimalOrNull() ?: return null,
+                type = TransactionType.TRANSFER,
+                merchant = "Credit Card Refund",
+                accountLast4 = card,
+                fromAccount = card,
+                toAccount = extractLast4Digits(m.groupValues[3]),
+                isFromCard = true
+            )
+        }
         if (parsed.type != TransactionType.CREDIT || parsed.amount <= BigDecimal.ZERO) return parsed
         val card = CARD_SPEND.find(smsBody)?.groupValues?.get(1) ?: OLDER_CARD_SPEND.find(smsBody)?.groupValues?.get(1)
         if (card == null || card != parsed.accountLast4) return parsed
@@ -294,6 +308,12 @@ class AxisBankParser : BaseIndianBankParser() {
             return false
         }
 
+        // "Your ... Credit Card no. XX has a credit balance of INR 10/-. The amount will be
+        // credited to your Savings Account if not used within 7 days.": nothing has moved yet.
+        if (lowerMessage.contains("has a credit balance of") && lowerMessage.contains("will be credited to")) {
+            return false
+        }
+
         // Base class handles common payment reminders and other non-transaction messages
         return super.isTransactionMessage(message)
     }
@@ -351,6 +371,12 @@ class AxisBankParser : BaseIndianBankParser() {
         )
         val OLDER_CARD_SPEND = Regex(
             """^\s*Spent\s+Card\s+no\.\s*[X*]*([0-9]{4})(?!\d)\s+[A-Z]{3}\s+$SPEND_AMOUNT(?=\s|$)""",
+            RegexOption.IGNORE_CASE
+        )
+        // "Excess amount of INR 25/- on your Axis Bank Credit Card no. XX1234 has been credited to A/c no. XX5678."
+        val EXCESS_PAID_OUT = Regex(
+            """\bExcess\s+amount\s+of\s+INR\s+([0-9,]+(?:\.\d{1,2})?)(?:/-)?\s+on\s+your\s+Axis\s+Bank\s+Credit\s+Card\s+no\.\s*([X*\d]+)\s+""" +
+                """has\s+been\s+credited\s+to\s+(?:your\s+)?A/c\s+no\.\s*([X*\d]+)""",
             RegexOption.IGNORE_CASE
         )
         val AVAILABLE_CREDIT_LABEL = Regex("""\b(?:Avl\s+(?:Limit|Lmt)|Available\s+Limit)\b\s*:?""", RegexOption.IGNORE_CASE)

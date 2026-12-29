@@ -658,7 +658,7 @@ fun TransactionsScreen(
                             if (period == TimePeriod.CUSTOM) {
                                 showDateRangePicker = true
                             } else {
-                                viewModel.selectPeriod(period)
+                                viewModel.pickPeriod(period)
                             }
                             showPeriodMenu = false
                         },

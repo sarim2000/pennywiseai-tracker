@@ -288,11 +288,14 @@ class TransactionsViewModelListTest {
 
         // This month picked during the search stays, as does a period picked before it.
         viewModel.search("s")
-        viewModel.selectPeriod(TimePeriod.THIS_MONTH)
+        viewModel.pickPeriod(TimePeriod.THIS_MONTH)
         viewModel.search("sy")
         assertEquals(TimePeriod.THIS_MONTH, viewModel.selectedPeriod.value)
         viewModel.search("")
-        viewModel.selectPeriod(TimePeriod.LAST_MONTH)
+        viewModel.search("s")
+        assertEquals(TimePeriod.THIS_MONTH, viewModel.selectedPeriod.value)
+        viewModel.search("")
+        viewModel.pickPeriod(TimePeriod.LAST_MONTH)
         viewModel.search("s")
         viewModel.search("")
         assertEquals(TimePeriod.LAST_MONTH, viewModel.selectedPeriod.value)

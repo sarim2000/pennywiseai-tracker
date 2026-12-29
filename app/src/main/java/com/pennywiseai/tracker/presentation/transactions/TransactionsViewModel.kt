@@ -907,6 +907,15 @@ class TransactionsViewModel @Inject constructor(
     // The period became All Time because a search began, not because the user picked it.
     private var searchWidened = false
 
+    // The user chose the period from its menu, This Month included: a search then keeps to it.
+    private var periodPicked = false
+
+    /** The period menu's pick. */
+    fun pickPeriod(period: TimePeriod) {
+        selectPeriod(period)
+        periodPicked = true
+    }
+
     /**
      * Text typed in the search field. The untouched list shows this month, and a search held to it
      * says "No results" for an older payment, so starting one there looks through every month and
@@ -914,7 +923,7 @@ class TransactionsViewModel @Inject constructor(
      */
     fun search(query: String) {
         if (query.isNotBlank() && _searchQuery.value.isBlank() &&
-            _selectedPeriod.value == TimePeriod.THIS_MONTH && appliedNavigationParams == null
+            _selectedPeriod.value == TimePeriod.THIS_MONTH && !periodPicked && appliedNavigationParams == null
         ) {
             selectPeriod(TimePeriod.ALL)
             searchWidened = true
@@ -939,6 +948,7 @@ class TransactionsViewModel @Inject constructor(
         // A relative period resolves against today, which may have moved since the last resume.
         refreshDate()
         searchWidened = false
+        periodPicked = false
         _selectedPeriod.value = period
     }
 

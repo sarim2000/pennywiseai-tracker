@@ -398,6 +398,8 @@ fun MainScreen(
         onDispose { onHomeOnTopChange(false) }
     }
 
+    // Set by Ask's "Can I afford it?", taken by Home once it's on screen.
+    var affordRequested by remember { mutableStateOf(false) }
     // Home's scan, for the Spotlight tutorial drawn over the bar (set by Home's entry).
     var scanSms by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -425,6 +427,8 @@ fun MainScreen(
             HomeScreen(
                 viewModel = homeViewModel,
                 onOverlayChange = { homeOverlay = it },
+                affordRequested = affordRequested,
+                onAffordHandled = { affordRequested = false },
                 onAccountClick = { bankName, accountLast4 ->
                     openRoot(AccountDetail(bankName = bankName, accountLast4 = accountLast4))
                 },
@@ -686,6 +690,11 @@ fun MainScreen(
                         modifier = Modifier.imePadding(),
                         onNavigateToSettings = {
                             open(tab, SettingsPage(SettingsSection.AI))
+                        },
+                        onAfford = {
+                            tabStacks.getValue(BottomNavItem.Home).resetTo(rootOf(BottomNavItem.Home))
+                            selectTab(BottomNavItem.Home)
+                            affordRequested = true
                         },
                         onOpenLink = { link ->
                             when (link) {

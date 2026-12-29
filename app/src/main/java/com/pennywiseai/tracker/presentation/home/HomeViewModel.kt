@@ -65,7 +65,9 @@ import com.pennywiseai.tracker.domain.review.weeklyGuessQuestion
 import com.pennywiseai.tracker.domain.spending.Bill
 import com.pennywiseai.tracker.domain.spending.BillSource
 import com.pennywiseai.tracker.domain.spending.CardBillsLoader
+import com.pennywiseai.tracker.domain.spending.GoalNeed
 import com.pennywiseai.tracker.domain.spending.SafeToSpend
+import com.pennywiseai.tracker.domain.spending.goalNeeds
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
 import com.pennywiseai.tracker.domain.usecase.RestoreTransactionUseCase
 import com.pennywiseai.tracker.presentation.common.filterAccountsByProfile
@@ -198,6 +200,16 @@ class HomeViewModel @Inject constructor(
             goals.filter { it.goal.isListedIn(selected) }
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** What the profile's goals still need this cycle, for "Can I afford this?". */
+    val goalNeeds: StateFlow<List<GoalNeed>> by lazy {
+        combine(
+            goalRepository.observeGoalDetails(),
+            userPreferencesRepository.selectedProfileId,
+            currentCycleWindow,
+        ) { goals, selected, (start, _) -> goalNeeds(goals.filter { it.progress.goal.isListedIn(selected) }, start) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
 
     /** Home section order + visibility (#770); default until DataStore emits. */
     val homeSectionLayout: StateFlow<List<Pair<HomeSection, Boolean>>> =

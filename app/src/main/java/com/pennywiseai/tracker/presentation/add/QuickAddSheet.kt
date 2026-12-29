@@ -34,6 +34,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -684,7 +685,7 @@ private fun QuickAddForm(
                     .padding(horizontal = Dimensions.Padding.dialog, vertical = Spacing.sm)
                     .heightIn(min = Dimensions.Component.minTouchTarget)
             ) {
-                if (saving) LoadingIndicator(modifier = Modifier.size(Dimensions.Icon.medium)) else Text(stringResource(R.string.add_save))
+                if (saving) CircularProgressIndicator(Modifier.size(Dimensions.Icon.small)) else Text(stringResource(R.string.add_save))
             }
         }
         // A calculator's layout, left to right in every language.

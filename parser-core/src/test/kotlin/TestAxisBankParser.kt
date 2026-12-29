@@ -297,6 +297,95 @@ Not you? SMS BLOCK 6018 to 919951860002""",
                 )
             ),
 
+            // Multiline noun form: the INB narration on its own line names the
+            // merchant (last segment). Reached only as the last fallback.
+            ParserTestCase(
+                name = "Debit INR multiline - INB narration merchant",
+                message = """Debit INR 123.00
+Axis Bank A/c 123456
+12-11-2026 10:30:45
+INB/123456789/Test Merchant
+WhatsApp BAL to 919876543210
+Not You? SMS BLOCKALL CustID to 919951860002""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("123.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    merchant = "Test Merchant",
+                    accountLast4 = "3456"
+                )
+            ),
+
+            ParserTestCase(
+                name = "Credit INR multiline - INB merchant before footer tail",
+                message = """Credit INR 250.00
+Axis Bank A/c 654321
+06-12-2026 09:15:00
+INB/987654321/Test Merchant WhatsApp BAL to 919876543210
+Not You? SMS BLOCKALL CustID to 919951860002""",
+                sender = "JM-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("250.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "Test Merchant",
+                    accountLast4 = "4321"
+                )
+            ),
+
+            // Same last-segment narration on the other rails. UPI/P2M and NEFT
+            // reach the fallback; UPI/P2A is already named earlier in the chain.
+            ParserTestCase(
+                name = "Debit INR multiline - UPI P2M narration merchant",
+                message = """Debit INR 123.00
+Axis Bank A/c 123456
+12-11-2026 10:30:45
+UPI/P2M/1234567890124/Test Merchant
+WhatsApp BAL to 919876543210
+Not You? SMS BLOCKALL CustID to 919951860002""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("123.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    merchant = "Test Merchant",
+                    accountLast4 = "3456"
+                )
+            ),
+
+            ParserTestCase(
+                name = "Credit INR multiline - NEFT narration merchant",
+                message = """Credit INR 250.00
+Axis Bank A/c 654321
+06-12-2026 09:15:00
+NEFT/P2A/1234567890124/Test Merchant
+WhatsApp BAL to 919876543210
+Not You? SMS BLOCKALL CustID to 919951860002""",
+                sender = "JM-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("250.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "Test Merchant",
+                    accountLast4 = "4321"
+                )
+            ),
+
+            // A digit-only INB segment is a code, not a merchant: no payee named.
+            ParserTestCase(
+                name = "Debit INR noun form - digit-only INB segment is no merchant",
+                message = "Debit INR 500.00 Axis Bank A/c 1234 05-12-2026 14:30:15 INB/123456789/123456789. Avl Bal INR 10000.00. Not you? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    accountLast4 = "1234",
+                    expectNullMerchant = true
+                )
+            ),
+
             // IMPS narration has no payee: the timestamp after "at" must not
             // become the merchant, and the RRN is the reference.
             ParserTestCase(

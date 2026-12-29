@@ -287,12 +287,14 @@ Not you? SMS BLOCK 6018 to 919951860002""",
 
             ParserTestCase(
                 name = "Credit INR noun form - Axis Bank A/c",
-                message = "Credit INR 250.00 Axis Bank A/c 5678 06-12-2026 09:15:00 INB/987654321/XYZ789. Avl Bal INR 12500.00. Not you? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank",
+                message = "Credit INR 250.00 Axis Bank A/c 5678 06-12-2026 09:15:00 INB/987654321/SWIGGY. Avl Bal INR 12500.00. Not you? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank",
                 sender = "JM-AXISBK-S",
                 expected = ExpectedTransaction(
                     amount = BigDecimal("250.00"),
                     currency = "INR",
                     type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "SWIGGY",
+                    reference = "987654321",
                     accountLast4 = "5678"
                 )
             ),

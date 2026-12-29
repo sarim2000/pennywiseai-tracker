@@ -89,15 +89,15 @@
       "balance": "12269.09"
     },
     "Axis Bank": {
-      "sender": "JD-AXISBK-S",
-      "message": "INR 2000.00 debited from A/c no. XX589034 on AXIS BANK L 04-11-2025 16:06:39 IST. Avl bal: INR 98919.81. Not you? SMS BLOCKCARD XX0192 to +919951860002 - Axis Bank",
+      "sender": "JM-AXISBK-S",
+      "message": "Credit INR 250.00 Axis Bank A/c 5678 06-12-2026 09:15:00 INB/987654321/SWIGGY. Avl Bal INR 12500.00. Not you? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank",
       "currency": "INR",
-      "amount": "2000.00",
-      "type": "EXPENSE",
-      "merchant": "ATM",
-      "accountLast4": "9034",
-      "reference": null,
-      "balance": "98919.81"
+      "amount": "250.00",
+      "type": "INCOME",
+      "merchant": "SWIGGY",
+      "accountLast4": "5678",
+      "reference": "987654321",
+      "balance": "12500.00"
     },
     "BAAC": {
       "sender": "BAAC",

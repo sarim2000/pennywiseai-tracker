@@ -252,9 +252,13 @@ class AxisBankParser : BaseIndianBankParser() {
         // existing extraction is untouched. Footer or instruction text
         // sharing the narration line is cut off.
         for (match in NARRATION.findAll(message)) {
-            val segments = match.groupValues[1].split('/')
+            // Cut same-line footer text first: it may itself contain a slash
+            // ("Avl Bal INR 10000/-"), which would otherwise become the last
+            // segment instead of the merchant.
+            val rest = match.groupValues[1].split(NARRATION_TAIL, limit = 2)[0]
+            val segments = rest.split('/')
             if (segments.size < 2) continue
-            val narration = segments.last().split(NARRATION_TAIL, limit = 2)[0].trim().trimEnd('.', '-', '/')
+            val narration = segments.last().trim().trimEnd('.', '-', '/')
             val merchant = cleanMerchantName(narration)
             // A segment carrying digits is a reference code ("XYZ789"), not a
             // name — leave those unlabelled rather than invent a payee.

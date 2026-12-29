@@ -93,6 +93,11 @@ class AddViewModel @Inject constructor(
     val allTagNames: StateFlow<List<String>> = tagRepository.observeAllTagNames()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Every account in the currency it really holds: an SMS account at a non-INR bank can still
+    // store the INR default. Resolved here, so the forms can compare and save plain [currency].
+    private val accountsInOwnCurrency = accountBalanceRepository.getAllLatestBalances()
+        .map { all -> all.map { it.copy(currency = it.resolvedCurrency) } }
+
     val groups: StateFlow<List<TransactionGroupEntity>> = transactionGroupRepository.getAllGroups()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -222,12 +227,10 @@ class AddViewModel @Inject constructor(
         if (bankName == null && last4 == null) return
         viewModelScope.launch {
             // From the repository, not [accounts]: nothing collects that yet.
-            val all = accountBalanceRepository.getAllLatestBalances().first { it.isNotEmpty() }
+            val all = accountsInOwnCurrency.first { it.isNotEmpty() }
             // Only accounts in the entry's currency, so no amount lands in another currency.
             val currency = _transactionUiState.value.currency
-            val inCurrency = all.filter {
-                it.resolvedCurrency == currency
-            }
+            val inCurrency = all.filter { it.currency == currency }
             val matched = if (bankName != null) {
                 inCurrency.firstOrNull { it.bankName == bankName && it.accountLast4 == last4 }
             } else {
@@ -248,9 +251,9 @@ class AddViewModel @Inject constructor(
     private fun selectToAccount(bankName: String?, last4: String?) {
         if (bankName == null || last4 == null) return
         viewModelScope.launch {
-            val all = accountBalanceRepository.getAllLatestBalances().first { it.isNotEmpty() }
+            val all = accountsInOwnCurrency.first { it.isNotEmpty() }
             _transactionUiState.update { state ->
-                val matched = all.firstOrNull { it.bankName == bankName && it.accountLast4 == last4 && it.resolvedCurrency == state.currency }
+                val matched = all.firstOrNull { it.bankName == bankName && it.accountLast4 == last4 && it.currency == state.currency }
                 // Not over a pick the user may have made, nor after a switch to another type.
                 if (state.transactionType == TransactionType.TRANSFER && state.toAccount == null) state.copy(toAccount = matched) else state
             }
@@ -314,7 +317,7 @@ class AddViewModel @Inject constructor(
 
     // All accounts for selection in manual transaction entry
     /** By name, unless the user has dragged their accounts into an order. */
-    val accounts = accountBalanceRepository.getAllLatestBalances()
+    val accounts = accountsInOwnCurrency
         .map { AccountOrderStore.sorted(it.byName(), AccountOrderStore(appContext).keys()) }
         .stateIn(
             scope = viewModelScope,
@@ -432,10 +435,7 @@ class AddViewModel @Inject constructor(
         _transactionUiState.update { currentState ->
             // The account drives the entry currency (a balance moves by the raw amount, and
             // we never sum across currencies); a To account in another currency is dropped.
-            // Resolved like everywhere else: an old SMS account can still store the INR default.
-            val currency = account?.let {
-                it.resolvedCurrency
-            } ?: currentState.currency
+            val currency = account?.currency ?: currentState.currency
             currentState.withoutScannedAmountIn(currency).copy(
                 selectedAccount = account,
                 currency = currency,

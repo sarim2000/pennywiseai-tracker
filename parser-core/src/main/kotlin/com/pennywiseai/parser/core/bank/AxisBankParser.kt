@@ -244,6 +244,22 @@ class AxisBankParser : BaseIndianBankParser() {
             val incoming = extractTransactionType(message) == TransactionType.INCOME
             return if (incoming) "IMPS Credit" else "IMPS Debit"
         }
+
+        // Last of all: a payment-rail narration names the merchant as its
+        // last segment — "INB/<ref>/<merchant>", "UPI/P2M/<ref>/<merchant>",
+        // "NEFT/<ref>/<merchant>". Only reached when nothing above named a
+        // payee (the IMPS direction label above also wins first), so every
+        // existing extraction is untouched. Footer or instruction text
+        // sharing the narration line is cut off.
+        for (match in NARRATION.findAll(message)) {
+            val segments = match.groupValues[1].split('/')
+            if (segments.size < 2) continue
+            val narration = segments.last().split(NARRATION_TAIL, limit = 2)[0].trim().trimEnd('.', '-', '/')
+            val merchant = cleanMerchantName(narration)
+            // A segment carrying digits is a reference code ("XYZ789"), not a
+            // name — leave those unlabelled rather than invent a payee.
+            if (merchant.none { it.isDigit() } && isValidMerchantName(merchant)) return merchant
+        }
         return null
     }
 
@@ -401,5 +417,14 @@ class AxisBankParser : BaseIndianBankParser() {
         // "Debit INR 500.00 Axis Bank A/c …" and "Credit INR …" (the noun form).
         val DEBIT_INR = Regex("""\bDebit\s+INR\s+[0-9]""", RegexOption.IGNORE_CASE)
         val CREDIT_INR = Regex("""\bCredit\s+INR\s+[0-9]""", RegexOption.IGNORE_CASE)
+        // Payment-rail narration, merchant as the last segment:
+        // "INB/123456789/Test Merchant", "UPI/P2M/<ref>/<merchant>".
+        // The capture stops at the line end; segments are split afterwards.
+        val NARRATION = Regex("""\b(?:INB|UPI|NEFT|IMPS)/([^\n]+)""", RegexOption.IGNORE_CASE)
+        // Footer/instruction text that may share the narration line.
+        val NARRATION_TAIL = Regex(
+            """\s+(?:WhatsApp\b|Not\s+You\b|SMS\s+BLOCK\w*|BAL\s+to\b|Avl\s+(?:Bal|Limit|Lmt)\b)""",
+            RegexOption.IGNORE_CASE
+        )
     }
 }

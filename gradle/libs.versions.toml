@@ -29,6 +29,7 @@ konsist = "0.18.1"
 # project's: after a Kotlin or ktlint bump, confirm it still parses every source.
 ktlint = "1.8.0"
 navigation3 = "1.2.2"
+navigationevent = "1.2.0"
 opencsv = "5.12.0"
 pdfboxAndroid = "2.0.27.0"
 review = "2.0.2"
@@ -100,6 +101,7 @@ androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-ru
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "navigation3" }
 androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
+androidx-navigationevent = { module = "androidx.navigationevent:navigationevent", version.ref = "navigationevent" }
 androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycle" }
 androidx-room-compiler = { module = "androidx.room3:room3-compiler", version.ref = "roomVersion" }
 androidx-room-runtime = { module = "androidx.room3:room3-runtime", version.ref = "roomVersion" }

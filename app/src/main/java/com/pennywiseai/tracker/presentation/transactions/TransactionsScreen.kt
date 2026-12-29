@@ -220,6 +220,12 @@ fun TransactionsScreen(
         searchQuery, selectedPeriod, customDateRange, transactionTypeFilter, categoryFilter, categoriesFilter,
         selectedProfileId, accountFilter, leftOutAccounts, tagFilter, alsoTagFilter, budgetScopeName != null, sortOption
     ).toString()
+    val resetFilters = {
+        viewModel.resetFilters()
+        // For a currency alone, which [listedBy] doesn't hold.
+        scope.launch { listState.scrollToItem(0) }
+        Unit
+    }
     var scrolledFor by rememberSaveable { mutableStateOf(listedBy) }
     LaunchedEffect(listedBy) {
         if (listedBy != scrolledFor) {
@@ -632,7 +638,7 @@ fun TransactionsScreen(
             ) {
                 ActiveFiltersRow(
                     filters = activeFilters,
-                    onClearAll = viewModel::resetFilters,
+                    onClearAll = resetFilters,
                     modifier = Modifier.padding(bottom = Spacing.smd)
                 )
             }
@@ -760,7 +766,7 @@ fun TransactionsScreen(
                             selectedPeriod = selectedPeriod,
                             // Sort orders, the period has its own message: neither hides rows by itself.
                             hasFilters = activeFilters.any { it.key != "period" && it.key != "sort" },
-                            onClearFilters = viewModel::resetFilters,
+                            onClearFilters = resetFilters,
                             onShowAllTime = {
                                 viewModel.clearCustomDateRange()
                                 viewModel.selectPeriod(TimePeriod.ALL)
@@ -885,7 +891,7 @@ fun TransactionsScreen(
                     viewModel.clearCategoriesFilter()
                 }
             },
-            onClearAll = viewModel::resetFilters,
+            onClearAll = resetFilters,
             onDismiss = { showFiltersSheet = false }
         )
     }

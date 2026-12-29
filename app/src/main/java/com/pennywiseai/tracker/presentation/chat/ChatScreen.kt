@@ -149,9 +149,6 @@ fun ChatScreen(
     LaunchedEffect(listState) {
         snapshotFlow { !listState.isScrollInProgress && !listState.canScrollForward }.collect { if (it) following = true }
     }
-    LaunchedEffect(messages.size) {
-        if (messages.lastOrNull()?.isUser == true) following = true
-    }
 
     // Auto-scroll to bottom when new messages arrive
     LaunchedEffect(messages.size, currentResponse) {
@@ -532,6 +529,7 @@ fun ChatScreen(
                                     isSending = uiState.isLoading,
                                     onStop = viewModel::stopReply,
                                     onSend = {
+                                        following = true
                                         viewModel.sendMessage(inputText)
                                         inputText = ""
                                         // Keep keyboard open by requesting focus

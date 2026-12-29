@@ -105,7 +105,14 @@ fun CustomTitleTopAppBar(
     OnTabReselect {
         val bar = scrollBehaviorLarge.state
         bar.contentOffset = 0f
-        animate(bar.heightOffset, 0f, animationSpec = open) { value, _ -> bar.heightOffset = value }
+        // Stops once a drag moves the header: the finger wins.
+        var written = bar.heightOffset
+        animate(written, 0f, animationSpec = open) { value, _ ->
+            if (bar.heightOffset == written) {
+                bar.heightOffset = value
+                written = bar.heightOffset
+            }
+        }
     }
 
     // LargeTopAppBar — only when we have a separate large behavior

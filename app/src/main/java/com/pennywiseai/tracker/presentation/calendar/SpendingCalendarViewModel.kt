@@ -33,11 +33,11 @@ data class SpendingCalendarUiState(
     val currencies: List<String>,
     val currency: String?,
 ) {
-    private val maxSpend: BigDecimal =
-        currency?.let { c -> days.values.mapNotNull { it.spent[c] }.maxOrNull() } ?: BigDecimal.ZERO
+    private val spentDays: List<BigDecimal> =
+        currency?.let { c -> days.values.mapNotNull { it.spent[c] }.filter { it.signum() > 0 }.sorted() }.orEmpty()
 
     /** 0 (nothing spent in [currency]) to [SpendingCalendar.LEVELS]. */
-    fun level(date: LocalDate): Int = SpendingCalendar.level(currency?.let { days[date]?.spent?.get(it) }, maxSpend)
+    fun level(date: LocalDate): Int = SpendingCalendar.level(currency?.let { days[date]?.spent?.get(it) }, spentDays)
 
     val isThisMonth: Boolean get() = month == YearMonth.from(today)
 }

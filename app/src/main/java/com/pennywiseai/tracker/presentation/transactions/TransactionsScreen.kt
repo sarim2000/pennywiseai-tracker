@@ -296,6 +296,7 @@ fun TransactionsScreen(
             add(
                 ActiveFilter("currency", selectedCurrency, Icons.Default.CurrencyExchange) {
                     viewModel.selectCurrency(primaryVisibleCurrency)
+                    scope.launch { listState.scrollToItem(0) }
                 }
             )
         }

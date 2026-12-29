@@ -1160,6 +1160,7 @@ class BudgetGroupRepository @Inject constructor(
             return lines.cumulative(daysElapsed) to plannedPace(groupBudget, displayWindow.days, daysElapsed)
         }
 
+        val oneOffSpend = budgetOneOffs(group, displayTxs, parentOf, daysElapsed, asIs)
         val isTrackingAll = group.categories.isEmpty()
         val groupSpending = if (isTrackingAll) {
             val totalBudget = carry.appliedTo(group.budget.limitAmount)
@@ -1193,7 +1194,8 @@ class BudgetGroupRepository @Inject constructor(
                 displayedIsLive = displayedIsLive,
                 carry = carry.amount.amount,
                 carryGap = carry.gap,
-                scopeName = scopeName
+                scopeName = scopeName,
+                oneOffSpend = oneOffSpend
             )
         } else {
             val catSpending = group.categories.map { cat ->
@@ -1258,7 +1260,8 @@ class BudgetGroupRepository @Inject constructor(
                 displayedIsLive = displayedIsLive,
                 carry = carry.amount.amount,
                 carryGap = carry.gap,
-                scopeName = scopeName
+                scopeName = scopeName,
+                oneOffSpend = oneOffSpend
             )
         }
         return groupSpending

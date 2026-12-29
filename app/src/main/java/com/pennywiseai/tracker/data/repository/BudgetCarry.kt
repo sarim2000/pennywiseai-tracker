@@ -1,9 +1,14 @@
 package com.pennywiseai.tracker.data.repository
 
+import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.BudgetWithCategories
+import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
+import com.pennywiseai.tracker.data.database.entity.countedCategory
 import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.domain.spending.BudgetRollover
+import com.pennywiseai.tracker.domain.spending.Payment
+import com.pennywiseai.tracker.domain.spending.oneOffTotal
 import com.pennywiseai.tracker.utils.Money
 import java.math.BigDecimal
 import java.math.MathContext
@@ -184,4 +189,39 @@ internal suspend fun budgetSpend(
         group.categories.filter { it.matchType == null }
             .fold(BigDecimal.ZERO) { sum, c -> sum + (agg.categoryLimitBoosts[c.categoryName] ?: BigDecimal.ZERO) }
     )
+}
+
+/**
+ * How much of what [group] counts in [transactions] went on once-only big payments
+ * ([oneOffTotal]), so a forecast doesn't multiply them. Refunds come off it, as they
+ * may be for one of those. Counts rows and converts as [budgetSpend] does.
+ */
+internal suspend fun budgetOneOffs(
+    group: BudgetWithCategories,
+    transactions: List<TransactionWithSplits>,
+    parentOf: Map<String, String>,
+    daysElapsed: Int,
+    convert: suspend (fromCurrency: String, amount: BigDecimal) -> BigDecimal?
+): BigDecimal {
+    val lineOf = group.paceLineOf(parentOf)
+    val types = group.categories.mapNotNull { it.matchType }.toSet()
+    var refunds = BigDecimal.ZERO
+    val payments = transactions.forTotals().mapNotNull { row ->
+        val tx = row.transaction
+        val counted = when {
+            tx.transactionType == TransactionType.INCOME -> {
+                if (tx.budgetImpactType == BudgetImpactType.DEDUCT_SPENT && tx.budgetCategory?.let(lineOf) != null) {
+                    refunds += convert(tx.currency, tx.amount) ?: BigDecimal.ZERO
+                }
+                return@mapNotNull null
+            }
+            tx.transactionType == TransactionType.TRANSFER -> return@mapNotNull null
+            tx.transactionType in BudgetGroupRepository.BUDGET_TYPE_BUCKETS ->
+                if (tx.transactionType.name in types) tx.amount else BigDecimal.ZERO
+            else -> row.getAmountByCategory().filterKeys { lineOf(countedCategory(it)) != null }
+                .values.fold(BigDecimal.ZERO, BigDecimal::add)
+        }
+        if (counted.signum() <= 0) null else convert(tx.currency, counted)?.let { Payment(tx.merchantName, it) }
+    }
+    return (oneOffTotal(payments, daysElapsed) - refunds).max(BigDecimal.ZERO)
 }

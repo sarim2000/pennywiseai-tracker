@@ -22,10 +22,12 @@ import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
+import com.pennywiseai.tracker.domain.spending.Payment
 import com.pennywiseai.tracker.domain.spending.SpendForecast
 import com.pennywiseai.tracker.domain.spending.analyticsRowsFor
 import com.pennywiseai.tracker.domain.spending.defaultTypeFilter
 import com.pennywiseai.tracker.domain.spending.netOf
+import com.pennywiseai.tracker.domain.spending.oneOffTotal
 import com.pennywiseai.tracker.domain.spending.refundNetting
 import com.pennywiseai.tracker.presentation.common.AccountOption
 import com.pennywiseai.tracker.presentation.common.TimePeriod
@@ -603,7 +605,13 @@ class AnalyticsViewModel @Inject constructor(
                 // Month-end forecast: this cycle only, in a spend view. "Usual" is this
                 // view's total (same filters, refunds netted) over the previous cycles.
                 val forecast = if (filterState.period == TimePeriod.THIS_MONTH && filterState.typeFilter.netsRefunds) {
-                    SpendForecast.of(throughToday, displayCurrency, dateRange.first, dateRange.second, today, previousSpend.map { it?.total })
+                    val payments = counted.filter { it.tx.dateTime.toLocalDate() <= today }.map { Payment(it.tx.merchantName, it.money.amount) }
+                    val elapsed = ChronoUnit.DAYS.between(dateRange.first, today).toInt() + 1
+                    SpendForecast.of(
+                        throughToday, displayCurrency, dateRange.first, dateRange.second, today, previousSpend.map { it?.total },
+                        // Refunds may be for one of these, so they come off.
+                        oneOff = oneOffTotal(payments, elapsed) - refunds.total,
+                    )
                 } else null
 
                 val trend = calculateTrend(counted, dateRange, filterState.period, displayCurrency, refunds.byDay)

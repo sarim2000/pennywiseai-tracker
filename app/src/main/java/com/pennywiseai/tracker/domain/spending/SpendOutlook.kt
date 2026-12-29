@@ -12,8 +12,8 @@ import java.time.temporal.ChronoUnit
 /**
  * Where this period's spending is heading, in one currency.
  *
- * [projected] = spent so far / days elapsed × days in period (today counts as
- * elapsed). [usual] is the average spend of the previous [USUAL_PERIODS] complete
+ * [projected] carries on the daily pace so far (today counts as elapsed), with
+ * once-only big payments counted once ([projectedSpend]). [usual] is the average spend of the previous [USUAL_PERIODS] complete
  * periods, or null when there isn't that much history.
  */
 data class SpendForecast(
@@ -47,6 +47,7 @@ data class SpendForecast(
         /**
          * @param previousPeriods spend of the periods before this one, most recent
          *   first; null for a period with no data at all.
+         * @param oneOff the part of [spent] on once-only big payments ([oneOffTotal]).
          * @return null before day [MIN_DAYS] or when [today] is outside the period.
          */
         fun of(
@@ -56,12 +57,13 @@ data class SpendForecast(
             periodEnd: LocalDate,
             today: LocalDate,
             previousPeriods: List<BigDecimal?>,
+            oneOff: BigDecimal = BigDecimal.ZERO,
         ): SpendForecast? {
             if (today.isBefore(periodStart) || today.isAfter(periodEnd)) return null
             val elapsed = ChronoUnit.DAYS.between(periodStart, today) + 1
             if (elapsed < MIN_DAYS) return null
             val total = ChronoUnit.DAYS.between(periodStart, periodEnd) + 1
-            val projected = spent.multiply(BigDecimal(total)).divide(BigDecimal(elapsed), 0, RoundingMode.HALF_UP)
+            val projected = projectedSpend(spent, oneOff, elapsed.toInt(), total.toInt())
             val usual = CycleAverages.mean(previousPeriods)
             return SpendForecast(currency, spent, projected, periodEnd, (total - elapsed).toInt(), usual)
         }

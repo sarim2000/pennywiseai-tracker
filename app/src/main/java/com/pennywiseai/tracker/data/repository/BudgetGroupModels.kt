@@ -142,7 +142,9 @@ data class BudgetGroupSpending(
      */
     val hasUnconvertedSpend: Boolean = false,
     /** What a budget limited to some accounts or one profile covers; null when it covers everything. */
-    val scopeName: BudgetScopeName? = null
+    val scopeName: BudgetScopeName? = null,
+    /** The part of [totalActual] that went on once-only big payments ([budgetOneOffs]): a forecast counts it once. */
+    val oneOffSpend: BigDecimal = BigDecimal.ZERO
 ) {
     /** Stands for all of the user's spending: no categories, and not limited to some accounts or a profile. */
     val coversAllSpending: Boolean get() = isTrackingAllExpenses && !group.budget.scope.isLimited

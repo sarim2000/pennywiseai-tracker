@@ -538,7 +538,8 @@ class BudgetSummaryProvider @Inject constructor(
             previousWindows = previous,
             carry = carry.amount.amount,
             carryGap = carry.gap,
-            hasUnconvertedSpend = hasUnconvertedSpend
+            hasUnconvertedSpend = hasUnconvertedSpend,
+            oneOffSpend = budgetOneOffs(group, txsInDisplay, parentOf, daysElapsed, convert)
         )
     }
 }

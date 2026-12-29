@@ -4,9 +4,9 @@ import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
 import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
 import com.pennywiseai.tracker.data.repository.heroBudgetGroup
 import com.pennywiseai.tracker.domain.spending.SpendForecast
+import com.pennywiseai.tracker.domain.spending.projectedSpend
 import com.pennywiseai.tracker.ui.components.cards.HomeHeroBudget
 import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -28,17 +28,18 @@ internal fun BudgetOverallSummary.heroBudget(today: LocalDate): HomeHeroBudget? 
         limit = group.totalBudget,
         currency = currency,
         daysLeft = ChronoUnit.DAYS.between(today, group.windowEnd).toInt() + 1,
-        pace = paceAgainstLimit(group.totalActual, group.totalBudget, group.windowStart, group.windowEnd, today),
+        pace = paceAgainstLimit(group.totalActual, group.oneOffSpend, group.totalBudget, group.windowStart, group.windowEnd, today),
     )
 }
 
 /**
  * How far under (positive) or over (negative) [limit] a window should end at the pace so
- * far: [spent] / days elapsed × days in the window. Null until [SpendForecast.MIN_DAYS]
+ * far ([projectedSpend], [oneOff] counted once). Null until [SpendForecast.MIN_DAYS]
  * days have passed (too early to call) and on the last day (nothing left to project).
  */
 internal fun paceAgainstLimit(
     spent: BigDecimal,
+    oneOff: BigDecimal,
     limit: BigDecimal,
     start: LocalDate,
     end: LocalDate,
@@ -47,6 +48,5 @@ internal fun paceAgainstLimit(
     val elapsed = ChronoUnit.DAYS.between(start, today) + 1
     val total = ChronoUnit.DAYS.between(start, end) + 1
     if (elapsed < SpendForecast.MIN_DAYS || elapsed >= total) return null
-    val projected = spent.multiply(BigDecimal(total)).divide(BigDecimal(elapsed), 0, RoundingMode.HALF_UP)
-    return limit - projected
+    return limit - projectedSpend(spent, oneOff, elapsed.toInt(), total.toInt())
 }

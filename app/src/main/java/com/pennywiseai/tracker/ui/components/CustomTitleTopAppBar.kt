@@ -101,7 +101,8 @@ fun CustomTitleTopAppBar(
     }
 
     // Scrolling a list from code doesn't reach the header, so it opens by itself.
-    val open = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    // Effects spec: a spatial spring would overshoot into the fully open clamp.
+    val open = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     OnTabReselect {
         val bar = scrollBehaviorLarge.state
         bar.contentOffset = 0f

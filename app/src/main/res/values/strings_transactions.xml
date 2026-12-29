@@ -300,6 +300,9 @@
     <string name="txn_list_empty_period">Nothing for %1$s</string>
     <string name="txn_list_empty_title">No transactions yet</string>
     <string name="txn_list_empty_search_hint">Try a different search term or clear your filters</string>
+    <string name="txn_list_empty_search_period_hint">Only the selected time period was searched</string>
+    <string name="txn_list_search_all_time">Search all time</string>
+    <string name="txn_list_show_all_time">Show all time</string>
     <string name="txn_list_empty_period_hint">Try selecting a different time period</string>
     <string name="txn_list_empty_filtered">No matching transactions</string>
     <string name="txn_list_empty_filtered_hint">Your filters hide every transaction in this period</string>

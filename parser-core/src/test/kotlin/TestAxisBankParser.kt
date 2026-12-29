@@ -372,6 +372,44 @@ Not You? SMS BLOCKALL CustID to 919951860002""",
                 )
             ),
 
+            // A broker payout in noun form is income, not an investment; a
+            // noun-form debit to a broker stays an investment.
+            ParserTestCase(
+                name = "Credit INR noun form - broker payout is income",
+                message = """Credit INR 250.00
+Axis Bank A/c 654321
+06-12-2026 09:15:00
+NEFT/1234567890/Zerodha
+WhatsApp BAL to 919876543210
+Not You? SMS BLOCKALL CustID to 919951860002""",
+                sender = "JM-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("250.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "Zerodha",
+                    accountLast4 = "4321"
+                )
+            ),
+
+            ParserTestCase(
+                name = "Debit INR noun form - broker debit stays investment",
+                message = """Debit INR 250.00
+Axis Bank A/c 654321
+06-12-2026 09:15:00
+NEFT/1234567890/Zerodha
+WhatsApp BAL to 919876543210
+Not You? SMS BLOCKALL CustID to 919951860002""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("250.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INVESTMENT,
+                    merchant = "Zerodha",
+                    accountLast4 = "4321"
+                )
+            ),
+
             // A digit-only INB segment is a code, not a merchant: no payee named.
             ParserTestCase(
                 name = "Debit INR noun form - digit-only INB segment is no merchant",

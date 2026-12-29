@@ -359,12 +359,16 @@ class AxisBankParser : BaseIndianBankParser() {
             return TransactionType.CREDIT
         }
 
+        // A noun-form credit is money into the account — income even when a
+        // broker paid it out, mirroring the base class's credited/deposited
+        // exemption that the noun form slips past.
+        if (CREDIT_INR.containsMatchIn(message)) return TransactionType.INCOME
+
         // Keep the base precedence for SIP/broker debits before the noun-form shortcut.
         if (isInvestmentTransaction(lowerMessage)) return TransactionType.INVESTMENT
 
-        // The noun form the base checks miss: "Debit INR 500" / "Credit INR 250".
+        // The noun-form debit the base checks miss: "Debit INR 500".
         if (DEBIT_INR.containsMatchIn(message)) return TransactionType.EXPENSE
-        if (CREDIT_INR.containsMatchIn(message)) return TransactionType.INCOME
 
         // Fall back to base class for standard checks
         return super.extractTransactionType(message)

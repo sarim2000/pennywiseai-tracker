@@ -190,7 +190,9 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 var rebuiltMessages: Set<Pair<String, String>> = emptySet()
                 // Taken before a rebuild wipes the balance rows: a rule's target account must
                 // still count as tracked while its own rows are being rebuilt.
-                val trackedAccounts = accountBalanceRepository.getAllLatestBalancesOnce()
+                val trackedAccounts = accountBalanceRepository.getEveryLatestBalanceOnce()
+                    .mapTo(HashSet()) { it.bankName to it.accountLast4 }
+                val listedAccounts = accountBalanceRepository.getAllLatestBalancesOnce()
                     .mapTo(HashSet()) { it.bankName to it.accountLast4 }
                 // Rows the scan saves; transfers among them move far accounts once it ends.
                 val rowsToSettle = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
@@ -201,7 +203,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 if (forceResync) {
                     rebuildStartedAt = LocalDateTime.now()
                     // What the rebuild's restore puts back, taken before anything is deleted.
-                    latestBeforeRebuild = accountBalanceRepository.getAllLatestBalancesOnce()
+                    latestBeforeRebuild = accountBalanceRepository.getEveryLatestBalanceOnce()
                     accountsBeforeRebuild = latestBeforeRebuild
                         .filter { it.accountType != null }
                         .associateBy { it.bankName to it.accountLast4 }
@@ -275,6 +277,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                             accountsBeforeRebuild = accountsBeforeRebuild,
                             rebuildStartedAt = rebuildStartedAt,
                             trackedAccounts = trackedAccounts,
+                            listedAccounts = listedAccounts,
                             rebuiltMessages = rebuiltMessages,
                             atmCashWallets = if (userPreferencesRepository.atmCashToWallet.first()) {
                                 accountBalanceRepository.getAllLatestBalancesOnce().cashWallets()

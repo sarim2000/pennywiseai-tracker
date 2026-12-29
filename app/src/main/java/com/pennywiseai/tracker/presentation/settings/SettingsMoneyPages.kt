@@ -22,6 +22,7 @@ import com.pennywiseai.tracker.navigation.BudgetGroups
 import com.pennywiseai.tracker.navigation.ExchangeRates
 import com.pennywiseai.tracker.navigation.LearnedCategories
 import com.pennywiseai.tracker.navigation.Loans
+import com.pennywiseai.tracker.navigation.Profiles
 import com.pennywiseai.tracker.navigation.RecurringTransactions
 import com.pennywiseai.tracker.navigation.Reimbursements
 import com.pennywiseai.tracker.navigation.Subscriptions
@@ -68,7 +69,7 @@ internal fun AccountsPage(
         if (granted) settingsViewModel.setUseContactsForVpa(true)
     }
 
-    val behaviorRows = 4 + if (accounts.isNotEmpty()) 1 else 0
+    val behaviorRows = 5 + if (accounts.isNotEmpty()) 1 else 0
     var behaviorIndex = 0
     SettingsGroup {
         // Accounts, categories and rules are the hub tiles. This page keeps the
@@ -84,6 +85,13 @@ internal fun AccountsPage(
                     ?: stringResource(R.string.settings_main_account_not_set)
             )
         }
+        SettingsNavItem(
+            icon = Icons.Default.AccountCircle,
+            title = stringResource(R.string.profiles_title),
+            subtitle = stringResource(R.string.profiles_settings_subtitle),
+            onClick = { onNavigate(Profiles) },
+            position = ListItemPosition.from(behaviorIndex++, behaviorRows)
+        )
         SettingsNavItem(
             icon = Icons.Default.Lightbulb,
             title = stringResource(LearnedCategoriesR.string.learned_categories_title),

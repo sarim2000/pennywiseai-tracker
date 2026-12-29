@@ -3,7 +3,8 @@
 # com.pennywiseai.tracker), then every pair of packages that import each other
 # (a cycle).
 #
-# Counts `import com.pennywiseai.tracker.…` lines in main + flavor sources
+# Counts `import com.pennywiseai.tracker.…` lines in main + flavor sources (and
+# commonMain of the KMP modules)
 # (R and BuildConfig excluded). Fully qualified names in code and same-package
 # references are not counted, so read the numbers as a trend, not a census.
 #
@@ -13,9 +14,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
+# Android modules keep sources in src/main, KMP modules in src/commonMain; a module
+# has one or the other, so list only the directories that exist.
+roots=()
+for dir in app/src/main app/src/standard app/src/fdroid feature/*/src/main feature/*/src/commonMain core/*/src/main core/*/src/commonMain; do
+  if [[ -d "$dir" ]]; then roots+=("$dir"); fi
+done
 # shellcheck disable=SC2016  # the single-quoted text is an awk program
 # Feature and core modules keep com.pennywiseai.tracker packages, so they count too.
-find app/src/main app/src/standard app/src/fdroid feature/*/src/main core/*/src/main -name '*.kt' -print0 |
+find "${roots[@]}" -name '*.kt' -print0 |
 xargs -0 awk -v depth="${1:-1}" '
 function key(p, strip,   a, n, i, k) {
   sub(/^com\.pennywiseai\.tracker\.?/, "", p)

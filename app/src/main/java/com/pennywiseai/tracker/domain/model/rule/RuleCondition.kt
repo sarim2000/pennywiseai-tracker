@@ -117,7 +117,8 @@ fun supportedOperators(field: TransactionField): List<ConditionOperator> = when 
     // condition can never fire and the importer refuses it.
     TransactionField.TAGS,
     TransactionField.TRANSFER_FROM_ACCOUNT,
-    TransactionField.TRANSFER_TO_ACCOUNT -> emptyList()
+    TransactionField.TRANSFER_TO_ACCOUNT,
+    TransactionField.EXCLUDE_FROM_ANALYTICS -> emptyList()
     TransactionField.SMS_TEXT -> listOf(
         ConditionOperator.CONTAINS,
         ConditionOperator.EQUALS,
@@ -221,7 +222,12 @@ enum class TransactionField {
      * transaction is a [com.pennywiseai.tracker.data.database.entity.TransactionType.TRANSFER] (#1068).
      */
     TRANSFER_FROM_ACCOUNT,
-    TRANSFER_TO_ACCOUNT
+    TRANSFER_TO_ACCOUNT,
+    /**
+     * Action-only: turns on the transaction's "Exclude from analytics" switch, so it
+     * stays in history and balances but counts in no total (#1915). Takes no value.
+     */
+    EXCLUDE_FROM_ANALYTICS
 }
 
 @Serializable

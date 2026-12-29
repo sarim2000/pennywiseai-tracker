@@ -43,6 +43,7 @@ Conditions can be combined with **AND** / **OR** logic, and multiple conditions 
 - **Append / Prepend** — Add text to a field (merchant, description)
 - **Clear** — Remove a field value
 - **Add tag / Remove tag** — Tag or untag the transaction
+- **Exclude from analytics** — Keep the transaction in history and balances but count it in no total
 - **Block** — Prevent the transaction from being saved
 
 **Account action (BANK_NAME)** — Moves the transaction to an account picked from your tracked accounts. The value is the same `BankName||Last4` key as the ACCOUNT condition, and the rule sets the bank name and account number together. A rule saved before the picker holds a plain bank name (e.g. `HDFC Bank`); it still works and sets the bank name only. One leg of a linked transfer pair is not moved. On a new non-card SMS, either kind moves the balance with the row: the account it lands on moves by the amount, and the SMS's reported balance, which is the source account's, is dropped. A manual account (a Cash wallet) is recomputed from its rows instead. For an old plain-name rule that means a balance row under that name and the SMS's account number, an account you may not track, so pick an account to fix such a rule. A card SMS keeps its balance on the issuing card (or the account that card is linked to), wherever the rule files the row.
@@ -71,6 +72,12 @@ Conditions can be combined with **AND** / **OR** logic, and multiple conditions 
 ```
 
 Action types in JSON: `SET`, `APPEND`, `PREPEND`, `CLEAR`, `ADD_TAG`, `REMOVE_TAG`, `BLOCK`.
+
+**Exclude from analytics** is `{"field": "EXCLUDE_FROM_ANALYTICS", "actionType": "SET", "value": ""}`.
+It turns on the same switch as a transaction's own **Exclude from analytics**, and never turns it off.
+Pair it with a category to keep family money or other non-earnings out of income, e.g. *merchant contains Amma →
+set category to Family, and exclude from analytics*. The iPhone app doesn't read this action yet; it skips the rule
+when it imports an Android backup and says so.
 
 On iPhone, **Skip matching transaction messages** writes Android’s single
 `BLOCK` action with `field` set to `CATEGORY` and an empty `value`.

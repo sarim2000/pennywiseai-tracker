@@ -5,6 +5,11 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TripExclusionEntity
+import com.pennywiseai.tracker.data.database.rules.TripStatus
+import com.pennywiseai.tracker.data.database.rules.overlaps
+import com.pennywiseai.tracker.data.database.rules.resolveTripSave
+import com.pennywiseai.tracker.data.database.rules.tripExclusionFor
+import com.pennywiseai.tracker.data.database.rules.tripStatus
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -106,6 +111,19 @@ class TripsTest {
         assertFalse("subscription / EMI", joinsTrip(tx(recurring = true), trip, emptySet()))
         assertFalse("loan row", joinsTrip(tx(loanId = 1), trip, emptySet()))
         assertTrue("open end", joinsTrip(tx(at = end.plusYears(1)), trip.copy(tripEnd = null), emptySet()))
+    }
+
+    @Test
+    fun theFormNamesTheRunningTripThatWillTakeTheRow() {
+        val groups = listOf(TransactionGroupEntity(id = 11, name = "Plain"), trip)
+        fun claiming(type: TransactionType = TransactionType.EXPENSE, recurring: Boolean = false, at: LocalDateTime = start, now: LocalDateTime = start) =
+            tripClaiming(groups, type, recurring, at, now)
+        assertEquals(trip, claiming())
+        assertEquals(trip, claiming(TransactionType.CREDIT))
+        assertNull("income stays out", claiming(TransactionType.INCOME))
+        assertNull("a copied subscription payment", claiming(recurring = true))
+        assertNull("dated before the trip", claiming(at = start.minusDays(1)))
+        assertNull("trip is over", claiming(now = end.plusDays(1)))
     }
 
     @Test

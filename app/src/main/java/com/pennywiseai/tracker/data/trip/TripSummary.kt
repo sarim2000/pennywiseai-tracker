@@ -4,6 +4,8 @@ import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.TripStatus
+import com.pennywiseai.tracker.data.database.rules.tripStatus
 import com.pennywiseai.tracker.data.repository.GroupSummary
 import com.pennywiseai.tracker.data.repository.groupTotalsOf
 import com.pennywiseai.tracker.utils.Money

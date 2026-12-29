@@ -5,22 +5,8 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TripExclusionEntity
+import com.pennywiseai.tracker.data.database.rules.overlaps
 import java.time.LocalDateTime
-
-enum class TripStatus { SCHEDULED, RUNNING, ENDED }
-
-val TransactionGroupEntity.isTrip: Boolean get() = tripStart != null
-
-/** Null for an ordinary group. An end of null means "until I stop it". */
-fun TransactionGroupEntity.tripStatus(now: LocalDateTime): TripStatus? {
-    val start = tripStart ?: return null
-    val end = tripEnd
-    return when {
-        now.isBefore(start) -> TripStatus.SCHEDULED
-        end != null && now.isAfter(end) -> TripStatus.ENDED
-        else -> TripStatus.RUNNING
-    }
-}
 
 private fun TransactionGroupEntity.contains(at: LocalDateTime): Boolean {
     val start = tripStart ?: return false
@@ -28,20 +14,21 @@ private fun TransactionGroupEntity.contains(at: LocalDateTime): Boolean {
     return !at.isBefore(start) && (end == null || !at.isAfter(end))
 }
 
-/** Windows are inclusive at both ends; an open end reaches forward forever. */
-fun TransactionGroupEntity.overlaps(other: TransactionGroupEntity): Boolean {
-    val aStart = tripStart ?: return false
-    val bStart = other.tripStart ?: return false
-    val aEnd = tripEnd
-    val bEnd = other.tripEnd
-    val aEndsBeforeB = aEnd != null && aEnd.isBefore(bStart)
-    val bEndsBeforeA = bEnd != null && bEnd.isBefore(aStart)
-    return !aEndsBeforeB && !bEndsBeforeA
-}
-
 /** The other trip whose window overlaps [candidate]'s, or null when it is free to save. */
 fun findOverlappingTrip(candidate: TransactionGroupEntity, all: List<TransactionGroupEntity>): TransactionGroupEntity? =
     all.firstOrNull { it.id != candidate.id && candidate.overlaps(it) }
+
+private val TransactionType.isTripSpending get() = this == TransactionType.EXPENSE || this == TransactionType.CREDIT
+
+/** The running trip of [groups] that a new row of [type] dated [at] will join by itself ([withTripGroup]), or null. */
+fun tripClaiming(
+    groups: List<TransactionGroupEntity>,
+    type: TransactionType,
+    isRecurring: Boolean,
+    at: LocalDateTime,
+    now: LocalDateTime = LocalDateTime.now()
+): TransactionGroupEntity? =
+    if (type.isTripSpending && !isRecurring) groups.firstOrNull { it.contains(now) && it.contains(at) } else null
 
 /**
  * Whether a newly saved row joins [trip]: spending only (expense or card spend),
@@ -52,7 +39,7 @@ fun joinsTrip(tx: TransactionEntity, trip: TransactionGroupEntity, excludedHashe
     tx.groupId == null &&
         tx.loanId == null &&
         !tx.isRecurring &&
-        (tx.transactionType == TransactionType.EXPENSE || tx.transactionType == TransactionType.CREDIT) &&
+        tx.transactionType.isTripSpending &&
         trip.contains(tx.dateTime) &&
         tx.transactionHash !in excludedHashes
 
@@ -88,9 +75,6 @@ fun tripWindowOf(
     return s to e
 }
 
-/** Saving a trip whose window overlaps [other]'s, named so the message can say which. */
-class TripOverlapException(val other: String) : Exception("Trip overlaps $other")
-
 /**
  * The next instant after [now] at which a trip's status flips (its start, or just past its end),
  * across [groups]; null when nothing will change.
@@ -100,10 +84,6 @@ fun nextTripBoundary(groups: List<TransactionGroupEntity>, now: LocalDateTime): 
         .filter { it.isAfter(now) }
         .minOrNull()
 
-/** What removing [tx] from [group] must remember: its hash, for a trip, when it has one (a manual row has none). */
-fun tripExclusionFor(tx: TransactionEntity, group: TransactionGroupEntity?): TripExclusionEntity? =
-    if (group != null && group.isTrip && tx.transactionHash.isNotBlank()) TripExclusionEntity(group.id, tx.transactionHash) else null
-
 /**
  * During a rebuild only a message whose row the rebuild deleted stays out of a trip (it was out
  * deliberately); one the app never saved joins like any new message. Rows are paired the way the
@@ -111,30 +91,6 @@ fun tripExclusionFor(tx: TransactionEntity, group: TransactionGroupEntity?): Tri
  */
 fun joinsTripOnScan(smsSender: String?, smsBody: String?, rebuilt: Set<Pair<String, String>>): Boolean =
     smsSender == null || smsBody == null || (smsSender to smsBody) !in rebuilt
-
-/** The outcome of saving a trip window: the trip to write, or the trip that blocks it. */
-class TripSave(val trip: TransactionGroupEntity, val blocker: TransactionGroupEntity?)
-
-/**
- * Plain rule: the window as picked; if it overlaps and starts today, retry once starting now (a
- * trip stopped earlier today, started again, any number of times a day). A past or future start
- * is never shifted. A refusal names the trip blocking the final check, a running or scheduled one
- * before an ended one.
- */
-fun resolveTripSave(candidate: TransactionGroupEntity, others: List<TransactionGroupEntity>, now: LocalDateTime): TripSave {
-    val start = candidate.tripStart ?: return TripSave(candidate, null)
-    fun blockers(c: TransactionGroupEntity) = others.filter { it.id != c.id && c.overlaps(it) }
-    val first = blockers(candidate)
-    if (first.isEmpty()) return TripSave(candidate, null)
-    val end = candidate.tripEnd
-    if (start.toLocalDate() == now.toLocalDate() && start.isBefore(now) && (end == null || !now.isAfter(end))) {
-        val retry = candidate.copy(tripStart = now)
-        val second = blockers(retry)
-        if (second.isEmpty()) return TripSave(retry, null)
-        return TripSave(retry, second.firstOrNull { it.tripStatus(now) != TripStatus.ENDED } ?: second.first())
-    }
-    return TripSave(candidate, first.firstOrNull { it.tripStatus(now) != TripStatus.ENDED } ?: first.first())
-}
 
 /** In a MERGE restore an imported trip that overlaps one already kept becomes an ordinary group. */
 fun demoteIfOverlapping(imported: TransactionGroupEntity, keptTrips: List<TransactionGroupEntity>): TransactionGroupEntity =

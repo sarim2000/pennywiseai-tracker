@@ -22,6 +22,32 @@ class QuickAddActivityTest {
     }
 
     @Test
+    fun `a spoken transfer goes to the one account that fits, or none`() {
+        fun account(bank: String, last4: String, card: Boolean = false, currency: String = "INR", profile: Long = 1) = AccountBalanceEntity(
+            bankName = bank, accountLast4 = last4, balance = BigDecimal.TEN, timestamp = LocalDateTime.of(2026, 1, 10, 9, 0),
+            currency = currency, sourceType = "MANUAL", isCreditCard = card, profileId = profile
+        )
+        val hdfc = account("HDFC Bank", "1111")
+        val icici = account("ICICI Bank", "2222")
+        val iciciCard = account("ICICI Bank", "3333", card = true)
+        fun target(words: String, vararg accounts: AccountBalanceEntity, from: AccountBalanceEntity? = hdfc) =
+            QuickAddActivity.transferTarget(words, accounts.toList(), "INR", 1, from)?.accountLast4
+
+        assertEquals("2222", target("Transferred from HDFC bank to ICICI Bank", hdfc, icici, iciciCard))
+        assertEquals("3333", target("Transferred from HDFC bank to ICICI credit card", hdfc, icici, iciciCard))
+        assertEquals("3333", target("Transferred from HDFC to ICICI", hdfc, iciciCard))
+        // "Card" said of the account it leaves doesn't pick a card to go to.
+        assertEquals("2222", target("Transferred to ICICI Bank from my HDFC card", hdfc, icici, iciciCard))
+        // Another profile's account is neither picked nor in the way.
+        assertEquals("2222", target("Transferred from HDFC to ICICI", hdfc, icici, account("ICICI Bank", "6666", profile = 2)))
+        // A card asked for that isn't there, two that fit, the account it leaves, or another currency: the user picks.
+        assertEquals(null, target("Transferred from HDFC to ICICI", hdfc, icici, account("ICICI Bank", "4444")))
+        assertEquals(null, target("Transferred from HDFC to HDFC", hdfc))
+        assertEquals(null, target("Transferred from HDFC to my ICICI card", hdfc, icici))
+        assertEquals(null, target("Transferred from HDFC to ICICI", hdfc, account("ICICI Bank", "5555", currency = "USD")))
+    }
+
+    @Test
     fun `accounts come from the selected profile and currency, cash first, last used first`() {
         val day = LocalDateTime.of(2026, 1, 10, 9, 0)
         fun account(

@@ -4,6 +4,7 @@ import android.content.Context
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.ledger.MissingAccounts
 import kotlinx.coroutines.sync.Mutex
 
 /** Applies only user-confirmed account aliases, scoped to the bank and currency. */
@@ -15,6 +16,40 @@ class BankAccountMergeStore(context: Context) {
             val parts = entry.split(':')
             if (parts.size == 2 && validMapping(parts[0], parts[1])) parts[0] to parts[1] else null
         }.toMap()
+
+    /**
+     * "bank|currency" to "last4@when", the account the user chose for messages that name none
+     * (#801) and the epoch millis they chose it at; see [withNumberlessAccount].
+     */
+    fun numberlessAccounts(): Map<String, String> = prefs.getStringSet("numberless_accounts", emptySet())
+        .orEmpty().filter { ':' in it }.associate { it.substringBeforeLast(':') to it.substringAfterLast(':') }
+
+    fun rememberNumberless(bank: String, currency: String, last4: String) = synchronized(writeLock) {
+        writeNumberless(numberlessAccounts() + ("$bank|$currency" to "$last4@${System.currentTimeMillis()}"))
+    }
+
+    fun forgetNumberless(bank: String, last4: String) = synchronized(writeLock) {
+        writeNumberless(numberlessAccounts().filterNot { (key, account) -> key.substringBeforeLast('|') == bank && numberOf(account) == last4 })
+    }
+
+    fun restoreNumberless(imported: Map<String, String>) = synchronized(writeLock) {
+        writeNumberless(imported.filterKeys { '|' in it } + numberlessAccounts())
+    }
+
+    private fun writeNumberless(accounts: Map<String, String>) {
+        check(prefs.edit().putStringSet("numberless_accounts", accounts.map { "${it.key}:${it.value}" }.toSet()).commit())
+    }
+
+    /** [parsed] on the account chosen for its bank's numberless messages, if any; [accounts] is every (bank, last4) known. */
+    suspend fun withNumberlessAccount(
+        parsed: ParsedTransaction,
+        accounts: suspend () -> Collection<Pair<String, String>>
+    ): ParsedTransaction {
+        if (!parsed.accountLast4.isNullOrBlank()) return parsed
+        val chosen = numberlessAccounts()
+        if (chosen.keys.none { it.substringBeforeLast('|') == parsed.bankName }) return parsed
+        return withNumberlessAccount(parsed, chosen, accounts())
+    }
 
     fun remember(bank: String, currency: String, short: String, full: String) = synchronized(writeLock) {
         val key = mappingKey(bank, currency, short)
@@ -30,6 +65,7 @@ class BankAccountMergeStore(context: Context) {
     /** Keep aliases consistent with later merges; unrelated target suffixes invalidate them. */
     fun onMerge(source: AccountBalanceEntity, target: AccountBalanceEntity) = synchronized(writeLock) {
         write(mappingsAfterMerge(mappings(), source, target))
+        forgetNumberless(source.bankName, source.accountLast4)
     }
 
     fun forgetAccount(bank: String, suffix: String) = synchronized(writeLock) {
@@ -37,6 +73,7 @@ class BankAccountMergeStore(context: Context) {
             val parts = key.split('|')
             parts[0] == bank && (parts[2] == suffix || full == suffix)
         })
+        forgetNumberless(bank, suffix)
     }
 
     private fun write(mappings: Map<String, String>) {
@@ -84,6 +121,32 @@ class BankAccountMergeStore(context: Context) {
                 fromAccount = side(parsed.fromAccount),
                 toAccount = side(parsed.toAccount)
             )
+        }
+
+        /** The account's last 4 in a [numberlessAccounts] value. */
+        fun numberOf(choice: String): String = choice.substringBeforeLast('@')
+
+        /**
+         * Only while the chosen account is still the bank's only one: with a second, the message
+         * could be about either, so it is left for the user. A transfer or a card's spend isn't
+         * plainly this account's, and a wallet with no number is an account of its own.
+         */
+        fun withNumberlessAccount(
+            parsed: ParsedTransaction,
+            chosen: Map<String, String>,
+            accounts: Collection<Pair<String, String>>
+        ): ParsedTransaction {
+            if (!parsed.accountLast4.isNullOrBlank() || parsed.isMobileWallet ||
+                parsed.type !in setOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.INVESTMENT)
+            ) return parsed
+            val choice = chosen["${parsed.bankName}|${parsed.currency}"] ?: return parsed
+            // An earlier message stays as it is, even when a resync reads it again.
+            if (parsed.timestamp < (choice.substringAfterLast('@').toLongOrNull() ?: return parsed)) return parsed
+            val account = numberOf(choice)
+            val atBank = accounts.filter { (bank, last4) -> bank == parsed.bankName && MissingAccounts.isPickable(last4) }
+                .mapTo(HashSet()) { it.second }
+            // The account's own number, not a card's.
+            return if (atBank.singleOrNull() == account) parsed.copy(accountLast4 = account, isFromCard = false) else parsed
         }
 
         fun mappingsAfterMerge(

@@ -34,7 +34,8 @@ class NetWorthTest {
                 account("4444", "30000", type = "LOAN"),
             )
         ).single()
-        assertEquals(d("52000"), total.assets)
+        assertEquals(d("50000"), total.assets)
+        assertEquals(d("2000"), total.cash)
         assertEquals(d("12000"), total.cards)
         assertEquals(d("30000"), total.loans)
         assertEquals(d("10000"), total.net)
@@ -80,6 +81,8 @@ class NetWorthTest {
     @Test
     fun `an account counts in the group of what it is`() {
         assertEquals(NetWorthGroup.ASSETS, account("1111", "1").netWorthGroup)
+        // A wallet known only from its messages keeps the default type.
+        assertEquals(NetWorthGroup.CASH, account("WALLET", "1", type = null).netWorthGroup)
         assertEquals(NetWorthGroup.CARDS, account("2222", "1", type = "CREDIT", card = true).netWorthGroup)
         assertEquals(NetWorthGroup.LOANS, account("3333", "1", type = "LOAN").netWorthGroup)
     }

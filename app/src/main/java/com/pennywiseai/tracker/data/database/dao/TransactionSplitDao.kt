@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.data.database.dao
 
 import androidx.room3.*
+import com.pennywiseai.core.dates.LocalDateTime
 import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import kotlinx.coroutines.flow.Flow
@@ -40,8 +41,8 @@ interface TransactionSplitDao {
         ORDER BY date_time DESC
     """)
     fun getTransactionsWithSplitsFiltered(
-        startDate: java.time.LocalDateTime,
-        endDate: java.time.LocalDateTime,
+        startDate: LocalDateTime,
+        endDate: LocalDateTime,
         currency: String
     ): Flow<List<TransactionWithSplits>>
 
@@ -54,8 +55,8 @@ interface TransactionSplitDao {
         ORDER BY date_time DESC
     """)
     fun getTransactionsWithSplitsAllCurrencies(
-        startDate: java.time.LocalDateTime,
-        endDate: java.time.LocalDateTime
+        startDate: LocalDateTime,
+        endDate: LocalDateTime
     ): Flow<List<TransactionWithSplits>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

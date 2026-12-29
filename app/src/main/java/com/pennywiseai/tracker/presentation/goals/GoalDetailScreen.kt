@@ -91,6 +91,7 @@ import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.ui.components.celebration.Celebration
 import com.pennywiseai.tracker.ui.components.orSupporting
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
+import com.pennywiseai.tracker.ui.components.rememberCanPin
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
 import com.pennywiseai.tracker.ui.text.withCommittedText
 import com.pennywiseai.tracker.ui.theme.Dimensions
@@ -284,7 +285,7 @@ private fun GoalManagement(
 ) {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val canPin = remember { WidgetPinning.isSupported(context) }
+    val canPin = rememberCanPin(WidgetPinning::isSupported)
     val archived = progress.status == GoalStatus.ARCHIVED
     // Repeat fits a goal that has run its course: Reached, or Missed.
     val canRepeat = progress.status == GoalStatus.REACHED || progress.status == GoalStatus.MISSED

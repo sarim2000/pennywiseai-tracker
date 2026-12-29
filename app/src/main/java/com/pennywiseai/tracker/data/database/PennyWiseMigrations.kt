@@ -8,14 +8,14 @@ import androidx.room3.migration.AutoMigrationSpec
 import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
+import com.pennywiseai.core.decimal.Decimal
+import com.pennywiseai.core.decimal.plus
 import com.pennywiseai.shared.data.bootstrap.DefaultCategoryData
 import com.pennywiseai.tracker.data.database.converter.Converters
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.data.ledger.findUnlinkedTransferPairs
-import com.pennywiseai.tracker.data.ledger.signedAccountSum
-import java.math.BigDecimal
-import java.util.UUID
+import com.pennywiseai.tracker.data.database.rules.findUnlinkedTransferPairs
+import com.pennywiseai.tracker.data.database.rules.signedAccountSum
 
 /**
  * Upgrade code for [PennyWiseDatabase]: the manual migrations registered in
@@ -345,7 +345,7 @@ object PennyWiseMigrations {
     /**
      * Per-account low-balance alert threshold (#509). Nullable — existing
      * rows have no alert set (null = off). Stored as TEXT to match how
-     * BigDecimal columns (balance, credit_limit) are persisted in this DB.
+     * Decimal columns (balance, credit_limit) are persisted in this DB.
      */
     val MIGRATION_52_53 = object : Migration(52, 53) {
         override suspend fun migrate(db: SQLiteConnection) {
@@ -419,7 +419,7 @@ object PennyWiseMigrations {
      * scheduled manual (cash) transaction templates (#706). Purely additive
      * — a new standalone table — but written as a manual migration so the
      * exact column types / defaults match Room's generated identity for v59
-     * (schemas/.../59.json). Enums, dates and BigDecimal are TEXT; booleans
+     * (schemas/.../59.json). Enums, dates and Decimal are TEXT; booleans
      * and ints are INTEGER; nullable funding-account / day columns omit NOT
      * NULL.
      */
@@ -550,7 +550,7 @@ object PennyWiseMigrations {
                         val row = runCatching {
                             TransactionEntity(
                                 id = stmt.getLong(0),
-                                amount = BigDecimal(stmt.getText(1)),
+                                amount = Decimal(stmt.getText(1)),
                                 merchantName = "",
                                 category = "",
                                 transactionType = TransactionType.TRANSFER,
@@ -574,7 +574,7 @@ object PennyWiseMigrations {
             findUnlinkedTransferPairs(rows).forEach { (source, destination) ->
                 db.execSQL(
                     "UPDATE transactions SET transfer_pair_id = ? WHERE id IN (?, ?)",
-                    arrayOf(UUID.randomUUID().toString(), source, destination)
+                    arrayOf(newUid(), source, destination)
                 )
             }
         }
@@ -686,7 +686,7 @@ object PennyWiseMigrations {
                 if (foreign.signum() == 0) continue
                 db.execSQL(
                     "UPDATE account_balances SET balance = ? WHERE id = ?",
-                    arrayOf((BigDecimal(balance) + foreign).toString(), id)
+                    arrayOf((Decimal(balance) + foreign).toString(), id)
                 )
             }
         }
@@ -799,7 +799,7 @@ object PennyWiseMigrations {
                     add(
                         TransactionEntity(
                             id = stmt.getLong(0),
-                            amount = BigDecimal(stmt.getText(1)),
+                            amount = Decimal(stmt.getText(1)),
                             merchantName = "",
                             category = "",
                             transactionType = converters.toTransactionType(stmt.getText(3)),
@@ -887,11 +887,9 @@ object PennyWiseMigrations {
  * - Removes sessionId column from chat_messages table
  * - Adds isSystemPrompt column to chat_messages table
  */
-@DeleteColumn.Entries(
-    DeleteColumn(
-        tableName = "chat_messages",
-        columnName = "sessionId"
-    )
+@DeleteColumn(
+    tableName = "chat_messages",
+    columnName = "sessionId"
 )
 class Migration4To5 : AutoMigrationSpec
 
@@ -969,9 +967,7 @@ class Migration27To28 : AutoMigrationSpec {
 
 class Migration34To35 : AutoMigrationSpec
 
-@DeleteTable.Entries(
-    DeleteTable(tableName = "category_budget_limits")
-)
+@DeleteTable(tableName = "category_budget_limits")
 class Migration35To36 : AutoMigrationSpec
 
 class Migration43To44 : AutoMigrationSpec {

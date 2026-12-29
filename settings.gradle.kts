@@ -1,5 +1,5 @@
 pluginManagement {
-    // Convention plugins (pennywise.android.*), see docs/architecture.md.
+    // Convention plugins (pennywise.android.*, pennywise.kmp.*), see docs/architecture.md.
     includeBuild("build-logic")
     repositories {
         google {
@@ -38,6 +38,9 @@ include(":app")
 include(":parser-core")
 include(":shared")
 include(":core:designsystem")
+// Kotlin Multiplatform; each README.md says what belongs there.
+include(":core:dates")
+include(":core:decimal")
 include(":feature:exchangerates")
 include(":feature:learnedcategories")
 include(":baselineprofile")

@@ -152,6 +152,18 @@ class SmsTransactionProcessorMoneyAlertsTest {
     }
 
     @Test
+    fun `a charge at a bill's new price says which bill, for the alert's button`() = runBlocking {
+        coEvery { subscriptions.priceChangedSubscriptionFor(any()) } returns
+            com.pennywiseai.tracker.data.database.entity.SubscriptionEntity(
+                id = 7, merchantName = "Synthetic Stream", amount = BigDecimal("130"), nextPaymentDate = null,
+            )
+
+        val result = processor.saveParsedTransaction(parsed(balance = null, accountLast4 = null), BODY)
+
+        assertEquals(SmsTransactionProcessor.PriceChange(7, "Synthetic Stream", BigDecimal("130")), result.priceChange)
+    }
+
+    @Test
     fun `a saved transaction refreshes the widgets once`() = runBlocking {
         val result = processor.saveParsedTransaction(parsed(balance = null, accountLast4 = null), BODY)
 
@@ -361,7 +373,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
         coEvery { balances.isManualAccount("Cash", wallet) } returns true
         coEvery { balances.getBalanceCountForAccount("Cash", wallet) } returns 1
         coEvery { balances.ensureManualOpening(any(), any()) } returns Unit
-        coEvery { balances.recomputeManualBalance(any(), any()) } returns Unit
+        coEvery { balances.settleManualBalance(any(), any(), any()) } returns Unit
 
         val transactionExtension = "com.pennywiseai.tracker.data.database.RoomCompatKt"
         mockkStatic(transactionExtension)
@@ -380,7 +392,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
         coVerifyOrder {
             balances.ensureManualOpening("Cash", wallet)
             transactions.insertTransaction(any())
-            balances.recomputeManualBalance("Cash", wallet)
+            balances.settleManualBalance("Cash", wallet, any())
         }
         coVerify(exactly = 0) { balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) }
     }

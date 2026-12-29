@@ -255,7 +255,8 @@ class RuleSharingCodecTest {
             val actionOnly = setOf(
                 TransactionField.TAGS,
                 TransactionField.TRANSFER_FROM_ACCOUNT,
-                TransactionField.TRANSFER_TO_ACCOUNT
+                TransactionField.TRANSFER_TO_ACCOUNT,
+                TransactionField.EXCLUDE_FROM_ANALYTICS
             )
             if (field in actionOnly) {
                 // Action-only fields must not be offered as a condition.

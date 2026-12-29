@@ -3,11 +3,16 @@ package com.pennywiseai.tracker.data.database.entity
 import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
+import com.pennywiseai.core.dates.LocalDate
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.compareTo
+import com.pennywiseai.core.dates.currentDate
+import com.pennywiseai.core.dates.currentDateTime
+import com.pennywiseai.core.decimal.Decimal
+import com.pennywiseai.core.decimal.Decimals
+import com.pennywiseai.tracker.data.database.newUid
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
-import java.math.BigDecimal
-import java.time.LocalDate
-import java.time.LocalDateTime
 
 /**
  * A user-defined recurring / scheduled MANUAL transaction template (#706).
@@ -39,14 +44,14 @@ data class RecurringTransactionEntity(
      * genuinely distinct templates always have distinct uids. (#706)
      */
     @ColumnInfo(name = "uid", defaultValue = "")
-    val uid: String = java.util.UUID.randomUUID().toString(),
+    val uid: String = newUid(),
 
     @ColumnInfo(name = "merchant_name")
     val merchantName: String = "",
 
     @ColumnInfo(name = "amount")
     @Contextual
-    val amount: BigDecimal = BigDecimal.ZERO,
+    val amount: Decimal = Decimals.ZERO,
 
     @ColumnInfo(name = "currency", defaultValue = "INR")
     val currency: String = "INR",
@@ -70,7 +75,7 @@ data class RecurringTransactionEntity(
 
     @ColumnInfo(name = "next_due_date")
     @Contextual
-    val nextDueDate: LocalDate = LocalDate.now(),
+    val nextDueDate: LocalDate = currentDate(),
 
     @ColumnInfo(name = "is_active", defaultValue = "1")
     val isActive: Boolean = true,
@@ -95,11 +100,11 @@ data class RecurringTransactionEntity(
 
     @ColumnInfo(name = "created_at")
     @Contextual
-    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val createdAt: LocalDateTime = currentDateTime(),
 
     @ColumnInfo(name = "updated_at")
     @Contextual
-    val updatedAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = currentDateTime(),
 ) {
     /**
      * Occurrences due on or before [today], starting at [nextDueDate]: every
@@ -110,7 +115,7 @@ data class RecurringTransactionEntity(
     fun dueOccurrencesThrough(today: LocalDate): Int {
         var count = 0
         var due = nextDueDate
-        while (!due.isAfter(today)) {
+        while (due <= today) {
             count++
             due = nextDueAfter(due)
         }
@@ -124,7 +129,7 @@ data class RecurringTransactionEntity(
      */
     fun nextDueOnOrAfter(today: LocalDate): LocalDate {
         var due = nextDueDate
-        while (due.isBefore(today)) due = nextDueAfter(due)
+        while (due < today) due = nextDueAfter(due)
         return due
     }
 
@@ -137,10 +142,10 @@ data class RecurringTransactionEntity(
      */
     fun nextDueAfter(from: LocalDate): LocalDate = when (frequency) {
         RecurringFrequency.DAILY -> from.plusDays(1)
-        RecurringFrequency.WEEKLY -> from.plusWeeks(1) // +7d preserves the weekday
+        RecurringFrequency.WEEKLY -> from.plusDays(7)
         RecurringFrequency.MONTHLY -> {
-            val ym = java.time.YearMonth.from(from).plusMonths(1)
-            ym.atDay((dayOfMonth ?: from.dayOfMonth).coerceIn(1, ym.lengthOfMonth()))
+            val nextMonth = from.plusMonths(1)
+            nextMonth.withDayOfMonth((dayOfMonth ?: from.getDayOfMonth()).coerceIn(1, nextMonth.lengthOfMonth()))
         }
     }
 }
@@ -167,7 +172,7 @@ enum class RecurringFrequency {
      */
     fun advance(from: LocalDate): LocalDate = when (this) {
         DAILY -> from.plusDays(1)
-        WEEKLY -> from.plusWeeks(1)
+        WEEKLY -> from.plusDays(7)
         MONTHLY -> from.plusMonths(1)
     }
 }

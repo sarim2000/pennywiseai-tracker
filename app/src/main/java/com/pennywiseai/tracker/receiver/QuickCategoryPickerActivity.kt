@@ -21,10 +21,10 @@ import androidx.lifecycle.lifecycleScope
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.core.ApplicationScope
 import com.pennywiseai.tracker.core.TransactionWidgets
+import com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.repository.AddForPick
 import com.pennywiseai.tracker.data.repository.AppLockRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository

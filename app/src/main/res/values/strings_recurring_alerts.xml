@@ -23,4 +23,21 @@
     <string name="recurring_alert_update_price">Update price</string>
     <!-- Confirmation after tapping "Update price". %1$s subscription, %2$s new amount, %3$s next due date, e.g. "24 Nov" -->
     <string name="recurring_alert_price_updated">%1$s now %2$s · next on %3$s</string>
+    <!-- Asked before a bill takes a new price (its menu, or the Insights card). %1$s subscription, %2$s old amount, %3$s new amount -->
+    <string name="price_update_question">Update %1$s from %2$s to %3$s?</string>
+    <string name="price_update_explainer">This charge counts as the bill\'s payment, and upcoming bills use the new price.</string>
+    <string name="price_update_confirm">Update</string>
+    <string name="price_update_open_bill">Open subscription</string>
+    <string name="price_update_cancel">Cancel</string>
+    <!-- Saving the new price failed. %1$s subscription -->
+    <string name="price_update_error">Couldn\'t update %1$s. Try again.</string>
+    <!-- The bill was paid, edited or ended since the new price was found. %1$s subscription -->
+    <string name="price_update_failed">%1$s wasn\'t changed: it was paid or edited since</string>
+    <!-- Mark-as-paid sheet: a charge at another price than the bill's -->
+    <string name="mark_paid_new_price">New price</string>
+    <!-- %1$s new amount -->
+    <string name="mark_paid_new_plan_question">Bill %1$s from now on?</string>
+    <string name="mark_paid_new_plan_every">Every</string>
+    <string name="mark_paid_link_only">Link only</string>
+    <string name="mark_paid_link_and_update">Link and update</string>
 </resources>

@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,12 +17,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExposedDropdownMenu
@@ -35,8 +34,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,6 +65,7 @@ import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.ui.components.discardChangesGuard
+import com.pennywiseai.tracker.ui.components.displayName
 import com.pennywiseai.tracker.ui.components.orSupporting
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
@@ -194,6 +197,20 @@ fun GoalEditScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            if (state.profiles.isNotEmpty()) {
+                val profile = state.profiles.firstOrNull { it.id == form.profileId }
+                DropdownField(
+                    label = stringResource(R.string.goal_edit_profile),
+                    value = profile?.displayName() ?: stringResource(R.string.txn_list_all_profiles),
+                    selected = profile,
+                    supportingText = stringResource(R.string.goal_edit_profile_hint),
+                    options = listOf(null) + state.profiles,
+                    optionText = { it?.displayName() ?: stringResource(R.string.txn_list_all_profiles) },
+                    onSelect = { p -> viewModel.update { it.copy(profileId = p?.id) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
             if (!state.isEditing) {
                 val saved = rememberAmountEntry(
                     form.alreadySaved,
@@ -282,13 +299,35 @@ fun GoalEditScreen(
 private fun errorText(show: Boolean, res: Int): (@Composable () -> Unit)? =
     if (show) ({ Text(stringResource(res)) }) else null
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CurrencyField(
     currency: String,
     enabled: Boolean,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+) = DropdownField(
+    label = stringResource(R.string.goal_edit_currency),
+    value = currency,
+    selected = currency,
+    options = CurrencyFormatter.getSupportedCurrencies(),
+    optionText = { code -> "${CurrencyFormatter.getCurrencySymbol(code)} $code" },
+    onSelect = onSelect,
+    modifier = modifier,
+    enabled = enabled,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> DropdownField(
+    label: String,
+    value: String,
+    selected: T,
+    options: List<T>,
+    optionText: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    supportingText: String? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(
@@ -298,20 +337,24 @@ internal fun CurrencyField(
     ) {
         OutlinedTextField(
             shape = RoundedField.shape,
-            state = rememberSyncedTextFieldState(currency) {},
+            state = rememberSyncedTextFieldState(value) {},
             readOnly = true,
             enabled = enabled,
-            label = { Text(stringResource(R.string.goal_edit_currency)) },
+            label = { Text(label) },
+            supportingText = supportingText?.let { { Text(it) } },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             lineLimits = TextFieldLineLimits.SingleLine,
-            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled),
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled),
         )
         ExposedDropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }, shape = MaterialTheme.shapes.large) {
-            CurrencyFormatter.getSupportedCurrencies().forEach { code ->
-                DropdownMenuItem(
-                    text = { Text("${CurrencyFormatter.getCurrencySymbol(code)} $code") },
-                    onClick = { onSelect(code); expanded = false },
-                    contentPadding = PaddingValues(horizontal = Spacing.md),
+            options.forEachIndexed { index, option ->
+                SelectableDropdownMenuItem(
+                    selected = option == selected,
+                    text = { Text(optionText(option)) },
+                    onClick = { onSelect(option); expanded = false },
+                    shapes = MenuDefaults.itemShape(index, options.size),
+                    colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
+                    selectedLeadingIcon = { Icon(Icons.Filled.Check, contentDescription = null) },
                 )
             }
         }

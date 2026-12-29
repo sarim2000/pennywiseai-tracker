@@ -73,6 +73,18 @@
     <string name="txn_detail_action_confirm">Confirm</string>
     <string name="txn_detail_more_actions">More actions</string>
     <string name="txn_detail_menu_add_to_group">Add to group</string>
+    <!-- Undoes "Mark as transfer" on a payment paired with another one (#801) -->
+    <string name="txn_detail_menu_not_a_transfer">Not a transfer</string>
+    <string name="txn_detail_not_a_transfer_done">Now counted as separate money out and money in</string>
+    <!-- Asked about a payment whose bank message named no account (#801) -->
+    <string name="which_account_title">Which account was this?</string>
+    <!-- %1$s is the bank's name -->
+    <string name="which_account_row_hint">%1$s\u2019s message didn\u2019t say</string>
+    <string name="which_account_message">The bank\u2019s message didn\u2019t say. The payment is added to the account you pick.</string>
+    <string name="which_account_remember">Use this for future messages like this</string>
+    <string name="which_account_remember_hint">You can turn this off in Manage Accounts</string>
+    <!-- The transactions list's filter for payments with no account -->
+    <string name="txn_list_filter_no_account">No account</string>
     <string name="txn_detail_menu_duplicate">Duplicate</string>
     <!-- Opens the transactions list for this merchant; %1$s is its name -->
     <string name="txn_detail_menu_more_from">More from %1$s</string>
@@ -129,9 +141,6 @@
     </plurals>
     <string name="txn_detail_label_status">Status</string>
     <string name="txn_detail_status_recurring">Recurring</string>
-    <string name="txn_detail_label_classification">Classification</string>
-    <string name="txn_detail_personal">Personal</string>
-    <string name="txn_detail_business">Business</string>
     <string name="txn_detail_label_account">Account</string>
     <string name="txn_detail_label_from">From</string>
     <string name="txn_detail_label_to">To</string>
@@ -564,6 +573,7 @@
     <!-- Amount sums: the operator row above the keyboard while an amount field has focus -->
     <string name="amount_bar_done">Done</string>
     <string name="calculator_must_be_positive">The amount must be more than zero</string>
+    <string name="calculator_cant_be_negative">The amount can\'t be less than zero</string>
     <string name="calculator_divide_by_zero">Can\'t divide by zero</string>
     <string name="calculator_too_large">That amount is too large</string>
     <!-- The sum is unfinished or doesn't make sense yet, e.g. "12+" or "1..2" -->

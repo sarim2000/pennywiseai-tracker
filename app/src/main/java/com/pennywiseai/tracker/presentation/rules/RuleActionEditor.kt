@@ -133,6 +133,7 @@ internal fun ActionEditor(
                                 TransactionField.TAGS -> R.string.rules_field_tags
                                 TransactionField.TRANSFER_FROM_ACCOUNT -> R.string.rules_field_transfer_from_account
                                 TransactionField.TRANSFER_TO_ACCOUNT -> R.string.rules_field_transfer_to_account
+                                TransactionField.EXCLUDE_FROM_ANALYTICS -> R.string.txn_detail_exclude_analytics_title
                                 else -> R.string.rules_field_label
                             }
                         )
@@ -157,7 +158,8 @@ internal fun ActionEditor(
                         TransactionField.BANK_NAME to R.string.rules_field_account,
                         TransactionField.TAGS to R.string.rules_field_tags,
                         TransactionField.TRANSFER_FROM_ACCOUNT to R.string.rules_field_transfer_from_account,
-                        TransactionField.TRANSFER_TO_ACCOUNT to R.string.rules_field_transfer_to_account
+                        TransactionField.TRANSFER_TO_ACCOUNT to R.string.rules_field_transfer_to_account,
+                        TransactionField.EXCLUDE_FROM_ANALYTICS to R.string.txn_detail_exclude_analytics_title
                     ).forEach { (field, label) ->
                         DropdownMenuItem(
                             text = { Text(stringResource(label)) },
@@ -329,6 +331,13 @@ internal fun ActionEditor(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+
+                // Nothing to pick: the rule only ever turns the switch on.
+                TransactionField.EXCLUDE_FROM_ANALYTICS -> Text(
+                    text = stringResource(R.string.txn_detail_exclude_analytics_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 TransactionField.TAGS -> {
                     TextField(

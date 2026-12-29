@@ -1,7 +1,7 @@
 package com.pennywiseai.tracker.navigation
 
 import androidx.navigation3.runtime.NavKey
-import com.pennywiseai.tracker.domain.model.BudgetScope
+import com.pennywiseai.tracker.data.database.entity.BudgetScope
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -30,6 +30,8 @@ data class Transactions(
     val endDate: Long? = null,
     val account: String? = null,
     val tag: String? = null,
+    /** Accounts whose rows an Analytics figure left out. */
+    val leftOutAccounts: Set<String> = emptySet(),
     /** A second tag the rows must carry too (an Analytics tag row drilled into under a tag filter). */
     val alsoTag: String? = null,
     /** Only rows written in [currency], even in unified mode: the list behind one currency's figure. */
@@ -104,6 +106,9 @@ data class AddTransaction(
     val category: String? = null,
     val bankName: String? = null,
     val accountLast4: String? = null,
+    // Where a spoken transfer goes.
+    val toBankName: String? = null,
+    val toAccountLast4: String? = null,
     // A suggestion from Unrecognized SMS (#994): its currency, type and SMS time,
     // and the SMS row to hide once the transaction is saved.
     val currency: String? = null,
@@ -172,6 +177,14 @@ data class GoalDetail(val goalId: Long) : NavKey
 /** Create (goalId = -1) or edit a Goal. */
 @Serializable
 data class GoalEdit(val goalId: Long = -1L) : NavKey
+
+/** The list of profiles, to add and edit. */
+@Serializable
+data object Profiles : NavKey
+
+/** Create (profileId = -1) or edit a profile. */
+@Serializable
+data class ProfileEdit(val profileId: Long = -1L) : NavKey
 
 @Serializable
 data object Loans : NavKey
@@ -247,6 +260,13 @@ data class TransactionsWithFilter(
     /** One account's rows, by its `"${bankName}_${accountLast4}"` key: an account's balance chart point. */
     val account: String? = null
 ) : NavKey
+
+/** The payments whose bank message named no account (#801), whenever and in whatever profile. */
+internal val missingAccountTransactions = TransactionsWithFilter(
+    period = "ALL",
+    allProfiles = true,
+    account = com.pennywiseai.tracker.data.ledger.MissingAccounts.FILTER_KEY,
+)
 
 /**
  * The week, cycle and year reviews; [kind] is a ReviewKind name, the tab it opens on.

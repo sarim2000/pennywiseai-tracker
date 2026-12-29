@@ -42,6 +42,18 @@ data class BillShareInput(
         return billAmount.divide(BigDecimal(requireNotNull(people)), MathContext.DECIMAL64)
     }
 
+    /**
+     * The two columns to store when saving [existing] at [newAmount]. A share left as the sheet
+     * showed it, on an unchanged bill, keeps what's stored: one shown capped after a price drop
+     * counts in full again if the price comes back.
+     */
+    fun toColumns(existing: SubscriptionEntity, newAmount: BigDecimal): Pair<BigDecimal?, Int?> =
+        if (this == of(existing) && newAmount.compareTo(existing.amount) == 0) {
+            existing.myShareAmount to existing.shareSplitCount
+        } else {
+            toColumns()
+        }
+
     /** The two columns to store for a valid input: [SubscriptionEntity.myShareAmount] and [SubscriptionEntity.shareSplitCount]. */
     fun toColumns(): Pair<BigDecimal?, Int?> = when (mode) {
         BillShareMode.NONE -> null to null
@@ -52,10 +64,20 @@ data class BillShareInput(
     companion object {
         const val MIN_PEOPLE = 2
 
-        /** The input that shows [subscription]'s stored share. */
+        /** A three-digit count is plenty; more is refused, never cut to a different count. */
+        private const val MAX_PEOPLE_DIGITS = 3
+
+        /** [typed] as a people count, or null to turn the edit away. */
+        fun peopleCount(typed: String): String? =
+            typed.trim().takeIf { it.length <= MAX_PEOPLE_DIGITS && it.all(Char::isDigit) }
+
+        /** The input that shows [subscription]'s stored share, at most the bill: its price may have dropped since. */
         fun of(subscription: SubscriptionEntity): BillShareInput = when {
             subscription.myShareAmount != null ->
-                BillShareInput(BillShareMode.FIXED, amountText = subscription.myShareAmount.stripTrailingZeros().toPlainString())
+                BillShareInput(
+                    BillShareMode.FIXED,
+                    amountText = subscription.myShareAmount.min(subscription.amount).stripTrailingZeros().toPlainString()
+                )
             (subscription.shareSplitCount ?: 0) >= MIN_PEOPLE ->
                 BillShareInput(BillShareMode.EQUAL, peopleText = subscription.shareSplitCount.toString())
             else -> BillShareInput(BillShareMode.NONE)

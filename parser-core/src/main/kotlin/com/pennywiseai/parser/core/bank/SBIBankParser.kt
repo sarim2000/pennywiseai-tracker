@@ -109,6 +109,14 @@ class SBIBankParser : BaseIndianBankParser() {
     }
 
     private fun extractCreditCardMerchant(message: String): String? {
+        // Autopay debit: "Details: Merchant: MERCHANT SiHub ID: ..."
+        MANDATE_DEBIT_MERCHANT.find(message)?.let { match ->
+            val merchant = cleanMerchantName(match.groupValues[1].trim())
+            if (isValidMerchantName(merchant)) {
+                return merchant
+            }
+        }
+
         // Pattern: "at MERCHANT on DD/MM/YY"
         val atPattern = Regex("""at\s+([A-Za-z0-9\s&._-]+?)\s+on\s+\d""", RegexOption.IGNORE_CASE)
         atPattern.find(message)?.let { match ->
@@ -309,6 +317,9 @@ class SBIBankParser : BaseIndianBankParser() {
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
+        // A benefit paid by the government names no payer: "DBT/Govt. payment of Rs. 2,000.00 credited …"
+        if (message.contains("DBT/Govt. payment", ignoreCase = true)) return "Government payment"
+
         // Pattern for "done at <location>": "done at -string of number redacted- on"
         val doneAtPattern =
             Regex("""done\s+at\s+([^.\n]+?)(?:\s+on\s+|$)""", RegexOption.IGNORE_CASE)
@@ -407,6 +418,11 @@ class SBIBankParser : BaseIndianBankParser() {
         val debitCardPattern =
             Regex("""by\s+SBI\s+Debit\s+Card\s+([\w\-]+)""", RegexOption.IGNORE_CASE)
         debitCardPattern.find(message)?.let { match ->
+            return extractLast4Digits(match.groupValues[1])
+        }
+
+        // "credited to your Acc No. XXXXX861309"
+        Regex("""\bAcc\s+No\.?\s*([X*\d]*\d{4})(?![X*\d])""", RegexOption.IGNORE_CASE).find(message)?.let { match ->
             return extractLast4Digits(match.groupValues[1])
         }
 
@@ -573,6 +589,11 @@ class SBIBankParser : BaseIndianBankParser() {
             return true
         }
 
+        // SBI Credit Card autopay debit (isEMandateNotification lets it through)
+        if (isMandateDebit(normalizedMessage)) {
+            return true
+        }
+
         // SBI Credit Card spending
         if (lowerMessage.contains("spent") && lowerMessage.contains("credit card")) {
             return true
@@ -585,6 +606,15 @@ class SBIBankParser : BaseIndianBankParser() {
     // ==========================================
     // UPI-Mandate / Subscription Logic
     // ==========================================
+
+    /**
+     * A completed autopay charge: "Rs.X has been debited to your SBI Credit Card
+     * XX1234 against recurring e-mandate ...". It names an e-mandate like the
+     * setup notices do, but the money has already moved.
+     */
+    private fun isMandateDebit(message: String): Boolean = MANDATE_DEBIT.containsMatchIn(message)
+
+    override fun isEMandateNotification(message: String): Boolean = !isMandateDebit(message) && super.isEMandateNotification(message)
 
     /**
      * Checks if this is a UPI-Mandate notification (not a transaction).
@@ -686,6 +716,11 @@ class SBIBankParser : BaseIndianBankParser() {
     }
 
     private companion object {
+        val MANDATE_DEBIT = Regex(
+            """\bRs\.?\s*[0-9][0-9,]*(?:\.\d{1,2})?\s+has\s+been\s+debited\s+to\s+your\s+SBI\s+Credit\s+Card\s+[X*\d]+\s+against\s+recurring\s+e-mandate\b""",
+            RegexOption.IGNORE_CASE
+        )
+        val MANDATE_DEBIT_MERCHANT = Regex("""\bMerchant:\s*(.+?)\s+SiHub\s+ID\b""", RegexOption.IGNORE_CASE)
         val NON_ASCII = Regex("[^\\p{ASCII}]")
         // Hyphen, non-breaking hyphen, figure dash, en/em dash and friends.
         val DASH_VARIANTS = Regex("[\\u2010\\u2011\\u2012\\u2013\\u2014\\u2015]")

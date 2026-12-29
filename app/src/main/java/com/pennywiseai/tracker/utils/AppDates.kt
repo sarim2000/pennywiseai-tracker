@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.pennywiseai.tracker.core.DateFormatStyle
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -54,6 +55,10 @@ object AppDates {
     /** Day and month ("31 Oct") in the user's [DateFormatStyle]. */
     fun dayMonthFormatter(base: Locale = Locale.getDefault(), style: DateFormatStyle = dateFormatStyle): DateTimeFormatter =
         pattern(shortPattern(base, style), base)
+
+    /** [date] as day and month, with its year when that isn't [today]'s ("31 Oct", or "31 Oct 2027"). */
+    fun dayMonth(date: LocalDate, today: LocalDate = LocalDate.now()): String =
+        date.format(if (date.year == today.year) dayMonthFormatter() else dateFormatter())
 
     /** [dateFormatter] then the time ("31 Oct 2026 · 3:45 PM"), optionally led by the weekday. */
     fun dateTimeFormatter(weekday: Boolean = false, base: Locale = Locale.getDefault()): DateTimeFormatter =

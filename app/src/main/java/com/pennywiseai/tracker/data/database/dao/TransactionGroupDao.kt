@@ -1,12 +1,14 @@
 package com.pennywiseai.tracker.data.database.dao
 
 import androidx.room3.*
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.currentDateTime
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TripExclusionEntity
-import com.pennywiseai.tracker.data.trip.TripOverlapException
-import com.pennywiseai.tracker.data.trip.resolveTripSave
-import com.pennywiseai.tracker.data.trip.tripExclusionFor
+import com.pennywiseai.tracker.data.database.rules.TripOverlapException
+import com.pennywiseai.tracker.data.database.rules.resolveTripSave
+import com.pennywiseai.tracker.data.database.rules.tripExclusionFor
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -93,7 +95,7 @@ interface TransactionGroupDao {
     // Starts the trip after trips already ended today if that clears every conflict; else refuses.
     private suspend fun resolveAgainstTrips(group: TransactionGroupEntity): TransactionGroupEntity {
         val trips = getAllTrips()
-        val saved = resolveTripSave(group, trips, java.time.LocalDateTime.now())
+        val saved = resolveTripSave(group, trips, currentDateTime())
         saved.blocker?.let { throw TripOverlapException(it.name) }
         return saved.trip
     }
@@ -106,11 +108,11 @@ interface TransactionGroupDao {
         UPDATE transaction_groups SET trip_end = :now, updated_at = :now
         WHERE id = :groupId AND trip_start IS NOT NULL AND trip_start <= :now AND (trip_end IS NULL OR trip_end >= :now)
     """)
-    suspend fun stopTripIfRunning(groupId: Long, now: java.time.LocalDateTime): Int
+    suspend fun stopTripIfRunning(groupId: Long, now: LocalDateTime): Int
 
     /** Bumps only the modified time, so it can't overwrite a concurrent stop or rename. */
     @Query("UPDATE transaction_groups SET updated_at = :now WHERE id = :groupId")
-    suspend fun touchGroup(groupId: Long, now: java.time.LocalDateTime)
+    suspend fun touchGroup(groupId: Long, now: LocalDateTime)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTripExclusion(exclusion: TripExclusionEntity)
@@ -171,14 +173,14 @@ interface TransactionGroupDao {
     """)
     suspend fun getTripBackfillCandidates(
         groupId: Long,
-        start: java.time.LocalDateTime,
-        end: java.time.LocalDateTime?,
+        start: LocalDateTime,
+        end: LocalDateTime?,
         limit: Int
     ): List<TransactionEntity>
 
     /** All of [transactionIds] into [groupId] in one transaction; a row grouped meanwhile is left where it is. */
     @Transaction
-    suspend fun addAllToGroup(transactionIds: List<Long>, groupId: Long, now: java.time.LocalDateTime) {
+    suspend fun addAllToGroup(transactionIds: List<Long>, groupId: Long, now: LocalDateTime) {
         transactionIds.forEach { id ->
             val tx = getTransactionById(id)
             if (tx != null && tx.groupId == null) addToGroup(id, groupId)
@@ -196,24 +198,24 @@ interface TransactionGroupDao {
 
     /** The same two columns as [TransactionDao.setReimbursement] with PENDING and no link. */
     @Query("UPDATE transactions SET reimbursement_status = 'PENDING', reimbursed_by_id = NULL, updated_at = :now WHERE id IN (:ids) AND reimbursement_status IS NULL")
-    suspend fun markReimbursablePending(ids: List<Long>, now: java.time.LocalDateTime): Int
+    suspend fun markReimbursablePending(ids: List<Long>, now: LocalDateTime): Int
 
     /** Undo of [markGroupReimbursable]: only rows still merely pending go back to not reimbursable. */
     @Query("UPDATE transactions SET reimbursement_status = NULL, reimbursed_by_id = NULL, updated_at = :now WHERE id IN (:ids) AND reimbursement_status = 'PENDING'")
-    suspend fun clearReimbursablePending(ids: List<Long>, now: java.time.LocalDateTime): Int
+    suspend fun clearReimbursablePending(ids: List<Long>, now: LocalDateTime): Int
 
     /**
      * Marks the [candidateIds] that still qualify as reimbursable, in one transaction, and returns
      * the ids it really changed (what an Undo restores). Chunked under SQLite's old 999-variable cap.
      */
     @Transaction
-    suspend fun markGroupReimbursable(groupId: Long, candidateIds: List<Long>, now: java.time.LocalDateTime): List<Long> =
+    suspend fun markGroupReimbursable(groupId: Long, candidateIds: List<Long>, now: LocalDateTime): List<Long> =
         candidateIds.chunked(IN_CHUNK).flatMap { chunk ->
             getMarkableForReimbursement(groupId, chunk).also { if (it.isNotEmpty()) markReimbursablePending(it, now) }
         }
 
     @Transaction
-    suspend fun undoGroupReimbursable(ids: List<Long>, now: java.time.LocalDateTime) {
+    suspend fun undoGroupReimbursable(ids: List<Long>, now: LocalDateTime) {
         ids.chunked(IN_CHUNK).forEach { clearReimbursablePending(it, now) }
     }
 

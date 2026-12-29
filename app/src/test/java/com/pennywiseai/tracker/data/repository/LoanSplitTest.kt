@@ -44,6 +44,7 @@ class LoanSplitTest {
     private val database = mockk<PennyWiseDatabase> {
         every { refundLinkDao() } returns mockk(relaxed = true)
         every { accountBalanceDao() } returns mockk { coEvery { getAllLatestBalancesOnce() } returns emptyList() }
+        every { cardDao() } returns mockk { every { getAllCards() } returns kotlinx.coroutines.flow.flowOf(emptyList()) }
     }
     private val repo = LoanRepository(loanDao, transactionDao, database)
 

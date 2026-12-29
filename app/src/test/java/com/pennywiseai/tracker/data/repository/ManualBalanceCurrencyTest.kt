@@ -45,8 +45,9 @@ class ManualBalanceCurrencyTest {
             if (row.sourceType == AccountBalanceRepository.SOURCE_OPENING) opening = row else current = row
             1L
         }
+        coEvery { updateBalanceById(any(), any()) } answers { opening = opening!!.copy(balance = secondArg()) }
         coEvery { updateBalanceAndTimestampById(any(), any(), any()) } answers {
-            current = current.copy(balance = secondArg())
+            current = current.copy(balance = secondArg(), timestamp = thirdArg())
         }
     }
     private val transactionDao = mockk<TransactionDao>(relaxed = true) {
@@ -93,6 +94,27 @@ class ManualBalanceCurrencyTest {
         import(row(1, "100", "INR"), row(2, "10", "USD"))
 
         assertBalance("900")
+    }
+
+    /** #801: the balance typed when the account was added already counts what was paid before. */
+    @Test
+    fun `an account picked for a payment older than a hand-kept account leaves its balance`() = runBlocking {
+        suspend fun pick(payment: TransactionEntity) {
+            ledger += payment
+            repo.reflectAccountPicked(payment.copy(accountNumber = null), payment)
+        }
+        pick(row(1, "100", "INR").copy(dateTime = time.minusDays(1)))
+        assertBalance("1000")
+        pick(row(2, "50", "INR").copy(dateTime = time.plusDays(1)))
+        assertBalance("950")
+        // One whose message states a newer balance takes it; a later change counts from there.
+        pick(row(3, "40", "INR").copy(dateTime = time.plusDays(2), balanceAfter = BigDecimal("500"), smsBody = "sms"))
+        assertBalance("500")
+        // Older than that stated balance, which already counts it.
+        pick(row(5, "30", "INR").copy(dateTime = time.plusDays(1).plusHours(1)))
+        assertBalance("500")
+        import(row(4, "10", "INR").copy(dateTime = time.plusDays(3)))
+        assertBalance("490")
     }
 
     @Test

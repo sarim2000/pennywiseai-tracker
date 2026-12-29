@@ -1,13 +1,14 @@
 package com.pennywiseai.tracker.data.database.dao
 
 import androidx.room3.*
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.decimal.Decimal
+import com.pennywiseai.core.decimal.Decimals
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.data.model.MerchantSuggestion
-import com.pennywiseai.tracker.data.model.MerchantSuggestions
+import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
+import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
 import kotlinx.coroutines.flow.Flow
-import java.math.BigDecimal
-import java.time.LocalDateTime
 
 /** A transfer's source bank. A source with no bank that is the row's own account is at the
  * row's bank, as shiftTransferLeg reads it. */
@@ -88,14 +89,38 @@ internal const val REFRESH_ALL_COUNTS_SQL = """
 private fun TransactionEntity.mayCountAsSpending() =
     transactionType == TransactionType.TRANSFER || countsAsSpending || countsAsInvestment
 
-/** Whether row `t` belongs to the `:profileId` profile (null for all); see [MERCHANT_SUGGESTIONS_SQL]. */
+/**
+ * Whether row `t` belongs to the `:profileId` profile (null for all); see [MERCHANT_SUGGESTIONS_SQL].
+ * A linked debit card's row has its account's profile, even where the card left an account of its
+ * own behind (Personal, as nobody chose its profile).
+ *
+ * ponytail: a listed Personal account with the card's digits (a separate one, or the card's own
+ * leftover that isn't recognised as one) follows the card here, unlike in `buildProfileAccountKeys`.
+ * Only the recent list and merchant suggestions read this.
+ */
 internal const val IN_PROFILE_SQL = """
     (:profileId IS NULL OR COALESCE(
         t.profile_id,
-        (SELECT b.profile_id FROM account_balances b
-            WHERE b.bank_name = t.bank_name AND b.account_last4 = t.account_number LIMIT 1),
+        NULLIF((SELECT b.profile_id FROM account_balances b
+            WHERE b.bank_name = t.bank_name AND b.account_last4 = t.account_number LIMIT 1), 1),
+        (SELECT b.profile_id FROM cards c
+            INNER JOIN account_balances b ON b.bank_name = c.bank_name AND b.account_last4 = c.account_last4
+            WHERE c.card_type = 'DEBIT' AND c.bank_name = t.bank_name AND c.card_last4 = t.account_number LIMIT 1),
         1
     ) = :profileId)
+"""
+
+/**
+ * Rows of account `:accountLast4` (of `:bankName`), or of a debit card linked to it. Not a card
+ * whose digits are also a listed account's: those rows are that one's, as in `buildProfileAccountKeys`.
+ */
+private const val IN_ACCOUNT_OR_ITS_CARDS = """
+    (account_number = :accountLast4 OR account_number IN (
+        SELECT c.card_last4 FROM cards c
+        WHERE c.card_type = 'DEBIT' AND c.bank_name = :bankName AND c.account_last4 = :accountLast4
+            AND NOT EXISTS (SELECT 1 FROM account_balances ab1
+                WHERE ab1.bank_name = c.bank_name AND ab1.account_last4 = c.card_last4 AND $NOT_A_LINKED_CARDS_LEFTOVER)
+    ))
 """
 
 /**
@@ -233,10 +258,10 @@ interface TransactionDao {
 
     @Transaction
     @Query("SELECT amount FROM loan_shares WHERE transaction_id = :transactionId")
-    suspend fun getShareAmounts(transactionId: Long): List<BigDecimal>
+    suspend fun getShareAmounts(transactionId: Long): List<Decimal>
 
     @Query("UPDATE transactions SET lent_shares_total = :total, updated_at = strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime') WHERE id = :transactionId")
-    suspend fun setLentSharesTotal(transactionId: Long, total: BigDecimal?)
+    suspend fun setLentSharesTotal(transactionId: Long, total: Decimal?)
 
     @Query("UPDATE loan_shares SET transaction_id = :toId WHERE transaction_id = :fromId")
     suspend fun repointShares(fromId: Long, toId: Long)
@@ -249,7 +274,7 @@ interface TransactionDao {
     suspend fun syncLentSharesTotal(transactionId: Long) {
         val current = getTransactionById(transactionId) ?: return
         val amounts = getShareAmounts(transactionId)
-        val total = if (amounts.isEmpty()) null else amounts.fold(BigDecimal.ZERO, BigDecimal::add)
+        val total = if (amounts.isEmpty()) null else amounts.fold(Decimals.ZERO, Decimal::add)
         val same = if (total == null || current.lentSharesTotal == null) total == current.lentSharesTotal
         else total.compareTo(current.lentSharesTotal) == 0
         if (!same) setLentSharesTotal(transactionId, total)
@@ -269,7 +294,7 @@ interface TransactionDao {
         val keeper = getTransactionById(toId) ?: return false
         val fits = keeper.transactionType == TransactionType.EXPENSE && keeper.loanId == null &&
             getShareAmounts(toId).isEmpty() && keeper.currency.equals(from.currency, ignoreCase = true) &&
-            moving.fold(BigDecimal.ZERO, BigDecimal::add) <= keeper.amount
+            moving.fold(Decimals.ZERO, Decimal::add) <= keeper.amount
         if (!fits) return false
         repointShares(fromId, toId)
         syncLentSharesTotal(fromId)
@@ -462,6 +487,18 @@ interface TransactionDao {
      */
     @Query("SELECT COUNT(*) FROM transactions")
     fun observeAllTransactionCount(): Flow<Int>
+
+    /** Per bank, the payments its messages named no account for; the rule is [com.pennywiseai.tracker.data.ledger.MissingAccounts.isMissing]. */
+    @Query("""
+        SELECT bank_name AS bankName, COUNT(*) AS count FROM transactions
+        WHERE (account_number IS NULL OR TRIM(account_number) = '') AND sms_body IS NOT NULL AND is_deleted = 0
+            AND transaction_type != 'TRANSFER' AND bank_name IS NOT NULL
+            AND (sms_sender IS NULL OR (sms_sender != :statementSender AND sms_sender NOT LIKE '% PDF'))
+        GROUP BY bank_name
+    """)
+    fun observeMissingAccountCounts(
+        statementSender: String = com.pennywiseai.tracker.data.statement.StatementTableParser.STATEMENT_SENDER
+    ): Flow<List<MissingAccountCount>>
 
     /** Live count of transactions the user can see (soft-deleted rows excluded). */
     @Query("SELECT COUNT(*) FROM transactions WHERE is_deleted = 0")
@@ -672,7 +709,7 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE reimbursed_by_id = :paymentId AND is_deleted = 0 ORDER BY date_time DESC")
     fun observeReimbursedBy(paymentId: Long): Flow<List<TransactionEntity>>
 
-    @Query("SELECT COUNT(*) FROM transactions WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId")
+    @Query("SELECT COUNT(*) FROM transactions WHERE bank_name = :bankName AND $IN_ACCOUNT_OR_ITS_CARDS AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId")
     suspend fun countExplicitProfileMismatchForAccount(bankName: String, accountLast4: String, profileId: Long): Int
 
     // Non-deleted transactions still attributed to a bank + account. Used to detect a
@@ -681,7 +718,7 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0")
     suspend fun countActiveTransactionsForAccount(bankName: String, accountLast4: String): Int
 
-    @Query("UPDATE transactions SET profile_id = :profileId, updated_at = :updatedAt WHERE bank_name = :bankName AND account_number = :accountLast4 AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId")
+    @Query("UPDATE transactions SET profile_id = :profileId, updated_at = :updatedAt WHERE bank_name = :bankName AND $IN_ACCOUNT_OR_ITS_CARDS AND is_deleted = 0 AND profile_id IS NOT NULL AND profile_id != :profileId")
     suspend fun setProfileForAccountTransactions(bankName: String, accountLast4: String, profileId: Long, updatedAt: LocalDateTime): Int
 
     @Transaction
@@ -791,10 +828,10 @@ interface TransactionDao {
     )
     suspend fun repairParsedAmount(
         id: Long,
-        amount: BigDecimal,
+        amount: Decimal,
         currency: String,
         now: LocalDateTime,
-        expectedAmount: BigDecimal,
+        expectedAmount: Decimal,
         expectedCurrency: String
     ): Int
 
@@ -812,39 +849,32 @@ interface TransactionDao {
     suspend fun getImportMatchRows(from: LocalDateTime, to: LocalDateTime): List<ImportMatchRow>
 
     /**
-     * Find recent EXPENSE transactions whose merchant AND amount match —
-     * used to surface candidate auto-pay charges when the user opens the
-     * mark-as-paid sheet for a subscription (#412). Both filters matter:
-     * a one-off ₹789 Netflix purchase shouldn't show up as a candidate
-     * for a ₹499 monthly sub.
+     * Recent EXPENSE transactions at [merchant] in [currency], at any amount, newest first:
+     * what the mark-as-paid sheet picks the payments it offers to link from (#412,
+     * [com.pennywiseai.tracker.domain.spending.RecurringCharge.linkCandidates]).
      *
      * Skips phantom rows we created ourselves (`subpay-...`, `autopay-...`
      * transaction hashes) so the user only sees real bank-derived
-     * payments to link against.
-     *
-     * Amount comparison: `CAST(amount AS REAL)` handles the BigDecimal
-     * text representation drift ("499" vs "499.00"). Tiny epsilon
-     * (±₹0.01) absorbs any float-conversion rounding without matching
-     * meaningfully different amounts.
+     * payments to link against, and charges already recorded against a bill.
+     * Those are marked recurring, so a charge the user marked recurring by hand
+     * is skipped too: nothing tells the two apart.
      */
     @Transaction
     @Query("""
         SELECT * FROM transactions
         WHERE LOWER(merchant_name) = LOWER(:merchant)
-          AND CAST(amount AS REAL) BETWEEN CAST(:amount AS REAL) - 0.01
-                                       AND CAST(:amount AS REAL) + 0.01
           AND transaction_type = 'EXPENSE'
+          AND UPPER(currency) = UPPER(:currency)
           AND is_deleted = 0
+          AND is_recurring = 0
           AND date_time >= :since
           AND (transaction_hash NOT LIKE 'subpay-%' AND transaction_hash NOT LIKE 'autopay-%')
         ORDER BY date_time DESC
-        LIMIT :limit
     """)
-    suspend fun findRecentExpensesByMerchantAndAmount(
+    suspend fun findRecentExpensesByMerchant(
         merchant: String,
-        amount: java.math.BigDecimal,
+        currency: String,
         since: LocalDateTime,
-        limit: Int = 5,
     ): List<TransactionEntity>
 
     @Transaction
@@ -959,6 +989,10 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE transfer_pair_id = :pairId AND id != :id AND is_deleted = 0 LIMIT 1")
     suspend fun getLivePairPartner(pairId: String, id: Long): TransactionEntity?
+
+    /** Every row of a marked pair, one in the trash included: restored later, it must not come back as half a pair. */
+    @Query("SELECT * FROM transactions WHERE transfer_pair_id = :pairId")
+    suspend fun getPairLegs(pairId: String): List<TransactionEntity>
 
     @Query("UPDATE transactions SET transfer_pair_id = :pairId WHERE id IN (:ids)")
     suspend fun linkTransferPair(pairId: String, ids: List<Long>)
@@ -1173,7 +1207,7 @@ interface TransactionDao {
     """)
     suspend fun findPotentialDuplicatesByReference(
         reference: String,
-        amount: BigDecimal,
+        amount: Decimal,
         transactionType: TransactionType,
         currency: String,
         accountNumber: String?,
@@ -1202,7 +1236,7 @@ interface TransactionDao {
         AND date_time BETWEEN :dateStart AND :dateEnd
     """)
     suspend fun getTransactionByAmountAndDateIncludingDeleted(
-        amount: BigDecimal,
+        amount: Decimal,
         dateStart: LocalDateTime,
         dateEnd: LocalDateTime
     ): List<TransactionEntity>
@@ -1215,7 +1249,7 @@ interface TransactionDao {
         AND date_time BETWEEN :dateStart AND :dateEnd
     """)
     suspend fun getTransactionByAmountAndDate(
-        amount: BigDecimal,
+        amount: Decimal,
         dateStart: LocalDateTime,
         dateEnd: LocalDateTime
     ): List<TransactionEntity>
@@ -1266,6 +1300,8 @@ private const val RECATEGORIZABLE_FOR_MERCHANT = """
 """
 
 /** A stored row's hash and bank. See [TransactionDao.getExistingHashes]. */
+data class MissingAccountCount(val bankName: String, val count: Int)
+
 data class StoredHash(
     @androidx.room3.ColumnInfo(name = "transaction_hash") val hash: String,
     @androidx.room3.ColumnInfo(name = "bank_name") val bankName: String?,
@@ -1275,7 +1311,7 @@ data class StoredHash(
 data class ImportMatchRow(
     @androidx.room3.ColumnInfo(name = "date_time") val dateTime: LocalDateTime,
     @androidx.room3.ColumnInfo(name = "merchant_name") val merchantName: String,
-    val amount: java.math.BigDecimal,
+    val amount: Decimal,
     @androidx.room3.ColumnInfo(name = "transaction_type") val transactionType: com.pennywiseai.tracker.data.database.entity.TransactionType,
     val currency: String,
     @androidx.room3.ColumnInfo(name = "bank_name") val bankName: String?,

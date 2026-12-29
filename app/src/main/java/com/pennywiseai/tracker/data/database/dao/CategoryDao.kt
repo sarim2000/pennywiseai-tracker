@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.data.database.dao
 
 import androidx.room3.*
+import com.pennywiseai.core.decimal.Decimal
 import com.pennywiseai.tracker.data.database.entity.BudgetCategoryEntity
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import kotlinx.coroutines.flow.Flow
@@ -115,7 +116,7 @@ interface CategoryDao {
     suspend fun budgetAllocationsNamed(oldName: String, newName: String): List<BudgetCategoryEntity>
 
     @Query("UPDATE budget_categories SET budget_amount = :amount WHERE id = :id")
-    suspend fun setBudgetAllocationAmount(id: Long, amount: java.math.BigDecimal)
+    suspend fun setBudgetAllocationAmount(id: Long, amount: Decimal)
 
     @Query("DELETE FROM budget_categories WHERE id = :id")
     suspend fun deleteBudgetAllocation(id: Long)

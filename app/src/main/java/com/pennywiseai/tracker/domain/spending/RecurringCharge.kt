@@ -1,11 +1,14 @@
 package com.pennywiseai.tracker.domain.spending
 
 import com.pennywiseai.tracker.data.database.entity.RecurringTransactionEntity
+import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.domain.loan.SplitRules
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -79,7 +82,7 @@ object RecurringCharge {
         chargeDate: LocalDate
     ): Boolean {
         if (dueDate == null || sameAmount(billedAmount, chargeAmount)) return false
-        if (Math.abs(ChronoUnit.DAYS.between(dueDate, chargeDate)) > DUE_WINDOW_DAYS) return false
+        if (!inDueWindow(dueDate, chargeDate)) return false
         return chargeAmount >= billedAmount.multiply(BigDecimal("0.5")) &&
             chargeAmount <= billedAmount.multiply(BigDecimal("2"))
     }
@@ -112,6 +115,17 @@ object RecurringCharge {
         }
 
     /**
+     * A new plan's first payment from [today] on: [anchor] (the charge that started
+     * it) a [billingCycle] or more on. At least one cycle, each counted from
+     * [anchor], so Jan 31 monthly is Feb 28 and then Mar 31, not Mar 28.
+     */
+    fun firstCycleFrom(anchor: LocalDate, billingCycle: String, today: LocalDate): LocalDate {
+        var cycles = 1L
+        while (advance(anchor, billingCycle, cycles).isBefore(today)) cycles++
+        return advance(anchor, billingCycle, cycles)
+    }
+
+    /**
      * The next payment as the Subscriptions screen shows it: [scheduled], moved on a
      * [billingCycle] at a time while it's in the past. Each step counts from
      * [scheduled], so a bill due on the 31st comes back to the 31st after February.
@@ -126,6 +140,148 @@ object RecurringCharge {
         while (next.isBefore(today)) next = advance(scheduled, billingCycle, ++cycles)
         return next
     }
+
+    /**
+     * The payment a charge on [chargeDate] would be for: [scheduled], moved on a
+     * [billingCycle] at a time until it's no more than [DUE_WINDOW_DAYS] before the
+     * charge. A stored date stays a cycle or more behind when a payment went
+     * unrecorded (a new price the user didn't confirm), and the charges after it
+     * must still be measured against their own cycle. Null when nothing is scheduled.
+     */
+    fun dueAround(scheduled: LocalDate?, billingCycle: String, chargeDate: LocalDate): LocalDate? =
+        scheduled?.let { nextPaymentShown(it, billingCycle, chargeDate.minusDays(DUE_WINDOW_DAYS)) }
+
+    /**
+     * Whether [charge] looks like [sub] billed at a new price: a spend at the same
+     * merchant in the same currency, landing near the cycle around it ([dueAround]),
+     * at a new amount between half and double ([isPriceChange]). The SMS alert and the
+     * bill's "Update price" decide by this. Like the payment matcher, it doesn't look
+     * at the account: a bank often sends a bill's charge from a card or with no number.
+     */
+    fun isNewPriceFor(sub: SubscriptionEntity, charge: TransactionEntity): Boolean {
+        if (sub.direction != SubscriptionDirection.EXPENSE || charge.transactionType !in SPEND_TYPES) return false
+        if (!sub.currency.equals(charge.currency, ignoreCase = true) || !sameMerchant(sub.merchantName, charge.merchantName)) {
+            return false
+        }
+        val date = charge.dateTime.toLocalDate()
+        return isPriceChange(sub.amount, dueAround(sub.nextPaymentDate, sub.billingCycle, date), charge.amount, date)
+    }
+
+    /**
+     * A charge at the exact amount of one of [bills] due around then is that one's payment,
+     * even a second one, and never another's new price: one due months away (an annual plan)
+     * can't claim it. A real new price at a sibling's amount is missed, rather than a bill
+     * paid twice reading as another's new price (or settling it while it's still due).
+     * Looser about the account than [couldBePaidFrom]: only a different one rules a bill
+     * out ([namesAnotherAccount]).
+     */
+    fun paysAtItsPrice(bills: Collection<SubscriptionEntity>, charge: TransactionEntity): Boolean =
+        bills.any {
+            it.direction == SubscriptionDirection.EXPENSE &&
+                it.currency.equals(charge.currency, ignoreCase = true) &&
+                sameMerchant(it.merchantName, charge.merchantName) &&
+                !namesAnotherAccount(it, charge) &&
+                sameAmount(it.amount, charge.amount) &&
+                dueNear(it, charge.dateTime.toLocalDate())
+        }
+
+    /**
+     * [charge] is another of [bills]' payment ([paysAtItsPrice]), so not [sub]'s at a new
+     * price. One at [sub]'s own price can still be its own.
+     */
+    fun paysAnother(sub: SubscriptionEntity, charge: TransactionEntity, bills: Collection<SubscriptionEntity>): Boolean =
+        !sameAmount(sub.amount, charge.amount) && paysAtItsPrice(bills, charge)
+
+    /**
+     * Both name a bank, or both an account number, and they differ. A bill added with
+     * "No account" ([UNLINKED_BANK]) or a charge without a number names none.
+     */
+    private fun namesAnotherAccount(sub: SubscriptionEntity, charge: TransactionEntity): Boolean {
+        fun named(value: String?) = value?.trim()?.takeUnless { it.isEmpty() || it.equals(UNLINKED_BANK, ignoreCase = true) }
+        fun differ(a: String?, b: String?): Boolean {
+            val one = named(a) ?: return false
+            val other = named(b) ?: return false
+            return !one.equals(other, ignoreCase = true)
+        }
+        return differ(sub.bankName, charge.bankName) || differ(sub.accountLast4, charge.accountNumber)
+    }
+
+    /**
+     * Whether a payment of [sub] falls within [DUE_WINDOW_DAYS] of [date]: the
+     * scheduled one around it, or the one before. One with no schedule might.
+     */
+    private fun dueNear(sub: SubscriptionEntity, date: LocalDate): Boolean {
+        val scheduled = sub.nextPaymentDate ?: return true
+        val next = nextPaymentShown(scheduled, sub.billingCycle, date)
+        return listOf(next, advance(next, sub.billingCycle, -1)).any { inDueWindow(it, date) }
+    }
+
+    private fun inDueWindow(dueDate: LocalDate, date: LocalDate): Boolean =
+        Math.abs(ChronoUnit.DAYS.between(dueDate, date)) <= DUE_WINDOW_DAYS
+
+    /**
+     * The newest of [charges] that bills [sub] at a new price ([isNewPriceFor]) and
+     * that nothing has settled yet: not recorded against a bill already, after the
+     * bill's last payment, and not the payment of another of [bills] ([paysAtItsPrice]).
+     * Null when there's none.
+     */
+    fun pendingNewPrice(
+        sub: SubscriptionEntity,
+        charges: List<TransactionEntity>,
+        bills: Collection<SubscriptionEntity>,
+    ): TransactionEntity? =
+        charges.asSequence()
+            .filter { !it.isDeleted && !it.isRecurring }
+            .filter { charge -> sub.lastPaidAt?.let { charge.dateTime.toLocalDate().isAfter(it) } ?: true }
+            .filter { isNewPriceFor(sub, it) && !paysAtItsPrice(bills, it) }
+            .maxByOrNull { it.dateTime }
+
+    /**
+     * Which of [charges] (recent ones at [sub]'s merchant, in its currency) the
+     * mark-as-paid sheet offers to link, up to [limit]. One at the bill's own price
+     * is offered whatever its date, and comes first. One at another price is offered
+     * only within [DUE_WINDOW_DAYS] of the payment around it ([dueAround]), so an
+     * ordinary purchase there isn't, but at any amount, so a monthly plan's switch to
+     * an annual one is, unless it's the payment of another of [bills] ([paysAnother]).
+     * The newest of those always gets a place, however many are at the bill's own price.
+     * An income subscription is never paid by an expense.
+     */
+    fun linkCandidates(
+        sub: SubscriptionEntity,
+        charges: List<TransactionEntity>,
+        bills: Collection<SubscriptionEntity>,
+        limit: Int,
+    ): List<TransactionEntity> {
+        if (sub.direction == SubscriptionDirection.INCOME) return emptyList()
+        val (atItsPrice, atAnother) = charges.sortedByDescending { it.dateTime }.partition { sameAmount(sub.amount, it.amount) }
+        val nearDue = atAnother.filter {
+            val date = it.dateTime.toLocalDate()
+            dueAround(sub.nextPaymentDate, sub.billingCycle, date)?.let { due -> inDueWindow(due, date) } ?: false
+        }.filterNot { paysAnother(sub, it, bills) }
+        val ownPlaces = if (nearDue.isEmpty()) limit else limit - 1
+        return (atItsPrice.take(ownPlaces) + nearDue).take(limit)
+    }
+
+    /**
+     * [sub] moved to another plan: [newAmount] every [billingCycle]. The old plan's
+     * payment count goes, so the new one doesn't end on it, and a fixed share keeps its
+     * part of the bill: 65 of 130 a month is 650 of 1,300 a year. An equal split
+     * follows the amount by itself.
+     */
+    fun onNewPlan(sub: SubscriptionEntity, newAmount: BigDecimal, billingCycle: String): SubscriptionEntity = sub.copy(
+        amount = newAmount,
+        billingCycle = billingCycle,
+        totalPayments = null,
+        paymentsMade = 0,
+        myShareAmount = sub.myShareAmount?.let { share ->
+            if (sub.amount.signum() <= 0) {
+                share
+            } else {
+                share.min(sub.amount).multiply(newAmount)
+                    .divide(sub.amount, SplitRules.fractionDigits(sub.currency), RoundingMode.HALF_UP)
+            }
+        },
+    )
 
     /**
      * A template's next run as bills and incomes count it: its [RecurringTransactionEntity.nextDueDate],
@@ -155,6 +311,9 @@ object RecurringCharge {
         }
     }
 
+    /** Whether [sub] is a plan whose last payment is made ([afterPayment]): there's no next one to name. */
+    fun isPlanDone(sub: SubscriptionEntity): Boolean = sub.state == SubscriptionState.ENDED && sub.totalPayments != null
+
     /** What's left to pay on a plan: one [SubscriptionEntity.amount] per payment left. Null for one with no end. */
     fun amountLeft(sub: SubscriptionEntity): BigDecimal? = sub.totalPayments?.let { total ->
         sub.amount.multiply(BigDecimal((total - sub.paymentsMade).coerceAtLeast(0)))
@@ -162,4 +321,7 @@ object RecurringCharge {
 
     const val EARLY_PAY_DAYS = 3L
     const val DUE_WINDOW_DAYS = 5L
+
+    /** The bank name saved for "No account". */
+    private const val UNLINKED_BANK = "Manual Entry"
 }

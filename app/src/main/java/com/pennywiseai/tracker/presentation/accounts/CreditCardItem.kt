@@ -12,9 +12,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.ledger.resolvedCurrency
 import com.pennywiseai.tracker.ui.components.FormSheetButtons
 import com.pennywiseai.tracker.ui.components.HideableMeter
+import com.pennywiseai.tracker.ui.components.LocalProfiles
 import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
+import com.pennywiseai.tracker.ui.components.ProfileFilterDropdown
 import com.pennywiseai.tracker.ui.components.WavyMeter
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.theme.*
@@ -32,9 +35,11 @@ internal fun CreditCardItem(
     onViewHistory: () -> Unit,
     onDeleteAccount: () -> Unit,
     onEditAccount: () -> Unit = {},
-    onSetStatementDay: (Int?) -> Unit = {}
+    onSetStatementDay: (Int?) -> Unit = {},
+    onSetProfile: (Long) -> Unit = {}
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    var showProfileMenu by remember { mutableStateOf(false) }
     var showStatementDayDialog by remember { mutableStateOf(false) }
     val isManualAccount = card.sourceType == "MANUAL"
     // Resolved, as the bank rows, totals and Update dialog do: an SMS-tracked AED card stores INR.
@@ -79,6 +84,7 @@ internal fun CreditCardItem(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
+                        AccountProfileTag(card.profileId)
                         if (isHidden) {
                             Icon(
                                 Icons.Default.VisibilityOff,
@@ -216,11 +222,23 @@ internal fun CreditCardItem(
                     },
                     leadingIcon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) }
                 )
+                ChangeProfileMenuItem(onClick = {
+                    showMenu = false
+                    showProfileMenu = true
+                })
                 DeleteAccountMenuItem(onClick = {
                     showMenu = false
                     onDeleteAccount()
                 })
             }
+            ProfileFilterDropdown(
+                expanded = showProfileMenu,
+                profiles = LocalProfiles.current,
+                selectedProfileId = card.profileId,
+                onProfileSelected = { it?.let(onSetProfile) },
+                onDismiss = { showProfileMenu = false },
+                showAll = false
+            )
         }
     }
 

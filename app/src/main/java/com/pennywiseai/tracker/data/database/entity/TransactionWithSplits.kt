@@ -2,7 +2,9 @@ package com.pennywiseai.tracker.data.database.entity
 
 import androidx.room3.Embedded
 import androidx.room3.Relation
-import java.math.BigDecimal
+import com.pennywiseai.core.decimal.Decimal
+import com.pennywiseai.core.decimal.Decimals
+import com.pennywiseai.core.decimal.plus
 
 /**
  * The category a total files [category] under: a blank one is Others. Budgets and the
@@ -29,11 +31,11 @@ data class TransactionWithSplits(
      * If transaction has splits, returns split amounts.
      * Otherwise, returns the full transaction amount under its category.
      */
-    fun getAmountByCategory(): Map<String, BigDecimal> {
+    fun getAmountByCategory(): Map<String, Decimal> {
         return if (hasSplits) {
             // Group by category and sum amounts (in case of duplicates)
             splits.groupBy { it.category }
-                .mapValues { (_, splitList) -> splitList.fold(BigDecimal.ZERO) { acc, split -> acc + split.amount } }
+                .mapValues { (_, splitList) -> splitList.fold(Decimals.ZERO) { acc, split -> acc + split.amount } }
         } else {
             mapOf(transaction.category to transaction.amount)
         }
@@ -42,7 +44,7 @@ data class TransactionWithSplits(
     /**
      * Calculates total of all splits. Should equal transaction.amount when valid.
      */
-    fun getSplitsTotal(): BigDecimal {
-        return splits.fold(BigDecimal.ZERO) { acc, split -> acc + split.amount }
+    fun getSplitsTotal(): Decimal {
+        return splits.fold(Decimals.ZERO) { acc, split -> acc + split.amount }
     }
 }

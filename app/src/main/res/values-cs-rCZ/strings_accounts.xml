@@ -155,7 +155,6 @@
     <string name="manage_accounts_reassign_move">Přesunout</string>
     <string name="manage_accounts_reassign_keep">Ponechat tak, jak je</string>
     <string name="manage_accounts_hidden_badge">Ignorováno</string>
-    <string name="manage_accounts_business_badge">Podniky</string>
     <string name="manage_accounts_outstanding">Nevyřízené</string>
     <string name="manage_accounts_credit_limit">Úvěrový limit</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
@@ -176,8 +175,6 @@
     <!-- %1$d = day of month -->
     <string name="manage_accounts_menu_statement_date">Datum prohlášení: %1$d</string>
     <string name="manage_accounts_menu_set_statement_date">Nastavit datum závazku.</string>
-    <string name="manage_accounts_menu_mark_personal">Označit jako osobní</string>
-    <string name="manage_accounts_menu_mark_business">Označit jako byznys</string>
     <string name="manage_accounts_menu_set_alias">Nastavit přezdívku</string>
     <string name="manage_accounts_menu_rename">Přejmenovat</string>
     <string name="manage_accounts_menu_edit_low_balance_alert">Upravit upozornění na nízký zůstatek</string>

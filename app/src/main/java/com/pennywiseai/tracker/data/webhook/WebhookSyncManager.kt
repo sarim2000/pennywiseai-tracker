@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.data.webhook
 import com.pennywiseai.tracker.core.entitlement.ProEntitlement
 import com.pennywiseai.tracker.data.database.entity.WebhookLogEntity
 import com.pennywiseai.tracker.data.database.entity.WebhookLogStatus
+import com.pennywiseai.tracker.data.database.entity.WebhookSyncReason
 import com.pennywiseai.tracker.data.repository.WebhookRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex

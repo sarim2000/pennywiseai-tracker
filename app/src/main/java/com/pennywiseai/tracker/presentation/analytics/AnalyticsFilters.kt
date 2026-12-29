@@ -16,12 +16,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.presentation.common.filterIcon
 import com.pennywiseai.tracker.presentation.common.label
+import com.pennywiseai.tracker.presentation.common.leftOutAccountsLabel
 import com.pennywiseai.tracker.presentation.common.shortLabel
+import com.pennywiseai.tracker.ui.components.AccountFilterModeRow
 import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.ExpressiveFilterChip
 import com.pennywiseai.tracker.ui.components.RemovableFilterChip
@@ -43,11 +47,15 @@ private enum class FilterField(val title: Int) {
     PROFILE(R.string.txn_list_filter_profile)
 }
 
-/** [category]: the stored name a category row stands for, drawn as its icon. */
+/**
+ * [category]: the stored name a category row stands for, drawn as its icon.
+ * [leavesOut]: picks an account to leave out; several can be picked, so the list stays open.
+ */
 private data class FilterChoice(
     val label: String,
     val selected: Boolean,
     val category: String? = null,
+    val leavesOut: Boolean = false,
     val choose: () -> Unit
 )
 
@@ -57,6 +65,7 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
     val type by viewModel.transactionTypeFilter.collectAsStateWithLifecycle()
     val defaultType by viewModel.defaultTypeFilter.collectAsStateWithLifecycle()
     val account by viewModel.accountFilter.collectAsStateWithLifecycle()
+    val leftOut by viewModel.leftOutAccounts.collectAsStateWithLifecycle()
     val accounts by viewModel.accountOptions.collectAsStateWithLifecycle()
     val category by viewModel.categoryFilter.collectAsStateWithLifecycle()
     val tag by viewModel.tagFilter.collectAsStateWithLifecycle()
@@ -69,10 +78,10 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var showCurrencies by remember { mutableStateOf(false) }
 
-    val accountLabel = accounts.firstOrNull { it.key == account }?.label
+    val accountLabel = accounts.firstOrNull { it.key == account }?.label ?: leftOutAccountsLabel(leftOut, accounts)
     val activeCategoryLabel = category?.let { categoryLabel(it) }
     val profileLabel = profiles.firstOrNull { it.id == profileId }?.displayName()
-    val hasActiveFilters = type != defaultType || account != null || category != null || tag != null || profileId != null
+    val hasActiveFilters = type != defaultType || account != null || leftOut.isNotEmpty() || category != null || tag != null || profileId != null
 
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -131,7 +140,7 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
                         filterKind = stringResource(FilterField.TYPE.title)
                     )
                 }
-                if (account != null) {
+                if (account != null || leftOut.isNotEmpty()) {
                     RemovableFilterChip(
                         label = accountLabel ?: stringResource(FilterField.ACCOUNT.title),
                         icon = Icons.Default.AccountBalanceWallet,
@@ -170,6 +179,7 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
 
     if (!showFilters) return
     var expanded by rememberSaveable { mutableStateOf<FilterField?>(null) }
+    var leavingOut by rememberSaveable { mutableStateOf(leftOut.isNotEmpty()) }
     val allAccounts = stringResource(R.string.analytics_filter_all_accounts)
     val allCategories = stringResource(R.string.analytics_filter_all_categories)
     val allTags = stringResource(R.string.analytics_filter_all_tags)
@@ -188,9 +198,13 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
         FilterField.TYPE -> TransactionTypeFilter.entries.map { option ->
             FilterChoice(option.label, option == type) { viewModel.setTransactionTypeFilter(option) }
         }
-        FilterField.ACCOUNT -> listOf(FilterChoice(allAccounts, account == null) { viewModel.setAccountFilter(null) }) +
+        FilterField.ACCOUNT -> listOf(FilterChoice(allAccounts, account == null && leftOut.isEmpty()) { viewModel.setAccountFilter(null) }) +
             accounts.map { option ->
-                FilterChoice(option.label, option.key == account) { viewModel.setAccountFilter(option.key) }
+                if (leavingOut) {
+                    FilterChoice(option.label, option.key in leftOut, leavesOut = true) { viewModel.toggleLeftOutAccount(option.key) }
+                } else {
+                    FilterChoice(option.label, option.key == account) { viewModel.setAccountFilter(option.key) }
+                }
             }
         FilterField.CATEGORY -> listOf(FilterChoice(allCategories, category == null, choose = viewModel::clearCategoryFilter)) +
             (availableCategories + listOfNotNull(category)).distinct().map { option ->
@@ -270,22 +284,35 @@ internal fun AnalyticsFilters(viewModel: AnalyticsViewModel, availableCategories
                     }
                 }
             } else {
+                if (activeField == FilterField.ACCOUNT) {
+                    item {
+                        AccountFilterModeRow(leavingOut, Modifier.padding(bottom = Spacing.sm)) {
+                            leavingOut = it
+                            viewModel.setAccountFilter(null)
+                        }
+                    }
+                }
                 items(choices.size) { index ->
                     val choice = choices[index]
                     GroupedRow(
                         position = ListItemPosition.from(index, choices.size),
                         modifier = Modifier.semantics {
-                            role = Role.RadioButton
-                            selected = choice.selected
+                            if (choice.leavesOut) {
+                                role = Role.Checkbox
+                                toggleableState = ToggleableState(choice.selected)
+                            } else {
+                                role = Role.RadioButton
+                                selected = choice.selected
+                            }
                         },
                         onClick = {
                             choice.choose()
-                            expanded = null
+                            if (!choice.leavesOut) expanded = null
                         }
                     ) {
                         choice.category?.let { CategoryIcon(it, size = Dimensions.Icon.inline, decorative = true) }
                         RowLabels(title = choice.label, titleMaxLines = Int.MAX_VALUE)
-                        if (choice.selected) Icon(Icons.Default.Check, contentDescription = null)
+                        if (choice.selected) Icon(if (choice.leavesOut) Icons.Default.Block else Icons.Default.Check, contentDescription = null)
                     }
                 }
             }

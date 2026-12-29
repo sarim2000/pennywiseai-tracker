@@ -1,8 +1,8 @@
 package com.pennywiseai.tracker.presentation.subscriptions
 
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
-import com.pennywiseai.tracker.data.database.entity.isShared
-import com.pennywiseai.tracker.data.database.entity.myShare
+import com.pennywiseai.tracker.domain.spending.isShared
+import com.pennywiseai.tracker.domain.spending.myShare
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -93,6 +93,44 @@ class BillShareTest {
         assertEquals(BigDecimal("120") to null, typed.toColumns())
         assertEquals(null to 3, typed.copy(mode = BillShareMode.EQUAL).toColumns())
         assertEquals(null to null, typed.copy(mode = BillShareMode.NONE).toColumns())
+    }
+
+    @Test
+    fun `after a price drop the sheet opens on the share capped at the bill, so it can be saved`() {
+        val dropped = bill("250", share = "280")
+        val shown = BillShareInput.of(dropped)
+        assertEquals("250", shown.amountText)
+        assertNull(shown.error(dropped.amount))
+    }
+
+    @Test
+    fun `an untouched share keeps what's stored when other fields are saved`() {
+        val dropped = bill("250", share = "280")
+        assertEquals(BigDecimal("280") to null, BillShareInput.of(dropped).toColumns(dropped, BigDecimal("250.00")))
+        val split = bill("250", people = 3)
+        assertEquals(null to 3, BillShareInput.of(split).toColumns(split, split.amount))
+    }
+
+    @Test
+    fun `an edited share or bill amount stores the share as shown`() {
+        val dropped = bill("250", share = "280")
+        val shown = BillShareInput.of(dropped)
+        assertEquals(BigDecimal("100") to null, shown.copy(amountText = "100").toColumns(dropped, dropped.amount))
+        assertEquals(BigDecimal("250") to null, shown.toColumns(dropped, BigDecimal("300")))
+    }
+
+    @Test
+    fun `a people count is refused rather than cut to a different one`() {
+        assertEquals("100", BillShareInput.peopleCount("100"))
+        assertEquals("12", BillShareInput.peopleCount(" 12\n"))
+        assertEquals("", BillShareInput.peopleCount(""))
+        assertNull(BillShareInput.peopleCount("1000"))
+        assertNull(BillShareInput.peopleCount("1.5"))
+    }
+
+    @Test
+    fun `a valid people count has no error while the bill amount is unreadable`() {
+        assertNull(BillShareInput(BillShareMode.EQUAL, peopleText = "3").error(null))
     }
 
     @Test

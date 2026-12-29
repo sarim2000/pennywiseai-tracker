@@ -32,8 +32,8 @@ android {
         applicationId = "com.pennywiseai.tracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 113
-        versionName = "2.29.0"
+        versionCode = 115
+        versionName = "2.30.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -153,6 +153,8 @@ android {
 
     testOptions {
         unitTests {
+            // The scan pipeline tests mock large inboxes; the whole suite no longer fits the default 512 MB.
+            all { it.maxHeapSize = "1g" }
             // Allow JVM unit tests to exercise code that touches android.util.Log
             // and other Android framework stubs without Robolectric.
             isReturnDefaultValues = true
@@ -258,6 +260,8 @@ dependencies {
     // Local modules
     implementation(project(":parser-core"))
     implementation(project(":shared"))
+    implementation(project(":core:dates"))
+    implementation(project(":core:decimal"))
     implementation(project(":core:designsystem"))
     implementation(project(":feature:exchangerates"))
     implementation(project(":feature:learnedcategories"))
@@ -421,11 +425,26 @@ tasks.withType<Test>().configureEach {
     inputs.files(fileTree("src") { include("*/java/**/*.kt", "*/kotlin/**/*.kt") })
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName("kotlinSourcesForArchitectureTest")
-    // PackageEdgeRatchetTest also reads core/* and its allowlist.
-    inputs.files(rootProject.fileTree("core") { include("*/src/main/**/*.kt") })
+    // PackageEdgeRatchetTest also reads core/* (src/main, and src/commonMain for
+    // the KMP modules) and its allowlist. ArchitectureTest reads every source set
+    // of the KMP modules.
+    inputs.files(rootProject.fileTree("core") { include("*/src/*/kotlin/**/*.kt", "*/src/*/java/**/*.kt") })
         .withPathSensitivity(PathSensitivity.RELATIVE)
-        .withPropertyName("coreSourcesForPackageEdgeRatchet")
+        .withPropertyName("coreSourcesForArchitectureTests")
     inputs.file(rootProject.layout.projectDirectory.file("config/architecture/package-edges.txt"))
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName("packageEdgeAllowlist")
+    // ModuleGraphRatchetTest reads its graph, settings.gradle.kts, every module's
+    // build script and the convention plugins. ArchitectureTest finds the KMP
+    // modules through their build scripts.
+    inputs.file(rootProject.layout.projectDirectory.file("config/architecture/module-graph.txt"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("moduleGraph")
+    inputs.files(
+        rootProject.layout.projectDirectory.file("settings.gradle.kts"),
+        rootProject.allprojects.map { it.buildFile },
+        rootProject.fileTree("build-logic/src/main/kotlin") { include("*.gradle.kts") },
+    )
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("buildScriptsForModuleGraphRatchet")
 }

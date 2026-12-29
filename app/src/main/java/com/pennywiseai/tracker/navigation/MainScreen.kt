@@ -148,6 +148,8 @@ private fun QuickAddDraft.toRoute(form: AddForm = AddForm.TRANSACTION) = AddTran
     category = category,
     bankName = account?.bankName,
     accountLast4 = account?.accountLast4,
+    toBankName = toAccount?.bankName,
+    toAccountLast4 = toAccount?.accountLast4,
     currency = currency,
     type = type.name,
     dateTime = dateTime?.toString(),
@@ -219,7 +221,8 @@ fun MainScreen(
     // The tab a link (e.g. Ask's "see your bills") jumped to Plan from: Back from Plan's
     // first screen returns there instead of Home. Cleared by any other tab switch.
     var planReturnRoute by rememberSaveable { mutableStateOf<String?>(null) }
-    val currentTab = BottomNavItem.all.firstOrNull { it.route == currentTabRoute } ?: BottomNavItem.Home
+    fun shownTab() = BottomNavItem.all.firstOrNull { it.route == currentTabRoute } ?: BottomNavItem.Home
+    val currentTab = shownTab()
     val stack = tabStacks.getValue(currentTab)
     val topKey = stack.last()
     // The bar shows on a tab-level screen and always highlights the tab on screen,
@@ -268,7 +271,7 @@ fun MainScreen(
 
     // What a Settings row opens lives either in this tab's graph or above the tabs.
     fun openFromSettings(tab: BottomNavItem, key: NavKey) = when (key) {
-        is Rules, Loans, Reimbursements, RecurringTransactions, ExchangeRates, TransactionGroups, Webhooks, AiAccess, BackgroundAccess, SmsCheckup, LearnedCategories,
+        is Rules, Loans, Reimbursements, RecurringTransactions, ExchangeRates, TransactionGroups, Webhooks, AiAccess, BackgroundAccess, SmsCheckup, LearnedCategories, Profiles,
         is BudgetGroups -> openRoot(key)
         else -> open(tab, key)
     }
@@ -461,6 +464,9 @@ fun MainScreen(
                 onLoanClick = { loanId ->
                     openRoot(LoanDetail(loanId))
                 },
+                onNavigateToProfiles = {
+                    openRoot(Profiles)
+                },
                 onNavigateToManageAccounts = {
                     open(tab, ManageAccounts)
                 },
@@ -513,6 +519,7 @@ fun MainScreen(
                     initialCustomStartEpochDay = key.startDate,
                     initialCustomEndEpochDay = key.endDate,
                     initialAccount = key.account,
+                    initialLeftOutAccounts = key.leftOutAccounts,
                     initialTag = key.tag,
                     initialAlsoTag = key.alsoTag,
                     currencyOnly = key.currencyOnly,
@@ -630,6 +637,7 @@ fun MainScreen(
                                 startDate = drill.startDateEpochDay,
                                 endDate = drill.endDateEpochDay,
                                 account = drill.account,
+                                leftOutAccounts = drill.leftOutAccounts,
                                 tag = drill.tag,
                                 alsoTag = drill.alsoTag,
                                 type = drill.type,
@@ -754,7 +762,8 @@ fun MainScreen(
                 },
                 onNavigateToNetWorth = {
                     openRoot(NetWorth())
-                }
+                },
+                onNavigateToMissingAccounts = { openRoot(missingAccountTransactions) }
             )
         }
 
@@ -785,7 +794,7 @@ fun MainScreen(
                 }
             )
         }
-    })
+    }).letTouchesThroughOnceClosed { it in tabStacks.getValue(tab) && (tab == BottomNavItem.Home || tab == shownTab()) }
     val decoratedTabs = BottomNavItem.all.associateWith { tab ->
         key(tab.route) {
             rememberDecoratedNavEntries(tabStacks.getValue(tab), rememberEntryDecorators(), tabEntries(tab))
@@ -804,6 +813,7 @@ fun MainScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .dropSecondTapAfterClose { tabStacks.getValue(shownTab()) }
         ) {
             // What's New Dialog
             whatsNewVersion?.let { version ->

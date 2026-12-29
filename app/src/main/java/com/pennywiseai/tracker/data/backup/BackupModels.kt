@@ -449,6 +449,10 @@ data class AppPreferences(
     @SerialName("bank_account_merges")
     val bankAccountMerges: Map<String, String> = emptyMap(),
 
+    // The account chosen for a bank's messages that name none (#801). FULL exports only.
+    @SerialName("numberless_accounts")
+    val numberlessAccounts: Map<String, String> = emptyMap(),
+
     // The user's own UPI ID for split-bill requests (#346). FULL exports only.
     @SerialName("upi_id")
     val upiId: String? = null,

@@ -1,6 +1,7 @@
 package com.example.ui
 
 import com.pennywiseai.parser.core.ParsedTransaction
+import com.example.ui.ProViews.expireWithOffer
 import com.example.ui.SharedComponents.commonHead
 import com.example.ui.SharedComponents.commonStyles
 import com.example.ui.SharedComponents.siteHeader
@@ -16,6 +17,7 @@ import kotlinx.serialization.encodeToString
 
 object ParseViews {
     suspend fun ApplicationCall.respondParsePage() {
+        expireWithOffer()
         respondHtml(HttpStatusCode.OK) {
             lang = "en"
             head {

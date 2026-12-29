@@ -52,8 +52,10 @@ import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.PointSpan
+import com.pennywiseai.tracker.ui.components.ProfileChoiceRow
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import com.pennywiseai.tracker.ui.components.hasProfileChoice
 import com.pennywiseai.tracker.ui.components.indexOfKey
 import com.pennywiseai.tracker.ui.components.readout
 import com.pennywiseai.tracker.ui.components.rememberBalanceBuckets
@@ -94,15 +96,22 @@ fun NetWorthScreen(
         ) {
             when {
                 loaded == null -> LoadingIndicator(Modifier.align(Alignment.Center))
-                loaded.isEmpty -> PennyWiseEmptyState(
-                    icon = Icons.Default.AccountBalance,
-                    headline = stringResource(R.string.net_worth_empty_headline),
-                    description = stringResource(R.string.net_worth_empty_body),
-                )
+                loaded.isEmpty -> Column {
+                    ProfileChoiceRow(
+                        loaded.profileIds, loaded.profileId, viewModel::selectProfile,
+                        Modifier.padding(horizontal = Dimensions.Padding.content)
+                    )
+                    PennyWiseEmptyState(
+                        icon = Icons.Default.AccountBalance,
+                        headline = stringResource(R.string.net_worth_empty_headline),
+                        description = stringResource(R.string.net_worth_empty_body),
+                    )
+                }
                 else -> NetWorthContent(
                     state = loaded,
-                    history = history[loaded.currency].orEmpty(),
+                    history = history.historyFor(loaded),
                     onSelectCurrency = viewModel::selectCurrency,
+                    onSelectProfile = viewModel::selectProfile,
                     onAccountClick = onAccountClick,
                 )
             }
@@ -115,10 +124,12 @@ private fun NetWorthContent(
     state: NetWorthUiState,
     history: List<NetWorthDay>,
     onSelectCurrency: (String) -> Unit,
+    onSelectProfile: (Long?) -> Unit,
     onAccountClick: (String, String) -> Unit,
 ) {
     val sections = listOf(
         NetWorthGroup.ASSETS to R.string.net_worth_assets,
+        NetWorthGroup.CASH to R.string.manage_accounts_section_cash,
         NetWorthGroup.INVESTMENTS to R.string.net_worth_investments,
         NetWorthGroup.CARDS to R.string.manage_accounts_section_credit_cards,
         NetWorthGroup.LOANS to R.string.manage_accounts_section_loan_accounts,
@@ -134,6 +145,9 @@ private fun NetWorthContent(
         ),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
+        if (hasProfileChoice(state.profileIds, state.profileId)) {
+            item(key = "profiles") { ProfileChoiceRow(state.profileIds, state.profileId, onSelectProfile) }
+        }
         if (state.currencies.size > 1 && state.currency != null) {
             item(key = "currencies") {
                 ConnectedChoiceRow(
@@ -201,6 +215,9 @@ private fun SummaryCard(total: NetWorthTotal) {
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             Figure(stringResource(R.string.net_worth_assets), CurrencyFormatter.formatCurrency(total.assets, currency))
+            if (total.cash.signum() != 0) {
+                Figure(stringResource(R.string.manage_accounts_section_cash), CurrencyFormatter.formatCurrency(total.cash, currency))
+            }
             if (total.investments.signum() != 0) {
                 Figure(stringResource(R.string.net_worth_investments), CurrencyFormatter.formatCurrency(total.investments, currency))
             }

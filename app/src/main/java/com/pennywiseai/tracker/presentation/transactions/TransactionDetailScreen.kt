@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.*
@@ -50,7 +51,7 @@ import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.canMarkReimbursable
-import com.pennywiseai.tracker.data.database.entity.formatAmount
+import com.pennywiseai.tracker.data.mapper.formatAmount
 import com.pennywiseai.tracker.domain.loan.LoanOverflow
 import com.pennywiseai.tracker.presentation.goals.AddToGoalSheet
 import com.pennywiseai.tracker.presentation.goals.TowardGoalsSection
@@ -61,6 +62,7 @@ import com.pennywiseai.tracker.presentation.split.SplitSection
 import com.pennywiseai.tracker.presentation.split.canSplit
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
+import com.pennywiseai.tracker.ui.components.GroupBottomSheet
 import com.pennywiseai.tracker.ui.components.LoanCreditDialog
 import com.pennywiseai.tracker.ui.components.LoanOverflowDialog
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
@@ -160,6 +162,8 @@ fun TransactionDetailScreen(
     // Reimbursable (#1389): same reload after a change.
     LaunchedEffect(transaction) { reimbursementViewModel.setTransaction(transaction) }
     LaunchedEffect(Unit) { reimbursementViewModel.changed.collect { viewModel.loadTransaction(transactionId) } }
+    var showWhichAccount by rememberSaveable { mutableStateOf(false) }
+    val accountQuestion by viewModel.accountQuestion.collectAsStateWithLifecycle()
     var showPaidBackBy by rememberSaveable { mutableStateOf(false) }
     // Money received: "What did it pay back?".
     var showPaysBack by rememberSaveable { mutableStateOf(false) }
@@ -235,6 +239,7 @@ fun TransactionDetailScreen(
     val hazeState = remember { HazeState() }
 
     // A one-off confirmation from the view model ("Got it, I'll remember").
+    val canUnmarkTransferPair by viewModel.canUnmarkTransferPair.collectAsStateWithLifecycle()
     val noticeText = viewModel.notice.collectAsStateWithLifecycle().value?.asString()
     LaunchedEffect(noticeText) {
         noticeText?.let {
@@ -364,6 +369,16 @@ fun TransactionDetailScreen(
                                 }
                             )
                         }
+                        if (canUnmarkTransferPair) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.txn_detail_menu_not_a_transfer)) },
+                                leadingIcon = { Icon(Icons.Outlined.LinkOff, contentDescription = null) },
+                                onClick = {
+                                    dismiss()
+                                    viewModel.unmarkTransferPair()
+                                }
+                            )
+                        }
                         if (canPay) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.money_back_link_purchase)) },
@@ -462,6 +477,7 @@ fun TransactionDetailScreen(
                         null -> Unit
                     }
                 },
+                onAskAccount = accountQuestion?.let { { showWhichAccount = true } },
                 hasClassificationAction = transaction?.let { whatWasThisOptions(it, loan != null, hasMoneyBack) }?.isNotEmpty() == true,
                 modifier = Modifier.padding(paddingValues)
             )
@@ -469,6 +485,19 @@ fun TransactionDetailScreen(
     }
 
     transaction?.let { SplitBillSheet(splitViewModel, it) }
+
+    if (showWhichAccount) {
+        accountQuestion?.let { question ->
+            WhichAccountSheet(
+                question = question,
+                onDismiss = { showWhichAccount = false },
+                onSave = { account, remember ->
+                    showWhichAccount = false
+                    viewModel.assignAccount(account, remember)
+                }
+            )
+        }
+    }
 
     if (showPaidBackBy) {
         transaction?.let { txn ->
@@ -783,6 +812,7 @@ private fun TransactionDetailContent(
     reimbursement: @Composable () -> Unit,
     whatWasThis: @Composable () -> Unit,
     onCategoryClick: () -> Unit,
+    onAskAccount: (() -> Unit)?,
     hasClassificationAction: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -841,6 +871,7 @@ private fun TransactionDetailContent(
                 whatWasThis = whatWasThis,
                 onCategoryClick = onCategoryClick,
                 onEditClick = { viewModel.enterEditMode() },
+                onAskAccount = onAskAccount,
                 hasClassificationAction = hasClassificationAction
             )
         }

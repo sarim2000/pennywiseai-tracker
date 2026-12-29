@@ -65,8 +65,9 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.data.database.entity.formatAmount
-import com.pennywiseai.tracker.domain.refund.MoneyBack
+import com.pennywiseai.tracker.data.database.rules.MoneyBack
+import com.pennywiseai.tracker.data.mapper.formatAmount
+import com.pennywiseai.tracker.domain.refund.MoneyBackTotals
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
@@ -411,8 +412,8 @@ fun PaidBackBySheet(
                     Text(
                         stringResource(
                             when (reason) {
-                                MoneyBack.Uncounted.CARD_SPEND_NOT_COUNTED -> R.string.money_back_uncounted_card
-                                MoneyBack.Uncounted.IGNORED_ACCOUNT -> R.string.money_back_uncounted_ignored
+                                MoneyBackTotals.Uncounted.CARD_SPEND_NOT_COUNTED -> R.string.money_back_uncounted_card
+                                MoneyBackTotals.Uncounted.IGNORED_ACCOUNT -> R.string.money_back_uncounted_ignored
                             }
                         ),
                         style = MaterialTheme.typography.bodyMedium,
@@ -573,8 +574,8 @@ private fun SheetFooter(
 ) {
     val back = (expense.refundedTotal ?: BigDecimal.ZERO) + picked.fold(BigDecimal.ZERO) { sum, (_, share) -> sum + share }
     val left = (expense.amount - back).max(BigDecimal.ZERO)
-    val cycle = MoneyBack.budgetMonthOf(expense.dateTime.toLocalDate(), cycleStartDay)
-    val otherMonth = picked.filter { (payment, _) -> MoneyBack.budgetMonthOf(payment.dateTime.toLocalDate(), cycleStartDay) != cycle }
+    val cycle = MoneyBackTotals.budgetMonthOf(expense.dateTime.toLocalDate(), cycleStartDay)
+    val otherMonth = picked.filter { (payment, _) -> MoneyBackTotals.budgetMonthOf(payment.dateTime.toLocalDate(), cycleStartDay) != cycle }
         .fold(BigDecimal.ZERO) { sum, (_, share) -> sum + share }
     Column(Modifier.padding(horizontal = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(

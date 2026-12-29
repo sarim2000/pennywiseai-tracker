@@ -63,7 +63,8 @@ there). Scope it to what you touched:
 | Formatting only | `./init.sh format` (every target runs it first) |
 | Parser (`parser-core`) | `./init.sh parser` |
 | App (Kotlin) | `./init.sh app` |
-| Everything | `./init.sh` (default) |
+| KMP modules (`shared`, `core/dates`, `core/decimal`) | `./init.sh kmp` (host tests; on macOS also the iOS simulator compile) |
+| Everything | `./init.sh` (default; includes `kmp`) |
 | Runtime / UI | plus an on-device check (use the **emulator-verify** skill) |
 | DB migration | plus the old-Android update check in `docs/database-migrations.md` |
 

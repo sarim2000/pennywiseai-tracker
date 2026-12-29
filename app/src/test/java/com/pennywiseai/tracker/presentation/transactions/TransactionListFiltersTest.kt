@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.model.filterTrackedByProfile
 import com.pennywiseai.tracker.presentation.common.filterTrackedTransactionsByAccount
 import com.pennywiseai.tracker.presentation.common.filterTransactionsByAccount
+import com.pennywiseai.tracker.presentation.common.withoutAccounts
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -253,6 +254,24 @@ class TransactionListFiltersTest {
         assertEquals(rows, filterTransactionsByAccount(rows, null))
     }
 
+    @Test
+    fun `leaving accounts out drops their rows, their cards' and a wallet's, and keeps the rest`() {
+        val rows = listOf(
+            tx(1), tx(2, last4 = "7777"), tx(3, last4 = "5678"), tx(4, bank = "eMola", last4 = null), tx(5, bank = null, last4 = null)
+        )
+        val cards = mapOf("Test Bank_7777" to "Test Bank_1234")
+        fun left(vararg keys: String) = ids(withoutAccounts(rows, keys.toSet(), cards) { it })
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), left())
+        assertEquals(listOf(3L, 4L, 5L), left("Test Bank_1234"))
+        assertEquals(listOf(3L, 5L), left("Test Bank_1234", "eMola_WALLET"))
+    }
+
+    @Test
+    fun `leaving an account out keeps another account's transfer into it`() {
+        val rows = listOf(transfer(1, from = "5678", to = "1234"), transfer(2, from = "1234", to = "5678"))
+        assertEquals(listOf(1L), ids(withoutAccounts(rows, setOf("Test Bank_1234"), emptyMap()) { it }))
+    }
+
     // ─── Tracked rows of one account ─────────────────────────────────────────
 
     /** A manual transfer filed under its source "Test Bank ••[from]" into "Test Bank ••[to]". */
@@ -300,6 +319,16 @@ class TransactionListFiltersTest {
         val profiles = mapOf(3L to setOf(target))
         assertEquals(listOf(1L, 2L), ids(filterTrackedTransactionsByAccount(rows, target, 3, emptySet(), profiles)))
         assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, ProfileEntity.PERSONAL_ID, emptySet(), profiles)))
+    }
+
+    @Test
+    fun `a linked card's purchases show under its account, another card's do not`() {
+        val rows = listOf(tx(1), tx(2, last4 = "7777"), tx(3, last4 = "8888"), tx(4, last4 = "7777", bank = "Other Bank"))
+        val cards = mapOf("Test Bank_7777" to target)
+        assertEquals(listOf(1L, 2L), ids(filterTrackedTransactionsByAccount(rows, target, null, emptySet(), emptyMap(), cards)))
+        assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, null, setOf(target, "Test Bank_7777"), emptyMap(), cards)))
+        // A card with an account of its own isn't ignored with the one it's linked to; its rows still don't show there.
+        assertEquals(emptyList<Long>(), ids(filterTrackedTransactionsByAccount(rows, target, null, setOf(target), emptyMap(), cards)))
     }
 
     @Test

@@ -99,6 +99,7 @@ fun HomeScreen(
     onLoanClick: (Long) -> Unit = {},
     onNavigateToAddScreen: () -> Unit = {},
     onNavigateToManageAccounts: () -> Unit = {},
+    onNavigateToProfiles: () -> Unit = {},
     onNavigateToBackgroundAccess: () -> Unit = {},
     onNavigateToSmsCheckup: () -> Unit = {},
     onNavigateToSearch: () -> Unit = {},
@@ -116,6 +117,7 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val safeToSpend by viewModel.safeToSpend.collectAsStateWithLifecycle()
+    val profileAccountKeys by viewModel.profileAccountKeys.collectAsStateWithLifecycle()
     val splitCounts by viewModel.splitCounts.collectAsStateWithLifecycle()
     // Time to full display: the hero and recent list show data, not skeletons.
     ReportDrawnWhen { !uiState.isLoading && uiState.isHeroReady(safeToSpend) }
@@ -374,6 +376,7 @@ fun HomeScreen(
                         showProfileFilterMenu = showProfileFilterMenu,
                         onOpenProfileFilter = { showProfileFilterMenu = true },
                         onProfileSelected = { viewModel.updateSelectedProfile(it) },
+                        onManageProfiles = onNavigateToProfiles,
                         onDismissProfileFilter = { showProfileFilterMenu = false },
                         onMoreClick = { showMenuSheet = true }
                     )
@@ -388,6 +391,7 @@ fun HomeScreen(
                         profiles = uiState.profiles,
                         selectedProfileId = uiState.selectedProfileId,
                         onProfileSelected = { viewModel.updateSelectedProfile(it) },
+                        onManageProfiles = onNavigateToProfiles,
                         isProEntitled = isProEntitled,
                         status = {
                             HomeSyncStatus(
@@ -612,6 +616,9 @@ fun HomeScreen(
                 val visibleSections = homeSectionLayout.filter { it.second }.map { it.first }
                 // Mirrors each branch's own data guard below, so an empty section first in
                 // line doesn't drag the promo up under the balance card.
+                // The year's review comes once a year, so it goes straight under the balance card.
+                val promoFirst = reviewPrompt?.kind == ReviewKind.YEAR
+                if (promoFirst) promoSlot()
                 val promoAfter = visibleSections.firstOrNull { section ->
                     when (section) {
                         HomeSection.SAFE_TO_SPEND -> false // ponytail: a line in the hero, not a row of its own
@@ -794,7 +801,7 @@ fun HomeScreen(
                                             )
                                             else -> HomeRecentTransactionsList(
                                                 recentItems = uiState.recentItems,
-                                                accountBalances = uiState.accountBalances,
+                                                profileAccountKeys = profileAccountKeys,
                                                 isUnifiedMode = uiState.isUnifiedMode,
                                                 selectedCurrency = uiState.selectedCurrency,
                                                 splitCounts = splitCounts,
@@ -882,10 +889,10 @@ fun HomeScreen(
                             }
                         }
                     }
-                    if (section == promoAfter) promoSlot()
+                    if (section == promoAfter && !promoFirst) promoSlot()
                 }
                 // Nothing shown to anchor on: the promo still gets a slot.
-                if (promoAfter == null) promoSlot()
+                if (promoAfter == null && !promoFirst) promoSlot()
             }
 
             if (navDock != null) {

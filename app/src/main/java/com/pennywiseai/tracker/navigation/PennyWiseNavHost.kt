@@ -1,19 +1,26 @@
 package com.pennywiseai.tracker.navigation
 
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.layout
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.DEFAULT_ARGS_KEY
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
@@ -42,6 +49,7 @@ import com.pennywiseai.tracker.ui.animations.LocalNavEntrance
 import com.pennywiseai.tracker.ui.animations.pwPop
 import com.pennywiseai.tracker.ui.animations.pwPredictivePop
 import com.pennywiseai.tracker.ui.animations.pwPush
+import com.pennywiseai.tracker.ui.components.LocalProfiles
 import com.pennywiseai.tracker.ui.viewmodel.MainViewModel
 import kotlinx.serialization.serializer
 
@@ -61,6 +69,15 @@ fun NavBackStack<NavKey>.navigate(key: NavKey) {
  */
 fun NavBackStack<NavKey>.pop(key: NavKey) {
     if (size > 1 && lastOrNull() == key) removeAt(lastIndex)
+}
+
+/**
+ * System back. A second press can land before the first one's screen change is drawn, while back is
+ * still taken by us; NavDisplay's own default would then remove the last screen, and it crashes on
+ * an empty stack.
+ */
+fun NavBackStack<NavKey>.back() {
+    if (size > 1) removeAt(lastIndex)
 }
 
 /**
@@ -116,6 +133,34 @@ private val navEntranceDecorator = NavEntryDecorator<NavKey> { entry ->
 }
 
 /**
+ * A closed screen stays above the one it uncovers until every animation has settled, long after it
+ * has faded out, and took the taps meant for that screen. [isOpen] tells it from the screen under a
+ * back swipe, which leaves too but keeps its touches: a cancelled swipe brings it back.
+ */
+fun ((NavKey) -> NavEntry<NavKey>).letTouchesThroughOnceClosed(isOpen: (NavKey) -> Boolean): (NavKey) -> NavEntry<NavKey> = { key ->
+    val entry = this(key)
+    NavEntry(navEntry = entry) { k: NavKey ->
+        val leaving = LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
+        Box(Modifier.letTouchesThrough(leaving && !isOpen(k)), propagateMinConstraints = true) { entry.Content() }
+    }
+}
+
+/**
+ * While [enabled], touches go to whatever is behind, and this still draws in place: Compose has no
+ * switch for that, so the content is placed out of a finger's reach and drawn shifted back.
+ */
+private fun Modifier.letTouchesThrough(enabled: Boolean): Modifier {
+    val away = if (enabled) OUT_OF_REACH_PX else 0
+    return drawWithContent { translate(left = -away.toFloat()) { this@drawWithContent.drawContent() } }
+        .layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            layout(placeable.width, placeable.height) { placeable.place(away, 0) }
+        }
+}
+
+private const val OUT_OF_REACH_PX = 20_000
+
+/**
  * Hands each key's properties to its entry's ViewModels as SavedStateHandle
  * arguments, as navigation-compose did, so `savedStateHandle.get<Long>("goalId")`
  * keeps working. Replaces the inherited default args rather than merging them,
@@ -167,6 +212,7 @@ fun PennyWiseNavHost(
     val mainViewModel: MainViewModel = hiltViewModel()
     val useContactsForVpa by mainViewModel.useContactsForVpa.collectAsStateWithLifecycle()
     val merchantAliases by mainViewModel.merchantAliases.collectAsStateWithLifecycle()
+    val profiles by mainViewModel.profiles.collectAsStateWithLifecycle()
     val merchantDisplay = remember(useContactsForVpa, merchantAliases) {
         { raw: String? ->
             displayMerchantName(raw, useContactsForVpa, mainViewModel.contactsResolver, merchantAliases)
@@ -176,10 +222,14 @@ fun PennyWiseNavHost(
         CompositionLocalProvider(
             LocalSharedTransitionScope provides this@SharedTransitionLayout,
             LocalMerchantDisplay provides merchantDisplay,
+            LocalProfiles provides profiles,
         ) {
             NavDisplay(
                 backStack = backStack,
-                modifier = modifier.background(MaterialTheme.colorScheme.background),
+                modifier = modifier
+                    .background(MaterialTheme.colorScheme.background)
+                    .dropSecondTapAfterClose { backStack },
+                onBack = { backStack.back() },
                 entryDecorators = rememberEntryDecorators(),
                 transitionSpec = { pwPush(motion) },
                 popTransitionSpec = { pwPop(motion) },
@@ -331,20 +381,23 @@ fun PennyWiseNavHost(
                         // Stable id for a duplicate, kept across recompositions/config changes.
                         val duplicateId = rememberSaveable { java.util.UUID.randomUUID().toString() }
 
+                        // The rule as first loaded, kept from then on: one changed or deleted elsewhere
+                        // must not reset or blank an open form.
+                        val sourceId = createRule.ruleId ?: createRule.duplicateFromId
+                        var source by remember { mutableStateOf<com.pennywiseai.tracker.domain.model.rule.TransactionRule?>(null) }
+                        if (source == null) source = rules.firstOrNull { it.id == sourceId }
+                        // Wait for it: a form opened without it would reset, and drop edits restored
+                        // after the app was killed, when it arrives.
+                        if (sourceId != null && source == null) return@entry
+
                         // Edit prefills from the saved rule; duplicate prefills from the source but
                         // becomes a fresh rule (new id, "(copy)" name) so saving inserts a new one.
-                        val prefillRule = when {
-                            createRule.ruleId != null ->
-                                rules.firstOrNull { it.id == createRule.ruleId }
-                            createRule.duplicateFromId != null ->
-                                rules.firstOrNull { it.id == createRule.duplicateFromId }?.let { source ->
-                                    source.copy(
-                                        id = duplicateId,
-                                        name = androidx.compose.ui.res.stringResource(com.pennywiseai.tracker.R.string.rules_copy_name, source.name),
-                                        isSystemTemplate = false
-                                    )
-                                }
-                            else -> null
+                        val prefillRule = source?.let {
+                            if (isEditing) it else it.copy(
+                                id = duplicateId,
+                                name = androidx.compose.ui.res.stringResource(com.pennywiseai.tracker.R.string.rules_copy_name, it.name),
+                                isSystemTemplate = false
+                            )
                         }
                         val accounts by rulesViewModel.accounts.collectAsStateWithLifecycle()
                         val categories by rulesViewModel.categories.collectAsStateWithLifecycle()
@@ -436,6 +489,19 @@ fun PennyWiseNavHost(
 
                     entry<GoalEdit> { key ->
                         com.pennywiseai.tracker.presentation.goals.GoalEditScreen(
+                            onNavigateBack = { backStack.pop(key) }
+                        )
+                    }
+
+                    entry<Profiles> { key ->
+                        com.pennywiseai.tracker.presentation.profiles.ProfilesScreen(
+                            onNavigateBack = { backStack.pop(key) },
+                            onEditProfile = { profileId -> backStack.navigate(ProfileEdit(profileId)) },
+                        )
+                    }
+
+                    entry<ProfileEdit> { key ->
+                        com.pennywiseai.tracker.presentation.profiles.ProfileEditScreen(
                             onNavigateBack = { backStack.pop(key) }
                         )
                     }
@@ -578,6 +644,7 @@ fun PennyWiseNavHost(
                             onAddSubscriptionClick = { backStack.navigate(AddTransaction(form = AddForm.SUBSCRIPTION)) },
                             onOpenTransaction = { backStack.navigate(TransactionDetail(it)) },
                             showBack = true,
+                            focusBillId = key.focusBillId,
                         )
                     }
 
@@ -608,6 +675,7 @@ fun PennyWiseNavHost(
                                 backStack.navigate(BalanceHistory(bankName, accountLast4))
                             },
                             onNavigateToNetWorth = { backStack.navigate(NetWorth()) },
+                            onNavigateToMissingAccounts = { backStack.navigate(missingAccountTransactions) },
                         )
                     }
 
@@ -654,7 +722,7 @@ fun PennyWiseNavHost(
                             }
                         )
                     }
-                })
+                }).letTouchesThroughOnceClosed { it in backStack }
             )
         }
     }
@@ -703,6 +771,8 @@ private fun insightDestination(action: InsightAction): NavKey = when (action) {
     is InsightAction.OpenTransaction -> TransactionDetail(action.transactionId)
     is InsightAction.OpenAccount -> AccountDetail(action.bankName, action.accountLast4)
     InsightAction.OpenSubscriptions -> Subscriptions()
+    // Its dialog's "Open subscription": the bill itself, highlighted.
+    is InsightAction.UpdatePrice -> Subscriptions(focusBillId = action.subscriptionId)
     InsightAction.OpenAccounts -> ManageAccounts
 }
 

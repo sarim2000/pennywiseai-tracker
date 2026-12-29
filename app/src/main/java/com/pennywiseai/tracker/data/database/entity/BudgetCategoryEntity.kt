@@ -5,7 +5,8 @@ import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
-import java.math.BigDecimal
+import com.pennywiseai.core.decimal.Decimal
+import com.pennywiseai.core.decimal.Decimals
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 
@@ -38,7 +39,7 @@ data class BudgetCategoryEntity(
 
     @ColumnInfo(name = "budget_amount", defaultValue = "0")
     @Contextual
-    val budgetAmount: BigDecimal = BigDecimal.ZERO,
+    val budgetAmount: Decimal = Decimals.ZERO,
 
     /**
      * When null, this bucket tracks transactions whose `category` equals

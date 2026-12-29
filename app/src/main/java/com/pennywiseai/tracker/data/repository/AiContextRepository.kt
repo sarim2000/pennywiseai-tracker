@@ -91,8 +91,9 @@ class AiContextRepository @Inject constructor(
 
     private suspend fun scope(window: SpendingComparison.Window, shown: Shown): Scope {
         val balances = accountBalanceDao.getAllLatestBalancesOnce()
-        val ignored = IgnoredAccountsStore.withLinkedCards(ignoredAccountsStore.keys(), cardDao.getAllCards().first(), balances)
-        return Scope(ChatScope(window, shown.profile), shown.id, ignored, buildProfileAccountKeys(balances))
+        val cards = cardDao.getAllCards().first()
+        val ignored = IgnoredAccountsStore.withLinkedCards(ignoredAccountsStore.keys(), cards, balances)
+        return Scope(ChatScope(window, shown.profile), shown.id, ignored, buildProfileAccountKeys(balances, cards))
     }
 
     /** [filter]'s days, or Home's period when it names none. */

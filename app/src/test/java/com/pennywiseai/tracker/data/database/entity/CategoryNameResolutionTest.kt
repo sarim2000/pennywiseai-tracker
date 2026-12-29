@@ -46,17 +46,17 @@ class CategoryNameResolutionTest {
 
     @Test
     fun `mirror translates the auto-categorizer's names by identity`() {
-        com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames.update(
+        com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames.update(
             listOf(cat("Groceries", true, "Food & Dining"), cat("Pantry", true, "Groceries"), cat("Shopping", system = true))
         )
         try {
-            val names = com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
+            val names = com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames
             assertEquals("Groceries", names.current("Food & Dining"))
             assertEquals("Pantry", names.current("Groceries"))
             assertEquals("Shopping", names.current("Shopping")) // not renamed
             assertEquals("Others", names.current("Others"))
         } finally {
-            com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames.update(emptyList())
+            com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames.update(emptyList())
         }
     }
 }

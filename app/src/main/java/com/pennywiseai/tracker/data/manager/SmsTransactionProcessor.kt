@@ -108,8 +108,8 @@ class SmsTransactionProcessor @Inject constructor(
         val blockedByRule: Boolean = false
     )
 
-    /** [subscriptionName] bills [previousAmount]; the saved charge carries the new amount and currency. */
-    data class PriceChange(val subscriptionName: String, val previousAmount: BigDecimal)
+    /** Bill [subscriptionId], [subscriptionName], bills [previousAmount]; the saved charge carries the new amount and currency. */
+    data class PriceChange(val subscriptionId: Long, val subscriptionName: String, val previousAmount: BigDecimal)
 
     /**
      * Parses and saves a transaction from an SMS message.
@@ -194,7 +194,12 @@ class SmsTransactionProcessor @Inject constructor(
         // that texts and pushes at the same moment would otherwise let both pass
         // the duplicate check before either insert lands.
         try {
-            val parsedTransaction = bankAccountMerges.resolve(parsedInput)
+            val parsedMessage = bankAccountMerges.withNumberlessAccount(parsedInput) {
+                accountBalanceRepository.getAllLatestBalancesOnce().map { it.bankName to it.accountLast4 }
+            }
+            val parsedTransaction = bankAccountMerges.resolve(parsedMessage)
+            // The account came from the user's choice (#801), not from the message.
+            val accountFilledIn = parsedMessage !== parsedInput
             // Convert to entity
             val entity = parsedTransaction.toEntity()
 
@@ -253,7 +258,9 @@ class SmsTransactionProcessor @Inject constructor(
             // notification, SMS vs alert email). Runs under saveLock, together with
             // the insert below. Email lags the SMS by minutes, so its window is wider;
             // a row with the same reference number is the same charge up to a day apart.
-            if (transactionRepository.isBookedByOtherChannel(entity, bankAccountMerges::resolve)) {
+            // The bank's other message may name a card of this account.
+            val seenAs = if (accountFilledIn) entity.copy(accountNumber = null) else entity
+            if (transactionRepository.isBookedByOtherChannel(seenAs, bankAccountMerges::resolve)) {
                 Log.d(TAG, "Already booked from the other channel: ${entity.transactionHash}")
                 return ProcessingResult(false, reason = "Duplicate transaction", intentionallySkipped = true)
             }
@@ -322,8 +329,8 @@ class SmsTransactionProcessor @Inject constructor(
             // receiving end is a manual account, derived from its rows: pin its
             // opening first or the recompute after the insert absorbs this row.
             val walletLeg = finalEntity.walletLeg()
-            // Likewise a manual account a rule moved the row onto.
-            val manualTarget = finalEntity.movedOntoManualAccount(parsedTransaction, accountBalanceRepository::isManualAccount)
+            // Likewise a manual account a rule moved the row onto, or the user chose for the message.
+            val manualTarget = finalEntity.movedOntoManualAccount(if (accountFilledIn) parsedInput.copy(isFromCard = false) else parsedTransaction, accountBalanceRepository::isManualAccount)
             val manualAccounts = listOfNotNull(walletLeg, manualTarget).distinct()
 
             val rowId = if (matchedSubscription == null && manualAccounts.isEmpty()) {
@@ -339,7 +346,7 @@ class SmsTransactionProcessor @Inject constructor(
                     if (id != -1L) {
                         matchedSubscription?.let { subscriptionRepository.recordCharge(it, finalEntity.dateTime.toLocalDate()) }
                         manualAccounts.forEach { (bank, account) ->
-                            accountBalanceRepository.recomputeManualBalance(bank, account)
+                            accountBalanceRepository.settleManualBalance(bank, account, finalEntity)
                         }
                     }
                     id
@@ -415,7 +422,7 @@ class SmsTransactionProcessor @Inject constructor(
                 return ProcessingResult(
                     true,
                     transactionId = rowId,
-                    priceChange = repricedSubscription?.let { PriceChange(it.merchantName, it.amount) }
+                    priceChange = repricedSubscription?.let { PriceChange(it.id, it.merchantName, it.amount) }
                 )
             } else {
                 Log.d(TAG, "Transaction already exists (duplicate): ${entity.transactionHash}")

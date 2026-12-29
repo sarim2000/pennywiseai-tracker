@@ -22,6 +22,7 @@ import com.pennywiseai.tracker.domain.usecase.BatchApplyResult
 import com.pennywiseai.tracker.domain.usecase.DryRunResult
 import com.pennywiseai.tracker.domain.usecase.InitializeRuleTemplatesUseCase
 import com.pennywiseai.tracker.ui.UiText
+import com.pennywiseai.tracker.widget.WidgetRefresher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -356,6 +357,7 @@ class RulesViewModel @Inject constructor(
                 }
                 _batchApplyResult.value = result
                 rulesAppliedMoment(result)?.let(mascotMoments::announce)
+                WidgetRefresher.refreshTransactionWidgets(context)
             } catch (e: Exception) {
                 e.printStackTrace()
                 _batchApplyResult.value = BatchApplyResult(

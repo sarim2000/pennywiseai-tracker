@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.presentation.transactions
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.pennywiseai.tracker.data.database.entity.BudgetScope
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -17,7 +18,6 @@ import com.pennywiseai.tracker.data.repository.ProfileRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
-import com.pennywiseai.tracker.domain.model.BudgetScope
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -114,7 +114,10 @@ class TransactionsViewModelPinTest {
             every { budgetCycleStartDay } returns flowOf(1)
             coEvery { getBudgetCycleStartDay() } returns 1
         }
-        val accounts = mockk<AccountBalanceRepository> { every { getAllLatestBalances() } returns flowOf(emptyList()) }
+        val accounts = mockk<AccountBalanceRepository> {
+            every { getAllLatestBalances() } returns flowOf(emptyList())
+            every { profileAccountKeys() } returns flowOf(emptyMap())
+        }
         val cards = mockk<CardRepository> { every { getAllCards() } returns flowOf(emptyList()) }
         val ignored = mockk<IgnoredAccountsStore> { every { keysFlow } returns flowOf(emptySet()) }
         val profiles = mockk<ProfileRepository> { every { observeAllProfiles() } returns flowOf(emptyList()) }

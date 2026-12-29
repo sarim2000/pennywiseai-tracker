@@ -5,13 +5,20 @@ import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
-import com.pennywiseai.tracker.data.webhook.WebhookSyncReason
-import java.time.LocalDateTime
-import java.util.UUID
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.currentDateTime
+import com.pennywiseai.tracker.data.database.newUid
+
+enum class WebhookSyncReason {
+    MANUAL,
+    INTERVAL,
+    SCHEDULED,
+    TEST
+}
 
 @Entity(tableName = "webhook_profiles")
 data class WebhookProfileEntity(
-    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    @PrimaryKey val id: String = newUid(),
     val name: String,
     val url: String,
     @ColumnInfo(defaultValue = "1") val enabled: Boolean = true,
@@ -25,8 +32,8 @@ data class WebhookProfileEntity(
     @ColumnInfo(name = "last_error") val lastError: String? = null,
     @ColumnInfo(name = "consecutive_failures", defaultValue = "0") val consecutiveFailures: Int = 0,
     @ColumnInfo(name = "last_synced_at") val lastSyncedAt: LocalDateTime? = null,
-    @ColumnInfo(name = "created_at") val createdAt: LocalDateTime = LocalDateTime.now(),
-    @ColumnInfo(name = "updated_at") val updatedAt: LocalDateTime = LocalDateTime.now()
+    @ColumnInfo(name = "created_at") val createdAt: LocalDateTime = currentDateTime(),
+    @ColumnInfo(name = "updated_at") val updatedAt: LocalDateTime = currentDateTime()
 )
 
 @Entity(
@@ -43,7 +50,7 @@ data class WebhookLogEntity(
     val message: String,
     @ColumnInfo(name = "http_status") val httpStatus: Int? = null,
     @ColumnInfo(name = "batch_count", defaultValue = "0") val batchCount: Int = 0,
-    @ColumnInfo(name = "created_at") val createdAt: LocalDateTime = LocalDateTime.now()
+    @ColumnInfo(name = "created_at") val createdAt: LocalDateTime = currentDateTime()
 )
 
 @Entity(
@@ -57,7 +64,7 @@ data class WebhookCursorEntity(
     @ColumnInfo(name = "data_type") val dataType: WebhookDataType,
     @ColumnInfo(name = "last_success_at") val lastSuccessAt: LocalDateTime? = null,
     @ColumnInfo(name = "last_range_end") val lastRangeEnd: LocalDateTime? = null,
-    @ColumnInfo(name = "updated_at") val updatedAt: LocalDateTime = LocalDateTime.now()
+    @ColumnInfo(name = "updated_at") val updatedAt: LocalDateTime = currentDateTime()
 )
 
 @Entity(

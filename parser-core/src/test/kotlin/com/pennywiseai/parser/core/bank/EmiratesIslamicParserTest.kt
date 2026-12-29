@@ -37,6 +37,33 @@ class EmiratesIslamicParserTest {
                     balance = BigDecimal("12123.12")
                 )
             ),
+            // The merchant's own numbers aren't the amount, nor ".COM" the currency
+            ParserTestCase(
+                name = "Number in the merchant name",
+                message = "Debit Card Purchase\nCard Ending: 1111\nAt: EMARAT 7150 AL REEM, DUBAI\nAmount: AED 123.45\nDate: 10/01/2030, 19:49\nAvailable Balance: AED 12,345.67",
+                sender = "EI SMS",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("123.45"),
+                    currency = "AED",
+                    type = TransactionType.EXPENSE,
+                    merchant = "EMARAT 7150 AL REEM, DUBAI",
+                    accountLast4 = "1111",
+                    balance = BigDecimal("12345.67")
+                )
+            ),
+            ParserTestCase(
+                name = "Merchant name with .COM and a number",
+                message = "Debit Card Purchase\nCard Ending: 1111\nAt: STEAMGAMES.COM 4259522, 912-1844160\nAmount: AED 12.34\nDate: 10/01/2030, 19:49\nAvailable Balance: AED 12,345.67",
+                sender = "EI SMS",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("12.34"),
+                    currency = "AED",
+                    type = TransactionType.EXPENSE,
+                    merchant = "STEAMGAMES.COM 4259522, 912-1844160",
+                    accountLast4 = "1111",
+                    balance = BigDecimal("12345.67")
+                )
+            ),
             // Sample 2: Telegraphic Transfer Deducted (outgoing) -> EXPENSE
             ParserTestCase(
                 name = "Telegraphic Transfer Deducted",

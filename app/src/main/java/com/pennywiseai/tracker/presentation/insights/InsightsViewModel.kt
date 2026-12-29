@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.core.DefaultDispatcher
 import com.pennywiseai.tracker.data.preferences.InsightPreferences
 import com.pennywiseai.tracker.domain.insights.Insight
+import com.pennywiseai.tracker.domain.insights.InsightAction
 import com.pennywiseai.tracker.domain.insights.InsightFact
 import com.pennywiseai.tracker.domain.insights.InsightsLoader
 import com.pennywiseai.tracker.domain.insights.InsightsSnapshot
@@ -16,7 +17,9 @@ import com.pennywiseai.tracker.domain.review.CurrencyReview
 import com.pennywiseai.tracker.domain.review.CycleTotal
 import com.pennywiseai.tracker.domain.review.ReviewRange
 import com.pennywiseai.tracker.domain.spending.PaydayProjection
+import com.pennywiseai.tracker.domain.spending.RecurringCharge
 import com.pennywiseai.tracker.domain.spending.Runway
+import com.pennywiseai.tracker.domain.usecase.TrackRepeatChargeUseCase
 import com.pennywiseai.tracker.utils.Money
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -60,6 +63,20 @@ data class InsightsUiState(
 ) {
     /** Nothing recorded this cycle and nothing to say. */
     val isEmpty: Boolean get() = currencies.isEmpty()
+}
+
+/** What the Insights card's "Update price" did. */
+sealed interface PriceUpdateOutcome {
+    data class Updated(val name: String, val price: Money, val nextPayment: LocalDate?) : PriceUpdateOutcome
+
+    /** The charge was a plan's last payment, so there's no next one to name. */
+    data class PlanDone(val name: String, val payments: Int) : PriceUpdateOutcome
+
+    /** Paid, edited or ended since the card was worked out: nothing changed. */
+    data class Unchanged(val name: String) : PriceUpdateOutcome
+
+    /** Saving it failed: worth another try. */
+    data class Failed(val name: String) : PriceUpdateOutcome
 }
 
 /**
@@ -128,7 +145,13 @@ class InsightsViewModel @Inject constructor(
     private val insightPreferences: InsightPreferences,
     private val savedStateHandle: SavedStateHandle,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
+    private val trackRepeatChargeUseCase: TrackRepeatChargeUseCase,
 ) : ViewModel() {
+
+    private val _priceUpdate = MutableStateFlow<PriceUpdateOutcome?>(null)
+
+    /** What the last "Update price" did, for a snackbar; cleared by [priceUpdateShown]. */
+    val priceUpdate: StateFlow<PriceUpdateOutcome?> = _priceUpdate
 
     /**
      * Home keeps this ViewModel for days: moved on by [refreshDate] on resume, so the
@@ -178,6 +201,31 @@ class InsightsViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { insightPreferences.restoreInsight(id) }.onFailure { Log.w(TAG, "Couldn't restore $id", it) }
         }
+    }
+
+    /**
+     * The card's "Update price", once confirmed: re-checked at tap time, so a bill
+     * paid or edited since is left alone. The card goes once the bill bills the new price.
+     */
+    fun updatePrice(action: InsightAction.UpdatePrice, merchantName: String) {
+        viewModelScope.launch {
+            val updated = runCatching { trackRepeatChargeUseCase.applyPriceChangeTo(action.subscriptionId, action.transactionId) }
+                .onFailure { Log.w(TAG, "Couldn't update a subscription price", it) }
+                .getOrElse {
+                    _priceUpdate.value = PriceUpdateOutcome.Failed(merchantName)
+                    return@launch
+                }
+            _priceUpdate.value = when {
+                updated == null -> PriceUpdateOutcome.Unchanged(merchantName)
+                RecurringCharge.isPlanDone(updated) -> PriceUpdateOutcome.PlanDone(updated.merchantName, updated.paymentsMade)
+                else ->
+                    PriceUpdateOutcome.Updated(updated.merchantName, Money(updated.amount, updated.currency), updated.nextPaymentDate)
+            }
+        }
+    }
+
+    fun priceUpdateShown() {
+        _priceUpdate.value = null
     }
 
     private companion object {

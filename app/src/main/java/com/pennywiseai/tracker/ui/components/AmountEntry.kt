@@ -181,6 +181,7 @@ class AmountEntry internal constructor(text: String) {
     internal var currency = ""
     internal var decimalComma = false
     internal var allowNegative = false
+    internal var allowZero = false
 
     private val digits get() = MinorUnits.digits(currency)
 
@@ -197,7 +198,7 @@ class AmountEntry internal constructor(text: String) {
 
     /** "= ₹155.00" or why the sum isn't an amount yet; null for a plain amount. */
     val sumHint: AmountSumHint?
-        @Composable get() = amountSumHint(state.text.toString(), currency, allowNegative)
+        @Composable get() = amountSumHint(state.text.toString(), currency, allowNegative, allowZero)
 
     /** For the field: tracks its focus, and finds the host where the field is, not where this was made. */
     val modifier: Modifier = Modifier.then(AmountFieldElement(this))
@@ -226,7 +227,7 @@ class AmountEntry internal constructor(text: String) {
 
     // "120+" counts as 120 meanwhile, as leaving the field would make it: an optional
     // amount saved mid-sum keeps what's typed rather than reading as cleared.
-    private fun comesTo(text: String): String = AmountInput.comesTo(text, digits, allowNegative)
+    private fun comesTo(text: String): String = AmountInput.comesTo(text, digits, allowNegative, allowZero)
 
     /**
      * The caller's amount (also its first, and after a restore): unless it's one handed on from
@@ -266,7 +267,7 @@ class AmountEntry internal constructor(text: String) {
 
     /** A finished sum becomes its result; for a field's own Done action. */
     fun fold() {
-        AmountInput.fold(state.text.toString(), digits, allowNegative)?.let {
+        AmountInput.fold(state.text.toString(), digits, allowNegative, allowZero)?.let {
             state.setTextAndPlaceCursorAtEnd(it)
             commitText()
         }
@@ -295,10 +296,17 @@ fun AmountSumHint?.orSupporting(otherwise: (@Composable () -> Unit)? = null): (@
 
 /**
  * An [AmountEntry] for an amount field holding [amount] in [currency]. [allowNegative] takes a
- * leading minus and a sum below zero, for a bank balance that can be overdrawn.
+ * leading minus and a sum below zero, for a bank balance that can be overdrawn. [allowZero] takes
+ * a sum that comes to zero ("50−50"), for an amount that can be nothing.
  */
 @Composable
-fun rememberAmountEntry(amount: String, onAmountChange: (String) -> Unit, currency: String, allowNegative: Boolean = false): AmountEntry {
+fun rememberAmountEntry(
+    amount: String,
+    onAmountChange: (String) -> Unit,
+    currency: String,
+    allowNegative: Boolean = false,
+    allowZero: Boolean = false
+): AmountEntry {
     val entry = rememberSaveable(saver = AmountEntry.Saver) { AmountEntry(amount) }
     val locale = LocalConfiguration.current.locales[0]
     val decimalComma = remember(locale) { DecimalFormatSymbols.getInstance(locale).decimalSeparator == ',' }
@@ -306,6 +314,7 @@ fun rememberAmountEntry(amount: String, onAmountChange: (String) -> Unit, curren
     entry.currency = currency
     entry.decimalComma = decimalComma
     entry.allowNegative = allowNegative
+    entry.allowZero = allowZero
     RegisterTextFieldCommit(entry::commitText)
     SideEffect { entry.amount = amount }
     LaunchedEffect(entry) {

@@ -46,13 +46,16 @@ import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.data.database.entity.formatAmount
 import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.data.ledger.countedAmount
+import com.pennywiseai.tracker.data.mapper.formatAmount
+import com.pennywiseai.tracker.domain.model.effectiveProfileId
 import com.pennywiseai.tracker.ui.LocalNavAnimatedVisibilityScope
 import com.pennywiseai.tracker.ui.LocalSharedTransitionScope
 import com.pennywiseai.tracker.ui.components.BrandLogo
 import com.pennywiseai.tracker.ui.components.EmojiGlyph
+import com.pennywiseai.tracker.ui.components.LocalProfiles
+import com.pennywiseai.tracker.ui.components.displayName
 import com.pennywiseai.tracker.ui.icons.BrandIcons
 import com.pennywiseai.tracker.ui.icons.IconProvider
 import com.pennywiseai.tracker.ui.icons.IconResource
@@ -105,15 +108,10 @@ fun TransactionItem(
         transaction.dateTime.format(dateTimeFormatter)
     }
 
-    val isEffectivelyBusiness = remember(transaction, profileAccountKeys) {
-        val effectiveProfileId = transaction.profileId ?: run {
-            if (transaction.bankName != null && transaction.accountNumber != null) {
-                val key = "${transaction.bankName}_${transaction.accountNumber}"
-                profileAccountKeys.entries.firstOrNull { (_, keys) -> keys.contains(key) }?.key
-            } else null
-        }
-        effectiveProfileId == ProfileEntity.BUSINESS_ID
-    }
+    // Personal goes unsaid: it is where everything lands by default.
+    val profileTag = LocalProfiles.current
+        .firstOrNull { it.id == transaction.effectiveProfileId(profileAccountKeys) && it.id != ProfileEntity.PERSONAL_ID }
+        ?.displayName()
 
     // User-written description, if present, is surfaced as the LEAD segment of
     // the subtitle (kept short) — not as the title. Promoting it to title made
@@ -137,7 +135,7 @@ fun TransactionItem(
             resources.getQuantityString(R.plurals.txn_detail_split_categories, splitCount, splitCount)
         else -> categoryLabel(transaction.category)
     }
-    val subtitle = remember(transaction, splitShare, categoryText, dateTimeText, isEffectivelyBusiness, viewedAccountKey, AmountPrivacy.hidden) {
+    val subtitle = remember(transaction, splitShare, categoryText, dateTimeText, profileTag, viewedAccountKey, AmountPrivacy.hidden) {
         buildList {
             // First, so a long description can't truncate it out of the one-line subtitle.
             if (splitShare != null) add(resources.getString(R.string.txn_item_tag_split_of, transaction.formatAmount()))
@@ -169,7 +167,7 @@ fun TransactionItem(
             if (com.pennywiseai.tracker.data.email.BankEmailSenders.isEmailSender(transaction.smsSender)) {
                 add(resources.getString(R.string.txn_item_tag_email))
             }
-            if (isEffectivelyBusiness) add(resources.getString(R.string.txn_item_tag_business))
+            if (profileTag != null) add(profileTag)
             // Mark rows the user excluded from analytics so it's visible in the
             // list which ones are skipped by spending stats (#451).
             if (transaction.excludedFromAnalytics) add(resources.getString(R.string.txn_item_tag_excluded))

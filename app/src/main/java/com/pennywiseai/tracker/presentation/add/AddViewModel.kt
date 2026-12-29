@@ -12,13 +12,16 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.core.DefaultDispatcher
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
+import com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
+import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
 import com.pennywiseai.tracker.data.email.BankEmailSenders
 import com.pennywiseai.tracker.data.events.MascotMoments
-import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
-import com.pennywiseai.tracker.data.model.MerchantSuggestion
-import com.pennywiseai.tracker.data.model.MerchantSuggestions
+import com.pennywiseai.tracker.data.ledger.resolvedCurrency
+import com.pennywiseai.tracker.data.preferences.AccountOrderStore
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
@@ -31,6 +34,7 @@ import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.MerchantMappingRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
+import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository
 import com.pennywiseai.tracker.domain.repository.RuleRepository
@@ -72,6 +76,7 @@ class AddViewModel @Inject constructor(
     private val transactionRepository: TransactionRepository,
     private val merchantMappingRepository: MerchantMappingRepository,
     private val tagRepository: TagRepository,
+    private val transactionGroupRepository: TransactionGroupRepository,
     private val receiptManager: ReceiptManager,
     private val receiptTextRecognizer: ReceiptTextRecognizer,
     private val unrecognizedSmsRepository: UnrecognizedSmsRepository,
@@ -89,6 +94,14 @@ class AddViewModel @Inject constructor(
     val allTagNames: StateFlow<List<String>> = tagRepository.observeAllTagNames()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Every account in the currency it really holds: an SMS account at a non-INR bank can still
+    // store the INR default. Resolved here, so the forms can compare and save plain [currency].
+    private val accountsInOwnCurrency = accountBalanceRepository.getAllLatestBalances()
+        .map { all -> all.map { it.copy(currency = it.resolvedCurrency) } }
+
+    val groups: StateFlow<List<TransactionGroupEntity>> = transactionGroupRepository.getAllGroups()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     // When launched via "Duplicate", this holds the id of the source transaction
     // whose values should pre-fill the form. Null for a fresh add.
     private val sourceTransactionId: Long? = savedStateHandle.get<Long>("sourceTransactionId")
@@ -103,6 +116,9 @@ class AddViewModel @Inject constructor(
     private val draftCategory: String? = savedStateHandle.get<String>("category")
     private val draftBankName: String? = savedStateHandle.get<String>("bankName")
     private val draftAccountLast4: String? = savedStateHandle.get<String>("accountLast4")
+
+    private val draftToBankName: String? = savedStateHandle.get<String>("toBankName")
+    private val draftToAccountLast4: String? = savedStateHandle.get<String>("toAccountLast4")
 
     // A suggestion from Unrecognized SMS (#994); its SMS row is hidden once saved.
     private val draftCurrency: String? = savedStateHandle.get<String>("currency")
@@ -212,12 +228,10 @@ class AddViewModel @Inject constructor(
         if (bankName == null && last4 == null) return
         viewModelScope.launch {
             // From the repository, not [accounts]: nothing collects that yet.
-            val all = accountBalanceRepository.getAllLatestBalances().first { it.isNotEmpty() }
+            val all = accountsInOwnCurrency.first { it.isNotEmpty() }
             // Only accounts in the entry's currency, so no amount lands in another currency.
             val currency = _transactionUiState.value.currency
-            val inCurrency = all.filter {
-                it.resolvedCurrency == currency
-            }
+            val inCurrency = all.filter { it.currency == currency }
             val matched = if (bankName != null) {
                 inCurrency.firstOrNull { it.bankName == bankName && it.accountLast4 == last4 }
             } else {
@@ -233,6 +247,46 @@ class AddViewModel @Inject constructor(
             }
         }
     }
+
+    /** The account a spoken transfer named after "to" (#1539), by its exact key and in the form's currency. */
+    private fun selectToAccount(bankName: String?, last4: String?) {
+        if (bankName == null || last4 == null) return
+        viewModelScope.launch {
+            val all = accountsInOwnCurrency.first { it.isNotEmpty() }
+            _transactionUiState.update { state ->
+                val matched = all.firstOrNull { it.bankName == bankName && it.accountLast4 == last4 && it.currency == state.currency }
+                // Not over a pick the user may have made, nor after a switch to another type.
+                if (state.transactionType == TransactionType.TRANSFER && state.toAccount == null) state.copy(toAccount = matched) else state
+            }
+        }
+    }
+
+    /**
+     * A transaction a bank message already recorded that this draft may repeat (#1539), for a note
+     * above Save. Not for a copy the user asked for with Duplicate.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val alreadyRecorded: StateFlow<TransactionEntity?> = _transactionUiState
+        .map { listOf(it.amount, it.entryCurrency, it.transactionType, it.date.toLocalDate()) to it }
+        .distinctUntilChanged { a, b -> a.first == b.first }
+        .transformLatest { (_, state) ->
+            // The last amount's note goes at once, not after the lookup.
+            emit(null)
+            val amount = state.amount.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+            if (amount == null || sourceTransactionId != null) return@transformLatest
+            delay(MerchantSuggestions.DEBOUNCE_MS)
+            val recorded = try {
+                transactionRepository.recordedFromMessage(amount, state.entryCurrency, state.transactionType, state.date.toLocalDate())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Only a note: the form works without it.
+                Log.w("AddViewModel", "Already recorded lookup failed", e)
+                null
+            }
+            emit(recorded)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // Category names by recent use, most first — the picker's "Most used" (#1058).
     val mostUsedCategories: StateFlow<List<String>> = transactionRepository.observeRecentCategoryUsage()
@@ -263,7 +317,9 @@ class AddViewModel @Inject constructor(
         )
 
     // All accounts for selection in manual transaction entry
-    val accounts = accountBalanceRepository.getAllLatestBalances()
+    /** By name, unless the user has dragged their accounts into an order. */
+    val accounts = accountsInOwnCurrency
+        .map { AccountOrderStore.sorted(it.byName(), AccountOrderStore(appContext).keys()) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -369,6 +425,7 @@ class AddViewModel @Inject constructor(
             categoryChosen = sourceTransactionId != null ||
                 (draftCategory != null && draftCategory !in DEFAULT_CATEGORY_PLACEHOLDERS)
             selectAccount(draftBankName, draftAccountLast4)
+            selectToAccount(draftToBankName, draftToAccountLast4)
             refreshCategory()
             opened.value = typed(_transactionUiState.value, _subscriptionUiState.value)
         }
@@ -379,10 +436,7 @@ class AddViewModel @Inject constructor(
         _transactionUiState.update { currentState ->
             // The account drives the entry currency (a balance moves by the raw amount, and
             // we never sum across currencies); a To account in another currency is dropped.
-            // Resolved like everywhere else: an old SMS account can still store the INR default.
-            val currency = account?.let {
-                it.resolvedCurrency
-            } ?: currentState.currency
+            val currency = account?.currency ?: currentState.currency
             currentState.withoutScannedAmountIn(currency).copy(
                 selectedAccount = account,
                 currency = currency,
@@ -637,6 +691,20 @@ class AddViewModel @Inject constructor(
         }
     }
 
+    /** Null is "Remove": the entry then stays out of a running trip too. */
+    fun updateTransactionGroup(group: TransactionGroupEntity?) {
+        _transactionUiState.update { it.copy(group = group, joinTrip = group != null) }
+    }
+
+    /** Puts the saved row in the chosen group, created now if it's a new one. */
+    private suspend fun joinGroup(group: TransactionGroupEntity?, transactionId: Long) {
+        when {
+            group == null -> Unit
+            group.id == 0L -> transactionGroupRepository.createGroupWithTransaction(group.name, group.note, transactionId)
+            else -> transactionGroupRepository.addTransactionToGroup(transactionId, group.id)
+        }
+    }
+
     fun updateTransactionCurrency(currency: String) {
         _transactionUiState.update { currentState ->
             // An account in another currency can't take this amount: drop it rather than mix.
@@ -869,6 +937,7 @@ class AddViewModel @Inject constructor(
         viewModelScope.launch {
             val selectedAccount = state.selectedAccount
             var receiptSaveFailed = false
+            var savedId = -1L
             val outcome = saveGate.save {
                 _transactionUiState.update { it.copy(isLoading = true, error = null) }
                 val amount = BigDecimal(state.amount)
@@ -901,16 +970,18 @@ class AddViewModel @Inject constructor(
                         receiptPath = receiptPath,
                         budgetCategory = state.budgetCategory,
                         budgetImpactType = state.budgetImpactType,
-                        emailSender = suggestedByEmail()
+                        emailSender = suggestedByEmail(),
+                        joinTrip = state.joinTrip
                     )
                 } finally {
                     if (id == -1L) receiptPath?.let(receiptManager::deleteReceipt)
                 }
-                id
+                id.also { savedId = it }
             }
             if (receiptSaveFailed) return@launch
             onTransactionOutcome(outcome, R.string.add_error_save_transaction, onSuccess) {
                 bookedFromSuggestion(selectedAccount)
+                joinGroup(state.group, savedId)
             }
         }
     }
@@ -969,6 +1040,7 @@ class AddViewModel @Inject constructor(
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
+            var savedId = -1L
             val outcome = saveGate.save {
                 _transactionUiState.update { it.copy(isLoading = true, error = null) }
                 addTransactionUseCase.executeTransfer(
@@ -987,12 +1059,13 @@ class AddViewModel @Inject constructor(
                     category = if (to.isInvestment && !from.isInvestment) "Investment" else "Others",
                     merchant = state.merchant.trim().takeIf { it.isNotEmpty() && to.isInvestment && !from.isInvestment } ?: "Transfer",
                     emailSender = suggestedByEmail()
-                )
+                ).also { savedId = it }
             }
             onTransactionOutcome(outcome, R.string.add_error_save_transfer, onSuccess) {
                 // A suggestion saved as a transfer is handled too (#994).
                 // The SMS speaks for one leg: the receiving account for a credit, the paying one otherwise.
                 bookedFromSuggestion(if (draftType == TransactionType.INCOME) to else from)
+                joinGroup(state.group, savedId)
             }
         }
     }
@@ -1207,6 +1280,10 @@ data class TransactionUiState(
     val notes: String = "",
     val reference: String = "",
     val tags: List<String> = emptyList(),
+    /** Where the row goes once saved; a group with no id yet is created then. */
+    val group: TransactionGroupEntity? = null,
+    /** Whether a running trip may take the row when no [group] is picked. */
+    val joinTrip: Boolean = true,
     val isRecurring: Boolean = false,
     val isLoading: Boolean = false,
     val error: UiText? = null,
@@ -1313,7 +1390,7 @@ data class SubscriptionUiState(
 
 /** The fields that hold the user's typing (or a receipt), not the ones a form fills by itself. */
 private fun typed(t: TransactionUiState, s: SubscriptionUiState): List<Any?> = listOf(
-    t.amount, t.merchant, t.notes, t.reference, t.tags, t.receiptUri,
+    t.amount, t.merchant, t.notes, t.reference, t.tags, t.group, t.receiptUri,
     s.serviceName, s.amount, s.notes, s.totalPayments, s.paymentsMade
 )
 

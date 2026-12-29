@@ -57,6 +57,7 @@ class TransactionDetailStaleSaveTest {
     // anything that "lands" between the save's early read and that transaction.
     private var beforeTransaction: () -> Unit = {}
     private val balances = mockk<AccountBalanceRepository>(relaxed = true) {
+        every { profileAccountKeys() } returns flowOf(emptyMap())
         coEvery { inTransaction<Any?>(any()) } coAnswers {
             beforeTransaction()
             firstArg<suspend () -> Any?>().invoke()
@@ -245,5 +246,25 @@ class TransactionDetailStaleSaveTest {
         vm.saveChanges()
         assertEquals(BigDecimal("55"), written.single().amount)
         assertEquals(0, vm.amountRefusals.value)
+    }
+
+    @Test
+    fun `picking an account saves it and its balance, unless one was set meanwhile`() {
+        val account = TransactionDetailViewModel.AccountInfo("Test Bank", "1234", "Test Bank ••1234", isCreditCard = false)
+        stored = stored.copy(bankName = "Test Bank", smsBody = "test sms", balanceAfter = BigDecimal("500"))
+        val before = stored
+        val vm = viewModel()
+        vm.assignAccount(account, remember = false)
+        assertEquals(before.copy(accountNumber = "1234"), written.single())
+        io.mockk.coVerify(exactly = 1) { balances.reflectAccountPicked(before, written.single()) }
+
+        stored = before.copy(accountNumber = "9999")
+        vm.assignAccount(account, remember = false)
+        assertEquals(1, written.size)
+
+        // Another bank's stated balance doesn't come along.
+        stored = before
+        vm.assignAccount(account.copy(bankName = "Other Bank"), remember = false)
+        assertEquals(null, written.last().balanceAfter)
     }
 }

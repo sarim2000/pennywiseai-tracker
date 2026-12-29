@@ -1,6 +1,7 @@
 package com.example.ui
 
 import com.example.SupportedBanks
+import com.example.ui.ProViews.expireWithOffer
 import com.example.ui.SharedComponents.APP_STORE_URL
 import com.example.ui.SharedComponents.DISCORD_URL
 import com.example.ui.SharedComponents.GITHUB_URL
@@ -10,6 +11,7 @@ import com.example.ui.SharedComponents.SITE_ORIGIN
 import com.example.ui.SharedComponents.commonHead
 import com.example.ui.SharedComponents.commonStyles
 import com.example.ui.SharedComponents.downloadButtons
+import com.example.ui.SharedComponents.proBanner
 import com.example.ui.SharedComponents.siteFooter
 import com.example.ui.SharedComponents.siteHeader
 import io.ktor.http.*
@@ -21,6 +23,7 @@ import kotlinx.html.*
 object LandingViews {
 
     suspend fun ApplicationCall.respondLandingPage() {
+        expireWithOffer()
         val bankCount = SupportedBanks.catalogue.totalBanks
         val countryCount = SupportedBanks.catalogue.totalCountries
         respondHtml(HttpStatusCode.OK) {
@@ -46,6 +49,8 @@ object LandingViews {
             body {
                 siteHeader()
                 main {
+                    // The page has its own Pro section further down; only a sale earns the top.
+                    if (ProViews.offerActive()) div(classes = "lp-wrap") { proBanner() }
                     hero(bankCount, countryCount)
                     howItWorks()
                     features()

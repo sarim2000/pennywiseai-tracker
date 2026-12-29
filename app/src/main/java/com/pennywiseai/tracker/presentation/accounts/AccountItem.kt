@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,9 +26,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
+import com.pennywiseai.tracker.data.ledger.resolvedCurrency
 import com.pennywiseai.tracker.ui.components.BrandLogo
 import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.LocalProfiles
 import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
+import com.pennywiseai.tracker.ui.components.ProfileFilterDropdown
+import com.pennywiseai.tracker.ui.components.ProfileTag
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
@@ -165,10 +170,13 @@ internal fun AccountItem(
     onEditAccount: () -> Unit = {},
     onSetProfile: (Long) -> Unit = {},
     onSetAlias: (String?) -> Unit = {},
-    onSetLowBalanceThreshold: (BigDecimal?) -> Unit = {}
+    onSetLowBalanceThreshold: (BigDecimal?) -> Unit = {},
+    /** Set when this account takes its bank's messages that name none (#801): turns that off. */
+    onStopNumberless: (() -> Unit)? = null
 ) {
     val isManualAccount = account.sourceType == "MANUAL"
     var showMenu by remember { mutableStateOf(false) }
+    var showProfileMenu by remember { mutableStateOf(false) }
     var showAliasDialog by remember { mutableStateOf(false) }
     var showThresholdDialog by remember { mutableStateOf(false) }
     // Low-balance alert: only for non-credit accounts with a threshold set, when the
@@ -221,9 +229,7 @@ internal fun AccountItem(
                             // (and the masked number below) off-screen.
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (account.profileId == ProfileEntity.BUSINESS_ID) {
-                            BusinessBadge()
-                        }
+                        AccountProfileTag(account.profileId, isLowBalance, isHidden)
                         if (isHidden) {
                             Icon(
                                 Icons.Default.VisibilityOff,
@@ -363,21 +369,10 @@ internal fun AccountItem(
                         )
                     }
                 )
-                DropdownMenuItem(
-                    text = { Text(if (account.profileId == ProfileEntity.BUSINESS_ID) stringResource(R.string.manage_accounts_menu_mark_personal) else stringResource(R.string.manage_accounts_menu_mark_business)) },
-                    onClick = {
-                        showMenu = false
-                        val newProfileId = if (account.profileId == ProfileEntity.BUSINESS_ID)
-                            ProfileEntity.PERSONAL_ID else ProfileEntity.BUSINESS_ID
-                        onSetProfile(newProfileId)
-                    },
-                    leadingIcon = {
-                        Icon(
-                            if (account.profileId == ProfileEntity.BUSINESS_ID) Icons.Default.Person else Icons.Default.Business,
-                            contentDescription = null
-                        )
-                    }
-                )
+                ChangeProfileMenuItem(onClick = {
+                    showMenu = false
+                    showProfileMenu = true
+                })
                 DropdownMenuItem(
                     text = { Text(if (account.alias.isNullOrBlank()) stringResource(R.string.manage_accounts_menu_set_alias) else stringResource(R.string.manage_accounts_menu_rename)) },
                     onClick = {
@@ -400,11 +395,29 @@ internal fun AccountItem(
                         leadingIcon = { Icon(Icons.Default.NotificationsActive, contentDescription = null) }
                     )
                 }
+                if (onStopNumberless != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.manage_accounts_menu_stop_numberless)) },
+                        onClick = {
+                            showMenu = false
+                            onStopNumberless()
+                        },
+                        leadingIcon = { Icon(Icons.Default.LinkOff, contentDescription = null) }
+                    )
+                }
                 DeleteAccountMenuItem(onClick = {
                     showMenu = false
                     onDeleteAccount()
                 })
             }
+            ProfileFilterDropdown(
+                expanded = showProfileMenu,
+                profiles = LocalProfiles.current,
+                selectedProfileId = account.profileId,
+                onProfileSelected = { it?.let(onSetProfile) },
+                onDismiss = { showProfileMenu = false },
+                showAll = false
+            )
         }
     }
 
@@ -435,19 +448,20 @@ internal fun AccountItem(
     }
 }
 
+/** The account's profile, unless it is Personal, where every account starts. */
 @Composable
-private fun BusinessBadge() {
-    Surface(
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        shape = MaterialTheme.shapes.small
-    ) {
-        Text(
-            text = stringResource(R.string.manage_accounts_business_badge),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onTertiaryContainer,
-            modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xxs)
-        )
-    }
+internal fun AccountProfileTag(profileId: Long, isLowBalance: Boolean = false, isHidden: Boolean = false) {
+    val rowFill = if (isLowBalance) accountRowContainer(true, isHidden).compositeOver(MaterialTheme.colorScheme.background) else null
+    LocalProfiles.current.firstOrNull { it.id == profileId && it.id != ProfileEntity.PERSONAL_ID }?.let { ProfileTag(it, rowFill = rowFill) }
+}
+
+@Composable
+internal fun ChangeProfileMenuItem(onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.profiles_change)) },
+        onClick = onClick,
+        leadingIcon = { Icon(Icons.Outlined.AccountCircle, contentDescription = null) }
+    )
 }
 
 /** The debit cards linked to an account, each with its own unlink action. */

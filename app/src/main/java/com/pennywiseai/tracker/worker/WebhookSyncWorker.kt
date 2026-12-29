@@ -5,8 +5,8 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.WorkerParameters
+import com.pennywiseai.tracker.data.database.entity.WebhookSyncReason
 import com.pennywiseai.tracker.data.webhook.WebhookSyncManager
-import com.pennywiseai.tracker.data.webhook.WebhookSyncReason
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 

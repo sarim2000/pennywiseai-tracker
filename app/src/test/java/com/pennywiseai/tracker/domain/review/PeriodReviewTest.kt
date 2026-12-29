@@ -333,6 +333,19 @@ class PeriodReviewTest {
     }
 
     @Test
+    fun `the last week of december already offers the year, once`() {
+        val year = prompt("2026-12-26")!!
+        assertEquals(ReviewKind.YEAR, year.kind)
+        assertEquals("2026", year.key)
+        assertEquals(LocalDate.parse("2026-01-01"), year.start)
+        assertEquals(LocalDate.parse("2026-12-26"), year.end)
+
+        assertEquals(ReviewKind.MONTH, prompt("2026-12-25")!!.kind)
+        assertEquals(ReviewKind.MONTH, prompt("2026-12-31", handledYear = "2026")!!.kind)
+        assertEquals(ReviewKind.MONTH, prompt("2027-01-01", handledYear = "2026")!!.kind)
+    }
+
+    @Test
     fun `the rest of the year offers the finished cycle, under a key old installs recognise`() {
         val p = prompt("2026-11-04")!!
         assertEquals(ReviewKind.MONTH, p.kind)

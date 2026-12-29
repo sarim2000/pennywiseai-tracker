@@ -2,7 +2,7 @@ package com.pennywiseai.tracker.domain.service
 
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.data.ledger.isPairedTransferLeg
+import com.pennywiseai.tracker.data.database.rules.isPairedTransferLeg
 import com.pennywiseai.tracker.data.mapper.withOwnLegOf
 import com.pennywiseai.tracker.domain.model.rule.*
 import com.pennywiseai.tracker.utils.toLatinDigits
@@ -228,6 +228,7 @@ class RuleEngine @Inject constructor() {
                 transaction.fromAccount?.let { "${transaction.fromBankName.orEmpty()}||$it" } ?: ""
             TransactionField.TRANSFER_TO_ACCOUNT ->
                 transaction.toAccount?.let { "${transaction.toBankName.orEmpty()}||$it" } ?: ""
+            TransactionField.EXCLUDE_FROM_ANALYTICS -> transaction.excludedFromAnalytics.toString()
         }
     }
 
@@ -393,6 +394,10 @@ class RuleEngine @Inject constructor() {
                     transaction.copy(fromAccount = last4, fromBankName = bank)
                 }
                 updated to action.value
+            }
+            TransactionField.EXCLUDE_FROM_ANALYTICS -> {
+                val excluded = transaction.excludedFromAnalytics || action.actionType == ActionType.SET
+                transaction.copy(excludedFromAnalytics = excluded) to excluded.toString()
             }
             else -> transaction to getFieldValue(transaction, null, action.field)
         }

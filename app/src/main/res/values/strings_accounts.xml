@@ -148,6 +148,11 @@
     <string name="manage_accounts_empty_title">No Accounts</string>
     <string name="manage_accounts_empty_description">Add your first bank account to start tracking.</string>
     <string name="manage_accounts_section_bank">Bank Accounts</string>
+    <!-- The sheet that picks an account for a new transaction -->
+    <string name="account_picker_title">Choose an account</string>
+    <string name="account_picker_search">Search accounts</string>
+    <string name="account_picker_no_match">No matching accounts</string>
+    <string name="manage_accounts_section_cash">Cash &amp; Wallets</string>
     <string name="manage_accounts_section_unlinked_cards">Unlinked Cards</string>
     <string name="manage_accounts_section_credit_cards">Credit Cards</string>
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
@@ -166,7 +171,6 @@
     <string name="manage_accounts_reassign_move">Move</string>
     <string name="manage_accounts_reassign_keep">Keep as is</string>
     <string name="manage_accounts_hidden_badge">Ignored</string>
-    <string name="manage_accounts_business_badge">Business</string>
     <string name="manage_accounts_outstanding">Outstanding</string>
     <string name="manage_accounts_credit_limit">Credit Limit</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
@@ -201,8 +205,6 @@
     <!-- %1$d = day of month -->
     <string name="manage_accounts_menu_statement_date">Statement date: %1$d</string>
     <string name="manage_accounts_menu_set_statement_date">Set statement date</string>
-    <string name="manage_accounts_menu_mark_personal">Mark as Personal</string>
-    <string name="manage_accounts_menu_mark_business">Mark as Business</string>
     <string name="manage_accounts_menu_set_alias">Set alias</string>
     <string name="manage_accounts_menu_rename">Rename</string>
     <string name="manage_accounts_menu_edit_low_balance_alert">Edit low-balance alert</string>
@@ -362,4 +364,12 @@
     <string name="net_worth_investments">Investments</string>
     <string name="net_worth_loans">Loans</string>
     <string name="net_worth_history_title">Net worth over time</string>
+    <!-- Opens the list of payments whose bank message named no account (#801) -->
+    <plurals name="manage_accounts_missing_account">
+        <item quantity="one">%1$d payment has no account</item>
+        <item quantity="other">%1$d payments have no account</item>
+    </plurals>
+    <string name="manage_accounts_missing_account_hint">Open one to say which account it was</string>
+    <!-- Account menu: new messages from this bank with no account number no longer go to this account -->
+    <string name="manage_accounts_menu_stop_numberless">Stop using for messages with no account number</string>
 </resources>

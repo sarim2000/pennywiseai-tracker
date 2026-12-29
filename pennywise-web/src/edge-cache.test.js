@@ -41,7 +41,7 @@ test("only a plain 200 is stored", () => {
   assert.ok(!storable(new Response("ok", { headers: { "cache-control": "private, max-age=0" } })));
 });
 
-function harness(originStatus = 200) {
+function harness(originStatus = 200, originHeaders = {}) {
   const store = new Map();
   const calls = [];
   const urls = [];
@@ -56,7 +56,7 @@ function harness(originStatus = 200) {
       const u = new URL(req.url);
       calls.push(`${req.method} ${u.pathname}`);
       urls.push(u.pathname + u.search);
-      return new Response(`page ${calls.length}`, { status: originStatus }); },
+      return new Response(`page ${calls.length}`, { status: originStatus, headers: originHeaders }); },
     waitUntil: (p) => pending.push(p),
   };
   const run = async (path, method = "GET", now = 0) => {
@@ -91,6 +91,18 @@ test("miss, hit, stale refresh", async () => {
   assert.equal(await res.text(), "page 1", "stale copy answers at once");
   assert.equal(calls.length, 2, "…and is refreshed in the background");
   assert.equal(await (await run("/banks", "GET", FRESH_MS + 2)).text(), "page 2");
+});
+
+test("a copy past its x-valid-until is fetched again, not served stale", async () => {
+  const { run, calls } = harness(200, { "x-valid-until": "1000" });
+  assert.equal((await run("/pro")).headers.get("x-valid-until"), null, "kept from the browser");
+  const before = await run("/pro", "GET", 999);
+  assert.equal(before.headers.get("x-edge-cache"), "HIT");
+  assert.equal(before.headers.get("x-valid-until"), null);
+  const after = await run("/pro", "GET", 1000);
+  assert.equal(after.headers.get("x-edge-cache"), "MISS");
+  assert.equal(await after.text(), "page 2");
+  assert.equal(calls.length, 2);
 });
 
 test("HEAD is served from the GET copy", async () => {

@@ -15,7 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.pennywiseai.tracker.R
-import com.pennywiseai.tracker.data.trip.TripStatus
+import com.pennywiseai.tracker.data.database.rules.TripStatus
 import com.pennywiseai.tracker.data.trip.TripSummaryFigures
 import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2

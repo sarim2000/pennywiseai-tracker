@@ -236,6 +236,8 @@ object Dimensions {
 
         val progressIndicatorSize = 24.dp
         val chipHeight = 32.dp
+        /** A long profile name beside an account's is cut here, so the account keeps most of the line. */
+        val profileTagMaxWidth = 96.dp
 
         /**
          * Height of a determinate progress track (budget spend, loan repayment,

@@ -51,7 +51,33 @@ class VoiceEntryTest {
     }
 
     @Test
+    fun `the account after "to" is found, in either order and by a bank's initials`() {
+        fun targets(said: String, vararg banks: String) = VoiceEntry.transferTargets(entry(said).merchant, banks.toList()) { it }
+        assertEquals(listOf("State Bank Of India"), targets("moved 500 to SBI account", "State Bank Of India"))
+        assertEquals(listOf("State Bank of India"), targets("Transferred 2000 from HDFC bank to SBI Bank", "HDFC Bank", "State Bank of India"))
+        assertEquals(listOf("HDFC Bank"), targets("transferred 2000 to HDFC bank from SBI", "HDFC Bank", "State Bank of India"))
+        assertEquals(listOf("Bank of Baroda"), targets("moved 500 to BOB account", "Bank of Baroda", "HDFC Bank"))
+        assertEquals(emptyList<String>(), targets("moved 500 to my savings", "HDFC Bank"))
+        // A debit card is the account's, not a credit card.
+        assertEquals(listOf("ICICI Bank savings"), VoiceEntry.transferTargets("to ICICI debit card", listOf("ICICI Bank card", "ICICI Bank savings"), { it.endsWith("card") }) { "ICICI Bank" })
+        assertEquals("State Bank of India", VoiceEntry.transferSource("from SBI to HDFC", listOf("HDFC Bank", "State Bank of India")) { it })
+    }
+
+    @Test
+    fun `two accounts at the bank a transfer leaves are for the user to pick from`() {
+        fun source(said: String, vararg accounts: String) =
+            VoiceEntry.transferSource(said, accounts.toList(), { it.endsWith("card") }) { "HDFC Bank" }
+        assertNull(source("from HDFC to HDFC", "HDFC Bank 1", "HDFC Bank 2"))
+        assertEquals("HDFC Bank 1", source("from HDFC to SBI", "HDFC Bank card", "HDFC Bank 1"))
+        assertEquals("HDFC Bank card", source("from HDFC card to SBI", "HDFC Bank card", "HDFC Bank 1"))
+    }
+
+    @Test
     fun `money sent to someone else is still a spend`() {
+        fun type(said: String, vararg banks: String) = VoiceEntry.parse(said, categories, "JOD", today, banks = banks.toList())!!.type
+        // A person who shares a bank's initials, and a bank named only as where it came from.
+        assertEquals(TransactionType.EXPENSE, type("transferred 500 to Bob", "Bank of Baroda"))
+        assertEquals(TransactionType.EXPENSE, type("transferred 500 to Sam from HDFC bank", "HDFC Bank"))
         assertEquals(TransactionType.EXPENSE, entry("transferred 500 to Sam").type)
         assertEquals(TransactionType.EXPENSE, entry("sent 500 to my brother").type)
         assertEquals(TransactionType.EXPENSE, entry("Transferred 500 from HDFC to Sam").type)

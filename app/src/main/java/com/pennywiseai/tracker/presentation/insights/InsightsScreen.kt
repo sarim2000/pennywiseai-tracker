@@ -89,6 +89,7 @@ import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
+import com.pennywiseai.tracker.ui.components.PriceUpdateDialog
 import com.pennywiseai.tracker.ui.components.ScopedChartDate
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
@@ -140,6 +141,49 @@ fun InsightsScreen(
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val hazeState = remember { HazeState() }
     val loaded = state
+    // The price card's "Update price" asks first; its dialog reads the card's own figures.
+    var pendingPriceUpdate by remember { mutableStateOf<InsightAction.UpdatePrice?>(null) }
+    val priceFact = pendingPriceUpdate?.let { action ->
+        loaded?.let { (it.insights + it.dismissed).firstOrNull { insight -> insight.action == action } }
+            ?.fact as? com.pennywiseai.tracker.domain.insights.InsightFact.PriceChange
+    }
+    val priceUpdate by viewModel.priceUpdate.collectAsStateWithLifecycle()
+    val priceUpdateText = when (val outcome = priceUpdate) {
+        is PriceUpdateOutcome.Updated -> stringResource(
+            R.string.recurring_alert_price_updated,
+            outcome.name,
+            outcome.price.format(),
+            outcome.nextPayment?.let { AppDates.dayMonth(it) }.orEmpty(),
+        )
+        is PriceUpdateOutcome.PlanDone -> stringResource(R.string.subscriptions_msg_plan_done, outcome.name, outcome.payments)
+        is PriceUpdateOutcome.Unchanged -> stringResource(R.string.price_update_failed, outcome.name)
+        is PriceUpdateOutcome.Failed -> stringResource(R.string.price_update_error, outcome.name)
+        null -> null
+    }
+    LaunchedEffect(priceUpdateText) {
+        priceUpdateText ?: return@LaunchedEffect
+        snackbarHostState.currentSnackbarData?.dismiss()
+        snackbarHostState.showSnackbar(priceUpdateText)
+        viewModel.priceUpdateShown()
+    }
+    if (pendingPriceUpdate != null && priceFact != null) {
+        val action = pendingPriceUpdate!!
+        PriceUpdateDialog(
+            merchantName = priceFact.name,
+            from = priceFact.tracked,
+            to = priceFact.charged,
+            secondaryLabel = stringResource(R.string.price_update_open_bill),
+            onUpdate = {
+                pendingPriceUpdate = null
+                viewModel.updatePrice(action, priceFact.name)
+            },
+            onSecondary = {
+                pendingPriceUpdate = null
+                onAction(action)
+            },
+            onDismiss = { pendingPriceUpdate = null },
+        )
+    }
 
     PennyWiseScaffold(
         modifier = Modifier.nestedScroll(scrollBehaviorLarge.nestedScrollConnection),
@@ -184,7 +228,9 @@ fun InsightsScreen(
                 padding = padding,
                 hazeState = hazeState,
                 onSelectCurrency = viewModel::selectCurrency,
-                onAction = onAction,
+                onAction = { action ->
+                    if (action is InsightAction.UpdatePrice) pendingPriceUpdate = action else onAction(action)
+                },
                 onOpenTransactions = onOpenTransactions,
                 onDismiss = { id ->
                     viewModel.dismiss(id)

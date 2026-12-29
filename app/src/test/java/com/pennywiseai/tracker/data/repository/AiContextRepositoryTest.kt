@@ -341,7 +341,7 @@ class AiContextRepositoryTest {
             filterByCategories(all, setOf("Travel"), splits),
             ProfileEntity.BUSINESS_ID,
             IgnoredAccountsStore.withLinkedCards(ignored, cards, accounts),
-            buildProfileAccountKeys(accounts),
+            buildProfileAccountKeys(accounts, cards),
         )
         val totals = calculateCurrencyGroupedTotals(listed.mapNotNull(CategorySplitShares(setOf("Travel"), splits)::forTotals))
         assertEquals(mapOf("INR" to "135", "USD" to "7"), amounts(travel.byCurrency))

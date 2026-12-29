@@ -322,7 +322,6 @@
     <string name="txn_item_tag_transfer">تحويل</string>
     <string name="txn_item_tag_investment">استثمار</string>
     <string name="txn_item_tag_recurring">متكرر</string>
-    <string name="txn_item_tag_business">الأعمال</string>
     <string name="txn_item_tag_excluded">مستبعد</string>
     <string name="txn_item_tag_reimbursable">قابلة للاسترداد</string>
     <string name="txn_item_tag_reimbursed">تم استردادها</string>

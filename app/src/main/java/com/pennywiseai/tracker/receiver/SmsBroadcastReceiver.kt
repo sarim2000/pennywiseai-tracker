@@ -12,19 +12,21 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.os.BundleCompat
 import com.pennywiseai.parser.core.GenericTransactionExtractor
+import com.pennywiseai.parser.core.MessageTemplates
 import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.MainActivity
 import com.pennywiseai.tracker.PennyWiseApplication
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
+import com.pennywiseai.tracker.data.database.rules.isTrip
 import com.pennywiseai.tracker.data.ledger.BalanceDiscrepancy
 import com.pennywiseai.tracker.data.manager.ConscienceManager
 import com.pennywiseai.tracker.data.manager.SmsTransactionProcessor
-import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.notification.AlertedBankSms
 import com.pennywiseai.tracker.data.notification.BankNotificationConfig
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
@@ -32,7 +34,6 @@ import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository
-import com.pennywiseai.tracker.data.trip.isTrip
 import com.pennywiseai.tracker.domain.model.Suggestion
 import com.pennywiseai.tracker.domain.model.draft
 import com.pennywiseai.tracker.domain.usecase.LearnCategoryUseCase
@@ -449,8 +450,14 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             if (tracked == null) {
                 notificationManager.cancel(notificationId)
             } else {
-                val next = tracked.nextPaymentDate?.format(java.time.format.DateTimeFormatter.ofPattern("d MMM")).orEmpty()
-                val text = if (priceUpdated) {
+                val next = tracked.nextPaymentDate?.let { com.pennywiseai.tracker.utils.AppDates.dayMonth(it) }.orEmpty()
+                val text = if (priceUpdated && com.pennywiseai.tracker.domain.spending.RecurringCharge.isPlanDone(tracked)) {
+                    context.getString(
+                        R.string.subscriptions_msg_plan_done,
+                        context.bidiIsolate(tracked.merchantName),
+                        tracked.paymentsMade
+                    )
+                } else if (priceUpdated) {
                     context.getString(
                         R.string.recurring_alert_price_updated,
                         context.bidiIsolate(tracked.merchantName),
@@ -644,13 +651,13 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                     java.time.Instant.ofEpochMilli(at), java.time.ZoneId.systemDefault()
                 )
             )
+            // The default SMS app's notification is the same text the SMS path sees: never add from it or alert twice.
+            val fromSmsApp = fromTrackedApp && sender == Telephony.Sms.getDefaultSmsPackage(context)
             // The user taught this shape (#279). That's their word over any parser's silence,
             // though it still only offers: nothing is booked until they tap Add, unless they
             // switched automatic adding on for this sender (the same booking, then the usual alert).
             booker.read(sender, body, receivedAt)?.let { taught ->
                 if (booker.isIgnored(taught)) return
-                // The default SMS app's notification is the same text the SMS path sees: never add from it.
-                val fromSmsApp = fromTrackedApp && sender == android.provider.Telephony.Sms.getDefaultSmsPackage(context)
                 (if (fromSmsApp) null else booker.autoAdd(sender, body, receivedAt))?.let { added ->
                     val id = added.transactionId
                     if (added.success && id != null) {
@@ -664,14 +671,23 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                 return
             }
             // A taught sender's new format waits in the list with a note, rather than vanishing.
-            if (booker.formatChanged(sender, body, receivedAt)) {
+            // A tracked app goes on below, which keeps it too: one taught message mustn't silence the ones it can read.
+            if ((!fromTrackedApp || fromSmsApp) && booker.formatChanged(sender, body, receivedAt)) {
                 entryPoint.unrecognizedSmsRepository().insertOrRevive(row(receivedAt))
                 return
             }
             // A parser that turned this SMS down (an OTP, a promo) knows the sender better than we do.
             val isLearned = learned.isLearned(sender)
             if (!fromTrackedApp && (!isLearned || BankParserFactory.getParsers(sender).isNotEmpty())) return
-            val transaction = GenericTransactionExtractor.extract(sender, body)?.transaction ?: return
+            val transaction = GenericTransactionExtractor.extract(sender, body)?.transaction
+            if (transaction == null) {
+                // The user picked this app: a payment it can't read waits in the list to be taught or
+                // reported, rather than vanishing. No alert, as a balance notice looks the same.
+                if (fromTrackedApp && !fromSmsApp && MessageTemplates.looksLikeMoney(sender, body)) {
+                    entryPoint.unrecognizedSmsRepository().insertOrRevive(row())
+                }
+                return
+            }
             val learnedAccount = learned.accountFor(sender)
             LearnedSendersStore.accountToUse(learnedAccount, transaction.accountLast4, transaction.currency)?.let {
                 if (entryPoint.ignoredAccountsStore().isIgnored(it.bankName, it.accountLast4)) return
@@ -679,7 +695,19 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             val sms = row()
             // Already offered (the same SMS delivered twice): -1, no second alert.
             val id = entryPoint.unrecognizedSmsRepository().insertOrRevive(sms).takeIf { it > 0 } ?: return
-            if (isLearned) showSuggestionNotification(context, Suggestion(sms.copy(id = id), transaction, learnedAccount))
+            // Picking an app is asking to hear from it, unless the bank's SMS already recorded this payment.
+            val alert = if (fromTrackedApp && !fromSmsApp) !alreadyBooked(entryPoint.transactionRepository(), transaction, sms.receivedAt) else isLearned
+            if (alert) showSuggestionNotification(context, Suggestion(sms.copy(id = id), transaction, learnedAccount))
+        }
+
+        /** The same amount, currency and direction within two minutes, deleted since or not: most likely this payment, read from its SMS. */
+        internal suspend fun alreadyBooked(
+            transactions: TransactionRepository,
+            tx: com.pennywiseai.parser.core.ParsedTransaction,
+            at: java.time.LocalDateTime
+        ): Boolean = transactions.getTransactionByAmountAndDateIncludingDeleted(tx.amount, at.minusMinutes(2), at.plusMinutes(2)).any {
+            it.currency == tx.currency &&
+                (it.transactionType == TransactionType.INCOME) == (tx.type == com.pennywiseai.parser.core.TransactionType.INCOME)
         }
 
         private fun showSuggestionNotification(context: Context, suggestion: Suggestion) {
@@ -906,7 +934,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             }.onFailure { Log.e(TAG, "Couldn't read the trip for the alert", it) }.getOrNull()
             val posted = showTransactionNotification(
                 context, saved, repository, entryPoint.categoryRepository(),
-                priceLine, trackCycle, offerPriceUpdate = priceChange != null, trip = trip
+                priceLine, trackCycle, repricedBillId = priceChange?.subscriptionId, trip = trip
             )
             if (trackCycle != null && !posted) {
                 runCatching { entryPoint.recurringSuggestionPreferences().releaseRecurringOffer(offerKey, today) }
@@ -941,7 +969,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
         categoryRepository: CategoryRepository,
         priceLine: String? = null,
         trackCycle: String? = null,
-        offerPriceUpdate: Boolean = false,
+        repricedBillId: Long? = null,
         trip: TransactionGroupEntity? = null
     ): Boolean {
         try {
@@ -998,11 +1026,11 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             // A repeat charge's "Track as … bill", or a repriced bill's "Update price",
             // goes first. They never both apply: a price change needs a subscription,
             // and Track needs there to be none.
-            val billAction = offerPriceUpdate || trackCycle != null
+            val billAction = repricedBillId != null || trackCycle != null
             if (billAction) {
                 notificationBuilder.addExtras(android.os.Bundle().apply { putBoolean(EXTRA_BILL_ACTION, true) })
             }
-            if (offerPriceUpdate) {
+            if (repricedBillId != null) {
                 notificationBuilder.addAction(
                     0,
                     context.getString(R.string.recurring_alert_update_price),
@@ -1010,7 +1038,8 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                         context,
                         categoryRequestCode(transactionId, TRACK_SLOT),
                         transactionId,
-                        notificationId
+                        notificationId,
+                        repricedBillId
                     )
                 )
             } else if (trackCycle != null) {

@@ -5,12 +5,15 @@ import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import com.pennywiseai.core.dates.LocalDate
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.currentDate
+import com.pennywiseai.core.dates.currentDateTime
+import com.pennywiseai.core.decimal.Decimal
+import com.pennywiseai.core.decimal.Decimals
+import com.pennywiseai.tracker.data.database.newUid
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
-import java.math.BigDecimal
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.util.UUID
 
 /**
  * A Goal: an amount to set aside by a Due date, in one currency (#914, see
@@ -29,14 +32,14 @@ data class GoalEntity(
 
     /** Stable identity carried through backups; merge-restore dedups on it. */
     @ColumnInfo(name = "uid")
-    val uid: String = UUID.randomUUID().toString(),
+    val uid: String = newUid(),
 
     @ColumnInfo(name = "name")
     val name: String = "",
 
     @ColumnInfo(name = "target_amount")
     @Contextual
-    val targetAmount: BigDecimal = BigDecimal.ZERO,
+    val targetAmount: Decimal = Decimals.ZERO,
 
     /** The goal's one currency. Immutable once the goal has a Contribution. */
     @ColumnInfo(name = "currency")
@@ -44,7 +47,7 @@ data class GoalEntity(
 
     @ColumnInfo(name = "due_date")
     @Contextual
-    val dueDate: LocalDate = LocalDate.now(),
+    val dueDate: LocalDate = currentDate(),
 
     @ColumnInfo(name = "color")
     val color: String = "#1565C0",
@@ -52,7 +55,7 @@ data class GoalEntity(
     /** "Already saved" before the goal was created, counted from day one. */
     @ColumnInfo(name = "already_saved")
     @Contextual
-    val alreadySaved: BigDecimal = BigDecimal.ZERO,
+    val alreadySaved: Decimal = Decimals.ZERO,
 
     @ColumnInfo(name = "is_archived")
     val isArchived: Boolean = false,
@@ -60,12 +63,19 @@ data class GoalEntity(
     /** Start of the even pace that "Behind" is measured against. */
     @ColumnInfo(name = "created_at")
     @Contextual
-    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val createdAt: LocalDateTime = currentDateTime(),
 
     @ColumnInfo(name = "updated_at")
     @Contextual
-    val updatedAt: LocalDateTime = LocalDateTime.now(),
-)
+    val updatedAt: LocalDateTime = currentDateTime(),
+
+    /** The profile this goal is for (#1695); null for all of them. It only decides where the goal is listed. */
+    @ColumnInfo(name = "profile_id", defaultValue = "NULL")
+    val profileId: Long? = null,
+) {
+    /** Whether the goal is listed while [selected] is the chosen profile; null is all profiles. */
+    fun isListedIn(selected: Long?): Boolean = selected == null || profileId == null || profileId == selected
+}
 
 /**
  * A Contribution (positive [amount]) or Withdrawal (negative [amount]) to a
@@ -104,7 +114,7 @@ data class GoalContributionEntity(
     val id: Long = 0,
 
     @ColumnInfo(name = "uid")
-    val uid: String = UUID.randomUUID().toString(),
+    val uid: String = newUid(),
 
     @ColumnInfo(name = "goal_id")
     val goalId: Long = 0,
@@ -112,18 +122,18 @@ data class GoalContributionEntity(
     /** Signed, in the goal's currency: positive = Contribution, negative = Withdrawal. */
     @ColumnInfo(name = "amount")
     @Contextual
-    val amount: BigDecimal = BigDecimal.ZERO,
+    val amount: Decimal = Decimals.ZERO,
 
     @ColumnInfo(name = "date")
     @Contextual
-    val date: LocalDate = LocalDate.now(),
+    val date: LocalDate = currentDate(),
 
     @ColumnInfo(name = "note")
     val note: String? = null,
 
     @ColumnInfo(name = "original_amount")
     @Contextual
-    val originalAmount: BigDecimal? = null,
+    val originalAmount: Decimal? = null,
 
     @ColumnInfo(name = "original_currency")
     val originalCurrency: String? = null,
@@ -133,9 +143,9 @@ data class GoalContributionEntity(
 
     @ColumnInfo(name = "created_at")
     @Contextual
-    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val createdAt: LocalDateTime = currentDateTime(),
 
     @ColumnInfo(name = "updated_at")
     @Contextual
-    val updatedAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = currentDateTime(),
 )

@@ -10,9 +10,9 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import com.pennywiseai.tracker.billing.EntitlementGate
 import com.pennywiseai.tracker.data.database.entity.WebhookProfileEntity
+import com.pennywiseai.tracker.data.database.entity.WebhookSyncReason
 import com.pennywiseai.tracker.data.repository.WebhookRepository
 import com.pennywiseai.tracker.data.webhook.WebhookPreferences
-import com.pennywiseai.tracker.data.webhook.WebhookSyncReason
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject

@@ -149,18 +149,19 @@ class AmountSumHint(val text: String, val isError: Boolean)
  * plain amount. Not masked while amounts are hidden: the sum being typed is on screen.
  */
 @Composable
-fun amountSumHint(text: String, currency: String, allowNegative: Boolean = false): AmountSumHint? {
+fun amountSumHint(text: String, currency: String, allowNegative: Boolean = false, allowZero: Boolean = false): AmountSumHint? {
+    val notAnAmount = if (allowZero) R.string.calculator_cant_be_negative else R.string.calculator_must_be_positive
     // A negative left over from a field that allowed one (the account type changed): say why Save is off.
     if (!allowNegative && (text.startsWith("−") || text.startsWith("-"))) {
-        return AmountSumHint(stringResource(R.string.calculator_must_be_positive), isError = true)
+        return AmountSumHint(stringResource(notAnAmount), isError = true)
     }
     // "−500" where a sign is allowed is a plain amount, not a sum.
     if (!AmountInput.hasOperator(if (allowNegative) text.removePrefix("−") else text)) return null
     return when (val outcome = AmountExpression.check(text, MinorUnits.digits(currency))) {
-        is AmountExpression.Outcome.Amount -> if (allowNegative || outcome.value.signum() > 0) {
+        is AmountExpression.Outcome.Amount -> if (AmountInput.isAmount(outcome.value, allowNegative, allowZero)) {
             AmountSumHint("= " + CurrencyFormatter.formatCurrency(outcome.value, currency, maskIfHidden = false, appFont = true), isError = false)
         } else {
-            AmountSumHint(stringResource(R.string.calculator_must_be_positive), isError = true)
+            AmountSumHint(stringResource(notAnAmount), isError = true)
         }
         AmountExpression.Outcome.DividesByZero -> AmountSumHint(stringResource(R.string.calculator_divide_by_zero), isError = true)
         AmountExpression.Outcome.TooLarge -> AmountSumHint(stringResource(R.string.calculator_too_large), isError = true)

@@ -1,11 +1,11 @@
 package com.pennywiseai.tracker.data.database.dao
 
 import androidx.room3.*
+import com.pennywiseai.core.dates.LocalDate
+import com.pennywiseai.core.decimal.Decimal
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import kotlinx.coroutines.flow.Flow
-import java.math.BigDecimal
-import java.time.LocalDate
 
 @Dao
 interface SubscriptionDao {
@@ -41,7 +41,7 @@ interface SubscriptionDao {
     @Query("SELECT * FROM subscriptions WHERE merchant_name = :merchantName AND CAST(amount AS REAL) = CAST(:amount AS REAL) LIMIT 1")
     suspend fun getSubscriptionByMerchantAndAmount(
         merchantName: String,
-        amount: BigDecimal
+        amount: Decimal
     ): SubscriptionEntity?
 
     @Query("SELECT * FROM subscriptions WHERE id = :id")

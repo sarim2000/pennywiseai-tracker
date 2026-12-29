@@ -903,9 +903,10 @@ class HomeViewModel @Inject constructor(
                 .combine(
                     _uiState.map { it.selectedCurrency to it.isUnifiedMode }.distinctUntilChanged()
                 ) { allTransactions, _ -> allTransactions }
+                .combine(userPreferencesRepository.countCreditCardAsExpense, ::Pair)
                 // Filtering and grouping off the main thread; the collector still runs on Main.
                 .flowOn(Dispatchers.Default)
-                .collect { allTransactions ->
+                .collect { (allTransactions, creditAsExpense) ->
                     val (firstOfMonth, _) = _currentCycleWindow.value
                     val startDay = userPreferencesRepository.budgetCycleStartDay.first()
                     val (lastMonthStart, _) = BudgetCycle.previousCycle(firstOfMonth to _currentCycleWindow.value.second, startDay)
@@ -919,6 +920,7 @@ class HomeViewModel @Inject constructor(
                         today = now,
                         currency = selectedCurrency,
                         isUnified = isUnified,
+                        creditAsExpense = creditAsExpense,
                         convert = convert
                     )
                     _uiState.value = _uiState.value.copy(

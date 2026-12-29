@@ -694,12 +694,13 @@ fun TransactionsScreen(
                 // The summary tiles. In selection mode they total just the
                 // selected rows (#634) and stick, so the sum stays in view.
                 val summary: @Composable () -> Unit = {
-                    val cardTotals = if (selectionMode) selectionTotals else filteredTotals
+                    val picked = selectedIds.isNotEmpty()
+                    val cardTotals = if (picked) selectionTotals else filteredTotals
                     ActivitySummaryTiles(
                         totals = cardTotals,
-                        extra = extraTotalFor(cardTotals, transactionTypeFilter, selectionMode),
+                        extra = extraTotalFor(cardTotals, transactionTypeFilter, picked),
                         // What's left of the picked rows, e.g. a salary less the rent (#634).
-                        showNet = selectionMode,
+                        showNet = picked,
                         currency = selectedCurrency,
                         spentLabel = spentLabel,
                         isLoading = uiState.isLoading,

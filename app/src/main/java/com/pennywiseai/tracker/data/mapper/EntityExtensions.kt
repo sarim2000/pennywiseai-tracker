@@ -1,5 +1,8 @@
-package com.pennywiseai.tracker.data.database.entity
+package com.pennywiseai.tracker.data.mapper
 
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 
 /*

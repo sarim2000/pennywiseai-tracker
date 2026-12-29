@@ -1,30 +1,11 @@
 package com.pennywiseai.tracker.domain.model
 
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.BudgetScope
 import com.pennywiseai.tracker.data.database.entity.CardEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
-import kotlinx.serialization.Serializable
-
-/**
- * Where a budget counts spending from (#1750, #1695): everywhere (both null), one profile, or
- * some accounts and cards, by their `"${bankName}_${accountLast4}"` keys. No keys at all counts
- * nothing: a limited budget never widens to every account.
- */
-@Serializable
-data class BudgetScope(val profileId: Long? = null, val accountKeys: Set<String>? = null) {
-    val isLimited: Boolean get() = profileId != null || accountKeys != null
-
-    /**
-     * For a restore, with this phone's id for the profile. One that didn't come back leaves the
-     * budget counting nothing, and saying so, rather than every account or a stranger's profile.
-     */
-    fun remapped(resolveProfileId: (Long?) -> Long?): BudgetScope = when (profileId) {
-        null -> this
-        else -> resolveProfileId(profileId)?.let { copy(profileId = it) } ?: BudgetScope(accountKeys = accountKeys.orEmpty())
-    }
-}
 
 /** An account or card a budget can be limited to. */
 data class BudgetAccount(val key: String, val label: String, val deleted: Boolean = false, val ignored: Boolean = false)
@@ -46,13 +27,12 @@ class BudgetScopes(
      * whichever side it's filed under.
      */
     fun matcher(scope: BudgetScope): (TransactionEntity) -> Boolean {
-        fun withCards(keys: Set<String>) = IgnoredAccountsStore.withLinkedCards(keys, cards, balances)
         if (scope.accountKeys != null) {
-            val keys = withCards(scope.accountKeys)
+            val keys = IgnoredAccountsStore.withLinkedCards(scope.accountKeys, cards, balances)
             return { tx -> tx.paidFrom().let { (bank, account) -> IgnoredAccountsStore.isIgnored(keys, bank, account) } }
         }
         if (scope.profileId == null) return { true }
-        val profileKeys = buildProfileAccountKeys(balances).mapValues { withCards(it.value) }
+        val profileKeys = buildProfileAccountKeys(balances, cards)
         return { tx ->
             val (bank, account) = tx.paidFrom()
             tx.copy(bankName = bank, accountNumber = account?.takeIf { it.isNotBlank() } ?: AccountBalanceEntity.WALLET_ACCOUNT_MARKER)

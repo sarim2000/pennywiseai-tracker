@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.data.database.entity.BudgetEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
+import com.pennywiseai.tracker.data.database.entity.BudgetScope
 import com.pennywiseai.tracker.data.database.entity.BudgetWithCategories
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
@@ -22,10 +23,10 @@ import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.preferences.BudgetPreferences
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.domain.model.BudgetCycle
-import com.pennywiseai.tracker.domain.model.BudgetScope
 import com.pennywiseai.tracker.domain.model.BudgetScopeName
 import com.pennywiseai.tracker.domain.model.BudgetScopes
 import com.pennywiseai.tracker.domain.spending.BudgetRollover
+import com.pennywiseai.tracker.domain.spending.PayeeHistory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -506,16 +507,23 @@ class BudgetGroupRepository @Inject constructor(
                 carryWindow(g.budget, displayWindow, startDay)?.let { g.budget.id to it }
             }.toMap()
 
+            // How payees were paid the month before each running window, for forecasts.
+            val payeeWindows = if (!isCurrentMonth) emptyList() else groups.map {
+                val start = resolveBudgetWindow(it.budget, today, startDay).start
+                BudgetWindow(start.minusDays(PayeeHistory.DAYS), start.minusDays(1), PayeeHistory.DAYS.toInt())
+            }
+
             combine(
                 transactionSplitDao.getTransactionsWithSplitsFiltered(
                     queryStart.atStartOfDay(),
                     queryEnd.atTime(23, 59, 59),
                     currency
                 ).tracked(),
-                carryTransactions(carryWindows.values),
+                carryTransactions(carryWindows.values + payeeWindows),
                 scopesFor(groups.map { it.budget })
             ) { allTxs0, carryTxs, scopes ->
                 val allTxs = allTxs0.forTotals()
+                val pastPayments = if (isCurrentMonth) carryTxs.forTotals() else emptyList()
                 val parentOf = parentOf()
                 val groupSpendings = perBudgetWindows.map { (group, windows) ->
                     val budget = group.budget
@@ -583,6 +591,7 @@ class BudgetGroupRepository @Inject constructor(
                             displayedIsLive = isCurrentWeekInCurrentMonth(displayWindow, today, isCurrentMonth),
                             carry = carryIn(currency, group, carryWindows[budget.id]?.let { carryTxs.within(it).countedBy(group, scopes) }, parentOf),
                             parentOf = parentOf,
+                            history = PayeeHistory.before(displayWindow.start, pastPayments.countedBy(group, scopes).map { it.transaction }),
                             scopeName = scopes.name(budget.scope)
                         )
                     }
@@ -717,7 +726,9 @@ class BudgetGroupRepository @Inject constructor(
                 }
                 carryWindow(group.budget, displayed, startDay)?.let { group.budget.id to it }
             }.toMap()
-            val unionMinStart = (listOfNotNull(queryStart, prevCycleQueryStart) + carryWindows.values.map { it.start }).min()
+            // And how payees were paid the month before each running window, for forecasts.
+            val payeeStart = if (isCurrentMonth) minStart.minusDays(PayeeHistory.DAYS) else null
+            val unionMinStart = (listOfNotNull(queryStart, prevCycleQueryStart, payeeStart) + carryWindows.values.map { it.start }).min()
             val unionMaxEnd = (listOfNotNull(queryEnd, prevCycleQueryEnd) + carryWindows.values.map { it.end }).max()
 
             combine(
@@ -784,7 +795,8 @@ class BudgetGroupRepository @Inject constructor(
                     currentWindows = currentWindows,
                     carrySources = carrySources,
                     parentOf = parentOf(),
-                    scopes = scopes
+                    scopes = scopes,
+                    readTransactions = unionTxs
                 )
             }
         }
@@ -1094,6 +1106,7 @@ class BudgetGroupRepository @Inject constructor(
         displayedIsLive: Boolean = false,
         carry: BudgetCarry = BudgetCarry.none(currency),
         parentOf: Map<String, String> = emptyMap(),
+        history: PayeeHistory = PayeeHistory.EMPTY,
         scopeName: BudgetScopeName? = null
     ): BudgetGroupSpending {
         val budget = group.budget
@@ -1160,6 +1173,7 @@ class BudgetGroupRepository @Inject constructor(
             return lines.cumulative(daysElapsed) to plannedPace(groupBudget, displayWindow.days, daysElapsed)
         }
 
+        val oneOffSpend = budgetOneOffs(group, displayTxs, parentOf, daysElapsed, history, asIs)
         val isTrackingAll = group.categories.isEmpty()
         val groupSpending = if (isTrackingAll) {
             val totalBudget = carry.appliedTo(group.budget.limitAmount)
@@ -1193,7 +1207,8 @@ class BudgetGroupRepository @Inject constructor(
                 displayedIsLive = displayedIsLive,
                 carry = carry.amount.amount,
                 carryGap = carry.gap,
-                scopeName = scopeName
+                scopeName = scopeName,
+                oneOffSpend = oneOffSpend
             )
         } else {
             val catSpending = group.categories.map { cat ->
@@ -1258,7 +1273,8 @@ class BudgetGroupRepository @Inject constructor(
                 displayedIsLive = displayedIsLive,
                 carry = carry.amount.amount,
                 carryGap = carry.gap,
-                scopeName = scopeName
+                scopeName = scopeName,
+                oneOffSpend = oneOffSpend
             )
         }
         return groupSpending

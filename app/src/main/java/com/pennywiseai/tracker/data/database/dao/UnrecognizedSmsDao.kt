@@ -3,9 +3,9 @@ package com.pennywiseai.tracker.data.database.dao
 import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.Query
+import com.pennywiseai.core.dates.LocalDateTime
 import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
 import kotlinx.coroutines.flow.Flow
-import java.time.LocalDateTime
 
 /**
  * DAO for managing unrecognized SMS messages from potential financial providers.

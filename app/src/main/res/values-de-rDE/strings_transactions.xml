@@ -96,9 +96,6 @@
     <!-- Label of a transaction detail row that names the user&apos;s rule(s) that ran on this transaction -->
     <string name="txn_detail_label_status">Status</string>
     <string name="txn_detail_status_recurring">Wiederkehrende</string>
-    <string name="txn_detail_label_classification">Klassifizierung</string>
-    <string name="txn_detail_personal">Persönlich</string>
-    <string name="txn_detail_business">Geschäftlich</string>
     <string name="txn_detail_label_account">Konto</string>
     <string name="txn_detail_label_from">Von</string>
     <string name="txn_detail_label_to">An</string>

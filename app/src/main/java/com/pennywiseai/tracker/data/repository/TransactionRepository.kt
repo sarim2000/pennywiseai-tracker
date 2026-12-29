@@ -11,15 +11,17 @@ import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.database.entity.currentNameFor
-import com.pennywiseai.tracker.data.ledger.ledgerType
+import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
+import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
+import com.pennywiseai.tracker.data.database.rules.MoneyBack
+import com.pennywiseai.tracker.data.database.rules.isPairedTransferLeg
+import com.pennywiseai.tracker.data.database.rules.ledgerType
+import com.pennywiseai.tracker.data.database.rules.unpairLegs
 import com.pennywiseai.tracker.data.manager.TransactionDeduplication
-import com.pennywiseai.tracker.data.model.MerchantSuggestion
-import com.pennywiseai.tracker.data.model.MerchantSuggestions
 import com.pennywiseai.tracker.data.notification.BankNotificationConfig
 import com.pennywiseai.tracker.data.preferences.BudgetPreferences
 import com.pennywiseai.tracker.data.statement.isStatementSender
 import com.pennywiseai.tracker.data.trip.withTripGroup
-import com.pennywiseai.tracker.domain.refund.MoneyBack
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -190,6 +192,25 @@ open class TransactionRepository @Inject constructor(
         true
     }
 
+    /**
+     * "Not a transfer" (#801): turns both rows of a marked pair back into the expense and
+     * the income they were. Balances stay untouched, as in [markAsTransferPair]. False, with
+     * nothing written, when [transactionId] isn't in a pair or a row's side can't be told.
+     * One database transaction holds the reads and both writes, so it never leaves half a
+     * pair or undoes an edit made meanwhile.
+     */
+    suspend fun unmarkTransferPair(transactionId: Long): Boolean = goalRepository.writeAndCap(transactionId) {
+        val unpaired = transactionDao.getTransactionById(transactionId)?.let { unpairedRows(it) } ?: return@writeAndCap false
+        unpaired.forEach { updateTransaction(it) }
+        true
+    }
+
+    /** Whether [unmarkTransferPair] would work on [transaction]: its side may only be known from the other row. */
+    suspend fun canUnmarkTransferPair(transaction: TransactionEntity): Boolean = unpairedRows(transaction) != null
+
+    private suspend fun unpairedRows(transaction: TransactionEntity): List<TransactionEntity>? =
+        transaction.takeIf { it.isPairedTransferLeg }?.transferPairId?.let { unpairLegs(transactionDao.getPairLegs(it)) }
+
     /** Ids of every row with money back linked to a live row (#1525), as [RefundLinkDao.hasLiveLinks] counts them. */
     suspend fun getMoneyBackLinkedIds(): Set<Long> = refundLinkDao.getLiveLinkedIds().toHashSet()
 
@@ -197,8 +218,8 @@ open class TransactionRepository @Inject constructor(
      * Which sides of [transactionId] have money back linked to a live row (#1525). A link to
      * a row in the trash doesn't block an edit; restoring that row drops it if it no longer fits.
      */
-    suspend fun moneyBackLinkSides(transactionId: Long): com.pennywiseai.tracker.domain.refund.MoneyBack.LinkSides =
-        com.pennywiseai.tracker.domain.refund.MoneyBack.LinkSides(
+    suspend fun moneyBackLinkSides(transactionId: Long): com.pennywiseai.tracker.data.database.rules.MoneyBack.LinkSides =
+        com.pennywiseai.tracker.data.database.rules.MoneyBack.LinkSides(
             asPurchase = refundLinkDao.hasLiveLinksAsPurchase(transactionId),
             asRefund = refundLinkDao.hasLiveLinksAsRefund(transactionId)
         )
@@ -492,7 +513,7 @@ open class TransactionRepository @Inject constructor(
         // date_time compares as text, and "2026-11-01 08:30:00" sorts before "2026-11-01T00:00:00":
         // ask SQL from a day earlier and keep the purchase's day on by the parsed date.
         return refundLinkDao.getRefundCandidates(purchase.id, purchase.currency, dayStart.minusDays(1))
-            .filter { !it.dateTime.isBefore(dayStart) && com.pennywiseai.tracker.domain.refund.MoneyBack.freeOn(it).signum() > 0 }
+            .filter { !it.dateTime.isBefore(dayStart) && com.pennywiseai.tracker.data.database.rules.MoneyBack.freeOn(it).signum() > 0 }
     }
 
     /**

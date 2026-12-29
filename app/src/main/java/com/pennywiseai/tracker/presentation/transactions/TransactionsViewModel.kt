@@ -8,6 +8,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.core.Constants
 import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
+import com.pennywiseai.tracker.data.database.entity.BudgetScope
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
@@ -25,11 +26,9 @@ import com.pennywiseai.tracker.data.repository.ProfileRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
-import com.pennywiseai.tracker.domain.model.BudgetScope
 import com.pennywiseai.tracker.domain.model.BudgetScopeName
 import com.pennywiseai.tracker.domain.model.BudgetScopes
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
-import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
 import com.pennywiseai.tracker.domain.usecase.RestoreTransactionUseCase
 import com.pennywiseai.tracker.presentation.common.AccountOption
@@ -38,6 +37,7 @@ import com.pennywiseai.tracker.presentation.common.TimePeriod
 import com.pennywiseai.tracker.presentation.common.accountOptions
 import com.pennywiseai.tracker.presentation.common.filterTrackedTransactionsByAccount
 import com.pennywiseai.tracker.presentation.common.getCycleAwareDateRange
+import com.pennywiseai.tracker.presentation.common.withoutAccounts
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.CurrencyUtils
@@ -141,6 +141,10 @@ class TransactionsViewModel @Inject constructor(
     // Account filter — null means "All accounts". Key is "bankName_accountLast4".
     private val _accountFilter = MutableStateFlow<String?>(null)
     val accountFilter: StateFlow<String?> = _accountFilter.asStateFlow()
+
+    /** Accounts whose rows aren't shown. Only an Insights figure sets them together with [accountFilter]. */
+    private val _leftOutAccounts = MutableStateFlow<Set<String>>(emptySet())
+    val leftOutAccounts: StateFlow<Set<String>> = _leftOutAccounts.asStateFlow()
 
     // Set by a limited budget's drill-down: the rows it counts, matched as the budget matches them.
     private val budgetScope = MutableStateFlow<BudgetScope?>(null)
@@ -669,9 +673,7 @@ class TransactionsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            accountBalanceRepository.getAllLatestBalances().collect { balances ->
-                _profileAccountKeys.value = buildProfileAccountKeys(balances)
-            }
+            accountBalanceRepository.profileAccountKeys().collect { _profileAccountKeys.value = it }
         }
         viewModelScope.launch {
             // Expand the set once and the plain match below covers both (#826).
@@ -759,6 +761,7 @@ class TransactionsViewModel @Inject constructor(
             _ignoredAccountKeys.map { Unit },
             _cardAccounts.map { Unit },
             _accountFilter.map { Unit },
+            _leftOutAccounts.map { Unit },
             budgetScope.map { Unit },
             budgetScopes.map { Unit },
             tagFilter.map { Unit },
@@ -785,6 +788,7 @@ class TransactionsViewModel @Inject constructor(
 
                 val profileId = _selectedProfileId.value
                 val accountKey = _accountFilter.value
+                val leftOut = _leftOutAccounts.value
                 // Not until the accounts are read: every account's rows would show first.
                 val inBudget = budgetScope.value?.let { (budgetScopes.value ?: return@mapLatest null).matcher(it) }
                 val tag = _tagFilter.value
@@ -793,14 +797,18 @@ class TransactionsViewModel @Inject constructor(
                 val (allTransactions, splitShares, allRefunds) = filterPeriod(data, query, category, categories, typeFilter)
                 // Apply profile, account, then tag filters
                 fun scoped(rows: List<TransactionEntity>) = filterByTag(
-                    filterTrackedTransactionsByAccount(
-                        inBudget?.let(rows::filter) ?: rows,
-                        accountKey,
-                        profileId,
-                        _ignoredAccountKeys.value,
-                        _profileAccountKeys.value,
+                    withoutAccounts(
+                        filterTrackedTransactionsByAccount(
+                            inBudget?.let(rows::filter) ?: rows,
+                            accountKey,
+                            profileId,
+                            _ignoredAccountKeys.value,
+                            _profileAccountKeys.value,
+                            _cardAccounts.value
+                        ),
+                        leftOut,
                         _cardAccounts.value
-                    ),
+                    ) { it },
                     tag,
                     transactionTagsMap.value,
                     alsoTag
@@ -896,6 +904,35 @@ class TransactionsViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
+    // The period became All Time because a search began, not because the user picked it.
+    private var searchWidened = false
+
+    // The user chose the period from its menu, This Month included: a search then keeps to it.
+    private var periodPicked = false
+
+    /** The period menu's pick. */
+    fun pickPeriod(period: TimePeriod) {
+        selectPeriod(period)
+        periodPicked = true
+    }
+
+    /**
+     * Text typed in the search field. The untouched list shows this month, and a search held to it
+     * says "No results" for an older payment, so starting one there looks through every month and
+     * clearing it brings the month back. A period the user or a drill-down chose stays.
+     */
+    fun search(query: String) {
+        if (query.isNotBlank() && _searchQuery.value.isBlank() &&
+            _selectedPeriod.value == TimePeriod.THIS_MONTH && !periodPicked && appliedNavigationParams == null
+        ) {
+            selectPeriod(TimePeriod.ALL)
+            searchWidened = true
+        } else if (query.isBlank() && searchWidened) {
+            selectPeriod(TimePeriod.THIS_MONTH)
+        }
+        updateSearchQuery(query)
+    }
+
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
     }
@@ -910,6 +947,8 @@ class TransactionsViewModel @Inject constructor(
     fun selectPeriod(period: TimePeriod) {
         // A relative period resolves against today, which may have moved since the last resume.
         refreshDate()
+        searchWidened = false
+        periodPicked = false
         _selectedPeriod.value = period
     }
 
@@ -930,7 +969,19 @@ class TransactionsViewModel @Inject constructor(
 
     /** Sets the account filter; null clears it ("All accounts"). */
     fun setAccountFilter(accountKey: String?) {
+        _leftOutAccounts.value = emptySet()
         _accountFilter.value = accountKey
+    }
+
+    /** Unpicks the account but keeps the left-out ones, which have their own chip. */
+    fun removePickedAccount() {
+        _accountFilter.value = null
+    }
+
+    /** Leaves the account out, or brings it back. Replaces a single-account pick. */
+    fun toggleLeftOutAccount(accountKey: String) {
+        _accountFilter.value = null
+        _leftOutAccounts.update { if (accountKey in it) it - accountKey else it + accountKey }
     }
 
     /** Lists only the rows a budget limited to [scope] counts. As with [pinProfile], only the first call counts. */
@@ -1068,6 +1119,7 @@ class TransactionsViewModel @Inject constructor(
         }
         // Store as epoch days for process death survival
         savedStateHandle["customDateRange"] = startDate.toEpochDay() to endDate.toEpochDay()
+        searchWidened = false
         _selectedPeriod.value = TimePeriod.CUSTOM
     }
 
@@ -1145,11 +1197,12 @@ class TransactionsViewModel @Inject constructor(
         account: String? = null,
         tag: String? = null,
         type: String? = null,
-        alsoTag: String? = null
+        alsoTag: String? = null,
+        leftOutAccounts: Set<String> = emptySet()
     ) {
         if (!hasAppliedInitialFilters) {
             // Only apply filters once, when first navigating to the screen
-            resetToNavigated(category, merchant, period, currency, startDateEpochDay, endDateEpochDay, account, tag, type, alsoTag)
+            resetToNavigated(category, merchant, period, currency, startDateEpochDay, endDateEpochDay, account, tag, type, alsoTag, leftOutAccounts)
             hasAppliedInitialFilters = true
         }
     }
@@ -1165,7 +1218,8 @@ class TransactionsViewModel @Inject constructor(
         account: String?,
         tag: String?,
         type: String?,
-        alsoTag: String?
+        alsoTag: String?,
+        leftOutAccounts: Set<String>
     ) {
         clearCategoryFilter()
         updateSearchQuery("")
@@ -1173,6 +1227,7 @@ class TransactionsViewModel @Inject constructor(
         setTransactionTypeFilter(navigatedType(type))
         setSortOption(SortOption.DATE_NEWEST)
         setAccountFilter(account)
+        _leftOutAccounts.value = leftOutAccounts
         setTagFilter(tag)
         if (tag != null) _alsoTagFilter.value = alsoTag?.takeIf { it.isNotBlank() }
 
@@ -1222,11 +1277,12 @@ class TransactionsViewModel @Inject constructor(
         account: String? = null,
         tag: String? = null,
         type: String? = null,
-        alsoTag: String? = null
+        alsoTag: String? = null,
+        leftOutAccounts: Set<String> = emptySet()
     ) {
         // Create current params to compare
         val currentParams = NavigationParams(
-            category, merchant, period, currency, startDateEpochDay, endDateEpochDay, account, tag, type, alsoTag
+            category, merchant, period, currency, startDateEpochDay, endDateEpochDay, account, tag, type, alsoTag, leftOutAccounts
         )
 
         // Only apply navigation filters if:
@@ -1241,7 +1297,7 @@ class TransactionsViewModel @Inject constructor(
         appliedNavigationParams = currentParams
 
         // Reset filters for new navigation
-        resetToNavigated(category, merchant, period, currency, startDateEpochDay, endDateEpochDay, account, tag, type, alsoTag)
+        resetToNavigated(category, merchant, period, currency, startDateEpochDay, endDateEpochDay, account, tag, type, alsoTag, leftOutAccounts)
     }
 
     /**
@@ -1467,7 +1523,8 @@ private data class NavigationParams(
     val account: String? = null,
     val tag: String? = null,
     val type: String? = null,
-    val alsoTag: String? = null
+    val alsoTag: String? = null,
+    val leftOutAccounts: Set<String> = emptySet()
 )
 
 /**

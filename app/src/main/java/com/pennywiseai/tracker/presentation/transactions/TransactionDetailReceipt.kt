@@ -11,16 +11,16 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.automirrored.filled.Input
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.Business
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Warning
@@ -55,10 +55,10 @@ import com.pennywiseai.tracker.data.database.entity.LoanEntity
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.data.database.entity.formatAmount
 import com.pennywiseai.tracker.data.database.entity.isCardBill
 import com.pennywiseai.tracker.data.ledger.TransferRows
 import com.pennywiseai.tracker.data.ledger.totalsType
+import com.pennywiseai.tracker.data.mapper.formatAmount
 import com.pennywiseai.tracker.domain.loan.LoanMath
 import com.pennywiseai.tracker.presentation.common.ReceiptPreview
 import com.pennywiseai.tracker.ui.LocalNavAnimatedVisibilityScope
@@ -66,6 +66,7 @@ import com.pennywiseai.tracker.ui.LocalSharedTransitionScope
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.CategoryIcon
+import com.pennywiseai.tracker.ui.components.LocalProfiles
 import com.pennywiseai.tracker.ui.components.SettledCheck
 import com.pennywiseai.tracker.ui.components.SplitBreakdownCard
 import com.pennywiseai.tracker.ui.components.SplitItem
@@ -77,6 +78,7 @@ import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.TransactionAvatar
 import com.pennywiseai.tracker.ui.components.cards.needsCategory
 import com.pennywiseai.tracker.ui.components.cards.unsorted
+import com.pennywiseai.tracker.ui.components.displayName
 import com.pennywiseai.tracker.ui.components.mascot.Mascot
 import com.pennywiseai.tracker.ui.components.mascot.MascotMood
 import com.pennywiseai.tracker.ui.icons.CategoryMapping
@@ -121,6 +123,8 @@ internal fun TransactionReceipt(
     whatWasThis: @Composable () -> Unit = {},
     onCategoryClick: () -> Unit = {},
     onEditClick: () -> Unit = {},
+    /** Set when the message named no account and one can be picked (#801). */
+    onAskAccount: (() -> Unit)? = null,
     /** True when [whatWasThis] will draw a row, so the unsorted nudge can step aside. */
     hasClassificationAction: Boolean = false
 ) {
@@ -154,7 +158,8 @@ internal fun TransactionReceipt(
                 splits = splits,
                 hasSplits = hasSplits,
                 onCategoryClick = onCategoryClick,
-                onEditClick = onEditClick
+                onEditClick = onEditClick,
+                onAskAccount = onAskAccount
             )
         )
 
@@ -520,7 +525,8 @@ private fun primaryRows(
     splits: List<SplitItem>,
     hasSplits: Boolean,
     onCategoryClick: () -> Unit,
-    onEditClick: () -> Unit
+    onEditClick: () -> Unit,
+    onAskAccount: (() -> Unit)?
 ): List<DetailRowSlot> {
     val isSplit = hasSplits && splits.isNotEmpty()
     val categoryText = when {
@@ -584,6 +590,22 @@ private fun primaryRows(
                     )
                 }
             }
+        } else if (onAskAccount != null) {
+            add { position ->
+                GroupedRow(position = position, onClick = onAskAccount) {
+                    DetailIcon(Icons.Outlined.AccountBalance)
+                    RowLabels(
+                        title = stringResource(R.string.which_account_title),
+                        subtitle = stringResource(R.string.which_account_row_hint, transaction.bankName.orEmpty())
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(Dimensions.Icon.inline)
+                    )
+                }
+            }
         } else if (accountText != null && !hasLeg) {
             add { position ->
                 DetailValueRow(position, Icons.Outlined.AccountBalance, stringResource(R.string.txn_detail_label_account), accountText)
@@ -638,14 +660,14 @@ private fun moreRows(
     accountCurrency: String?,
     discrepancy: com.pennywiseai.tracker.data.ledger.BalanceDiscrepancy?
 ): List<DetailRowSlot> {
-    val effectiveProfileId = transaction.profileId ?: accountProfileId
-    val isEffectivelyBusiness = effectiveProfileId == ProfileEntity.BUSINESS_ID
+    val profiles = LocalProfiles.current
+    val profile = (transaction.profileId ?: accountProfileId ?: ProfileEntity.PERSONAL_ID).let { id -> profiles.firstOrNull { it.id == id } }
     val tagsLabel = pluralStringResource(R.plurals.txn_detail_label_tags, tags.size)
     val rulesLabel = pluralStringResource(R.plurals.txn_detail_label_rules, rules.size)
     val recurringLabel = stringResource(R.string.txn_detail_label_status)
     val recurringValue = stringResource(R.string.txn_detail_status_recurring)
-    val classificationLabel = stringResource(R.string.txn_detail_label_classification)
-    val classificationValue = stringResource(if (isEffectivelyBusiness) R.string.txn_detail_business else R.string.txn_detail_personal)
+    val profileLabel = stringResource(R.string.txn_list_filter_profile)
+    val profileName = profile?.displayName()
     val fromLabel = stringResource(R.string.txn_detail_label_from)
     val toLabel = stringResource(R.string.txn_detail_label_to)
     val balanceLabel = stringResource(R.string.txn_detail_label_balance)
@@ -673,13 +695,8 @@ private fun moreRows(
         if (transaction.isRecurring) {
             add { DetailValueRow(it, Icons.Default.Repeat, recurringLabel, recurringValue) }
         }
-        add {
-            DetailValueRow(
-                it,
-                if (isEffectivelyBusiness) Icons.Outlined.Business else Icons.Outlined.Person,
-                classificationLabel,
-                classificationValue
-            )
+        profileName?.let { name ->
+            add { DetailValueRow(it, Icons.Outlined.AccountCircle, profileLabel, name) }
         }
         if (!pairedTransfer) {
             transaction.fromAccount?.let { from ->

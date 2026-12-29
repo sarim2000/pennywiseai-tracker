@@ -1,0 +1,5 @@
+• Your 2026 year in review appears on the Home screen from 26 December
+• Add custom profiles — Father, Wife, or any name you choose — and filter Home, goals, and budgets by them
+• Budgets can now be scoped to specific accounts or a profile; card spending counts once when you also pay the card's bill
+• Goals can be tied to a profile, and your goals list follows whichever profile you pick on Home
+• Leave accounts out of the Transactions and Insights views with the new account filter

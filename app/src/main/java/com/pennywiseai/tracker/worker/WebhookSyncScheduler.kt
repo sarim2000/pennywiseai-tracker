@@ -3,9 +3,9 @@ package com.pennywiseai.tracker.worker
 import android.content.Context
 import androidx.work.*
 import com.pennywiseai.tracker.billing.EntitlementGate
+import com.pennywiseai.tracker.data.database.entity.WebhookSyncReason
 import com.pennywiseai.tracker.data.repository.WebhookRepository
 import com.pennywiseai.tracker.data.webhook.WebhookPreferences
-import com.pennywiseai.tracker.data.webhook.WebhookSyncReason
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged

@@ -7,6 +7,7 @@ import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
+import com.pennywiseai.tracker.data.database.entity.BudgetScope
 import com.pennywiseai.tracker.data.database.entity.CardEntity
 import com.pennywiseai.tracker.data.database.entity.CardType
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
@@ -15,7 +16,6 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.preferences.BudgetPreferences
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
-import com.pennywiseai.tracker.domain.model.BudgetScope
 import com.pennywiseai.tracker.navigation.transactionsFor
 import com.pennywiseai.tracker.presentation.budgetgroups.categoryRows
 import com.pennywiseai.tracker.presentation.home.safeToSpendCap
@@ -324,11 +324,15 @@ class BudgetScopeTest {
             assertNull(summary.safeToSpendCap(today))
             assertNull(summary.heroBudgetGroup(today))
             assertFalse(summary.groups.single().coversAllSpending)
+            // Home on that profile leads with it; on another, with neither.
+            assertEquals(id, summary.heroBudgetGroup(today, profileId = 1)!!.group.budget.id)
+            assertNull(summary.heroBudgetGroup(today, profileId = 2))
         }
         create()
         for (summary in listOf(overall(false), overall(true), home())) {
             assertEquals("5000000", summary.safeToSpendCap(today)!!.amount.whole())
             assertNotEquals(id, summary.heroBudgetGroup(today)!!.group.budget.id)
+            assertNull(summary.heroBudgetGroup(today, profileId = 2))
         }
     }
 

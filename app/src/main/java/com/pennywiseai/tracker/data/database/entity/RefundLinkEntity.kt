@@ -5,10 +5,12 @@ import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.currentDateTime
+import com.pennywiseai.core.decimal.Decimal
+import com.pennywiseai.core.decimal.Decimals
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
-import java.math.BigDecimal
-import java.time.LocalDateTime
 
 /**
  * Money that came back for a purchase (#1525): [amount] of the incoming transaction
@@ -43,15 +45,15 @@ data class RefundLinkEntity(
 
     @ColumnInfo(name = "amount")
     @Contextual
-    val amount: BigDecimal = BigDecimal.ZERO,
+    val amount: Decimal = Decimals.ZERO,
 
     @ColumnInfo(name = "created_at")
     @Contextual
-    val createdAt: LocalDateTime = LocalDateTime.now()
+    val createdAt: LocalDateTime = currentDateTime()
 )
 
 /** A transaction on the other side of a refund link (#1525), with the amount that link carries. */
 data class LinkedTransaction(
     @androidx.room3.Embedded val transaction: TransactionEntity,
-    @ColumnInfo(name = "link_amount") val linkAmount: BigDecimal,
+    @ColumnInfo(name = "link_amount") val linkAmount: Decimal,
 )

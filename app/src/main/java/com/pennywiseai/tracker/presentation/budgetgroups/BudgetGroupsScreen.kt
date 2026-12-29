@@ -41,8 +41,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
+import com.pennywiseai.tracker.data.database.entity.BudgetScope
 import com.pennywiseai.tracker.data.repository.BudgetGroupSpending
-import com.pennywiseai.tracker.domain.model.BudgetScope
 import com.pennywiseai.tracker.domain.spending.budgetPace
 import com.pennywiseai.tracker.presentation.home.heroBudget
 import com.pennywiseai.tracker.presentation.home.rememberToday
@@ -60,6 +60,7 @@ import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.DockNavAction
 import com.pennywiseai.tracker.ui.components.LocalNavDock
 import com.pennywiseai.tracker.ui.components.NavDockAction
+import com.pennywiseai.tracker.ui.components.OnTabReselect
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.PinWidgetMenu
 import com.pennywiseai.tracker.ui.components.ScrubLineChart
@@ -387,6 +388,7 @@ private fun BudgetGroupsContent(
     val hasAnimated = rememberEntranceDone()
 
     val lazyListState = rememberLazyListState()
+    OnTabReselect { lazyListState.animateScrollToItem(0) }
 
     // Opened on one budget: scroll to it and open its details, once the list is in. Saveable,
     // so a rotation or a refreshed list doesn't do it again after the user has moved on.

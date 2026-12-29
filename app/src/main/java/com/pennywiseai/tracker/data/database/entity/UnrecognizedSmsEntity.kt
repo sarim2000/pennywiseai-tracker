@@ -3,7 +3,8 @@ package com.pennywiseai.tracker.data.database.entity
 import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
-import java.time.LocalDateTime
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.currentDateTime
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 
@@ -26,24 +27,24 @@ data class UnrecognizedSmsEntity(
     @PrimaryKey(autoGenerate = true)
     @ColumnInfo(name = "id")
     val id: Long = 0,
-    
+
     @ColumnInfo(name = "sender")
     val sender: String,
-    
+
     @ColumnInfo(name = "sms_body")
     val smsBody: String,
-    
+
     @ColumnInfo(name = "received_at")
     @Contextual
     val receivedAt: LocalDateTime,
-    
+
     @ColumnInfo(name = "reported")
     val reported: Boolean = false,
-    
+
     @ColumnInfo(name = "is_deleted", defaultValue = "0")
     val isDeleted: Boolean = false,
-    
+
     @ColumnInfo(name = "created_at")
     @Contextual
-    val createdAt: LocalDateTime = LocalDateTime.now()
+    val createdAt: LocalDateTime = currentDateTime()
 )

@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.*
@@ -28,13 +29,16 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.ledger.resolvedCurrency
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.domain.model.getAccountType
+import com.pennywiseai.tracker.domain.model.isCashOrWallet
 import com.pennywiseai.tracker.domain.spending.CardBillStatus
 import com.pennywiseai.tracker.domain.spending.CardTotals
 import com.pennywiseai.tracker.ui.components.AmountByCurrency
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
+import com.pennywiseai.tracker.ui.components.ProfileChoiceRow
 import com.pennywiseai.tracker.ui.components.SupportDevelopmentDialog
 import com.pennywiseai.tracker.ui.components.SupportNudgeCard
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
@@ -43,6 +47,7 @@ import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
+import com.pennywiseai.tracker.ui.components.hasProfileChoice
 import com.pennywiseai.tracker.ui.components.mascot.Mascot
 import com.pennywiseai.tracker.ui.components.mascot.MascotShape
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
@@ -63,6 +68,7 @@ fun ManageAccountsScreen(
     onNavigateToAddAccount: () -> Unit,
     onNavigateToBalanceHistory: (bankName: String, accountLast4: String) -> Unit,
     onNavigateToNetWorth: () -> Unit = {},
+    onNavigateToMissingAccounts: () -> Unit = {},
     viewModel: ManageAccountsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -210,6 +216,11 @@ fun ManageAccountsScreen(
                     .padding(paddingValues),
                 contentAlignment = Alignment.Center
             ) {
+                // A profile can still be chosen, and a new account would go into it.
+                ProfileChoiceRow(
+                    emptySet(), uiState.selectedProfileId, viewModel::selectProfile,
+                    Modifier.align(Alignment.TopStart).padding(horizontal = Dimensions.Padding.content, vertical = Spacing.sm)
+                )
                 PennyWiseEmptyState(
                     icon = Icons.Default.AccountBalance,
                     headline = stringResource(R.string.manage_accounts_empty_title),
@@ -222,7 +233,8 @@ fun ManageAccountsScreen(
         } else {
             // Loan accounts (#792) get their own section; the rest split into
             // bank accounts and credit cards.
-            val (loanAccounts, nonLoanAccounts) = uiState.accounts.partition { it.isLoan }
+            val profileAccounts = uiState.accounts.filter { uiState.selectedProfileId == null || it.profileId == uiState.selectedProfileId }
+            val (loanAccounts, nonLoanAccounts) = profileAccounts.partition { it.isLoan }
             val (hiddenLoanAccounts, visibleLoanAccounts) = loanAccounts.partition {
                 viewModel.isAccountHidden(it.bankName, it.accountLast4)
             }
@@ -241,7 +253,9 @@ fun ManageAccountsScreen(
             val hiddenCreditCards = nonLoanAccounts.filter {
                 it.isCreditCard && viewModel.isAccountHidden(it.bankName, it.accountLast4)
             }
-            val allRegularAccounts = nonLoanAccounts.filter { !it.isCreditCard && !it.isInvestment }
+            val (visibleCash, visibleBankAccounts) = visibleRegularAccounts.partition { it.isCashOrWallet }
+            // A card can be linked to any profile's account.
+            val allRegularAccounts = uiState.accounts.filter { !it.isLiability && !it.isInvestment }
             val hiddenCount = hiddenRegularAccounts.size + hiddenCreditCards.size + hiddenLoanAccounts.size
 
             val bankAccountItem: @Composable (AccountBalanceEntity, Boolean, ListItemPosition) -> Unit = { account, isHidden, position ->
@@ -281,7 +295,10 @@ fun ManageAccountsScreen(
                     },
                     onSetLowBalanceThreshold = { threshold ->
                         viewModel.setLowBalanceThreshold(account.bankName, account.accountLast4, threshold)
-                    }
+                    },
+                    onStopNumberless = if ((account.bankName to account.accountLast4) in uiState.numberlessAccounts) {
+                        { viewModel.stopNumberless(account.bankName, account.accountLast4) }
+                    } else null
                 )
             }
 
@@ -309,6 +326,9 @@ fun ManageAccountsScreen(
                     onEditAccount = {
                         accountToEdit = card
                         showEditDialog = true
+                    },
+                    onSetProfile = { profileId ->
+                        viewModel.setAccountProfile(card.bankName, card.accountLast4, profileId)
                     },
                     onSetStatementDay = { day ->
                         viewModel.setStatementDay(card.bankName, card.accountLast4, day)
@@ -359,6 +379,16 @@ fun ManageAccountsScreen(
                     }
                 }
 
+                val profileIds = uiState.accounts.mapTo(HashSet()) { it.profileId }
+                if (hasProfileChoice(profileIds, uiState.selectedProfileId)) {
+                    item(key = "profiles") {
+                        ProfileChoiceRow(
+                            profileIds, uiState.selectedProfileId, viewModel::selectProfile,
+                            Modifier.padding(bottom = Spacing.sm)
+                        )
+                    }
+                }
+
                 // What the visible accounts hold and what the visible cards owe,
                 // each summed per currency (never across currencies).
                 if (visibleRegularAccounts.isNotEmpty() || visibleCreditCards.isNotEmpty()) {
@@ -371,8 +401,9 @@ fun ManageAccountsScreen(
                     }
                 }
 
+                val missingAccounts = uiState.missingAccountCount
                 item(key = "net_worth") {
-                    GroupedRow(position = ListItemPosition.Single, onClick = onNavigateToNetWorth) {
+                    GroupedRow(position = if (missingAccounts > 0) ListItemPosition.Top else ListItemPosition.Single, onClick = onNavigateToNetWorth) {
                         IconTile(
                             icon = Icons.AutoMirrored.Filled.ShowChart,
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -391,11 +422,37 @@ fun ManageAccountsScreen(
                     }
                 }
 
-                if (visibleRegularAccounts.isNotEmpty()) {
-                    item { AccountsSectionHeader(stringResource(R.string.manage_accounts_section_bank)) }
-                    itemsIndexed(visibleRegularAccounts, key = { _, a -> accountKey(a) }) { index, account ->
+                if (missingAccounts > 0) {
+                    item(key = "missing_accounts") {
+                        GroupedRow(position = ListItemPosition.Bottom, onClick = onNavigateToMissingAccounts) {
+                            IconTile(
+                                icon = Icons.AutoMirrored.Filled.HelpOutline,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.primary
+                            )
+                            RowLabels(
+                                title = pluralStringResource(R.plurals.manage_accounts_missing_account, missingAccounts, missingAccounts),
+                                subtitle = stringResource(R.string.manage_accounts_missing_account_hint)
+                            )
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(Dimensions.Icon.inline)
+                            )
+                        }
+                    }
+                }
+
+                listOf(
+                    R.string.manage_accounts_section_bank to visibleBankAccounts,
+                    R.string.manage_accounts_section_cash to visibleCash
+                ).forEach { (title, accounts) ->
+                    if (accounts.isEmpty()) return@forEach
+                    item { AccountsSectionHeader(stringResource(title)) }
+                    itemsIndexed(accounts, key = { _, a -> accountKey(a) }) { index, account ->
                         Box(Modifier.animateItem()) {
-                            bankAccountItem(account, false, ListItemPosition.from(index, visibleRegularAccounts.size))
+                            bankAccountItem(account, false, ListItemPosition.from(index, accounts.size))
                         }
                     }
                 }
@@ -651,9 +708,10 @@ fun ManageAccountsScreen(
     if (showReorderSheet) {
         val (loans, nonLoans) = visibleAccounts.partition { it.isLoan }
         ReorderAccountsSheet(
-            // The groups in the screen's order: banks, cards, loans, investments.
+            // The groups in the screen's order: banks, cash, cards, loans, investments.
             groups = listOf(
-                stringResource(R.string.manage_accounts_section_bank) to nonLoans.filterNot { it.isCreditCard || it.isInvestment },
+                stringResource(R.string.manage_accounts_section_bank) to nonLoans.filterNot { it.isCreditCard || it.isInvestment || it.isCashOrWallet },
+                stringResource(R.string.manage_accounts_section_cash) to nonLoans.filter { it.isCashOrWallet },
                 stringResource(R.string.manage_accounts_section_credit_cards) to nonLoans.filter { it.isCreditCard },
                 stringResource(R.string.manage_accounts_section_loan_accounts) to loans,
                 stringResource(R.string.manage_accounts_section_investments) to nonLoans.filter { it.isInvestment }

@@ -45,20 +45,23 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.database.entity.BudgetScope
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.domain.model.BudgetScope
+import com.pennywiseai.tracker.data.ledger.MissingAccounts
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.presentation.common.ExportTransactionsDialog
 import com.pennywiseai.tracker.presentation.common.TimePeriod
 import com.pennywiseai.tracker.presentation.common.chipLabel
 import com.pennywiseai.tracker.presentation.common.filterIcon
 import com.pennywiseai.tracker.presentation.common.label
+import com.pennywiseai.tracker.presentation.common.leftOutAccountsLabel
 import com.pennywiseai.tracker.presentation.common.shortLabel
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.*
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
+import com.pennywiseai.tracker.ui.components.OnTabReselect
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.text
 import com.pennywiseai.tracker.ui.components.skeleton.TransactionItemSkeleton
@@ -106,6 +109,7 @@ fun TransactionsScreen(
     budgetScope: BudgetScope? = null,
     // Account key / tag carried by an analytics group drill-down (#422)
     initialAccount: String? = null,
+    initialLeftOutAccounts: Set<String> = emptySet(),
     initialTag: String? = null,
     initialAlsoTag: String? = null,
     focusSearch: Boolean = false,
@@ -149,6 +153,7 @@ fun TransactionsScreen(
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
     val profileAccountKeys by viewModel.profileAccountKeys.collectAsStateWithLifecycle()
     val accountFilter by viewModel.accountFilter.collectAsStateWithLifecycle()
+    val leftOutAccounts by viewModel.leftOutAccounts.collectAsStateWithLifecycle()
     val accountOptions by viewModel.accountOptions.collectAsStateWithLifecycle()
     val budgetScopeName by viewModel.budgetScopeName.collectAsStateWithLifecycle()
     val tagFilter by viewModel.tagFilter.collectAsStateWithLifecycle()
@@ -159,7 +164,14 @@ fun TransactionsScreen(
     val selectedIds by viewModel.selectedIds.collectAsStateWithLifecycle()
     val selectionTotals by viewModel.selectionTotals.collectAsStateWithLifecycle()
     val bulkSnack by viewModel.bulkSnack.collectAsStateWithLifecycle()
-    val selectionMode = selectedIds.isNotEmpty()
+    // Started from the menu with nothing picked yet; picking and then clearing every row ends it too.
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(selectedIds.isNotEmpty()) { if (selectedIds.isNotEmpty()) selecting = false }
+    val selectionMode = selecting || selectedIds.isNotEmpty()
+    val exitSelection = {
+        selecting = false
+        viewModel.clearSelection()
+    }
     var showBulkCategorySheet by remember { mutableStateOf(false) }
     var showBulkGroupSheet by remember { mutableStateOf(false) }
     val groups by viewModel.groups.collectAsStateWithLifecycle()
@@ -198,6 +210,7 @@ fun TransactionsScreen(
         transactionTypeFilter != TransactionTypeFilter.ALL ||
         selectedProfileId != null ||
         accountFilter != null ||
+        leftOutAccounts.isNotEmpty() ||
         budgetScopeName != null ||
         tagFilter != null ||
         hasCurrencyFilter ||
@@ -207,11 +220,23 @@ fun TransactionsScreen(
     val listState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState()
     }
-    // A new search starts at its first result, not under the old scroll position (#1685).
-    var scrolledFor by rememberSaveable { mutableStateOf(searchQuery) }
-    LaunchedEffect(searchQuery) {
-        if (searchQuery != scrolledFor) {
-            scrolledFor = searchQuery
+    OnTabReselect { listState.animateScrollToItem(0) }
+    // A new search, filter or order starts at its first row, not under the old scroll position (#1685).
+    // Currency isn't here: it settles only once preferences load, which would lose a restored position.
+    val listedBy = listOf(
+        searchQuery, selectedPeriod, customDateRange, transactionTypeFilter, categoryFilter, categoriesFilter,
+        selectedProfileId, accountFilter, leftOutAccounts, tagFilter, alsoTagFilter, budgetScopeName != null, sortOption
+    ).toString()
+    val resetFilters = {
+        viewModel.resetFilters()
+        // For a currency alone, which [listedBy] doesn't hold.
+        scope.launch { listState.scrollToItem(0) }
+        Unit
+    }
+    var scrolledFor by rememberSaveable { mutableStateOf(listedBy) }
+    LaunchedEffect(listedBy) {
+        if (listedBy != scrolledFor) {
+            scrolledFor = listedBy
             listState.scrollToItem(0)
         }
     }
@@ -262,8 +287,14 @@ fun TransactionsScreen(
         }
         if (accountFilter != null) {
             val label = accountOptions.firstOrNull { it.key == accountFilter }?.label
-                ?: stringResource(R.string.txn_list_filter_account)
-            add(ActiveFilter("account", label, Icons.Default.AccountBalanceWallet) { viewModel.setAccountFilter(null) })
+                ?: stringResource(
+                    if (accountFilter == MissingAccounts.FILTER_KEY) R.string.txn_list_filter_no_account else R.string.txn_list_filter_account
+                )
+            add(ActiveFilter("account", label, Icons.Default.AccountBalanceWallet, onRemove = viewModel::removePickedAccount))
+        }
+        leftOutAccountsLabel(leftOutAccounts, accountOptions)?.let { label ->
+            // Keeps a picked account: an Insights figure can open one with others left out.
+            add(ActiveFilter("leftOutAccounts", label, Icons.Default.AccountBalanceWallet) { viewModel.setAccountFilter(accountFilter) })
         }
         budgetScopeName?.let { scopeName ->
             add(ActiveFilter("budgetScope", scopeName.text(), Icons.Default.AccountBalanceWallet, onRemove = viewModel::clearBudgetScope))
@@ -278,6 +309,7 @@ fun TransactionsScreen(
             add(
                 ActiveFilter("currency", selectedCurrency, Icons.Default.CurrencyExchange) {
                     viewModel.selectCurrency(primaryVisibleCurrency)
+                    scope.launch { listState.scrollToItem(0) }
                 }
             )
         }
@@ -317,7 +349,8 @@ fun TransactionsScreen(
             initialAccount,
             initialTag,
             initialTransactionType,
-            initialAlsoTag
+            initialAlsoTag,
+            initialLeftOutAccounts
         )
         if (currencyOnly || unifiedCurrencyPinned) {
             initialCurrency?.let { viewModel.pinCurrency(it, unified = unifiedCurrencyPinned) }
@@ -343,7 +376,8 @@ fun TransactionsScreen(
                 initialAccount,
                 initialTag,
                 initialTransactionType,
-                initialAlsoTag
+                initialAlsoTag,
+                initialLeftOutAccounts
             )
             // Setting the category above dropped it.
             initialCategory?.let { viewModel.leaveOutOf(it, excludedCategories) }
@@ -457,10 +491,10 @@ fun TransactionsScreen(
                 CustomTitleTopAppBar(
                     scrollBehaviorSmall = scrollBehaviorSmall,
                     scrollBehaviorLarge = scrollBehaviorLarge,
-                    title = stringResource(R.string.txn_list_selected_count, selectedIds.size),
+                    title = if (selectedIds.isEmpty()) stringResource(R.string.txn_list_select) else stringResource(R.string.txn_list_selected_count, selectedIds.size),
                     hasBackButton = true,
                     navigationContent = {
-                        IconButton(onClick = { viewModel.clearSelection() }, shapes = IconButtonDefaults.shapes()) {
+                        IconButton(onClick = exitSelection, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Default.Close, contentDescription = stringResource(R.string.txn_list_exit_selection))
                         }
                     },
@@ -509,6 +543,14 @@ fun TransactionsScreen(
                                     shape = MaterialTheme.shapes.large
                                 ) {
                                     DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.txn_list_select)) },
+                                        leadingIcon = { Icon(Icons.Default.Checklist, contentDescription = null) },
+                                        onClick = {
+                                            showOverflow = false
+                                            selecting = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text(stringResource(R.string.txn_list_export_csv)) },
                                         leadingIcon = { Icon(Icons.Default.FileDownload, contentDescription = null) },
                                         onClick = {
@@ -526,7 +568,7 @@ fun TransactionsScreen(
         },
         bottomBar = {
             BulkActionsToolbar(
-                visible = selectionMode,
+                visible = selectedIds.isNotEmpty(),
                 canMarkAsTransfer = selectedIds.size == 2,
                 onChangeCategory = { showBulkCategorySheet = true },
                 onAddToGroup = { showBulkGroupSheet = true },
@@ -587,7 +629,7 @@ fun TransactionsScreen(
         ) {
             ActivitySearchField(
                 query = searchQuery,
-                onQueryChange = viewModel::updateSearchQuery,
+                onQueryChange = viewModel::search,
                 categoryFilter = categoryFilter,
                 focusRequester = searchFocusRequester,
                 activeFilterCount = activeFilters.size,
@@ -611,7 +653,7 @@ fun TransactionsScreen(
             ) {
                 ActiveFiltersRow(
                     filters = activeFilters,
-                    onClearAll = viewModel::resetFilters,
+                    onClearAll = resetFilters,
                     modifier = Modifier.padding(bottom = Spacing.smd)
                 )
             }
@@ -645,7 +687,7 @@ fun TransactionsScreen(
                             if (period == TimePeriod.CUSTOM) {
                                 showDateRangePicker = true
                             } else {
-                                viewModel.selectPeriod(period)
+                                viewModel.pickPeriod(period)
                             }
                             showPeriodMenu = false
                         },
@@ -654,7 +696,10 @@ fun TransactionsScreen(
                                 CurrencyPickerPill(
                                     selectedCurrency = selectedCurrency,
                                     availableCurrencies = availableCurrencies,
-                                    onCurrencySelected = { viewModel.selectCurrency(it) }
+                                    onCurrencySelected = {
+                                        viewModel.selectCurrency(it)
+                                        scope.launch { listState.scrollToItem(0) }
+                                    }
                                 )
                             }
                         } else {
@@ -666,12 +711,13 @@ fun TransactionsScreen(
                 // The summary tiles. In selection mode they total just the
                 // selected rows (#634) and stick, so the sum stays in view.
                 val summary: @Composable () -> Unit = {
-                    val cardTotals = if (selectionMode) selectionTotals else filteredTotals
+                    val picked = selectedIds.isNotEmpty()
+                    val cardTotals = if (picked) selectionTotals else filteredTotals
                     ActivitySummaryTiles(
                         totals = cardTotals,
-                        extra = extraTotalFor(cardTotals, transactionTypeFilter, selectionMode),
+                        extra = extraTotalFor(cardTotals, transactionTypeFilter, picked),
                         // What's left of the picked rows, e.g. a salary less the rent (#634).
-                        showNet = selectionMode,
+                        showNet = picked,
                         currency = selectedCurrency,
                         spentLabel = spentLabel,
                         isLoading = uiState.isLoading,
@@ -736,7 +782,11 @@ fun TransactionsScreen(
                             selectedPeriod = selectedPeriod,
                             // Sort orders, the period has its own message: neither hides rows by itself.
                             hasFilters = activeFilters.any { it.key != "period" && it.key != "sort" },
-                            onClearFilters = viewModel::resetFilters,
+                            onClearFilters = resetFilters,
+                            onShowAllTime = {
+                                viewModel.clearCustomDateRange()
+                                viewModel.selectPeriod(TimePeriod.ALL)
+                            },
                             onAddClick = onAddTransactionClick
                         )
                     }
@@ -840,6 +890,8 @@ fun TransactionsScreen(
             accountOptions = accountOptions,
             accountFilter = accountFilter,
             onAccountSelected = { picked { viewModel.setAccountFilter(it) } },
+            leftOutAccounts = leftOutAccounts,
+            onLeftOutToggled = { picked { viewModel.toggleLeftOutAccount(it) } },
             profiles = profiles,
             selectedProfileId = selectedProfileId,
             onProfileSelected = { picked { viewModel.setSelectedProfile(it) } },
@@ -855,7 +907,7 @@ fun TransactionsScreen(
                     viewModel.clearCategoriesFilter()
                 }
             },
-            onClearAll = viewModel::resetFilters,
+            onClearAll = resetFilters,
             onDismiss = { showFiltersSheet = false }
         )
     }
@@ -932,9 +984,7 @@ fun TransactionsScreen(
     }
 
     // Hardware back exits selection mode instead of leaving the screen.
-    BackHandler(enabled = selectionMode) {
-        viewModel.clearSelection()
-    }
+    BackHandler(enabled = selectionMode) { exitSelection() }
 }
 
 /**

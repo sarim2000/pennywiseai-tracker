@@ -6,8 +6,9 @@ import com.pennywiseai.tracker.data.database.entity.LinkedTransaction
 import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.MoneyBack
 import com.pennywiseai.tracker.data.repository.TransactionRepository
-import com.pennywiseai.tracker.domain.refund.MoneyBack
+import com.pennywiseai.tracker.domain.refund.MoneyBackTotals
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -70,7 +71,7 @@ class TransactionReimbursementViewModel @Inject constructor(
     ) { txn, creditAsExpense, ignored -> Triple(txn, creditAsExpense, ignored) }
         .mapLatest { (txn, creditAsExpense, ignored) ->
             txn != null && MoneyBack.leftOn(txn).signum() > 0 &&
-                MoneyBack.countsInTotals(txn, creditAsExpense, ignored) && transactionRepository.canTakeMoneyBack(txn)
+                MoneyBackTotals.countsInTotals(txn, creditAsExpense, ignored) && transactionRepository.canTakeMoneyBack(txn)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
@@ -78,10 +79,10 @@ class TransactionReimbursementViewModel @Inject constructor(
      * Why the open purchase counts in no total, when that is what keeps it from taking
      * money back: the "What paid it back?" sheet says so instead of an unexplained empty list.
      */
-    val uncounted: StateFlow<MoneyBack.Uncounted?> = combine(
+    val uncounted: StateFlow<MoneyBackTotals.Uncounted?> = combine(
         transaction, userPreferencesRepository.countCreditCardAsExpense, ignoredAccountsStore.keysFlow
     ) { txn, creditAsExpense, ignored ->
-        txn?.takeIf { it.transactionType != TransactionType.INCOME }?.let { MoneyBack.uncountedReason(it, creditAsExpense, ignored) }
+        txn?.takeIf { it.transactionType != TransactionType.INCOME }?.let { MoneyBackTotals.uncountedReason(it, creditAsExpense, ignored) }
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -107,7 +108,7 @@ class TransactionReimbursementViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     /**
      * On money received with something free: the purchases it could have paid back that count
-     * in some total, so a link takes the money off something ([MoneyBack.countsInTotals]).
+     * in some total, so a link takes the money off something ([MoneyBackTotals.countsInTotals]).
      * Null when the open row can't pay money back at all.
      */
     private val payable: StateFlow<List<TransactionEntity>?> = combine(
@@ -135,7 +136,7 @@ class TransactionReimbursementViewModel @Inject constructor(
     private suspend fun purchasesFor(txn: TransactionEntity?, creditAsExpense: Boolean, ignored: Set<String>): List<TransactionEntity>? {
         if (txn == null || txn.transactionType != TransactionType.INCOME || MoneyBack.freeOn(txn).signum() <= 0) return null
         if (!transactionRepository.canPayMoneyBack(txn)) return null
-        return transactionRepository.getPurchasesPaidBackCandidates(txn, includeCredit = creditAsExpense).filter { MoneyBack.countsInTotals(it, creditAsExpense, ignored) }
+        return transactionRepository.getPurchasesPaidBackCandidates(txn, includeCredit = creditAsExpense).filter { MoneyBackTotals.countsInTotals(it, creditAsExpense, ignored) }
     }
 
     /** The "What did it pay back?" sheet's choices; null while loading. */

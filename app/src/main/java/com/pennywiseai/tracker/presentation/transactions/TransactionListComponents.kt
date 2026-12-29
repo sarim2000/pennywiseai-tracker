@@ -312,6 +312,7 @@ internal fun EmptyTransactionsState(
     /** A filter other than the period narrows the list. */
     hasFilters: Boolean = false,
     onClearFilters: () -> Unit = {},
+    onShowAllTime: () -> Unit = {},
     onAddClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -322,15 +323,18 @@ internal fun EmptyTransactionsState(
         else -> stringResource(R.string.txn_list_empty_title)
     }
     val description = when {
+        searchQuery.isNotEmpty() && selectedPeriod != TimePeriod.ALL -> stringResource(R.string.txn_list_empty_search_period_hint)
         searchQuery.isNotEmpty() -> stringResource(R.string.txn_list_empty_search_hint)
         hasFilters -> stringResource(R.string.txn_list_empty_filtered_hint)
         selectedPeriod != TimePeriod.ALL -> stringResource(R.string.txn_list_empty_period_hint)
         else -> stringResource(R.string.txn_list_empty_hint)
     }
     val (actionLabel, onAction) = when {
+        // What's looked for may be in another month, which clearing the filters wouldn't show.
+        selectedPeriod != TimePeriod.ALL && (searchQuery.isNotEmpty() || !hasFilters) ->
+            stringResource(if (searchQuery.isNotEmpty()) R.string.txn_list_search_all_time else R.string.txn_list_show_all_time) to onShowAllTime
         searchQuery.isNotEmpty() || hasFilters -> stringResource(R.string.txn_list_clear_filters) to onClearFilters
-        selectedPeriod == TimePeriod.ALL -> stringResource(R.string.txn_list_add_transaction) to onAddClick
-        else -> null to null
+        else -> stringResource(R.string.txn_list_add_transaction) to onAddClick
     }
 
     Box(

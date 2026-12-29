@@ -73,6 +73,18 @@
     <string name="txn_detail_action_confirm">Confirm</string>
     <string name="txn_detail_more_actions">More actions</string>
     <string name="txn_detail_menu_add_to_group">Add to group</string>
+    <!-- Undoes "Mark as transfer" on a payment paired with another one (#801) -->
+    <string name="txn_detail_menu_not_a_transfer">Not a transfer</string>
+    <string name="txn_detail_not_a_transfer_done">Now counted as separate money out and money in</string>
+    <!-- Asked about a payment whose bank message named no account (#801) -->
+    <string name="which_account_title">Which account was this?</string>
+    <!-- %1$s is the bank's name -->
+    <string name="which_account_row_hint">%1$s\u2019s message didn\u2019t say</string>
+    <string name="which_account_message">The bank\u2019s message didn\u2019t say. The payment is added to the account you pick.</string>
+    <string name="which_account_remember">Use this for future messages like this</string>
+    <string name="which_account_remember_hint">You can turn this off in Manage Accounts</string>
+    <!-- The transactions list's filter for payments with no account -->
+    <string name="txn_list_filter_no_account">No account</string>
     <string name="txn_detail_menu_duplicate">Duplicate</string>
     <!-- Opens the transactions list for this merchant; %1$s is its name -->
     <string name="txn_detail_menu_more_from">More from %1$s</string>
@@ -129,9 +141,6 @@
     </plurals>
     <string name="txn_detail_label_status">Status</string>
     <string name="txn_detail_status_recurring">Recurring</string>
-    <string name="txn_detail_label_classification">Classification</string>
-    <string name="txn_detail_personal">Personal</string>
-    <string name="txn_detail_business">Business</string>
     <string name="txn_detail_label_account">Account</string>
     <string name="txn_detail_label_from">From</string>
     <string name="txn_detail_label_to">To</string>
@@ -230,6 +239,8 @@
     <string name="txn_list_undo">Undo</string>
     <string name="txn_list_selected_count">%1$d selected</string>
     <string name="txn_list_exit_selection">Exit selection</string>
+    <!-- Menu item and title: pick transactions to edit together. -->
+    <string name="txn_list_select">Select</string>
     <string name="txn_list_select_all">Select all</string>
     <string name="txn_list_mark_as_transfer">Mark as transfer</string>
     <string name="txn_list_change_category">Change category</string>
@@ -291,6 +302,9 @@
     <string name="txn_list_empty_period">Nothing for %1$s</string>
     <string name="txn_list_empty_title">No transactions yet</string>
     <string name="txn_list_empty_search_hint">Try a different search term or clear your filters</string>
+    <string name="txn_list_empty_search_period_hint">Only the selected time period was searched</string>
+    <string name="txn_list_search_all_time">Search all time</string>
+    <string name="txn_list_show_all_time">Show all time</string>
     <string name="txn_list_empty_period_hint">Try selecting a different time period</string>
     <string name="txn_list_empty_filtered">No matching transactions</string>
     <string name="txn_list_empty_filtered_hint">Your filters hide every transaction in this period</string>

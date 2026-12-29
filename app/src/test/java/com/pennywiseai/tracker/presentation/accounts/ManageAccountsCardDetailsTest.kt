@@ -48,13 +48,19 @@ class ManageAccountsCardDetailsTest {
         every { balances.getAllLatestBalances() } returns flowOf(emptyList())
         every { balances.getUnanchoredAccounts() } returns flowOf(emptySet())
         coEvery { cards.getCardById(card.id) } returns card
+        every { database.transactionDao() } returns mockk {
+            every { observeMissingAccountCounts(any()) } returns flowOf(emptyList())
+        }
         viewModel = ManageAccountsViewModel(
             context = mockk(relaxed = true),
             accountBalanceRepository = balances,
             cardRepository = cards,
             transactionRepository = mockk(relaxed = true),
             database = database,
-            userPreferencesRepository = mockk(relaxed = true) { every { baseCurrency } returns flowOf("INR") },
+            userPreferencesRepository = mockk(relaxed = true) {
+                every { baseCurrency } returns flowOf("INR")
+                every { selectedProfileId } returns flowOf(4L)
+            },
             entitlementGate = mockk { every { isProEntitled } returns MutableStateFlow(false) },
             ignoredAccountsStore = mockk(relaxed = true) { every { keys() } returns emptySet() },
             cardBillsLoader = mockk(relaxed = true) { every { observe(any(), any()) } returns flowOf(emptyList()) },
@@ -65,6 +71,18 @@ class ManageAccountsCardDetailsTest {
     fun tearDown() {
         unmockkStatic(ROOM_COMPAT)
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `an account added while a profile is shown belongs to it`() = runTest {
+        coEvery { balances.getLatestBalance(any(), any()) } returns null
+        viewModel.updateBankName("Test Wallet")
+        viewModel.updateAccountType(com.pennywiseai.tracker.domain.model.AccountType.WALLET)
+        viewModel.updateBalance("100")
+
+        viewModel.addAccount {}
+
+        coVerify { balances.seedManualAccount(match { it.profileId == 4L }, any(), any()) }
     }
 
     @Test

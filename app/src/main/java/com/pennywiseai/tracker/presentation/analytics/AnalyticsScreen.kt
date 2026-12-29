@@ -37,6 +37,7 @@ import com.pennywiseai.tracker.presentation.common.chipLabel
 import com.pennywiseai.tracker.presentation.common.label
 import com.pennywiseai.tracker.presentation.common.shortLabel
 import com.pennywiseai.tracker.ui.components.*
+import com.pennywiseai.tracker.ui.components.OnTabReselect
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
@@ -61,6 +62,8 @@ data class TransactionsDrillDown(
     val category: String? = null,
     val merchant: String? = null,
     val account: String? = null,
+    /** Accounts the figure left out. */
+    val leftOutAccounts: Set<String> = emptySet(),
     val tag: String? = null,
     /** A second tag the rows must carry as well (see [drillDownTags]). */
     val alsoTag: String? = null,
@@ -174,6 +177,7 @@ fun AnalyticsScreen(
     val listState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState()
     }
+    OnTabReselect { listState.animateScrollToItem(0) }
 
     val focusCategory: ((CategoryData) -> Unit)? = if (uiState.categoryFilter == null) {
         { category ->

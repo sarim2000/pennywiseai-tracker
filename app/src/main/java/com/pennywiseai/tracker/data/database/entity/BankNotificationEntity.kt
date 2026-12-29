@@ -4,7 +4,8 @@ import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
-import java.time.LocalDateTime
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.currentDateTime
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 
@@ -44,5 +45,5 @@ data class BankNotificationEntity(
 
     @ColumnInfo(name = "created_at")
     @Contextual
-    val createdAt: LocalDateTime = LocalDateTime.now()
+    val createdAt: LocalDateTime = currentDateTime()
 )

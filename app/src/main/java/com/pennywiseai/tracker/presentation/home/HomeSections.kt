@@ -26,12 +26,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
-import com.pennywiseai.tracker.data.database.entity.formatAmount
-import com.pennywiseai.tracker.data.database.entity.formatBalance
+import com.pennywiseai.tracker.data.mapper.formatAmount
+import com.pennywiseai.tracker.data.mapper.formatBalance
 import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
 import com.pennywiseai.tracker.data.repository.GoalProgress
 import com.pennywiseai.tracker.data.repository.GroupSummary
-import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.spending.CardTotals
 import com.pennywiseai.tracker.presentation.accounts.displayName
@@ -338,16 +337,13 @@ internal fun HomeRecentTransactionsEmptyState(
 @Composable
 internal fun HomeRecentTransactionsList(
     recentItems: List<HomeRecentItem>,
-    accountBalances: List<AccountBalanceEntity>,
+    profileAccountKeys: Map<Long, Set<String>>,
     isUnifiedMode: Boolean,
     selectedCurrency: String,
     splitCounts: Map<Long, Int>,
     onTransactionClick: (Long) -> Unit,
     onGroupClick: (Long) -> Unit
 ) {
-    val profileAccountKeys = remember(accountBalances) {
-        buildProfileAccountKeys(accountBalances)
-    }
     val today = rememberToday()
     GroupedList(modifier = Modifier.padding(horizontal = Dimensions.Padding.content)) {
         recentItems.forEachIndexed { index, item ->

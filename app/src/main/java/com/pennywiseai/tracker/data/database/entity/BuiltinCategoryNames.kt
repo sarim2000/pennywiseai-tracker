@@ -1,7 +1,6 @@
-package com.pennywiseai.tracker.data.mapper
+package com.pennywiseai.tracker.data.database.entity
 
-import com.pennywiseai.tracker.data.database.entity.CategoryEntity
-import com.pennywiseai.tracker.data.database.entity.builtinKey
+import kotlin.concurrent.Volatile
 
 /**
  * Built-in original name → current name, mirrored from the categories table by

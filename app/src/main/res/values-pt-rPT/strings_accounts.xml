@@ -143,7 +143,6 @@
     <string name="manage_accounts_reassign_move">Mover-se</string>
     <string name="manage_accounts_reassign_keep">Manter como está</string>
     <string name="manage_accounts_hidden_badge">Ignorada</string>
-    <string name="manage_accounts_business_badge">Empresas</string>
     <string name="manage_accounts_outstanding">Pendentes</string>
     <string name="manage_accounts_credit_limit">Limite de Crédito</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
@@ -164,8 +163,6 @@
     <!-- %1$d = day of month -->
     <string name="manage_accounts_menu_statement_date">Data do demonstração: %1$d</string>
     <string name="manage_accounts_menu_set_statement_date">Definir data do extrato</string>
-    <string name="manage_accounts_menu_mark_personal">Marcar como pessoal</string>
-    <string name="manage_accounts_menu_mark_business">Marcar como negócio</string>
     <string name="manage_accounts_menu_set_alias">Configurar alias</string>
     <string name="manage_accounts_menu_rename">Renomear</string>
     <string name="manage_accounts_menu_edit_low_balance_alert">Editar alerta de baixo saldo</string>

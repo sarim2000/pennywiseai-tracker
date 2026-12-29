@@ -1,8 +1,12 @@
-package com.pennywiseai.tracker.data.ledger
+package com.pennywiseai.tracker.data.database.rules
 
+import com.pennywiseai.core.dates.durationUntil
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import java.time.Duration
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * A debit and a credit marked as one transfer (#385, #614) stay two rows, each
@@ -35,6 +39,45 @@ private fun TransactionEntity.ownLegType(): TransactionType {
 /** The type this row moves its account as: a paired leg is the debit or credit it was. */
 fun TransactionEntity.ledgerType(): TransactionType =
     if (isPairedTransferLeg) ownLegType() else transactionType
+
+/**
+ * This leg of a marked pair as the expense or income it was before, or null when its
+ * accounts no longer say which side it is. It moves its account by the same amount either
+ * way ([ledgerType]), so balances stay as they are.
+ */
+fun TransactionEntity.asUnpaired(): TransactionEntity? =
+    if (isPairedTransferLeg) ownLegType().takeIf { it != TransactionType.TRANSFER }?.let(::unpairedAs) else null
+
+private fun TransactionEntity.unpairedAs(type: TransactionType) = copy(
+    transactionType = type,
+    fromAccount = null,
+    toAccount = null,
+    fromBankName = null,
+    toBankName = null,
+    transferPairId = null
+)
+
+/**
+ * Every row of one pair, unpaired; null when a side can't be told. A row the user already
+ * turned into something else keeps its type and only leaves the pair. A leg with no account
+ * moves no balance, so its side can come from the other leg.
+ */
+fun unpairLegs(legs: List<TransactionEntity>): List<TransactionEntity>? {
+    val sides = legs.mapNotNull { it.asUnpaired()?.transactionType }.toSet()
+    return legs.map { leg ->
+        when {
+            !leg.isPairedTransferLeg -> leg.copy(transferPairId = null)
+            else -> leg.asUnpaired() ?: run {
+                if (leg.accountNumber != null) return null
+                when (sides.singleOrNull()) {
+                    TransactionType.INCOME -> leg.unpairedAs(TransactionType.EXPENSE)
+                    TransactionType.EXPENSE -> leg.unpairedAs(TransactionType.INCOME)
+                    else -> return null
+                }
+            }
+        }
+    }
+}
 
 /** Drops the second leg of each pair. The source leg is the one kept: with a fee it's what was sent. */
 fun <T> Iterable<T>.countingTransferPairsOnce(row: (T) -> TransactionEntity): List<T> {
@@ -91,7 +134,7 @@ fun findUnlinkedTransferPairs(rows: List<TransactionEntity>): List<Pair<Long, Lo
  * ponytail: a real pair outside these bounds stays unlinked and counts as it did before.
  */
 private fun lookMarkedTogether(source: TransactionEntity, destination: TransactionEntity): Boolean =
-    Duration.between(source.updatedAt, destination.updatedAt).abs() <= MARK_WINDOW &&
+    source.updatedAt.durationUntil(destination.updatedAt).absoluteValue <= MARK_WINDOW &&
         dateGap(source, destination) <= MARKED_MAX_GAP &&
         (destination.currency != source.currency || destination.amount <= source.amount)
 
@@ -107,13 +150,13 @@ private fun sameBanks(source: TransactionEntity, destination: TransactionEntity)
 private fun bankAgrees(a: String?, b: String?): Boolean = a == null || b == null || a == b
 
 private fun dateGap(source: TransactionEntity, destination: TransactionEntity): Duration =
-    Duration.between(source.dateTime, destination.dateTime).abs()
+    source.dateTime.durationUntil(destination.dateTime).absoluteValue
 
 /** Matches the window that suggests a pair ([computeSelfTransferPairs]). */
-internal val MATCH_WINDOW: Duration = Duration.ofMinutes(60)
+internal val MATCH_WINDOW: Duration = 60.minutes
 
 /** Marking saves the two rows one after the other, so their updatedAt differs by milliseconds. */
-private val MARK_WINDOW: Duration = Duration.ofSeconds(1)
+private val MARK_WINDOW: Duration = 1.seconds
 
 /** The longest a bank transfer plausibly takes to arrive. */
-private val MARKED_MAX_GAP: Duration = Duration.ofDays(7)
+private val MARKED_MAX_GAP: Duration = 7.days

@@ -154,7 +154,10 @@ class TransactionsViewModelListTest {
             every { budgetCycleStartDay } returns flowOf(1)
             coEvery { getBudgetCycleStartDay() } returns 1
         }
-        val accounts = mockk<AccountBalanceRepository> { every { getAllLatestBalances() } returns flowOf(emptyList()) }
+        val accounts = mockk<AccountBalanceRepository> {
+            every { getAllLatestBalances() } returns flowOf(emptyList())
+            every { profileAccountKeys() } returns flowOf(emptyMap())
+        }
         val cards = mockk<CardRepository> { every { getAllCards() } returns flowOf(emptyList()) }
         val ignored = mockk<IgnoredAccountsStore> { every { keysFlow } returns flowOf(ignoredKeys) }
         val profiles = mockk<ProfileRepository> { every { observeAllProfiles() } returns flowOf(emptyList()) }
@@ -217,6 +220,53 @@ class TransactionsViewModelListTest {
         assertListed(listOf(1L))
     }
 
+    @Test
+    fun `accounts are left out one by one, and a single-account pick replaces them`() = runTest(dispatcher) {
+        start(rows = listOf(row(1), row(2, last4 = "5678"), row(3, last4 = "9999")))
+        viewModel.setSortOption(SortOption.DATE_OLDEST)
+        viewModel.toggleLeftOutAccount("Test Bank_1234")
+        assertListed(listOf(2L, 3L))
+        viewModel.toggleLeftOutAccount("Test Bank_9999")
+        assertListed(listOf(2L))
+        viewModel.setAccountFilter("Test Bank_1234")
+        assertListed(listOf(1L))
+        viewModel.toggleLeftOutAccount("Test Bank_1234")
+        assertListed(listOf(2L, 3L))
+        viewModel.toggleLeftOutAccount("Test Bank_1234")
+        assertListed(listOf(1L, 2L, 3L))
+    }
+
+    @Test
+    fun `an Insights figure's account lists no transfers from a left-out one`() = runTest(dispatcher) {
+        val transferIn = row(2, type = TransactionType.TRANSFER, last4 = "9999")
+            .copy(fromBankName = "Test Bank", fromAccount = "9999", toBankName = "Test Bank", toAccount = "1234")
+        start(rows = listOf(row(1), transferIn))
+        viewModel.setSortOption(SortOption.DATE_OLDEST)
+        viewModel.setAccountFilter("Test Bank_1234")
+        assertListed(listOf(1L, 2L))
+
+        viewModel.applyNavigationFilters(
+            category = null, merchant = null, period = "ALL", currency = null,
+            account = "Test Bank_1234", leftOutAccounts = setOf("Test Bank_9999")
+        )
+        assertListed(listOf(1L))
+        viewModel.setAccountFilter(viewModel.accountFilter.value) // the left-out chip's ×
+        assertListed(listOf(1L, 2L))
+    }
+
+    @Test
+    fun `unpicking an Insights figure's account keeps the others left out`() = runTest(dispatcher) {
+        start(rows = listOf(row(1), row(2, last4 = "5678"), row(3, last4 = "9999")))
+        viewModel.applyNavigationFilters(
+            category = null, merchant = null, period = "ALL", currency = null,
+            account = "Test Bank_1234", leftOutAccounts = setOf("Test Bank_9999")
+        )
+        viewModel.setSortOption(SortOption.DATE_OLDEST)
+        assertListed(listOf(1L))
+        viewModel.removePickedAccount()
+        assertListed(listOf(1L, 2L))
+    }
+
     // Apart from the list above: a row the account filter keeps can't also be on an ignored account.
     @Test
     fun `an ignored account's rows stay out`() = runTest(dispatcher) {
@@ -224,6 +274,31 @@ class TransactionsViewModelListTest {
         viewModel.setSortOption(SortOption.DATE_OLDEST)
 
         assertListed(listOf(1L))
+    }
+
+    @Test
+    fun `a search from the default month looks through all time and clearing it brings the month back`() = runTest(dispatcher) {
+        start(rows = listOf(row(1)))
+        viewModel.selectPeriod(TimePeriod.THIS_MONTH)
+        viewModel.search("s")
+        assertEquals(TimePeriod.ALL, viewModel.selectedPeriod.value)
+        viewModel.search("synthetic")
+        viewModel.search("")
+        assertEquals(TimePeriod.THIS_MONTH, viewModel.selectedPeriod.value)
+
+        // This month picked during the search stays, as does a period picked before it.
+        viewModel.search("s")
+        viewModel.pickPeriod(TimePeriod.THIS_MONTH)
+        viewModel.search("sy")
+        assertEquals(TimePeriod.THIS_MONTH, viewModel.selectedPeriod.value)
+        viewModel.search("")
+        viewModel.search("s")
+        assertEquals(TimePeriod.THIS_MONTH, viewModel.selectedPeriod.value)
+        viewModel.search("")
+        viewModel.pickPeriod(TimePeriod.LAST_MONTH)
+        viewModel.search("s")
+        viewModel.search("")
+        assertEquals(TimePeriod.LAST_MONTH, viewModel.selectedPeriod.value)
     }
 
     @Test

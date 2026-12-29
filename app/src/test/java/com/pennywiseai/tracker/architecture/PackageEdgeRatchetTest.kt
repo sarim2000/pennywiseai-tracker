@@ -135,11 +135,14 @@ class PackageEdgeRatchetTest {
             "receiver", "tile", "ui", "utils", "widget", "worker",
         )
 
-        /** The same roots as scripts/arch/package-deps.sh: :app's main and flavor sources, and every feature and core module's main sources. */
+        /**
+         * The same roots as scripts/arch/package-deps.sh: :app's main and flavor sources, and every feature
+         * and core module's main sources (`src/main` for Android modules, `src/commonMain` for KMP ones).
+         */
         fun sourceFiles(): List<File> {
             val roots = listOf("app/src/main", "app/src/standard", "app/src/fdroid").map { File(ROOT, it) } +
                 listOf("feature", "core").flatMap { group ->
-                    File(ROOT, group).listFiles().orEmpty().map { File(it, "src/main") }
+                    File(ROOT, group).listFiles().orEmpty().flatMap { listOf(File(it, "src/main"), File(it, "src/commonMain")) }
                 }
             return roots.filter { it.isDirectory }
                 .flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }

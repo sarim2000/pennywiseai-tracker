@@ -4,9 +4,10 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.CardEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.countingTransferPairsOnce
 import com.pennywiseai.tracker.data.ledger.convertedEstimate
-import com.pennywiseai.tracker.data.ledger.countingTransferPairsOnce
 import com.pennywiseai.tracker.data.ledger.forTotals
+import com.pennywiseai.tracker.data.ledger.resolvedCurrency
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
@@ -29,7 +30,7 @@ internal fun trackedRowsFilter(
     cards: Flow<List<CardEntity>>,
 ): Flow<(TransactionEntity) -> Boolean> = combine(profileId, balances, ignored, cards) { profile, accounts, keys, allCards ->
     val ignoredKeys = IgnoredAccountsStore.withLinkedCards(keys, allCards, accounts)
-    val accountKeys = buildProfileAccountKeys(accounts)
+    val accountKeys = buildProfileAccountKeys(accounts, allCards)
     val keep: (TransactionEntity) -> Boolean = { it.isTracked(profile, ignoredKeys, accountKeys) }
     keep
 }

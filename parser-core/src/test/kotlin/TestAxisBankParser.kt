@@ -344,4 +344,57 @@ For any details, call 1800000000 - Axis Bank""",
         emptyList(),
         "Axis Bank autopay"
     )
+
+    @TestFactory
+    fun `axis card surplus is counted once`(): List<DynamicTest> = ParserTestUtils.runTestSuite(
+        AxisBankParser(),
+        listOf(
+            ParserTestCase(
+                name = "Credit balance notice - nothing moved yet",
+                message = "Your Axis Bank Credit Card no. XX1234 has a credit balance of INR 10/-. The amount will be credited to your Savings Account if not used within 7 days.",
+                sender = "AD-AXISBK-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Cashback on the card - income",
+                message = "Congratulations! INR 15 cashback has been credited to your Axis Bank Credit Card no. XX1234 for NOV'30 spends.",
+                sender = "AX-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("15"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    accountLast4 = "1234",
+                    isFromCard = true
+                )
+            ),
+            ParserTestCase(
+                name = "Surplus paid out to the savings account - transfer",
+                message = "Excess amount of INR 1,025/- on your Axis Bank Credit Card no. XX1234 has been credited to A/c no. XX5678.",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("1025"),
+                    currency = "INR",
+                    type = TransactionType.TRANSFER,
+                    merchant = "Credit Card Refund",
+                    accountLast4 = "1234",
+                    fromAccount = "1234",
+                    toAccount = "5678",
+                    isFromCard = true
+                )
+            ),
+            ParserTestCase(
+                name = "Surplus paid out, digits fully masked",
+                message = "Excess amount of INR 25.50 on your Axis Bank Credit Card no. XXXXXX has been credited to A/c no. XXXX.",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("25.50"),
+                    currency = "INR",
+                    type = TransactionType.TRANSFER,
+                    expectNullAccountLast4 = true
+                )
+            )
+        ),
+        emptyList(),
+        "Axis Bank card surplus"
+    )
 }

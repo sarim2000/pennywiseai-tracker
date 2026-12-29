@@ -228,13 +228,11 @@ class SpendingCalendarTest {
     }
 
     @Test
-    fun `shade levels scale to the month's biggest day`() {
-        val max = d("1000")
-        assertEquals(0, SpendingCalendar.level(null, max))
-        assertEquals(0, SpendingCalendar.level(BigDecimal.ZERO, max))
-        assertEquals(1, SpendingCalendar.level(d("1"), max))
-        assertEquals(1, SpendingCalendar.level(d("250"), max))
-        assertEquals(2, SpendingCalendar.level(d("251"), max))
-        assertEquals(SpendingCalendar.LEVELS, SpendingCalendar.level(max, max))
+    fun `one big day doesn't wash out the shades of the others`() {
+        val days = listOf("100", "200", "300", "400", "500", "600", "700", "22000").map(::d)
+        assertEquals(listOf(1, 1, 2, 2, 3, 3, 4, 4), days.map { SpendingCalendar.level(it, days) })
+        assertEquals(0, SpendingCalendar.level(null, days))
+        assertEquals(0, SpendingCalendar.level(BigDecimal.ZERO, days))
+        assertEquals(SpendingCalendar.LEVELS, SpendingCalendar.level(d("50"), listOf(d("50"))))
     }
 }

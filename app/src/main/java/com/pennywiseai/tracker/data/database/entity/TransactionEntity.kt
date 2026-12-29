@@ -4,11 +4,11 @@ import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
-import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.dates.currentDateTime
+import com.pennywiseai.core.decimal.Decimal
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
-import java.math.BigDecimal
-import java.time.LocalDateTime
 
 @Entity(
     tableName = "transactions",
@@ -26,7 +26,7 @@ data class TransactionEntity(
 
     @ColumnInfo(name = "amount")
     @Contextual
-    val amount: BigDecimal,
+    val amount: Decimal,
 
     @ColumnInfo(name = "merchant_name")
     val merchantName: String,
@@ -58,7 +58,7 @@ data class TransactionEntity(
 
     @ColumnInfo(name = "balance_after")
     @Contextual
-    val balanceAfter: BigDecimal? = null,
+    val balanceAfter: Decimal? = null,
 
     @ColumnInfo(name = "transaction_hash", defaultValue = "")
     val transactionHash: String,
@@ -78,11 +78,11 @@ data class TransactionEntity(
 
     @ColumnInfo(name = "created_at")
     @Contextual
-    val createdAt: LocalDateTime = LocalDateTime.now(),
+    val createdAt: LocalDateTime = currentDateTime(),
 
     @ColumnInfo(name = "updated_at")
     @Contextual
-    val updatedAt: LocalDateTime = LocalDateTime.now(),
+    val updatedAt: LocalDateTime = currentDateTime(),
 
     @ColumnInfo(name = "currency", defaultValue = "INR")
     val currency: String = "INR",
@@ -111,7 +111,7 @@ data class TransactionEntity(
     // part of a payment to count toward the loan total.
     @ColumnInfo(name = "loan_contribution", defaultValue = "NULL")
     @Contextual
-    val loanContribution: BigDecimal? = null,
+    val loanContribution: Decimal? = null,
 
     // #1757, on a loan repayment: the part the app left out (counted as income or spend)
     // when it capped the payment at what a split bill's balance still owed. A later bill
@@ -119,14 +119,14 @@ data class TransactionEntity(
     // (not capped by the app, a typed amount, Settle up, or the user kept it separate).
     @ColumnInfo(name = "loan_credit", defaultValue = "NULL")
     @Contextual
-    val loanCredit: BigDecimal? = null,
+    val loanCredit: Decimal? = null,
 
     // Split bill (#346): the sum of this transaction's loan_shares rows, the
     // part other people owe you. Null when it isn't split. LoanRepository keeps
     // it in step with the rows so countedAmount() can subtract it without a join.
     @ColumnInfo(name = "lent_shares_total", defaultValue = "NULL")
     @Contextual
-    val lentSharesTotal: BigDecimal? = null,
+    val lentSharesTotal: Decimal? = null,
 
     @ColumnInfo(name = "receipt_path", defaultValue = "NULL")
     val receiptPath: String? = null,
@@ -164,13 +164,13 @@ data class TransactionEntity(
     // the rows so countedAmount() can subtract it without a join.
     @ColumnInfo(name = "refunded_total", defaultValue = "NULL")
     @Contextual
-    val refundedTotal: BigDecimal? = null,
+    val refundedTotal: Decimal? = null,
 
     // Money back (#1525), on an incoming transaction: the sum of its live refund_links
     // rows, the part that paid back purchases and so isn't income. Null when none.
     @ColumnInfo(name = "refund_linked_total", defaultValue = "NULL")
     @Contextual
-    val refundLinkedTotal: BigDecimal? = null,
+    val refundLinkedTotal: Decimal? = null,
 
     // A TRANSFER into a Loan account (#1830): a loan EMI. It stays a transfer for
     // balances and the list, but totals count it as spending (see forTotals). Kept

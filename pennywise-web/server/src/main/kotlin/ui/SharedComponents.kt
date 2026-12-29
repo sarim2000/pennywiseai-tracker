@@ -172,9 +172,10 @@ object SharedComponents {
      * landing page has to make the offer unmissable: prices up front, one tap to /pro.
      */
     fun FlowContent.proBanner() {
-        a(href = "/pro", classes = "pro-banner") {
-            span(classes = "pro-banner-title") { +"PennyWise Pro" }
-            span(classes = "pro-banner-prices") { +if (ProViews.offerActive()) "Diwali: 25% off Annual and Lifetime until 10 Nov" else "₹2,000 lifetime · ₹699 / year · ₹149 / month" }
+        val offer = ProViews.offerActive()
+        a(href = "/pro", classes = if (offer) "pro-banner sale" else "pro-banner") {
+            span(classes = "pro-banner-title") { +if (offer) "That’s a wrap on 2026" else "PennyWise Pro" }
+            span(classes = "pro-banner-prices") { +if (offer) "25% off Pro Annual and Lifetime until 4 Jan" else "₹2,000 lifetime · ₹699 / year · ₹149 / month" }
             span(classes = "pro-banner-cta") { +"Get Pro →" }
         }
     }
@@ -344,6 +345,8 @@ object SharedComponents {
 
         /* --- Pro banner --- */
         .pro-banner { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 24px; padding: 16px 20px; border-radius: var(--r-xl); text-decoration: none; background: var(--tertiary-container); color: var(--on-tertiary-container); transition: border-radius .2s; }
+        .pro-banner.sale { background: #14204A; color: #FFFFFF; }
+        .pro-banner.sale .pro-banner-title, .pro-banner.sale .pro-banner-cta { color: #FFC65C; }
         .pro-banner:hover { border-radius: var(--r-lg); }
         .pro-banner-title { font-family: var(--display); font-weight: 800; font-size: 18px; }
         .pro-banner-prices { font-size: 14px; opacity: .9; flex: 1; font-variant-numeric: tabular-nums; }

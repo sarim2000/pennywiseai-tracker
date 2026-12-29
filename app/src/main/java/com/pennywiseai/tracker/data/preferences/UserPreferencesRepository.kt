@@ -1757,6 +1757,22 @@ open class UserPreferencesRepository internal constructor(
         false
     }
 
+    /**
+     * Shows every account again if the chosen profile isn't in [profileIds], and ends a challenge on
+     * one that isn't: it would count no spending from here on, and be won for nothing.
+     */
+    suspend fun forgetMissingProfiles(profileIds: Set<Long>) {
+        dataStore.edit { preferences ->
+            if (preferences[PreferencesKeys.SELECTED_PROFILE_ID]?.let { it !in profileIds } == true) {
+                preferences.remove(PreferencesKeys.SELECTED_PROFILE_ID)
+            }
+            val challenges = ChallengeState.fromJson(preferences[PreferencesKeys.CHALLENGES])
+            if (challenges.active?.profileId?.let { it !in profileIds } == true) {
+                preferences[PreferencesKeys.CHALLENGES] = challenges.copy(active = null).toJson()
+            }
+        }
+    }
+
     // Replace UPI VPAs with matching contact names at display time.
     // Off by default — turning on prompts for READ_CONTACTS.
     val useContactsForVpa: Flow<Boolean> = dataStore.data

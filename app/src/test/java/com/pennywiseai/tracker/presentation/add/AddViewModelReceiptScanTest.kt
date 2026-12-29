@@ -93,6 +93,7 @@ class AddViewModelReceiptScanTest {
                     coEvery { getCategoryForMerchant(any()) } answers { categories[firstArg()] }
                 },
                 tagRepository = mockk(relaxed = true),
+                transactionGroupRepository = mockk(relaxed = true),
                 receiptManager = mockk(relaxed = true) {
                     coEvery { checkReceipt(any()) } answers {
                         if (firstArg<Uri>() in refused) ReceiptManager.PdfProblem.UNREADABLE else null

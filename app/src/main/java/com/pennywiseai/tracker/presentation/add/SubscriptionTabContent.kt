@@ -208,7 +208,7 @@ fun SubscriptionTabContent(
                     onClick = { focusManager.clearFocus(); showAccountMenu = true },
                     leading = { AccountGlyph(uiState.selectedAccount) },
                     menu = {
-                        AccountMenu(
+                        AccountPickerSheet(
                             expanded = showAccountMenu,
                             accounts = accounts,
                             selected = uiState.selectedAccount,

@@ -48,6 +48,7 @@ import com.pennywiseai.tracker.ui.components.DockNavAction
 import com.pennywiseai.tracker.ui.components.GreetingCard
 import com.pennywiseai.tracker.ui.components.LocalNavDock
 import com.pennywiseai.tracker.ui.components.NavDockAction
+import com.pennywiseai.tracker.ui.components.OnTabReselect
 import com.pennywiseai.tracker.ui.components.PaydaySuggestionCard
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
@@ -99,6 +100,7 @@ fun HomeScreen(
     onLoanClick: (Long) -> Unit = {},
     onNavigateToAddScreen: () -> Unit = {},
     onNavigateToManageAccounts: () -> Unit = {},
+    onNavigateToProfiles: () -> Unit = {},
     onNavigateToBackgroundAccess: () -> Unit = {},
     onNavigateToSmsCheckup: () -> Unit = {},
     onNavigateToSearch: () -> Unit = {},
@@ -112,10 +114,14 @@ fun HomeScreen(
     /** Opens the Ask tab; null while that tab is hidden. Home has no Ask entry of its own (the tab is it). */
     onFabPositioned: (Rect) -> Unit = {},
     /** Whether a sheet or dialog is open over Home: an app update's sheet and restart wait for it. */
-    onOverlayChange: (Boolean) -> Unit = {}
+    onOverlayChange: (Boolean) -> Unit = {},
+    /** "Can I afford it?" was tapped in Ask: opens Safe to spend ready for a price. */
+    affordRequested: Boolean = false,
+    onAffordHandled: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val safeToSpend by viewModel.safeToSpend.collectAsStateWithLifecycle()
+    val profileAccountKeys by viewModel.profileAccountKeys.collectAsStateWithLifecycle()
     val splitCounts by viewModel.splitCounts.collectAsStateWithLifecycle()
     // Time to full display: the hero and recent list show data, not skeletons.
     ReportDrawnWhen { !uiState.isLoading && uiState.isHeroReady(safeToSpend) }
@@ -144,6 +150,7 @@ fun HomeScreen(
     val unsorted by viewModel.unsorted.collectAsStateWithLifecycle()
     val hasAnyTransactions by viewModel.hasAnyTransactions.collectAsStateWithLifecycle()
     var showSafeToSpendSheet by rememberSaveable { mutableStateOf(false) }
+    var askPrice by rememberSaveable { mutableStateOf(false) }
     val activity = LocalActivity.current
     // A grant from the card, the sync button or app settings starts the first scan.
     val smsAccess = rememberSmsAccess(onGranted = viewModel::onSmsAccessGranted)
@@ -217,8 +224,8 @@ fun HomeScreen(
 
     // The hero leads with the overall budget when there is one (in its one currency).
     val today = rememberToday()
-    val heroBudget = remember(uiState.budgetSummary, today) {
-        uiState.budgetSummary?.heroBudget(today)
+    val heroBudget = remember(uiState.budgetSummary, today, uiState.selectedProfileId) {
+        uiState.budgetSummary?.heroBudget(today, uiState.selectedProfileId)
     }
     // This cycle's rows of a type (null for all) up to [end], as Home counted them: its
     // profile, and its one currency unless unified mode converts every currency into it.
@@ -264,9 +271,13 @@ fun HomeScreen(
     // moves to the header so no FAB stack floats over the content.
     val navDock = LocalNavDock.current
 
-    // Haptic on successful SMS scan completion
+    // Haptic when a scan seen running here succeeds, not again each time Home comes back.
+    var scanRan by remember { mutableStateOf(false) }
     LaunchedEffect(smsScanWorkInfo?.state) {
-        if (smsScanWorkInfo?.state == WorkInfo.State.SUCCEEDED) {
+        val state = smsScanWorkInfo?.state ?: return@LaunchedEffect
+        val finishedHere = state.isFinished && scanRan
+        scanRan = !state.isFinished
+        if (finishedHere && state == WorkInfo.State.SUCCEEDED) {
             view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         }
     }
@@ -280,6 +291,7 @@ fun HomeScreen(
 
     // LazyColumn scroll state for overscroll physics
     val lazyListState = rememberLazyListState()
+    OnTabReselect { lazyListState.animateScrollToItem(0) }
 
     // Staggered entrance — only animates on first composition.
     val hasAnimated = rememberEntranceDone()
@@ -324,6 +336,21 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    // From Ask: once Home knows its accounts, open the sheet, or say what's missing.
+    val noAccountsMessage = stringResource(R.string.afford_no_accounts)
+    LaunchedEffect(affordRequested, safeToSpend != null, uiState.isBalanceReady, uiState.accountBalances.isEmpty()) {
+        if (!affordRequested) return@LaunchedEffect
+        if (safeToSpend != null) {
+            askPrice = true
+            showSafeToSpendSheet = true
+        } else if (uiState.isBalanceReady && uiState.accountBalances.isEmpty()) {
+            scope.launch { snackbarHostState.showSnackbar(noAccountsMessage) }
+        } else {
+            return@LaunchedEffect
+        }
+        onAffordHandled()
     }
 
     // Before any saved choice only Home hides amounts (#1077): all of Home, not just the hero.
@@ -374,6 +401,7 @@ fun HomeScreen(
                         showProfileFilterMenu = showProfileFilterMenu,
                         onOpenProfileFilter = { showProfileFilterMenu = true },
                         onProfileSelected = { viewModel.updateSelectedProfile(it) },
+                        onManageProfiles = onNavigateToProfiles,
                         onDismissProfileFilter = { showProfileFilterMenu = false },
                         onMoreClick = { showMenuSheet = true }
                     )
@@ -388,6 +416,7 @@ fun HomeScreen(
                         profiles = uiState.profiles,
                         selectedProfileId = uiState.selectedProfileId,
                         onProfileSelected = { viewModel.updateSelectedProfile(it) },
+                        onManageProfiles = onNavigateToProfiles,
                         isProEntitled = isProEntitled,
                         status = {
                             HomeSyncStatus(
@@ -448,6 +477,8 @@ fun HomeScreen(
                                 currentMonthIncome = uiState.currentMonthIncome,
                                 currentMonthExpenses = uiState.currentMonthExpenses,
                                 currentMonthLent = uiState.currentMonthLent,
+                                // Already in Expenses when card purchases count there (#705).
+                                currentMonthOnCards = if (uiState.countCreditCardAsExpense) BigDecimal.ZERO else uiState.currentMonthCreditCard,
                                 currentMonthTotal = uiState.currentMonthTotal,
                                 spendingHistory = uiState.spendingHistory,
                                 lastMonthSpendingHistory = uiState.lastMonthSpendingHistory,
@@ -466,6 +497,7 @@ fun HomeScreen(
                                 onOpenIncome = { openFigureRows(TransactionTypeFilter.INCOME, heroRowsEnd) },
                                 // Spending (card spend too) when that's how Home counts this figure.
                                 onOpenExpenses = { openFigureRows(defaultTypeFilter(uiState.countCreditCardAsExpense), heroRowsEnd) },
+                                onOpenOnCards = { openFigureRows(TransactionTypeFilter.CREDIT, heroRowsEnd) },
                                 onOpenNetWorth = { onNavigateToNetWorth(uiState.selectedCurrency) },
                                 // Safe to spend is the hero's foot, not a second money card under it.
                                 footer = safeToSpend?.takeIf { showSafeToSpend }?.let { state ->
@@ -474,7 +506,8 @@ fun HomeScreen(
                                             state = state,
                                             isBalanceHidden = uiState.isBalanceHidden,
                                             onReveal = { viewModel.toggleBalanceVisibility() },
-                                            onOpenBreakdown = { showSafeToSpendSheet = true },
+                                            onOpenBreakdown = { askPrice = false; showSafeToSpendSheet = true },
+                                            onAfford = { askPrice = true; showSafeToSpendSheet = true },
                                             // The budget caps it at the hero's "left": show per day, not that figure twice.
                                             // A tighter budget than the hero's can set it too; then it's news.
                                             repeatsHero = heroBudget != null && state.primary.isCapped &&
@@ -612,6 +645,9 @@ fun HomeScreen(
                 val visibleSections = homeSectionLayout.filter { it.second }.map { it.first }
                 // Mirrors each branch's own data guard below, so an empty section first in
                 // line doesn't drag the promo up under the balance card.
+                // The year's review comes once a year, so it goes straight under the balance card.
+                val promoFirst = reviewPrompt?.kind == ReviewKind.YEAR
+                if (promoFirst) promoSlot()
                 val promoAfter = visibleSections.firstOrNull { section ->
                     when (section) {
                         HomeSection.SAFE_TO_SPEND -> false // ponytail: a line in the hero, not a row of its own
@@ -794,7 +830,7 @@ fun HomeScreen(
                                             )
                                             else -> HomeRecentTransactionsList(
                                                 recentItems = uiState.recentItems,
-                                                accountBalances = uiState.accountBalances,
+                                                profileAccountKeys = profileAccountKeys,
                                                 isUnifiedMode = uiState.isUnifiedMode,
                                                 selectedCurrency = uiState.selectedCurrency,
                                                 splitCounts = splitCounts,
@@ -882,10 +918,10 @@ fun HomeScreen(
                             }
                         }
                     }
-                    if (section == promoAfter) promoSlot()
+                    if (section == promoAfter && !promoFirst) promoSlot()
                 }
                 // Nothing shown to anchor on: the promo still gets a slot.
-                if (promoAfter == null) promoSlot()
+                if (promoAfter == null && !promoFirst) promoSlot()
             }
 
             if (navDock != null) {
@@ -945,8 +981,13 @@ fun HomeScreen(
     }
 
     safeToSpend?.takeIf { showSafeToSpendSheet }?.let { state ->
+        val goalNeeds by viewModel.goalNeeds.collectAsStateWithLifecycle()
         SafeToSpendSheet(
             state = state,
+            goalNeeds = goalNeeds,
+            askPrice = askPrice,
+            isBalanceHidden = uiState.isBalanceHidden,
+            onReveal = viewModel::toggleBalanceVisibility,
             onSetIncluded = viewModel::setSafeToSpendAccountIncluded,
             onOpenCard = { card ->
                 showSafeToSpendSheet = false

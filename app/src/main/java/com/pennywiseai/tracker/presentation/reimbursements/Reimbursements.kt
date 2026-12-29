@@ -2,7 +2,7 @@ package com.pennywiseai.tracker.presentation.reimbursements
 
 import com.pennywiseai.tracker.data.database.entity.ReimbursementStatus
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
-import com.pennywiseai.tracker.domain.refund.MoneyBack
+import com.pennywiseai.tracker.data.database.rules.MoneyBack
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.sumByCurrency
 

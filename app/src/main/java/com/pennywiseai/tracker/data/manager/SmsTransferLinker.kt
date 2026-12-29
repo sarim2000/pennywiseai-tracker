@@ -5,8 +5,9 @@ import android.util.Log
 import com.pennywiseai.tracker.data.database.dao.TransactionDao
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.MATCH_WINDOW
 import com.pennywiseai.tracker.data.ledger.BalanceCalculator
-import com.pennywiseai.tracker.data.ledger.MATCH_WINDOW
+import com.pennywiseai.tracker.data.ledger.resolvedCurrency
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
@@ -18,6 +19,7 @@ import java.time.Duration
 import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.toJavaDuration
 
 /**
  * A transfer SMS moves its own account by direction (`BalanceCalculator.ownLegType`) and
@@ -298,7 +300,7 @@ class SmsTransferLinker internal constructor(
          * the same money: the window the account's list hides a matched transfer row by
          * (TransferRows.hasOwnRowFor), so the list and the balance count the same.
          */
-        private val RECEIVING_SMS_WINDOW: Duration = MATCH_WINDOW
+        private val RECEIVING_SMS_WINDOW: Duration = MATCH_WINDOW.toJavaDuration()
 
         /**
          * Banks seen to text a transfer between your own accounts once, from the paying

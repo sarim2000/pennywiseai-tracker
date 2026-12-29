@@ -49,6 +49,7 @@ import com.pennywiseai.tracker.ui.animations.LocalNavEntrance
 import com.pennywiseai.tracker.ui.animations.pwPop
 import com.pennywiseai.tracker.ui.animations.pwPredictivePop
 import com.pennywiseai.tracker.ui.animations.pwPush
+import com.pennywiseai.tracker.ui.components.LocalProfiles
 import com.pennywiseai.tracker.ui.viewmodel.MainViewModel
 import kotlinx.serialization.serializer
 
@@ -68,6 +69,15 @@ fun NavBackStack<NavKey>.navigate(key: NavKey) {
  */
 fun NavBackStack<NavKey>.pop(key: NavKey) {
     if (size > 1 && lastOrNull() == key) removeAt(lastIndex)
+}
+
+/**
+ * System back. A second press can land before the first one's screen change is drawn, while back is
+ * still taken by us; NavDisplay's own default would then remove the last screen, and it crashes on
+ * an empty stack.
+ */
+fun NavBackStack<NavKey>.back() {
+    if (size > 1) removeAt(lastIndex)
 }
 
 /**
@@ -202,6 +212,7 @@ fun PennyWiseNavHost(
     val mainViewModel: MainViewModel = hiltViewModel()
     val useContactsForVpa by mainViewModel.useContactsForVpa.collectAsStateWithLifecycle()
     val merchantAliases by mainViewModel.merchantAliases.collectAsStateWithLifecycle()
+    val profiles by mainViewModel.profiles.collectAsStateWithLifecycle()
     val merchantDisplay = remember(useContactsForVpa, merchantAliases) {
         { raw: String? ->
             displayMerchantName(raw, useContactsForVpa, mainViewModel.contactsResolver, merchantAliases)
@@ -211,12 +222,14 @@ fun PennyWiseNavHost(
         CompositionLocalProvider(
             LocalSharedTransitionScope provides this@SharedTransitionLayout,
             LocalMerchantDisplay provides merchantDisplay,
+            LocalProfiles provides profiles,
         ) {
             NavDisplay(
                 backStack = backStack,
                 modifier = modifier
                     .background(MaterialTheme.colorScheme.background)
                     .dropSecondTapAfterClose { backStack },
+                onBack = { backStack.back() },
                 entryDecorators = rememberEntryDecorators(),
                 transitionSpec = { pwPush(motion) },
                 popTransitionSpec = { pwPop(motion) },
@@ -480,6 +493,19 @@ fun PennyWiseNavHost(
                         )
                     }
 
+                    entry<Profiles> { key ->
+                        com.pennywiseai.tracker.presentation.profiles.ProfilesScreen(
+                            onNavigateBack = { backStack.pop(key) },
+                            onEditProfile = { profileId -> backStack.navigate(ProfileEdit(profileId)) },
+                        )
+                    }
+
+                    entry<ProfileEdit> { key ->
+                        com.pennywiseai.tracker.presentation.profiles.ProfileEditScreen(
+                            onNavigateBack = { backStack.pop(key) }
+                        )
+                    }
+
                     entry<BudgetGroupEdit> { key ->
                         com.pennywiseai.tracker.presentation.budgetgroups.BudgetGroupEditScreen(
                             onNavigateBack = {
@@ -649,6 +675,7 @@ fun PennyWiseNavHost(
                                 backStack.navigate(BalanceHistory(bankName, accountLast4))
                             },
                             onNavigateToNetWorth = { backStack.navigate(NetWorth()) },
+                            onNavigateToMissingAccounts = { backStack.navigate(missingAccountTransactions) },
                         )
                     }
 

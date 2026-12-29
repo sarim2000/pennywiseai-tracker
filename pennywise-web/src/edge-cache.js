@@ -42,7 +42,9 @@ export async function serve(request, { cache, origin, version, waitUntil, now = 
   if (!key) return origin(request);
 
   const hit = await cache.match(key);
-  if (hit) {
+  // A page whose content changes at a set time (the Pro sale) says when. Past that its
+  // copy is wrong, not just old, so it counts as a miss.
+  if (hit && now < Number(hit.headers.get("x-valid-until") ?? Infinity)) {
     const stale = now - Number(hit.headers.get("x-stored-at")) > FRESH_MS;
     if (stale && !refreshing.has(key)) {
       refreshing.add(key);
@@ -74,5 +76,6 @@ function toBrowser(res, request, state) {
   out.headers.set("cache-control", BROWSER);
   out.headers.set("x-edge-cache", state);
   out.headers.delete("x-stored-at");
+  out.headers.delete("x-valid-until");
   return out;
 }

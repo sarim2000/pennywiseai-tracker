@@ -21,6 +21,7 @@ class HomeSpendTrendTest {
         today: LocalDate,
         currency: String = "INR",
         isUnified: Boolean = false,
+        creditAsExpense: Boolean = false,
         convert: ConvertAmount = fakeConvert(),
     ) = spendTrend(
         rows,
@@ -29,6 +30,7 @@ class HomeSpendTrendTest {
         today = today,
         currency = currency,
         isUnified = isUnified,
+        creditAsExpense = creditAsExpense,
         convert = convert,
     )
 
@@ -51,6 +53,12 @@ class HomeSpendTrendTest {
     @Test fun `income that isn't a refund doesn't move the line`() = runTest {
         val t = trend(listOf(tx("500", TransactionType.INCOME, date = d(3, 1)), expense("20", d(3, 2))), today = d(3, 2))
         assertAmounts(listOf("0", "20"), t.thisCycle)
+    }
+
+    @Test fun `card purchases move the line only when they count as expenses`() = runTest {
+        val rows = listOf(expense("20", d(3, 1)), tx("30", TransactionType.CREDIT, date = d(3, 2)))
+        assertAmounts(listOf("20", "20"), trend(rows, today = d(3, 2)).thisCycle)
+        assertAmounts(listOf("20", "50"), trend(rows, today = d(3, 2), creditAsExpense = true).thisCycle)
     }
 
     @Test fun `last cycle is cut at today's day-of-cycle`() = runTest {

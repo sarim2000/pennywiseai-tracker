@@ -4,7 +4,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import com.pennywiseai.tracker.data.database.converter.Converters
-import com.pennywiseai.tracker.data.ledger.signedAccountSum
+import com.pennywiseai.tracker.data.database.rules.signedAccountSum
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray

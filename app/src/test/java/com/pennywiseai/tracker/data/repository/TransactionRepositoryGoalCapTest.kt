@@ -60,6 +60,47 @@ class TransactionRepositoryGoalCapTest {
         }
     }
 
+    private fun leg(id: Long, account: String) = txn("250").copy(
+        id = id, transactionHash = "h$id", transactionType = TransactionType.TRANSFER, bankName = "Bank", accountNumber = account,
+        fromAccount = "1111", toAccount = "2222", fromBankName = "Bank", toBankName = "Bank", transferPairId = "pair"
+    )
+
+    @Test
+    fun notATransferWritesBothLegsBackEvenOneInTheTrash() = runBlocking {
+        val out = leg(9, "1111")
+        val inn = leg(10, "2222").copy(isDeleted = true)
+        coEvery { dao.getTransactionById(9) } returns out
+        coEvery { dao.getTransactionById(10) } returns inn
+        coEvery { dao.getPairLegs("pair") } returns listOf(out, inn)
+        assertTrue(repo.unmarkTransferPair(9))
+        coVerify { dao.updateTransaction(match { it.id == 9L && it.transactionType == TransactionType.EXPENSE && it.transferPairId == null }) }
+        coVerify {
+            dao.updateTransaction(match { it.id == 10L && it.transactionType == TransactionType.INCOME && it.transferPairId == null && it.isDeleted })
+        }
+    }
+
+    @Test
+    fun notATransferWritesNothingWhenALegsSideIsUnknown() = runBlocking {
+        val out = leg(9, "1111")
+        coEvery { dao.getTransactionById(9) } returns out
+        coEvery { dao.getPairLegs("pair") } returns listOf(out, leg(10, "3333"))
+        assertFalse(repo.unmarkTransferPair(9))
+        coVerify(exactly = 0) { dao.updateTransaction(any()) }
+    }
+
+    @Test
+    fun notATransferIsOfferedWhenOnlyTheTrashedLegKnowsItsSide() = runBlocking {
+        // The expense names a bank but no account and the income neither, so the expense alone fits both sides.
+        val out = leg(9, "").copy(accountNumber = null, fromAccount = null, toAccount = null, toBankName = null)
+        val inn = out.copy(id = 10, bankName = null, isDeleted = true)
+        coEvery { dao.getTransactionById(9) } returns out
+        coEvery { dao.getPairLegs("pair") } returns listOf(out, inn)
+        assertTrue(repo.canUnmarkTransferPair(out))
+        assertTrue(repo.unmarkTransferPair(9))
+        coVerify { dao.updateTransaction(match { it.id == 9L && it.transactionType == TransactionType.EXPENSE }) }
+        assertFalse(repo.canUnmarkTransferPair(txn("250")))
+    }
+
     @Test
     fun removingADuplicateMovesItsContributionsFirst() = runBlocking {
         assertTrue(repo.deleteDuplicate(duplicateId = 8, keeperId = 9))

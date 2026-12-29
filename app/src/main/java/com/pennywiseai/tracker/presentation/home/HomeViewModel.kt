@@ -47,8 +47,8 @@ import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.data.repository.homeBudgetSummary
 import com.pennywiseai.tracker.domain.insights.scopedSubscriptions
 import com.pennywiseai.tracker.domain.model.BudgetCycle
-import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
+import com.pennywiseai.tracker.domain.model.isCashOrWallet
 import com.pennywiseai.tracker.domain.review.GUESS_HISTORY_WEEKS
 import com.pennywiseai.tracker.domain.review.GUESS_SETTLE_MS
 import com.pennywiseai.tracker.domain.review.PeriodReviewLoader
@@ -65,7 +65,9 @@ import com.pennywiseai.tracker.domain.review.weeklyGuessQuestion
 import com.pennywiseai.tracker.domain.spending.Bill
 import com.pennywiseai.tracker.domain.spending.BillSource
 import com.pennywiseai.tracker.domain.spending.CardBillsLoader
+import com.pennywiseai.tracker.domain.spending.GoalNeed
 import com.pennywiseai.tracker.domain.spending.SafeToSpend
+import com.pennywiseai.tracker.domain.spending.goalNeeds
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
 import com.pennywiseai.tracker.domain.usecase.RestoreTransactionUseCase
 import com.pennywiseai.tracker.presentation.common.filterAccountsByProfile
@@ -199,6 +201,28 @@ class HomeViewModel @Inject constructor(
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /**
+     * What the profile's goals still need this cycle, for "Can I afford this?". In unified
+     * mode in the display currency, as Safe to spend is; one with no rate keeps its own.
+     */
+    val goalNeeds: StateFlow<List<GoalNeed>> by lazy {
+        combine(
+            today.flatMapLatest { day -> goalRepository.observeGoalDetails(day).map { day to it } },
+            userPreferencesRepository.selectedProfileId,
+            currentCycleWindow,
+            combine(
+                userPreferencesRepository.unifiedCurrencyMode,
+                userPreferencesRepository.displayCurrency,
+                currencyConversionService.getAllRatesFlow(),
+            ) { unified, display, _ -> display.takeIf { unified } },
+        ) { (day, goals), selected, (start, _), display ->
+            goalNeeds(goals.filter { it.progress.goal.isListedIn(selected) }, start, day).map { need ->
+                if (display == null || need.currency == display) need
+                else convert(need.amount, need.currency, display)?.let { need.copy(currency = display, amount = it) } ?: need
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+
     /** Home section order + visibility (#770); default until DataStore emits. */
     val homeSectionLayout: StateFlow<List<Pair<HomeSection, Boolean>>> =
         userPreferencesRepository.homeSectionLayout
@@ -278,6 +302,10 @@ class HomeViewModel @Inject constructor(
     // null = not loaded yet (avoids emitting stale empty data on cold launch)
     private val _cachedAccountBalances = MutableStateFlow<List<AccountBalanceEntity>?>(null)
     private val cachedAccountBalances: List<AccountBalanceEntity> get() = _cachedAccountBalances.value ?: emptyList()
+
+    /** Which profile each account and linked card belongs to. */
+    val profileAccountKeys: StateFlow<Map<Long, Set<String>>> = accountBalanceRepository.profileAccountKeys()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     // Which rows Home's figures count: the profile shown, and nothing from an ignored
     // account or its linked cards (#826), by the rule the Transactions list and the chat
@@ -428,7 +456,7 @@ class HomeViewModel @Inject constructor(
         // With the cards linked to an ignored account, as Insights scopes them.
         periodReviewLoader.ignoredKeys(),
         userPreferencesRepository.selectedProfileId,
-        accountBalanceRepository.getAllLatestBalances(),
+        accountBalanceRepository.profileAccountKeys(),
         ::scopedSubscriptions,
     )
 
@@ -641,7 +669,7 @@ class HomeViewModel @Inject constructor(
         return filterTransactionsByProfile(
             transactions,
             _uiState.value.selectedProfileId,
-            buildProfileAccountKeys(cachedAccountBalances)
+            profileAccountKeys.value
         )
     }
 
@@ -899,9 +927,10 @@ class HomeViewModel @Inject constructor(
                 .combine(
                     _uiState.map { it.selectedCurrency to it.isUnifiedMode }.distinctUntilChanged()
                 ) { allTransactions, _ -> allTransactions }
+                .combine(userPreferencesRepository.countCreditCardAsExpense, ::Pair)
                 // Filtering and grouping off the main thread; the collector still runs on Main.
                 .flowOn(Dispatchers.Default)
-                .collect { allTransactions ->
+                .collect { (allTransactions, creditAsExpense) ->
                     val (firstOfMonth, _) = _currentCycleWindow.value
                     val startDay = userPreferencesRepository.budgetCycleStartDay.first()
                     val (lastMonthStart, _) = BudgetCycle.previousCycle(firstOfMonth to _currentCycleWindow.value.second, startDay)
@@ -915,6 +944,7 @@ class HomeViewModel @Inject constructor(
                         today = now,
                         currency = selectedCurrency,
                         isUnified = isUnified,
+                        creditAsExpense = creditAsExpense,
                         convert = convert
                     )
                     _uiState.value = _uiState.value.copy(
@@ -981,9 +1011,9 @@ class HomeViewModel @Inject constructor(
                     endDate = LocalDate.now()
                 ),
                 userPreferencesRepository.selectedProfileId,
-                _cachedAccountBalances.filterNotNull()
-            ) { transactions, profileId, balances ->
-                filterTransactionsByProfile(transactions, profileId, buildProfileAccountKeys(balances))
+                accountBalanceRepository.profileAccountKeys(),
+            ) { transactions, profileId, keys ->
+                filterTransactionsByProfile(transactions, profileId, keys)
             }.flowOn(Dispatchers.Default).collect { transactions ->
                 val heatmap = transactions
                     .groupBy { it.dateTime.toLocalDate().toEpochDay() }
@@ -1004,10 +1034,9 @@ class HomeViewModel @Inject constructor(
                     .map { rows -> rows.map { HomeRecentItem.SingleTransaction(it) } },
                 combine(
                     rawGroupsFlow,
-                    _cachedAccountBalances,
+                    accountBalanceRepository.profileAccountKeys(),
                     userPreferencesRepository.selectedProfileId
-                ) { groupPairs, balances, profileId ->
-                    val keys = buildProfileAccountKeys(balances ?: emptyList())
+                ) { groupPairs, keys, profileId ->
                     groupPairs.mapNotNull { (group, txns) ->
                         val filtered = filterTransactionsByProfile(txns, profileId, keys)
                         if (filtered.isEmpty()) null
@@ -1841,10 +1870,7 @@ internal fun safeToSpendKey(account: AccountBalanceEntity) = "${account.bankName
  * is real debt and still counts.
  */
 internal fun isUncountedNegative(account: AccountBalanceEntity): Boolean =
-    account.balance.signum() < 0 &&
-        (account.accountType.equals("CASH", ignoreCase = true) ||
-            account.accountType.equals("WALLET", ignoreCase = true) ||
-            account.accountLast4 == AccountBalanceEntity.WALLET_ACCOUNT_MARKER)
+    account.balance.signum() < 0 && account.isCashOrWallet
 
 /** The accounts Safe to spend adds up: not left out by the user, not [isUncountedNegative]. */
 internal fun countedInSafeToSpend(accounts: List<AccountBalanceEntity>, excluded: Set<String>) =

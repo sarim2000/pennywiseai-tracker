@@ -143,7 +143,6 @@
     <string name="manage_accounts_reassign_move">Bewegen</string>
     <string name="manage_accounts_reassign_keep">Behalten wie</string>
     <string name="manage_accounts_hidden_badge">Ignoriert</string>
-    <string name="manage_accounts_business_badge">Geschäftlich</string>
     <string name="manage_accounts_outstanding">Ausstehend</string>
     <string name="manage_accounts_credit_limit">Kreditlimit</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
@@ -164,8 +163,6 @@
     <!-- %1$d = day of month -->
     <string name="manage_accounts_menu_statement_date">Abrechnungsdatum: %1$d</string>
     <string name="manage_accounts_menu_set_statement_date">Anweisungsdatum festlegen</string>
-    <string name="manage_accounts_menu_mark_personal">Als Persönlich markieren</string>
-    <string name="manage_accounts_menu_mark_business">Als Unternehmen markieren</string>
     <string name="manage_accounts_menu_set_alias">Alias setzen</string>
     <string name="manage_accounts_menu_rename">Umbenennen</string>
     <string name="manage_accounts_menu_edit_low_balance_alert">Niedrigbilanz-Alarm bearbeiten</string>

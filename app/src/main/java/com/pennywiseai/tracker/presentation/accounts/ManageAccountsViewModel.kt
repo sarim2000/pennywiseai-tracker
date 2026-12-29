@@ -9,6 +9,7 @@ import com.pennywiseai.tracker.data.database.entity.CardEntity
 import com.pennywiseai.tracker.data.database.entity.CardType
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.ledger.MissingAccounts
 import com.pennywiseai.tracker.data.preferences.AccountOrderStore
 import com.pennywiseai.tracker.data.preferences.BankAccountMergeStore
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
@@ -49,8 +50,20 @@ data class ManageAccountsUiState(
     val successMessage: UiText? = null,
     // F-Droid-only contextual support nudge after a merge (a Pro-equivalent
     // power feature); persists past the transient successMessage until dismissed.
-    val showSupportNudge: Boolean = false
-)
+    val showSupportNudge: Boolean = false,
+    /** Payments with no account, by bank (#801). */
+    val missingByBank: Map<String, Int> = emptyMap(),
+    /** (bankName, last4) of accounts that take their bank's messages that name none. */
+    val numberlessAccounts: Set<Pair<String, String>> = emptySet(),
+    /** The app's one profile choice, which narrows the list; null for every profile. */
+    val selectedProfileId: Long? = null
+) {
+    /** How many of them an account shown here could be picked for. */
+    val missingAccountCount: Int
+        get() = if (missingByBank.isEmpty()) 0
+        else MissingAccounts.banks(accounts.map { IgnoredAccountsStore.keyFor(it.bankName, it.accountLast4) } - hiddenAccounts)
+            .sumOf { missingByBank[it] ?: 0 }
+}
 
 /** Cash, wallets and investments have no card or account number, so their identifier is optional. */
 internal val AccountType.identifierIsOptional: Boolean
@@ -178,6 +191,16 @@ class ManageAccountsViewModel @Inject constructor(
                 }
         }
         loadHiddenAccounts()
+        loadNumberlessAccounts()
+        viewModelScope.launch {
+            userPreferencesRepository.selectedProfileId
+                .collect { id -> _uiState.update { it.copy(selectedProfileId = id) } }
+        }
+        viewModelScope.launch {
+            database.transactionDao().observeMissingAccountCounts().collect { counts ->
+                _uiState.update { state -> state.copy(missingByBank = counts.associate { it.bankName to it.count }) }
+            }
+        }
         viewModelScope.launch {
             val creditCards = _uiState.map { state -> state.accounts.filter { it.isCreditCard } }
                 .distinctUntilChanged()
@@ -225,6 +248,27 @@ class ManageAccountsViewModel @Inject constructor(
     /** Called when the screen resumes: a statement may have closed since. */
     fun refreshDate() {
         today.value = LocalDate.now()
+        // Set from a payment's screen, which can be open on top of this one.
+        loadNumberlessAccounts()
+    }
+
+    private fun loadNumberlessAccounts() {
+        val chosen = bankAccountMerges.numberlessAccounts().mapTo(HashSet()) { (key, choice) -> key.substringBeforeLast('|') to BankAccountMergeStore.numberOf(choice) }
+        _uiState.update { it.copy(numberlessAccounts = chosen) }
+    }
+
+    fun selectProfile(profileId: Long?) {
+        viewModelScope.launch { userPreferencesRepository.updateSelectedProfileId(profileId) }
+    }
+
+    /** Messages that name no account stop going to this one; the user is asked again. */
+    fun stopNumberless(bankName: String, accountLast4: String) {
+        // Not in the coroutine: leaving the screen would cancel it.
+        bankAccountMerges.forgetNumberless(bankName, accountLast4)
+        viewModelScope.launch {
+            // Waits for a message being saved, so none lands here once the account shows as stopped.
+            BankAccountMergeStore.mutationMutex.withLock { loadNumberlessAccounts() }
+        }
     }
 
     private fun loadHiddenAccounts() {
@@ -332,6 +376,8 @@ class ManageAccountsViewModel @Inject constructor(
                 accountType = state.accountType.toDatabaseString(),
                 currency = state.currency,
                 currencyChosen = true,
+                // In the profile being shown, or it would be missing from the list it was added to.
+                profileId = _uiState.value.selectedProfileId ?: ProfileEntity.PERSONAL_ID,
                 sourceType = "MANUAL"
             )
             if (template.isLiability) {

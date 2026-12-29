@@ -7,8 +7,8 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.BudgetEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
+import com.pennywiseai.tracker.data.database.entity.BudgetScope
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
-import com.pennywiseai.tracker.domain.model.BudgetScope
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.first

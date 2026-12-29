@@ -17,10 +17,10 @@ import com.pennywiseai.tracker.MainActivity
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.core.QuickAddIntent
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
+import com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.forTotals
-import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
@@ -29,7 +29,6 @@ import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.insights.InsightSeverity
 import com.pennywiseai.tracker.domain.insights.InsightsLoader
 import com.pennywiseai.tracker.domain.insights.InsightsSnapshot
-import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
 import com.pennywiseai.tracker.receiver.QuickCategoryPickerActivity
 import com.pennywiseai.tracker.utils.CurrencyFormatter
@@ -85,9 +84,9 @@ class DailySummaryWorker @AssistedInject constructor(
 
         // Same rows as Home and the widgets: the selected profile, no ignored accounts.
         val today = now.toLocalDate()
-        val ignored = ignoredAccountsStore.keys()
+        val ignored = accountBalanceRepository.withLinkedCards(ignoredAccountsStore.keys())
         val profileId = userPreferencesRepository.selectedProfileId.first()
-        val profileKeys = buildProfileAccountKeys(accountBalanceRepository.getAllLatestBalances().first())
+        val profileKeys = accountBalanceRepository.profileAccountKeys().first()
         fun counted(rows: List<TransactionEntity>) = filterTransactionsByProfile(
             rows.filterNot { IgnoredAccountsStore.isIgnored(ignored, it.bankName, it.accountNumber) },
             profileId,

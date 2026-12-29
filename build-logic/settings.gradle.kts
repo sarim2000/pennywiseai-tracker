@@ -1,4 +1,4 @@
-// Convention plugins for the Android library modules, included from the root
+// Convention plugins for the Android and Kotlin Multiplatform modules, included from the root
 // settings.gradle.kts. Shares the root version catalog, so plugin versions live in
 // one place. See docs/architecture.md.
 dependencyResolutionManagement {

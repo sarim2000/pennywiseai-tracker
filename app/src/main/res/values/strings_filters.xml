@@ -18,6 +18,15 @@
     <string name="filter_type_transfer">Transfer</string>
     <string name="filter_type_investment">Investment</string>
 
+    <!-- Account filter: show only the picked account, or every account but the picked ones -->
+    <string name="filter_accounts_show_only">Show only</string>
+    <string name="filter_accounts_leave_out">Leave out</string>
+    <string name="filter_accounts_leave_out_hint">Pick the accounts to leave out</string>
+    <plurals name="filter_accounts_left_out">
+        <item quantity="one">%1$d account left out</item>
+        <item quantity="other">%1$d accounts left out</item>
+    </plurals>
+
     <!-- Account types -->
     <string name="account_type_savings">Savings</string>
     <string name="account_type_current">Current</string>

@@ -136,7 +136,6 @@
     <string name="manage_accounts_reassign_move">ย้าย</string>
     <string name="manage_accounts_reassign_keep">คงไว้เหมือนเดิม</string>
     <string name="manage_accounts_hidden_badge">ละเว้น</string>
-    <string name="manage_accounts_business_badge">ธุรกิจ</string>
     <string name="manage_accounts_outstanding">ยอดคงค้าง</string>
     <string name="manage_accounts_credit_limit">วงเงินเครดิต</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
@@ -157,8 +156,6 @@
     <!-- %1$d = day of month -->
     <string name="manage_accounts_menu_statement_date">วันตัดรอบบัญชี: %1$d</string>
     <string name="manage_accounts_menu_set_statement_date">ตั้งวันตัดรอบบัญชี</string>
-    <string name="manage_accounts_menu_mark_personal">ทำเครื่องหมายเป็นส่วนตัว</string>
-    <string name="manage_accounts_menu_mark_business">ทำเครื่องหมายเป็นธุรกิจ</string>
     <string name="manage_accounts_menu_set_alias">ตั้งชื่อเล่น</string>
     <string name="manage_accounts_menu_rename">เปลี่ยนชื่อ</string>
     <string name="manage_accounts_menu_edit_low_balance_alert">แก้ไขการแจ้งเตือนยอดเงินเหลือน้อย</string>

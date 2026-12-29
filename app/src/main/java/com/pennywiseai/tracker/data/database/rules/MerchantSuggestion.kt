@@ -1,6 +1,6 @@
-package com.pennywiseai.tracker.data.model
+package com.pennywiseai.tracker.data.database.rules
 
-import java.time.LocalDateTime
+import com.pennywiseai.core.dates.LocalDateTime
 
 /**
  * A past merchant offered while typing one in (#1392): [merchantName] is what the field

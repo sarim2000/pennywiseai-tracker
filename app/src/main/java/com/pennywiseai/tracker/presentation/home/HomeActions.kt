@@ -28,8 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.ProfileEntity
 import com.pennywiseai.tracker.ui.components.ProfileFilterDropdown
+import com.pennywiseai.tracker.ui.components.ProfileFilterIcon
 import com.pennywiseai.tracker.ui.components.RevealAmountsAction
-import com.pennywiseai.tracker.ui.components.profileFilterIcon
 import com.pennywiseai.tracker.ui.components.spotlightTarget
 import com.pennywiseai.tracker.ui.theme.*
 
@@ -45,6 +45,7 @@ internal fun HomeTopBarActions(
     showProfileFilterMenu: Boolean,
     onOpenProfileFilter: () -> Unit,
     onProfileSelected: (Long?) -> Unit,
+    onManageProfiles: () -> Unit,
     onDismissProfileFilter: () -> Unit,
     onMoreClick: () -> Unit
 ) {
@@ -60,19 +61,22 @@ internal fun HomeTopBarActions(
     ) {
         if (profiles.size > 1) {
             Box {
-                FilledIconButton(onClick = onOpenProfileFilter, colors = colors, shapes = IconButtonDefaults.shapes()) {
-                    Icon(
-                        imageVector = profileFilterIcon(profiles, selectedProfileId),
-                        contentDescription = stringResource(R.string.home_profile_filter),
-                        modifier = Modifier.size(Dimensions.Icon.inline)
-                    )
+                val label = stringResource(R.string.home_profile_filter)
+                FilledIconButton(
+                    onClick = onOpenProfileFilter,
+                    modifier = Modifier.semantics { contentDescription = label },
+                    colors = colors,
+                    shapes = IconButtonDefaults.shapes()
+                ) {
+                    ProfileFilterIcon(profiles.find { it.id == selectedProfileId }, Dimensions.Icon.medium)
                 }
                 ProfileFilterDropdown(
                     expanded = showProfileFilterMenu,
                     profiles = profiles,
                     selectedProfileId = selectedProfileId,
                     onProfileSelected = onProfileSelected,
-                    onDismiss = onDismissProfileFilter
+                    onDismiss = onDismissProfileFilter,
+                    onManage = onManageProfiles
                 )
             }
         }

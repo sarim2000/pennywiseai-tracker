@@ -28,4 +28,10 @@ object FreeTierLimits {
      * creating a new one. Pro = unlimited; a lapse never hides or locks goals. (#914)
      */
     const val MAX_ACTIVE_GOALS = 1
+
+    /**
+     * Profiles a free user can have when adding one: Personal, Business and one of their own.
+     * Pro = unlimited; a lapse never hides or locks a profile.
+     */
+    const val MAX_PROFILES = 3
 }

@@ -1,10 +1,10 @@
 package com.pennywiseai.tracker.data.database.dao
 
 import androidx.room3.*
+import com.pennywiseai.core.dates.LocalDateTime
+import com.pennywiseai.core.decimal.Decimal
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import kotlinx.coroutines.flow.Flow
-import java.math.BigDecimal
-import java.time.LocalDateTime
 
 /**
  * Leaves out the account a debit card made for itself before it was linked. Its purchases gave
@@ -18,7 +18,7 @@ import java.time.LocalDateTime
  * ponytail: "card" is matched in the languages the parsers read it in; a bank whose card SMS has
  * no such word (STC Bank) keeps its leftover. Store isFromCard on the row if that matters.
  */
-private const val NOT_A_LINKED_CARDS_LEFTOVER = """
+internal const val NOT_A_LINKED_CARDS_LEFTOVER = """
     NOT EXISTS (
         SELECT 1 FROM cards c
         INNER JOIN account_balances linked
@@ -306,10 +306,10 @@ interface AccountBalanceDao {
     suspend fun deleteBalancesForTransaction(transactionId: Long): Int
 
     @Query("UPDATE account_balances SET balance = :newBalance WHERE id = :id")
-    suspend fun updateBalanceById(id: Long, newBalance: BigDecimal)
+    suspend fun updateBalanceById(id: Long, newBalance: Decimal)
 
     @Query("UPDATE account_balances SET balance = :newBalance, credit_limit = :creditLimit WHERE id = :id")
-    suspend fun updateBalanceAndLimitById(id: Long, newBalance: BigDecimal, creditLimit: BigDecimal?)
+    suspend fun updateBalanceAndLimitById(id: Long, newBalance: Decimal, creditLimit: Decimal?)
 
     @Query("""SELECT COUNT(*) FROM account_balances
         WHERE bank_name = :bankName AND account_last4 = :accountLast4""")
@@ -337,7 +337,7 @@ interface AccountBalanceDao {
         bankName: String,
         accountLast4: String,
         dueDay: Int?,
-        amount: BigDecimal?,
+        amount: Decimal?,
         asOf: LocalDateTime?,
     ): Int
 
@@ -360,7 +360,7 @@ interface AccountBalanceDao {
         accountLast4: String,
         statementDay: Int?,
         dueDay: Int?,
-        billAmount: BigDecimal?,
+        billAmount: Decimal?,
         billAsOf: LocalDateTime?,
         billCurrency: String,
     ): Int
@@ -379,7 +379,7 @@ interface AccountBalanceDao {
 
     /** Sets an investment account's [AccountBalanceEntity.investedBase] on all of its rows. */
     @Query("UPDATE account_balances SET invested_base = :base WHERE bank_name = :bankName AND account_last4 = :accountLast4")
-    suspend fun setInvestedBase(bankName: String, accountLast4: String, base: BigDecimal?): Int
+    suspend fun setInvestedBase(bankName: String, accountLast4: String, base: Decimal?): Int
 
     @Query("UPDATE account_balances SET account_type = :accountType, is_credit_card = :isCreditCard WHERE bank_name = :bankName AND account_last4 = :accountLast4")
     suspend fun updateAccountType(bankName: String, accountLast4: String, accountType: String, isCreditCard: Boolean): Int
@@ -392,7 +392,7 @@ interface AccountBalanceDao {
      * account (it is an account-level field). null clears the alert. (#509)
      */
     @Query("UPDATE account_balances SET lowBalanceThreshold = :threshold WHERE bank_name = :bankName AND account_last4 = :accountLast4")
-    suspend fun setLowBalanceThreshold(bankName: String, accountLast4: String, threshold: BigDecimal?): Int
+    suspend fun setLowBalanceThreshold(bankName: String, accountLast4: String, threshold: Decimal?): Int
 
     // ─────────────────────────────────────────────────────────────────────────
     // Manual/cash account balance recompute support.
@@ -428,7 +428,7 @@ interface AccountBalanceDao {
     suspend fun getEarliestBalanceTimestamp(bankName: String, accountLast4: String): LocalDateTime?
 
     @Query("UPDATE account_balances SET balance = :balance, timestamp = :timestamp WHERE id = :id")
-    suspend fun updateBalanceAndTimestampById(id: Long, balance: BigDecimal, timestamp: LocalDateTime)
+    suspend fun updateBalanceAndTimestampById(id: Long, balance: Decimal, timestamp: LocalDateTime)
 
     @Query("UPDATE account_balances SET currency = :currency WHERE bank_name = :bankName AND account_last4 = :accountLast4")
     suspend fun updateAccountCurrency(bankName: String, accountLast4: String, currency: String): Int
@@ -505,13 +505,13 @@ internal const val BALANCE_SOURCE_ROWS_SQL = """
 """
 
 /** See [AccountBalanceDao.getBalanceRowsAfter]. */
-data class BalanceRowAfter(val id: Long, val balance: BigDecimal, val creditLimit: BigDecimal?, val derived: Boolean)
+data class BalanceRowAfter(val id: Long, val balance: Decimal, val creditLimit: Decimal?, val derived: Boolean)
 
 /** See [AccountBalanceDao.getBalanceRowsAfterPage]. */
 data class BalanceRowAt(
     val id: Long,
-    val balance: BigDecimal,
-    val creditLimit: BigDecimal?,
+    val balance: Decimal,
+    val creditLimit: Decimal?,
     val derived: Boolean,
     val timestamp: LocalDateTime
 )

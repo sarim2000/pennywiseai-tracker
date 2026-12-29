@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.domain.spending.SpendingCalendar
 import com.pennywiseai.tracker.ui.components.BalancePoint
 import com.pennywiseai.tracker.ui.components.buildHeatmapMonthLabels
 import com.pennywiseai.tracker.ui.components.rememberHeatmapSteps
@@ -63,9 +64,9 @@ fun SpendingHeatmap(
 ) {
     if (data.isEmpty()) return
 
-    val amounts = remember(data) { data.associate { it.timestamp.toLocalDate() to it.balance.toDouble() } }
+    val amounts = remember(data) { data.associate { it.timestamp.toLocalDate() to it.balance } }
     val points = remember(data) { data.associateBy { it.timestamp.toLocalDate() } }
-    val maxAmount = remember(amounts) { amounts.values.maxOrNull()?.takeIf { it > 0 } ?: 1.0 }
+    val spentDays = remember(amounts) { amounts.values.filter { it.signum() > 0 }.sorted() }
     val firstDate = data.first().timestamp.toLocalDate()
     val startDate = firstDate.with(DayOfWeek.MONDAY)
     val endDate = data.last().timestamp.toLocalDate()
@@ -80,15 +81,9 @@ fun SpendingHeatmap(
     val gap = Spacing.xs
 
     fun cellColor(date: LocalDate): Color {
-        val intensity = (amounts[date] ?: 0.0) / maxAmount
-        return when {
-            date < firstDate || date > endDate -> colors.surfaceContainerLow
-            intensity == 0.0 -> colors.surfaceContainerHighest
-            intensity < 0.25 -> steps[0]
-            intensity < 0.5 -> steps[1]
-            intensity < 0.75 -> steps[2]
-            else -> steps[3]
-        }
+        if (date < firstDate || date > endDate) return colors.surfaceContainerLow
+        val level = SpendingCalendar.level(amounts[date], spentDays)
+        return if (level == 0) colors.surfaceContainerHighest else steps[level - 1]
     }
 
     // One day's touch slot: the whole pitch, its half of the gap on every side included, so
@@ -130,7 +125,7 @@ fun SpendingHeatmap(
                         Row {
                             repeat(7) { day ->
                                 val date = startDate.plusWeeks(week.toLong()).plusDays(day.toLong())
-                                val strong = ((amounts[date] ?: 0.0) / maxAmount) >= 0.5
+                                val strong = SpendingCalendar.level(amounts[date], spentDays) > SpendingCalendar.LEVELS / 2
                                 Day(date, Modifier.weight(1f).height(Dimensions.Component.minTouchTarget)) {
                                     if (date in firstDate..endDate) {
                                         Text(

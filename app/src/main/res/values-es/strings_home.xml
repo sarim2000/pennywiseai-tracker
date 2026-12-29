@@ -209,7 +209,6 @@
     <string name="txn_item_tag_transfer">Transferencia</string>
     <string name="txn_item_tag_investment">Inversión</string>
     <string name="txn_item_tag_recurring">Recurrente</string>
-    <string name="txn_item_tag_business">Negocio</string>
     <string name="txn_item_tag_excluded">Excluida</string>
     <!-- A split row in a category-filtered list: its full amount, e.g. "Split of ₹10,000" -->
     <string name="txn_item_balance_after">Saldo %1$s</string>

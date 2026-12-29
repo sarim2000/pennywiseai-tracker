@@ -4,19 +4,28 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
+import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
+import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.domain.service.RuleEngine
+import com.pennywiseai.tracker.domain.usecase.AddTransactionUseCase
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
 import java.time.LocalDateTime
@@ -28,6 +37,9 @@ import java.time.LocalDateTime
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AddViewModelDraftTest {
+    private val groupRepository = mockk<TransactionGroupRepository>(relaxed = true)
+    private val addTransaction = mockk<AddTransactionUseCase>(relaxed = true)
+
     private fun withDraft(
         type: TransactionType,
         vararg draft: Pair<String, String> = arrayOf("amount" to "12", "note" to "Lunch with team"),
@@ -39,7 +51,7 @@ class AddViewModelDraftTest {
             val currency = mockk<CurrencyPreferences> { every { baseCurrency } returns flowOf("USD") }
             val viewModel = AddViewModel(
                 appContext = mockk(relaxed = true),
-                addTransactionUseCase = mockk(relaxed = true),
+                addTransactionUseCase = addTransaction,
                 addSubscriptionUseCase = mockk(relaxed = true),
                 categoryRepository = mockk(relaxed = true),
                 accountBalanceRepository = mockk(relaxed = true) { every { getAllLatestBalances() } returns flowOf(balances) },
@@ -48,6 +60,7 @@ class AddViewModelDraftTest {
                 transactionRepository = mockk(relaxed = true),
                 merchantMappingRepository = mockk(relaxed = true),
                 tagRepository = mockk(relaxed = true),
+                transactionGroupRepository = groupRepository,
                 receiptManager = mockk(relaxed = true),
                 receiptTextRecognizer = mockk(relaxed = true),
                 unrecognizedSmsRepository = mockk(relaxed = true),
@@ -125,6 +138,62 @@ class AddViewModelDraftTest {
         }
         withDraft(TransactionType.EXPENSE, "amount" to "12.500") { vm ->
             assertEquals("12.500", vm.transactionUiState.value.amount)
+        }
+    }
+
+    @Test
+    fun `a transfer from an account storing the INR default uses the currency it really holds`() {
+        fun account(id: Long, bank: String, last4: String, stored: String) = AccountBalanceEntity(
+            id = id, bankName = bank, accountLast4 = last4, balance = BigDecimal.TEN,
+            timestamp = LocalDateTime.of(2026, 1, 10, 9, 0), currency = stored, sourceType = "SMS_BALANCE"
+        )
+        val stale = account(1, "Abu Dhabi Commercial Bank", "1111", "INR")
+        val dirhams = account(2, "Abu Dhabi Commercial Bank", "2222", "AED")
+        val rupees = account(3, "HDFC Bank", "3333", "INR")
+        withDraft(TransactionType.TRANSFER, "amount" to "12", balances = listOf(stale, dirhams, rupees)) { vm ->
+            val offered = runBlocking { vm.accounts.first { it.isNotEmpty() } }.associateBy { it.id }
+            assertEquals(listOf("AED", "AED", "INR"), listOf(1L, 2L, 3L).map { offered.getValue(it).currency })
+            vm.updateSelectedAccount(offered.getValue(1))
+            vm.updateToAccount(offered.getValue(3))
+            assertFalse(vm.transactionUiState.value.isValid)
+            vm.updateToAccount(offered.getValue(2))
+            assertTrue(vm.transactionUiState.value.isValid)
+            vm.saveTransaction {}
+            coVerify(exactly = 1) {
+                addTransaction.executeTransfer(any(), any(), any(), any(), any(), "AED", "Abu Dhabi Commercial Bank", "1111", "Abu Dhabi Commercial Bank", "2222", any(), any())
+            }
+        }
+    }
+
+    @Test
+    fun `a saved transaction joins the group picked on the form`() {
+        coEvery {
+            addTransaction.execute(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } returns 7L
+        withDraft(TransactionType.EXPENSE, "amount" to "12", "merchant" to "Shop") { vm ->
+            vm.updateTransactionCategory("Others")
+            vm.updateTransactionGroup(TransactionGroupEntity(id = 3, name = "Trip"))
+            vm.saveTransaction {}
+            coVerify(exactly = 1) { groupRepository.addTransactionToGroup(7L, 3L) }
+        }
+        withDraft(TransactionType.EXPENSE, "amount" to "12", "merchant" to "Shop") { vm ->
+            vm.updateTransactionCategory("Others")
+            vm.updateTransactionGroup(TransactionGroupEntity(name = "New trip"))
+            vm.saveTransaction {}
+            coVerify(exactly = 1) { groupRepository.createGroupWithTransaction("New trip", null, 7L) }
+        }
+    }
+
+    @Test
+    fun `removing the group keeps the entry out of a running trip, and leaving asks first`() {
+        withDraft(TransactionType.EXPENSE) { vm ->
+            assertTrue(vm.transactionUiState.value.joinTrip)
+            vm.updateTransactionGroup(TransactionGroupEntity(name = "New trip"))
+            assertTrue(vm.hasUnsavedChanges.value)
+            vm.updateTransactionGroup(null)
+            assertFalse(vm.transactionUiState.value.joinTrip)
+            vm.updateTransactionGroup(TransactionGroupEntity(id = 3, name = "Trip"))
+            assertTrue(vm.transactionUiState.value.joinTrip)
         }
     }
 }

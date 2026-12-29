@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,11 +39,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
+import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.receipt.ReceiptManager
+import com.pennywiseai.tracker.data.trip.tripClaiming
 import com.pennywiseai.tracker.domain.model.AccountType
 import com.pennywiseai.tracker.domain.model.getAccountType
-import com.pennywiseai.tracker.presentation.accounts.displayName
 import com.pennywiseai.tracker.presentation.accounts.icon
 import com.pennywiseai.tracker.presentation.common.ReceiptPreview
 import com.pennywiseai.tracker.presentation.transactions.CountsAsInvested
@@ -54,6 +56,7 @@ import com.pennywiseai.tracker.ui.components.CategoryChip
 import com.pennywiseai.tracker.ui.components.CategoryEditDialog
 import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
+import com.pennywiseai.tracker.ui.components.GroupBottomSheet
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
@@ -68,7 +71,6 @@ import com.pennywiseai.tracker.ui.theme.*
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.money
 import com.pennywiseai.tracker.utils.AppDates
-import com.pennywiseai.tracker.utils.CurrencyFormatter
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -77,93 +79,6 @@ private enum class AccountPickerTarget { FROM, TO }
 
 /** The types on the face of the form; the rest sit under "More types" until picked. */
 private val MAIN_TYPES = listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER)
-
-/**
- * The accounts to pick from, grouped by type, with an optional "none" first. [accounts] is
- * already narrowed by the caller (a transfer's legs share a currency and differ).
- */
-@Composable
-internal fun AccountMenu(
-    expanded: Boolean,
-    accounts: List<AccountBalanceEntity>,
-    selected: AccountBalanceEntity?,
-    onPick: (AccountBalanceEntity?) -> Unit,
-    onDismiss: () -> Unit,
-    noneLabel: String? = null,
-    noneHint: String? = null,
-    // An empty transfer leg is a dead end otherwise: say why and offer to add an account.
-    emptyHint: String? = null,
-    onAddAccount: (() -> Unit)? = null
-) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, shape = MaterialTheme.shapes.large) {
-        if (accounts.isEmpty() && onAddAccount != null) {
-            DropdownMenuItem(
-                text = {
-                    Column {
-                        Text(stringResource(R.string.add_account_title))
-                        emptyHint?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                },
-                onClick = { onDismiss(); onAddAccount() },
-                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) }
-            )
-        }
-        if (noneLabel != null) {
-            SelectableDropdownMenuItem(
-                selected = selected == null,
-                shapes = MenuDefaults.itemShape(0, 1),
-                colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                text = {
-                    Column {
-                        Text(noneLabel)
-                        noneHint?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                },
-                onClick = { onPick(null) },
-                leadingIcon = { Icon(Icons.Default.Block, contentDescription = null) },
-                selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) }
-            )
-        }
-        accounts.groupBy { it.getAccountType() }.forEach { (accountType, accountList) ->
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        text = accountType.displayName(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                onClick = {},
-                enabled = false
-            )
-            accountList.forEachIndexed { index, account ->
-                SelectableDropdownMenuItem(
-                    selected = selected?.id == account.id,
-                    shapes = MenuDefaults.itemShape(index, accountList.size),
-                    colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                    text = {
-                        Column {
-                            Text(account.displayLabel)
-                            Text(
-                                CurrencyFormatter.formatCurrency(account.balance, account.currency),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    },
-                    onClick = { onPick(account) },
-                    leadingIcon = { Icon(accountType.icon, contentDescription = null) },
-                    selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) }
-                )
-            }
-        }
-    }
-}
 
 /** The leading glyph of an account row: the account's type, or a generic bank. */
 @Composable
@@ -188,6 +103,9 @@ fun TransactionTabContent(
     onAddAccount: () -> Unit = {}
 ) {
     val uiState by viewModel.transactionUiState.collectAsStateWithLifecycle()
+    // Without a pick, a running trip takes the row by itself.
+    val groups by viewModel.groups.collectAsStateWithLifecycle()
+    val shownGroup = uiState.group ?: tripClaiming(groups, uiState.transactionType, uiState.isRecurring, uiState.date).takeIf { uiState.joinTrip }
     val categories by viewModel.transactionCategories.collectAsStateWithLifecycle()
     val mostUsedCategories by viewModel.mostUsedCategories.collectAsStateWithLifecycle()
     // Non-null while the create dialog is open: its pre-filled name (#1058).
@@ -204,6 +122,7 @@ fun TransactionTabContent(
     var showMoreTypes by remember { mutableStateOf(false) }
     // Which account picker is open (null = closed). For a TRANSFER this routes the
     // chosen account to either the FROM or TO row; for other types only FROM is used.
+    var showGroupSheet by remember { mutableStateOf(false) }
     var accountPickerTarget by remember { mutableStateOf<AccountPickerTarget?>(null) }
     // The field takes a sum too ("120+35"). The form's amount is always what the sum comes
     // to (empty until it's finished), so Save checks that.
@@ -328,7 +247,7 @@ fun TransactionTabContent(
                         onClick = { focusManager.clearFocus(); accountPickerTarget = AccountPickerTarget.FROM },
                         leading = { AccountGlyph(uiState.selectedAccount) },
                         menu = {
-                            AccountMenu(
+                            AccountPickerSheet(
                                 expanded = accountPickerTarget == AccountPickerTarget.FROM,
                                 accounts = accounts.filter { it.id != uiState.toAccount?.id },
                                 selected = uiState.selectedAccount,
@@ -348,7 +267,7 @@ fun TransactionTabContent(
                         menu = {
                             // Only a different account in the same currency can take the money.
                             val from = uiState.selectedAccount
-                            AccountMenu(
+                            AccountPickerSheet(
                                 expanded = accountPickerTarget == AccountPickerTarget.TO,
                                 accounts = accounts.filter { from == null || (it.id != from.id && it.currency == from.currency) },
                                 selected = uiState.toAccount,
@@ -388,7 +307,7 @@ fun TransactionTabContent(
                         onClick = { focusManager.clearFocus(); accountPickerTarget = AccountPickerTarget.FROM },
                         leading = { AccountGlyph(uiState.selectedAccount) },
                         menu = {
-                            AccountMenu(
+                            AccountPickerSheet(
                                 expanded = accountPickerTarget == AccountPickerTarget.FROM,
                                 accounts = accounts,
                                 selected = uiState.selectedAccount,
@@ -429,6 +348,7 @@ fun TransactionTabContent(
                 stringResource(R.string.add_detail_notes).takeIf { uiState.notes.isNotBlank() },
                 stringResource(R.string.add_detail_reference).takeIf { uiState.reference.isNotBlank() },
                 "${stringResource(R.string.add_detail_tags)} (${uiState.tags.size})".takeIf { uiState.tags.isNotEmpty() },
+                uiState.group?.name,
                 stringResource(R.string.txn_detail_budget_impact).takeIf { uiState.budgetImpactType != null },
                 stringResource(R.string.add_detail_receipt).takeIf { uiState.receiptUri != null }
             )
@@ -442,11 +362,19 @@ fun TransactionTabContent(
                 )
                 if (moreExpanded) {
                     PickerRow(
-                        position = ListItemPosition.Bottom,
+                        position = ListItemPosition.Middle,
                         label = stringResource(R.string.add_field_time),
                         value = timeText,
                         onClick = { focusManager.clearFocus(); showTimePicker = true },
                         leading = { Icon(Icons.Default.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    )
+                    PickerRow(
+                        position = ListItemPosition.Bottom,
+                        label = stringResource(R.string.add_field_group),
+                        value = shownGroup?.name ?: stringResource(R.string.add_no_group),
+                        valueColor = if (shownGroup != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = { focusManager.clearFocus(); showGroupSheet = true },
+                        leading = { Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     )
                 }
             }
@@ -502,6 +430,20 @@ fun TransactionTabContent(
 
             // Room for the Save bar laid over the end of the form.
             Spacer(modifier = Modifier.height(Dimensions.Component.fab + Spacing.xxl))
+        }
+
+        if (showGroupSheet) {
+            GroupBottomSheet(
+                currentGroup = shownGroup,
+                availableGroups = groups,
+                onDismiss = { showGroupSheet = false },
+                onAddToGroup = { id -> viewModel.updateTransactionGroup(groups.find { it.id == id }); showGroupSheet = false },
+                onRemoveFromGroup = { viewModel.updateTransactionGroup(null) },
+                onCreateGroup = { name, note ->
+                    viewModel.updateTransactionGroup(TransactionGroupEntity(name = name, note = note))
+                    showGroupSheet = false
+                }
+            )
         }
 
         // A sheet, not a dropdown menu, so its search field can get the keyboard (#1058).

@@ -13,6 +13,7 @@ import com.pennywiseai.tracker.MainActivity
 import com.pennywiseai.tracker.core.QuickAddIntent
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
+import com.pennywiseai.tracker.data.ledger.resolvedCurrency
 import com.pennywiseai.tracker.data.model.VoiceEntry
 import com.pennywiseai.tracker.data.repository.AppLockRepository
 import com.pennywiseai.tracker.ui.security.BiometricAuthManager

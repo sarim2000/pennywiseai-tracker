@@ -234,7 +234,6 @@
     <string name="txn_item_tag_transfer">Převod</string>
     <string name="txn_item_tag_investment">Investice</string>
     <string name="txn_item_tag_recurring">Opakování</string>
-    <string name="txn_item_tag_business">Podniky</string>
     <string name="txn_item_tag_excluded">Vyloučeny</string>
     <!-- A split row in a category-filtered list: its full amount, e.g. "Split of ₹10,000" -->
     <string name="txn_item_balance_after">Zůst. %1$s</string>

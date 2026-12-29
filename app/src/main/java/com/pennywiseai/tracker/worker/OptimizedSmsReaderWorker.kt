@@ -192,6 +192,8 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                 // still count as tracked while its own rows are being rebuilt.
                 val trackedAccounts = accountBalanceRepository.getEveryLatestBalanceOnce()
                     .mapTo(HashSet()) { it.bankName to it.accountLast4 }
+                val listedAccounts = accountBalanceRepository.getAllLatestBalancesOnce()
+                    .mapTo(HashSet()) { it.bankName to it.accountLast4 }
                 // Rows the scan saves; transfers among them move far accounts once it ends.
                 val rowsToSettle = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
                 // When the scan may move its cursor: saved only once those rows are settled.
@@ -275,6 +277,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                             accountsBeforeRebuild = accountsBeforeRebuild,
                             rebuildStartedAt = rebuildStartedAt,
                             trackedAccounts = trackedAccounts,
+                            listedAccounts = listedAccounts,
                             rebuiltMessages = rebuiltMessages,
                             atmCashWallets = if (userPreferencesRepository.atmCashToWallet.first()) {
                                 accountBalanceRepository.getAllLatestBalancesOnce().cashWallets()

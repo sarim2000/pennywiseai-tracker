@@ -1,9 +1,9 @@
 package com.pennywiseai.tracker.data.model
 
 import com.pennywiseai.shared.domain.mapping.SharedCategoryMapping
+import com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
-import com.pennywiseai.tracker.data.mapper.BuiltinCategoryNames
 import java.math.BigDecimal
 import java.time.LocalDate
 

@@ -4,6 +4,7 @@ import com.pennywiseai.tracker.data.database.entity.BudgetEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
+import com.pennywiseai.tracker.data.database.entity.BudgetScope
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.forTotals
 import java.math.BigDecimal
@@ -203,9 +204,11 @@ internal suspend fun homeBudgetSummary(
  * The budget Home's hero leads with: a spending limit on all expenses whose window runs
  * today. A monthly one wins, since the hero speaks of the month; otherwise the longest
  * window. One limited to some accounts or a profile isn't all expenses. Null when there's
- * none. The Budget widget shows the same budget (#1420).
+ * none. The Budget widget shows the same budget (#1420). With Home on one profile
+ * ([profileId]), only that profile's own budget for all its spending will do: the overall
+ * one counts everyone's.
  */
-internal fun BudgetOverallSummary.heroBudgetGroup(today: LocalDate): BudgetGroupSpending? = groups.filter {
-    it.coversAllSpending && it.group.budget.groupType == BudgetGroupType.LIMIT && it.hasLimit &&
+internal fun BudgetOverallSummary.heroBudgetGroup(today: LocalDate, profileId: Long? = null): BudgetGroupSpending? = groups.filter {
+    it.isTrackingAllExpenses && it.group.budget.scope == BudgetScope(profileId) && it.group.budget.groupType == BudgetGroupType.LIMIT && it.hasLimit &&
         it.windowDays > 0 && !today.isBefore(it.windowStart) && !today.isAfter(it.windowEnd)
 }.maxWithOrNull(compareBy({ it.periodType == BudgetPeriodType.MONTHLY }, { it.windowDays }))

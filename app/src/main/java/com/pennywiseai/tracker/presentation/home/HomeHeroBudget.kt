@@ -15,8 +15,8 @@ import java.time.temporal.ChronoUnit
  * hero shows this month's spending instead. The summary is in one currency, so its
  * figures never mix currencies.
  */
-internal fun BudgetOverallSummary.heroBudget(today: LocalDate): HomeHeroBudget? {
-    val group = heroBudgetGroup(today) ?: return null
+internal fun BudgetOverallSummary.heroBudget(today: LocalDate, profileId: Long? = null): HomeHeroBudget? {
+    val group = heroBudgetGroup(today, profileId) ?: return null
     return HomeHeroBudget(
         budgetId = group.group.budget.id,
         name = group.group.budget.name.takeUnless {

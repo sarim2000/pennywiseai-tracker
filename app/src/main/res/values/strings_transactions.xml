@@ -239,6 +239,8 @@
     <string name="txn_list_undo">Undo</string>
     <string name="txn_list_selected_count">%1$d selected</string>
     <string name="txn_list_exit_selection">Exit selection</string>
+    <!-- Menu item and title: pick transactions to edit together. -->
+    <string name="txn_list_select">Select</string>
     <string name="txn_list_select_all">Select all</string>
     <string name="txn_list_mark_as_transfer">Mark as transfer</string>
     <string name="txn_list_change_category">Change category</string>

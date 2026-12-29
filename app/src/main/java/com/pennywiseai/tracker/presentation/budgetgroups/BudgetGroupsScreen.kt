@@ -60,6 +60,7 @@ import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.DockNavAction
 import com.pennywiseai.tracker.ui.components.LocalNavDock
 import com.pennywiseai.tracker.ui.components.NavDockAction
+import com.pennywiseai.tracker.ui.components.OnTabReselect
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.PinWidgetMenu
 import com.pennywiseai.tracker.ui.components.ScrubLineChart
@@ -387,6 +388,7 @@ private fun BudgetGroupsContent(
     val hasAnimated = rememberEntranceDone()
 
     val lazyListState = rememberLazyListState()
+    OnTabReselect { lazyListState.animateScrollToItem(0) }
 
     // Opened on one budget: scroll to it and open its details, once the list is in. Saveable,
     // so a rotation or a refreshed list doesn't do it again after the user has moved on.

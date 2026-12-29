@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -137,9 +139,23 @@ fun ChatScreen(
     val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
 
+    // Reading back through the chat holds it still while a reply comes in; reaching the end
+    // again, or sending a message, follows the reply once more.
+    var following by remember { mutableStateOf(true) }
+    val dragged by listState.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragged) {
+        if (dragged) following = false
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { !listState.isScrollInProgress && !listState.canScrollForward }.collect { if (it) following = true }
+    }
+    LaunchedEffect(messages.size) {
+        if (messages.lastOrNull()?.isUser == true) following = true
+    }
+
     // Auto-scroll to bottom when new messages arrive
     LaunchedEffect(messages.size, currentResponse) {
-        if (messages.isNotEmpty() || currentResponse.isNotEmpty()) {
+        if (following && (messages.isNotEmpty() || currentResponse.isNotEmpty())) {
             scope.launch {
                 listState.animateScrollToItem(
                     index = if (currentResponse.isNotEmpty()) messages.size else messages.size - 1

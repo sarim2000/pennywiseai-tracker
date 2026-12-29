@@ -50,6 +50,7 @@ import com.pennywiseai.tracker.navigation.PlanSection
 import com.pennywiseai.tracker.presentation.goals.GoalsSection
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.LocalNavDock
+import com.pennywiseai.tracker.ui.components.OnTabReselect
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
 import com.pennywiseai.tracker.ui.effects.rememberOverscrollFlingBehavior
@@ -186,6 +187,7 @@ internal fun PlanListScreen(host: PlanTabHost, actions: @Composable () -> Unit =
     val scrollBehaviorLarge = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val hazeState = remember { HazeState() }
     val listState = rememberLazyListState()
+    OnTabReselect { listState.animateScrollToItem(0) }
     PennyWiseScaffold(
         modifier = Modifier.nestedScroll(scrollBehaviorLarge.nestedScrollConnection),
         containerColor = Color.Transparent,

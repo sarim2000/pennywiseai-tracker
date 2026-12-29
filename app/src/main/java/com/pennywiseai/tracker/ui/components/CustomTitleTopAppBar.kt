@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.ui.components
 
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -97,6 +98,13 @@ fun CustomTitleTopAppBar(
     val actions: @Composable () -> Unit = {
         if (revealAmountsAction) RevealAmountsAction()
         actionContent()
+    }
+
+    // Scrolling a list from code doesn't reach the header, so it opens by itself.
+    OnTabReselect {
+        val bar = scrollBehaviorLarge.state
+        bar.contentOffset = 0f
+        animate(bar.heightOffset, 0f) { value, _ -> bar.heightOffset = value }
     }
 
     // LargeTopAppBar — only when we have a separate large behavior

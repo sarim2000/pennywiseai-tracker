@@ -5,8 +5,8 @@ import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.DecayAnimationSpec
 import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.ScrollableState
@@ -283,19 +283,14 @@ fun Modifier.overScrollOutOfBound(
 }
 
 /**
- * The speed, in px/s, at which a fling ends. The default (0.1) keeps the list "scrolling" for over a
- * second after it looks still, and a tap on a scrolling list only stops it instead of clicking.
- */
-private const val FlingStopVelocity = 20f
-
-/**
  * You should use it with [overScrollVertical]
- * @param decaySpec You can use instead [rememberSplineBasedDecay]
+ * @param decaySpec Android's own curve by default, so a flick travels as far as in other apps. It also
+ * ends when the list looks still: a tap on a list that is "scrolling" only stops it (#1917).
  * @param getScrollState Pass in your [ScrollableState], for [LazyColumn]/[LazyRow] , it's [LazyListState]
  */
 @Composable
 fun rememberOverscrollFlingBehavior(
-    decaySpec: DecayAnimationSpec<Float> = exponentialDecay(absVelocityThreshold = FlingStopVelocity),
+    decaySpec: DecayAnimationSpec<Float> = rememberSplineBasedDecay(),
     getScrollState: () -> ScrollableState,
 ): FlingBehavior = remember(decaySpec, getScrollState) {
     object : FlingBehavior {

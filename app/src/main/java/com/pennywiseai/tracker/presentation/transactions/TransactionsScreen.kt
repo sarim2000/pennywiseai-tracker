@@ -61,6 +61,7 @@ import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.*
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
+import com.pennywiseai.tracker.ui.components.OnTabReselect
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.text
 import com.pennywiseai.tracker.ui.components.skeleton.TransactionItemSkeleton
@@ -212,11 +213,16 @@ fun TransactionsScreen(
     val listState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState()
     }
-    // A new search starts at its first result, not under the old scroll position (#1685).
-    var scrolledFor by rememberSaveable { mutableStateOf(searchQuery) }
-    LaunchedEffect(searchQuery) {
-        if (searchQuery != scrolledFor) {
-            scrolledFor = searchQuery
+    OnTabReselect { listState.animateScrollToItem(0) }
+    // A new search, filter or order starts at its first row, not under the old scroll position (#1685).
+    val listedBy = listOf(
+        searchQuery, selectedPeriod, customDateRange, transactionTypeFilter, categoryFilter, categoriesFilter,
+        selectedProfileId, accountFilter, leftOutAccounts, tagFilter, alsoTagFilter, selectedCurrency, sortOption
+    ).toString()
+    var scrolledFor by rememberSaveable { mutableStateOf(listedBy) }
+    LaunchedEffect(listedBy) {
+        if (listedBy != scrolledFor) {
+            scrolledFor = listedBy
             listState.scrollToItem(0)
         }
     }

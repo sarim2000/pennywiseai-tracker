@@ -454,6 +454,8 @@ fun HomeScreen(
                                 currentMonthIncome = uiState.currentMonthIncome,
                                 currentMonthExpenses = uiState.currentMonthExpenses,
                                 currentMonthLent = uiState.currentMonthLent,
+                                // Already in Expenses when card purchases count there (#705).
+                                currentMonthOnCards = if (uiState.countCreditCardAsExpense) BigDecimal.ZERO else uiState.currentMonthCreditCard,
                                 currentMonthTotal = uiState.currentMonthTotal,
                                 spendingHistory = uiState.spendingHistory,
                                 lastMonthSpendingHistory = uiState.lastMonthSpendingHistory,
@@ -472,6 +474,7 @@ fun HomeScreen(
                                 onOpenIncome = { openFigureRows(TransactionTypeFilter.INCOME, heroRowsEnd) },
                                 // Spending (card spend too) when that's how Home counts this figure.
                                 onOpenExpenses = { openFigureRows(defaultTypeFilter(uiState.countCreditCardAsExpense), heroRowsEnd) },
+                                onOpenOnCards = { openFigureRows(TransactionTypeFilter.CREDIT, heroRowsEnd) },
                                 onOpenNetWorth = { onNavigateToNetWorth(uiState.selectedCurrency) },
                                 // Safe to spend is the hero's foot, not a second money card under it.
                                 footer = safeToSpend?.takeIf { showSafeToSpend }?.let { state ->

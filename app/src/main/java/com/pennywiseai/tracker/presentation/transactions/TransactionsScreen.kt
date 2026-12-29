@@ -61,6 +61,7 @@ import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.*
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
+import com.pennywiseai.tracker.ui.components.OnTabReselect
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.text
 import com.pennywiseai.tracker.ui.components.skeleton.TransactionItemSkeleton
@@ -212,11 +213,23 @@ fun TransactionsScreen(
     val listState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState()
     }
-    // A new search starts at its first result, not under the old scroll position (#1685).
-    var scrolledFor by rememberSaveable { mutableStateOf(searchQuery) }
-    LaunchedEffect(searchQuery) {
-        if (searchQuery != scrolledFor) {
-            scrolledFor = searchQuery
+    OnTabReselect { listState.animateScrollToItem(0) }
+    // A new search, filter or order starts at its first row, not under the old scroll position (#1685).
+    // Currency isn't here: it settles only once preferences load, which would lose a restored position.
+    val listedBy = listOf(
+        searchQuery, selectedPeriod, customDateRange, transactionTypeFilter, categoryFilter, categoriesFilter,
+        selectedProfileId, accountFilter, leftOutAccounts, tagFilter, alsoTagFilter, budgetScopeName != null, sortOption
+    ).toString()
+    val resetFilters = {
+        viewModel.resetFilters()
+        // For a currency alone, which [listedBy] doesn't hold.
+        scope.launch { listState.scrollToItem(0) }
+        Unit
+    }
+    var scrolledFor by rememberSaveable { mutableStateOf(listedBy) }
+    LaunchedEffect(listedBy) {
+        if (listedBy != scrolledFor) {
+            scrolledFor = listedBy
             listState.scrollToItem(0)
         }
     }
@@ -289,6 +302,7 @@ fun TransactionsScreen(
             add(
                 ActiveFilter("currency", selectedCurrency, Icons.Default.CurrencyExchange) {
                     viewModel.selectCurrency(primaryVisibleCurrency)
+                    scope.launch { listState.scrollToItem(0) }
                 }
             )
         }
@@ -624,7 +638,7 @@ fun TransactionsScreen(
             ) {
                 ActiveFiltersRow(
                     filters = activeFilters,
-                    onClearAll = viewModel::resetFilters,
+                    onClearAll = resetFilters,
                     modifier = Modifier.padding(bottom = Spacing.smd)
                 )
             }
@@ -667,7 +681,10 @@ fun TransactionsScreen(
                                 CurrencyPickerPill(
                                     selectedCurrency = selectedCurrency,
                                     availableCurrencies = availableCurrencies,
-                                    onCurrencySelected = { viewModel.selectCurrency(it) }
+                                    onCurrencySelected = {
+                                        viewModel.selectCurrency(it)
+                                        scope.launch { listState.scrollToItem(0) }
+                                    }
                                 )
                             }
                         } else {
@@ -749,7 +766,7 @@ fun TransactionsScreen(
                             selectedPeriod = selectedPeriod,
                             // Sort orders, the period has its own message: neither hides rows by itself.
                             hasFilters = activeFilters.any { it.key != "period" && it.key != "sort" },
-                            onClearFilters = viewModel::resetFilters,
+                            onClearFilters = resetFilters,
                             onShowAllTime = {
                                 viewModel.clearCustomDateRange()
                                 viewModel.selectPeriod(TimePeriod.ALL)
@@ -874,7 +891,7 @@ fun TransactionsScreen(
                     viewModel.clearCategoriesFilter()
                 }
             },
-            onClearAll = viewModel::resetFilters,
+            onClearAll = resetFilters,
             onDismiss = { showFiltersSheet = false }
         )
     }

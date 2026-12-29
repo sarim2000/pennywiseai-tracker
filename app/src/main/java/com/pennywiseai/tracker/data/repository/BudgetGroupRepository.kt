@@ -523,7 +523,7 @@ class BudgetGroupRepository @Inject constructor(
                 scopesFor(groups.map { it.budget })
             ) { allTxs0, carryTxs, scopes ->
                 val allTxs = allTxs0.forTotals()
-                val pastPayments = if (isCurrentMonth) carryTxs.forTotals().map { it.transaction } else emptyList()
+                val pastPayments = if (isCurrentMonth) carryTxs.forTotals() else emptyList()
                 val parentOf = parentOf()
                 val groupSpendings = perBudgetWindows.map { (group, windows) ->
                     val budget = group.budget
@@ -591,7 +591,7 @@ class BudgetGroupRepository @Inject constructor(
                             displayedIsLive = isCurrentWeekInCurrentMonth(displayWindow, today, isCurrentMonth),
                             carry = carryIn(currency, group, carryWindows[budget.id]?.let { carryTxs.within(it).countedBy(group, scopes) }, parentOf),
                             parentOf = parentOf,
-                            history = PayeeHistory.before(displayWindow.start, pastPayments),
+                            history = PayeeHistory.before(displayWindow.start, pastPayments.countedBy(group, scopes).map { it.transaction }),
                             scopeName = scopes.name(budget.scope)
                         )
                     }

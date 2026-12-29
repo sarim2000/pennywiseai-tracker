@@ -265,9 +265,9 @@ data class BudgetGroupSpendingRaw(
     /** Every row read, reaching [PayeeHistory.DAYS] back from each current window. */
     val readTransactions: List<TransactionWithSplits> = emptyList()
 ) {
-    /** How the payees of [budgetId]'s current window were paid the month before it. */
-    fun payeeHistory(budgetId: Long): PayeeHistory = currentWindows[budgetId]
-        ?.let { PayeeHistory.before(it.start, readTransactions.map { row -> row.transaction }) } ?: PayeeHistory.EMPTY
+    /** How [group]'s accounts paid its payees the month before its current window. */
+    fun payeeHistory(group: BudgetWithCategories): PayeeHistory = currentWindows[group.budget.id]
+        ?.let { PayeeHistory.before(it.start, readTransactions.countedBy(group, scopes).map { row -> row.transaction }) } ?: PayeeHistory.EMPTY
 
     /**
      * The transactions in [budgetId]'s current window as the Budgets screen counts

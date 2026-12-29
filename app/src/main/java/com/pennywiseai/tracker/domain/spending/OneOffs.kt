@@ -20,7 +20,13 @@ enum class PayeeRhythm {
 }
 
 /** One payment a total counts: who was paid, and how much of it counts. */
-data class Payment(val payee: String, val amount: BigDecimal, val rhythm: PayeeRhythm = PayeeRhythm.UNKNOWN)
+data class Payment(
+    val payee: String,
+    val amount: BigDecimal,
+    val rhythm: PayeeRhythm = PayeeRhythm.UNKNOWN,
+    /** [amount] by the budget line it counts toward, for a caller that takes refunds off per line. */
+    val byLine: Map<String, BigDecimal> = emptyMap()
+)
 
 /** What each payee was paid in the [DAYS] days before a period. */
 class PayeeHistory private constructor(private val byPayee: Map<String, List<TransactionEntity>>) {
@@ -57,14 +63,14 @@ class PayeeHistory private constructor(private val byPayee: Map<String, List<Tra
 private fun payeeKey(name: String) = name.trim().lowercase()
 
 /**
- * How much of [payments] (one currency, one period, [daysElapsed] days in) won't repeat
- * this period, such as rent, so [projectedSpend] counts it once. The payee was paid just
+ * The [payments] (one currency, one period, [daysElapsed] days in) that won't repeat
+ * this period, such as rent, so [projectedSpend] counts them once. The payee was paid just
  * once, and is one paid monthly; or, for a payee not seen last month, this is the only
  * other payment so far, or it's over 3× the median payment and over a week of the everyday
  * spending (the smaller 80% of payments, by count).
  */
-fun oneOffTotal(payments: List<Payment>, daysElapsed: Int): BigDecimal {
-    if (payments.isEmpty() || daysElapsed < 1) return BigDecimal.ZERO
+fun oneOffs(payments: List<Payment>, daysElapsed: Int): List<Payment> {
+    if (payments.isEmpty() || daysElapsed < 1) return emptyList()
     val once = payments.groupBy { payeeKey(it.payee) }.values.mapNotNull { it.singleOrNull() }
     val bills = once.filter { it.rhythm == PayeeRhythm.MONTHLY }
     val sizes = (payments - bills.toSet()).map { it.amount }.sorted()
@@ -76,8 +82,12 @@ fun oneOffTotal(payments: List<Payment>, daysElapsed: Int): BigDecimal {
                 (it.amount > median * BigDecimal(3) && it.amount * BigDecimal(daysElapsed) > everyday * BigDecimal(7))
             )
     }
-    return (bills + big).fold(BigDecimal.ZERO) { sum, payment -> sum + payment.amount }
+    return bills + big
 }
+
+/** What [oneOffs] add up to. */
+fun oneOffTotal(payments: List<Payment>, daysElapsed: Int): BigDecimal =
+    oneOffs(payments, daysElapsed).fold(BigDecimal.ZERO) { sum, payment -> sum + payment.amount }
 
 /**
  * What a period should end at: [oneOff] ([oneOffTotal]) counted once, the rest of

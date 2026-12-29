@@ -9,7 +9,7 @@ import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.domain.spending.BudgetRollover
 import com.pennywiseai.tracker.domain.spending.PayeeHistory
 import com.pennywiseai.tracker.domain.spending.Payment
-import com.pennywiseai.tracker.domain.spending.oneOffTotal
+import com.pennywiseai.tracker.domain.spending.oneOffs
 import com.pennywiseai.tracker.utils.Money
 import java.math.BigDecimal
 import java.math.MathContext
@@ -193,9 +193,9 @@ internal suspend fun budgetSpend(
 }
 
 /**
- * How much of what [group] counts in [transactions] won't repeat this period
- * ([oneOffTotal]), so a forecast doesn't multiply it. Refunds come off it, as they may be
- * for one of those, up to what their line spent. Counts rows and converts as [budgetSpend] does.
+ * How much of what [group] counts in [transactions] won't repeat this period ([oneOffs]), so a
+ * forecast doesn't multiply it. Each line's part is at most what the line has left after its
+ * refunds. Counts rows and converts as [budgetSpend] does.
  */
 internal suspend fun budgetOneOffs(
     group: BudgetWithCategories,
@@ -207,27 +207,31 @@ internal suspend fun budgetOneOffs(
 ): BigDecimal {
     val lineOf = group.paceLineOf(parentOf)
     val types = group.categories.mapNotNull { it.matchType }.toSet()
-    val spent = mutableMapOf<String, BigDecimal>()
-    val refunded = mutableMapOf<String, BigDecimal>()
+    val left = mutableMapOf<String, BigDecimal>()
     val payments = transactions.forTotals().mapNotNull { row ->
         val tx = row.transaction
-        val counted = when {
+        val byLine = mutableMapOf<String, BigDecimal>()
+        when {
             tx.transactionType == TransactionType.INCOME -> {
                 val line = tx.budgetCategory?.takeIf { tx.budgetImpactType == BudgetImpactType.DEDUCT_SPENT }?.let(lineOf)
-                if (line != null) convert(tx.currency, tx.amount)?.let { refunded.merge(line, it, BigDecimal::add) }
-                return@mapNotNull null
+                if (line != null) convert(tx.currency, tx.amount)?.let { left.merge(line, -it, BigDecimal::add) }
             }
-            tx.transactionType == TransactionType.TRANSFER -> return@mapNotNull null
+            tx.transactionType == TransactionType.TRANSFER -> Unit
             tx.transactionType in BudgetGroupRepository.BUDGET_TYPE_BUCKETS ->
-                if (tx.transactionType.name in types) tx.amount else BigDecimal.ZERO
-            else -> row.getAmountByCategory().entries.sumOf { (category, amount) ->
-                val line = lineOf(countedCategory(category)) ?: return@sumOf BigDecimal.ZERO
-                convert(tx.currency, amount)?.let { spent.merge(line, it, BigDecimal::add) }
-                amount
+                if (tx.transactionType.name in types) {
+                    convert(tx.currency, tx.amount)?.let { byLine[PaceLines.typeLine(tx.transactionType.name)] = it }
+                }
+            else -> for ((category, amount) in row.getAmountByCategory()) {
+                val line = lineOf(countedCategory(category)) ?: continue
+                convert(tx.currency, amount)?.let { byLine.merge(line, it, BigDecimal::add) }
             }
         }
-        if (counted.signum() <= 0) null else convert(tx.currency, counted)?.let { Payment(tx.merchantName, it, history.rhythmOf(tx)) }
+        byLine.forEach { (line, amount) -> left.merge(line, amount, BigDecimal::add) }
+        val counted = byLine.values.fold(BigDecimal.ZERO, BigDecimal::add)
+        if (counted.signum() <= 0) null else Payment(tx.merchantName, counted, history.rhythmOf(tx), byLine)
     }
-    val refunds = refunded.entries.sumOf { (line, amount) -> amount.min(spent[line] ?: BigDecimal.ZERO) }
-    return (oneOffTotal(payments, daysElapsed) - refunds).max(BigDecimal.ZERO)
+    return oneOffs(payments, daysElapsed).flatMap { it.byLine.entries }
+        .groupBy({ it.key }, { it.value })
+        .map { (line, amounts) -> amounts.fold(BigDecimal.ZERO, BigDecimal::add).min(left.getValue(line)).max(BigDecimal.ZERO) }
+        .fold(BigDecimal.ZERO, BigDecimal::add)
 }

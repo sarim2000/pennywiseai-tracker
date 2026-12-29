@@ -63,6 +63,8 @@ class BudgetOneOffsTest {
             .copy(budgetCategory = "Rent", budgetImpactType = BudgetImpactType.DEDUCT_SPENT)
         assertEquals(0, oneOffs(budget(), rent, refund))
         assertEquals(20000, oneOffs(budget("Food", "Rent"), rent, refund.copy(budgetCategory = "Travel")))
+        // A grocery refund isn't the landlord's: the rent still counts once, in full.
+        assertEquals(20000, oneOffs(budget(), rent, refund.copy(amount = BigDecimal("300"), budgetCategory = "Food")))
         // The total floors a refund at its category's spend, so nothing comes off for one with none.
         assertEquals(20000, oneOffs(budget(), rent, refund.copy(budgetCategory = "Travel")))
     }

@@ -133,7 +133,7 @@ class BudgetSummaryProvider @Inject constructor(
                 displayCurrency = displayCurrency,
                 baseCurrency = baseCurrency,
                 parentOf = raw.parentOf,
-                history = raw.payeeHistory(group.budget.id),
+                history = raw.payeeHistory(group),
                 scopeName = raw.scopes.name(group.budget.scope),
                 carry = raw.carryFor(group, displayCurrency, baseCurrency) { fromCurrency, amount ->
                     currencyConversionService.convertAmountOrNull(amount, fromCurrency, displayCurrency)

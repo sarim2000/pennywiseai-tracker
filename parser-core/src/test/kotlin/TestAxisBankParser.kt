@@ -501,6 +501,22 @@ UPI/P2M/1234567890124/ABC123 Not You? SMS BLOCKCARD XX0023 to +919951860002 - Ax
                 )
             ),
 
+            // A failed noun-form debit moved no money: the shortcut must not
+            // admit it (the verb-keyword check rejected this shape before).
+            ParserTestCase(
+                name = "Debit INR noun form - failed transaction is not a transaction",
+                message = "Debit INR 500.00 from Axis Bank A/c XX0000 failed due to insufficient funds. Please try again.",
+                sender = "AD-AXISBK-S",
+                shouldParse = false
+            ),
+
+            ParserTestCase(
+                name = "Credit INR noun form - declined transaction is not a transaction",
+                message = "Credit INR 500.00 to Axis Bank A/c XX0000 declined. Please try again.",
+                sender = "JM-AXISBK-S",
+                shouldParse = false
+            ),
+
             // IMPS narration has no payee: the timestamp after "at" must not
             // become the merchant, and the RRN is the reference.
             ParserTestCase(

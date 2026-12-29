@@ -372,6 +372,15 @@ class AxisBankParser : BaseIndianBankParser() {
         // "Debit INR 500.00 Axis Bank A/c …" / "Credit INR …" states the direction
         // with a noun, so the base checks (which look for "debited"/"credited") miss it.
         if (DEBIT_INR.containsMatchIn(message) || CREDIT_INR.containsMatchIn(message)) {
+            // Explicit failure/decline notices move no money. Scoped to the
+            // noun shortcut: verb-form alerts keep their existing handling.
+            if (lowerMessage.contains("failed") ||
+                lowerMessage.contains("declined") ||
+                lowerMessage.contains("insufficient funds") ||
+                lowerMessage.contains("insufficient balance")
+            ) {
+                return false
+            }
             return true
         }
 

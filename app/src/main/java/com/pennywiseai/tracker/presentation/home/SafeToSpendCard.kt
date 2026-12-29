@@ -78,6 +78,7 @@ import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.money
 import com.pennywiseai.tracker.ui.theme.spending
 import com.pennywiseai.tracker.ui.theme.success
+import com.pennywiseai.tracker.ui.theme.tabular
 import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.Money
@@ -518,13 +519,13 @@ private fun AffordCheck(state: SafeToSpendUi, goalNeeds: List<GoalNeed>, askPric
                 perDay != null -> stringResource(R.string.afford_left, money(answer.left), money(perDay), until)
                 else -> stringResource(R.string.afford_nothing_left, until)
             },
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.tabular(),
         )
         answer.goalsMissed?.let { missed ->
             Text(
                 text = needs.singleOrNull()?.let { stringResource(R.string.afford_goal, it.name, money(missed)) }
                     ?: stringResource(R.string.afford_goals, money(missed)),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.tabular(),
             )
         }
         IncompleteLine(state.cardsNeedingBill.size)

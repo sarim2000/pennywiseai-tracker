@@ -65,7 +65,7 @@ class AffordTest {
         return GoalDetail(GoalRules.progress(goal, rows, today), rows)
     }
 
-    private fun needs(vararg goals: GoalDetail) = goalNeeds(goals.toList(), start, LocalDate.of(2026, 12, 31)).map { it.amount.toPlainString() }
+    private fun needs(vararg goals: GoalDetail) = goalNeeds(goals.toList(), start, today).map { it.amount.toPlainString() }
 
     @Test fun `a goal needs its monthly share, less what went in this period`() {
         val due = LocalDate.of(2027, 4, 1)
@@ -88,6 +88,9 @@ class AffordTest {
     @Test fun `money taken back out raises the share, it isn't owed at once`() =
         assertEquals(listOf("3000"), needs(goal("12000", LocalDate.of(2027, 4, 1), start.minusDays(5) to "4000", today to "-4000")))
 
-    @Test fun `a contribution dated after the period doesn't cover this one`() =
-        assertEquals(listOf("2250"), needs(goal("12000", LocalDate.of(2027, 4, 1), LocalDate.of(2027, 1, 5) to "3000")))
+    @Test fun `a contribution dated ahead isn't put aside yet`() {
+        val due = LocalDate.of(2027, 4, 1)
+        assertEquals(listOf("3000"), needs(goal("12000", due, today.plusDays(3) to "3000")))
+        assertEquals(listOf("3000"), needs(goal("12000", due, LocalDate.of(2027, 1, 5) to "12000")))
+    }
 }

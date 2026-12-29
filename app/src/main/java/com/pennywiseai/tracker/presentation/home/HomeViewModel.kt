@@ -207,7 +207,7 @@ class HomeViewModel @Inject constructor(
      */
     val goalNeeds: StateFlow<List<GoalNeed>> by lazy {
         combine(
-            today.flatMapLatest { goalRepository.observeGoalDetails(it) },
+            today.flatMapLatest { day -> goalRepository.observeGoalDetails(day).map { day to it } },
             userPreferencesRepository.selectedProfileId,
             currentCycleWindow,
             combine(
@@ -215,8 +215,8 @@ class HomeViewModel @Inject constructor(
                 userPreferencesRepository.displayCurrency,
                 currencyConversionService.getAllRatesFlow(),
             ) { unified, display, _ -> display.takeIf { unified } },
-        ) { goals, selected, (start, end), display ->
-            goalNeeds(goals.filter { it.progress.goal.isListedIn(selected) }, start, end).map { need ->
+        ) { (day, goals), selected, (start, _), display ->
+            goalNeeds(goals.filter { it.progress.goal.isListedIn(selected) }, start, day).map { need ->
                 if (display == null || need.currency == display) need
                 else convert(need.amount, need.currency, display)?.let { need.copy(currency = display, amount = it) } ?: need
             }

@@ -50,15 +50,17 @@ fun SafeToSpend.afford(price: BigDecimal, goalsNeed: BigDecimal): Affordability 
 }
 
 /**
- * What each goal in progress still needs between [periodStart] and [periodEnd] to its even
+ * What each goal in progress on [today] still needs, from [periodStart], to its even
  * monthly share: the share as it stood when the period began, less what went in since.
  * Money taken back out isn't owed again at once: it only raises the share. Goals already
- * given their share this period are left out.
+ * given their share this period are left out. A deposit dated ahead isn't put aside yet.
  */
-fun goalNeeds(goals: List<GoalDetail>, periodStart: LocalDate, periodEnd: LocalDate): List<GoalNeed> = goals.mapNotNull { (progress, contributions) ->
+fun goalNeeds(goals: List<GoalDetail>, periodStart: LocalDate, today: LocalDate): List<GoalNeed> = goals.mapNotNull { (current, contributions) ->
+    val made = contributions.filter { !it.date.isAfter(today) }
+    val progress = GoalRules.progress(current.goal, made, today)
     if (progress.status != GoalStatus.IN_PROGRESS) return@mapNotNull null
     val goal = progress.goal
-    val paid = contributions.filter { it.date in periodStart..periodEnd }
+    val paid = made.filter { !it.date.isBefore(periodStart) }
         .fold(BigDecimal.ZERO) { sum, c -> sum + c.amount }.max(BigDecimal.ZERO)
     val months = GoalRules.monthsLeft(periodStart, goal.dueDate)
     val share = (progress.left + paid).divide(BigDecimal(months), 0, RoundingMode.UP)

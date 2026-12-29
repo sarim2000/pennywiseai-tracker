@@ -52,7 +52,7 @@ data class BudgetStatus(
      * used up, not missing ([com.pennywiseai.tracker.data.repository.BudgetGroupSpending.hasLimit]).
      */
     val hasLimit: Boolean = limit.signum() > 0,
-    /** The part of [spent] on once-only big payments: [projected] counts it once. */
+    /** The part of [spent] that won't repeat: [projected] counts it once. */
     val oneOff: BigDecimal = BigDecimal.ZERO,
 ) {
     val isRunning: Boolean get() = hasLimit && daysElapsed in 1..windowDays
@@ -110,7 +110,7 @@ object InsightRules {
 
     /**
      * Over the limit (or at it with days to go), or on pace to pass it once a quarter
-     * of the window has gone (day-one rent isn't a trend, and is only ever counted once). A currency whose budgets are
+     * of the window has gone (day-one rent isn't a trend), one-offs counted once ([BudgetStatus.oneOff]). A currency whose budgets are
      * all on track gets one "on track" line, unless a figure is incomplete.
      */
     internal fun budgets(budgets: List<BudgetStatus>, period: String): List<Insight> {

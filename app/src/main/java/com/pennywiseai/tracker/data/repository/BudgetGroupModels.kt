@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.database.entity.isCardBill
 import com.pennywiseai.tracker.domain.model.BudgetScopeName
 import com.pennywiseai.tracker.domain.model.BudgetScopes
+import com.pennywiseai.tracker.domain.spending.PayeeHistory
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -143,7 +144,7 @@ data class BudgetGroupSpending(
     val hasUnconvertedSpend: Boolean = false,
     /** What a budget limited to some accounts or one profile covers; null when it covers everything. */
     val scopeName: BudgetScopeName? = null,
-    /** The part of [totalActual] that went on once-only big payments ([budgetOneOffs]): a forecast counts it once. */
+    /** The part of [totalActual] that won't repeat this period ([budgetOneOffs]): a forecast counts it once. */
     val oneOffSpend: BigDecimal = BigDecimal.ZERO
 ) {
     /** Stands for all of the user's spending: no categories, and not limited to some accounts or a profile. */
@@ -260,8 +261,14 @@ data class BudgetGroupSpendingRaw(
     /** Sub-category → parent name, for [budgetSpend]: live totals and [budgetCarry] alike. */
     val parentOf: Map<String, String> = emptyMap(),
     /** For [countedBy]: [allTransactions] and [prevCycleTransactions] hold every account's rows. */
-    val scopes: BudgetScopes = BudgetScopes()
+    val scopes: BudgetScopes = BudgetScopes(),
+    /** Every row read, reaching [PayeeHistory.DAYS] back from each current window. */
+    val readTransactions: List<TransactionWithSplits> = emptyList()
 ) {
+    /** How the payees of [budgetId]'s current window were paid the month before it. */
+    fun payeeHistory(budgetId: Long): PayeeHistory = currentWindows[budgetId]
+        ?.let { PayeeHistory.before(it.start, readTransactions.map { row -> row.transaction }) } ?: PayeeHistory.EMPTY
+
     /**
      * The transactions in [budgetId]'s current window as the Budgets screen counts
      * them (up to today), or null without one.

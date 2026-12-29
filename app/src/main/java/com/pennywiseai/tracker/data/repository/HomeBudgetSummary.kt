@@ -161,7 +161,7 @@ internal suspend fun homeBudgetSummary(
             carry = carry.amount.amount,
             carryGap = carry.gap,
             scopeName = raw.scopes.name(group.budget.scope),
-            oneOffSpend = budgetOneOffs(group, transactions, raw.parentOf, daysElapsed, toDisplay)
+            oneOffSpend = budgetOneOffs(group, transactions, raw.parentOf, daysElapsed, raw.payeeHistory(group.budget.id), toDisplay)
         )
     }
 

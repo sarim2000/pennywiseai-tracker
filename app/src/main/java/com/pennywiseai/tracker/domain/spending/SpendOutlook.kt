@@ -13,7 +13,7 @@ import java.time.temporal.ChronoUnit
  * Where this period's spending is heading, in one currency.
  *
  * [projected] carries on the daily pace so far (today counts as elapsed), with
- * once-only big payments counted once ([projectedSpend]). [usual] is the average spend of the previous [USUAL_PERIODS] complete
+ * payments that won't repeat counted once ([projectedSpend]). [usual] is the average spend of the previous [USUAL_PERIODS] complete
  * periods, or null when there isn't that much history.
  */
 data class SpendForecast(
@@ -47,7 +47,7 @@ data class SpendForecast(
         /**
          * @param previousPeriods spend of the periods before this one, most recent
          *   first; null for a period with no data at all.
-         * @param oneOff the part of [spent] on once-only big payments ([oneOffTotal]).
+         * @param oneOff the part of [spent] that won't repeat this period ([oneOffTotal]).
          * @return null before day [MIN_DAYS] or when [today] is outside the period.
          */
         fun of(

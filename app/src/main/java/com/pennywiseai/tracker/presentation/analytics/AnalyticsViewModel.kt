@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.database.entity.expandWithChildren
 import com.pennywiseai.tracker.data.database.entity.parentNameOf
+import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
@@ -22,6 +23,7 @@ import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.filterTransactionsByProfile
+import com.pennywiseai.tracker.domain.spending.PayeeHistory
 import com.pennywiseai.tracker.domain.spending.Payment
 import com.pennywiseai.tracker.domain.spending.SpendForecast
 import com.pennywiseai.tracker.domain.spending.analyticsRowsFor
@@ -605,12 +607,14 @@ class AnalyticsViewModel @Inject constructor(
                 // Month-end forecast: this cycle only, in a spend view. "Usual" is this
                 // view's total (same filters, refunds netted) over the previous cycles.
                 val forecast = if (filterState.period == TimePeriod.THIS_MONTH && filterState.typeFilter.netsRefunds) {
-                    val payments = counted.filter { it.tx.dateTime.toLocalDate() <= today }.map { Payment(it.tx.merchantName, it.money.amount) }
+                    val history = PayeeHistory.before(dateRange.first, historyRows.mapNotNull { it.transaction.forTotals() })
+                    val payments = counted.filter { it.tx.dateTime.toLocalDate() <= today }
+                        .map { Payment(it.tx.merchantName, it.money.amount, history.rhythmOf(it.tx)) }
                     val elapsed = ChronoUnit.DAYS.between(dateRange.first, today).toInt() + 1
                     SpendForecast.of(
                         throughToday, displayCurrency, dateRange.first, dateRange.second, today, previousSpend.map { it?.total },
                         // Refunds may be for one of these, so they come off.
-                        oneOff = oneOffTotal(payments, elapsed) - refunds.total,
+                        oneOff = oneOffTotal(payments, elapsed) - refunds.byDay.filterKeys { it <= today }.values.fold(BigDecimal.ZERO, BigDecimal::add),
                     )
                 } else null
 

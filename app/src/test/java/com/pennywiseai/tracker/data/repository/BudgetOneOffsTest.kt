@@ -9,6 +9,7 @@ import com.pennywiseai.tracker.data.database.entity.BudgetWithCategories
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
+import com.pennywiseai.tracker.domain.spending.PayeeHistory
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -36,7 +37,7 @@ class BudgetOneOffsTest {
     private val rent = tx("Landlord", "20000", "Rent")
 
     private fun oneOffs(group: BudgetWithCategories, vararg extra: TransactionEntity) = runBlocking {
-        budgetOneOffs(group, (food + extra).map { TransactionWithSplits(it, emptyList()) }, emptyMap(), 10) { from, amount ->
+        budgetOneOffs(group, (food + extra).map { TransactionWithSplits(it, emptyList()) }, emptyMap(), 10, PayeeHistory.EMPTY) { from, amount ->
             when (from) { "INR" -> amount; "USD" -> amount * BigDecimal(80); else -> null }
         }.toInt()
     }
@@ -62,5 +63,7 @@ class BudgetOneOffsTest {
             .copy(budgetCategory = "Rent", budgetImpactType = BudgetImpactType.DEDUCT_SPENT)
         assertEquals(0, oneOffs(budget(), rent, refund))
         assertEquals(20000, oneOffs(budget("Food", "Rent"), rent, refund.copy(budgetCategory = "Travel")))
+        // The total floors a refund at its category's spend, so nothing comes off for one with none.
+        assertEquals(20000, oneOffs(budget(), rent, refund.copy(budgetCategory = "Travel")))
     }
 }

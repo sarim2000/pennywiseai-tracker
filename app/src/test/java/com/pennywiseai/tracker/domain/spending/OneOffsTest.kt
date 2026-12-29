@@ -1,8 +1,11 @@
 package com.pennywiseai.tracker.domain.spending
 
+import com.pennywiseai.tracker.data.database.entity.TransactionEntity
+import com.pennywiseai.tracker.data.database.entity.TransactionType
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.math.BigDecimal
+import java.time.LocalDate
 
 class OneOffsTest {
 
@@ -45,6 +48,41 @@ class OneOffsTest {
     fun `refunds never push the projection under what is spent`() {
         assertEquals(d("5000"), projectedSpend(d("5000"), d("20000"), 10, 30))
         assertEquals(d("-300"), projectedSpend(d("-100"), d("20000"), 10, 30))
+    }
+
+    private fun tx(payee: String, amount: String, date: String) = TransactionEntity(
+        amount = d(amount), merchantName = payee, category = "Others", transactionType = TransactionType.EXPENSE,
+        dateTime = LocalDate.parse(date).atTime(9, 0), currency = "INR", transactionHash = payee + date
+    )
+
+    @Test
+    fun `last month tells a bill from a weekly shop`() {
+        val history = PayeeHistory.before(
+            LocalDate.parse("2026-11-01"),
+            listOf(
+                tx("Landlord", "20000", "2026-10-01"), tx("landlord", "20000", "2026-10-31"),
+                tx("Market", "3000", "2026-10-10"), tx("Market", "3100", "2026-10-17"),
+                tx("Clinic", "300", "2026-10-05"), tx("Old", "500", "2026-09-05"),
+            )
+        )
+        fun rhythm(payee: String, amount: String) = history.rhythmOf(tx(payee, amount, "2026-11-03"))
+        assertEquals(PayeeRhythm.MONTHLY, rhythm("Landlord", "22000"))
+        assertEquals(PayeeRhythm.OFTEN, rhythm("Market", "3000"))
+        assertEquals(PayeeRhythm.UNKNOWN, rhythm("Clinic", "9000"))
+        assertEquals(PayeeRhythm.UNKNOWN, rhythm("Old", "500"))
+        assertEquals(PayeeRhythm.UNKNOWN, rhythm("New", "500"))
+    }
+
+    @Test
+    fun `a budget of monthly bills projects their sum`() {
+        val bills = listOf("20000", "15000", "12000").mapIndexed { i, a -> Payment("Bill $i", d(a), PayeeRhythm.MONTHLY) }
+        assertEquals(d("47000"), projected(bills, 10))
+    }
+
+    @Test
+    fun `a weekly shop paid once so far keeps its pace`() {
+        val payments = daily(6, "50") + Payment("Market", d("3000"), PayeeRhythm.OFTEN)
+        assertEquals(d("14143"), projected(payments, 7))
     }
 
     @Test

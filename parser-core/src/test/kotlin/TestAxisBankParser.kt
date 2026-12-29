@@ -313,6 +313,7 @@ Not You? SMS BLOCKALL CustID to 919951860002""",
                     currency = "INR",
                     type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
                     merchant = "Test Merchant",
+                    reference = "123456789",
                     accountLast4 = "3456"
                 )
             ),
@@ -330,6 +331,7 @@ Not You? SMS BLOCKALL CustID to 919951860002""",
                     currency = "INR",
                     type = com.pennywiseai.parser.core.TransactionType.INCOME,
                     merchant = "Test Merchant",
+                    reference = "987654321",
                     accountLast4 = "4321"
                 )
             ),
@@ -350,6 +352,7 @@ Not You? SMS BLOCKALL CustID to 919951860002""",
                     currency = "INR",
                     type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
                     merchant = "Test Merchant",
+                    reference = "1234567890124",
                     accountLast4 = "3456"
                 )
             ),
@@ -368,6 +371,7 @@ Not You? SMS BLOCKALL CustID to 919951860002""",
                     currency = "INR",
                     type = com.pennywiseai.parser.core.TransactionType.INCOME,
                     merchant = "Test Merchant",
+                    reference = "1234567890124",
                     accountLast4 = "4321"
                 )
             ),
@@ -388,6 +392,7 @@ Not You? SMS BLOCKALL CustID to 919951860002""",
                     currency = "INR",
                     type = com.pennywiseai.parser.core.TransactionType.INCOME,
                     merchant = "Zerodha",
+                    reference = "1234567890",
                     accountLast4 = "4321"
                 )
             ),
@@ -406,6 +411,7 @@ Not You? SMS BLOCKALL CustID to 919951860002""",
                     currency = "INR",
                     type = com.pennywiseai.parser.core.TransactionType.INVESTMENT,
                     merchant = "Zerodha",
+                    reference = "1234567890",
                     accountLast4 = "4321"
                 )
             ),
@@ -422,6 +428,7 @@ INB/123456789/Test Merchant. Avl Bal INR 10000.00/-. Not you? SMS BLOCKCARD XX00
                     currency = "INR",
                     type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
                     merchant = "Test Merchant",
+                    reference = "123456789",
                     accountLast4 = "1234"
                 )
             ),

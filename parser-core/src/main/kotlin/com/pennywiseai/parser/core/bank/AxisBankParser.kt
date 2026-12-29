@@ -314,6 +314,19 @@ class AxisBankParser : BaseIndianBankParser() {
             return match.groupValues[1]
         }
 
+        // Rail narrations also carry the reference: "INB/123456789/<merchant>"
+        // and "NEFT/<ref>/<merchant>" / "NEFT/<op>/<ref>/<merchant>". The UPI
+        // pattern above already captures the ref segment for UPI narrations.
+        val inbRefPattern = Regex("""\bINB/([0-9]+)/""", RegexOption.IGNORE_CASE)
+        inbRefPattern.find(message)?.let { match ->
+            return match.groupValues[1]
+        }
+
+        val neftRefPattern = Regex("""\bNEFT/(?:[^/\s]+/)?([0-9]+)/""", RegexOption.IGNORE_CASE)
+        neftRefPattern.find(message)?.let { match ->
+            return match.groupValues[1]
+        }
+
         return super.extractReference(message)
     }
 

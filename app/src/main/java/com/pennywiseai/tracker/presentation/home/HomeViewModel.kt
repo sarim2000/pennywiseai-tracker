@@ -201,14 +201,26 @@ class HomeViewModel @Inject constructor(
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** What the profile's goals still need this cycle, for "Can I afford this?". */
+    /**
+     * What the profile's goals still need this cycle, for "Can I afford this?". In unified
+     * mode in the display currency, as Safe to spend is; one with no rate keeps its own.
+     */
     val goalNeeds: StateFlow<List<GoalNeed>> by lazy {
         combine(
-            goalRepository.observeGoalDetails(),
+            today.flatMapLatest { goalRepository.observeGoalDetails(it) },
             userPreferencesRepository.selectedProfileId,
             currentCycleWindow,
-        ) { goals, selected, (start, _) -> goalNeeds(goals.filter { it.progress.goal.isListedIn(selected) }, start) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+            combine(
+                userPreferencesRepository.unifiedCurrencyMode,
+                userPreferencesRepository.displayCurrency,
+                currencyConversionService.getAllRatesFlow(),
+            ) { unified, display, _ -> display.takeIf { unified } },
+        ) { goals, selected, (start, end), display ->
+            goalNeeds(goals.filter { it.progress.goal.isListedIn(selected) }, start, end).map { need ->
+                if (display == null || need.currency == display) need
+                else convert(need.amount, need.currency, display)?.let { need.copy(currency = display, amount = it) } ?: need
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     }
 
     /** Home section order + visibility (#770); default until DataStore emits. */

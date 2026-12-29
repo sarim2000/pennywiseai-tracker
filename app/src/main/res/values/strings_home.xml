@@ -496,10 +496,9 @@
     <string name="afford_short">You\'d be %1$s short with the bills due before %2$s</string>
     <string name="afford_budget_used">You have the money, but this period\'s budget is used up</string>
     <string name="afford_past_budget">You have the money, but it goes %1$s past what\'s left in your budget</string>
-    <!-- %1$s goal name, %2$s amount, %3$s date -->
-    <string name="afford_goal">%1$s still needs %2$s by %3$s, and this doesn\'t leave enough</string>
-    <!-- %1$s amount, %2$s date -->
-    <string name="afford_goals">Your goals still need %1$s by %2$s, and this doesn\'t leave enough</string>
+    <!-- %1$s goal name, %2$s amount -->
+    <string name="afford_goal">%1$s still needs %2$s this period, and this doesn\'t leave enough</string>
+    <string name="afford_goals">Your goals still need %1$s this period, and this doesn\'t leave enough</string>
     <string name="afford_no_accounts">Add an account with a balance first</string>
     <plurals name="safe_to_spend_incomplete">
         <item quantity="one">Incomplete: %1$d card bill isn\'t set aside</item>

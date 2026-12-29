@@ -273,6 +273,15 @@ fun SafeToSpendSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                // Reached from Ask with amounts hidden: the colours, lines and answers below
+                // would give the balance away even with its digits masked.
+                if (isBalanceHidden || AmountPrivacy.hidden) {
+                    Text(text = MASK, style = PennyWiseText.amountLarge, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = onReveal, shapes = ButtonDefaults.shapes()) {
+                        Text(stringResource(R.string.safe_to_spend_tap_to_show))
+                    }
+                    return@Column
+                }
                 Text(
                     text = primary.formatAmount(),
                     style = PennyWiseText.amountLarge,
@@ -301,14 +310,7 @@ fun SafeToSpendSheet(
                 }
 
                 SectionHeaderV2(title = stringResource(R.string.afford_title))
-                // The verdict alone would give the hidden balance away, a price at a time.
-                if (isBalanceHidden || AmountPrivacy.hidden) {
-                    TextButton(onClick = onReveal, shapes = ButtonDefaults.shapes()) {
-                        Text(stringResource(R.string.safe_to_spend_tap_to_show))
-                    }
-                } else {
-                    AffordCheck(state, goalNeeds, askPrice, until, dueBefore)
-                }
+                AffordCheck(state, goalNeeds, askPrice, until, dueBefore)
 
                 SectionHeaderV2(
                     title = stringResource(R.string.safe_to_spend_accounts),
@@ -520,8 +522,8 @@ private fun AffordCheck(state: SafeToSpendUi, goalNeeds: List<GoalNeed>, askPric
         )
         answer.goalsMissed?.let { missed ->
             Text(
-                text = needs.singleOrNull()?.let { stringResource(R.string.afford_goal, it.name, money(missed), until) }
-                    ?: stringResource(R.string.afford_goals, money(missed), until),
+                text = needs.singleOrNull()?.let { stringResource(R.string.afford_goal, it.name, money(missed)) }
+                    ?: stringResource(R.string.afford_goals, money(missed)),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }

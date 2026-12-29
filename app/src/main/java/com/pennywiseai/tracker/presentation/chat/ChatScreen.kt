@@ -89,6 +89,8 @@ fun ChatScreen(
     modifier: Modifier = Modifier,
     viewModel: ChatViewModel = hiltViewModel(),
     onNavigateToSettings: () -> Unit,
+    /** Opens Home's Safe to spend, ready for a price. */
+    onAfford: () -> Unit = {},
     onOpenLink: (ReplyLink) -> Unit = {}
 ) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
@@ -315,6 +317,7 @@ fun ChatScreen(
                         QuickActionChips(
                             suggestions = suggestions,
                             enabled = !uiState.isLoading && !isConfirming,
+                            onAfford = onAfford,
                             onAsk = { action, question ->
                                 following = true
                                 viewModel.runQuickAction(action, question)
@@ -513,6 +516,7 @@ fun ChatScreen(
                                     QuickActionChips(
                                         suggestions = suggestions,
                                         enabled = !uiState.isLoading && !isConfirming,
+                                        onAfford = onAfford,
                                         onAsk = { action, question ->
                                             following = true
                                             viewModel.runQuickAction(action, question)
@@ -1400,6 +1404,7 @@ private fun QuickActionChips(
     suggestions: List<ChatSuggestion>,
     enabled: Boolean,
     onAsk: (QuickAction, String) -> Unit,
+    onAfford: () -> Unit,
     leading: @Composable () -> Unit = {}
 ) {
     Row(
@@ -1411,23 +1416,29 @@ private fun QuickActionChips(
         verticalAlignment = Alignment.CenterVertically
     ) {
         leading()
+        PromptChip(stringResource(R.string.afford_ask), enabled, onAfford)
         suggestions.forEach { suggestion ->
             val label = if (suggestion.overdue > 0) {
                 pluralStringResource(R.plurals.chat_quick_bills_overdue, suggestion.overdue, suggestion.overdue)
             } else {
                 suggestion.action.text(LocalContext.current)
             }
-            SuggestionChip(
-                onClick = { onAsk(suggestion.action, label) },
-                label = { Text(label) },
-                enabled = enabled,
-                shape = MaterialTheme.shapes.medium,
-                colors = SuggestionChipDefaults.suggestionChipColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    labelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                ),
-                border = null
-            )
+            PromptChip(label, enabled) { onAsk(suggestion.action, label) }
         }
     }
+}
+
+@Composable
+private fun PromptChip(label: String, enabled: Boolean, onClick: () -> Unit) {
+    SuggestionChip(
+        onClick = onClick,
+        label = { Text(label) },
+        enabled = enabled,
+        shape = MaterialTheme.shapes.medium,
+        colors = SuggestionChipDefaults.suggestionChipColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            labelColor = MaterialTheme.colorScheme.onSecondaryContainer
+        ),
+        border = null
+    )
 }

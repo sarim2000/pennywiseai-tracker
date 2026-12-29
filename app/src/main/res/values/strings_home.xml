@@ -483,6 +483,25 @@
     <string name="safe_to_spend_overdue">Overdue, was due %1$s</string>
     <string name="safe_to_spend_card_bill">Card bill · %1$s</string>
     <string name="safe_to_spend_cards_incomplete">Not set aside yet: %1$s. Tap to add its due day and statement amount.</string>
+    <string name="afford_title">Can I afford this?</string>
+    <!-- Short button and Ask prompt; opens the "Can I afford this?" check. -->
+    <string name="afford_ask">Can I afford it?</string>
+    <string name="afford_price">Price</string>
+    <string name="afford_yes">Yes</string>
+    <string name="afford_tight">Yes, but it\'s tight</string>
+    <string name="afford_over_budget">Not within your budget</string>
+    <string name="afford_no">Not right now</string>
+    <!-- %1$s amount left, %2$s amount a day, %3$s date -->
+    <string name="afford_left">You\'d have %1$s left, about %2$s a day until %3$s</string>
+    <string name="afford_nothing_left">You\'d have nothing left until %1$s</string>
+    <!-- %1$s amount, %2$s date -->
+    <string name="afford_short">You\'d be %1$s short with the bills due before %2$s</string>
+    <string name="afford_budget_used">You have the money, but this period\'s budget is used up</string>
+    <string name="afford_past_budget">You have the money, but it goes %1$s past what\'s left in your budget</string>
+    <!-- %1$s goal name, %2$s amount -->
+    <string name="afford_goal">%1$s still needs %2$s this period, and this doesn\'t leave enough</string>
+    <string name="afford_goals">Your goals still need %1$s this period, and this doesn\'t leave enough</string>
+    <string name="afford_no_accounts">Add an account with a balance first</string>
     <plurals name="safe_to_spend_incomplete">
         <item quantity="one">Incomplete: %1$d card bill isn\'t set aside</item>
         <item quantity="other">Incomplete: %1$d card bills aren\'t set aside</item>

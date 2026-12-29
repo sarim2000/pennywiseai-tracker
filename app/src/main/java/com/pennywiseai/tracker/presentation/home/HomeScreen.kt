@@ -114,7 +114,10 @@ fun HomeScreen(
     /** Opens the Ask tab; null while that tab is hidden. Home has no Ask entry of its own (the tab is it). */
     onFabPositioned: (Rect) -> Unit = {},
     /** Whether a sheet or dialog is open over Home: an app update's sheet and restart wait for it. */
-    onOverlayChange: (Boolean) -> Unit = {}
+    onOverlayChange: (Boolean) -> Unit = {},
+    /** "Can I afford it?" was tapped in Ask: opens Safe to spend ready for a price. */
+    affordRequested: Boolean = false,
+    onAffordHandled: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val safeToSpend by viewModel.safeToSpend.collectAsStateWithLifecycle()
@@ -147,6 +150,7 @@ fun HomeScreen(
     val unsorted by viewModel.unsorted.collectAsStateWithLifecycle()
     val hasAnyTransactions by viewModel.hasAnyTransactions.collectAsStateWithLifecycle()
     var showSafeToSpendSheet by rememberSaveable { mutableStateOf(false) }
+    var askPrice by rememberSaveable { mutableStateOf(false) }
     val activity = LocalActivity.current
     // A grant from the card, the sync button or app settings starts the first scan.
     val smsAccess = rememberSmsAccess(onGranted = viewModel::onSmsAccessGranted)
@@ -334,6 +338,21 @@ fun HomeScreen(
         }
     }
 
+    // From Ask: once Home knows its accounts, open the sheet, or say what's missing.
+    val noAccountsMessage = stringResource(R.string.afford_no_accounts)
+    LaunchedEffect(affordRequested, safeToSpend != null, uiState.isBalanceReady, uiState.accountBalances.isEmpty()) {
+        if (!affordRequested) return@LaunchedEffect
+        if (safeToSpend != null) {
+            askPrice = true
+            showSafeToSpendSheet = true
+        } else if (uiState.isBalanceReady && uiState.accountBalances.isEmpty()) {
+            scope.launch { snackbarHostState.showSnackbar(noAccountsMessage) }
+        } else {
+            return@LaunchedEffect
+        }
+        onAffordHandled()
+    }
+
     // Before any saved choice only Home hides amounts (#1077): all of Home, not just the hero.
     // Off as soon as Home starts to leave, so the next screen shows its numbers from its first frame.
     val leaving = LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
@@ -487,7 +506,8 @@ fun HomeScreen(
                                             state = state,
                                             isBalanceHidden = uiState.isBalanceHidden,
                                             onReveal = { viewModel.toggleBalanceVisibility() },
-                                            onOpenBreakdown = { showSafeToSpendSheet = true },
+                                            onOpenBreakdown = { askPrice = false; showSafeToSpendSheet = true },
+                                            onAfford = { askPrice = true; showSafeToSpendSheet = true },
                                             // The budget caps it at the hero's "left": show per day, not that figure twice.
                                             // A tighter budget than the hero's can set it too; then it's news.
                                             repeatsHero = heroBudget != null && state.primary.isCapped &&
@@ -961,8 +981,13 @@ fun HomeScreen(
     }
 
     safeToSpend?.takeIf { showSafeToSpendSheet }?.let { state ->
+        val goalNeeds by viewModel.goalNeeds.collectAsStateWithLifecycle()
         SafeToSpendSheet(
             state = state,
+            goalNeeds = goalNeeds,
+            askPrice = askPrice,
+            isBalanceHidden = uiState.isBalanceHidden,
+            onReveal = viewModel::toggleBalanceVisibility,
             onSetIncluded = viewModel::setSafeToSpendAccountIncluded,
             onOpenCard = { card ->
                 showSafeToSpendSheet = false

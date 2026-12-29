@@ -77,9 +77,11 @@ class ChatViewModel @Inject constructor(
 
     val messages: StateFlow<List<ChatMessage>> = combine(
         llmRepository.getAllMessages(),
-        _contextMessage
-    ) { dbMessages, contextMsg ->
-        if (dbMessages.isEmpty() && contextMsg != null) {
+        _contextMessage,
+        // With no model the empty chat explains the download instead of greeting.
+        modelRepository.modelState.map { it == ModelState.READY || it == ModelState.LOADING }.distinctUntilChanged()
+    ) { dbMessages, contextMsg, hasModel ->
+        if (dbMessages.isEmpty() && contextMsg != null && hasModel) {
             // Show context message only when chat is empty
             listOf(contextMsg)
         } else {

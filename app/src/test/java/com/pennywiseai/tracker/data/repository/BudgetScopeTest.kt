@@ -324,11 +324,15 @@ class BudgetScopeTest {
             assertNull(summary.safeToSpendCap(today))
             assertNull(summary.heroBudgetGroup(today))
             assertFalse(summary.groups.single().coversAllSpending)
+            // Home on that profile leads with it; on another, with neither.
+            assertEquals(id, summary.heroBudgetGroup(today, profileId = 1)!!.group.budget.id)
+            assertNull(summary.heroBudgetGroup(today, profileId = 2))
         }
         create()
         for (summary in listOf(overall(false), overall(true), home())) {
             assertEquals("5000000", summary.safeToSpendCap(today)!!.amount.whole())
             assertNotEquals(id, summary.heroBudgetGroup(today)!!.group.budget.id)
+            assertNull(summary.heroBudgetGroup(today, profileId = 2))
         }
     }
 

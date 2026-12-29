@@ -220,8 +220,8 @@ fun HomeScreen(
 
     // The hero leads with the overall budget when there is one (in its one currency).
     val today = rememberToday()
-    val heroBudget = remember(uiState.budgetSummary, today) {
-        uiState.budgetSummary?.heroBudget(today)
+    val heroBudget = remember(uiState.budgetSummary, today, uiState.selectedProfileId) {
+        uiState.budgetSummary?.heroBudget(today, uiState.selectedProfileId)
     }
     // This cycle's rows of a type (null for all) up to [end], as Home counted them: its
     // profile, and its one currency unless unified mode converts every currency into it.
@@ -267,9 +267,13 @@ fun HomeScreen(
     // moves to the header so no FAB stack floats over the content.
     val navDock = LocalNavDock.current
 
-    // Haptic on successful SMS scan completion
+    // Haptic when a scan seen running here succeeds, not again each time Home comes back.
+    var scanRan by remember { mutableStateOf(false) }
     LaunchedEffect(smsScanWorkInfo?.state) {
-        if (smsScanWorkInfo?.state == WorkInfo.State.SUCCEEDED) {
+        val state = smsScanWorkInfo?.state ?: return@LaunchedEffect
+        val finishedHere = state.isFinished && scanRan
+        scanRan = !state.isFinished
+        if (finishedHere && state == WorkInfo.State.SUCCEEDED) {
             view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         }
     }

@@ -164,7 +164,14 @@ fun TransactionsScreen(
     val selectedIds by viewModel.selectedIds.collectAsStateWithLifecycle()
     val selectionTotals by viewModel.selectionTotals.collectAsStateWithLifecycle()
     val bulkSnack by viewModel.bulkSnack.collectAsStateWithLifecycle()
-    val selectionMode = selectedIds.isNotEmpty()
+    // Started from the menu with nothing picked yet; picking and then clearing every row ends it too.
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(selectedIds.isNotEmpty()) { if (selectedIds.isNotEmpty()) selecting = false }
+    val selectionMode = selecting || selectedIds.isNotEmpty()
+    val exitSelection = {
+        selecting = false
+        viewModel.clearSelection()
+    }
     var showBulkCategorySheet by remember { mutableStateOf(false) }
     var showBulkGroupSheet by remember { mutableStateOf(false) }
     val groups by viewModel.groups.collectAsStateWithLifecycle()
@@ -484,10 +491,10 @@ fun TransactionsScreen(
                 CustomTitleTopAppBar(
                     scrollBehaviorSmall = scrollBehaviorSmall,
                     scrollBehaviorLarge = scrollBehaviorLarge,
-                    title = stringResource(R.string.txn_list_selected_count, selectedIds.size),
+                    title = if (selectedIds.isEmpty()) stringResource(R.string.txn_list_select) else stringResource(R.string.txn_list_selected_count, selectedIds.size),
                     hasBackButton = true,
                     navigationContent = {
-                        IconButton(onClick = { viewModel.clearSelection() }, shapes = IconButtonDefaults.shapes()) {
+                        IconButton(onClick = exitSelection, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Default.Close, contentDescription = stringResource(R.string.txn_list_exit_selection))
                         }
                     },
@@ -536,6 +543,14 @@ fun TransactionsScreen(
                                     shape = MaterialTheme.shapes.large
                                 ) {
                                     DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.txn_list_select)) },
+                                        leadingIcon = { Icon(Icons.Default.Checklist, contentDescription = null) },
+                                        onClick = {
+                                            showOverflow = false
+                                            selecting = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text(stringResource(R.string.txn_list_export_csv)) },
                                         leadingIcon = { Icon(Icons.Default.FileDownload, contentDescription = null) },
                                         onClick = {
@@ -553,7 +568,7 @@ fun TransactionsScreen(
         },
         bottomBar = {
             BulkActionsToolbar(
-                visible = selectionMode,
+                visible = selectedIds.isNotEmpty(),
                 canMarkAsTransfer = selectedIds.size == 2,
                 onChangeCategory = { showBulkCategorySheet = true },
                 onAddToGroup = { showBulkGroupSheet = true },
@@ -696,12 +711,13 @@ fun TransactionsScreen(
                 // The summary tiles. In selection mode they total just the
                 // selected rows (#634) and stick, so the sum stays in view.
                 val summary: @Composable () -> Unit = {
-                    val cardTotals = if (selectionMode) selectionTotals else filteredTotals
+                    val picked = selectedIds.isNotEmpty()
+                    val cardTotals = if (picked) selectionTotals else filteredTotals
                     ActivitySummaryTiles(
                         totals = cardTotals,
-                        extra = extraTotalFor(cardTotals, transactionTypeFilter, selectionMode),
+                        extra = extraTotalFor(cardTotals, transactionTypeFilter, picked),
                         // What's left of the picked rows, e.g. a salary less the rent (#634).
-                        showNet = selectionMode,
+                        showNet = picked,
                         currency = selectedCurrency,
                         spentLabel = spentLabel,
                         isLoading = uiState.isLoading,
@@ -968,9 +984,7 @@ fun TransactionsScreen(
     }
 
     // Hardware back exits selection mode instead of leaving the screen.
-    BackHandler(enabled = selectionMode) {
-        viewModel.clearSelection()
-    }
+    BackHandler(enabled = selectionMode) { exitSelection() }
 }
 
 /**

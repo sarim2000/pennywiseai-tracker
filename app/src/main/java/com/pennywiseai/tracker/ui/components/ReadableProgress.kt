@@ -38,11 +38,12 @@ fun readableProgressColors(
 
 /**
  * A meter's indicator and track on [cards]. The indicator keeps [color] wherever it reads at
- * 3:1 on the cards, and always when [keepColor] (a colour the user picked, such as a pale
- * goal yellow): then only the track moves, to [trackColor] when the indicator reads on it,
- * else [neutralTrack], else [contrastingTrack]. A theme colour lost on its own card (Tako
- * dark's primary on primaryContainer) is nudged instead, to 3:1 on the track and the cards,
- * on [trackColor], [neutralTrack] or a wash of the card's own ink, whichever lets it.
+ * 3:1 on the cards, and with [keepColor] (a colour the user picked) wherever it reads on the
+ * track alone: then only the track moves, to [trackColor] when the indicator reads on it,
+ * else [neutralTrack], else [contrastingTrack]. A colour lost on its card (a pale goal yellow
+ * on white, Tako dark's primary on primaryContainer) is nudged instead, to 3:1 on the track
+ * and the cards, on [trackColor], [neutralTrack] or a wash of the card's own ink, whichever
+ * lets it: a track dark enough for pale yellow looked like the filled part.
  * A candidate track that comes out in the card's own colour fails either way: Default
  * dark paints surfaceContainerHighest and primaryContainer the same, which hid the rest
  * of the hero's budget.
@@ -57,11 +58,13 @@ internal fun readableMeterColors(
     val card = cards.first()
     fun seen(track: Color) = cards.map { track.compositeOver(it) }
     fun standsOut(track: Color) = contrastRatio(track.compositeOver(card), card) >= MIN_TRACK_SEPARATION
-    if (keepColor || cards.all { contrastRatio(color, it) >= GRAPHIC_CONTRAST }) {
+    val readsOnCards = cards.all { contrastRatio(color, it) >= GRAPHIC_CONTRAST }
+    if (keepColor || readsOnCards) {
         val track = listOf(trackColor, neutralTrack).firstOrNull { track ->
             standsOut(track) && seen(track).all { contrastRatio(color, it) >= GRAPHIC_CONTRAST }
-        } ?: color.contrastingTrack(card)
-        return ProgressColors(color, track)
+        }
+        if (track != null) return ProgressColors(color, track)
+        if (readsOnCards) return ProgressColors(color, color.contrastingTrack(card))
     }
 
     fun backgrounds(track: Color) = seen(track) + cards

@@ -697,10 +697,10 @@ because the same role also renders small labels.
   `GRAPHIC_CONTRAST` for an icon. `CategoryIcon(washAlpha = …)` does this for
   you, and a bare `CategoryIcon` already reaches 3:1 on any surface.
 - **Meters** (`WavyMeter`, `GoalRing`, `readableProgressColors`) keep their
-  colour and move the track until the colour reads on it at 3:1: a user-picked
-  budget, category or goal colour (preset yellow) stays as picked. Only a theme
-  colour lost on its own card (`keepColor = false`; Tako dark's primary on the
-  hero) is nudged.
+  colour where it reads at 3:1 on the card, and move the track if it doesn't read
+  there. A colour lost on its card (preset yellow on white, Tako dark's primary
+  on the hero) is nudged to 3:1 instead: a track dark enough for it looks like
+  the filled part.
 - **Alpha**: check the composited colour, not the base. Never dim
   `onSurfaceVariant` (see Alpha).
 - Hand-built schemes (default, Rosé Pine) go through `withReadableInk()`. It

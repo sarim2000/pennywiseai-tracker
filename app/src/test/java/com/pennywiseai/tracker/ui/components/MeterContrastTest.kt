@@ -42,13 +42,15 @@ class MeterContrastTest {
     }
 
     @Test
-    fun readableMeterColors_pickedColour_staysEvenWhereItMissesTheCard() {
-        // Preset yellow on a white card: the user's colour stays, the track darkens until it shows.
+    fun readableMeterColors_paleColourLostOnTheCard_deepensOnALightTrack() {
+        // Preset yellow on a white card: the yellow deepens. A track dark enough for it as picked
+        // looked like the filled part.
         val yellow = Color(0xFFFDD835)
         val track = Color(0xFFE6E0E9)
         val meter = readableMeterColors(yellow, track, listOf(Color.White, Color(0xFFF7F2FA)), track, keepColor = true)
-        assertEquals(yellow, meter.indicator)
-        assertTrue(contrastRatio(yellow, meter.track) >= GRAPHIC_CONTRAST)
+        assertEquals(track, meter.track)
+        assertNotEquals(yellow, meter.indicator)
+        assertClears(meter, Color.White)
     }
 
     @Test
@@ -116,15 +118,16 @@ class MeterContrastTest {
     }
 
     @Test
-    fun goalAndBudgetMeters_keepTheirColour_onEveryNeutralSurface() {
-        // The swatch row's palest preset, in every scheme: kept as picked, with a track it reads on.
+    fun goalAndBudgetMeters_readOnEveryNeutralSurface_withTheTrackNearestTheCard() {
+        // The swatch row's palest preset, in every scheme.
         val yellow = Color(0xFFFDD835)
         val failures = builtInSchemes.mapNotNull { (name, scheme) ->
             val cards = scheme.neutralSurfaces
             val meter = readableMeterColors(yellow, scheme.surfaceContainerHighest, cards, scheme.surfaceContainerHighest, keepColor = true)
             val worst = cards.minOf { contrastRatio(meter.indicator, meter.track.compositeOver(it)) }
             when {
-                meter.indicator != yellow -> "$name: yellow moved to ${meter.indicator}"
+                cards.any { contrastRatio(meter.track.compositeOver(it), it) >= contrastRatio(meter.indicator, it) } ->
+                    "$name: the track stands out more than the meter"
                 worst < GRAPHIC_CONTRAST -> "$name: yellow on its track at $worst"
                 else -> null
             }

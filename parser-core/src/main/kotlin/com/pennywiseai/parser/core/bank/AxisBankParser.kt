@@ -314,6 +314,16 @@ class AxisBankParser : BaseIndianBankParser() {
             return false
         }
 
+        // OTPs, payment reminders, and similar noise stay out even when the
+        // noun form appears in them.
+        if (isNonTransactionMessage(message)) return false
+
+        // "Debit INR 500.00 Axis Bank A/c …" / "Credit INR …" states the direction
+        // with a noun, so the base checks (which look for "debited"/"credited") miss it.
+        if (DEBIT_INR.containsMatchIn(message) || CREDIT_INR.containsMatchIn(message)) {
+            return true
+        }
+
         // Base class handles common payment reminders and other non-transaction messages
         return super.isTransactionMessage(message)
     }
@@ -332,6 +342,13 @@ class AxisBankParser : BaseIndianBankParser() {
         ) {
             return TransactionType.CREDIT
         }
+
+        // Keep the base precedence for SIP/broker debits before the noun-form shortcut.
+        if (isInvestmentTransaction(lowerMessage)) return TransactionType.INVESTMENT
+
+        // The noun form the base checks miss: "Debit INR 500" / "Credit INR 250".
+        if (DEBIT_INR.containsMatchIn(message)) return TransactionType.EXPENSE
+        if (CREDIT_INR.containsMatchIn(message)) return TransactionType.INCOME
 
         // Fall back to base class for standard checks
         return super.extractTransactionType(message)
@@ -381,5 +398,8 @@ class AxisBankParser : BaseIndianBankParser() {
         )
         val AVAILABLE_CREDIT_LABEL = Regex("""\b(?:Avl\s+(?:Limit|Lmt)|Available\s+Limit)\b\s*:?""", RegexOption.IGNORE_CASE)
         val DLT_SENDER = Regex("^[A-Z]{2}-AXIS(?:-S)?$")
+        // "Debit INR 500.00 Axis Bank A/c …" and "Credit INR …" (the noun form).
+        val DEBIT_INR = Regex("""\bDebit\s+INR\s+[0-9]""", RegexOption.IGNORE_CASE)
+        val CREDIT_INR = Regex("""\bCredit\s+INR\s+[0-9]""", RegexOption.IGNORE_CASE)
     }
 }

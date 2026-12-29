@@ -272,6 +272,31 @@ Not you? SMS BLOCK 6018 to 919951860002""",
                 )
             ),
 
+            // The noun form: "Debit INR …" / "Credit INR …" instead of "debited"/"credited".
+            ParserTestCase(
+                name = "Debit INR noun form - Axis Bank A/c",
+                message = "Debit INR 500.00 Axis Bank A/c 1234 05-12-2026 14:30:15 INB/123456789/ABC123. Avl Bal INR 10000.00. Not you? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    accountLast4 = "1234"
+                )
+            ),
+
+            ParserTestCase(
+                name = "Credit INR noun form - Axis Bank A/c",
+                message = "Credit INR 250.00 Axis Bank A/c 5678 06-12-2026 09:15:00 INB/987654321/XYZ789. Avl Bal INR 12500.00. Not you? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank",
+                sender = "JM-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("250.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    accountLast4 = "5678"
+                )
+            ),
+
             // IMPS narration has no payee: the timestamp after "at" must not
             // become the merchant, and the RRN is the reference.
             ParserTestCase(

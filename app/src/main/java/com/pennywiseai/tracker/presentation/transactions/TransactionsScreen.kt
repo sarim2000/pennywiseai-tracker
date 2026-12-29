@@ -608,7 +608,7 @@ fun TransactionsScreen(
         ) {
             ActivitySearchField(
                 query = searchQuery,
-                onQueryChange = viewModel::updateSearchQuery,
+                onQueryChange = viewModel::search,
                 categoryFilter = categoryFilter,
                 focusRequester = searchFocusRequester,
                 activeFilterCount = activeFilters.size,
@@ -666,7 +666,7 @@ fun TransactionsScreen(
                             if (period == TimePeriod.CUSTOM) {
                                 showDateRangePicker = true
                             } else {
-                                viewModel.selectPeriod(period)
+                                viewModel.pickPeriod(period)
                             }
                             showPeriodMenu = false
                         },
@@ -761,6 +761,10 @@ fun TransactionsScreen(
                             // Sort orders, the period has its own message: neither hides rows by itself.
                             hasFilters = activeFilters.any { it.key != "period" && it.key != "sort" },
                             onClearFilters = viewModel::resetFilters,
+                            onShowAllTime = {
+                                viewModel.clearCustomDateRange()
+                                viewModel.selectPeriod(TimePeriod.ALL)
+                            },
                             onAddClick = onAddTransactionClick
                         )
                     }

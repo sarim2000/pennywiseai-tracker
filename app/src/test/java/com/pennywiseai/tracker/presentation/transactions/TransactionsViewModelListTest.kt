@@ -277,6 +277,31 @@ class TransactionsViewModelListTest {
     }
 
     @Test
+    fun `a search from the default month looks through all time and clearing it brings the month back`() = runTest(dispatcher) {
+        start(rows = listOf(row(1)))
+        viewModel.selectPeriod(TimePeriod.THIS_MONTH)
+        viewModel.search("s")
+        assertEquals(TimePeriod.ALL, viewModel.selectedPeriod.value)
+        viewModel.search("synthetic")
+        viewModel.search("")
+        assertEquals(TimePeriod.THIS_MONTH, viewModel.selectedPeriod.value)
+
+        // This month picked during the search stays, as does a period picked before it.
+        viewModel.search("s")
+        viewModel.pickPeriod(TimePeriod.THIS_MONTH)
+        viewModel.search("sy")
+        assertEquals(TimePeriod.THIS_MONTH, viewModel.selectedPeriod.value)
+        viewModel.search("")
+        viewModel.search("s")
+        assertEquals(TimePeriod.THIS_MONTH, viewModel.selectedPeriod.value)
+        viewModel.search("")
+        viewModel.pickPeriod(TimePeriod.LAST_MONTH)
+        viewModel.search("s")
+        viewModel.search("")
+        assertEquals(TimePeriod.LAST_MONTH, viewModel.selectedPeriod.value)
+    }
+
+    @Test
     fun `tags arriving later re-filter the list`() = runTest(dispatcher) {
         start(rows = listOf(row(1), row(2)))
         viewModel.updateSearchQuery("trip")

@@ -400,6 +400,8 @@ fun MainScreen(
 
     // Set by Ask's "Can I afford it?", taken by Home once it's on screen.
     var affordRequested by remember { mutableStateOf(false) }
+    // Still waiting when they leave Home: dropped, or the sheet would open unasked later.
+    LaunchedEffect(currentTabRoute) { if (currentTabRoute != BottomNavItem.Home.route) affordRequested = false }
     // Home's scan, for the Spotlight tutorial drawn over the bar (set by Home's entry).
     var scanSms by remember { mutableStateOf<(() -> Unit)?>(null) }
 

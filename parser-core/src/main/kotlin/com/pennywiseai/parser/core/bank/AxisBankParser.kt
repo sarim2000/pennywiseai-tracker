@@ -197,9 +197,24 @@ class AxisBankParser : BaseIndianBankParser() {
             RegexOption.IGNORE_CASE
         )
         upiMerchantPattern.find(message)?.let { match ->
-            val merchant = cleanMerchantName(match.groupValues[1].trim())
-            if (isValidMerchantName(merchant)) {
-                return merchant
+            val candidate = match.groupValues[1].trim()
+            // Noun-form alerts are newly admitted by this pattern: their P2M
+            // narration may carry same-line footer text, or a digit-bearing
+            // code as the final segment. Clean only those — verb-form
+            // extraction stays exactly as before.
+            if (DEBIT_INR.containsMatchIn(message) || CREDIT_INR.containsMatchIn(message)) {
+                val cleaned = candidate.split(NARRATION_TAIL, limit = 2)[0].trim().trimEnd('.', '-', '/')
+                if (!cleaned.any { it.isDigit() }) {
+                    val merchant = cleanMerchantName(cleaned)
+                    if (isValidMerchantName(merchant)) {
+                        return merchant
+                    }
+                }
+            } else {
+                val merchant = cleanMerchantName(candidate)
+                if (isValidMerchantName(merchant)) {
+                    return merchant
+                }
             }
         }
 
@@ -259,10 +274,13 @@ class AxisBankParser : BaseIndianBankParser() {
             val segments = rest.split('/')
             if (segments.size < 2) continue
             val narration = segments.last().trim().trimEnd('.', '-', '/')
-            val merchant = cleanMerchantName(narration)
             // A segment carrying digits is a reference code ("XYZ789"), not a
-            // name — leave those unlabelled rather than invent a payee.
-            if (merchant.none { it.isDigit() } && isValidMerchantName(merchant)) return merchant
+            // name — leave those unlabelled rather than invent a payee. Check
+            // before cleanup: cleanMerchantName drops a trailing "(54)",
+            // which must not launder "Studio (54)" into a digit-free name.
+            if (narration.any { it.isDigit() }) continue
+            val merchant = cleanMerchantName(narration)
+            if (isValidMerchantName(merchant)) return merchant
         }
         return null
     }

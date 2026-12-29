@@ -305,7 +305,7 @@ Not you? SMS BLOCK 6018 to 919951860002""",
 Axis Bank A/c 123456
 12-11-2026 10:30:45
 INB/123456789/Test Merchant
-WhatsApp BAL to 919876543210
+WhatsApp BAL to 910000000000
 Not You? SMS BLOCKALL CustID to 919951860002""",
                 sender = "AD-AXISBK-S",
                 expected = ExpectedTransaction(
@@ -323,7 +323,7 @@ Not You? SMS BLOCKALL CustID to 919951860002""",
                 message = """Credit INR 250.00
 Axis Bank A/c 654321
 06-12-2026 09:15:00
-INB/987654321/Test Merchant WhatsApp BAL to 919876543210
+INB/987654321/Test Merchant WhatsApp BAL to 910000000000
 Not You? SMS BLOCKALL CustID to 919951860002""",
                 sender = "JM-AXISBK-S",
                 expected = ExpectedTransaction(
@@ -344,7 +344,7 @@ Not You? SMS BLOCKALL CustID to 919951860002""",
 Axis Bank A/c 123456
 12-11-2026 10:30:45
 UPI/P2M/1234567890124/Test Merchant
-WhatsApp BAL to 919876543210
+WhatsApp BAL to 910000000000
 Not You? SMS BLOCKALL CustID to 919951860002""",
                 sender = "AD-AXISBK-S",
                 expected = ExpectedTransaction(
@@ -363,7 +363,7 @@ Not You? SMS BLOCKALL CustID to 919951860002""",
 Axis Bank A/c 654321
 06-12-2026 09:15:00
 NEFT/P2A/1234567890124/Test Merchant
-WhatsApp BAL to 919876543210
+WhatsApp BAL to 910000000000
 Not You? SMS BLOCKALL CustID to 919951860002""",
                 sender = "JM-AXISBK-S",
                 expected = ExpectedTransaction(
@@ -384,7 +384,7 @@ Not You? SMS BLOCKALL CustID to 919951860002""",
 Axis Bank A/c 654321
 06-12-2026 09:15:00
 NEFT/1234567890/Zerodha
-WhatsApp BAL to 919876543210
+WhatsApp BAL to 910000000000
 Not You? SMS BLOCKALL CustID to 919951860002""",
                 sender = "JM-AXISBK-S",
                 expected = ExpectedTransaction(
@@ -403,7 +403,7 @@ Not You? SMS BLOCKALL CustID to 919951860002""",
 Axis Bank A/c 654321
 06-12-2026 09:15:00
 NEFT/1234567890/Zerodha
-WhatsApp BAL to 919876543210
+WhatsApp BAL to 910000000000
 Not You? SMS BLOCKALL CustID to 919951860002""",
                 sender = "AD-AXISBK-S",
                 expected = ExpectedTransaction(
@@ -430,6 +430,60 @@ INB/123456789/Test Merchant. Avl Bal INR 10000.00/-. Not you? SMS BLOCKCARD XX00
                     merchant = "Test Merchant",
                     reference = "123456789",
                     accountLast4 = "1234"
+                )
+            ),
+
+            // Digits are checked before cleanup drops a trailing "(54)":
+            // a digit-bearing segment stays unlabelled, not laundered clean.
+            ParserTestCase(
+                name = "Debit INR multiline - INB segment with digits is no merchant",
+                message = """Debit INR 123.00
+Axis Bank A/c 123456
+12-11-2026 10:30:45
+INB/123456789/Studio (54)
+WhatsApp BAL to 910000000000
+Not You? SMS BLOCKALL CustID to 919951860002""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("123.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    reference = "123456789",
+                    accountLast4 = "3456",
+                    expectNullMerchant = true
+                )
+            ),
+
+            // Noun-form P2M reaches the UPI merchant pattern before the
+            // fallback: same-line footer text is trimmed there too, and a
+            // digit-bearing final segment falls through to no merchant.
+            ParserTestCase(
+                name = "Debit INR noun form - UPI P2M merchant before footer tail",
+                message = """Debit INR 500.00 Axis Bank A/c 1234 05-12-2026 14:30:15
+UPI/P2M/1234567890124/Test Merchant WhatsApp BAL to 910000000000 Not You? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    merchant = "Test Merchant",
+                    reference = "1234567890124",
+                    accountLast4 = "1234"
+                )
+            ),
+
+            ParserTestCase(
+                name = "Debit INR noun form - UPI P2M code segment is no merchant",
+                message = """Debit INR 500.00 Axis Bank A/c 1234 05-12-2026 14:30:15
+UPI/P2M/1234567890124/ABC123 Not You? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    reference = "1234567890124",
+                    accountLast4 = "1234",
+                    expectNullMerchant = true
                 )
             ),
 

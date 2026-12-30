@@ -241,7 +241,6 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         if (stillWaiting) skipped = true
         walkQueue = left.map { it.id }
         val done = walked.value + if (answered) 1 else 0
-        saving = false
         val next = left.firstOrNull()
         if (next == null) {
             // All of today's are answered: the recap's "N need a category" is stale. Home's batch may not hold today's.
@@ -257,6 +256,8 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         } else {
             // Only when there's a next one: the closing sheet would read "4 of 3".
             walked.value = done
+            // Not when the walk is over: the sheet is still up while it closes, and mustn't take a second tap.
+            saving = false
             currentArgs.value = PickerArgs(next.id, noteId(next.id))
         }
     }

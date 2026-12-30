@@ -31,7 +31,11 @@ object GenericTransactionExtractor {
         val money = MONEY.findAll(body).mapNotNull { printed(it, body) }.toList()
         val main = money.firstOrNull { it.figure == null } ?: return null
         // A completed reversal/refund returns money, whatever the original purchase wording says.
-        val type = if (REFUND.containsMatchIn(body)) TransactionType.INCOME else directionOf(body) ?: return null
+        val type = when {
+            REFUND.containsMatchIn(body) -> TransactionType.INCOME
+            CARD_SPEND.containsMatchIn(body) -> TransactionType.CREDIT
+            else -> directionOf(body) ?: return null
+        }
 
         // Only figures in the transaction's own currency: a balance is never mixed with another currency.
         fun figure(kind: String) = money.firstOrNull { it.figure == kind && it.currency == main.currency }?.amount
@@ -144,6 +148,12 @@ object GenericTransactionExtractor {
     private val DIRECTION = Regex(
         """\b(?:(debited|spent|purchased?|paid|withdrawn|charged|deducted|sent|used|transferred to)|""" +
             """(credited|received|deposited|refunded|refund|reversed))\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    // "spent on your Test credit card" is card spending. Not "paid ... credit card", which pays its bill.
+    private val CARD_SPEND = Regex(
+        """\b(?:spent|charged|purchased?)\b[^.\n]{0,40}\b(?:on|to|using|via|with|from)\s+(?:your\s+)?(?:[\w-]+\s+){0,3}credit\s+card\b""",
         RegexOption.IGNORE_CASE
     )
 

@@ -29,6 +29,27 @@ class SharedTextTransactionTest {
         assertEquals("Merchant", d.merchant)
         assertEquals(LocalDateTime.of(2026, 12, 2, 0, 0), d.dateTime)
         assertEquals("1234", d.last4)
+        assertEquals("6178993120223", d.reference)
+    }
+
+    @Test
+    fun `a credit card spend is read in full, whichever spaces line its columns up`() {
+        listOf("    ", "\t", "\u00A0\u00A0\u00A0\u00A0", " \u00A0 ", "\n").forEach { gap ->
+            val d = SharedTextTransaction.read(
+                "₹10 spent on your slice credit card xx1234 via UPI.\nTransaction date${gap}29-Dec-26\nTo${gap}Test Person\nRRN${gap}100000000001"
+            )!!
+            assertEquals(TransactionType.CREDIT, d.type)
+            assertEquals(BigDecimal("10"), d.amount)
+            assertEquals("Test Person", d.merchant)
+            assertEquals("1234", d.last4)
+            assertEquals(LocalDateTime.of(2026, 12, 29, 0, 0), d.dateTime)
+            assertEquals("100000000001", d.reference)
+        }
+    }
+
+    @Test
+    fun `paying a credit card's bill isn't card spending`() {
+        assertEquals(TransactionType.EXPENSE, SharedTextTransaction.read("₹500 paid towards your Test credit card xx1234.")!!.type)
     }
 
     @Test

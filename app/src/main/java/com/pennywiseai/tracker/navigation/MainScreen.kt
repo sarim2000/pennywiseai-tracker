@@ -307,7 +307,7 @@ fun MainScreen(
             if (it is Plan) {
                 openPlan(currentTab, it.section)
             } else {
-                tabStacks.getValue(BottomNavItem.Home).resetTo(Home)
+                // As it was left: a form open in Home's tab (Add account) keeps its draft.
                 selectTab(BottomNavItem.Home)
             }
             onWidgetTabHandled()

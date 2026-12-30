@@ -99,14 +99,14 @@ class SabbBankParserTest {
                 name = "English PoS purchase",
                 message = """
                     PoS Purchase
-                    SAB mada(Google Pay) Card (1111) from (***999) was used at HOTPOT HOUSE for SAR 47.00 on 2026-12-20 10:15:22.
+                    SAB mada(Google Pay) Card (1111) from (***999) was used at HOTPOT CAESAR 21 for SAR 47.00 on 2026-12-20 10:15:22.
                 """.trimIndent(),
                 sender = "SAB",
                 expected = ExpectedTransaction(
                     amount = BigDecimal("47.00"),
                     currency = "SAR",
                     type = TransactionType.EXPENSE,
-                    merchant = "HOTPOT HOUSE",
+                    merchant = "HOTPOT CAESAR 21",
                     accountLast4 = "1111",
                     isFromCard = true
                 )
@@ -161,6 +161,12 @@ class SabbBankParserTest {
             ParserTestCase(
                 name = "One-time code is not a transaction",
                 message = "Online Purchase\nOTP: 123456\nAmount: SAR 75.00\nAt: Hungerstation",
+                sender = "SAB",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Verification code is not a transaction",
+                message = "Online Purchase\nVerification code: 123456\nAmount: SAR 75.00\nAt: Hungerstation",
                 sender = "SAB",
                 shouldParse = false
             ),

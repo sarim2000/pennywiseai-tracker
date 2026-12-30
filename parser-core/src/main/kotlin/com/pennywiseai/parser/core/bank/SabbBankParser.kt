@@ -70,7 +70,7 @@ class SabbBankParser : BankParser() {
 
         // Pattern 3: fallback "SAR 123.45"
         val looseSar = Regex(
-            """SAR\s+([0-9,]+(?:\.\d{1,2})?)""",
+            """(?<![A-Za-z])SAR\s+([0-9,]+(?:\.\d{1,2})?)""",
             RegexOption.IGNORE_CASE
         )
         looseSar.find(message)?.let { return parseSarAmount(it.groupValues[1]) }
@@ -230,7 +230,7 @@ class SabbBankParser : BankParser() {
         val SENDER_SEPARATOR = Regex("[\\s\\-_]")
 
         // A whole word: "HOTPOT" is a restaurant, not a one-time code.
-        val OTP = Regex("""\bOTP\b""", RegexOption.IGNORE_CASE)
+        val OTP = Regex("""\bOTP\b|\bverification code\b|\bone[- ]time\b""", RegexOption.IGNORE_CASE)
 
         // The title is the whole first line, so "PoS Purchase Refund" or "... Declined" stays out.
         val ENGLISH_PURCHASE = Regex(

@@ -939,6 +939,7 @@ private fun MoneyInsightsRow(onClick: () -> Unit) {
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
+            modifier = Modifier.size(Dimensions.Icon.inline),
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

@@ -387,6 +387,7 @@ class AddViewModel @Inject constructor(
                         currency = read.currency,
                         merchant = read.merchant ?: it.merchant,
                         date = read.dateTime ?: it.date,
+                        reference = read.reference ?: it.reference,
                         notes = sharedText
                     )
                 }

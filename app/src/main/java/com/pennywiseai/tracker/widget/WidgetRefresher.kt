@@ -33,6 +33,7 @@ object WidgetRefresher {
         GoalWidgetUpdateWorker.enqueueOneShot(context)
         // Next bills: a payment moves a subscription on and pays down a card bill.
         NextBillsWidgetUpdateWorker.enqueueOneShot(context)
+        SafeToSpendWidgetUpdateWorker.enqueueOneShot(context)
         // Challenge: an expense spoils its day; an edit or delete can clear it.
         ChallengeWidgetUpdateWorker.enqueueOneShot(context)
     }
@@ -88,7 +89,7 @@ object WidgetRefresher {
         BudgetWidgetReceiver::class.java, CategoryPieWidgetReceiver::class.java, GoalWidgetReceiver::class.java,
         GoalsListWidgetReceiver::class.java, AddTransactionWidgetReceiver::class.java,
         TrackingCheckupWidgetReceiver::class.java, ChallengeWidgetReceiver::class.java,
-        NextBillsWidgetReceiver::class.java
+        NextBillsWidgetReceiver::class.java, SafeToSpendWidgetReceiver::class.java
     )
 
     /**

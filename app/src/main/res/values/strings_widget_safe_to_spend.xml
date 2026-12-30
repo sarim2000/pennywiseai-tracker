@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Safe to spend widget. Its name and "%1$s a day" are Home's strings. -->
+    <string name="widget_description_safe_to_spend">How much you can spend each day until your month ends, after bills and your budget.</string>
+    <!-- Label over the whole amount left; %1$s is a date like "31 Jan". -->
+    <string name="widget_safe_to_spend_until">Until %1$s</string>
+    <!-- Sample figure in the widget picker. -->
+    <string name="widget_safe_to_spend_preview" translatable="false">250 a day</string>
+</resources>

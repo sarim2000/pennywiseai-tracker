@@ -62,7 +62,10 @@ import com.pennywiseai.tracker.domain.goals.toAmountIn
 import com.pennywiseai.tracker.domain.spending.Affordability.Verdict
 import com.pennywiseai.tracker.domain.spending.GoalNeed
 import com.pennywiseai.tracker.domain.spending.SafeToSpend
+import com.pennywiseai.tracker.domain.spending.SafeToSpendState
 import com.pennywiseai.tracker.domain.spending.afford
+import com.pennywiseai.tracker.domain.spending.isUncountedNegative
+import com.pennywiseai.tracker.domain.spending.safeToSpendKey
 import com.pennywiseai.tracker.ui.components.AmountBarHost
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
@@ -101,7 +104,7 @@ private fun List<SafeToSpend>.formatAmounts() =
  */
 @Composable
 fun SafeToSpendLine(
-    state: SafeToSpendUi,
+    state: SafeToSpendState,
     isBalanceHidden: Boolean,
     onReveal: () -> Unit,
     onOpenBreakdown: () -> Unit,
@@ -237,7 +240,7 @@ private fun PerDayLine(s: SafeToSpend, until: String, dueBefore: String): Boolea
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SafeToSpendSheet(
-    state: SafeToSpendUi,
+    state: SafeToSpendState,
     goalNeeds: List<GoalNeed>,
     /** Opened to ask about a price: the field takes focus. */
     askPrice: Boolean,
@@ -459,7 +462,7 @@ fun SafeToSpendSheet(
 
 /** A price, and whether it fits in what's safe to spend ([afford]), as it's typed. */
 @Composable
-private fun AffordCheck(state: SafeToSpendUi, goalNeeds: List<GoalNeed>, askPrice: Boolean, until: String, dueBefore: String) {
+private fun AffordCheck(state: SafeToSpendState, goalNeeds: List<GoalNeed>, askPrice: Boolean, until: String, dueBefore: String) {
     val primary = state.primary
     val currency = primary.currency
     var price by rememberSaveable(currency) { mutableStateOf("") }

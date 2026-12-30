@@ -12,6 +12,7 @@ import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.buildProfileAccountKeys
 import com.pennywiseai.tracker.domain.model.isTracked
+import com.pennywiseai.tracker.domain.spending.withResolvedCurrency
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.math.BigDecimal
@@ -134,16 +135,6 @@ internal fun samePointCutoff(
     val elapsed = ChronoUnit.DAYS.between(cycleStart, today).coerceAtLeast(0)
     return minOf(previous.first.plusDays(elapsed), previous.second)
 }
-
-/**
- * Each account carrying its real currency: an SMS-tracked foreign account can still store the
- * INR default. Home resolves once where balances enter, so nothing after it reads the stored value.
- */
-internal fun withResolvedCurrency(accounts: List<AccountBalanceEntity>): List<AccountBalanceEntity> =
-    accounts.map { account ->
-        val currency = account.resolvedCurrency
-        if (currency == account.currency) account else account.copy(currency = currency)
-    }
 
 /**
  * In unified mode, each account relabelled to [targetCurrency] at [rateOf]'s rate.

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No maxResizeWidth: with one, a launcher whose 4 cells are wider ignores targetCellWidth and lands it small. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:initialLayout="@layout/widget_loading"
+    android:minWidth="110dp"
+    android:minHeight="48dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="48dp"
+    android:maxResizeHeight="120dp"
+    android:resizeMode="horizontal|vertical"
+    android:previewLayout="@layout/safe_to_spend_widget_preview"
+    android:description="@string/widget_description_safe_to_spend"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    app:widgetStyle="colorful"
+    app:widgetSize="wideSmall" />

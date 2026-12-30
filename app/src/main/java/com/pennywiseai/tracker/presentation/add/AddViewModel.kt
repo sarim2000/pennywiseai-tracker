@@ -488,6 +488,8 @@ class AddViewModel @Inject constructor(
             .collectLatest { route ->
                 val (typed, from, to) = route ?: return@collectLatest
                 if (to == null) return@collectLatest
+                // The last amount's figure goes at once: it mustn't be saved while a slow lookup runs.
+                _transactionUiState.update { if (it.receivedTyped) it else it.copy(receivedAmount = "") }
                 val converted = typed.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
                     ?.let { currencyConversion.convertAmountOrNull(it, from, to) }
                     ?.takeIf { it.signum() > 0 }

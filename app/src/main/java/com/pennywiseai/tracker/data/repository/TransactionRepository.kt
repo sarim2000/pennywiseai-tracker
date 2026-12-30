@@ -225,7 +225,8 @@ open class TransactionRepository @Inject constructor(
     suspend fun canUnmarkTransferPair(transaction: TransactionEntity): Boolean = unpairedRows(transaction) != null
 
     private suspend fun unpairedRows(transaction: TransactionEntity): List<TransactionEntity>? =
-        transaction.takeIf { it.isPairedTransferLeg }?.transferPairId?.let { unpairLegs(transactionDao.getPairLegs(it)) }
+        // One entered as a transfer between two currencies was never two payments.
+        transaction.takeIf { it.isPairedTransferLeg }?.transferPairId?.takeUnless { it.startsWith(ENTERED_PAIR_PREFIX) }?.let { unpairLegs(transactionDao.getPairLegs(it)) }
 
     /** Ids of every row with money back linked to a live row (#1525), as [RefundLinkDao.hasLiveLinks] counts them. */
     suspend fun getMoneyBackLinkedIds(): Set<Long> = refundLinkDao.getLiveLinkedIds().toHashSet()

@@ -77,6 +77,9 @@ class CrossCurrencyTransferDatabaseTest {
         assertTrue(rows.all { it.transactionType == TransactionType.TRANSFER && !it.countsAsSpending })
         assertEquals(listOf(id), rows.countingTransferPairsOnce { it }.map { it.id })
 
+        // It was never two payments, so there's no "Not a transfer".
+        assertFalse(transactions.canUnmarkTransferPair(sent))
+
         // The same entry again is refused, with nothing moved.
         assertEquals(-1L, payBill())
         assertBalances("refused twice", "37850", "150")

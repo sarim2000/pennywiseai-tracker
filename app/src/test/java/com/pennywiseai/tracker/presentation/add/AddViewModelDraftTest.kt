@@ -140,6 +140,14 @@ class AddViewModelDraftTest {
             vm.updateTransactionAmount("6000")
             assertEquals("50.00", vm.transactionUiState.value.receivedAmount)
 
+            // While a slow lookup runs, the last amount's figure can't be saved.
+            val rate = kotlinx.coroutines.CompletableDeferred<BigDecimal?>()
+            coEvery { conversion.convertAmountOrNull(BigDecimal("9000"), "BDT", "USD", any()) } coAnswers { rate.await() }
+            vm.updateTransactionAmount("9000")
+            assertFalse(vm.transactionUiState.value.isValid)
+            rate.complete(BigDecimal("75.00"))
+            assertEquals("75.00", vm.transactionUiState.value.receivedAmount)
+
             vm.updateReceivedAmount("48")
             vm.updateTransactionAmount("6100")
             assertEquals("48", vm.transactionUiState.value.receivedAmount)

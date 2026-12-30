@@ -186,6 +186,12 @@ private fun openHome(context: Context): Action = actionStartActivity(
 class SafeToSpendWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = SafeToSpendWidget()
 
+    /** The first one added: the app starts watching for changes to the figure. */
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        SafeToSpendWidgetLoader.placed.value = true
+    }
+
     /** On each update period and when first added: a new day has its own share. */
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)

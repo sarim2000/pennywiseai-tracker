@@ -30,9 +30,11 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -115,14 +117,20 @@ class SafeToSpendWidgetLoader @Inject constructor(
         currencyConversionService.convertAmountOrNull(amount, from, to)
 
     /**
-     * Asks for a rebuild whenever the figure changes, until cancelled. Returns at once when no
-     * widget is placed; one placed mid-session is kept fresh by `onUpdate`, [WidgetRefresher]
-     * and the 30-minute period until the next app start.
+     * Asks for a rebuild whenever the figure changes, until cancelled. Reads nothing until a
+     * widget is placed: one already there, or the first one added while the app runs ([placed]).
      */
     suspend fun watch() {
-        if (GlanceAppWidgetManager(context).getGlanceIds(SafeToSpendWidget::class.java).isEmpty()) return
-        // Fixed for the process: this only spots a change, the worker reads today.
-        observe(LocalDate.now()).drop(1).collect { SafeToSpendWidgetUpdateWorker.enqueueOneShot(context) }
+        placed.flatMapLatest { added ->
+            if (!added && GlanceAppWidgetManager(context).getGlanceIds(SafeToSpendWidget::class.java).isEmpty()) emptyFlow()
+            // One date for the process: this only spots a change, the worker reads today.
+            else observe(LocalDate.now()).drop(1)
+        }.collect { SafeToSpendWidgetUpdateWorker.enqueueOneShot(context) }
+    }
+
+    companion object {
+        /** Set when the first widget is added; see [watch]. */
+        internal val placed = MutableStateFlow(false)
     }
 }
 

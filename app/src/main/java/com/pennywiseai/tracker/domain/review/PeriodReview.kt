@@ -94,7 +94,12 @@ internal fun reviewRange(
 
 data class CategoryLine(val name: String, val amount: BigDecimal, val previous: BigDecimal?)
 
-data class MonthPoint(val month: YearMonth, val spent: BigDecimal)
+data class MonthPoint(
+    val month: YearMonth,
+    val spent: BigDecimal,
+    /** False before the year's first row or after its last: nothing was tracked, which isn't a zero. */
+    val recorded: Boolean = true,
+)
 
 /** Spent at one merchant, net of refunds that carry its name, as Analytics' merchant view. */
 data class MerchantLine(val name: String, val amount: BigDecimal)
@@ -316,6 +321,9 @@ internal suspend fun buildPeriodReview(
 
     // A currency used last period and not this one is still news: it fell to nothing.
     val compared = if (comparable) previous.keys + previousSettlementLoss.keys else emptySet()
+    val recorded = rows.map { it.transaction.dateTime.toLocalDate() }
+    val firstRecorded = recorded.minOrNull()
+    val lastRecorded = recorded.maxOrNull()
     val currencies = (current.keys + settlementLoss.keys + compared).map { currency ->
         val spend = spendOf(current[currency].orEmpty(), filter, parentOf)
         val before = previous[currency]?.takeIf { comparable }?.let { spendOf(it, filter, parentOf) }
@@ -331,7 +339,7 @@ internal suspend fun buildPeriodReview(
             categories = categoryLines(range, spend, before),
             topCategories = topCategoryLines(spend),
             changes = if (before == null) emptyList() else changedCategoryLines(spend, before),
-            months = if (range.kind == ReviewKind.YEAR) monthPoints(range, spend) else emptyList(),
+            months = if (range.kind == ReviewKind.YEAR) monthPoints(range, spend, firstRecorded, lastRecorded) else emptyList(),
             merchants = spend.byMerchant
                 .filter { (name, amount) -> amount.signum() > 0 && !looksLikeAccountLabel(name) }
                 .map { (name, amount) -> MerchantLine(name, amount) }
@@ -343,12 +351,11 @@ internal suspend fun buildPeriodReview(
         // By activity, not by amount: 1,000 of one currency says nothing against 1,000 of another.
         .sortedWith(compareByDescending<CurrencyReview> { it.transactionCount }.thenBy { it.currency })
 
-    val recorded = rows.map { it.transaction.dateTime.toLocalDate() }
     return PeriodReview(
         range = range,
         currencies = currencies,
-        firstRecorded = recorded.minOrNull(),
-        lastRecorded = recorded.maxOrNull(),
+        firstRecorded = firstRecorded,
+        lastRecorded = lastRecorded,
         hasOlder = previousRows.isNotEmpty(),
     )
 }
@@ -382,10 +389,16 @@ private fun topCategoryLines(spend: Spend): List<CategoryLine> =
         .sortedWith(compareByDescending<CategoryLine> { it.amount }.thenBy { it.name })
         .take(REVIEW_CATEGORY_LINES)
 
-private fun monthPoints(range: ReviewRange, spend: Spend): List<MonthPoint> =
+private fun monthPoints(range: ReviewRange, spend: Spend, first: LocalDate?, last: LocalDate?): List<MonthPoint> =
     generateSequence(YearMonth.from(range.start)) { it.plusMonths(1) }
         .takeWhile { !it.isAfter(YearMonth.from(range.end)) }
-        .map { MonthPoint(it, spend.byMonth[it] ?: BigDecimal.ZERO) }
+        .map { month ->
+            MonthPoint(
+                month = month,
+                spent = spend.byMonth[month] ?: BigDecimal.ZERO,
+                recorded = first != null && last != null && month >= YearMonth.from(first) && month <= YearMonth.from(last),
+            )
+        }
         .toList()
 
 /** The categories the Review screen and the share cards list; the PDF report lists them all. */

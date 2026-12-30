@@ -1012,8 +1012,6 @@ open class AccountBalanceRepository @Inject constructor(
         val row = if (joinTrip) transactionDao.withTripGroup(listOf(transaction)).single() else transaction
         val rowId = transactionDao.insertTransaction(row)
         if (joinTrip && rowId != -1L && row.groupId != null) transactionDao.clearDanglingGroup(rowId)
-        // Into a Loan account it's an EMI, spending in the totals (#1830).
-        if (rowId != -1L && row.transactionType == TransactionType.TRANSFER) transactionDao.refreshCountsAsSpending(listOf(rowId))
         if (rowId != -1L && bankName != null && accountLast4 != null) {
             applyTransactionToBalance(
                 bankName = bankName,

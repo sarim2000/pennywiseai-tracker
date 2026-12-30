@@ -55,7 +55,7 @@ open class RestoreTransactionUseCase @Inject constructor(
 
     /** Restores [row], and the other row of a transfer entered as one between two currencies. Returns the ids restored. */
     private suspend fun restoreWithOtherHalf(row: TransactionEntity): List<Long> =
-        listOfNotNull(row, transactionRepository.getRowEnteredWith(row)?.takeIf { it.isDeleted }).map {
+        listOfNotNull(row, transactionRepository.getRowEnteredWith(row)).map {
             accountBalanceRepository.restoreWithBalanceShift(it) { transactionRepository.undoDeleteTransaction(it) }
             it.id
         }

@@ -33,6 +33,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 @Singleton
 open class TransactionRepository @Inject constructor(
@@ -68,10 +69,19 @@ open class TransactionRepository @Inject constructor(
     open suspend fun getPairPartner(txn: TransactionEntity): TransactionEntity? =
         txn.transferPairId?.let { transactionDao.getLivePairPartner(it, txn.id) }
 
-    /** The other row of a transfer entered by hand between two currencies, deleted or not; null for any other row. */
+    /**
+     * The other row of a transfer entered by hand between two currencies, in the trash like [txn] or
+     * live like it; null for any other row. A merged backup can bring a deleted transfer back beside
+     * its trashed rows, under the same pair id: rows saved together have neighbouring ids.
+     */
     open suspend fun getRowEnteredWith(txn: TransactionEntity): TransactionEntity? =
         txn.transferPairId?.takeIf { it.startsWith(ENTERED_PAIR_PREFIX) }
-            ?.let { pair -> transactionDao.getPairLegs(pair).firstOrNull { it.id != txn.id } }
+            ?.let { pair ->
+                transactionDao.getPairLegs(pair)
+                    .filter { it.isDeleted == txn.isDeleted && (it.accountNumber != txn.accountNumber || it.bankName != txn.bankName) }
+                    // The paying row is always saved first, so its other half is the next id up.
+                    .minWithOrNull(compareBy({ (it.id > txn.id) != (txn.ledgerType() == TransactionType.EXPENSE) }, { abs(it.id - txn.id) }))
+            }
 
     fun getTransactionsBetweenDates(
         startDate: LocalDateTime,

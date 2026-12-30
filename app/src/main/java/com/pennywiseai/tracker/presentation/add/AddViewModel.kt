@@ -19,6 +19,8 @@ import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
+import com.pennywiseai.tracker.data.database.rules.isPairedTransferLeg
+import com.pennywiseai.tracker.data.database.rules.ledgerType
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.ledger.resolvedCurrency
 import com.pennywiseai.tracker.data.preferences.AccountOrderStore
@@ -193,7 +195,13 @@ class AddViewModel @Inject constructor(
      * other fields are copied verbatim.
      */
     private suspend fun prefillFromTransaction(transactionId: Long) {
-        val source = transactionRepository.getTransactionById(transactionId) ?: return
+        val opened = transactionRepository.getTransactionById(transactionId) ?: return
+        // The receiving half of a transfer between two currencies: copy it from the account that paid.
+        val source = if (opened.isPairedTransferLeg && opened.ledgerType() == TransactionType.INCOME) {
+            transactionRepository.getRowEnteredWith(opened) ?: opened
+        } else {
+            opened
+        }
 
         _transactionUiState.update { currentState ->
             currentState.copy(

@@ -24,6 +24,18 @@ val TransactionEntity.isPairedTransferLeg: Boolean
  */
 const val ENTERED_PAIR_PREFIX = "entered_"
 
+/**
+ * Whether [edited] would part this row from the other half of a transfer entered between two
+ * currencies: each half names both accounts and holds its own account's currency, so changing
+ * those on one would leave the other account moved by a transfer that no longer names it.
+ */
+fun TransactionEntity.editPartsEnteredPair(edited: TransactionEntity): Boolean =
+    transferPairId?.startsWith(ENTERED_PAIR_PREFIX) == true && transactionType == TransactionType.TRANSFER && (
+        edited.transactionType != transactionType || !edited.currency.equals(currency, ignoreCase = true) ||
+            edited.fromAccount != fromAccount || edited.toAccount != toAccount ||
+            edited.fromBankName != fromBankName || edited.toBankName != toBankName
+        )
+
 /** [updated] as a rule may write it over [persisted]: one leg of a linked pair stays a transfer, or the pair splits. */
 fun keepTransferLeg(persisted: TransactionEntity, updated: TransactionEntity): TransactionEntity =
     if (persisted.isPairedTransferLeg && updated.transactionType != persisted.transactionType) {

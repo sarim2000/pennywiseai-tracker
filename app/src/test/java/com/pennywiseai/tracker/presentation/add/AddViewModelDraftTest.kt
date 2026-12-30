@@ -44,6 +44,7 @@ class AddViewModelDraftTest {
     private val addTransaction = mockk<AddTransactionUseCase>(relaxed = true)
 
     private val conversion = mockk<CurrencyConversionService> {
+        coEvery { convertAmountOrNull(any(), any(), any(), any()) } returns null
         coEvery { convertAmountOrNull(any(), "BDT", "USD", any()) } answers { firstArg<BigDecimal>().divide(BigDecimal("120"), 2, RoundingMode.HALF_UP) }
     }
 

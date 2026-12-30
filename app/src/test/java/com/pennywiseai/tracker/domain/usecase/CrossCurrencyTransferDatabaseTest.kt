@@ -8,6 +8,7 @@ import com.pennywiseai.tracker.data.database.PennyWiseDatabase
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.rules.countingTransferPairsOnce
+import com.pennywiseai.tracker.data.database.rules.editPartsEnteredPair
 import com.pennywiseai.tracker.data.events.TransactionEvents
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.GoalRepository
@@ -20,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
@@ -95,6 +97,37 @@ class CrossCurrencyTransferDatabaseTest {
 
     @Test
     fun `accounts read from messages each move by their own amount`() = eachAccountMovesByItsOwnAmount("TRANSACTION")
+
+    @Test
+    fun `a deleted transfer brought back by a merged backup is its own pair`() = runBlocking {
+        account(BANK, "1111", "50000", "BDT", AccountBalanceRepository.SOURCE_MANUAL)
+        account(CARD, "2222", "250", "USD", AccountBalanceRepository.SOURCE_MANUAL, card = true)
+        val sent = dao.getTransactionById(payBill())!!
+        val saved = dao.getPairLegs(sent.transferPairId!!)
+        delete(sent)
+        // What a merge writes: the same rows under new ids, the pair id kept.
+        val (sentAgain, arrivedAgain) = saved.sortedBy { it.id }.map { dao.getTransactionById(dao.insertTransaction(it.copy(id = 0)))!! }
+
+        assertEquals(arrivedAgain.id, transactions.getRowEnteredWith(sentAgain)!!.id)
+        delete(arrivedAgain)
+        assertTrue(dao.getPairLegs(sent.transferPairId!!).all { it.isDeleted })
+        restore(dao.getTransactionById(sentAgain.id)!!)
+        assertEquals(setOf(sentAgain.id, arrivedAgain.id), dao.getPairLegs(sent.transferPairId!!).filter { !it.isDeleted }.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `an edit can't part the two halves, but can change the rest`() = runBlocking {
+        account(BANK, "1111", "50000", "BDT", AccountBalanceRepository.SOURCE_MANUAL)
+        account(CARD, "2222", "250", "USD", AccountBalanceRepository.SOURCE_MANUAL, card = true)
+        val sent = dao.getTransactionById(payBill())!!
+        assertTrue(sent.editPartsEnteredPair(sent.copy(toAccount = "3333")))
+        assertTrue(sent.editPartsEnteredPair(sent.copy(currency = "INR")))
+        assertTrue(sent.editPartsEnteredPair(sent.copy(transactionType = TransactionType.EXPENSE)))
+        assertFalse(sent.editPartsEnteredPair(sent.copy(amount = BigDecimal("12200"), dateTime = time, description = "Bill")))
+        // Two bank messages marked as a pair can still be edited apart.
+        val marked = sent.copy(transferPairId = "pair")
+        assertFalse(marked.editPartsEnteredPair(marked.copy(toAccount = "3333")))
+    }
 
     private companion object {
         const val BANK = "Test Bank"

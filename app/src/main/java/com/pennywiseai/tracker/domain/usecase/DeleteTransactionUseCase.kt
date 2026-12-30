@@ -68,7 +68,7 @@ open class DeleteTransactionUseCase @Inject constructor(
 
     /** Deletes [row], and the other row of a transfer entered as one between two currencies. Returns the ids deleted. */
     private suspend fun deleteWithOtherHalf(row: TransactionEntity): List<Long> =
-        listOfNotNull(row, transactionRepository.getRowEnteredWith(row)?.takeIf { !it.isDeleted }).map {
+        listOfNotNull(row, transactionRepository.getRowEnteredWith(row)).map {
             accountBalanceRepository.deleteWithBalanceShift(it) { transactionRepository.deleteTransaction(it) }
             it.id
         }

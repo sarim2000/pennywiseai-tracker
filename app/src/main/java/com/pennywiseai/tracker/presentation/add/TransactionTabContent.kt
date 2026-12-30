@@ -63,6 +63,7 @@ import com.pennywiseai.tracker.ui.components.SelectedCategoryIcon
 import com.pennywiseai.tracker.ui.components.TagInputField
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
+import com.pennywiseai.tracker.ui.components.orSupporting
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
 import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
@@ -986,17 +987,18 @@ private fun ReceivedAmountField(state: TransactionUiState, onChange: (String) ->
         label = { Text(stringResource(R.string.add_transfer_received)) },
         textStyle = MaterialTheme.typography.headlineSmall.money(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        supportingText = {
+        isError = entry.sumHint?.isError == true,
+        supportingText = entry.sumHint.orSupporting {
             Text(
                 when {
                     rate == null -> stringResource(R.string.add_transfer_received_hint)
                     state.receivedTyped -> rate
-                    else -> stringResource(R.string.add_transfer_todays_rate, rate)
+                    else -> stringResource(R.string.add_transfer_rate, rate)
                 }
             )
         },
         leadingIcon = { CurrencyButton(currency = to, onPick = {}, enabled = false) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(entry.modifier),
         lineLimits = TextFieldLineLimits.SingleLine,
         shape = RoundedField.shape,
         colors = RoundedField.colors()

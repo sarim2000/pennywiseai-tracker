@@ -11,7 +11,6 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.SamplerConfig
-import com.google.ai.edge.litertlm.tool
 import com.pennywiseai.tracker.domain.service.LlmEvent
 import com.pennywiseai.tracker.domain.service.LlmService
 import com.pennywiseai.tracker.domain.service.isContextFull
@@ -351,7 +350,7 @@ class LlmServiceImpl @Inject constructor(
             },
             // Tool calls are surfaced, never auto-executed (#170): every
             // mutation goes through the user first.
-            tools = if (withTools) listOf(tool(AddTransactionsTool()), tool(PennyWiseTools())) else emptyList(),
+            tools = if (withTools) PennyWiseTools.all() else emptyList(),
             automaticToolCalling = false,
             // The system prompt, tools and history are prefilled when the conversation is
             // created, which the chat does on open, while the user is still typing.

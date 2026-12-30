@@ -58,7 +58,8 @@ data object Settings : NavKey
 
 /** A page of the Settings hub. */
 @Serializable
-enum class SettingsSection { TRACKING, ACCOUNTS, PLANNING, CURRENCY, WIDGETS, FORMATS, NOTIFICATIONS, SECURITY, DATA, AI, DEVELOPER }
+// Saved navigation stores the position, so new sections go last.
+enum class SettingsSection { TRACKING, ACCOUNTS, PLANNING, CURRENCY, FORMATS, NOTIFICATIONS, SECURITY, DATA, AI, DEVELOPER, WIDGETS }
 
 @Serializable
 data class SettingsPage(val section: SettingsSection) : NavKey

@@ -9,7 +9,7 @@
     android:gravity="center"
     android:orientation="vertical"
     android:padding="16dp"
-    android:theme="@android:style/Theme.DeviceDefault.DayNight">
+    android:theme="@style/Theme.PennyWise.WidgetPreview">
 
     <FrameLayout
         android:layout_width="56dp"

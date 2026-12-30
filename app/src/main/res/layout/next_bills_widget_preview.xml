@@ -8,7 +8,7 @@
     android:orientation="vertical"
     android:paddingHorizontal="16dp"
     android:paddingVertical="4dp"
-    android:theme="@android:style/Theme.DeviceDefault.DayNight">
+    android:theme="@style/Theme.PennyWise.WidgetPreview">
 
     <TextView
         android:layout_width="match_parent"

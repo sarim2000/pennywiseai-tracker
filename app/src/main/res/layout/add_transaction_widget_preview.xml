@@ -7,7 +7,7 @@
     android:background="?android:attr/colorBackground"
     android:gravity="center"
     android:orientation="vertical"
-    android:theme="@android:style/Theme.DeviceDefault.DayNight">
+    android:theme="@style/Theme.PennyWise.WidgetPreview">
 
     <ImageView
         android:layout_width="48dp"

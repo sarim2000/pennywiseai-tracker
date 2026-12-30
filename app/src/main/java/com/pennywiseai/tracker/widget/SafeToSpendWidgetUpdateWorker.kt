@@ -101,11 +101,8 @@ class SafeToSpendWidgetLoader @Inject constructor(
             currencies,
         ) { (all, bills, cards), excluded, startDay, cap, c ->
             val spendable = spendableAccounts(all)
-            val currency = when {
-                c.unified -> c.display
-                // Home opens on the base currency, or on one in use when nothing is in it.
-                else -> c.base.takeIf { base -> spendable.any { it.currency == base } } ?: spendable.firstOrNull()?.currency ?: c.base
-            }
+            // As Home opens: a shortfall in the base currency must not hide behind another one's figure.
+            val currency = if (c.unified) c.display else c.base
             val periodEnd = BudgetCycle.currentCycle(today, startDay).second
             safeToSpendSnapshot(
                 safeToSpendState(spendable, bills, cards, excluded, periodEnd, today, cap, currency, c.unified, ::convert),

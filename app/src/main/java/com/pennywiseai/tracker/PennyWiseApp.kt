@@ -181,7 +181,7 @@ fun PennyWiseApp(
         backStack.add(com.pennywiseai.tracker.navigation.AddTransaction(sharedText = text))
         onSharedTextHandled?.invoke()
     }
-    var widgetPlan by remember { mutableStateOf<Plan?>(null) }
+    var widgetTab by remember { mutableStateOf<NavKey?>(null) }
     NavigateWhenUnlocked(
         request = widgetDestination,
         onboarded = themeUiState.hasCompletedOnboarding,
@@ -190,8 +190,14 @@ fun PennyWiseApp(
         refreshLock = actualAppLockViewModel::refreshLockState,
         showLockScreen = showLockScreen,
     ) { destination ->
+        // Home is under everything: a screen over it (an unsaved edit) stays, and going back lands on Home's tab.
+        if (destination == Home) {
+            widgetTab = destination
+            onWidgetDestinationHandled?.invoke()
+            return@NavigateWhenUnlocked
+        }
         if (destination is Plan && backStack.lastOrNull() == Home) {
-            widgetPlan = destination.copy(request = System.nanoTime())
+            widgetTab = destination.copy(request = System.nanoTime())
             onWidgetDestinationHandled?.invoke()
             return@NavigateWhenUnlocked
         }
@@ -308,8 +314,8 @@ fun PennyWiseApp(
                         // Out of the accessibility tree too, or TalkBack reads what the cover hides.
                         modifier = if (covered) Modifier.clearAndSetSemantics { } else Modifier,
                         onEditComplete = onEditComplete ?: {},
-                        widgetPlan = widgetPlan,
-                        onWidgetPlanHandled = { widgetPlan = null },
+                        widgetTab = widgetTab,
+                        onWidgetTabHandled = { widgetTab = null },
                         onHomeOnTopChange = { homeOnTop = it }
                     )
                 }

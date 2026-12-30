@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.widget
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -9,16 +10,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
-import androidx.glance.action.actionStartActivity
+import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
@@ -77,7 +80,7 @@ class SafeToSpendWidget : GlanceAppWidget() {
                 .fillMaxSize()
                 .widgetSurface()
                 .padding(horizontal = WidgetDefaults.padding, vertical = Spacing.xs)
-                .clickable(actionStartActivity<MainActivity>()),
+                .clickable(openHome(context)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when {
@@ -155,7 +158,8 @@ class SafeToSpendWidget : GlanceAppWidget() {
     @Composable
     private fun Message(title: String, text: String, isWarning: Boolean = false) {
         Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalAlignment = startAlignment()) {
-            WidgetTitle(title)
+            // Both lines of the sentence come before the title: it says what the widget is about on its own.
+            if (LocalSize.current.height >= TITLED_MESSAGE * textGrowth()) WidgetTitle(title)
             WidgetLabel(text, color = if (isWarning) PennyWiseWidgetTheme.savingsColor(false) else null, maxLines = 2)
         }
     }
@@ -165,9 +169,19 @@ class SafeToSpendWidget : GlanceAppWidget() {
         val WIDE = 250.dp
         val THREE_LINES = 76.dp
         val FOUR_LINES = 92.dp
+        val TITLED_MESSAGE = 68.dp
         const val MAIN_SHARE = 0.6f
     }
 }
+
+/** Home, whatever tab the app was left on. The data URI keeps this PendingIntent apart from the other widgets'. */
+private fun openHome(context: Context): Action = actionStartActivity(
+    Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        data = "pennywise-widget://safe-to-spend".toUri()
+        putExtra(MainActivity.EXTRA_OPEN_HOME, true)
+    }
+)
 
 class SafeToSpendWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = SafeToSpendWidget()

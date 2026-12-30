@@ -272,6 +272,272 @@ Not you? SMS BLOCK 6018 to 919951860002""",
                 )
             ),
 
+            // The noun form: "Debit INR …" / "Credit INR …" instead of "debited"/"credited".
+            ParserTestCase(
+                name = "Debit INR noun form - Axis Bank A/c",
+                message = "Debit INR 500.00 Axis Bank A/c 1234 05-12-2026 14:30:15 INB/123456789/ABC123. Avl Bal INR 10000.00. Not you? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    accountLast4 = "1234"
+                )
+            ),
+
+            ParserTestCase(
+                name = "Credit INR noun form - Axis Bank A/c",
+                message = "Credit INR 250.00 Axis Bank A/c 5678 06-12-2026 09:15:00 INB/987654321/SWIGGY. Avl Bal INR 12500.00. Not you? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank",
+                sender = "JM-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("250.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "SWIGGY",
+                    reference = "987654321",
+                    accountLast4 = "5678"
+                )
+            ),
+
+            // Multiline noun form: the INB narration on its own line names the
+            // merchant (last segment). Reached only as the last fallback.
+            ParserTestCase(
+                name = "Debit INR multiline - INB narration merchant",
+                message = """Debit INR 123.00
+Axis Bank A/c 123456
+12-11-2026 10:30:45
+INB/123456789/Test Merchant
+WhatsApp BAL to 910000000000
+Not You? SMS BLOCKALL CustID to 919951860002""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("123.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    merchant = "Test Merchant",
+                    reference = "123456789",
+                    accountLast4 = "3456"
+                )
+            ),
+
+            ParserTestCase(
+                name = "Credit INR multiline - INB merchant before footer tail",
+                message = """Credit INR 250.00
+Axis Bank A/c 654321
+06-12-2026 09:15:00
+INB/987654321/Test Merchant WhatsApp BAL to 910000000000
+Not You? SMS BLOCKALL CustID to 919951860002""",
+                sender = "JM-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("250.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "Test Merchant",
+                    reference = "987654321",
+                    accountLast4 = "4321"
+                )
+            ),
+
+            // Same last-segment narration on the other rails. UPI/P2M and NEFT
+            // reach the fallback; UPI/P2A is already named earlier in the chain.
+            ParserTestCase(
+                name = "Debit INR multiline - UPI P2M narration merchant",
+                message = """Debit INR 123.00
+Axis Bank A/c 123456
+12-11-2026 10:30:45
+UPI/P2M/1234567890124/Test Merchant
+WhatsApp BAL to 910000000000
+Not You? SMS BLOCKALL CustID to 919951860002""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("123.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    merchant = "Test Merchant",
+                    reference = "1234567890124",
+                    accountLast4 = "3456"
+                )
+            ),
+
+            ParserTestCase(
+                name = "Credit INR multiline - NEFT narration merchant",
+                message = """Credit INR 250.00
+Axis Bank A/c 654321
+06-12-2026 09:15:00
+NEFT/P2A/1234567890124/Test Merchant
+WhatsApp BAL to 910000000000
+Not You? SMS BLOCKALL CustID to 919951860002""",
+                sender = "JM-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("250.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "Test Merchant",
+                    reference = "1234567890124",
+                    accountLast4 = "4321"
+                )
+            ),
+
+            // A broker payout in noun form is income, not an investment; a
+            // noun-form debit to a broker stays an investment.
+            ParserTestCase(
+                name = "Credit INR noun form - broker payout is income",
+                message = """Credit INR 250.00
+Axis Bank A/c 654321
+06-12-2026 09:15:00
+NEFT/1234567890/Zerodha
+WhatsApp BAL to 910000000000
+Not You? SMS BLOCKALL CustID to 919951860002""",
+                sender = "JM-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("250.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "Zerodha",
+                    reference = "1234567890",
+                    accountLast4 = "4321"
+                )
+            ),
+
+            ParserTestCase(
+                name = "Debit INR noun form - broker debit stays investment",
+                message = """Debit INR 250.00
+Axis Bank A/c 654321
+06-12-2026 09:15:00
+NEFT/1234567890/Zerodha
+WhatsApp BAL to 910000000000
+Not You? SMS BLOCKALL CustID to 919951860002""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("250.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INVESTMENT,
+                    merchant = "Zerodha",
+                    reference = "1234567890",
+                    accountLast4 = "4321"
+                )
+            ),
+
+            // NEFT references usually carry the sending bank's letters.
+            ParserTestCase(
+                name = "Credit INR noun form - NEFT reference with letters",
+                message = """Credit INR 250.00
+Axis Bank A/c 654321
+06-12-2026 09:15:00
+NEFT/ABCDN12345678901/Test Merchant
+WhatsApp BAL to 910000000000""",
+                sender = "JM-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("250.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "Test Merchant",
+                    reference = "ABCDN12345678901",
+                    accountLast4 = "4321"
+                )
+            ),
+
+            // The balance footer contains a slash ("10000/-"): cutting it
+            // before the segment split keeps the merchant segment last.
+            ParserTestCase(
+                name = "Debit INR noun form - INB merchant before balance footer",
+                message = """Debit INR 500.00 Axis Bank A/c 1234 05-12-2026 14:30:15
+INB/123456789/Test Merchant. Avl Bal INR 10000.00/-. Not you? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    merchant = "Test Merchant",
+                    reference = "123456789",
+                    accountLast4 = "1234"
+                )
+            ),
+
+            // Digits are checked before cleanup drops a trailing "(54)":
+            // a digit-bearing segment stays unlabelled, not laundered clean.
+            ParserTestCase(
+                name = "Debit INR multiline - INB segment with digits is no merchant",
+                message = """Debit INR 123.00
+Axis Bank A/c 123456
+12-11-2026 10:30:45
+INB/123456789/Studio (54)
+WhatsApp BAL to 910000000000
+Not You? SMS BLOCKALL CustID to 919951860002""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("123.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    reference = "123456789",
+                    accountLast4 = "3456",
+                    expectNullMerchant = true
+                )
+            ),
+
+            // Noun-form P2M reaches the UPI merchant pattern before the
+            // fallback: same-line footer text is trimmed there too, and a
+            // digit-bearing final segment falls through to no merchant.
+            ParserTestCase(
+                name = "Debit INR noun form - UPI P2M merchant before footer tail",
+                message = """Debit INR 500.00 Axis Bank A/c 1234 05-12-2026 14:30:15
+UPI/P2M/1234567890124/Test Merchant WhatsApp BAL to 910000000000 Not You? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    merchant = "Test Merchant",
+                    reference = "1234567890124",
+                    accountLast4 = "1234"
+                )
+            ),
+
+            ParserTestCase(
+                name = "Debit INR noun form - UPI P2M code segment is no merchant",
+                message = """Debit INR 500.00 Axis Bank A/c 1234 05-12-2026 14:30:15
+UPI/P2M/1234567890124/ABC123 Not You? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank""",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    reference = "1234567890124",
+                    accountLast4 = "1234",
+                    expectNullMerchant = true
+                )
+            ),
+
+            // A digit-only INB segment is a code, not a merchant: no payee named.
+            ParserTestCase(
+                name = "Debit INR noun form - digit-only INB segment is no merchant",
+                message = "Debit INR 500.00 Axis Bank A/c 1234 05-12-2026 14:30:15 INB/123456789/123456789. Avl Bal INR 10000.00. Not you? SMS BLOCKCARD XX0023 to +919951860002 - Axis Bank",
+                sender = "AD-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("500.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.EXPENSE,
+                    accountLast4 = "1234",
+                    expectNullMerchant = true
+                )
+            ),
+
+            // A failed noun-form debit moved no money: the shortcut must not
+            // admit it (the verb-keyword check rejected this shape before).
+            ParserTestCase(
+                name = "Debit INR noun form - failed transaction is not a transaction",
+                message = "Debit INR 500.00 from Axis Bank A/c XX0000 failed due to insufficient funds. Please try again.",
+                sender = "AD-AXISBK-S",
+                shouldParse = false
+            ),
+
+            ParserTestCase(
+                name = "Credit INR noun form - declined transaction is not a transaction",
+                message = "Credit INR 500.00 to Axis Bank A/c XX0000 declined. Please try again.",
+                sender = "JM-AXISBK-S",
+                shouldParse = false
+            ),
+
             // IMPS narration has no payee: the timestamp after "at" must not
             // become the merchant, and the RRN is the reference.
             ParserTestCase(

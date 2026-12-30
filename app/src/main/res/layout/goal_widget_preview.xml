@@ -2,13 +2,14 @@
 <!-- Widget picker preview for the 2x2 goal widget. Theme.Pennywisecompose has a
      night variant, so this follows dark mode without DayNight (API 29). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?android:attr/colorBackground"
     android:gravity="center"
     android:orientation="vertical"
     android:padding="16dp"
-    android:theme="@style/Theme.Pennywisecompose">
+    android:theme="@android:style/Theme.DeviceDefault.DayNight">
 
     <FrameLayout
         android:layout_width="56dp"

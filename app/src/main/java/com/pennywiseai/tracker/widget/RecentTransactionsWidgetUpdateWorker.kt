@@ -65,6 +65,9 @@ class RecentTransactionsWidgetUpdateWorker @AssistedInject constructor(
             return if (isUnified) displayCurrency else baseCurrency
         }
 
+        /** Where the list starts: the totals' cycle, or a month back when the cycle is younger than that. */
+        fun listStart(cycleStart: LocalDate, today: LocalDate): LocalDate = minOf(cycleStart, today.minusMonths(1))
+
         /** A row's "when": the time today, "Yesterday", else a short date. */
         fun whenLabel(
             at: LocalDateTime,
@@ -125,7 +128,9 @@ class RecentTransactionsWidgetUpdateWorker @AssistedInject constructor(
             // Through end of today, like Home: an SMS can carry a timestamp a
             // few seconds ahead of the device clock, and a `now` cutoff would
             // drop it from the widget right after it arrives.
-            val allTransactions = counted(transactionRepository.getTransactionsBetweenDates(cycleStart, now).first())
+            // The list reaches back past the cycle's start, or it would empty on the first of every month.
+            val listed = counted(transactionRepository.getTransactionsBetweenDates(listStart(cycleStart, now), now).first())
+            val allTransactions = listed.filter { !it.dateTime.toLocalDate().isBefore(cycleStart) }
 
             // Loan disbursements/repayments are tracked in the Loans feature, not
             // spending — exclude them, matching Home/Analytics. Analytics-excluded
@@ -194,7 +199,7 @@ class RecentTransactionsWidgetUpdateWorker @AssistedInject constructor(
             val unsorted = categories.nameForBuiltin("Others")
             val splitCounts = transactionRepository.observeSplitCounts().first()
 
-            val recentItems = allTransactions
+            val recentItems = listed
                 .take(MAX_ITEMS)
                 .map { tx ->
                     // If a foreign txn has no rate, show it in its native currency

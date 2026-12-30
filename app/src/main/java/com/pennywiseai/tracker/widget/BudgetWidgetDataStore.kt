@@ -46,7 +46,8 @@ object BudgetWidgetDataStore {
                 savingsDelta = prefs[SAVINGS_DELTA]?.takeIf { it.isNotBlank() }?.toBigDecimalOrNull(),
                 currency = prefs[CURRENCY] ?: "INR",
                 overPace = prefs[OVER_PACE],
-                fastBudget = prefs[FAST_BUDGET]
+                fastBudget = prefs[FAST_BUDGET],
+                isBuilt = prefs[TOTAL_LIMIT] != null
             )
         }
             // A failed read (corrupt file, unknown enum) shows the empty widget

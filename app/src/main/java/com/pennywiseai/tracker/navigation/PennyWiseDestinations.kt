@@ -58,7 +58,7 @@ data object Settings : NavKey
 
 /** A page of the Settings hub. */
 @Serializable
-enum class SettingsSection { TRACKING, ACCOUNTS, PLANNING, CURRENCY, FORMATS, NOTIFICATIONS, SECURITY, DATA, AI, DEVELOPER }
+enum class SettingsSection { TRACKING, ACCOUNTS, PLANNING, CURRENCY, WIDGETS, FORMATS, NOTIFICATIONS, SECURITY, DATA, AI, DEVELOPER }
 
 @Serializable
 data class SettingsPage(val section: SettingsSection) : NavKey

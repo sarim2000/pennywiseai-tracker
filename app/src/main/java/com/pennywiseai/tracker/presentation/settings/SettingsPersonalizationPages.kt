@@ -7,12 +7,15 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -24,7 +27,78 @@ import com.pennywiseai.tracker.data.preferences.DAILY_SUMMARY_DEFAULT
 import com.pennywiseai.tracker.navigation.Conscience
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.utils.AppDates
+import com.pennywiseai.tracker.widget.AddTransactionWidgetReceiver
+import com.pennywiseai.tracker.widget.BudgetWidgetReceiver
+import com.pennywiseai.tracker.widget.CategoryPieWidgetReceiver
+import com.pennywiseai.tracker.widget.ChallengeWidgetReceiver
+import com.pennywiseai.tracker.widget.GoalsListWidgetReceiver
+import com.pennywiseai.tracker.widget.NextBillsWidgetReceiver
+import com.pennywiseai.tracker.widget.RecentTransactionsWidgetReceiver
+import com.pennywiseai.tracker.widget.SpendingSummaryWidgetReceiver
+import com.pennywiseai.tracker.widget.TrackingCheckupWidgetReceiver
+import com.pennywiseai.tracker.widget.WidgetPinning
 import java.time.LocalDate
+
+// ── Widgets ──
+
+/** Asks the launcher to place each widget. A single goal's widget isn't here: it's added from that goal. */
+@Composable
+internal fun WidgetsPage() {
+    val context = LocalContext.current
+    SettingsGroup {
+        PINNABLE_WIDGETS.forEachIndexed { index, widget ->
+            SettingsNavItem(
+                icon = widget.icon,
+                title = stringResource(widget.name),
+                subtitle = stringResource(widget.description),
+                onClick = {
+                    if (!WidgetPinning.pin(context, widget.receiver)) {
+                        Toast.makeText(context, R.string.settings_widgets_unsupported, Toast.LENGTH_LONG).show()
+                    }
+                },
+                position = ListItemPosition.from(index, PINNABLE_WIDGETS.size),
+                trailingIcon = Icons.Default.Add
+            )
+        }
+    }
+}
+
+internal class PinnableWidget(
+    val receiver: Class<out GlanceAppWidgetReceiver>,
+    @StringRes val name: Int,
+    @StringRes val description: Int,
+    val icon: ImageVector
+)
+
+internal val PINNABLE_WIDGETS = listOf(
+    PinnableWidget(
+        SpendingSummaryWidgetReceiver::class.java, R.string.widget_name_summary, R.string.widget_summary_description, Icons.Default.Today
+    ),
+    PinnableWidget(
+        BudgetWidgetReceiver::class.java, R.string.widget_name_budget, R.string.widget_description_budget, Icons.Default.AccountBalanceWallet
+    ),
+    PinnableWidget(
+        RecentTransactionsWidgetReceiver::class.java, R.string.widget_name_recent, R.string.widget_recent_description, Icons.Default.Receipt
+    ),
+    PinnableWidget(
+        NextBillsWidgetReceiver::class.java, R.string.widget_name_next_bills, R.string.widget_description_next_bills, Icons.Default.CalendarMonth
+    ),
+    PinnableWidget(
+        CategoryPieWidgetReceiver::class.java, R.string.widget_name_category_pie, R.string.widget_description_category_pie, Icons.Default.PieChart
+    ),
+    PinnableWidget(
+        GoalsListWidgetReceiver::class.java, R.string.widget_name_goals, R.string.widget_description_goals, Icons.Default.Flag
+    ),
+    PinnableWidget(
+        ChallengeWidgetReceiver::class.java, R.string.widget_name_challenge, R.string.widget_description_challenge, Icons.Default.EmojiEvents
+    ),
+    PinnableWidget(
+        AddTransactionWidgetReceiver::class.java, R.string.widget_name_add_transaction, R.string.widget_cash_description, Icons.Default.Payments
+    ),
+    PinnableWidget(
+        TrackingCheckupWidgetReceiver::class.java, R.string.widget_name_tracking, R.string.widget_tracking_description, Icons.Default.Sms
+    )
+)
 
 // ── Language & formats ──
 

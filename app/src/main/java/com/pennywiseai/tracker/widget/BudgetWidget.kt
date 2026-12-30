@@ -62,7 +62,7 @@ import kotlin.math.roundToInt
 /** The month's budget: what's left (or how far over), the bar, and the limit. */
 class BudgetWidget : GlanceAppWidget() {
 
-    override val sizeMode = SizeMode.Responsive(setOf(COMPACT, COMPACT_WIDE, REGULAR, REGULAR_WIDE, LARGE, TALL, HUGE))
+    override val sizeMode = SizeMode.Responsive(setOf(COMPACT, COMPACT_WIDE, REGULAR, REGULAR_WIDE, TALL_NARROW, LARGE, TALL, HUGE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val initial = try {
@@ -98,7 +98,10 @@ class BudgetWidget : GlanceAppWidget() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = startAlignment()
         ) {
-            if (!data.hasLimit) {
+            if (!data.isBuilt) {
+                // The name alone, not a "No budget yet" that may be false.
+                WidgetTitle(context.getString(R.string.widget_budget_title))
+            } else if (!data.hasLimit) {
                 // The whole widget opens Budgets too; the button only once there's room for it.
                 val roomy = size.height >= REGULAR.height
                 WidgetEmptyState(
@@ -309,6 +312,8 @@ class BudgetWidget : GlanceAppWidget() {
         val LARGE = DpSize(280.dp, 160.dp)
         // A standard 4x2 on most phones: room for a display-size figure and the big owl.
         val TALL = DpSize(280.dp, 180.dp)
+        // The same 4x2 on a launcher with side padding: ~272dp wide, as tall.
+        val TALL_NARROW = DpSize(260.dp, 180.dp)
         // One UI lays a 4x2 out at ~500x267dp and scales it down to fit: a
         // display figure that wide still leaves room for "CHF 12,345" beside the big owl.
         val HUGE = DpSize(440.dp, 240.dp)

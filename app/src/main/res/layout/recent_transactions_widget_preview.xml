@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Widget picker preview for recent transactions: generic rows, plain numbers (no currency). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?android:attr/colorBackground"
     android:orientation="vertical"
     android:padding="16dp"
-    android:theme="@style/Theme.Pennywisecompose">
+    android:theme="@android:style/Theme.DeviceDefault.DayNight">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -121,7 +122,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:background="?android:attr/colorControlHighlight"
+            android:background="@drawable/widget_preview_pill"
             android:paddingHorizontal="12dp"
             android:paddingVertical="4dp"
             android:text="@string/widget_recent_sort"

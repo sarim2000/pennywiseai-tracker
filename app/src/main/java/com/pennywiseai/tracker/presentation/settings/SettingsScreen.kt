@@ -311,6 +311,13 @@ fun SettingsScreen(
                     ),
                 )
                 HubRow(
+                    icon = Icons.Default.Widgets,
+                    title = stringResource(R.string.settings_widgets_title),
+                    subtitle = stringResource(R.string.settings_widgets_summary),
+                    onClick = { open(SettingsSection.WIDGETS) },
+                    position = ListItemPosition.Middle,
+                )
+                HubRow(
                     icon = Icons.Default.Language,
                     title = stringResource(R.string.settings_formats_title),
                     subtitle = stringResource(R.string.settings_formats_summary),

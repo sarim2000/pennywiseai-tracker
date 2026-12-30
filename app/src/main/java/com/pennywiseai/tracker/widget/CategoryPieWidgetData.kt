@@ -36,4 +36,7 @@ data class CategoryPieWidgetData(
     val spendingType: String = TransactionTypeFilter.EXPENSE.name,
     /** True when the pie counts only rows written in [currency]; false when unified mode converts every currency into it. */
     val currencyOnly: Boolean = false
-)
+) {
+    /** False until the worker has written a snapshot, or when it can't be read. */
+    val isBuilt: Boolean get() = cycleStart.isNotEmpty() || slices.isNotEmpty()
+}

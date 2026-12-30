@@ -96,6 +96,75 @@ class SabbBankParserTest {
                 )
             ),
             ParserTestCase(
+                name = "English PoS purchase",
+                message = """
+                    PoS Purchase
+                    SAB mada(Google Pay) Card (1111) from (***999) was used at HOTPOT HOUSE for SAR 47.00 on 2026-12-20 10:15:22.
+                """.trimIndent(),
+                sender = "SAB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("47.00"),
+                    currency = "SAR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "HOTPOT HOUSE",
+                    accountLast4 = "1111",
+                    isFromCard = true
+                )
+            ),
+            ParserTestCase(
+                name = "English online purchase",
+                message = """
+                    Online Purchase
+                    By: ***1111;mada
+                    From: ***999
+                    Amount: SAR 75.00
+                    At: Hungerstation
+                    Date: 2026-12-22 19:05:00
+                """.trimIndent(),
+                sender = "SAB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("75.00"),
+                    currency = "SAR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "Hungerstation",
+                    accountLast4 = "1111",
+                    isFromCard = true
+                )
+            ),
+            ParserTestCase(
+                name = "English international purchase",
+                message = """
+                    PoS International Purchase
+                    By: ***1111;mada
+                    At: Google Play
+                    Country: UNITED STATES
+                    From: ***999
+                    Amount: SAR 480.00
+                    Date: 2026-12-05 11:10:15
+                """.trimIndent(),
+                sender = "SAB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("480.00"),
+                    currency = "SAR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "Google Play",
+                    accountLast4 = "1111",
+                    isFromCard = true
+                )
+            ),
+            ParserTestCase(
+                name = "A refund title is not recorded as spending",
+                message = "Online Purchase Refund\nBy: ***1111;mada\nAmount: SAR 75.00\nAt: Hungerstation",
+                sender = "SAB",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "One-time code is not a transaction",
+                message = "Online Purchase\nOTP: 123456\nAmount: SAR 75.00\nAt: Hungerstation",
+                sender = "SAB",
+                shouldParse = false
+            ),
+            ParserTestCase(
                 name = "Salary credit (حوالة راتب) as income",
                 message = """
                     حوالة راتب

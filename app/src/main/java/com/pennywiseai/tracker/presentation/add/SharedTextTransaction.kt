@@ -45,7 +45,7 @@ object SharedTextTransaction {
     private const val AFTER_LABEL = """\b(?:[ \t]*(?:No|Number|ID)\b)?\.?[ \t]*[-:]?[ \t]*(?:\r?\n[ \t]*)?"""
     private val REFERENCES = listOf(
         Regex("""\b(?:RRN|UTR|UPI[ \t]+Ref)$AFTER_LABEL(?=[A-Z]*\d{6})([A-Z0-9]{8,})\b""", RegexOption.IGNORE_CASE),
-        Regex("""(?<!\border[ \t])\bRef(?:erence)?$AFTER_LABEL(?=[A-Z]*\d{5})([A-Z0-9]{8,})\b""", RegexOption.IGNORE_CASE)
+        Regex("""(?<!\border[ \t]{1,8})\bRef(?:erence)?$AFTER_LABEL(?=[A-Z]*\d{5})([A-Z0-9]{8,})\b""", RegexOption.IGNORE_CASE)
     )
 
     // Mail apps line a copied email's columns up with one tab or no-break spaces: read either

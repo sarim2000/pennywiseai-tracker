@@ -16,6 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.core.view.HapticFeedbackConstantsCompat
+import androidx.core.view.ViewCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.pennywiseai.tracker.R
@@ -25,6 +27,8 @@ import com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.events.MascotMoment
+import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.repository.AddForPick
 import com.pennywiseai.tracker.data.repository.AppLockRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
@@ -86,6 +90,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
     @Inject lateinit var appLockRepository: AppLockRepository
     @Inject lateinit var biometricAuthManager: BiometricAuthManager
     @Inject lateinit var transactionWidgets: TransactionWidgets
+    @Inject lateinit var mascotMoments: MascotMoments
 
     /** Nothing is read or shown until this is true. */
     private val unlocked = mutableStateOf(false)
@@ -102,6 +107,8 @@ class QuickCategoryPickerActivity : FragmentActivity() {
     // and how many were already answered, for the "2 of 3".
     private var walkQueue: List<Long>? = null
     private var walkFromHome = false
+    /** The walk holds every row Home has to sort, not just the oldest batch. */
+    private var wholePile = false
     private val walked = mutableStateOf(0)
     private var saving = false
     /** A row was skipped in this walk, so it ends with rows still unsorted. */
@@ -180,6 +187,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
     private fun startWalk(intent: Intent) {
         walkQueue = intent.getLongArrayExtra(EXTRA_WALK_IDS)?.toList()
         walkFromHome = intent.getBooleanExtra(EXTRA_WALK_FROM_HOME, false)
+        wholePile = intent.getBooleanExtra(EXTRA_WHOLE_PILE, false)
         skipped = false
         walked.value = 0
         saving = false
@@ -230,15 +238,21 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         // Re-targeted by another notification during the reads: the old walk stops here.
         if (gen != walkGen) return
         walkQueue = left.map { it.id }
-        if (answered) walked.value += 1
+        val done = walked.value + if (answered) 1 else 0
         saving = false
         val next = left.firstOrNull()
         if (next == null) {
             // All of today's are answered: the recap's "N need a category" is stale. Home's batch may not hold today's.
             // A skipped row is still unsorted, so the recap stays to reopen the walk.
             if (!walkFromHome && !skipped) (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(DailySummaryWorker.NOTIFICATION_ID)
+            if (wholePile && !skipped && done > 0) {
+                ViewCompat.performHapticFeedback(window.decorView, HapticFeedbackConstantsCompat.CONFIRM)
+                mascotMoments.announce(MascotMoment.AllSorted)
+            }
             finish()
         } else {
+            // Only when there's a next one: the closing sheet would read "4 of 3".
+            walked.value = done
             currentArgs.value = PickerArgs(next.id, noteId(next.id))
         }
     }
@@ -384,7 +398,8 @@ class QuickCategoryPickerActivity : FragmentActivity() {
                 onCategorySelected = { newCategory ->
                     // Re-tapping the ticked row is "leave it", not a lesson (in a walk: skip it).
                     if (newCategory == txn.category) {
-                        if (walkQueue == null) finish() else answer(txn.id) {}
+                        // Skipped like the Skip button: the row still needs a category.
+                        if (walkQueue == null) finish() else { skipped = true; answer(txn.id) {} }
                         return@QuickCategoryPickerSheet
                     }
                     answer(txn.id) {
@@ -470,6 +485,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         /** Walk mode: the unsorted transaction ids in walk order (the recap's newest first, Home's oldest first). */
         const val EXTRA_WALK_IDS = "walk_ids"
         private const val EXTRA_WALK_FROM_HOME = "walk_from_home"
+        private const val EXTRA_WHOLE_PILE = "whole_pile"
         /** The one slot a Home walk's "Saved as" notes share (other fixed ids: -2 to -5). */
         private const val HOME_WALK_NOTE_ID = -6
         private const val KEY_UNLOCKED = "unlocked"
@@ -484,13 +500,15 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         /**
          * Opens the picker on [ids]' first and walks the rest; each alert's id is its
          * transaction's. [fromHome]: one note slot for the walk, and the recap stays.
+         * [wholePile]: [ids] is all Home has to sort, so finishing them is worth a cheer.
          */
-        fun walk(context: Context, ids: List<Long>, fromHome: Boolean = false): Intent =
+        fun walk(context: Context, ids: List<Long>, fromHome: Boolean = false, wholePile: Boolean = false): Intent =
             Intent(context, QuickCategoryPickerActivity::class.java).apply {
                 putExtra(EXTRA_TRANSACTION_ID, ids.first())
                 putExtra(EXTRA_NOTIFICATION_ID, if (fromHome) HOME_WALK_NOTE_ID else ids.first().toInt())
                 putExtra(EXTRA_WALK_IDS, ids.toLongArray())
                 putExtra(EXTRA_WALK_FROM_HOME, fromHome)
+                putExtra(EXTRA_WHOLE_PILE, wholePile)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
 

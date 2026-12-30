@@ -249,14 +249,6 @@
     <string name="onboarding_scan_remaining">يتبقى نحو %1$d ث</string>
     <string name="onboarding_scan_preparing">جارٍ التحضير للفحص...</string>
     <string name="onboarding_scan_complete">اكتمل الفحص!</string>
-    <plurals name="onboarding_scan_saved">
-        <item quantity="zero">تم حفظ %1$d معاملة · الرسائل: %2$d</item>
-        <item quantity="one">تم حفظ %1$d معاملة · الرسائل: %2$d</item>
-        <item quantity="two">تم حفظ معاملتين · الرسائل: %2$d</item>
-        <item quantity="few">تم حفظ %1$d معاملات · الرسائل: %2$d</item>
-        <item quantity="many">تم حفظ %1$d معاملة · الرسائل: %2$d</item>
-        <item quantity="other">تم حفظ %1$d معاملة · الرسائل: %2$d</item>
-    </plurals>
     <string name="onboarding_scan_none_found">لم يتم العثور على معاملات. يمكنك إضافتها يدوياً لاحقاً.</string>
     <string name="onboarding_scan_title">فحص رسائلك</string>
     <string name="onboarding_scan_body">سنفحص رسائلك القصيرة للعثور على المعاملات البنكية وإعداد حساباتك تلقائيًا.</string>

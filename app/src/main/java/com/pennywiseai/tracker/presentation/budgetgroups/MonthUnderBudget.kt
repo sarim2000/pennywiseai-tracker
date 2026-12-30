@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.presentation.budgetgroups
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,14 +18,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.BudgetGroupType
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
+import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.BudgetGroupSpending
 import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
+import com.pennywiseai.tracker.data.repository.BudgetSummaryProvider
 import com.pennywiseai.tracker.data.repository.BudgetWindow
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.review.isCalendarMonth
@@ -34,6 +39,12 @@ import com.pennywiseai.tracker.ui.components.mascot.MascotMood
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.utils.AppDates
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
@@ -137,11 +148,42 @@ internal fun budgetFocusIndex(
     return keys.indexOf(focusBudgetId).takeIf { it >= 0 }
 }
 
-/** A small tonal note at the top of the Budgets list. No figures, so it's safe while amounts are hidden. */
+/** The win to show on [today], or null: Budgets and Home both read this. Follows the cycle start day and dismissals. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun underBudgetWin(
+    today: Flow<LocalDate>,
+    summaries: BudgetSummaryProvider,
+    preferences: UserPreferencesRepository,
+): Flow<MonthUnderBudget?> =
+    combine(today, preferences.budgetCycleStartDay) { day, startDay -> underBudgetCycle(day, startDay) }
+        .distinctUntilChanged()
+        .flatMapLatest { cycle ->
+            // No cycle ended in the last week: skip the query.
+            if (cycle == null) return@flatMapLatest flowOf(null)
+            combine(
+                // Read as of the cycle's last day, so each budget's window is the cycle that just
+                // ended. Flagged: spending in another currency it can't count would hide an overspend.
+                summaries.summary(YearMonth.from(cycle.end), flagUncounted = true, today = cycle.end),
+                preferences.budgetMonthCardsDismissed,
+            ) { summary, dismissed -> monthUnderBudget(cycle, summary, dismissed) }
+        }
+
+/**
+ * A small tonal note at the top of the Budgets list, and on Home until Budgets has shown it
+ * ([onClick] goes there). No figures, so it's safe while amounts are hidden.
+ */
 @Composable
-fun MonthUnderBudgetCard(win: MonthUnderBudget, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun MonthUnderBudgetCard(
+    win: MonthUnderBudget,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.tertiaryContainer,

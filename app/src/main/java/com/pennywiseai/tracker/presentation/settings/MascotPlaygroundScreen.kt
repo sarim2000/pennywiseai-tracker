@@ -107,7 +107,7 @@ class MascotPlaygroundViewModel @Inject constructor(
 
 /** Every moment, by the code's own name, in the order the playground shows them. */
 internal val PLAYGROUND_MOMENTS = listOf(
-    "GoalContributed", "GoalReached", "DebtPaidOff", "MessageTaught", "RulesApplied", "StatementImported",
+    "GoalContributed", "GoalReached", "DebtPaidOff", "MessageTaught", "RulesApplied", "AllSorted", "StatementImported",
     "BackupSaved", "BackupRestored", "BillTracked", "BillPaid", "AmountsHidden", "AmountsShown",
 )
 
@@ -118,6 +118,7 @@ internal fun sampleMoment(name: String, money: Money): MascotMoment? = when (nam
     "DebtPaidOff" -> MascotMoment.DebtPaidOff
     "MessageTaught" -> MascotMoment.MessageTaught
     "RulesApplied" -> MascotMoment.RulesApplied(SAMPLE_COUNT)
+    "AllSorted" -> MascotMoment.AllSorted
     "StatementImported" -> MascotMoment.StatementImported(SAMPLE_COUNT)
     "BackupSaved" -> MascotMoment.BackupSaved
     "BackupRestored" -> MascotMoment.BackupRestored

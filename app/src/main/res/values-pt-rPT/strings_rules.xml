@@ -214,10 +214,6 @@
     <string name="onboarding_scan_remaining">~%1$dsegundos restantes</string>
     <string name="onboarding_scan_preparing">Preparando verificação...</string>
     <string name="onboarding_scan_complete">Escaneamento Completo!</string>
-    <plurals name="onboarding_scan_saved">
-        <item quantity="one">%1$d transação guardada de %2$d mensagens</item>
-        <item quantity="other">%1$d transações guardadas de %2$d mensagens</item>
-    </plurals>
     <string name="onboarding_scan_none_found">Nenhuma transação encontrada. Você pode adicioná-las manualmente mais tarde.</string>
     <string name="onboarding_scan_title">Escanear Suas Mensagens</string>
     <string name="onboarding_scan_body">Vamos digitalizar suas mensagens SMS para encontrar transações bancárias e configurar suas contas automaticamente.</string>

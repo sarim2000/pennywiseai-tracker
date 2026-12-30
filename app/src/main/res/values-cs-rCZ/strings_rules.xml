@@ -226,12 +226,6 @@
     <string name="onboarding_scan_remaining">~ Zbývá%1$ds</string>
     <string name="onboarding_scan_preparing">Příprava skenování...</string>
     <string name="onboarding_scan_complete">Skenování dokončeno!</string>
-    <plurals name="onboarding_scan_saved">
-        <item quantity="one">%1$d transakce uložena z %2$d zpráv</item>
-        <item quantity="few">%1$d transakcí uloženo z %2$d zpráv</item>
-        <item quantity="many">%1$d transakcí uloženo z %2$d zpráv</item>
-        <item quantity="other">%1$d transakcí uloženo z %2$d zpráv</item>
-    </plurals>
     <string name="onboarding_scan_none_found">Nenalezeny žádné transakce. Můžete je přidat ručně později.</string>
     <string name="onboarding_scan_title">Skenovat zprávy</string>
     <string name="onboarding_scan_body">Naskenujeme vaše SMS zprávy, abychom našli bankovní transakce a automaticky nastavili své účty.</string>

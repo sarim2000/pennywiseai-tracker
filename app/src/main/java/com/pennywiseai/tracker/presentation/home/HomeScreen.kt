@@ -37,6 +37,7 @@ import com.pennywiseai.tracker.data.trip.runningTripOf
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.review.ReviewKind
 import com.pennywiseai.tracker.domain.spending.defaultTypeFilter
+import com.pennywiseai.tracker.presentation.budgetgroups.MonthUnderBudgetCard
 import com.pennywiseai.tracker.presentation.review.ReviewPromptBanner
 import com.pennywiseai.tracker.presentation.settings.BackgroundAccessViewModel
 import com.pennywiseai.tracker.receiver.QuickCategoryPickerActivity
@@ -142,6 +143,7 @@ fun HomeScreen(
     val homeShortcuts by viewModel.homeShortcuts.collectAsStateWithLifecycle()
     val showSafeToSpend = homeSectionLayout.any { it.first == HomeSection.SAFE_TO_SPEND && it.second }
     val reviewPrompt by viewModel.reviewPrompt.collectAsStateWithLifecycle()
+    val underBudgetWin by viewModel.underBudgetWin.collectAsStateWithLifecycle()
     val weeklyGuess by viewModel.weeklyGuess.collectAsStateWithLifecycle()
     val guessSheet by viewModel.guessSheet.collectAsStateWithLifecycle()
     val showProHomeCard by viewModel.showProHomeCard.collectAsStateWithLifecycle()
@@ -175,7 +177,7 @@ fun HomeScreen(
     val sortUnsorted = {
         // The pile can empty between the shortcut showing and the tap; walk() needs one id.
         val ids = unsorted.take(UNSORTED_WALK_SIZE)
-        if (ids.isNotEmpty()) context.startActivity(QuickCategoryPickerActivity.walk(context, ids, fromHome = true))
+        if (ids.isNotEmpty()) context.startActivity(QuickCategoryPickerActivity.walk(context, ids, fromHome = true, wholePile = ids.size == unsorted.size))
     }
     // Unsorted is a queue: with nothing to sort it steps out of the row until there is.
     val shownShortcuts = homeShortcuts.filter { it != HomeShortcut.UNSORTED || unsorted.isNotEmpty() }
@@ -576,7 +578,18 @@ fun HomeScreen(
                     // actually has enough in it to be worth reading.
                     val prompt = reviewPrompt
                     val guess = weeklyGuess
-                    if (prompt != null) {
+                    val win = underBudgetWin
+                    if (win != null) {
+                        // Ahead of the review: this lasts a week at most, and one tap clears it.
+                        item(key = "under_budget") {
+                            MonthUnderBudgetCard(
+                                win = win,
+                                onDismiss = { viewModel.dismissUnderBudgetWin(win) },
+                                onClick = onNavigateToBudgets,
+                                modifier = Modifier.padding(horizontal = Dimensions.Padding.content),
+                            )
+                        }
+                    } else if (prompt != null) {
                         item {
                             ReviewPromptBanner(
                                 prompt = prompt,
@@ -645,8 +658,9 @@ fun HomeScreen(
                 val visibleSections = homeSectionLayout.filter { it.second }.map { it.first }
                 // Mirrors each branch's own data guard below, so an empty section first in
                 // line doesn't drag the promo up under the balance card.
-                // The year's review comes once a year, so it goes straight under the balance card.
-                val promoFirst = reviewPrompt?.kind == ReviewKind.YEAR
+                // A month that held and the year's review are news about the figure above, and rare:
+                // straight under the balance card.
+                val promoFirst = underBudgetWin != null || reviewPrompt?.kind == ReviewKind.YEAR
                 if (promoFirst) promoSlot()
                 val promoAfter = visibleSections.firstOrNull { section ->
                     when (section) {

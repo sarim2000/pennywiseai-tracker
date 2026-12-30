@@ -1676,6 +1676,10 @@ open class UserPreferencesRepository internal constructor(
         }
     }
 
+    /** Every moment already celebrated. */
+    val celebratedMoments: Flow<Set<String>> = dataStore.data
+        .map { it[PreferencesKeys.CELEBRATED_MOMENTS] ?: emptySet() }
+
     /** True only the first time [key] is asked for. */
     suspend fun celebrateOnce(key: String): Boolean = claimCelebrations(listOf(key)).isNotEmpty()
 

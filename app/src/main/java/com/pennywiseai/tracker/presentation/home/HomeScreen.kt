@@ -427,7 +427,6 @@ fun HomeScreen(
                                 lastScanAt = lastScanAt,
                                 onSync = { viewModel.scanSmsMessages() },
                                 onFullResync = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                     showFullResyncDialog = true
                                 },
                                 // The FAB stack has its own Sync for the tutorial in the Normal nav style.
@@ -693,7 +692,6 @@ fun HomeScreen(
                                             unsortedCount = unsorted.size,
                                             onOpen = openShortcut,
                                             onEdit = {
-                                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                                 showEditWidgetsSheet = true
                                             },
                                             modifier = Modifier.padding(horizontal = Dimensions.Padding.content)

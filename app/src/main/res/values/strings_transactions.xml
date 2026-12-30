@@ -387,7 +387,11 @@
     <string name="add_sub_no_account_hint">Won\'t affect any balance</string>
     <string name="add_error_transfer_select_accounts">Select both a From and To account</string>
     <string name="add_error_transfer_same_account">From and To accounts must be different</string>
-    <string name="add_error_transfer_currency">Both accounts must use the same currency</string>
+    <!-- Second amount of a transfer between accounts in different currencies: what reached the To account -->
+    <string name="add_transfer_received">Amount received</string>
+    <string name="add_transfer_received_hint">What reached the account, in its own currency</string>
+    <!-- %1$s is a rate such as "$1 = ₹84.20" -->
+    <string name="add_transfer_todays_rate">Today\'s rate, %1$s. Change it to what your bank gave.</string>
     <string name="add_error_save_transaction">Failed to save transaction</string>
     <string name="add_error_save_transfer">Failed to save transfer</string>
     <string name="add_error_save_subscription">Failed to save subscription</string>

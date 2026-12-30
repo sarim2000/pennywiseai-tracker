@@ -76,6 +76,7 @@ class AddViewModelRulesTest {
                 mascotMoments = mockk(relaxed = true),
                 ruleRepository = ruleRepository,
                 ruleEngine = RuleEngine(),
+                currencyConversion = mockk(relaxed = true),
                 savedStateHandle = SavedStateHandle(draft),
             )
             try {

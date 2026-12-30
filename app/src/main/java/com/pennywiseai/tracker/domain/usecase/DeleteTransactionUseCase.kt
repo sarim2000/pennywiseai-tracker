@@ -33,11 +33,9 @@ open class DeleteTransactionUseCase @Inject constructor(
         if (transaction.isDeleted) return
         val deleted = runInTransaction {
             val current = transactionRepository.getTransactionById(transaction.id) ?: transaction
-            if (current.isDeleted) return@runInTransaction false
-            accountBalanceRepository.deleteWithBalanceShift(current) { transactionRepository.deleteTransaction(current) }
-            true
+            if (current.isDeleted) emptyList() else deleteWithOtherHalf(current)
         }
-        if (deleted) transferLinker?.settleChanged(listOf(transaction.id))
+        if (deleted.isNotEmpty()) transferLinker?.settleChanged(deleted)
     }
 
     /**
@@ -46,13 +44,11 @@ open class DeleteTransactionUseCase @Inject constructor(
      */
     suspend operator fun invoke(transactionId: Long): Boolean {
         val deleted = runInTransaction {
-            val transaction = transactionRepository.getTransactionById(transactionId) ?: return@runInTransaction false
-            if (transaction.isDeleted) return@runInTransaction false
-            accountBalanceRepository.deleteWithBalanceShift(transaction) { transactionRepository.deleteTransaction(transaction) }
-            true
+            val transaction = transactionRepository.getTransactionById(transactionId)
+            if (transaction == null || transaction.isDeleted) emptyList() else deleteWithOtherHalf(transaction)
         }
-        if (deleted) transferLinker?.settleChanged(listOf(transactionId))
-        return deleted
+        if (deleted.isNotEmpty()) transferLinker?.settleChanged(deleted)
+        return deleted.isNotEmpty()
     }
 
     /**
@@ -62,13 +58,18 @@ open class DeleteTransactionUseCase @Inject constructor(
         val targets = transactions.filter { !it.isDeleted }
         if (targets.isEmpty()) return
         val deleted = runInTransaction {
-            targets.mapNotNull { transaction ->
+            targets.flatMap { transaction ->
                 val current = transactionRepository.getTransactionById(transaction.id) ?: transaction
-                if (current.isDeleted) return@mapNotNull null
-                accountBalanceRepository.deleteWithBalanceShift(current) { transactionRepository.deleteTransaction(current) }
-                current.id
+                if (current.isDeleted) emptyList() else deleteWithOtherHalf(current)
             }
         }
         if (deleted.isNotEmpty()) transferLinker?.settleChanged(deleted)
     }
+
+    /** Deletes [row], and the other row of a transfer entered as one between two currencies. Returns the ids deleted. */
+    private suspend fun deleteWithOtherHalf(row: TransactionEntity): List<Long> =
+        listOfNotNull(row, transactionRepository.getRowEnteredWith(row)?.takeIf { !it.isDeleted }).map {
+            accountBalanceRepository.deleteWithBalanceShift(it) { transactionRepository.deleteTransaction(it) }
+            it.id
+        }
 }

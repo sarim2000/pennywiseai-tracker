@@ -273,7 +273,6 @@
     <string name="add_sub_no_account_hint">किसी बाकी राशि पर असर नहीं पड़ेगा</string>
     <string name="add_error_transfer_select_accounts">भेजने और पाने वाले, दोनों खाते चुनें</string>
     <string name="add_error_transfer_same_account">भेजने और पाने वाले खाते अलग होने चाहिए</string>
-    <string name="add_error_transfer_currency">दोनों खातों की मुद्रा एक ही होनी चाहिए</string>
     <string name="add_error_save_transaction">लेन-देन सहेजने में विफल</string>
     <string name="add_error_save_transfer">स्थानांतरण सेव नहीं हो पाया</string>
     <string name="add_error_save_subscription">सदस्यता सहेजने में विफल</string>

@@ -71,6 +71,9 @@ import com.pennywiseai.tracker.ui.theme.*
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.money
 import com.pennywiseai.tracker.utils.AppDates
+import com.pennywiseai.tracker.utils.CurrencyFormatter
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -265,16 +268,14 @@ fun TransactionTabContent(
                         onClick = { focusManager.clearFocus(); accountPickerTarget = AccountPickerTarget.TO },
                         leading = { AccountGlyph(uiState.toAccount) },
                         menu = {
-                            // Only a different account in the same currency can take the money.
                             val from = uiState.selectedAccount
                             AccountPickerSheet(
                                 expanded = accountPickerTarget == AccountPickerTarget.TO,
-                                accounts = accounts.filter { from == null || (it.id != from.id && it.currency == from.currency) },
+                                accounts = accounts.filter { from == null || (it.id != from.id) },
                                 selected = uiState.toAccount,
                                 onPick = { viewModel.updateToAccount(it); accountPickerTarget = null },
                                 onDismiss = { accountPickerTarget = null },
-                                emptyHint = from?.let { stringResource(R.string.manage_accounts_link_no_accounts, it.currency) }
-                                    ?: stringResource(R.string.rules_no_accounts),
+                                emptyHint = stringResource(R.string.rules_no_accounts),
                                 onAddAccount = onAddAccount
                             )
                         }
@@ -327,6 +328,8 @@ fun TransactionTabContent(
                     leading = { Icon(Icons.Default.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 )
             }
+
+            if (uiState.crossesCurrencies) ReceivedAmountField(uiState, viewModel::updateReceivedAmount)
 
             if (uiState.transactionType == TransactionType.INVESTMENT) {
                 InvestIntoChips(
@@ -969,4 +972,42 @@ private fun AddBudgetImpactSection(
             }
         }
     }
+}
+
+/** What reached the To account of a transfer between two currencies, with the rate the two amounts come to. */
+@Composable
+private fun ReceivedAmountField(state: TransactionUiState, onChange: (String) -> Unit) {
+    val to = state.toAccount?.currency ?: return
+    val entry = rememberAmountEntry(state.receivedAmount, onChange, to)
+    val rate = transferRate(state.amount, state.entryCurrency, state.receivedAmount, to)
+    TextField(
+        state = entry.state,
+        inputTransformation = entry.inputTransformation,
+        label = { Text(stringResource(R.string.add_transfer_received)) },
+        textStyle = MaterialTheme.typography.headlineSmall.money(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        supportingText = {
+            Text(
+                when {
+                    rate == null -> stringResource(R.string.add_transfer_received_hint)
+                    state.receivedTyped -> rate
+                    else -> stringResource(R.string.add_transfer_todays_rate, rate)
+                }
+            )
+        },
+        leadingIcon = { CurrencyButton(currency = to, onPick = {}, enabled = false) },
+        modifier = Modifier.fillMaxWidth(),
+        lineLimits = TextFieldLineLimits.SingleLine,
+        shape = RoundedField.shape,
+        colors = RoundedField.colors()
+    )
+}
+
+/** "$1 = ৳121.50", from the stronger currency so the figure keeps its digits; null until both amounts are in. */
+internal fun transferRate(sent: String, from: String, received: String, to: String): String? {
+    val out = sent.toBigDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return null
+    val arrived = received.toBigDecimalOrNull()?.takeIf { it.signum() > 0 } ?: return null
+    val (strong, weak) = if (out >= arrived) (arrived to to) to (out to from) else (out to from) to (arrived to to)
+    val rate = weak.first.divide(strong.first, 2, RoundingMode.HALF_UP)
+    return "${CurrencyFormatter.formatCurrency(BigDecimal.ONE, strong.second, maskIfHidden = false)} = ${CurrencyFormatter.formatCurrency(rate, weak.second, maskIfHidden = false)}"
 }

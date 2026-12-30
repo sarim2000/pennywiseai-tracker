@@ -10,6 +10,7 @@ import com.pennywiseai.parser.core.GenericTransactionExtractor
 import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.core.DefaultDispatcher
+import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.BuiltinCategoryNames
@@ -44,6 +45,7 @@ import com.pennywiseai.tracker.presentation.subscriptions.billTrackedMoment
 import com.pennywiseai.tracker.presentation.transactions.normalizeReference
 import com.pennywiseai.tracker.ui.UiText
 import com.pennywiseai.tracker.ui.components.pickerDefault
+import com.pennywiseai.tracker.utils.Money
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -84,6 +86,7 @@ class AddViewModel @Inject constructor(
     private val mascotMoments: MascotMoments,
     private val ruleRepository: RuleRepository,
     private val ruleEngine: RuleEngine,
+    private val currencyConversion: CurrencyConversionService,
     savedStateHandle: SavedStateHandle,
     // Reads the receipt's text off the main thread.
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default
@@ -348,6 +351,10 @@ class AddViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
+    init {
+        viewModelScope.launch { suggestReceived() }
+    }
+
     // Below the flows it reads (e.g. [categories]): viewModelScope runs on Main.immediate
     // and the base currency can arrive without suspending, so this body can run inside
     // the constructor, before any property declared after it is set.
@@ -434,21 +441,57 @@ class AddViewModel @Inject constructor(
     fun updateSelectedAccount(account: AccountBalanceEntity?) {
         _transactionUiState.update { currentState ->
             // The account drives the entry currency (a balance moves by the raw amount, and
-            // we never sum across currencies); a To account in another currency is dropped.
+            // we never sum across currencies); a To account in another one gets its own amount.
             val currency = account?.currency ?: currentState.currency
             currentState.withoutScannedAmountIn(currency).copy(
                 selectedAccount = account,
                 currency = currency,
-                toAccount = currentState.toAccount?.takeIf { it.currency == currency && it.id != account?.id }
-            ).let { if (account != null) it.userSet(ScanField.CURRENCY) else it }
+                toAccount = currentState.toAccount?.takeIf { it.id != account?.id }
+            ).forNewRoute(currentState).let { if (account != null) it.userSet(ScanField.CURRENCY) else it }
         }
     }
 
     /** The TO account for a TRANSFER (see [updateSelectedAccount] for FROM). */
     fun updateToAccount(account: AccountBalanceEntity?) {
         _transactionUiState.update { currentState ->
-            currentState.copy(toAccount = account)
+            currentState.copy(toAccount = account).forNewRoute(currentState)
         }
+    }
+
+    /** What reached the To account, typed: today's rate no longer fills it in. */
+    fun updateReceivedAmount(amount: String) {
+        // The field reports the rate's own figure back too: that isn't typing.
+        _transactionUiState.update { if (it.receivedAmount == amount) it else it.copy(receivedAmount = amount, receivedTyped = true) }
+    }
+
+    /** A received amount belongs to the two currencies it was entered for. */
+    private fun TransactionUiState.forNewRoute(before: TransactionUiState) =
+        if (selectedAccount?.currency == before.selectedAccount?.currency && toAccount?.currency == before.toAccount?.currency) {
+            this
+        } else {
+            copy(receivedAmount = "", receivedTyped = false)
+        }
+
+    /** Fills in what a transfer between two currencies brings at today's rate, until the user types what their bank gave. */
+    private suspend fun suggestReceived() {
+        _transactionUiState
+            .map { s -> if (s.crossesCurrencies && !s.receivedTyped) Triple(s.amount, s.entryCurrency, s.toAccount?.currency) else null }
+            .distinctUntilChanged()
+            .collectLatest { route ->
+                val (typed, from, to) = route ?: return@collectLatest
+                if (to == null) return@collectLatest
+                val converted = typed.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
+                    ?.let { currencyConversion.convertAmountOrNull(it, from, to) }
+                    ?.takeIf { it.signum() > 0 }
+                _transactionUiState.update { s ->
+                    // Still the transfer this was worked out for.
+                    if (s.crossesCurrencies && !s.receivedTyped && s.amount == typed && s.entryCurrency == from && s.toAccount?.currency == to) {
+                        s.copy(receivedAmount = converted?.toPlainString().orEmpty())
+                    } else {
+                        s
+                    }
+                }
+            }
     }
 
     /** An Investment entry that went into [account] (#1799) is a transfer into it, counted as invested. */
@@ -491,6 +534,8 @@ class AddViewModel @Inject constructor(
                 // The To account only applies to a transfer — drop it when leaving
                 // TRANSFER so a stale selection can't silently pre-fill a later one.
                 toAccount = if (type == TransactionType.TRANSFER) currentState.toAccount else null,
+                receivedAmount = if (type == TransactionType.TRANSFER) currentState.receivedAmount else "",
+                receivedTyped = type == TransactionType.TRANSFER && currentState.receivedTyped,
                 // The type picked its own category: a later scan has none of its own to put back,
                 // and the one the user picked before is gone, so it no longer blocks a scan's.
                 scanned = currentState.scanned - ScanField.CATEGORY,
@@ -926,8 +971,6 @@ class AddViewModel @Inject constructor(
                     _transactionUiState.update { it.copy(error = UiText.Res(R.string.add_error_transfer_select_accounts)) }
                 from.id == to.id ->
                     _transactionUiState.update { it.copy(error = UiText.Res(R.string.add_error_transfer_same_account)) }
-                from.currency != to.currency ->
-                    _transactionUiState.update { it.copy(error = UiText.Res(R.string.add_error_transfer_currency)) }
                 else -> saveTransferInternal(state, from, to, onSuccess)
             }
             return
@@ -1051,7 +1094,8 @@ class AddViewModel @Inject constructor(
                     // Money into a fund counts as invested (#1799): file it there, not under Others,
                     // under the name typed while it was an Investment entry.
                     category = if (to.isInvestment && !from.isInvestment) "Investment" else "Others",
-                    merchant = state.merchant.trim().takeIf { it.isNotEmpty() && to.isInvestment && !from.isInvestment } ?: "Transfer"
+                    merchant = state.merchant.trim().takeIf { it.isNotEmpty() && to.isInvestment && !from.isInvestment } ?: "Transfer",
+                    received = if (state.crossesCurrencies) Money(BigDecimal(state.receivedAmount), to.currency) else null
                 ).also { savedId = it }
             }
             onTransactionOutcome(outcome, R.string.add_error_save_transfer, onSuccess) {
@@ -1284,6 +1328,9 @@ data class TransactionUiState(
     // For a TRANSFER, [selectedAccount] is the FROM account and this is the TO
     // account. Unused for all other transaction types.
     val toAccount: AccountBalanceEntity? = null,
+    /** What reached [toAccount], in its currency, when that isn't the From account's; [receivedTyped] once the user set it. */
+    val receivedAmount: String = "",
+    val receivedTyped: Boolean = false,
     val currency: String = "INR",
     val receiptUri: Uri? = null,
     val receiptError: UiText? = null,
@@ -1303,6 +1350,11 @@ data class TransactionUiState(
     val entryCurrency: String
         get() = selectedAccount?.takeIf { transactionType == TransactionType.TRANSFER }?.currency ?: currency
 
+    /** A transfer between two currencies: the user says what left and what arrived. */
+    val crossesCurrencies: Boolean
+        get() = transactionType == TransactionType.TRANSFER &&
+            selectedAccount != null && toAccount != null && selectedAccount.currency != toAccount.currency
+
     val isValid: Boolean
         get() {
             val amountOk = amount.isNotBlank() &&
@@ -1312,11 +1364,11 @@ data class TransactionUiState(
             if (!amountOk) return false
 
             if (transactionType == TransactionType.TRANSFER) {
-                // Transfers move money between two distinct accounts of the same
-                // currency (we never sum across currencies). No merchant needed.
+                // Transfers move money between two distinct accounts, each by an amount in
+                // its own currency. No merchant needed.
                 val from = selectedAccount ?: return false
                 val to = toAccount ?: return false
-                return from.id != to.id && from.currency == to.currency
+                return from.id != to.id && (!crossesCurrencies || (receivedAmount.toBigDecimalOrNull()?.signum() ?: 0) > 0)
             }
 
             return category.isNotBlank() &&

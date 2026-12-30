@@ -17,6 +17,13 @@ import kotlin.time.Duration.Companion.seconds
 val TransactionEntity.isPairedTransferLeg: Boolean
     get() = transactionType == TransactionType.TRANSFER && transferPairId != null
 
+/**
+ * Starts the pair id of a transfer entered by hand between two currencies. The user made one
+ * entry, so deleting or restoring either row takes the other along. Two bank messages marked
+ * as a pair are separate records and stay apart.
+ */
+const val ENTERED_PAIR_PREFIX = "entered_"
+
 /** [updated] as a rule may write it over [persisted]: one leg of a linked pair stays a transfer, or the pair splits. */
 fun keepTransferLeg(persisted: TransactionEntity, updated: TransactionEntity): TransactionEntity =
     if (persisted.isPairedTransferLeg && updated.transactionType != persisted.transactionType) {

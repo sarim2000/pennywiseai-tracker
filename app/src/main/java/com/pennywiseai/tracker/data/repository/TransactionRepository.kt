@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.database.entity.currentNameFor
+import com.pennywiseai.tracker.data.database.rules.ENTERED_PAIR_PREFIX
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
 import com.pennywiseai.tracker.data.database.rules.MoneyBack
@@ -66,6 +67,11 @@ open class TransactionRepository @Inject constructor(
     /** The other, live leg of a marked transfer pair; null for any other row. */
     open suspend fun getPairPartner(txn: TransactionEntity): TransactionEntity? =
         txn.transferPairId?.let { transactionDao.getLivePairPartner(it, txn.id) }
+
+    /** The other row of a transfer entered by hand between two currencies, deleted or not; null for any other row. */
+    open suspend fun getRowEnteredWith(txn: TransactionEntity): TransactionEntity? =
+        txn.transferPairId?.takeIf { it.startsWith(ENTERED_PAIR_PREFIX) }
+            ?.let { pair -> transactionDao.getPairLegs(pair).firstOrNull { it.id != txn.id } }
 
     fun getTransactionsBetweenDates(
         startDate: LocalDateTime,

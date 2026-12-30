@@ -33,11 +33,9 @@ open class RestoreTransactionUseCase @Inject constructor(
         if (!transaction.isDeleted) return
         val restored = runInTransaction {
             val current = transactionRepository.getTransactionById(transaction.id) ?: transaction
-            if (!current.isDeleted) return@runInTransaction false
-            accountBalanceRepository.restoreWithBalanceShift(current) { transactionRepository.undoDeleteTransaction(current) }
-            true
+            if (current.isDeleted) restoreWithOtherHalf(current) else emptyList()
         }
-        if (restored) transferLinker?.settleChanged(listOf(transaction.id))
+        if (restored.isNotEmpty()) transferLinker?.settleChanged(restored)
     }
 
     /**
@@ -47,13 +45,18 @@ open class RestoreTransactionUseCase @Inject constructor(
         val targets = transactions.filter { it.isDeleted }
         if (targets.isEmpty()) return
         val restored = runInTransaction {
-            targets.mapNotNull { transaction ->
+            targets.flatMap { transaction ->
                 val current = transactionRepository.getTransactionById(transaction.id) ?: transaction
-                if (!current.isDeleted) return@mapNotNull null
-                accountBalanceRepository.restoreWithBalanceShift(current) { transactionRepository.undoDeleteTransaction(current) }
-                current.id
+                if (current.isDeleted) restoreWithOtherHalf(current) else emptyList()
             }
         }
         if (restored.isNotEmpty()) transferLinker?.settleChanged(restored)
     }
+
+    /** Restores [row], and the other row of a transfer entered as one between two currencies. Returns the ids restored. */
+    private suspend fun restoreWithOtherHalf(row: TransactionEntity): List<Long> =
+        listOfNotNull(row, transactionRepository.getRowEnteredWith(row)?.takeIf { it.isDeleted }).map {
+            accountBalanceRepository.restoreWithBalanceShift(it) { transactionRepository.undoDeleteTransaction(it) }
+            it.id
+        }
 }

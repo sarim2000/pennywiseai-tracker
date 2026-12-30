@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.presentation.add
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
@@ -10,6 +11,7 @@ import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.domain.service.RuleEngine
 import com.pennywiseai.tracker.domain.usecase.AddTransactionUseCase
+import com.pennywiseai.tracker.utils.Money
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -28,6 +30,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDateTime
 
 /**
@@ -39,6 +42,10 @@ import java.time.LocalDateTime
 class AddViewModelDraftTest {
     private val groupRepository = mockk<TransactionGroupRepository>(relaxed = true)
     private val addTransaction = mockk<AddTransactionUseCase>(relaxed = true)
+
+    private val conversion = mockk<CurrencyConversionService> {
+        coEvery { convertAmountOrNull(any(), "BDT", "USD", any()) } answers { firstArg<BigDecimal>().divide(BigDecimal("120"), 2, RoundingMode.HALF_UP) }
+    }
 
     private fun withDraft(
         type: TransactionType,
@@ -69,6 +76,7 @@ class AddViewModelDraftTest {
                 mascotMoments = mockk(relaxed = true),
                 ruleRepository = mockk(relaxed = true),
                 ruleEngine = RuleEngine(),
+                currencyConversion = conversion,
                 savedStateHandle = SavedStateHandle(mapOf("type" to type.name, *draft)),
             )
             try {
@@ -109,6 +117,54 @@ class AddViewModelDraftTest {
             assertEquals("1111", vm.transactionUiState.value.selectedAccount?.accountLast4)
             assertEquals("2222", vm.transactionUiState.value.toAccount?.accountLast4)
         }
+    }
+
+    @Test
+    fun `a transfer to another currency takes what arrived, from today's rate until it's typed`() {
+        fun account(id: Long, last4: String, code: String) = AccountBalanceEntity(
+            id = id, bankName = "Test Bank", accountLast4 = last4, balance = BigDecimal.TEN,
+            timestamp = LocalDateTime.of(2026, 1, 10, 9, 0), currency = code, sourceType = "MANUAL"
+        )
+        val (taka, dollars) = account(1, "1111", "BDT") to account(2, "2222", "USD")
+        coEvery {
+            addTransaction.executeTransfer(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } returns 1L
+        withDraft(TransactionType.TRANSFER, "amount" to "", balances = listOf(taka, dollars)) { vm ->
+            vm.updateSelectedAccount(taka)
+            vm.updateToAccount(dollars)
+            assertFalse(vm.transactionUiState.value.isValid)
+            vm.updateTransactionAmount("12000")
+            assertEquals("100.00", vm.transactionUiState.value.receivedAmount)
+            vm.updateReceivedAmount("100.00") // the field echoing it back
+            vm.updateTransactionAmount("6000")
+            assertEquals("50.00", vm.transactionUiState.value.receivedAmount)
+
+            vm.updateReceivedAmount("48")
+            vm.updateTransactionAmount("6100")
+            assertEquals("48", vm.transactionUiState.value.receivedAmount)
+            assertTrue(vm.transactionUiState.value.isValid)
+
+            vm.saveTransaction {}
+            coVerify {
+                addTransaction.executeTransfer(
+                    amount = BigDecimal("6100"), date = any(), notes = any(), reference = any(), tags = any(), currency = "BDT",
+                    fromBankName = "Test Bank", fromLast4 = "1111", toBankName = "Test Bank", toLast4 = "2222",
+                    category = any(), merchant = any(), received = Money(BigDecimal("48"), "USD")
+                )
+            }
+
+            // Another currency on either side: the typed amount no longer says anything.
+            vm.updateToAccount(account(3, "3333", "BDT"))
+            assertEquals("", vm.transactionUiState.value.receivedAmount)
+            assertTrue(vm.transactionUiState.value.isValid)
+        }
+    }
+
+    @Test
+    fun `the rate reads from the stronger currency`() {
+        assertEquals(transferRate("6000", "BDT", "50", "USD"), transferRate("50", "USD", "6000", "BDT"))
+        assertTrue(transferRate("6000", "BDT", "50", "USD")!!.contains("120"))
+        assertEquals(null, transferRate("6000", "BDT", "", "USD"))
     }
 
     @Test

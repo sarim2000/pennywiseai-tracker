@@ -1012,12 +1012,15 @@ open class AccountBalanceRepository @Inject constructor(
         val row = if (joinTrip) transactionDao.withTripGroup(listOf(transaction)).single() else transaction
         val rowId = transactionDao.insertTransaction(row)
         if (joinTrip && rowId != -1L && row.groupId != null) transactionDao.clearDanglingGroup(rowId)
+        // Into a Loan account it's an EMI, spending in the totals (#1830).
+        if (rowId != -1L && row.transactionType == TransactionType.TRANSFER) transactionDao.refreshCountsAsSpending(listOf(rowId))
         if (rowId != -1L && bankName != null && accountLast4 != null) {
             applyTransactionToBalance(
                 bankName = bankName,
                 accountLast4 = accountLast4,
                 amount = transaction.amount,
-                type = transaction.transactionType,
+                // A paired transfer's row moves its own account, as the money out or in it is.
+                type = transaction.ledgerType(),
                 transactionId = rowId,
                 currency = transaction.currency
             )

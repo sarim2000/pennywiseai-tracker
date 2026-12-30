@@ -118,7 +118,7 @@ class SabbBankParserTest {
                     By: ***1111;mada
                     From: ***999
                     Amount: SAR 75.00
-                    At: Hungerstation
+                    At: ONE TIME CAFE
                     Date: 2026-12-22 19:05:00
                 """.trimIndent(),
                 sender = "SAB",
@@ -126,7 +126,7 @@ class SabbBankParserTest {
                     amount = BigDecimal("75.00"),
                     currency = "SAR",
                     type = TransactionType.EXPENSE,
-                    merchant = "Hungerstation",
+                    merchant = "ONE TIME CAFE",
                     accountLast4 = "1111",
                     isFromCard = true
                 )

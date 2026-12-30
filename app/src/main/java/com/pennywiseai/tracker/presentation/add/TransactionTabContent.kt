@@ -81,7 +81,7 @@ import java.time.format.FormatStyle
 /** Which account picker the shared account menu is currently assigning to. */
 private enum class AccountPickerTarget { FROM, TO }
 
-/** The types on the face of the form; the rest sit under "More types" until picked. */
+/** The types on the face of the form; the rest sit under "More types". */
 private val MAIN_TYPES = listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER)
 
 /** The leading glyph of an account row: the account's type, or a generic bank. */
@@ -156,10 +156,16 @@ fun TransactionTabContent(
                 .padding(horizontal = Dimensions.Padding.content, vertical = Dimensions.Padding.content),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
-            // ── Type: the usual three, and the one picked under More types once it is ──
+            // ── Type: always three buttons, as a fourth cuts every label short. One picked
+            // under More types takes Transfer's place, and Transfer moves into that menu. ──
+            val shownTypes = if (uiState.transactionType in MAIN_TYPES) {
+                MAIN_TYPES
+            } else {
+                MAIN_TYPES - TransactionType.TRANSFER + uiState.transactionType
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ConnectedChoiceRow(
-                    options = MAIN_TYPES + listOfNotNull(uiState.transactionType.takeIf { it !in MAIN_TYPES }),
+                    options = shownTypes,
                     selected = uiState.transactionType,
                     onSelect = viewModel::updateTransactionType,
                     label = { stringResource(transactionTypeLabel(it)) },
@@ -174,7 +180,7 @@ fun TransactionTabContent(
                         onDismissRequest = { showMoreTypes = false },
                         shape = MaterialTheme.shapes.large
                     ) {
-                        TransactionType.entries.filter { it !in MAIN_TYPES }.forEach { type ->
+                        TransactionType.entries.filter { it !in shownTypes }.forEach { type ->
                             DropdownMenuItem(
                                 text = { Text(stringResource(transactionTypeLabel(type))) },
                                 onClick = {

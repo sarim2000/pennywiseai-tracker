@@ -10,6 +10,9 @@ import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
 import com.pennywiseai.tracker.data.repository.BudgetSummaryProvider
 import com.pennywiseai.tracker.data.repository.BudgetWindow
+import com.pennywiseai.tracker.ui.components.celebration.MonthUnderBudget
+import com.pennywiseai.tracker.ui.components.celebration.underBudgetCycle
+import com.pennywiseai.tracker.ui.components.celebration.underBudgetWin
 import com.pennywiseai.tracker.utils.inAppLanguage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext

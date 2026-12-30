@@ -75,6 +75,8 @@ import com.pennywiseai.tracker.ui.components.cards.RolloverLine
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.needsExchangeRate
 import com.pennywiseai.tracker.ui.components.celebration.Celebration
+import com.pennywiseai.tracker.ui.components.celebration.MonthUnderBudget
+import com.pennywiseai.tracker.ui.components.celebration.MonthUnderBudgetCard
 import com.pennywiseai.tracker.ui.components.mascot.Mascot
 import com.pennywiseai.tracker.ui.components.mascot.MascotShape
 import com.pennywiseai.tracker.ui.effects.overScrollVertical

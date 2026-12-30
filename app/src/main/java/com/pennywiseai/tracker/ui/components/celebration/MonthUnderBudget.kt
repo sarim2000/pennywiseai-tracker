@@ -1,4 +1,4 @@
-package com.pennywiseai.tracker.presentation.budgetgroups
+package com.pennywiseai.tracker.ui.components.celebration
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -33,7 +33,6 @@ import com.pennywiseai.tracker.data.repository.BudgetSummaryProvider
 import com.pennywiseai.tracker.data.repository.BudgetWindow
 import com.pennywiseai.tracker.domain.model.BudgetCycle
 import com.pennywiseai.tracker.domain.review.isCalendarMonth
-import com.pennywiseai.tracker.ui.components.celebration.CelebrationKeys
 import com.pennywiseai.tracker.ui.components.mascot.Mascot
 import com.pennywiseai.tracker.ui.components.mascot.MascotMood
 import com.pennywiseai.tracker.ui.theme.Dimensions
@@ -61,16 +60,6 @@ fun underBudgetCycle(today: LocalDate, startDay: Int): BudgetWindow? {
     val (start, end) = BudgetCycle.previousCycle(BudgetCycle.currentCycle(today, startDay), startDay)
     if (ChronoUnit.DAYS.between(end, today) > UNDER_BUDGET_CARD_DAYS) return null
     return BudgetWindow(start, end, ChronoUnit.DAYS.between(start, end).toInt() + 1)
-}
-
-/**
- * The Budgets page month after the date moves from [before] to [now]. A page left on the
- * current month moves on with it (the app kept alive from 28 Dec to 3 Jan lands on January,
- * where the under-budget card shows); a page the user moved to an older month stays put.
- */
-internal fun followToday(selected: YearMonth, before: LocalDate, now: LocalDate): YearMonth {
-    val current = YearMonth.from(now)
-    return if (selected == YearMonth.from(before) && current.isAfter(selected)) current else selected
 }
 
 /** The cycle [start]..[end] ended with every monthly spending limit kept, in [currency]. */
@@ -121,32 +110,6 @@ private fun BudgetGroupSpending.held(): Boolean =
         !carryIncomplete &&
         !hasUnconvertedSpend &&
         categorySpending.none { it.budgetAmount.signum() > 0 && it.actualAmount > it.budgetAmount }
-
-/**
- * [ready] is false until this visit has decided whether [win] exists. The Budgets list
- * waits for that before a deep link scrolls, so a late card can't shift the row.
- */
-data class UnderBudgetCardState(val win: MonthUnderBudget? = null, val ready: Boolean = false)
-
-/**
- * Index of [focusBudgetId] in the Budgets lazy list. Keys match that list: goals, the
- * under-budget card, the month selector, then the hero and the other budgets.
- */
-internal fun budgetFocusIndex(
-    focusBudgetId: Long,
-    hasGoals: Boolean,
-    hasWin: Boolean,
-    heroId: Long?,
-    otherIds: List<Long>,
-): Int? {
-    val keys = ArrayList<Any>(otherIds.size + 3)
-    if (hasGoals) keys.add("goals")
-    if (hasWin) keys.add("under-budget")
-    keys.add("month")
-    if (heroId != null) keys.add(heroId)
-    keys.addAll(otherIds)
-    return keys.indexOf(focusBudgetId).takeIf { it >= 0 }
-}
 
 /** The win to show on [today], or null: Budgets and Home both read this. Follows the cycle start day and dismissals. */
 @OptIn(ExperimentalCoroutinesApi::class)

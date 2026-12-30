@@ -76,10 +76,10 @@ import com.pennywiseai.tracker.domain.spending.spendableAccounts
 import com.pennywiseai.tracker.domain.spending.withResolvedCurrency
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
 import com.pennywiseai.tracker.domain.usecase.RestoreTransactionUseCase
-import com.pennywiseai.tracker.presentation.budgetgroups.MonthUnderBudget
-import com.pennywiseai.tracker.presentation.budgetgroups.underBudgetWin
 import com.pennywiseai.tracker.presentation.common.filterAccountsByProfile
 import com.pennywiseai.tracker.ui.components.celebration.CelebrationKeys
+import com.pennywiseai.tracker.ui.components.celebration.MonthUnderBudget
+import com.pennywiseai.tracker.ui.components.celebration.underBudgetWin
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.canReadSms
 import com.pennywiseai.tracker.worker.OptimizedSmsReaderWorker

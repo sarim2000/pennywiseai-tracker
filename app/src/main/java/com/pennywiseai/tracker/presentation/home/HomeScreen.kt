@@ -37,7 +37,6 @@ import com.pennywiseai.tracker.data.trip.runningTripOf
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
 import com.pennywiseai.tracker.domain.review.ReviewKind
 import com.pennywiseai.tracker.domain.spending.defaultTypeFilter
-import com.pennywiseai.tracker.presentation.budgetgroups.MonthUnderBudgetCard
 import com.pennywiseai.tracker.presentation.review.ReviewPromptBanner
 import com.pennywiseai.tracker.presentation.settings.BackgroundAccessViewModel
 import com.pennywiseai.tracker.receiver.QuickCategoryPickerActivity
@@ -58,6 +57,7 @@ import com.pennywiseai.tracker.ui.components.RecurringSuggestionsCard
 import com.pennywiseai.tracker.ui.components.SmsAccessCard
 import com.pennywiseai.tracker.ui.components.TrackingProblemCard
 import com.pennywiseai.tracker.ui.components.cards.CashFlowCard
+import com.pennywiseai.tracker.ui.components.celebration.MonthUnderBudgetCard
 import com.pennywiseai.tracker.ui.components.rememberSmsAccess
 import com.pennywiseai.tracker.ui.components.rememberTripNow
 import com.pennywiseai.tracker.ui.components.skeleton.BalanceCardSkeleton
@@ -306,11 +306,11 @@ fun HomeScreen(
         (activity as? ComponentActivity)?.let { viewModel.checkForInAppReview(it) }
     }
 
-    // A new day moves the forecast and Safe to spend on, even with no data change.
-    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+    // A new day moves the forecast, Safe to spend and the under-budget card on, even with no data
+    // change: on resume, and at midnight while Home stays open.
+    LaunchedEffect(today) {
         viewModel.refreshDate()
         insightsViewModel.refreshDate()
-        onPauseOrDispose { }
     }
 
     // Refresh hidden accounts whenever this screen becomes visible
@@ -586,7 +586,7 @@ fun HomeScreen(
                                 win = win,
                                 onDismiss = { viewModel.dismissUnderBudgetWin(win) },
                                 onClick = onNavigateToBudgets,
-                                modifier = Modifier.padding(horizontal = Dimensions.Padding.content),
+                                modifier = Modifier.animateItem().padding(horizontal = Dimensions.Padding.content),
                             )
                         }
                     } else if (prompt != null) {

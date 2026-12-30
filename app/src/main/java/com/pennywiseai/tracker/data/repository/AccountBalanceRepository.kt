@@ -1017,7 +1017,8 @@ open class AccountBalanceRepository @Inject constructor(
                 bankName = bankName,
                 accountLast4 = accountLast4,
                 amount = transaction.amount,
-                type = transaction.transactionType,
+                // A paired transfer's row moves its own account, as the money out or in it is.
+                type = transaction.ledgerType(),
                 transactionId = rowId,
                 currency = transaction.currency
             )

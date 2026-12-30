@@ -292,7 +292,6 @@
     <string name="add_sub_no_account_hint">Neovlivní žádný zůstatek</string>
     <string name="add_error_transfer_select_accounts">Vyberte jak z účtu, tak do účtu</string>
     <string name="add_error_transfer_same_account">Od a na účty se musí lišit</string>
-    <string name="add_error_transfer_currency">Oba účty musí používat stejnou měnu</string>
     <string name="add_error_save_transaction">Nepodařilo se uložit transakci</string>
     <string name="add_error_save_transfer">Nepodařilo se uložit přenos</string>
     <string name="add_error_save_subscription">Nepodařilo se uložit předplatné</string>

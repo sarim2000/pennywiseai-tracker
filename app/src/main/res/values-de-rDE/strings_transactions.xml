@@ -274,7 +274,6 @@
     <string name="add_sub_no_account_hint">Hat keinen Saldo beeinflusst</string>
     <string name="add_error_transfer_select_accounts">Wählen Sie sowohl ein Ab- als auch ein An-Konto</string>
     <string name="add_error_transfer_same_account">Von und zu Konten müssen unterschiedlich sein</string>
-    <string name="add_error_transfer_currency">Beide Konten müssen dieselbe Währung verwenden</string>
     <string name="add_error_save_transaction">Transaktion konnte nicht gespeichert werden</string>
     <string name="add_error_save_transfer">Übertragung konnte nicht gespeichert werden</string>
     <string name="add_error_save_subscription">Abonnement konnte nicht gespeichert werden</string>

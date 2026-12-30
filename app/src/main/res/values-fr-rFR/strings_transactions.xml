@@ -273,7 +273,6 @@
     <string name="add_sub_no_account_hint">N\'affectera aucun solde</string>
     <string name="add_error_transfer_select_accounts">Sélectionnez à la fois un compte From et To</string>
     <string name="add_error_transfer_same_account">Les comptes de et vers les comptes doivent être différents</string>
-    <string name="add_error_transfer_currency">Les deux comptes doivent utiliser la même devise</string>
     <string name="add_error_save_transaction">Échec de l\'enregistrement de la transaction</string>
     <string name="add_error_save_transfer">Échec de l\'enregistrement du transfert</string>
     <string name="add_error_save_subscription">Échec de l\'enregistrement de l\'abonnement</string>

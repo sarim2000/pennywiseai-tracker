@@ -379,7 +379,6 @@
     <string name="add_sub_no_account_hint">لن يؤثر على أي رصيد</string>
     <string name="add_error_transfer_select_accounts">اختر حساب المصدر وحساب الوجهة</string>
     <string name="add_error_transfer_same_account">يجب أن يختلف حساب المصدر عن حساب الوجهة</string>
-    <string name="add_error_transfer_currency">يجب أن يستخدم الحسابان العملة نفسها</string>
     <string name="add_error_save_transaction">فشل حفظ المعاملة</string>
     <string name="add_error_save_transfer">فشل في حفظ التحويل</string>
     <string name="add_error_save_subscription">فشل حفظ الاشتراك</string>

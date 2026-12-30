@@ -273,7 +273,6 @@
     <string name="add_sub_no_account_hint">No afectará ningún saldo</string>
     <string name="add_error_transfer_select_accounts">Selecciona una cuenta de origen y una de destino</string>
     <string name="add_error_transfer_same_account">Las cuentas de origen y destino deben ser distintas</string>
-    <string name="add_error_transfer_currency">Ambas cuentas deben usar la misma moneda</string>
     <string name="add_error_save_transaction">No se pudo guardar la transacción</string>
     <string name="add_error_save_transfer">No se pudo guardar la transferencia</string>
     <string name="add_error_save_subscription">No se pudo guardar la suscripción</string>

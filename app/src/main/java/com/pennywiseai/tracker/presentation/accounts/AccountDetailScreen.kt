@@ -142,7 +142,7 @@ fun AccountDetailScreen(
                 start = Dimensions.Padding.content,
                 end = Dimensions.Padding.content,
                 top = Dimensions.Padding.content + paddingValues.calculateTopPadding(),
-                bottom = 0.dp
+                bottom = paddingValues.calculateBottomPadding() + Spacing.Layout.scrollBottomPadding
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
             flingBehavior = rememberOverscrollFlingBehavior { lazyListState }

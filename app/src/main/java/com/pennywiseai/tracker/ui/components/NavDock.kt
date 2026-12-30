@@ -41,8 +41,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.ui.theme.Dimensions
+import com.pennywiseai.tracker.ui.theme.Spacing
 
 /**
  * The one primary action a tab docks beside the floating nav bar (Home's Sync,
@@ -98,6 +100,14 @@ class NavDockState {
  * keeps drawing its FABs (the Normal nav style, or no nav bar at all).
  */
 val LocalNavDock = staticCompositionLocalOf<NavDockState?> { null }
+
+/**
+ * Extra bottom padding, above the nav bar's own, that keeps a docked tab's snackbar (and its
+ * Undo) clear of the small action stacked above Ask. Zero when the tab draws its own FAB.
+ */
+@Composable
+fun dockedActionSnackbarClearance(): Dp =
+    if (LocalNavDock.current != null) Dimensions.Component.dockedActionSmallSize else Spacing.none
 
 /** Docks [action] beside the nav bar while this composable is on screen. */
 @Composable

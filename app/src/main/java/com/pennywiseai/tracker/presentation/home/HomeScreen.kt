@@ -58,6 +58,7 @@ import com.pennywiseai.tracker.ui.components.SmsAccessCard
 import com.pennywiseai.tracker.ui.components.TrackingProblemCard
 import com.pennywiseai.tracker.ui.components.cards.CashFlowCard
 import com.pennywiseai.tracker.ui.components.celebration.MonthUnderBudgetCard
+import com.pennywiseai.tracker.ui.components.dockedActionSnackbarClearance
 import com.pennywiseai.tracker.ui.components.rememberSmsAccess
 import com.pennywiseai.tracker.ui.components.rememberTripNow
 import com.pennywiseai.tracker.ui.components.skeleton.BalanceCardSkeleton
@@ -379,7 +380,7 @@ fun HomeScreen(
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(bottom = Dimensions.Component.bottomBarHeight)
+                modifier = Modifier.padding(bottom = Dimensions.Component.bottomBarHeight + dockedActionSnackbarClearance())
             ) { data -> Snackbar(data, shape = MaterialTheme.shapes.large) }
         },
         customTopBar = {
@@ -427,7 +428,6 @@ fun HomeScreen(
                                 lastScanAt = lastScanAt,
                                 onSync = { viewModel.scanSmsMessages() },
                                 onFullResync = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                     showFullResyncDialog = true
                                 },
                                 // The FAB stack has its own Sync for the tutorial in the Normal nav style.
@@ -693,7 +693,6 @@ fun HomeScreen(
                                             unsortedCount = unsorted.size,
                                             onOpen = openShortcut,
                                             onEdit = {
-                                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                                 showEditWidgetsSheet = true
                                             },
                                             modifier = Modifier.padding(horizontal = Dimensions.Padding.content)

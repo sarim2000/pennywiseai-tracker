@@ -157,10 +157,6 @@ fun TransactionsScreen(
     var selecting by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(selectedIds.isNotEmpty()) { if (selectedIds.isNotEmpty()) selecting = false }
     val selectionMode = selecting || selectedIds.isNotEmpty()
-    val exitSelection = {
-        selecting = false
-        viewModel.clearSelection()
-    }
     var showBulkCategorySheet by remember { mutableStateOf(false) }
     var showBulkGroupSheet by remember { mutableStateOf(false) }
     val groups by viewModel.groups.collectAsStateWithLifecycle()
@@ -208,6 +204,12 @@ fun TransactionsScreen(
     // Remember scroll position across navigation
     val listState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState()
+    }
+    val heldRow = rememberHeldRow(listState)
+    val exitSelection = {
+        heldRow.holdLast()
+        selecting = false
+        viewModel.clearSelection()
     }
     OnTabReselect { listState.animateScrollToItem(0) }
     // A new search, filter or order starts at its first row, not under the old scroll position (#1685).
@@ -470,7 +472,7 @@ fun TransactionsScreen(
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(bottom = if (navDock != null) bottomBarClearance else 0.dp)
+                modifier = Modifier.padding(bottom = if (navDock != null) bottomBarClearance + dockedActionSnackbarClearance() else 0.dp)
             ) { data -> Snackbar(data, shape = MaterialTheme.shapes.large) }
         },
         customTopBar = {
@@ -557,7 +559,10 @@ fun TransactionsScreen(
                 onChangeCategory = { showBulkCategorySheet = true },
                 onAddToGroup = { showBulkGroupSheet = true },
                 onDelete = { viewModel.bulkDelete() },
-                onMarkAsTransfer = { viewModel.bulkMarkAsTransfer() }
+                onMarkAsTransfer = {
+                    heldRow.holdLast()
+                    viewModel.bulkMarkAsTransfer()
+                }
             )
         },
         floatingActionButton = {
@@ -636,7 +641,7 @@ fun TransactionsScreen(
 
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().overScrollVertical(),
+                modifier = Modifier.fillMaxSize().then(heldRow.listModifier()).overScrollVertical(),
                 contentPadding = PaddingValues(
                     bottom = paddingValues.calculateBottomPadding() + bottomBarClearance + when {
                         selectionMode -> Spacing.Layout.scrollBottomPadding
@@ -785,7 +790,7 @@ fun TransactionsScreen(
                                     ActivityDayInOut(
                                         inOut = inOut,
                                         modifier = Modifier
-                                            .animateItem()
+                                            .then(with(heldRow) { itemAnimation() })
                                             .padding(horizontal = Dimensions.Padding.content)
                                     )
                                 }
@@ -812,15 +817,19 @@ fun TransactionsScreen(
                                 viewedAccountKey = accountFilter,
                                 transferPartnerId = transferPartnerOf[transaction.id],
                                 onOpen = { onTransactionClick(transaction.id) },
-                                onToggleSelection = { viewModel.toggleSelection(transaction.id) },
+                                onToggleSelection = {
+                                    heldRow.hold(transaction.id)
+                                    viewModel.toggleSelection(transaction.id)
+                                },
                                 onLongPress = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                    heldRow.hold(transaction.id)
                                     viewModel.toggleSelection(transaction.id)
                                 },
                                 onRequestCategoryEdit = { pendingCategoryEditId = it.id },
                                 onMarkAsTransfer = { partnerId -> viewModel.markPairAsTransfer(transaction.id, partnerId) },
                                 modifier = Modifier
-                                    .animateItem()
+                                    .then(with(heldRow) { itemAnimation() })
+                                    .then(heldRow.rowModifier(transaction.id))
                                     .padding(horizontal = Dimensions.Padding.content)
                                     .padding(bottom = Spacing.Layout.groupedListGap)
                             )
@@ -918,6 +927,7 @@ fun TransactionsScreen(
             currentCategory = commonCategory ?: "(multiple)",
             categories = categoriesMap.values.toList(),
             onCategorySelected = { name ->
+                heldRow.holdLast()
                 viewModel.bulkUpdateCategory(name)
                 showBulkCategorySheet = false
             },
@@ -933,10 +943,12 @@ fun TransactionsScreen(
             selectedCount = selectedIds.size,
             groups = groups,
             onGroupSelected = { group ->
+                heldRow.holdLast()
                 viewModel.bulkAddToGroup(group.id, group.name)
                 showBulkGroupSheet = false
             },
             onCreateGroup = { name ->
+                heldRow.holdLast()
                 viewModel.bulkCreateGroupAndAdd(name)
                 showBulkGroupSheet = false
             },

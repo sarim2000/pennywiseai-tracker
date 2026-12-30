@@ -73,6 +73,7 @@ import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.ui.components.cards.toShape
+import com.pennywiseai.tracker.ui.components.dockedActionSnackbarClearance
 import com.pennywiseai.tracker.ui.components.mascot.Mascot
 import com.pennywiseai.tracker.ui.components.mascot.MascotShape
 import com.pennywiseai.tracker.ui.components.orSupporting
@@ -306,7 +307,10 @@ fun SubscriptionsScreen(
         containerColor = Color.Transparent,
         // In the Plan tab the nav bar is laid over this screen: keep Undo and Add above it.
         snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState, modifier = Modifier.padding(bottom = planBarClearance)) { data ->
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = planBarClearance + if (dockAdd) dockedActionSnackbarClearance() else Spacing.none)
+            ) { data ->
                 Snackbar(data, shape = MaterialTheme.shapes.large)
             }
         },

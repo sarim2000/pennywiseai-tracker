@@ -28,7 +28,6 @@
     <!-- Create / edit -->
     <string name="goal_edit_title_new">Lengo jipya</string>
     <string name="goal_edit_title_edit">Hariri lengo</string>
-    <string name="goal_back">Rudi</string>
     <string name="goal_edit_name">Jina</string>
     <string name="goal_edit_name_hint">Kwa mfano, bima ya gari</string>
     <string name="goal_edit_target">Kiasi unacholenga</string>

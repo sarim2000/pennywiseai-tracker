@@ -56,7 +56,6 @@
     <!-- Transaction detail -->
     <string name="txn_detail_updated">Transakce byla úspěšně aktualizována</string>
     <string name="txn_detail_title_edit">Upravit transakci</string>
-    <string name="txn_detail_back">Zpět</string>
     <string name="txn_detail_action_cancel">Zrušit</string>
     <string name="txn_detail_action_edit">Upravit</string>
     <string name="txn_detail_action_delete">Vymazat</string>
@@ -180,7 +179,6 @@
     <string name="txn_totals_net">Čistá hodnota</string>
     <string name="txn_totals_select_currency">Vyberte měnu</string>
     <!-- Transactions list -->
-    <string name="txn_list_back">Zpět</string>
     <string name="txn_list_deleted">Transakce odstraněna</string>
     <string name="txn_list_undo">Zpět</string>
     <string name="txn_list_selected_count">%1$d vybráno</string>
@@ -255,7 +253,6 @@
     </plurals>
     <!-- Add transaction / subscription -->
     <string name="add_title">Přidat nový</string>
-    <string name="add_back">Zpět</string>
     <string name="add_tab_transaction">Transakce</string>
     <string name="add_tab_subscription">Předplatné</string>
     <string name="add_field_amount">Částka *</string>
@@ -317,7 +314,6 @@
     <!-- Notification channel + the 14-day question for a trip with no end date -->
     <!-- %1$s: the trip\'s name -->
     <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
-    <string name="group_back">Zpět</string>
     <string name="group_name">Název skupiny</string>
     <string name="group_note">Poznámka (volitelné)</string>
     <string name="group_save">Uložit</string>
@@ -345,7 +341,6 @@
     <string name="group_detail_edit_title">Upravit skupinu</string>
     <!-- Recurring transactions -->
     <string name="recurring_title">Opakování</string>
-    <string name="recurring_back">Zpět</string>
     <string name="recurring_add">Přidat opakující se transakci</string>
     <string name="recurring_empty_title">Žádné opakované transakce</string>
     <string name="recurring_empty_hint">Naplánujte si hotovost nebo ruční utrácení, které se mají připočítat automaticky – nájemné, povolenku, týdenní čistší.</string>

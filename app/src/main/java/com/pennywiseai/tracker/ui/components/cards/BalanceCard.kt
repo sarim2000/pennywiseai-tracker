@@ -480,7 +480,7 @@ private fun BudgetMeter(budget: HomeHeroBudget, outer: ColorScheme, containerCol
     WavyMeter(
         fraction = budget.fractionUsed,
         color = when {
-            budget.fractionUsed >= DANGER_AT -> outer.error
+            budget.remaining.signum() < 0 -> outer.error
             budget.fractionUsed >= WARNING_AT -> outer.warning
             else -> outer.primary
         },
@@ -830,9 +830,8 @@ private fun SummaryItem(
 // isBalanceHidden, and a second, longer mask would flash in between.
 private const val MASK = AmountPrivacy.MASK
 
-/** The meter turns warning here, and error at [DANGER_AT] (fractions of the limit used). */
+/** The meter turns warning at this fraction of the limit, and error only over it. */
 private const val WARNING_AT = 0.7f
-private const val DANGER_AT = 0.9f
 
 /** Height of the inline spending sparkline inside the expanded card. */
 private val SPARKLINE_HEIGHT = Spacing.xxl + Spacing.xl

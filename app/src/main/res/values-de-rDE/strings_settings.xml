@@ -247,7 +247,6 @@
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
     <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">Erscheinungsbild</string>
-    <string name="appearance_back">Zurück</string>
     <!-- Theme mode -->
     <string name="appearance_mode_system">System</string>
     <string name="appearance_mode_light">Hell</string>
@@ -279,7 +278,6 @@
     <string name="webhooks_title_add">Webhook hinzufügen</string>
     <string name="webhooks_title_edit">Webhook bearbeiten</string>
     <string name="webhooks_title_history">Zustellverlauf</string>
-    <string name="webhooks_back">Zurück</string>
     <string name="webhooks_pro_body">Webhook-Synchronisierung ist eine Pro-Funktion. Senden Sie ausgewählte Finanzdaten automatisch an Ihren eigenen Endpunkt.</string>
     <string name="webhooks_unlock_pro">Mit Pro freischalten</string>
     <string name="webhooks_intro">Webhooks senden Ihre ausgewählten Finanzdaten von diesem Gerät an einen Endpunkt Ihrer Wahl. Aktivieren Sie nur Endpunkte, denen Sie vertrauen. Verwenden Sie HTTPS, um Daten und Zugangsdaten zu schützen.</string>
@@ -377,7 +375,6 @@
     <string name="webhooks_error_interval">Geben Sie eine Zahl zwischen %1$d und %2$d ein</string>
     <!-- ══ FAQ screen ══ -->
     <string name="faq_title">FAQ</string>
-    <string name="faq_back">Zurück</string>
     <string name="faq_collapse">Einklappen</string>
     <string name="faq_expand">Ausklappen</string>
     <!-- Transaction Types -->

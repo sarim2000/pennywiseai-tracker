@@ -28,7 +28,6 @@
     <!-- Create / edit -->
     <string name="goal_edit_title_new">नया लक्ष्य</string>
     <string name="goal_edit_title_edit">लक्ष्य संपादित करें</string>
-    <string name="goal_back">वापस</string>
     <string name="goal_edit_name">नाम</string>
     <string name="goal_edit_name_hint">जैसे, कार इंश्योरेंस</string>
     <string name="goal_edit_target">लक्ष्य राशि</string>

@@ -1,13 +1,7 @@
 package com.pennywiseai.tracker.navigation
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
-import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
@@ -26,9 +20,7 @@ fun LearnedCategoriesEntry(onNavigateBack: () -> Unit) {
                 revealAmountsAction = false, // shows no amounts
                 title = title,
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.settings_back))
-                    }
+                    BackButton(onNavigateBack)
                 },
                 content = content,
             )

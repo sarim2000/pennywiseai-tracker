@@ -266,7 +266,6 @@
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
     <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">Внешний вид</string>
-    <string name="appearance_back">Назад</string>
     <!-- Theme mode -->
     <string name="appearance_mode_system">Система</string>
     <string name="appearance_mode_light">Светлый</string>
@@ -300,7 +299,6 @@
     <string name="webhooks_title_add">Добавить вебхук</string>
     <string name="webhooks_title_edit">Изменить вебхук</string>
     <string name="webhooks_title_history">История доставки</string>
-    <string name="webhooks_back">Назад</string>
     <string name="webhooks_pro_body">Синхронизация через вебхуки — функция Pro. Автоматически отправляйте выбранные финансовые данные на свой адрес.</string>
     <string name="webhooks_unlock_pro">Открыть с Pro</string>
     <string name="webhooks_intro">Вебхуки отправляют выбранные финансовые данные за пределы этого устройства на указанный вами адрес. Включайте только адреса, которым доверяете. Используйте HTTPS для защиты данных и учетных данных.</string>
@@ -405,7 +403,6 @@
     <string name="webhooks_error_interval">Введите число от %1$d до %2$d</string>
     <!-- ══ FAQ screen ══ -->
     <string name="faq_title">ЧАВО</string>
-    <string name="faq_back">Назад</string>
     <string name="faq_collapse">Свернуть</string>
     <string name="faq_expand">Развернуть</string>
     <!-- Transaction Types -->

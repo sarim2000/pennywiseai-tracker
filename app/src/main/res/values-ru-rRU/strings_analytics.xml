@@ -70,7 +70,6 @@
     <string name="analytics_spending_by_tag">Расходы по тегам</string>
     <!-- ══ Budgets screen ══ -->
     <string name="budgets_title">Бюджеты</string>
-    <string name="budgets_back">Назад</string>
     <string name="budgets_add">Добавить бюджет</string>
     <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
     <string name="budgets_action_cancel">Отмена</string>
@@ -199,7 +198,6 @@
     <string name="budget_history_percent_used">%1$d%% использовано</string>
     <!-- ══ Categories screen ══ -->
     <string name="categories_title">Категории</string>
-    <string name="categories_back">Назад</string>
     <string name="categories_add">Добавить категорию</string>
     <string name="categories_expense_section">Категории расходов</string>
     <string name="categories_income_section">Категории доходов</string>

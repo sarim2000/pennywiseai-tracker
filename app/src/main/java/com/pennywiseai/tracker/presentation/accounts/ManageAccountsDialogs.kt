@@ -336,7 +336,7 @@ internal fun UpdateCreditCardDialog(
                                 // Drawn on secondaryContainer, not a neutral surface, so the
                                 // status colour is made readable on that fill.
                                 color = when {
-                                    utilization > 70 -> MaterialTheme.colorScheme.error
+                                    available.signum() < 0 -> MaterialTheme.colorScheme.error
                                     utilization > 30 -> MaterialTheme.colorScheme.warning
                                     else -> MaterialTheme.colorScheme.primary
                                 }.readableOn(listOf(MaterialTheme.colorScheme.secondaryContainer))

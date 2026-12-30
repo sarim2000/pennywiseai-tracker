@@ -45,7 +45,6 @@
     <string name="sms_access_blocked_hint">لن يطلب Android الإذن مرة أخرى. اسمح بالرسائل القصيرة من إعدادات التطبيق.</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">رسائل لم يُتعرّف عليها</string>
-    <string name="unrecognized_back">الرجوع</string>
     <string name="unrecognized_header_title">رسائل البنوك غير المعروفة</string>
     <string name="unrecognized_header_body">تعذّر تحليل هذه الرسائل تلقائيًا، ويُرجَّح أنها من بنوك. ساعد في تحسين PennyWise بالإبلاغ عنها لنضيف دعم مزيد من البنوك.</string>
     <string name="unrecognized_show_reported">عرض المُبلَّغ عنها</string>
@@ -79,7 +78,6 @@
     <string name="unrecognized_suggestion_add">أضف</string>
     <!-- ══ Import statement ══ -->
     <string name="import_statement_title">استيراد كشف حساب</string>
-    <string name="import_statement_back">الرجوع</string>
     <string name="import_statement_description">استورد كشف حساب PDF من Google Pay أو PhonePe أو Paytm أو slice أو ICICI Bank، أو كشف حساب Excel (.xlsx) أو CSV من أي بنك. سترى ما هو جديد قبل إضافة أي شيء.</string>
     <string name="import_statement_select_pdf">اختر كشف حساب PDF</string>
     <string name="import_statement_loading_title">جارٍ استيراد المعاملات...</string>
@@ -473,7 +471,6 @@
     <string name="chat_download_notification_description">جارٍ تنزيل مساعد الدردشة الذكي لـ PennyWise</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">القواعد الذكية</string>
-    <string name="rules_navigate_back">رجوع</string>
     <string name="rules_more_options">خيارات أكثر</string>
     <string name="rules_menu_export">تصدير القواعد</string>
     <string name="rules_menu_import">استيراد القواعد</string>

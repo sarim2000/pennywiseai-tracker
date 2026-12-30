@@ -28,7 +28,6 @@
     <!-- Create / edit -->
     <string name="goal_edit_title_new">Neues Ziel</string>
     <string name="goal_edit_title_edit">Ziel bearbeiten</string>
-    <string name="goal_back">Zurück</string>
     <string name="goal_edit_name_hint">Zum Beispiel Kfz-Versicherung</string>
     <string name="goal_edit_target">Zielbetrag</string>
     <string name="goal_edit_due">Fälligkeitsdatum</string>

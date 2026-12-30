@@ -17,13 +17,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -43,6 +39,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.BudgetPeriodType
 import com.pennywiseai.tracker.data.repository.PastWindowSpending
 import com.pennywiseai.tracker.data.repository.budgetPercentUsed
+import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.HideableMeter
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
@@ -89,12 +86,7 @@ fun BudgetHistoryScreen(
     PennyWiseScaffold(
         title = state.budget?.name ?: stringResource(R.string.budget_history_title),
         navigationIcon = {
-            IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.budgets_back)
-                )
-            }
+            BackButton(onNavigateBack)
         }
     ) { padding ->
         if (state.isLoading) {
@@ -472,7 +464,7 @@ private fun BreakdownSheet(
             if (breakdown.hasLimit) HideableMeter(hidden = AmountPrivacy.hidden) {
                 WavyMeter(
                     fraction = pctUsed / 100f,
-                    color = usedColor(pctUsed),
+                    color = if (isOver) MaterialTheme.colorScheme.error else usedColor(pctUsed),
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
             }
@@ -483,7 +475,7 @@ private fun BreakdownSheet(
 /** A spending meter's colour by how much is used: the thresholds the budget cards turn at. */
 @Composable
 private fun usedColor(percentUsed: Float): Color = when {
-    percentUsed >= 90f -> MaterialTheme.colorScheme.error
+    percentUsed > 100f -> MaterialTheme.colorScheme.error
     percentUsed >= 70f -> MaterialTheme.colorScheme.warning
     else -> MaterialTheme.colorScheme.success
 }

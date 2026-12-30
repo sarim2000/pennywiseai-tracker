@@ -491,7 +491,6 @@
     <string name="settings_notification_types_subtitle">شغّل أو أوقف كل نوع من التنبيهات من إعدادات النظام</string>
     <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">المظهر</string>
-    <string name="appearance_back">الرجوع</string>
     <!-- Theme mode -->
     <string name="appearance_mode_system">النظام</string>
     <string name="appearance_mode_light">فاتح</string>
@@ -527,7 +526,6 @@
     <string name="webhooks_title_add">إضافة Webhook</string>
     <string name="webhooks_title_edit">تعديل Webhook</string>
     <string name="webhooks_title_history">سجل الإرسال</string>
-    <string name="webhooks_back">الرجوع</string>
     <string name="webhooks_pro_body">مزامنة Webhook ميزة متاحة في Pro. أرسل بياناتك المالية المختارة إلى نقطة النهاية الخاصة بك تلقائيًا.</string>
     <string name="webhooks_unlock_pro">افتحها مع Pro</string>
     <string name="webhooks_intro">ترسل Webhooks بياناتك المالية المختارة خارج هذا الجهاز إلى نقطة نهاية تختارها. فعّل فقط نقاط النهاية التي تثق بها، واستخدم HTTPS لحماية البيانات وبيانات الاعتماد.</string>
@@ -636,7 +634,6 @@
     <string name="webhooks_error_interval">أدخل رقمًا بين %1$d و%2$d</string>
     <!-- ══ FAQ screen ══ -->
     <string name="faq_title">الأسئلة الشائعة</string>
-    <string name="faq_back">الرجوع</string>
     <string name="faq_collapse">طي</string>
     <string name="faq_expand">توسيع</string>
     <!-- Transaction Types -->

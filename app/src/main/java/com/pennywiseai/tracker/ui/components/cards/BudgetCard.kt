@@ -84,7 +84,7 @@ internal fun BudgetStatusContent(
     val color = budget.color.toColorOr(scheme.primary)
     val statusColor = when {
         !tracksSpending -> scheme.success
-        isOver || spending.percentageUsed >= 90f -> scheme.error
+        isOver -> scheme.error
         spending.percentageUsed >= 70f -> scheme.warning
         else -> scheme.success
     }

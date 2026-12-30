@@ -65,7 +65,6 @@
     <!-- Transaction detail -->
     <string name="txn_detail_updated">Transaction updated successfully</string>
     <string name="txn_detail_title_edit">Edit Transaction</string>
-    <string name="txn_detail_back">Back</string>
     <string name="txn_detail_action_cancel">Cancel</string>
     <string name="txn_detail_action_edit">Edit</string>
     <string name="txn_detail_action_delete">Delete</string>
@@ -235,7 +234,6 @@
     <string name="txn_totals_select_currency">Select currency</string>
 
     <!-- Transactions list -->
-    <string name="txn_list_back">Back</string>
     <string name="txn_list_deleted">Transaction deleted</string>
     <string name="txn_list_undo">Undo</string>
     <string name="txn_list_selected_count">%1$d selected</string>
@@ -328,7 +326,6 @@
 
     <!-- Add transaction / subscription -->
     <string name="add_title">Add New</string>
-    <string name="add_back">Back</string>
     <string name="add_tab_transaction">Transaction</string>
     <string name="add_tab_subscription">Subscription</string>
     <string name="add_field_amount">Amount *</string>
@@ -480,7 +477,6 @@
     <string name="notif_txn_added_to_trip">Added to %1$s</string>
     <string name="notif_txn_action_remove_from_trip">Remove from trip</string>
     <string name="notif_txn_removed_from_trip">Removed from %1$s</string>
-    <string name="group_back">Back</string>
     <string name="group_name">Group name</string>
     <string name="group_note">Note (optional)</string>
     <string name="group_save">Save</string>
@@ -509,7 +505,6 @@
 
     <!-- Recurring transactions -->
     <string name="recurring_title">Recurring</string>
-    <string name="recurring_back">Back</string>
     <string name="recurring_add">Add recurring transaction</string>
     <string name="recurring_empty_title">No recurring transactions</string>
     <string name="recurring_empty_hint">Schedule cash or manual spend to be added automatically — rent, an allowance, a weekly cleaner.</string>

@@ -34,7 +34,6 @@
     <string name="permission_enable_button">Automatische Erkennung aktivieren</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">Unbekannte SMS</string>
-    <string name="unrecognized_back">Zurück</string>
     <string name="unrecognized_header_title">Unbekannte Banknachrichten</string>
     <string name="unrecognized_header_body">Diese Nachrichten von potenziellen Banken konnten nicht automatisch geparst werden. Hilf dabei, PennyWise zu verbessern, indem du sie meldest, damit wir Unterstützung für mehr Banken hinzufügen können.</string>
     <string name="unrecognized_show_reported">Gemeldete anzeigen</string>
@@ -60,7 +59,6 @@
     <string name="unrecognized_suggestion_add">Hinzufügen</string>
     <!-- ══ Import statement ══ -->
     <string name="import_statement_title">Statement importieren</string>
-    <string name="import_statement_back">Zurück</string>
     <string name="import_statement_description">Importieren Sie einen PDF-Kontoauszug von Google Pay, PhonePe, Paytm, slice oder ICICI Bank oder einen Excel- (.xlsx) oder CSV-Kontoauszug einer beliebigen Bank. Sie sehen, was neu ist, bevor etwas hinzugefügt wird.</string>
     <string name="import_statement_select_pdf">PDF-Auszug auswählen</string>
     <string name="import_statement_loading_title">Transaktionen werden importiert...</string>
@@ -300,7 +298,6 @@
     <string name="chat_download_notification_description">KI-Chat-Assistent für PennyWise herunterladen</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">Intelligente Regeln</string>
-    <string name="rules_navigate_back">Zurück navigieren</string>
     <string name="rules_more_options">Weitere Optionen</string>
     <string name="rules_menu_export">Regeln exportieren</string>
     <string name="rules_menu_import">Regeln importieren</string>

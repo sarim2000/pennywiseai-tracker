@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ══ Shared (accounts, loans, exchange rates) ══ -->
-    <string name="accounts_back">पछाडि</string>
     <string name="accounts_collapse">सङ्कुचन गर्नुहोस्</string>
     <string name="accounts_expand">विस्तार गर्नुहोस्</string>
     <string name="accounts_action_cancel">रद्द गर्नुहोस्</string>

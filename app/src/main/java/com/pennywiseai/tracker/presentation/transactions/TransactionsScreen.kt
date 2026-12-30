@@ -66,11 +66,11 @@ import kotlinx.coroutines.launch
 
 /**
  * List bottom padding (above [bottomBarClearance]) that lets the last row scroll a
- * full gap clear of the Export + Add stack: the Scaffold's 16dp FAB margin, two
- * small FABs in their 48dp touch-target slots with the gap between, then the gap.
+ * full gap clear of the Export + Add stack: the Scaffold's 16dp FAB margin, the
+ * small Export in its 48dp touch-target slot and the Add FAB with the gap between, then the gap.
  */
 private val TransactionsFabStackClearance =
-    Spacing.md + Dimensions.Component.minTouchTarget * 2 + Spacing.sm + Spacing.md
+    Spacing.md + Dimensions.Component.minTouchTarget + Spacing.sm + Dimensions.Component.fab + Spacing.md
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable

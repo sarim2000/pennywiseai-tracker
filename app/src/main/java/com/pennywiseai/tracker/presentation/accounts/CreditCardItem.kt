@@ -53,7 +53,7 @@ internal fun CreditCardItem(
     }
 
     val utilizationColor = when {
-        utilization > 100 -> MaterialTheme.colorScheme.error
+        limit != null && available.signum() < 0 -> MaterialTheme.colorScheme.error
         utilization > 30 -> MaterialTheme.colorScheme.warning
         else -> MaterialTheme.colorScheme.primary
     }

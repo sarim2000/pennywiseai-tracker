@@ -262,11 +262,11 @@ class QuickCategoryPickerActivity : FragmentActivity() {
     }
 
     /**
-     * Whether a row needing a category came in after [since], during the walk.
-     * ponytail: looks at the last day's rows; an old message read meanwhile isn't noticed.
+     * Whether a row needing a category came in after [since], during the walk. Looks a month
+     * back by the row's own date, a cycle's worth: a scan can add older messages meanwhile.
      */
     private suspend fun addedUnsorted(since: LocalDateTime): Boolean {
-        val rows = transactionRepository.getTransactionsBetweenDatesList(since.minusDays(1), LocalDateTime.now().plusMinutes(1))
+        val rows = transactionRepository.getTransactionsBetweenDatesList(since.minusMonths(1), LocalDateTime.now().plusMinutes(1))
         return stillUnsorted(rows.filter { it.createdAt >= since }, BuiltinCategoryNames.current("Others")).isNotEmpty()
     }
 

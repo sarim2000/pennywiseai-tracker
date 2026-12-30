@@ -24,10 +24,13 @@ object WidgetPinning {
         AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported
 
     /** Budget Overview: nothing to set up, the launcher just places it. */
-    fun pinBudgetWidget(context: Context): Boolean = request(context, BudgetWidgetReceiver::class.java, callback = null)
+    fun pinBudgetWidget(context: Context): Boolean = pin(context, BudgetWidgetReceiver::class.java)
 
     /** The Challenge widget: it follows whichever challenge is running, so nothing to set up. */
-    fun pinChallengeWidget(context: Context): Boolean = request(context, ChallengeWidgetReceiver::class.java, callback = null)
+    fun pinChallengeWidget(context: Context): Boolean = pin(context, ChallengeWidgetReceiver::class.java)
+
+    /** Any widget with nothing to set up. False when the launcher can't place it. */
+    fun pin(context: Context, receiver: Class<*>): Boolean = request(context, receiver, callback = null)
 
     /**
      * The 2×2 goal widget on [goalId]. A pinned widget skips the launcher's

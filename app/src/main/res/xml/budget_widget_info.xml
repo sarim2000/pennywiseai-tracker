@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- No maxResizeWidth: with one, a launcher whose 4 cells are wider ignores targetCellWidth and lands it small. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:initialLayout="@layout/widget_loading"
@@ -6,7 +7,6 @@
     android:minHeight="100dp"
     android:targetCellWidth="4"
     android:targetCellHeight="2"
-    android:maxResizeWidth="412dp"
     android:maxResizeHeight="200dp"
     android:minResizeWidth="180dp"
     android:minResizeHeight="80dp"

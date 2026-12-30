@@ -410,6 +410,11 @@
     <string name="settings_planning_title">Planning</string>
     <string name="settings_planning_summary">Budget cycle, recurring transactions, loans</string>
     <string name="settings_currency_summary">Default currency, conversion, rates</string>
+    <string name="settings_widgets_title">Widgets</string>
+    <string name="settings_widgets_summary">Put PennyWise on your home screen</string>
+    <string name="settings_widgets_intro">Tap a widget to add it to your home screen.</string>
+    <!-- Toast when the launcher can't place a widget itself -->
+    <string name="settings_widgets_unsupported">Your launcher can\'t add it from here. Long-press the home screen and choose Widgets.</string>
     <string name="settings_formats_title">Language &amp; formats</string>
     <string name="settings_formats_summary">Language, numbers, dates</string>
     <string name="settings_notifications_summary">Daily summary, alert types</string>

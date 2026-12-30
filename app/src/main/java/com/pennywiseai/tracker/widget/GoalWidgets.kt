@@ -81,11 +81,11 @@ internal suspend fun setGoalWidgetGoal(context: Context, appWidgetId: Int, goalI
     GoalWidgetUpdateWorker.enqueueOneShot(context)
 }
 
-private suspend fun loadGoals(context: Context): List<GoalWidgetItem> = try {
-    withTimeoutOrNull(5000L) { GoalWidgetDataStore.getData(context).first() }.orEmpty()
+private suspend fun loadGoals(context: Context): List<GoalWidgetItem>? = try {
+    withTimeoutOrNull(5000L) { GoalWidgetDataStore.getData(context).first() }
 } catch (e: Exception) {
     android.util.Log.e("GoalWidget", "Failed to load widget data", e)
-    emptyList()
+    null
 }
 
 /**
@@ -93,7 +93,7 @@ private suspend fun loadGoals(context: Context): List<GoalWidgetItem> = try {
  * writes a new one recomposes from here; provideGlance doesn't run again for it.
  */
 @Composable
-private fun observeGoals(context: Context, initial: List<GoalWidgetItem>): State<List<GoalWidgetItem>> =
+private fun observeGoals(context: Context, initial: List<GoalWidgetItem>?): State<List<GoalWidgetItem>?> =
     remember { GoalWidgetDataStore.getData(context) }.collectAsState(initial)
 
 /**
@@ -205,6 +205,7 @@ class GoalWidget : GlanceAppWidget() {
                 }
             )
             SingleGoalState.NoGoals -> openGoals(context, createGoal = true)
+            SingleGoalState.NotBuilt -> openGoals(context)
         }
         Box(
             modifier = GlanceModifier
@@ -220,6 +221,7 @@ class GoalWidget : GlanceAppWidget() {
                     context.getString(R.string.widget_goal_removed), context.getString(R.string.widget_goal_removed_hint)
                 )
                 SingleGoalState.NoGoals -> GoalsEmpty()
+                SingleGoalState.NotBuilt -> WidgetTitle(context.getString(R.string.goals_section_title))
             }
         }
     }
@@ -296,7 +298,7 @@ class GoalsListWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun Content(items: List<GoalWidgetItem>) {
+    private fun Content(items: List<GoalWidgetItem>?) {
         val context = LocalContext.current
         // The 48dp header and rows carry their own air, so the frame is only tight vertically.
         Column(
@@ -311,7 +313,9 @@ class GoalsListWidget : GlanceAppWidget() {
                 add = openGoals(context, createGoal = true),
                 addDescription = context.getString(R.string.goals_new),
             )
-            if (items.isEmpty()) {
+            if (items == null) {
+                // The header alone, not a "No goals yet" that may be false.
+            } else if (items.isEmpty()) {
                 GoalsEmpty()
             } else {
                 // Only as many 48dp rows as fit under the 48dp header, so a short

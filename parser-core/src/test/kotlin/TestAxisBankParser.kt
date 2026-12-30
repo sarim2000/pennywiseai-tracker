@@ -418,6 +418,25 @@ Not You? SMS BLOCKALL CustID to 919951860002""",
                 )
             ),
 
+            // NEFT references usually carry the sending bank's letters.
+            ParserTestCase(
+                name = "Credit INR noun form - NEFT reference with letters",
+                message = """Credit INR 250.00
+Axis Bank A/c 654321
+06-12-2026 09:15:00
+NEFT/ABCDN12345678901/Test Merchant
+WhatsApp BAL to 910000000000""",
+                sender = "JM-AXISBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("250.00"),
+                    currency = "INR",
+                    type = com.pennywiseai.parser.core.TransactionType.INCOME,
+                    merchant = "Test Merchant",
+                    reference = "ABCDN12345678901",
+                    accountLast4 = "4321"
+                )
+            ),
+
             // The balance footer contains a slash ("10000/-"): cutting it
             // before the segment split keeps the merchant segment last.
             ParserTestCase(

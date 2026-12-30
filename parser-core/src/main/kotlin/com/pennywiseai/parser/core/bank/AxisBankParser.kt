@@ -340,7 +340,7 @@ class AxisBankParser : BaseIndianBankParser() {
             return match.groupValues[1]
         }
 
-        val neftRefPattern = Regex("""\bNEFT/(?:[^/\s]+/)?([0-9]+)/""", RegexOption.IGNORE_CASE)
+        val neftRefPattern = Regex("""\bNEFT/(?:[A-Z0-9]{2,4}/)?([A-Z0-9]*[0-9]{6,}[A-Z0-9]*)/""", RegexOption.IGNORE_CASE)
         neftRefPattern.find(message)?.let { match ->
             return match.groupValues[1]
         }

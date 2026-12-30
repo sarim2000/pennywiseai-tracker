@@ -96,10 +96,11 @@ fun <T> ConnectedChoiceRow(
                 } else {
                     ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)
                 },
-                contentPadding = if (supportingText == null) {
-                    ButtonDefaults.ContentPadding
-                } else {
-                    PaddingValues(horizontal = Spacing.sm, vertical = Spacing.md)
+                contentPadding = when {
+                    supportingText != null -> PaddingValues(horizontal = Spacing.sm, vertical = Spacing.md)
+                    // The label is centred in an equal share, so wide padding would only cut a long one short.
+                    fillMaxWidth -> PaddingValues(horizontal = Spacing.sm, vertical = Spacing.sm)
+                    else -> ButtonDefaults.ContentPadding
                 },
             ) {
                 if (supportingText == null) {

@@ -472,7 +472,7 @@ fun TransactionsScreen(
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(bottom = if (navDock != null) bottomBarClearance else 0.dp)
+                modifier = Modifier.padding(bottom = if (navDock != null) bottomBarClearance + dockedActionSnackbarClearance() else 0.dp)
             ) { data -> Snackbar(data, shape = MaterialTheme.shapes.large) }
         },
         customTopBar = {
@@ -559,7 +559,10 @@ fun TransactionsScreen(
                 onChangeCategory = { showBulkCategorySheet = true },
                 onAddToGroup = { showBulkGroupSheet = true },
                 onDelete = { viewModel.bulkDelete() },
-                onMarkAsTransfer = { viewModel.bulkMarkAsTransfer() }
+                onMarkAsTransfer = {
+                    heldRow.holdLast()
+                    viewModel.bulkMarkAsTransfer()
+                }
             )
         },
         floatingActionButton = {
@@ -924,6 +927,7 @@ fun TransactionsScreen(
             currentCategory = commonCategory ?: "(multiple)",
             categories = categoriesMap.values.toList(),
             onCategorySelected = { name ->
+                heldRow.holdLast()
                 viewModel.bulkUpdateCategory(name)
                 showBulkCategorySheet = false
             },
@@ -939,10 +943,12 @@ fun TransactionsScreen(
             selectedCount = selectedIds.size,
             groups = groups,
             onGroupSelected = { group ->
+                heldRow.holdLast()
                 viewModel.bulkAddToGroup(group.id, group.name)
                 showBulkGroupSheet = false
             },
             onCreateGroup = { name ->
+                heldRow.holdLast()
                 viewModel.bulkCreateGroupAndAdd(name)
                 showBulkGroupSheet = false
             },

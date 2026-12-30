@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,6 +29,9 @@ internal class HeldRow(private val listState: LazyListState) {
     private var last: Long? = null
     internal var id by mutableStateOf<Long?>(null)
 
+    /** Counts holds, so holding the same row again starts its time over. */
+    internal var holds by mutableIntStateOf(0)
+
     /** Holds the row [id] where it is now, for as long as the change takes; nothing when it's off screen. */
     fun hold(id: Long) {
         val listTop = list?.takeIf { it.isAttached }?.positionInWindow()?.y ?: return
@@ -35,9 +39,10 @@ internal class HeldRow(private val listState: LazyListState) {
         top = listTop + item.offset
         last = id
         this.id = id
+        holds++
     }
 
-    /** Holds the row touched last: selecting can also end from the bar or with Back. */
+    /** Holds the row touched last: selecting also ends from the bars, with Back or once a bulk edit is saved. */
     fun holdLast() {
         last?.let(::hold)
     }
@@ -59,7 +64,7 @@ internal class HeldRow(private val listState: LazyListState) {
 internal fun rememberHeldRow(listState: LazyListState): HeldRow {
     val held = remember(listState) { HeldRow(listState) }
     val dragged by listState.interactionSource.collectIsDraggedAsState()
-    LaunchedEffect(held.id, dragged) {
+    LaunchedEffect(held.holds, dragged) {
         if (held.id == null) return@LaunchedEffect
         // The filters row's collapse is the longest part; the user's own scroll ends it at once.
         if (!dragged) delay(HOLD_MILLIS)

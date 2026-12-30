@@ -64,7 +64,6 @@
     <string name="analytics_spending_by_tag">Gastos por Tag</string>
     <!-- ══ Budgets screen ══ -->
     <string name="budgets_title">Orçamentos</string>
-    <string name="budgets_back">Anterior</string>
     <string name="budgets_add">Adicionar Orçamento</string>
     <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
     <string name="budgets_action_cancel">cancelar</string>
@@ -185,7 +184,6 @@
     <string name="budget_history_percent_used">%1$d%% utilizado</string>
     <!-- ══ Categories screen ══ -->
     <string name="categories_title">categorias</string>
-    <string name="categories_back">Anterior</string>
     <string name="categories_add">Adicionar Categoria</string>
     <string name="categories_expense_section">Categorias de Despesas</string>
     <string name="categories_income_section">Categorias de Renda</string>

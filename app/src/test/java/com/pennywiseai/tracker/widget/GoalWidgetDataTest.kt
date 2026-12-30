@@ -17,6 +17,7 @@ import com.pennywiseai.tracker.utils.CurrencyFormatter
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
@@ -148,8 +149,9 @@ class GoalWidgetDataTest {
     fun `the snapshot round trips and a corrupt one reads as empty`() {
         val items = listOf(item(1), item(2).copy(tone = GoalTone.WARNING))
         assertEquals(items, GoalWidgetDataStore.decode(GoalWidgetDataStore.encode(items)))
-        assertEquals(emptyList<GoalWidgetItem>(), GoalWidgetDataStore.decode("{not json"))
-        assertEquals(emptyList<GoalWidgetItem>(), GoalWidgetDataStore.decode(null))
+        assertNull(GoalWidgetDataStore.decode("{not json"))
+        assertNull(GoalWidgetDataStore.decode(null))
+        assertEquals(SingleGoalState.NotBuilt, singleGoalState(null, chosenId = 1))
     }
 
     @Test

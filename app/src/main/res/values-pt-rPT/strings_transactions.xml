@@ -52,7 +52,6 @@
     <!-- Transaction detail -->
     <string name="txn_detail_updated">Transação atualizada com sucesso</string>
     <string name="txn_detail_title_edit">Editar Transação</string>
-    <string name="txn_detail_back">Anterior</string>
     <string name="txn_detail_action_cancel">cancelar</string>
     <string name="txn_detail_action_edit">Alterar</string>
     <string name="txn_detail_action_delete">excluir</string>
@@ -170,7 +169,6 @@
     <string name="txn_totals_net">Líquido</string>
     <string name="txn_totals_select_currency">Selecione a moeda</string>
     <!-- Transactions list -->
-    <string name="txn_list_back">Anterior</string>
     <string name="txn_list_deleted">Transação excluída</string>
     <string name="txn_list_undo">Desfazer</string>
     <string name="txn_list_selected_count">%1$d selecionado</string>
@@ -237,7 +235,6 @@
     </plurals>
     <!-- Add transaction / subscription -->
     <string name="add_title">Adicionar novo</string>
-    <string name="add_back">Anterior</string>
     <string name="add_tab_transaction">Transação</string>
     <string name="add_tab_subscription">Subscrições</string>
     <string name="add_field_amount">Quantia *</string>
@@ -274,7 +271,6 @@
     <string name="add_sub_no_account_hint">Não afetará nenhum saldo</string>
     <string name="add_error_transfer_select_accounts">Selecione a conta de Origem e Para</string>
     <string name="add_error_transfer_same_account">As contas de e para devem ser diferentes</string>
-    <string name="add_error_transfer_currency">Ambas as contas devem usar a mesma moeda</string>
     <string name="add_error_save_transaction">Falha ao salvar a transação</string>
     <string name="add_error_save_transfer">Falha ao salvar a transferência</string>
     <string name="add_error_save_subscription">Falha ao salvar a assinatura</string>
@@ -298,7 +294,6 @@
     <!-- Notification channel + the 14-day question for a trip with no end date -->
     <!-- %1$s: the trip\'s name -->
     <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
-    <string name="group_back">Anterior</string>
     <string name="group_name">Nome Grupo</string>
     <string name="group_note">Nota (opcional)</string>
     <string name="group_save">Salvar</string>
@@ -326,7 +321,6 @@
     <string name="group_detail_edit_title">Editar Grupo</string>
     <!-- Recurring transactions -->
     <string name="recurring_title">Recorrentes</string>
-    <string name="recurring_back">Anterior</string>
     <string name="recurring_add">Adicionar transação recorrente</string>
     <string name="recurring_empty_title">Nenhuma transação recorrente</string>
     <string name="recurring_empty_hint">Agende dinheiro ou gasto manual para ser adicionado automaticamente — aluguel, uma dedução, uma limpeza semanal.</string>

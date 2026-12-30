@@ -148,6 +148,7 @@ object BankParserFactory {
         ParsianBankParser(),  // Parsian Bank (Iran)
         BankinoBankParser(),  // Bankino / Middle East Bank (Iran)
         BluBankParser(),  // blu Bank (Iran)
+        RefahBankParser(),  // Refah Bank (Iran)
         BangkokBankParser(),  // Bangkok Bank (Thailand)
         KasikornBankParser(),  // Kasikorn Bank (Thailand)
         SiamCommercialBankParser(),  // Siam Commercial Bank (Thailand)

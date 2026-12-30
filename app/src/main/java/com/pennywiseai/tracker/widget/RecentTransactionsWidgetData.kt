@@ -35,4 +35,7 @@ data class RecentTransactionsWidgetData(
     /** Blank until the worker first writes a snapshot; [totalText] shows a dash for it. */
     val currency: String = "",
     val transactions: List<RecentTransactionItem> = emptyList()
-)
+) {
+    /** False until the worker has written a snapshot, or when it can't be read. */
+    val isBuilt: Boolean get() = currency.isNotEmpty()
+}

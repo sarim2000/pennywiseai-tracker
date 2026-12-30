@@ -30,7 +30,6 @@
     <!-- Create / edit -->
     <string name="goal_edit_title_new">Nový cíl</string>
     <string name="goal_edit_title_edit">Upravit cíl</string>
-    <string name="goal_back">Zpět</string>
     <string name="goal_edit_name">Název</string>
     <string name="goal_edit_name_hint">Například pojištění auta</string>
     <string name="goal_edit_target">Cílová částka</string>

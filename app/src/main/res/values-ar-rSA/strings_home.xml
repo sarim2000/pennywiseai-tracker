@@ -205,7 +205,6 @@
     <string name="balance_card_last_month">الشهر الماضي</string>
     <string name="balance_card_accounts">الحسابات</string>
     <string name="balance_card_credit_cards">بطاقات الائتمان</string>
-    <string name="balance_card_total">الإجمالي</string>
     <string name="balance_card_other_currency_note">* لا يشمل هذا المجموع الحسابات بعملات أخرى.</string>
     <string name="balance_card_spent_this_month">الإنفاق هذا الشهر</string>
     <string name="balance_card_change_currency">تغيير العملة</string>

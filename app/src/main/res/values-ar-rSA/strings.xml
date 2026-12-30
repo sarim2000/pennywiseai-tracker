@@ -76,7 +76,6 @@
     <!-- Developer mode: a screen showing the mascot in every shape and mood, for checking it on a device -->
     <string name="mascot_playground_title">ساحة تجربة الشخصية</string>
     <string name="mascot_playground_subtitle">كل الأشكال والحالات، وتفاعلات تبويب الدردشة</string>
-    <string name="mascot_playground_back">رجوع</string>
     <string name="mascot_playground_hint">اضغط لتنكزها. اسحب لتتابع إصبعك.</string>
     <!-- The slider for the figure a shape draws (how full a jar is, where a gauge's needle sits). %1$d is a percentage -->
     <string name="mascot_playground_value">القيمة: %1$d%%</string>

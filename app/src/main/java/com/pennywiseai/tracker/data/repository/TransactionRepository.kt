@@ -11,6 +11,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.database.entity.currentNameFor
+import com.pennywiseai.tracker.data.database.rules.ENTERED_PAIR_PREFIX
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
 import com.pennywiseai.tracker.data.database.rules.MoneyBack
@@ -32,6 +33,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 @Singleton
 open class TransactionRepository @Inject constructor(
@@ -66,6 +68,20 @@ open class TransactionRepository @Inject constructor(
     /** The other, live leg of a marked transfer pair; null for any other row. */
     open suspend fun getPairPartner(txn: TransactionEntity): TransactionEntity? =
         txn.transferPairId?.let { transactionDao.getLivePairPartner(it, txn.id) }
+
+    /**
+     * The other row of a transfer entered by hand between two currencies, in the trash like [txn] or
+     * live like it; null for any other row. A merged backup can bring a deleted transfer back beside
+     * its trashed rows, under the same pair id: rows saved together have neighbouring ids.
+     */
+    open suspend fun getRowEnteredWith(txn: TransactionEntity): TransactionEntity? =
+        txn.transferPairId?.takeIf { it.startsWith(ENTERED_PAIR_PREFIX) }
+            ?.let { pair ->
+                transactionDao.getPairLegs(pair)
+                    .filter { it.isDeleted == txn.isDeleted && (it.accountNumber != txn.accountNumber || it.bankName != txn.bankName) }
+                    // The paying row is always saved first, so its other half is the next id up.
+                    .minWithOrNull(compareBy({ (it.id > txn.id) != (txn.ledgerType() == TransactionType.EXPENSE) }, { abs(it.id - txn.id) }))
+            }
 
     fun getTransactionsBetweenDates(
         startDate: LocalDateTime,
@@ -209,7 +225,8 @@ open class TransactionRepository @Inject constructor(
     suspend fun canUnmarkTransferPair(transaction: TransactionEntity): Boolean = unpairedRows(transaction) != null
 
     private suspend fun unpairedRows(transaction: TransactionEntity): List<TransactionEntity>? =
-        transaction.takeIf { it.isPairedTransferLeg }?.transferPairId?.let { unpairLegs(transactionDao.getPairLegs(it)) }
+        // One entered as a transfer between two currencies was never two payments.
+        transaction.takeIf { it.isPairedTransferLeg }?.transferPairId?.takeUnless { it.startsWith(ENTERED_PAIR_PREFIX) }?.let { unpairLegs(transactionDao.getPairLegs(it)) }
 
     /** Ids of every row with money back linked to a live row (#1525), as [RefundLinkDao.hasLiveLinks] counts them. */
     suspend fun getMoneyBackLinkedIds(): Set<Long> = refundLinkDao.getLiveLinkedIds().toHashSet()

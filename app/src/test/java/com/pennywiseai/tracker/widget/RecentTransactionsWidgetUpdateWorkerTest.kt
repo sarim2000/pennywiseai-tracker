@@ -32,6 +32,15 @@ class RecentTransactionsWidgetUpdateWorkerTest {
     }
 
     @Test
+    fun `the list still reaches back a month on the first day of a cycle`() {
+        val today = LocalDate.of(2026, 12, 1)
+        fun start(cycleStart: LocalDate) = RecentTransactionsWidgetUpdateWorker.listStart(cycleStart, today)
+
+        assertEquals(LocalDate.of(2026, 11, 1), start(today))
+        assertEquals(LocalDate.of(2026, 10, 20), start(LocalDate.of(2026, 10, 20)))
+    }
+
+    @Test
     fun `row time reads as time today, yesterday, then a date`() {
         val today = LocalDate.of(2026, 10, 22)
         val time = DateTimeFormatter.ofPattern("h:mm a", Locale.US)

@@ -49,7 +49,6 @@
     <!-- Transaction detail -->
     <string name="txn_detail_updated">อัปเดตธุรกรรมสำเร็จแล้ว</string>
     <string name="txn_detail_title_edit">แก้ไขธุรกรรม</string>
-    <string name="txn_detail_back">กลับ</string>
     <string name="txn_detail_action_cancel">ยกเลิก</string>
     <string name="txn_detail_action_edit">แก้ไข</string>
     <string name="txn_detail_action_delete">ลบ</string>
@@ -164,7 +163,6 @@
     <string name="txn_totals_net">สุทธิ</string>
     <string name="txn_totals_select_currency">เลือกสกุลเงิน</string>
     <!-- Transactions list -->
-    <string name="txn_list_back">กลับ</string>
     <string name="txn_list_deleted">ธุรกรรมถูกลบ</string>
     <string name="txn_list_undo">เลิกทำ</string>
     <string name="txn_list_selected_count">เลือก %1$d รายการ</string>
@@ -227,7 +225,6 @@
     </plurals>
     <!-- Add transaction / subscription -->
     <string name="add_title">เพิ่มใหม่</string>
-    <string name="add_back">กลับ</string>
     <string name="add_tab_transaction">ธุรกรรม</string>
     <string name="add_tab_subscription">การสมัครสมาชิก</string>
     <string name="add_field_amount">จำนวนเงิน *</string>
@@ -264,7 +261,6 @@
     <string name="add_sub_no_account_hint">ไม่มีผลกับยอดคงเหลือใดๆ</string>
     <string name="add_error_transfer_select_accounts">เลือกทั้งบัญชีต้นทางและปลายทาง</string>
     <string name="add_error_transfer_same_account">บัญชีต้นทางและปลายทางต้องไม่ใช่บัญชีเดียวกัน</string>
-    <string name="add_error_transfer_currency">ทั้งสองบัญชีต้องใช้สกุลเงินเดียวกัน</string>
     <string name="add_error_save_transaction">บันทึกธุรกรรมล้มเหลว</string>
     <string name="add_error_save_transfer">บันทึกการโอนไม่สำเร็จ</string>
     <string name="add_error_save_subscription">บันทึกการสมัครล้มเหลว</string>
@@ -287,7 +283,6 @@
     <!-- Notification channel + the 14-day question for a trip with no end date -->
     <!-- %1$s: the trip\'s name -->
     <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
-    <string name="group_back">กลับ</string>
     <string name="group_name">ชื่อกลุ่ม</string>
     <string name="group_note">หมายเหตุ (ไม่บังคับ)</string>
     <string name="group_save">บันทึก</string>
@@ -315,7 +310,6 @@
     <string name="group_detail_edit_title">แก้ไขกลุ่ม</string>
     <!-- Recurring transactions -->
     <string name="recurring_title">เกิดซ้ำ</string>
-    <string name="recurring_back">กลับ</string>
     <string name="recurring_add">เพิ่มธุรกรรมที่เกิดซ้ำ</string>
     <string name="recurring_empty_title">ไม่มีธุรกรรมที่เกิดซ้ำ</string>
     <string name="recurring_empty_hint">ตั้งเวลาให้เพิ่มรายจ่ายเงินสดหรือรายการที่บันทึกเองโดยอัตโนมัติ เช่น ค่าเช่า ค่าขนม หรือค่าแม่บ้านรายสัปดาห์</string>

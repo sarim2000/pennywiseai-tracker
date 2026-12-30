@@ -22,12 +22,13 @@ object SharedTextTransaction {
         val type: TransactionType,
         val merchant: String?,
         val dateTime: LocalDateTime?,
-        val last4: String?
+        val last4: String?,
+        val reference: String?
     )
 
     private val LABEL = Regex("""^[ \t]*(to|from)(?:[ \t]{2,}|[ \t]*\r?\n[ \t]*)(\S.*?)[ \t]*$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
     private val DATE_LABEL = Regex(
-        """^[ \t]*(?:transaction[ \t]+)?date(?:[ \t]*:[ \t]*|[ \t]{2,}|[ \t]*\r?\n[ \t]*)(\d{1,2}[-/ ](?:\d{1,2}|[A-Za-z]{3})[-/ ]\d{2,4})(?:,?[ \t]+(\d{1,2}:\d{2}(?::\d{2})?)(?:[ \t]*([AaPp])[Mm]\b)?)?""",
+        """^[ \t]*(?:transaction[ \t]+)?date(?:[ \t]*:[ \t]*|[ \t]+|[ \t]*\r?\n[ \t]*)(\d{1,2}[-/ ](?:\d{1,2}|[A-Za-z]{3})[-/ ]\d{2,4})(?:,?[ \t]+(\d{1,2}:\d{2}(?::\d{2})?)(?:[ \t]*([AaPp])[Mm]\b)?)?""",
         setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)
     )
 
@@ -39,12 +40,25 @@ object SharedTextTransaction {
     private val DATE_FORMATS = listOf("d-MMM-yy", "d-MMM-yyyy", "d MMM yyyy", "d MMM yy", "d/M/yyyy", "d-M-yyyy", "d/M/yy", "d-M-yy")
         .map { DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(it).toFormatter(Locale.ENGLISH) }
 
-    fun read(text: String): Draft? {
+    // "RRN    100000000001", or "(UPI Ref: 100000000001)" inside a sentence. Letters too (a UTR), with
+    // enough digits to be one. A plain "Ref" is read last, and an order's isn't the payment's.
+    private const val AFTER_LABEL = """\b(?:[ \t]*(?:No|Number|ID)\b)?\.?[ \t]*[-:]?[ \t]*(?:\r?\n[ \t]*)?"""
+    private val REFERENCES = listOf(
+        Regex("""\b(?:RRN|UTR|UPI[ \t]+Ref)$AFTER_LABEL(?=[A-Z]*\d{6})([A-Z0-9]{8,})\b""", RegexOption.IGNORE_CASE),
+        Regex("""(?<!\border[ \t]{1,8})\bRef(?:erence)?$AFTER_LABEL(?=[A-Z]*\d{5})([A-Z0-9]{8,})\b""", RegexOption.IGNORE_CASE)
+    )
+
+    // Mail apps line a copied email's columns up with one tab or no-break spaces: read either
+    // as the gap between a label and its value, like two plain spaces.
+    private val WIDE_SPACE = Regex("""[\t\u00A0\u2000-\u200A\u202F\u3000]""")
+
+    fun read(shared: String): Draft? {
+        val text = WIDE_SPACE.replace(shared, "  ")
         val folded = LABEL.replace(text) { "${it.groupValues[1].lowercase()} ${it.groupValues[2]}." }
         val t = GenericTransactionExtractor.extract("", folded)?.transaction ?: return null
         // A type the form has no entry for (a balance update) is not a transaction to add.
         val type = TransactionType.entries.firstOrNull { it.name == t.type.name } ?: return null
-        return Draft(t.amount, t.currency, type, t.merchant, dateOf(text), t.accountLast4)
+        return Draft(t.amount, t.currency, type, t.merchant, dateOf(text), t.accountLast4, REFERENCES.firstNotNullOfOrNull { it.find(text) }?.groupValues?.get(1))
     }
 
     private fun dateOf(text: String): LocalDateTime? {

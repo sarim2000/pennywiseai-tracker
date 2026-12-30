@@ -91,7 +91,6 @@
 
     <!-- ══ Budgets screen ══ -->
     <string name="budgets_title">Budgets</string>
-    <string name="budgets_back">Back</string>
     <string name="budgets_add">Add Budget</string>
     <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
     <string name="budget_month_kept_title">%1$s ended under budget</string>
@@ -267,7 +266,6 @@
 
     <!-- ══ Categories screen ══ -->
     <string name="categories_title">Categories</string>
-    <string name="categories_back">Back</string>
     <string name="categories_add">Add Category</string>
     <string name="categories_expense_section">Expense Categories</string>
     <string name="categories_income_section">Income Categories</string>
@@ -314,7 +312,6 @@
 
     <!-- ══ Subscriptions screen ══ -->
     <string name="subscriptions_title">Subscriptions</string>
-    <string name="subscriptions_back">Back</string>
     <string name="subscriptions_add">Add Subscription</string>
     <string name="subscriptions_undo">Undo</string>
     <!-- %1$s = merchant name -->

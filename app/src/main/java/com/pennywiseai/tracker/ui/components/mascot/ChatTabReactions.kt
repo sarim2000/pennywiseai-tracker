@@ -57,7 +57,7 @@ internal const val RANK_SAVE = 0
 /** A finished action worth a word (a message taught, rules applied): takes over from a save. */
 internal const val RANK_ACTION = 1
 
-/** A milestone (a goal reached, a debt paid off): takes over from a save or an action. */
+/** A milestone (a goal reached, a debt paid off, every row sorted): takes over from a save or an action. */
 internal const val RANK_MILESTONE = 2
 
 /** The user's own toggle (amounts hidden or shown): answered at once, over anything. */
@@ -126,6 +126,10 @@ internal fun reactionFor(moment: MascotMoment): MascotReaction = when (moment) {
     is MascotMoment.RulesApplied -> MascotReaction(
         MascotShape.Receipt, MascotMood.Calm, ReactionCount(R.plurals.mascot_chip_rules_applied, moment.count),
         cue = MascotCue.Sorted, rank = RANK_ACTION,
+    )
+    MascotMoment.AllSorted -> MascotReaction(
+        MascotShape.Receipt, MascotMood.Happy, ReactionLabel(R.string.mascot_chip_all_sorted),
+        cue = MascotCue.Sorted, rank = RANK_MILESTONE,
     )
     is MascotMoment.StatementImported -> MascotReaction(
         MascotShape.Receipt, MascotMood.Calm, ReactionCount(R.plurals.mascot_chip_imported, moment.count),

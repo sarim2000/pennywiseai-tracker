@@ -111,7 +111,9 @@ class CategoryPieWidget : GlanceAppWidget() {
             }
             Spacer(modifier = GlanceModifier.height(HEADER_GAP))
 
-            if (data.slices.isEmpty()) {
+            if (!data.isBuilt) {
+                // The name alone, not a "No spending yet" that may be false.
+            } else if (data.slices.isEmpty()) {
                 WidgetEmptyState(
                     title = context.getString(R.string.widget_pie_empty),
                     hint = context.getString(R.string.widget_pie_empty_hint)

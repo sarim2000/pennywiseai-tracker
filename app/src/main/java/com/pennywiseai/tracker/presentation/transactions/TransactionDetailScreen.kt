@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.*
@@ -61,6 +60,7 @@ import com.pennywiseai.tracker.presentation.split.SplitBillViewModel
 import com.pennywiseai.tracker.presentation.split.SplitSection
 import com.pennywiseai.tracker.presentation.split.canSplit
 import com.pennywiseai.tracker.ui.UiText
+import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.GroupBottomSheet
 import com.pennywiseai.tracker.ui.components.LoanCreditDialog
@@ -904,21 +904,12 @@ private fun DetailTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = Dimensions.Padding.content, vertical = Spacing.sm),
+            // Start inset as a TopAppBar's, so the arrow sits where it does on every screen.
+            .padding(start = Spacing.xs, end = Dimensions.Padding.content, top = Spacing.sm, bottom = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
-        FilledTonalIconButton(
-            onClick = onBack,
-            modifier = Modifier.size(Dimensions.Component.minTouchTarget),
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            ),
-            shapes = IconButtonDefaults.shapes()
-        ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.txn_detail_back))
-        }
+        BackButton(onBack)
         Spacer(Modifier.weight(1f))
         // Its own bar, not a shared one, so it adds the eye itself.
         RevealAmountsAction()

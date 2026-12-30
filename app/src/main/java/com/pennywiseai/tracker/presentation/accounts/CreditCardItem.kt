@@ -53,7 +53,7 @@ internal fun CreditCardItem(
     }
 
     val utilizationColor = when {
-        utilization > 70 -> MaterialTheme.colorScheme.error
+        limit != null && available.signum() < 0 -> MaterialTheme.colorScheme.error
         utilization > 30 -> MaterialTheme.colorScheme.warning
         else -> MaterialTheme.colorScheme.primary
     }
@@ -108,11 +108,7 @@ internal fun CreditCardItem(
                         text = CurrencyFormatter.formatCurrency(card.balance, currency),
                         style = PennyWiseText.amountRow,
                         fontWeight = FontWeight.Bold,
-                        color = if (card.balance > BigDecimal.ZERO) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

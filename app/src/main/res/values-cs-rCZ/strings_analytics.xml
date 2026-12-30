@@ -70,7 +70,6 @@
     <string name="analytics_spending_by_tag">Výdaje podle tagu</string>
     <!-- ══ Budgets screen ══ -->
     <string name="budgets_title">Rozpočty</string>
-    <string name="budgets_back">Zpět</string>
     <string name="budgets_add">Přidat rozpočet</string>
     <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
     <string name="budgets_action_cancel">Zrušit</string>
@@ -199,7 +198,6 @@
     <string name="budget_history_percent_used">%1$d%% použito</string>
     <!-- ══ Categories screen ══ -->
     <string name="categories_title">Kategorie</string>
-    <string name="categories_back">Zpět</string>
     <string name="categories_add">Přidat kategorii</string>
     <string name="categories_expense_section">Kategorie výdajů</string>
     <string name="categories_income_section">Příchozí kategorie</string>

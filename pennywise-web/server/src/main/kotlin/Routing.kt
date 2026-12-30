@@ -87,7 +87,9 @@ fun Application.configureRouting() {
             // Banque Misr (Egypt) — the web tester advertises its "Banque Misr" sample.
             BanqueMisrParser(),
             // West Bengal State Co-operative Bank (India, #1770).
-            WBSCBLBankParser()
+            WBSCBLBankParser(),
+            // Refah Bank (Iran, #1975).
+            RefahBankParser()
         )
     )
 

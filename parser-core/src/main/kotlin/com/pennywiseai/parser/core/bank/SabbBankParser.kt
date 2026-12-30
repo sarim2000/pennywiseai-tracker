@@ -22,6 +22,15 @@ import java.math.BigDecimal
  *   رسوم: SAR 0.57                         Fees on outgoing transfers
  *   في: 2026-05-06 20:02:46                Timestamp
  *
+ * English purchases come on one line or as "Key: value" lines:
+ *   PoS Purchase
+ *   SAB mada(Google Pay) Card (1234) from (***999) was used at MERCHANT for SAR 47.00 on ...
+ *
+ *   Online Purchase / PoS International Purchase
+ *   By: ***1234;mada
+ *   At: MERCHANT
+ *   Amount: SAR 75.00
+ *
  * Sender example: SAB
  */
 class SabbBankParser : BankParser() {
@@ -61,7 +70,7 @@ class SabbBankParser : BankParser() {
 
         // Pattern 3: fallback "SAR 123.45"
         val looseSar = Regex(
-            """SAR\s+([0-9,]+(?:\.\d{1,2})?)""",
+            """(?<![A-Za-z])SAR\s+([0-9,]+(?:\.\d{1,2})?)""",
             RegexOption.IGNORE_CASE
         )
         looseSar.find(message)?.let { return parseSarAmount(it.groupValues[1]) }
@@ -90,6 +99,7 @@ class SabbBankParser : BankParser() {
             message.contains("سحب") -> TransactionType.EXPENSE
             message.contains("خصم") -> TransactionType.EXPENSE
             message.contains("سداد") -> TransactionType.EXPENSE
+            ENGLISH_PURCHASE.containsMatchIn(message) -> TransactionType.EXPENSE
             else -> null
         }
     }
@@ -107,6 +117,12 @@ class SabbBankParser : BankParser() {
         val ladaPattern = Regex("""لدى\s*:?\s*([^\n]+?)(?:\n|في\s*:|$)""")
         ladaPattern.find(message)?.let { match ->
             cleanSabbMerchant(match.groupValues[1])?.let { return it }
+        }
+
+        if (ENGLISH_PURCHASE.containsMatchIn(message)) {
+            ENGLISH_MERCHANT.firstNotNullOfOrNull { it.find(message) }?.let { match ->
+                cleanSabbMerchant(match.groupValues[1])?.let { return it }
+            }
         }
 
         // Outgoing transfer: recipient is on "إلى:" line (Arabic "to").
@@ -149,6 +165,9 @@ class SabbBankParser : BankParser() {
         val cardPattern = Regex("""بطاقة\s*:?\s*\*+\s*(\d{3,4})""")
         cardPattern.find(message)?.let { return extractLast4Digits(it.groupValues[1]) }
 
+        ENGLISH_CARD.firstNotNullOfOrNull { it.find(message) }
+            ?.let { return extractLast4Digits(it.groupValues[1]) }
+
         // For transfers, own account often appears as "من: **9999" (outgoing)
         // or "إلى: **9999" (incoming). Capture those too.
         val ownAccountPatterns = listOf(
@@ -173,7 +192,8 @@ class SabbBankParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
-        if (message.contains("بطاقة") ||           // card
+        if (ENGLISH_PURCHASE.containsMatchIn(message) ||
+            message.contains("بطاقة") ||           // card
             message.contains("مدى") ||             // Mada
             message.contains("نقاط البيع") ||      // POS in Arabic
             message.contains("SamsungPay", ignoreCase = true) ||
@@ -187,7 +207,7 @@ class SabbBankParser : BankParser() {
     }
 
     override fun isTransactionMessage(message: String): Boolean {
-        if (message.contains("رمز") || message.contains("OTP", ignoreCase = true) ||
+        if (message.contains("رمز") || OTP.containsMatchIn(message) ||
             message.contains("كلمة المرور")
         ) {
             return false
@@ -208,5 +228,22 @@ class SabbBankParser : BankParser() {
     private companion object {
         val SAB_TOKEN = Regex("""(?:^|[^A-Z])SAB(?:[^A-Z]|$)""")
         val SENDER_SEPARATOR = Regex("[\\s\\-_]")
+
+        // A whole word: "HOTPOT" is a restaurant, not a one-time code.
+        val OTP = Regex("""\bOTP\b|\bverification code\b|\bone[- ]time pass""", RegexOption.IGNORE_CASE)
+
+        // The title is the whole first line, so "PoS Purchase Refund" or "... Declined" stays out.
+        val ENGLISH_PURCHASE = Regex(
+            """^\s*(?:PoS|Online)(?:\s+International)?\s+Purchase[ \t\r]*\n""",
+            RegexOption.IGNORE_CASE
+        )
+        val ENGLISH_MERCHANT = listOf(
+            Regex("""\bwas used at\s+(.+?)\s+for\s+SAR\s*[0-9]""", RegexOption.IGNORE_CASE),
+            Regex("""\n[ \t]*At[ \t]*:[ \t]*([^\n]+)""", RegexOption.IGNORE_CASE)
+        )
+        val ENGLISH_CARD = listOf(
+            Regex("""\bCard\s*\(\**([0-9]{3,4})\)""", RegexOption.IGNORE_CASE),
+            Regex("""\n[ \t]*By[ \t]*:[ \t]*\*+([0-9]{3,4})""", RegexOption.IGNORE_CASE)
+        )
     }
 }

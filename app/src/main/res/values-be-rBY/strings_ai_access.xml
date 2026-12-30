@@ -5,7 +5,6 @@
     <string name="ai_access_settings_subtitle">Дазвольце AI-праграмам чытаць вашы даныя, пакуль вы гэта дазваляеце</string>
     <string name="ai_access_settings_subtitle_pro">Pro · Дазвольце AI-праграмам чытаць вашы даныя, пакуль вы гэта дазваляеце</string>
     <string name="ai_access_title">Доступ для AI</string>
-    <string name="ai_access_back">Назад</string>
     <string name="ai_access_pro_only">Доступ для AI — функцыя Pro.</string>
     <string name="ai_access_unlock">Адкрыць з Pro</string>
     <string name="ai_access_session_title">AI-сеанс</string>

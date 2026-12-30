@@ -263,7 +263,6 @@
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
     <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">Знешні выгляд</string>
-    <string name="appearance_back">Назад</string>
     <!-- Theme mode -->
     <string name="appearance_mode_system">Сістэмная</string>
     <string name="appearance_mode_light">Светлая</string>
@@ -297,7 +296,6 @@
     <string name="webhooks_title_add">Дадаць вэбхук</string>
     <string name="webhooks_title_edit">Змяніць вэбхук</string>
     <string name="webhooks_title_history">Гісторыя адправак</string>
-    <string name="webhooks_back">Назад</string>
     <string name="webhooks_pro_body">Сінхранізацыя праз вэбхукі — функцыя Pro. Аўтаматычна адпраўляйце абраныя фінансавыя даныя на свой сервер.</string>
     <string name="webhooks_unlock_pro">Адкрыць з Pro</string>
     <string name="webhooks_intro">Вэбхукі адпраўляюць абраныя фінансавыя даныя за межы гэтай прылады на адрас, які вы выбіраеце. Уключайце толькі адрасы, якім давяраеце. Выкарыстоўвайце HTTPS, каб абараніць даныя і ўліковыя даныя.</string>
@@ -401,7 +399,6 @@
     <!-- %1$d = minimum hours, %2$d = maximum hours -->
     <string name="webhooks_error_interval">Увядзіце лік ад %1$d да %2$d</string>
     <!-- ══ FAQ screen ══ -->
-    <string name="faq_back">Назад</string>
     <string name="faq_collapse">Згарнуць</string>
     <string name="faq_expand">Разгарнуць</string>
     <!-- Transaction Types -->

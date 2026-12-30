@@ -408,6 +408,9 @@ handling — no raw `Scaffold`. Pass `title` for its plain top bar, or a
 scaffold also takes `snackbarHost`; tab screens under the overlaid nav bar pad
 it by `Dimensions.Component.bottomBarHeight`.
 
+- Bar titles are start-aligned, collapsed or not. The back arrow is `BackButton`
+  and a list screen's "+" is `AddFab` (the accent, like the docked action);
+  don't hand-write either.
 - `CustomTitleTopAppBar`'s expanded bar on a pushed screen (back button) is the
   M3 Expressive `LargeFlexibleTopAppBar`, with heights from the
   `Dimensions.Component.appBarExpandedHeight*` tokens. A tab root has no back
@@ -474,8 +477,8 @@ it by `Dimensions.Component.bottomBarHeight`.
      never passes through a value it doesn't have. An amount's own drift and
      size settle, and a programmatic scroll to a scroll boundary, are effects
      too: an overshooting spring would jiggle the figure or hit the clamp.
-     A meter's status colour (a budget bar turning warning at 70%, error at
-     90%) comes from the target value, not the bar on screen, so the bar agrees
+     A meter's status colour (a budget bar turning warning at 70%, error
+     once over) comes from the target value, not the bar on screen, so the bar agrees
      with the status text beside it for the whole ease; text on it uses the
      matching `on*` role.
      Data meters (`WavyMeter`, the big `GoalRing`) fill from empty once, the
@@ -734,6 +737,7 @@ its meaning:
   user turns off Appearance → "Red for spending". On a coloured container, use
   that container's `on*` role. The sign ("-"), a label or an icon tells it
   apart, never colour alone.
+  A bill that isn't paid yet is not spending: its amount is `onSurface`.
 - **Income** uses `income`, with a "+".
 - **Credit, transfer, investment, loan** keep their own tokens.
 - **Otherwise red (`expense` / `error`) or `warning` only for a problem**: over budget,

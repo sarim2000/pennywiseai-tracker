@@ -198,8 +198,8 @@ fun MainScreen(
     themeViewModel: ThemeViewModel? = null,
     spotlightViewModel: SpotlightViewModel? = null,
     mainViewModel: MainViewModel? = null,
-    widgetPlan: Plan? = null,
-    onWidgetPlanHandled: () -> Unit = {},
+    widgetTab: NavKey? = null,
+    onWidgetTabHandled: () -> Unit = {},
     onHomeOnTopChange: (Boolean) -> Unit = {},
 ) {
     val themeViewModel = themeViewModel ?: hiltViewModel()
@@ -301,11 +301,16 @@ fun MainScreen(
         planReturnRoute = from.route.takeIf { from != BottomNavItem.Home && from != BottomNavItem.Plan }
     }
 
-    LaunchedEffect(widgetPlan, themeState.isLoading) {
+    LaunchedEffect(widgetTab, themeState.isLoading) {
         if (themeState.isLoading) return@LaunchedEffect
-        widgetPlan?.let {
-            openPlan(currentTab, it.section)
-            onWidgetPlanHandled()
+        widgetTab?.let {
+            if (it is Plan) {
+                openPlan(currentTab, it.section)
+            } else {
+                // As it was left: a form open in Home's tab (Add account) keeps its draft.
+                selectTab(BottomNavItem.Home)
+            }
+            onWidgetTabHandled()
         }
     }
 

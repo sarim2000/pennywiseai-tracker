@@ -197,9 +197,24 @@ class AxisBankParser : BaseIndianBankParser() {
             RegexOption.IGNORE_CASE
         )
         upiMerchantPattern.find(message)?.let { match ->
-            val merchant = cleanMerchantName(match.groupValues[1].trim())
-            if (isValidMerchantName(merchant)) {
-                return merchant
+            val candidate = match.groupValues[1].trim()
+            // Noun-form alerts are newly admitted by this pattern: their P2M
+            // narration may carry same-line footer text, or a digit-bearing
+            // code as the final segment. Clean only those — verb-form
+            // extraction stays exactly as before.
+            if (DEBIT_INR.containsMatchIn(message) || CREDIT_INR.containsMatchIn(message)) {
+                val cleaned = candidate.split(NARRATION_TAIL, limit = 2)[0].trim().trimEnd('.', '-', '/')
+                if (!cleaned.any { it.isDigit() }) {
+                    val merchant = cleanMerchantName(cleaned)
+                    if (isValidMerchantName(merchant)) {
+                        return merchant
+                    }
+                }
+            } else {
+                val merchant = cleanMerchantName(candidate)
+                if (isValidMerchantName(merchant)) {
+                    return merchant
+                }
             }
         }
 
@@ -252,13 +267,20 @@ class AxisBankParser : BaseIndianBankParser() {
         // existing extraction is untouched. Footer or instruction text
         // sharing the narration line is cut off.
         for (match in NARRATION.findAll(message)) {
-            val segments = match.groupValues[1].split('/')
+            // Cut same-line footer text first: it may itself contain a slash
+            // ("Avl Bal INR 10000/-"), which would otherwise become the last
+            // segment instead of the merchant.
+            val rest = match.groupValues[1].split(NARRATION_TAIL, limit = 2)[0]
+            val segments = rest.split('/')
             if (segments.size < 2) continue
-            val narration = segments.last().split(NARRATION_TAIL, limit = 2)[0].trim().trimEnd('.', '-', '/')
-            val merchant = cleanMerchantName(narration)
+            val narration = segments.last().trim().trimEnd('.', '-', '/')
             // A segment carrying digits is a reference code ("XYZ789"), not a
-            // name — leave those unlabelled rather than invent a payee.
-            if (merchant.none { it.isDigit() } && isValidMerchantName(merchant)) return merchant
+            // name — leave those unlabelled rather than invent a payee. Check
+            // before cleanup: cleanMerchantName drops a trailing "(54)",
+            // which must not launder "Studio (54)" into a digit-free name.
+            if (narration.any { it.isDigit() }) continue
+            val merchant = cleanMerchantName(narration)
+            if (isValidMerchantName(merchant)) return merchant
         }
         return null
     }
@@ -310,6 +332,19 @@ class AxisBankParser : BaseIndianBankParser() {
             return match.groupValues[1]
         }
 
+        // Rail narrations also carry the reference: "INB/123456789/<merchant>"
+        // and "NEFT/<ref>/<merchant>" / "NEFT/<op>/<ref>/<merchant>". The UPI
+        // pattern above already captures the ref segment for UPI narrations.
+        val inbRefPattern = Regex("""\bINB/([0-9]+)/""", RegexOption.IGNORE_CASE)
+        inbRefPattern.find(message)?.let { match ->
+            return match.groupValues[1]
+        }
+
+        val neftRefPattern = Regex("""\bNEFT/(?:[A-Z0-9]{2,4}/)?([A-Z0-9]{6,40})/""", RegexOption.IGNORE_CASE)
+        neftRefPattern.find(message)?.groupValues?.get(1)
+            ?.takeIf { ref -> ref.count { it.isDigit() } >= 6 }
+            ?.let { return it }
+
         return super.extractReference(message)
     }
 
@@ -337,6 +372,15 @@ class AxisBankParser : BaseIndianBankParser() {
         // "Debit INR 500.00 Axis Bank A/c …" / "Credit INR …" states the direction
         // with a noun, so the base checks (which look for "debited"/"credited") miss it.
         if (DEBIT_INR.containsMatchIn(message) || CREDIT_INR.containsMatchIn(message)) {
+            // Explicit failure/decline notices move no money. Scoped to the
+            // noun shortcut: verb-form alerts keep their existing handling.
+            if (lowerMessage.contains("failed") ||
+                lowerMessage.contains("declined") ||
+                lowerMessage.contains("insufficient funds") ||
+                lowerMessage.contains("insufficient balance")
+            ) {
+                return false
+            }
             return true
         }
 
@@ -359,12 +403,16 @@ class AxisBankParser : BaseIndianBankParser() {
             return TransactionType.CREDIT
         }
 
+        // A noun-form credit is money into the account — income even when a
+        // broker paid it out, mirroring the base class's credited/deposited
+        // exemption that the noun form slips past.
+        if (CREDIT_INR.containsMatchIn(message)) return TransactionType.INCOME
+
         // Keep the base precedence for SIP/broker debits before the noun-form shortcut.
         if (isInvestmentTransaction(lowerMessage)) return TransactionType.INVESTMENT
 
-        // The noun form the base checks miss: "Debit INR 500" / "Credit INR 250".
+        // The noun-form debit the base checks miss: "Debit INR 500".
         if (DEBIT_INR.containsMatchIn(message)) return TransactionType.EXPENSE
-        if (CREDIT_INR.containsMatchIn(message)) return TransactionType.INCOME
 
         // Fall back to base class for standard checks
         return super.extractTransactionType(message)

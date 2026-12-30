@@ -2,6 +2,7 @@
 <!-- Widget picker preview for the tracking check-up: the healthy state at its 2x1 default.
      android:tint, not app:tint: the launcher inflates previews as RemoteViews, without AppCompat. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -10,7 +11,7 @@
     android:orientation="horizontal"
     android:paddingHorizontal="16dp"
     android:paddingVertical="4dp"
-    android:theme="@style/Theme.Pennywisecompose">
+    android:theme="@style/Theme.PennyWise.WidgetPreview">
 
     <ImageView
         android:layout_width="24dp"

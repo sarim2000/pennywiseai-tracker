@@ -30,7 +30,6 @@
     <!-- Create / edit -->
     <string name="goal_edit_title_new">هدف جدید</string>
     <string name="goal_edit_title_edit">ویرایش هدف</string>
-    <string name="goal_back">بازگشت</string>
     <string name="goal_share">اشتراک‌گذاری پیشرفت</string>
     <string name="goal_edit_name">نام</string>
     <string name="goal_edit_name_hint">مثلاً، بیمه خودرو</string>

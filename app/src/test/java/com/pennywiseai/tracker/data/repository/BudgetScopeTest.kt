@@ -16,9 +16,9 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.preferences.BudgetPreferences
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
+import com.pennywiseai.tracker.domain.spending.safeToSpendCap
 import com.pennywiseai.tracker.navigation.transactionsFor
 import com.pennywiseai.tracker.presentation.budgetgroups.categoryRows
-import com.pennywiseai.tracker.presentation.home.safeToSpendCap
 import com.pennywiseai.tracker.widget.unifiedGroupSpending
 import io.mockk.coEvery
 import io.mockk.every

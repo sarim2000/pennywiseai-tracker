@@ -21,5 +21,7 @@ data class BudgetWidgetData(
      */
     val overPace: Boolean? = null,
     /** The limit furthest past its pace, when [overPace]: the one the owl worries about. */
-    val fastBudget: String? = null
+    val fastBudget: String? = null,
+    /** False until the worker has written a snapshot, or when it can't be read. */
+    val isBuilt: Boolean = false
 )

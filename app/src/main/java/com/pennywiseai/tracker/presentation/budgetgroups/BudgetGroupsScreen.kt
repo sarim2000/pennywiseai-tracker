@@ -10,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
@@ -54,6 +53,8 @@ import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.animations.rememberEntranceDone
 import com.pennywiseai.tracker.ui.animations.staggerDelayMs
+import com.pennywiseai.tracker.ui.components.AddFab
+import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.ClearSelectionOnBack
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
@@ -75,6 +76,8 @@ import com.pennywiseai.tracker.ui.components.cards.RolloverLine
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.needsExchangeRate
 import com.pennywiseai.tracker.ui.components.celebration.Celebration
+import com.pennywiseai.tracker.ui.components.celebration.MonthUnderBudget
+import com.pennywiseai.tracker.ui.components.celebration.MonthUnderBudgetCard
 import com.pennywiseai.tracker.ui.components.mascot.Mascot
 import com.pennywiseai.tracker.ui.components.mascot.MascotShape
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
@@ -99,9 +102,8 @@ import java.time.YearMonth
 /** Gap between the blocks of a Plan section (switch, hero, list); rows inside a block sit 2dp apart. */
 private val BlockGap = Spacing.smd
 
-/** Budget status thresholds (% used), the same Home's budget card turns at. */
+/** Getting close (% used), as on Home's budget card; red only once over. */
 private const val WARN_PERCENT = 70f
-private const val DANGER_PERCENT = 90f
 
 /** About a second of frames to follow a focused budget while its details open. */
 private const val FOCUS_SETTLE_FRAMES = 60
@@ -172,9 +174,7 @@ fun BudgetGroupsScreen(
                     hasBackButton = planTab == null,
                     actionContent = { if (uiState.hasGroups) PinWidgetMenu(WidgetPinning::isSupported, WidgetPinning::pinBudgetWidget) },
                     navigationContent = {
-                        IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.budgets_back))
-                        }
+                        BackButton(onNavigateBack)
                     },
                     hazeState = hazeState
                 )
@@ -182,13 +182,7 @@ fun BudgetGroupsScreen(
         },
         floatingActionButton = {
             if (uiState.hasGroups && !dockAdd) {
-                FloatingActionButton(
-                    onClick = { onNavigateToGroupEdit(-1L) },
-                    // Above the nav bar laid over the Plan tab.
-                    modifier = Modifier.padding(bottom = if (planTab != null) Dimensions.Component.bottomBarHeight else Spacing.none),
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.budgets_add))
-                }
+                AddFab(stringResource(R.string.budgets_add), modifier = Modifier.padding(bottom = if (planTab != null) Dimensions.Component.bottomBarHeight else Spacing.none)) { onNavigateToGroupEdit(-1L) }
             }
         }
     ) { paddingValues ->
@@ -738,7 +732,7 @@ private fun BudgetDetails(
                             WavyMeter(
                                 fraction = category.percentageUsed / 100f,
                                 color = when {
-                                    isLimit && category.percentageUsed >= DANGER_PERCENT -> MaterialTheme.colorScheme.error
+                                    isLimit && category.percentageUsed > 100f -> MaterialTheme.colorScheme.error
                                     isLimit && category.percentageUsed >= WARN_PERCENT -> MaterialTheme.colorScheme.warning
                                     else -> categoryColor
                                 },

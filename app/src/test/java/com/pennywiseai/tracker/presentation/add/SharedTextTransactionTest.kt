@@ -29,6 +29,48 @@ class SharedTextTransactionTest {
         assertEquals("Merchant", d.merchant)
         assertEquals(LocalDateTime.of(2026, 12, 2, 0, 0), d.dateTime)
         assertEquals("1234", d.last4)
+        assertEquals("6178993120223", d.reference)
+    }
+
+    @Test
+    fun `a credit card spend is read in full, whichever spaces line its columns up`() {
+        listOf("    ", "\t", "\u00A0\u00A0\u00A0\u00A0", " \u00A0 ", "\n").forEach { gap ->
+            val d = SharedTextTransaction.read(
+                "₹10 spent on your slice credit card xx1234 via UPI.\nTransaction date${gap}29-Dec-26\nTo${gap}Test Person\nRRN${gap}100000000001"
+            )!!
+            assertEquals(TransactionType.CREDIT, d.type)
+            assertEquals(BigDecimal("10"), d.amount)
+            assertEquals("Test Person", d.merchant)
+            assertEquals("1234", d.last4)
+            assertEquals(LocalDateTime.of(2026, 12, 29, 0, 0), d.dateTime)
+            assertEquals("100000000001", d.reference)
+        }
+    }
+
+    @Test
+    fun `a card spend with paise is one, money back for it isn't`() {
+        fun type(text: String) = SharedTextTransaction.read(text)!!.type
+        assertEquals(TransactionType.CREDIT, type("You spent ₹10.50 on your Test credit card xx1234."))
+        assertEquals(TransactionType.INCOME, type("₹25 cashback credited to your account for a purchase on your credit card xx1234."))
+        assertEquals(TransactionType.INCOME, type("INR 500 refunded for a purchase on your Test credit card xx1234."))
+    }
+
+    @Test
+    fun `a reference is read however it's joined to its label`() {
+        fun reference(tail: String) = SharedTextTransaction.read("Rs.450.00 debited from A/c XX1234 to Cafe Test. $tail")!!.reference
+        assertEquals("000000000001", reference("RRN-000000000001"))
+        assertEquals("TEST000000000001", reference("UTR: TEST000000000001"))
+        assertEquals("100000000001", reference("(UPI Ref No. 100000000001)"))
+        assertEquals("100000000001", reference("Order reference: 12345678. RRN: 100000000001"))
+        assertNull(reference("Order reference: ORD12345678"))
+        assertNull(reference("Order\treference: ORD12345678"))
+        assertEquals("TXN123456", reference("Reference: TXN123456"))
+        assertNull(reference("Ref your statement 12345678"))
+    }
+
+    @Test
+    fun `paying a credit card's bill isn't card spending`() {
+        assertEquals(TransactionType.EXPENSE, SharedTextTransaction.read("₹500 paid towards your Test credit card xx1234.")!!.type)
     }
 
     @Test

@@ -62,7 +62,10 @@ import com.pennywiseai.tracker.domain.goals.toAmountIn
 import com.pennywiseai.tracker.domain.spending.Affordability.Verdict
 import com.pennywiseai.tracker.domain.spending.GoalNeed
 import com.pennywiseai.tracker.domain.spending.SafeToSpend
+import com.pennywiseai.tracker.domain.spending.SafeToSpendState
 import com.pennywiseai.tracker.domain.spending.afford
+import com.pennywiseai.tracker.domain.spending.isUncountedNegative
+import com.pennywiseai.tracker.domain.spending.safeToSpendKey
 import com.pennywiseai.tracker.ui.components.AmountBarHost
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
@@ -101,7 +104,7 @@ private fun List<SafeToSpend>.formatAmounts() =
  */
 @Composable
 fun SafeToSpendLine(
-    state: SafeToSpendUi,
+    state: SafeToSpendState,
     isBalanceHidden: Boolean,
     onReveal: () -> Unit,
     onOpenBreakdown: () -> Unit,
@@ -114,6 +117,10 @@ fun SafeToSpendLine(
     val perDay = primary.perDay
     val dueBefore = state.periodEnd.plusDays(1).format(SHORT_DATE)
     val short = primary.amount.signum() < 0
+    // The cap, not "nothing left after bills", sets the zero.
+    val budgetUsedUp = perDay == null && !short && primary.isCapped
+    // The app-wide switch can land a frame first: mask the whole line then too, not each amount inside it.
+    val masked = isBalanceHidden || AmountPrivacy.hidden
     Surface(
         onClick = if (isBalanceHidden) onReveal else onOpenBreakdown,
         modifier = modifier.fillMaxWidth(),
@@ -145,9 +152,7 @@ fun SafeToSpendLine(
                 }
                 Text(
                     text = when {
-                        // The app-wide switch can land a frame first: mask the whole line
-                        // then too, not each amount inside it.
-                        isBalanceHidden || AmountPrivacy.hidden -> MASK
+                        masked -> MASK
                         perDay != null && repeatsHero -> stringResource(
                             R.string.safe_to_spend_per_day_headline,
                             CurrencyFormatter.formatCurrency(perDay, primary.currency)
@@ -158,8 +163,7 @@ fun SafeToSpendLine(
                             CurrencyFormatter.formatCurrency(perDay, primary.currency)
                         )
                         short -> stringResource(R.string.safe_to_spend_short, dueBefore)
-                        // Budget used up: the cap, not "nothing left after bills", sets it.
-                        primary.isCapped -> primary.formatAmount()
+                        budgetUsedUp -> stringResource(R.string.safe_to_spend_budget_used_up)
                         else -> stringResource(R.string.safe_to_spend_none_left, dueBefore)
                     },
                     style = MaterialTheme.typography.titleMedium.money(),
@@ -167,6 +171,8 @@ fun SafeToSpendLine(
                     color = if (short && !isBalanceHidden) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onSurface
                 )
+                // The budget is gone but the money may not be: show what the bank still holds.
+                if (budgetUsedUp && !masked) BreakdownLine(primary, dueBefore)
                 if (!isBalanceHidden) IncompleteLine(state.cardsNeedingBill.size)
             }
             if (isBalanceHidden) {
@@ -197,6 +203,21 @@ private fun IncompleteLine(cards: Int) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+/** "Bank balance ₹20,000 − ₹5,000 in bills due before 1 Jan". */
+@Composable
+private fun BreakdownLine(s: SafeToSpend, dueBefore: String) {
+    Text(
+        text = stringResource(
+            R.string.safe_to_spend_breakdown,
+            CurrencyFormatter.formatCurrency(s.balance, s.currency),
+            CurrencyFormatter.formatCurrency(s.bills, s.currency),
+            dueBefore
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 /** "Capped by your budget: ₹5,000 left", only when the budget sets the figure. */
@@ -237,7 +258,7 @@ private fun PerDayLine(s: SafeToSpend, until: String, dueBefore: String): Boolea
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SafeToSpendSheet(
-    state: SafeToSpendUi,
+    state: SafeToSpendState,
     goalNeeds: List<GoalNeed>,
     /** Opened to ask about a price: the field takes focus. */
     askPrice: Boolean,
@@ -292,16 +313,7 @@ fun SafeToSpendSheet(
                 )
                 PerDayLine(primary, until, dueBefore)
                 CappedLine(primary)
-                Text(
-                    text = stringResource(
-                        R.string.safe_to_spend_breakdown,
-                        CurrencyFormatter.formatCurrency(primary.balance, primary.currency),
-                        CurrencyFormatter.formatCurrency(primary.bills, primary.currency),
-                        dueBefore
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                BreakdownLine(primary, dueBefore)
                 if (state.others.isNotEmpty()) {
                     Text(
                         text = stringResource(R.string.safe_to_spend_other_currencies, state.others.formatAmounts()),
@@ -459,7 +471,7 @@ fun SafeToSpendSheet(
 
 /** A price, and whether it fits in what's safe to spend ([afford]), as it's typed. */
 @Composable
-private fun AffordCheck(state: SafeToSpendUi, goalNeeds: List<GoalNeed>, askPrice: Boolean, until: String, dueBefore: String) {
+private fun AffordCheck(state: SafeToSpendState, goalNeeds: List<GoalNeed>, askPrice: Boolean, until: String, dueBefore: String) {
     val primary = state.primary
     val currency = primary.currency
     var price by rememberSaveable(currency) { mutableStateOf("") }

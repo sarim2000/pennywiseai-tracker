@@ -37,6 +37,7 @@ import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
+import com.pennywiseai.tracker.data.repository.BudgetSummaryProvider
 import com.pennywiseai.tracker.data.repository.CardRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.LoanRepository
@@ -63,15 +64,22 @@ import com.pennywiseai.tracker.domain.review.reviewPromptFor
 import com.pennywiseai.tracker.domain.review.reviewRange
 import com.pennywiseai.tracker.domain.review.weeklyGuessQuestion
 import com.pennywiseai.tracker.domain.spending.Bill
-import com.pennywiseai.tracker.domain.spending.BillSource
 import com.pennywiseai.tracker.domain.spending.CardBillsLoader
 import com.pennywiseai.tracker.domain.spending.GoalNeed
 import com.pennywiseai.tracker.domain.spending.SafeToSpend
+import com.pennywiseai.tracker.domain.spending.SafeToSpendState
 import com.pennywiseai.tracker.domain.spending.goalNeeds
+import com.pennywiseai.tracker.domain.spending.safeToSpendCap
+import com.pennywiseai.tracker.domain.spending.safeToSpendKey
+import com.pennywiseai.tracker.domain.spending.safeToSpendState
+import com.pennywiseai.tracker.domain.spending.spendableAccounts
+import com.pennywiseai.tracker.domain.spending.withResolvedCurrency
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
 import com.pennywiseai.tracker.domain.usecase.RestoreTransactionUseCase
 import com.pennywiseai.tracker.presentation.common.filterAccountsByProfile
 import com.pennywiseai.tracker.ui.components.celebration.CelebrationKeys
+import com.pennywiseai.tracker.ui.components.celebration.MonthUnderBudget
+import com.pennywiseai.tracker.ui.components.celebration.underBudgetWin
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.canReadSms
 import com.pennywiseai.tracker.worker.OptimizedSmsReaderWorker
@@ -111,13 +119,6 @@ import java.time.YearMonth
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
-/**
- * Accounts that make up Home's spendable "bank" total: not credit cards or loan
- * accounts (their balance is owed, #792), not investments (#1799), and not zero-balance accounts.
- */
-internal fun spendableAccounts(balances: List<AccountBalanceEntity>): List<AccountBalanceEntity> =
-    balances.filter { !it.isLiability && !it.isInvestment && it.balance != BigDecimal.ZERO }
-
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -143,6 +144,7 @@ class HomeViewModel @Inject constructor(
     private val ignoredAccountsStore: IgnoredAccountsStore,
     private val cardRepository: CardRepository,
     private val cardBillsLoader: CardBillsLoader,
+    budgetSummaryProvider: BudgetSummaryProvider,
 ) : ViewModel() {
 
     /**
@@ -327,6 +329,16 @@ class HomeViewModel @Inject constructor(
     // Today's date as a flow, so day-based figures move on when Home is resumed on a new day.
     private val today = MutableStateFlow(LocalDate.now())
 
+    /** Last month's budgets all held: Home says so until Budgets has shown it (and played its confetti) once. */
+    val underBudgetWin: StateFlow<MonthUnderBudget?> =
+        underBudgetWin(today, budgetSummaryProvider, userPreferencesRepository)
+            .combine(userPreferencesRepository.celebratedMoments) { win, seen -> win?.takeIf { it.key !in seen } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun dismissUnderBudgetWin(win: MonthUnderBudget) {
+        viewModelScope.launch { userPreferencesRepository.dismissBudgetMonthCard(win.key, win.month) }
+    }
+
     /** Split counts by transaction id, so a split row in Others isn't labelled "Needs a category". */
     val splitCounts: StateFlow<Map<Long, Int>> = flow { emitAll(transactionRepository.observeSplitCounts()) }
         .flowOn(Dispatchers.Default)
@@ -473,7 +485,7 @@ class HomeViewModel @Inject constructor(
      * in unified mode each figure is converted to the display currency first, and one
      * with no rate stays in its own currency as a separate line. Null hides the card.
      */
-    val safeToSpend: StateFlow<SafeToSpendUi?> = combine(
+    val safeToSpend: StateFlow<SafeToSpendState?> = combine(
         spendableRaw,
         combine(profileSubscriptions, cardBills, ::Pair),
         userPreferencesRepository.safeToSpendExcludedAccounts,
@@ -489,30 +501,7 @@ class HomeViewModel @Inject constructor(
             currencyConversionService.getAllRatesFlow(),
         ) { unified, display, selected, _ -> if (unified) display to true else selected to false },
     ) { accounts, (subscriptions, cards), excluded, (periodEnd, today, budgetLeft), (primaryCurrency, unified) ->
-        if (accounts.isEmpty()) return@combine null
-        suspend fun Money.forTotal(): Money =
-            if (!unified || currency == primaryCurrency) this
-            else currencyConversionService.convertAmountOrNull(amount, currency, primaryCurrency)
-                ?.let { Money(it, primaryCurrency) } ?: this // no rate: keep it apart (#670)
-        // The whole unpaid bill: card purchases never touched the bank balance, so all of
-        // it still leaves the bank, whatever this cycle's spending already counts.
-        val cardBills = cards.mapNotNull { status ->
-            status.bill?.let { Bill(it.label, Money(it.remaining, it.currency), it.dueDate, source = BillSource.Card(it.bankName, it.accountLast4)) }
-        }
-        val bills = SafeToSpend.billsInWindow(SafeToSpend.billsFrom(subscriptions) + cardBills, today, periodEnd)
-        val results = SafeToSpend.calculate(
-            balances = countedInSafeToSpend(accounts, excluded).map { Money(it.balance, it.currency).forTotal() },
-            bills = bills.map { it.copy(amount = it.amount.forTotal()) },
-            today = today,
-            periodEnd = periodEnd,
-            budgetLeft = budgetLeft,
-        )
-        val primary = results.firstOrNull { it.currency == primaryCurrency }
-            ?: SafeToSpend.calculate(listOf(Money.zero(primaryCurrency)), emptyList(), today, periodEnd).single()
-        SafeToSpendUi(
-            primary, results - primary, periodEnd, accounts, excluded, bills,
-            cardsNeedingBill = cards.filter { it.needsBill }.map { it.card },
-        )
+        safeToSpendState(accounts, subscriptions, cards, excluded, periodEnd, today, budgetLeft, primaryCurrency, unified, convert)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
@@ -1850,7 +1839,7 @@ data class HomeUiState(
  * Until then it stays a skeleton, so a cold start never shows a placeholder "Spent ₹0"
  * or a Safe to spend the budget hasn't capped yet.
  */
-internal fun HomeUiState.isHeroReady(safeToSpend: SafeToSpendUi?): Boolean =
+internal fun HomeUiState.isHeroReady(safeToSpend: SafeToSpendState?): Boolean =
     isBalanceReady && isMonthReady && budgetSummary != null &&
         (safeToSpend != null || accountBalances.isEmpty())
 
@@ -1860,32 +1849,6 @@ internal fun HomeUiState.isHeroReady(safeToSpend: SafeToSpendUi?): Boolean =
  */
 internal fun Flow<HomeUiState>.loadedBudgets(): Flow<BudgetOverallSummary> =
     mapNotNull { it.budgetSummary }.distinctUntilChanged()
-
-/** Pref key for an account in the Safe to spend selection. */
-internal fun safeToSpendKey(account: AccountBalanceEntity) = "${account.bankName}_${account.accountLast4}"
-
-/**
- * Cash or a mobile wallet below zero: money can't really go negative there, so it's a
- * tracking gap, not debt, and stays out of Safe to spend. An overdrawn bank account
- * is real debt and still counts.
- */
-internal fun isUncountedNegative(account: AccountBalanceEntity): Boolean =
-    account.balance.signum() < 0 && account.isCashOrWallet
-
-/** The accounts Safe to spend adds up: not left out by the user, not [isUncountedNegative]. */
-internal fun countedInSafeToSpend(accounts: List<AccountBalanceEntity>, excluded: Set<String>) =
-    accounts.filter { safeToSpendKey(it) !in excluded && !isUncountedNegative(it) }
-
-/**
- * What's left in the overall budget for Safe to spend: a spending limit that tracks
- * all expenses (from every account) and runs today, with its "remaining" exactly as the Home budget card
- * shows it. Several such budgets (say weekly and monthly): the tightest one wins.
- */
-internal fun BudgetOverallSummary.safeToSpendCap(today: LocalDate): Money? =
-    groups.filter {
-        it.coversAllSpending && it.group.budget.groupType == BudgetGroupType.LIMIT &&
-            it.windowDays > 0 && !today.isBefore(it.windowStart) && !today.isAfter(it.windowEnd)
-    }.minOfOrNull { it.remaining }?.let { Money(it, currency) }
 
 internal data class BalanceTotals(
     val balance: BigDecimal,
@@ -1909,21 +1872,6 @@ internal fun balanceTotals(
 internal fun monthlyChangePercent(current: BigDecimal, last: BigDecimal): Int? =
     if (last.signum() == 0) null
     else (current - last).multiply(BigDecimal(100)).divide(last, 0, RoundingMode.HALF_UP).toInt()
-
-data class SafeToSpendUi(
-    /** The headline figure, in the display (unified) or selected currency. */
-    val primary: SafeToSpend,
-    /** Figures in other currencies, never added to [primary]. */
-    val others: List<SafeToSpend>,
-    val periodEnd: LocalDate,
-    /** Every visible spendable account, each in its own currency. */
-    val accounts: List<AccountBalanceEntity>,
-    val excludedKeys: Set<String>,
-    /** Bills due today..[periodEnd] and overdue card bills, each in its own currency. */
-    val bills: List<Bill>,
-    /** Cards whose bill Safe to spend can't set aside yet: their due day or amount is missing. */
-    val cardsNeedingBill: List<AccountBalanceEntity> = emptyList(),
-)
 
 data class LoanSummary(
     val activeLoans: List<LoanEntity>,

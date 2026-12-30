@@ -214,9 +214,6 @@ fun AnalyticsScreen(
                 overline = stringResource(R.string.analytics_overline),
                 hazeState = hazeState,
                 actionContent = {
-                    IconButton(onClick = onNavigateToInsights, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Default.Insights, contentDescription = stringResource(R.string.insights_title))
-                    }
                     IconButton(onClick = onNavigateToCalendar, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Default.CalendarViewMonth, contentDescription = stringResource(R.string.calendar_open))
                     }
@@ -292,6 +289,8 @@ fun AnalyticsScreen(
                     )
                 }
             }
+
+            item(key = "insights") { MoneyInsightsRow(onClick = onNavigateToInsights) }
 
             if (uiState.unratedCount > 0) {
                 item(key = "unrated") {
@@ -594,14 +593,12 @@ private fun BreakdownSection(
 
             AnalyticsGroupBy.ACCOUNT -> {
                 val accentColor = MaterialTheme.colorScheme.primary
-                val maxAmount = uiState.accountBreakdown.maxOfOrNull { it.amount } ?: BigDecimal.ZERO
                 ExpandableGroupedList(items = uiState.accountBreakdown) { account, position ->
                     ShareRow(
                         position = position,
                         title = account.label,
                         amount = CurrencyFormatter.formatCurrency(account.amount, currency),
-                        percent = account.percentage.toInt(),
-                        fraction = shareOfMax(account.amount, maxAmount),
+                        share = account.percentage,
                         barColor = accentColor,
                         onClick = { drillDown(TransactionsDrillDown(account = account.key)) },
                         leading = { TintBadge(Icons.Default.AccountBalanceWallet, accentColor) }
@@ -920,6 +917,32 @@ private fun Footnote(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = Spacing.sm)
     )
+}
+
+/** The way to Money insights, named: as an icon in the top bar it said nothing. */
+@Composable
+private fun MoneyInsightsRow(onClick: () -> Unit) {
+    GroupedRow(
+        position = ListItemPosition.Single,
+        onClick = onClick,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.smd)
+    ) {
+        TintBadge(Icons.Default.Insights, MaterialTheme.colorScheme.primary)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = stringResource(R.string.insights_title), style = PennyWiseText.rowTitle)
+            Text(
+                text = stringResource(R.string.insights_entry_body),
+                style = PennyWiseText.rowSubtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            modifier = Modifier.size(Dimensions.Icon.inline),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
 @Composable

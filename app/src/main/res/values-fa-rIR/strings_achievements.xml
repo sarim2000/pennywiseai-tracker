@@ -3,7 +3,6 @@
     <!-- Achievements screen -->
     <string name="achievements_title">دستاوردها</string>
     <string name="achievements_load_failed">امکان محاسبه دستاوردهای شما وجود نداشت.</string>
-    <string name="achievements_back">بازگشت</string>
     <string name="achievements_share_all">اشتراک‌گذاری همه</string>
     <!-- %1$s = an achievement's name -->
     <string name="achievements_share_one">اشتراک‌گذاری %1$s</string>

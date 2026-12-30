@@ -34,7 +34,6 @@
     <string name="permission_enable_button">Activar detección automática</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">SMS no reconocidos</string>
-    <string name="unrecognized_back">Atrás</string>
     <string name="unrecognized_header_title">Mensajes bancarios no reconocidos</string>
     <string name="unrecognized_header_body">Estos mensajes de posibles bancos no se pudieron leer automáticamente. Ayuda a mejorar PennyWise reportándolos para que podamos agregar más bancos.</string>
     <string name="unrecognized_show_reported">Mostrar reportados</string>
@@ -60,7 +59,6 @@
     <string name="unrecognized_suggestion_add">Agregar</string>
     <!-- ══ Import statement ══ -->
     <string name="import_statement_title">Importar estado de cuenta</string>
-    <string name="import_statement_back">Atrás</string>
     <string name="import_statement_description">Importa un estado de cuenta en PDF de Google Pay, PhonePe, Paytm, slice o ICICI Bank, o el estado de cuenta en Excel (.xlsx) o CSV de cualquier banco. Verás lo que es nuevo antes de que se agregue nada.</string>
     <string name="import_statement_select_pdf">Seleccionar estado de cuenta en PDF</string>
     <string name="import_statement_loading_title">Importando transacciones...</string>
@@ -211,10 +209,6 @@
     <string name="onboarding_scan_remaining">Quedan ~%1$ds</string>
     <string name="onboarding_scan_preparing">Preparando el escaneo...</string>
     <string name="onboarding_scan_complete">¡Escaneo completado!</string>
-    <plurals name="onboarding_scan_saved">
-        <item quantity="one">%1$d transacción guardada de %2$d mensajes</item>
-        <item quantity="other">%1$d transacciones guardadas de %2$d mensajes</item>
-    </plurals>
     <string name="onboarding_scan_none_found">No se encontraron transacciones. Puedes agregarlas a mano más tarde.</string>
     <string name="onboarding_scan_title">Escanea tus mensajes</string>
     <string name="onboarding_scan_body">Escanearemos tus SMS para encontrar transacciones bancarias y configurar tus cuentas automáticamente.</string>
@@ -297,7 +291,6 @@
     <string name="chat_download_notification_description">Descargando el asistente de chat de AI para PennyWise</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">Reglas inteligentes</string>
-    <string name="rules_navigate_back">Volver</string>
     <string name="rules_more_options">Más opciones</string>
     <string name="rules_menu_export">Exportar reglas</string>
     <string name="rules_menu_import">Importar reglas</string>

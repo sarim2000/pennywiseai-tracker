@@ -18,12 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -57,6 +53,7 @@ import com.pennywiseai.tracker.data.events.TransactionOrigin
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
+import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.cards.PennyWiseCardV2
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
@@ -107,7 +104,7 @@ class MascotPlaygroundViewModel @Inject constructor(
 
 /** Every moment, by the code's own name, in the order the playground shows them. */
 internal val PLAYGROUND_MOMENTS = listOf(
-    "GoalContributed", "GoalReached", "DebtPaidOff", "MessageTaught", "RulesApplied", "StatementImported",
+    "GoalContributed", "GoalReached", "DebtPaidOff", "MessageTaught", "RulesApplied", "AllSorted", "StatementImported",
     "BackupSaved", "BackupRestored", "BillTracked", "BillPaid", "AmountsHidden", "AmountsShown",
 )
 
@@ -118,6 +115,7 @@ internal fun sampleMoment(name: String, money: Money): MascotMoment? = when (nam
     "DebtPaidOff" -> MascotMoment.DebtPaidOff
     "MessageTaught" -> MascotMoment.MessageTaught
     "RulesApplied" -> MascotMoment.RulesApplied(SAMPLE_COUNT)
+    "AllSorted" -> MascotMoment.AllSorted
     "StatementImported" -> MascotMoment.StatementImported(SAMPLE_COUNT)
     "BackupSaved" -> MascotMoment.BackupSaved
     "BackupRestored" -> MascotMoment.BackupRestored
@@ -160,9 +158,7 @@ fun MascotPlaygroundScreen(
         revealAmountsAction = false, // shows no amounts
         title = stringResource(R.string.mascot_playground_title),
         navigationIcon = {
-            IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.mascot_playground_back))
-            }
+            BackButton(onNavigateBack)
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {

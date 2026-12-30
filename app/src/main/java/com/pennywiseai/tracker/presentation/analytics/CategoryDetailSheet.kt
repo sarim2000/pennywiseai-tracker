@@ -45,6 +45,7 @@ import com.pennywiseai.tracker.utils.CurrencyFormatter
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.NumberFormat
+import kotlin.math.roundToInt
 
 /**
  * A tapped category on Insights: its total for the period, share, row count and
@@ -101,7 +102,7 @@ internal fun CategoryDetailSheet(
                     if (!AmountPrivacy.hidden) {
                         StatTile(
                             label = stringResource(R.string.insights_category_share_label),
-                            value = stringResource(R.string.insights_category_share_value, category.percentage.toInt()),
+                            value = stringResource(R.string.insights_category_share_value, category.percentage.roundToInt()),
                             modifier = Modifier.weight(1f)
                         )
                     }

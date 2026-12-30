@@ -4,11 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -21,7 +19,6 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -74,6 +71,7 @@ import com.pennywiseai.tracker.navigation.SettingsSection
 import com.pennywiseai.tracker.presentation.paywall.UpgradeSheet
 import com.pennywiseai.tracker.ui.animations.pwFadeIn
 import com.pennywiseai.tracker.ui.animations.pwFadeOut
+import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.ProfileAvatar
@@ -162,19 +160,13 @@ fun SettingsScreen(
                         }
                     }
                 },
-                navigationIcon = { SettingsNavigationContent(if (searching) closeSearch else onNavigateBack) },
+                navigationIcon = { BackButton(if (searching) closeSearch else onNavigateBack) },
                 actions = {
-                    // Same filled circle and edge inset as the back button.
-                    val barIconInset = Modifier.padding(end = Spacing.md)
-                    val barIconColors = IconButtonDefaults.iconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        contentColor = MaterialTheme.colorScheme.onBackground,
-                    )
                     if (!searching) {
                         IconButton(onClick = {
                             searching = true
                             focusSearch = true
-                        }, colors = barIconColors, shapes = IconButtonDefaults.shapes(), modifier = barIconInset) {
+                        }, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Default.Search, contentDescription = stringResource(R.string.settings_search))
                         }
                     } else if (searchQuery.text.isNotEmpty()) {
@@ -182,7 +174,7 @@ fun SettingsScreen(
                             searchQuery.clearText()
                             // After Back from a result or a config change the field isn't focused.
                             searchFocus.requestFocus()
-                        }, colors = barIconColors, shapes = IconButtonDefaults.shapes(), modifier = barIconInset) {
+                        }, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.txn_list_clear_search))
                         }
                     }
@@ -309,6 +301,13 @@ fun SettingsScreen(
                             false -> R.string.appearance_mode_light
                         }
                     ),
+                )
+                HubRow(
+                    icon = Icons.Default.Widgets,
+                    title = stringResource(R.string.settings_widgets_title),
+                    subtitle = stringResource(R.string.settings_widgets_summary),
+                    onClick = { open(SettingsSection.WIDGETS) },
+                    position = ListItemPosition.Middle,
                 )
                 HubRow(
                     icon = Icons.Default.Language,
@@ -765,7 +764,7 @@ internal fun SettingsPageScaffold(
                 scrollBehaviorLarge = scrollBehavior,
                 title = title,
                 hasBackButton = true,
-                navigationContent = { SettingsNavigationContent(onNavigateBack) },
+                navigationContent = { BackButton(onNavigateBack) },
                 hazeState = hazeState,
                 // Settings pages show no amounts.
                 revealAmountsAction = false,
@@ -1001,35 +1000,6 @@ internal fun SettingsChoiceSheet(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SettingsNavigationContent(onNavigateBack: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
-            .padding(start = Spacing.md)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onNavigateBack,
-            ),
-    ) {
-        IconButton(
-            onClick = onNavigateBack,
-            colors = IconButtonDefaults.iconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                contentColor = MaterialTheme.colorScheme.onBackground
-            ),
-            shapes = IconButtonDefaults.shapes()
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.settings_back),
-                modifier = Modifier.size(Dimensions.Icon.inline)
-            )
         }
     }
 }

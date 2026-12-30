@@ -5,7 +5,6 @@
     <string name="ai_access_settings_subtitle">Nechte AI aplikace číst vaše data, dokud to povolíte</string>
     <string name="ai_access_settings_subtitle_pro">Pro · Nechte AI aplikace číst vaše data, dokud to povolíte</string>
     <string name="ai_access_title">Přístup pro AI</string>
-    <string name="ai_access_back">Zpět</string>
     <string name="ai_access_pro_only">Přístup pro AI je funkce Pro.</string>
     <string name="ai_access_unlock">Odemknout s Pro</string>
     <string name="ai_access_session_title">AI relace</string>

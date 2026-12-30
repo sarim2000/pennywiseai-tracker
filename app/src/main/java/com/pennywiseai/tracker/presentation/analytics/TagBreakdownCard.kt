@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.pennywiseai.tracker.utils.CurrencyFormatter
-import java.math.BigDecimal
 import kotlin.math.absoluteValue
 
 /**
@@ -51,15 +50,13 @@ fun TagBreakdownCard(
     // Null, or the "No tag" row: the row isn't tappable (no Transactions filter for it).
     onTagClick: ((TagData) -> Unit)? = {}
 ) {
-    val maxAmount = tags.maxOfOrNull { it.amount } ?: BigDecimal.ZERO
     ExpandableGroupedList(items = tags, modifier = modifier, visibleCount = visibleItemCount, enabled = enabled) { tag, position ->
         val color = barColor(tag.name)
         ShareRow(
             position = position,
             title = tag.name,
             amount = CurrencyFormatter.formatCurrency(tag.amount, currency),
-            percent = tag.percentage.toInt(),
-            fraction = shareOfMax(tag.amount, maxAmount),
+            share = tag.percentage,
             barColor = color,
             onClick = if (!enabled || onTagClick == null || tag.isUntagged) null else ({ onTagClick(tag) }),
             leading = icon?.let { { TintBadge(it, color) } }

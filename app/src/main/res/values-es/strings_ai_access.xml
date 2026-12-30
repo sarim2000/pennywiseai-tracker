@@ -5,7 +5,6 @@
     <string name="ai_access_settings_subtitle">Deja que apps de AI lean tus datos mientras lo permitas</string>
     <string name="ai_access_settings_subtitle_pro">Pro · Deja que apps de AI lean tus datos mientras lo permitas</string>
     <string name="ai_access_title">Acceso de AI</string>
-    <string name="ai_access_back">Atrás</string>
     <string name="ai_access_pro_only">El acceso de AI es una función Pro.</string>
     <string name="ai_access_unlock">Desbloquear con Pro</string>
     <string name="ai_access_session_title">Sesión de AI</string>

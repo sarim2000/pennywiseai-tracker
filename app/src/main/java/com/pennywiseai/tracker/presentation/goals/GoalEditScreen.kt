@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Savings
@@ -59,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.goals.GoalFieldError
+import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.ColorSwatchRow
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.RoundedField
@@ -75,7 +75,6 @@ import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.toUtcDate
 import com.pennywiseai.tracker.utils.toUtcMillis
-import java.time.LocalDate
 
 /** Amount fields accept digits with one optional decimal point, up to [currency]'s decimals (3 for JOD). */
 internal fun amountInput(currency: String) = Regex("^\\d*\\.?\\d{0,${MinorUnits.digits(currency)}}$")
@@ -100,9 +99,7 @@ fun GoalEditScreen(
     PennyWiseScaffold(
         title = stringResource(if (state.isEditing) R.string.goal_edit_title_edit else R.string.goal_edit_title_new),
         navigationIcon = {
-            IconButton(onClick = back, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.goal_back))
-            }
+            BackButton(back)
         },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = Dimensions.Elevation.bottomBar) {

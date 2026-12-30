@@ -3,6 +3,9 @@
     <!-- Base theme -->
     <style name="Theme.Pennywisecompose" parent="android:Theme.Material.Light.NoActionBar" />
 
+    <!-- Widget picker previews: the phone's own colours; the dark one is in values-night, as DayNight needs Android 10. -->
+    <style name="Theme.PennyWise.WidgetPreview" parent="android:Theme.DeviceDefault.Light" />
+
     <!-- Transparent host theme for QuickCategoryPickerActivity: a Compose
          bottom-sheet floats over whatever's behind it, no window decor,
          no background dim (the ModalBottomSheet draws its own scrim). -->

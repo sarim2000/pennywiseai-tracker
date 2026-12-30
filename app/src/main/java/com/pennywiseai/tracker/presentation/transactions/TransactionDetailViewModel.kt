@@ -18,6 +18,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionGroupEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionSplitEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.editPartsEnteredPair
 import com.pennywiseai.tracker.data.database.rules.isPairedTransferLeg
 import com.pennywiseai.tracker.data.events.MascotMoment
 import com.pennywiseai.tracker.data.events.MascotMoments
@@ -1241,8 +1242,15 @@ class TransactionDetailViewModel @Inject constructor(
                         val live = freshRow?.isDeleted != true
                         // A paired leg's amount edit carries to its partner when the two matched (#1531).
                         // Read here, inside the transaction, so a partner changed meanwhile is judged as stored.
-                        val partnerBefore = if (live && before != null) pairPartnerBefore(before, normalizedTransaction) else null
-                        val partnerAfter = partnerBefore?.copy(amount = normalizedTransaction.amount)
+                        // One entered between two currencies has its own amount, and follows the date instead.
+                        val entered = before?.takeIf { live && it.dateTime != normalizedTransaction.dateTime }
+                            ?.let { transactionRepository.getRowEnteredWith(it) }
+                        val partnerBefore = entered ?: if (live && before != null) pairPartnerBefore(before, normalizedTransaction) else null
+                        val partnerAfter = if (entered != null) {
+                            entered.copy(dateTime = normalizedTransaction.dateTime)
+                        } else {
+                            partnerBefore?.copy(amount = normalizedTransaction.amount)
+                        }
                         if (live) accountBalanceRepository.pinManualOpenings(before, normalizedTransaction, partnerBefore, partnerAfter)
                         transactionRepository.updateTransaction(normalizedTransaction)
                         partnerAfter?.let { transactionRepository.updateTransaction(it) }
@@ -1424,6 +1432,7 @@ class TransactionDetailViewModel @Inject constructor(
         if (com.pennywiseai.tracker.domain.loan.LoanMath.blocksTypeChange(fresh.loanId, fresh.transactionType, merged.transactionType)) {
             return res(R.string.txn_detail_error_loan_type_locked)
         }
+        if (fresh.editPartsEnteredPair(merged)) return res(R.string.txn_detail_error_entered_pair_locked)
         // A transfer with neither leg would undo the old effect and apply nothing.
         if (transferWithoutLegs(fresh, merged)) return res(R.string.txn_detail_error_transfer_accounts)
         if (merged.isSelfTransfer()) return res(R.string.txn_detail_error_same_accounts)

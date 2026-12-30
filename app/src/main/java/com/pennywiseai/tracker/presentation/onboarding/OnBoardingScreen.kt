@@ -65,7 +65,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -89,8 +88,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -116,6 +117,10 @@ import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.presentation.settings.BackgroundAccessChecklist
 import com.pennywiseai.tracker.presentation.settings.BackupPassphraseDialog
 import com.pennywiseai.tracker.ui.components.ErrorState
+import com.pennywiseai.tracker.ui.components.mascot.Mascot
+import com.pennywiseai.tracker.ui.components.mascot.MascotCue
+import com.pennywiseai.tracker.ui.components.mascot.MascotMood
+import com.pennywiseai.tracker.ui.components.mascot.MascotShape
 import com.pennywiseai.tracker.ui.components.readableProgressColors
 import com.pennywiseai.tracker.ui.components.rememberSmsAccess
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
@@ -790,6 +795,15 @@ private fun BackgroundAccessStep() {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SmsScanStep(uiState: OnBoardingUiState, showNotificationReason: Boolean) {
+    // Only a scan seen finishing here buzzes, not a step reopened after one.
+    val haptics = LocalHapticFeedback.current
+    var sawScanning by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState.isScanning) {
+        if (!uiState.isScanning && sawScanning && uiState.scanCompleted && uiState.scanSaved > 0) {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        }
+        sawScanning = uiState.isScanning
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -799,87 +813,87 @@ private fun SmsScanStep(uiState: OnBoardingUiState, showNotificationReason: Bool
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (uiState.isScanning) {
-            val progressColors = readableProgressColors()
-            LoadingIndicator(
-                modifier = Modifier.size(Dimensions.Icon.emptyStateContainer)
+        if (uiState.isScanning || uiState.scanCompleted) {
+            val found = uiState.scanCompleted && uiState.scanSaved > 0
+            // One owl through both, so the bubble it reads turns into the receipt it found.
+            Mascot(
+                size = Dimensions.Icon.emptyStateContainer,
+                shape = when {
+                    uiState.isScanning -> MascotShape.Bubble
+                    found -> MascotShape.Receipt
+                    else -> MascotShape.Owl
+                },
+                mood = when {
+                    uiState.isScanning -> MascotMood.Thinking
+                    found -> MascotMood.Happy
+                    else -> MascotMood.Calm
+                },
+                cue = MascotCue.Read.takeIf { found },
             )
 
             Spacer(modifier = Modifier.height(Spacing.lg))
 
             Text(
-                text = stringResource(R.string.onboarding_scan_in_progress),
+                text = when {
+                    uiState.isScanning -> stringResource(R.string.onboarding_scan_in_progress)
+                    found -> pluralStringResource(R.plurals.onboarding_scan_found, uiState.scanSaved, uiState.scanSaved)
+                    else -> stringResource(R.string.onboarding_scan_complete)
+                },
                 style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
 
             Spacer(modifier = Modifier.height(Spacing.md))
 
-            if (uiState.scanTotal > 0) {
-                val progress = uiState.scanProcessed.toFloat() / uiState.scanTotal.toFloat()
-                LinearWavyProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = progressColors.indicator,
-                    trackColor = progressColors.track
-                )
-                Spacer(modifier = Modifier.height(Spacing.sm))
-                Text(
-                    text = pluralStringResource(R.plurals.onboarding_scan_processed, uiState.scanTotal, uiState.scanProcessed, uiState.scanTotal),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (uiState.scanParsed > 0) {
-                    Text(
-                        text = pluralStringResource(R.plurals.onboarding_scan_found, uiState.scanParsed, uiState.scanParsed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
+            if (uiState.isScanning) {
+                val progressColors = readableProgressColors()
+                if (uiState.scanTotal > 0) {
+                    val progress = uiState.scanProcessed.toFloat() / uiState.scanTotal.toFloat()
+                    LinearWavyProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = progressColors.indicator,
+                        trackColor = progressColors.track
                     )
-                }
-                if (uiState.scanEstimatedRemaining > 0) {
-                    val seconds = uiState.scanEstimatedRemaining / 1000
+                    Spacer(modifier = Modifier.height(Spacing.sm))
                     Text(
-                        text = stringResource(R.string.onboarding_scan_remaining, seconds),
-                        style = MaterialTheme.typography.bodySmall,
+                        text = pluralStringResource(R.plurals.onboarding_scan_processed, uiState.scanTotal, uiState.scanProcessed, uiState.scanTotal),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (uiState.scanParsed > 0) {
+                        Text(
+                            text = pluralStringResource(R.plurals.onboarding_scan_found, uiState.scanParsed, uiState.scanParsed),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (uiState.scanEstimatedRemaining > 0) {
+                        val seconds = uiState.scanEstimatedRemaining / 1000
+                        Text(
+                            text = stringResource(R.string.onboarding_scan_remaining, seconds),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    LinearWavyProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = progressColors.indicator,
+                        trackColor = progressColors.track
+                    )
+                    Spacer(modifier = Modifier.height(Spacing.sm))
+                    Text(
+                        text = stringResource(R.string.onboarding_scan_preparing),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            } else {
-                LinearWavyProgressIndicator(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = progressColors.indicator,
-                    trackColor = progressColors.track
-                )
-                Spacer(modifier = Modifier.height(Spacing.sm))
+            } else if (found) {
                 Text(
-                    text = stringResource(R.string.onboarding_scan_preparing),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else if (uiState.scanCompleted) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = null,
-                modifier = Modifier.size(Dimensions.Icon.emptyStateContainer),
-                tint = MaterialTheme.colorScheme.primary
-            )
-
-            Spacer(modifier = Modifier.height(Spacing.lg))
-
-            Text(
-                text = stringResource(R.string.onboarding_scan_complete),
-                style = MaterialTheme.typography.headlineSmall,
-                textAlign = TextAlign.Center,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(Spacing.md))
-
-            if (uiState.scanSaved > 0) {
-                Text(
-                    text = pluralStringResource(R.plurals.onboarding_scan_saved, uiState.scanSaved, uiState.scanSaved, uiState.scanTotal),
+                    text = stringResource(R.string.onboarding_scan_found_body),
                     style = MaterialTheme.typography.bodyLarge,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

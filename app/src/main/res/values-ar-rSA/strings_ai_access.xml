@@ -5,7 +5,6 @@
     <string name="ai_access_settings_subtitle">اسمح لتطبيقات الذكاء الاصطناعي بقراءة بياناتك خلال المدة التي تحددها فقط</string>
     <string name="ai_access_settings_subtitle_pro">Pro · اسمح لتطبيقات الذكاء الاصطناعي بقراءة بياناتك خلال المدة التي تحددها فقط</string>
     <string name="ai_access_title">وصول الذكاء الاصطناعي</string>
-    <string name="ai_access_back">رجوع</string>
     <string name="ai_access_intro">اسأل Claude أو ChatGPT أو أي تطبيق ذكاء اصطناعي آخر عن إنفاقك، أو افتح لوحة المعلومات على الكمبيوتر. تستطيع هذه التطبيقات قراءة معاملاتك وأرصدتك واشتراكاتك وميزانياتك وأهدافك فقط أثناء تشغيل جلسة الذكاء الاصطناعي، ولا تغيّر شيئًا إلا إذا سمحت بذلك في الأسفل.</string>
     <string name="ai_access_pro_only">وصول الذكاء الاصطناعي ميزة في Pro.</string>
     <string name="ai_access_unlock">افتح مع Pro</string>

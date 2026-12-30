@@ -273,8 +273,8 @@ class ChatTabReactionsTest {
         val money = Money(BigDecimal("12.50"), "EUR")
         val all = listOf(
             MascotMoment.GoalContributed(money), MascotMoment.GoalReached, MascotMoment.DebtPaidOff,
-            MascotMoment.MessageTaught, MascotMoment.RulesApplied(3), MascotMoment.StatementImported(3),
-            MascotMoment.BackupSaved, MascotMoment.BackupRestored, MascotMoment.BillTracked,
+            MascotMoment.MessageTaught, MascotMoment.RulesApplied(3), MascotMoment.AllSorted,
+            MascotMoment.StatementImported(3), MascotMoment.BackupSaved, MascotMoment.BackupRestored, MascotMoment.BillTracked,
             MascotMoment.BillPaid(money), MascotMoment.AmountsHidden, MascotMoment.AmountsShown,
         )
         for (moment in all) {

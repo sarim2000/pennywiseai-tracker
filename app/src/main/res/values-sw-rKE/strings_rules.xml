@@ -34,7 +34,6 @@
     <string name="permission_enable_button">Washa Utambuzi Kiotomatiki</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">SMS Zisizotambuliwa</string>
-    <string name="unrecognized_back">Rudi</string>
     <string name="unrecognized_header_title">Ujumbe wa Benki Usiotambuliwa</string>
     <string name="unrecognized_header_body">Ujumbe huu kutoka kwa benki zinazowezekana haukuweza kusomwa moja kwa moja. Saidia kuboresha PennyWise kwa kuuripoti ili tuongeze benki zaidi.</string>
     <string name="unrecognized_show_reported">Onyesha Zilizoripotiwa</string>
@@ -60,7 +59,6 @@
     <string name="unrecognized_suggestion_add">Ongeza</string>
     <!-- ══ Import statement ══ -->
     <string name="import_statement_title">Ingiza Taarifa ya Benki</string>
-    <string name="import_statement_back">Rudi</string>
     <string name="import_statement_description">Ingiza taarifa ya PDF kutoka Google Pay, PhonePe, Paytm, slice au ICICI Bank, au taarifa ya Excel (.xlsx) au CSV ya benki yoyote. Utaona kilicho kipya kabla chochote hakijaongezwa.</string>
     <string name="import_statement_select_pdf">Chagua Taarifa ya PDF</string>
     <string name="import_statement_loading_title">Inaingiza miamala...</string>
@@ -212,10 +210,6 @@
     <string name="onboarding_scan_remaining">Zimebaki ~%1$ds</string>
     <string name="onboarding_scan_preparing">Inaandaa usomaji...</string>
     <string name="onboarding_scan_complete">Usomaji Umekamilika!</string>
-    <plurals name="onboarding_scan_saved">
-        <item quantity="one">Muamala %1$d umehifadhiwa kutoka jumbe %2$d</item>
-        <item quantity="other">Miamala %1$d imehifadhiwa kutoka jumbe %2$d</item>
-    </plurals>
     <string name="onboarding_scan_none_found">Hakuna miamala iliyopatikana. Unaweza kuiongeza mwenyewe baadaye.</string>
     <string name="onboarding_scan_title">Soma Ujumbe Wako</string>
     <string name="onboarding_scan_body">Tutasoma SMS zako ili kupata miamala ya benki na kuweka akaunti zako moja kwa moja.</string>
@@ -301,7 +295,6 @@
     <string name="chat_download_notification_description">Inapakua msaidizi wa mazungumzo wa AI kwa PennyWise</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">Kanuni Mahiri</string>
-    <string name="rules_navigate_back">Rudi nyuma</string>
     <string name="rules_more_options">Chaguo zaidi</string>
     <string name="rules_menu_export">Hamisha kanuni</string>
     <string name="rules_menu_import">Ingiza kanuni</string>

@@ -14,7 +14,6 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
@@ -62,6 +61,7 @@ import com.pennywiseai.tracker.ui.animations.rememberAnimationsEnabled
 import com.pennywiseai.tracker.ui.animations.rememberEntranceDone
 import com.pennywiseai.tracker.ui.animations.staggerDelayMs
 import com.pennywiseai.tracker.ui.components.*
+import com.pennywiseai.tracker.ui.components.AddFab
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.DockNavAction
 import com.pennywiseai.tracker.ui.components.LocalNavDock
@@ -73,6 +73,7 @@ import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.cards.SectionHeaderV2
 import com.pennywiseai.tracker.ui.components.cards.toShape
+import com.pennywiseai.tracker.ui.components.dockedActionSnackbarClearance
 import com.pennywiseai.tracker.ui.components.mascot.Mascot
 import com.pennywiseai.tracker.ui.components.mascot.MascotShape
 import com.pennywiseai.tracker.ui.components.orSupporting
@@ -84,7 +85,6 @@ import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.text.withCommittedText
 import com.pennywiseai.tracker.ui.theme.*
 import com.pennywiseai.tracker.ui.theme.Dimensions
-import com.pennywiseai.tracker.ui.theme.spending
 import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.AppDates
 import com.pennywiseai.tracker.utils.CurrencyFormatter
@@ -307,7 +307,10 @@ fun SubscriptionsScreen(
         containerColor = Color.Transparent,
         // In the Plan tab the nav bar is laid over this screen: keep Undo and Add above it.
         snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState, modifier = Modifier.padding(bottom = planBarClearance)) { data ->
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = planBarClearance + if (dockAdd) dockedActionSnackbarClearance() else Spacing.none)
+            ) { data ->
                 Snackbar(data, shape = MaterialTheme.shapes.large)
             }
         },
@@ -321,12 +324,7 @@ fun SubscriptionsScreen(
                     hasBackButton = showBack,
                     navigationContent = {
                         if (showBack) {
-                            IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = stringResource(R.string.subscriptions_back)
-                                )
-                            }
+                            BackButton(onNavigateBack)
                         }
                     },
                     hazeState = hazeState
@@ -334,17 +332,7 @@ fun SubscriptionsScreen(
             }
         },
         floatingActionButton = {
-            if (!dockAdd) SmallFloatingActionButton(
-                onClick = onAddSubscriptionClick,
-                modifier = Modifier.padding(bottom = planBarClearance),
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = stringResource(R.string.subscriptions_add)
-                )
-            }
+            if (!dockAdd) AddFab(stringResource(R.string.subscriptions_add), modifier = Modifier.padding(bottom = planBarClearance), onClick = onAddSubscriptionClick)
         }
     ) { paddingValues ->
         LazyColumn(
@@ -712,9 +700,10 @@ private fun SwipeableSubscriptionItem(
     var showPriceUpdate by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
-    // Spending takes its colour; a recurring income gets its colour and a "+" so it reads apart without colour.
+    // A bill isn't spent yet, so it stays plain (overdue says so in red on its own line). A recurring
+    // income gets its colour and a "+" so it reads apart without colour.
     val isIncome = subscription.direction == SubscriptionDirection.INCOME
-    val amountColor = if (isIncome) MaterialTheme.colorScheme.income else MaterialTheme.colorScheme.spending
+    val amountColor = if (isIncome) MaterialTheme.colorScheme.income else MaterialTheme.colorScheme.onSurface
     val amountPrefix = if (isIncome) "+" else ""
     val markLabel = if (isIncome) R.string.subscriptions_menu_mark_received else R.string.subscriptions_menu_mark_paid
     val shape = position.toShape()

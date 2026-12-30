@@ -17,4 +17,7 @@
         <!-- Set the theme to use after splash screen -->
         <item name="postSplashScreenTheme">@style/Theme.Pennywisecompose</item>
     </style>
+
+    <!-- Widget picker previews: the phone's own dark colours. -->
+    <style name="Theme.PennyWise.WidgetPreview" parent="android:Theme.DeviceDefault" />
 </resources>

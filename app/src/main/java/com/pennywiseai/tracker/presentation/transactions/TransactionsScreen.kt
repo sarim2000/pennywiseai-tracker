@@ -3,26 +3,15 @@ package com.pennywiseai.tracker.presentation.transactions
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,7 +35,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.BudgetScope
-import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.MissingAccounts
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
@@ -60,6 +48,7 @@ import com.pennywiseai.tracker.presentation.common.shortLabel
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.*
+import com.pennywiseai.tracker.ui.components.AddFab
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.OnTabReselect
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
@@ -77,11 +66,11 @@ import kotlinx.coroutines.launch
 
 /**
  * List bottom padding (above [bottomBarClearance]) that lets the last row scroll a
- * full gap clear of the Export + Add stack: the Scaffold's 16dp FAB margin, two
- * small FABs in their 48dp touch-target slots with the gap between, then the gap.
+ * full gap clear of the Export + Add stack: the Scaffold's 16dp FAB margin, the
+ * small Export in its 48dp touch-target slot and the Add FAB with the gap between, then the gap.
  */
 private val TransactionsFabStackClearance =
-    Spacing.md + Dimensions.Component.minTouchTarget * 2 + Spacing.sm + Spacing.md
+    Spacing.md + Dimensions.Component.minTouchTarget + Spacing.sm + Dimensions.Component.fab + Spacing.md
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -168,10 +157,6 @@ fun TransactionsScreen(
     var selecting by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(selectedIds.isNotEmpty()) { if (selectedIds.isNotEmpty()) selecting = false }
     val selectionMode = selecting || selectedIds.isNotEmpty()
-    val exitSelection = {
-        selecting = false
-        viewModel.clearSelection()
-    }
     var showBulkCategorySheet by remember { mutableStateOf(false) }
     var showBulkGroupSheet by remember { mutableStateOf(false) }
     val groups by viewModel.groups.collectAsStateWithLifecycle()
@@ -219,6 +204,12 @@ fun TransactionsScreen(
     // Remember scroll position across navigation
     val listState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState()
+    }
+    val heldRow = rememberHeldRow(listState)
+    val exitSelection = {
+        heldRow.holdLast()
+        selecting = false
+        viewModel.clearSelection()
     }
     OnTabReselect { listState.animateScrollToItem(0) }
     // A new search, filter or order starts at its first row, not under the old scroll position (#1685).
@@ -481,7 +472,7 @@ fun TransactionsScreen(
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(bottom = if (navDock != null) bottomBarClearance else 0.dp)
+                modifier = Modifier.padding(bottom = if (navDock != null) bottomBarClearance + dockedActionSnackbarClearance() else 0.dp)
             ) { data -> Snackbar(data, shape = MaterialTheme.shapes.large) }
         },
         customTopBar = {
@@ -520,12 +511,7 @@ fun TransactionsScreen(
                     overline = headerOverline,
                     hasBackButton = showBackButton,
                     navigationContent = {
-                        IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.txn_list_back)
-                            )
-                        }
+                        BackButton(onNavigateBack)
                     },
                     actionContent = {
                         if (navDock != null && uiState.transactions.isNotEmpty()) {
@@ -573,13 +559,17 @@ fun TransactionsScreen(
                 onChangeCategory = { showBulkCategorySheet = true },
                 onAddToGroup = { showBulkGroupSheet = true },
                 onDelete = { viewModel.bulkDelete() },
-                onMarkAsTransfer = { viewModel.bulkMarkAsTransfer() }
+                onMarkAsTransfer = {
+                    heldRow.holdLast()
+                    viewModel.bulkMarkAsTransfer()
+                }
             )
         },
         floatingActionButton = {
             if (navDock == null && !selectionMode) Column(
                 modifier = Modifier.padding(bottom = bottomBarClearance),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                horizontalAlignment = Alignment.End
             ) {
                 // Export FAB (only show if transactions exist)
                 if (uiState.transactions.isNotEmpty()) {
@@ -596,17 +586,8 @@ fun TransactionsScreen(
                     }
                 }
 
-                // Add Transaction FAB (consistent with Home screen)
-                SmallFloatingActionButton(
-                    onClick = onAddTransactionClick,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = stringResource(R.string.txn_list_add_transaction)
-                    )
-                }
+                // Add Transaction FAB
+                AddFab(stringResource(R.string.txn_list_add_transaction), onClick = onAddTransactionClick)
             }
         }
     ) { paddingValues ->
@@ -660,7 +641,7 @@ fun TransactionsScreen(
 
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().overScrollVertical(),
+                modifier = Modifier.fillMaxSize().then(heldRow.listModifier()).overScrollVertical(),
                 contentPadding = PaddingValues(
                     bottom = paddingValues.calculateBottomPadding() + bottomBarClearance + when {
                         selectionMode -> Spacing.Layout.scrollBottomPadding
@@ -809,7 +790,7 @@ fun TransactionsScreen(
                                     ActivityDayInOut(
                                         inOut = inOut,
                                         modifier = Modifier
-                                            .animateItem()
+                                            .then(with(heldRow) { itemAnimation() })
                                             .padding(horizontal = Dimensions.Padding.content)
                                     )
                                 }
@@ -836,15 +817,19 @@ fun TransactionsScreen(
                                 viewedAccountKey = accountFilter,
                                 transferPartnerId = transferPartnerOf[transaction.id],
                                 onOpen = { onTransactionClick(transaction.id) },
-                                onToggleSelection = { viewModel.toggleSelection(transaction.id) },
+                                onToggleSelection = {
+                                    heldRow.hold(transaction.id)
+                                    viewModel.toggleSelection(transaction.id)
+                                },
                                 onLongPress = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                    heldRow.hold(transaction.id)
                                     viewModel.toggleSelection(transaction.id)
                                 },
                                 onRequestCategoryEdit = { pendingCategoryEditId = it.id },
                                 onMarkAsTransfer = { partnerId -> viewModel.markPairAsTransfer(transaction.id, partnerId) },
                                 modifier = Modifier
-                                    .animateItem()
+                                    .then(with(heldRow) { itemAnimation() })
+                                    .then(heldRow.rowModifier(transaction.id))
                                     .padding(horizontal = Dimensions.Padding.content)
                                     .padding(bottom = Spacing.Layout.groupedListGap)
                             )
@@ -942,6 +927,7 @@ fun TransactionsScreen(
             currentCategory = commonCategory ?: "(multiple)",
             categories = categoriesMap.values.toList(),
             onCategorySelected = { name ->
+                heldRow.holdLast()
                 viewModel.bulkUpdateCategory(name)
                 showBulkCategorySheet = false
             },
@@ -957,10 +943,12 @@ fun TransactionsScreen(
             selectedCount = selectedIds.size,
             groups = groups,
             onGroupSelected = { group ->
+                heldRow.holdLast()
                 viewModel.bulkAddToGroup(group.id, group.name)
                 showBulkGroupSheet = false
             },
             onCreateGroup = { name ->
+                heldRow.holdLast()
                 viewModel.bulkCreateGroupAndAdd(name)
                 showBulkGroupSheet = false
             },

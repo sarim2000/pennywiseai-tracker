@@ -31,6 +31,9 @@ sealed interface MascotMoment {
     /** The user applied rules to past transactions, and [count] changed. */
     data class RulesApplied(val count: Int) : MascotMoment
 
+    /** The user sorted the last of Home's rows that needed a category. */
+    data object AllSorted : MascotMoment
+
     /** A statement import added or filled in [count] transactions. */
     data class StatementImported(val count: Int) : MascotMoment
 

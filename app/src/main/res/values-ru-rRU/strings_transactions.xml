@@ -56,7 +56,6 @@
     <!-- Transaction detail -->
     <string name="txn_detail_updated">Транзакция успешно обновлена</string>
     <string name="txn_detail_title_edit">Редактировать транзакцию</string>
-    <string name="txn_detail_back">Назад</string>
     <string name="txn_detail_action_cancel">Отмена</string>
     <string name="txn_detail_action_edit">Редактировать</string>
     <string name="txn_detail_action_delete">Удалить</string>
@@ -180,7 +179,6 @@
     <string name="txn_totals_net">Чистая сумма</string>
     <string name="txn_totals_select_currency">Выберите валюту</string>
     <!-- Transactions list -->
-    <string name="txn_list_back">Назад</string>
     <string name="txn_list_deleted">Транзакция удалена</string>
     <string name="txn_list_undo">Отменить</string>
     <string name="txn_list_selected_count">Выбрано %1$d</string>
@@ -255,7 +253,6 @@
     </plurals>
     <!-- Add transaction / subscription -->
     <string name="add_title">Добавить новое</string>
-    <string name="add_back">Назад</string>
     <string name="add_tab_transaction">Транзакция</string>
     <string name="add_tab_subscription">Подписка</string>
     <string name="add_field_amount">Сумма *</string>
@@ -292,7 +289,6 @@
     <string name="add_sub_no_account_hint">Не повлияет на баланс</string>
     <string name="add_error_transfer_select_accounts">Выберите из счета и для счета</string>
     <string name="add_error_transfer_same_account">От и To счета должны отличаться</string>
-    <string name="add_error_transfer_currency">Оба счета должны использовать одну валюту</string>
     <string name="add_error_save_transaction">Не удалось сохранить транзакцию</string>
     <string name="add_error_save_transfer">Не удалось сохранить перевод</string>
     <string name="add_error_save_subscription">Не удалось сохранить подписку</string>
@@ -318,7 +314,6 @@
     <!-- Notification channel + the 14-day question for a trip with no end date -->
     <!-- %1$s: the trip\'s name -->
     <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
-    <string name="group_back">Назад</string>
     <string name="group_name">Название группы</string>
     <string name="group_note">Примечание (опционально)</string>
     <string name="group_save">Сохранить</string>
@@ -346,7 +341,6 @@
     <string name="group_detail_edit_title">Изменить группу</string>
     <!-- Recurring transactions -->
     <string name="recurring_title">Повторяющийся</string>
-    <string name="recurring_back">Назад</string>
     <string name="recurring_add">Добавить повторяющуюся транзакцию</string>
     <string name="recurring_empty_title">Нет повторяющихся операций</string>
     <string name="recurring_empty_hint">Расписание наличных или ручных трат для автоматического добавления — аренда, пособие, еженедельная очистка.</string>

@@ -34,7 +34,6 @@
     <string name="permission_enable_button">Ativar detecção automática</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">SMS não reconhecido</string>
-    <string name="unrecognized_back">Anterior</string>
     <string name="unrecognized_header_title">Mensagens Bancárias Não Reconhecidas</string>
     <string name="unrecognized_header_body">Estas mensagens de potenciais bancos não puderam ser analisadas automaticamente. Ajude a melhorar o PennyWise reportando-as para que possamos adicionar suporte para mais bancos.</string>
     <string name="unrecognized_show_reported">Mostrar relatados</string>
@@ -60,7 +59,6 @@
     <string name="unrecognized_suggestion_add">Adicionar</string>
     <!-- ══ Import statement ══ -->
     <string name="import_statement_title">Importar Declaração</string>
-    <string name="import_statement_back">Anterior</string>
     <string name="import_statement_description">Importe um extrato em PDF do Google Pay, PhonePe, Paytm, slice ou ICICI Bank, ou o extrato em Excel (.xlsx) ou CSV de qualquer banco. Você vê o que é novo antes de qualquer coisa ser adicionada.</string>
     <string name="import_statement_select_pdf">Selecionar declaração PDF</string>
     <string name="import_statement_loading_title">Importando transações...</string>
@@ -214,10 +212,6 @@
     <string name="onboarding_scan_remaining">~%1$dsegundos restantes</string>
     <string name="onboarding_scan_preparing">Preparando verificação...</string>
     <string name="onboarding_scan_complete">Escaneamento Completo!</string>
-    <plurals name="onboarding_scan_saved">
-        <item quantity="one">%1$d transação salva de %2$d mensagens</item>
-        <item quantity="other">%1$d transações salvas de %2$d mensagens</item>
-    </plurals>
     <string name="onboarding_scan_none_found">Nenhuma transação encontrada. Você pode adicioná-las manualmente mais tarde.</string>
     <string name="onboarding_scan_title">Escanear Suas Mensagens</string>
     <string name="onboarding_scan_body">Vamos digitalizar suas mensagens SMS para encontrar transações bancárias e configurar suas contas automaticamente.</string>
@@ -304,7 +298,6 @@
     <string name="chat_download_notification_description">Baixando o Assistente de chat IA para PennyWise</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">Regras Inteligentes</string>
-    <string name="rules_navigate_back">Navegar para trás</string>
     <string name="rules_more_options">Mais opções</string>
     <string name="rules_menu_export">Exportar regras</string>
     <string name="rules_menu_import">Regras de importação</string>

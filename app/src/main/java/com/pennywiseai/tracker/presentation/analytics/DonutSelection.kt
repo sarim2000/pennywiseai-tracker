@@ -47,6 +47,7 @@ import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import java.math.BigDecimal
+import kotlin.math.roundToInt
 
 // The "Where it went" donuts (category, tag) share this: a slice or its legend row selects
 // it in place, the hole names it, and a readout under the chart offers where to go next.
@@ -96,7 +97,7 @@ internal fun SelectableDonut(
         ChartReadout(
             label = slice.label,
             amount = CurrencyFormatter.formatCurrency(slice.amount, currency),
-            supporting = stringResource(R.string.analytics_percent, slice.percentage.toInt()),
+            supporting = stringResource(R.string.analytics_percent, slice.percentage.roundToInt()),
             primaryAction = primaryAction(slice),
             secondaryAction = secondaryAction(slice)
         )
@@ -244,7 +245,7 @@ private fun DonutLegendRow(
                     softWrap = false
                 )
                 Text(
-                    text = stringResource(R.string.analytics_pie_percent, slice.percentage.toInt()),
+                    text = stringResource(R.string.analytics_pie_percent, slice.percentage.roundToInt()),
                     style = MaterialTheme.typography.bodyMedium,
                     color = subInk,
                     softWrap = false

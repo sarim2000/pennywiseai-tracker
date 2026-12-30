@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.presentation.review
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
@@ -324,20 +325,46 @@ private fun CurrencyReviewCard(
             MonthBars(review)
         }
 
-        if (review.categories.isNotEmpty()) {
-            val showsChange = review.showsCategoryChange(range.kind)
-            Text(
-                text = stringResource(if (showsChange) R.string.review_categories_changed else R.string.review_categories_top),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(top = Spacing.lg, bottom = Spacing.sm).semantics { heading() },
+        // What moved most can leave out the biggest steady category, so a week or cycle lists the
+        // few biggest first; more would mostly repeat the same names.
+        val showsChange = review.showsCategoryChange(range.kind)
+        if (showsChange) {
+            CategorySection(
+                title = R.string.review_categories_top,
+                lines = review.topCategories.take(TOP_LINES_BESIDE_CHANGES),
+                currency = review.currency,
+                showsChange = false,
+                onOpenCategory = onOpenCategory,
             )
-            val lines = review.categories.take(REVIEW_CATEGORY_LINES)
-            GroupedList {
-                lines.forEachIndexed { index, line ->
-                    CategoryRow(line, ListItemPosition.from(index, lines.size), review.currency, showsChange) {
-                        onOpenCategory(line.name)
-                    }
-                }
+        }
+        CategorySection(
+            title = if (showsChange) R.string.review_categories_changed else R.string.review_categories_top,
+            lines = review.categories.take(REVIEW_CATEGORY_LINES),
+            currency = review.currency,
+            showsChange = showsChange,
+            onOpenCategory = onOpenCategory,
+        )
+    }
+}
+
+@Composable
+private fun CategorySection(
+    @StringRes title: Int,
+    lines: List<CategoryLine>,
+    currency: String,
+    showsChange: Boolean,
+    onOpenCategory: (String) -> Unit,
+) {
+    if (lines.isEmpty()) return
+    Text(
+        text = stringResource(title),
+        style = MaterialTheme.typography.titleSmall,
+        modifier = Modifier.padding(top = Spacing.lg, bottom = Spacing.sm).semantics { heading() },
+    )
+    GroupedList {
+        lines.forEachIndexed { index, line ->
+            CategoryRow(line, ListItemPosition.from(index, lines.size), currency, showsChange) {
+                onOpenCategory(line.name)
             }
         }
     }
@@ -407,7 +434,8 @@ private fun MonthBars(review: CurrencyReview) {
         review.months.forEach { point ->
             val fraction = if (highest.signum() > 0) point.spent.toFloat() / highest.toFloat() else 0f
             val spoken = "${point.month.format(AppDates.pattern("MMMM"))}: " +
-                CurrencyFormatter.formatCurrency(point.spent, review.currency)
+                if (point.recorded) CurrencyFormatter.formatCurrency(point.spent, review.currency)
+                else stringResource(R.string.insights_no_transactions)
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -420,7 +448,7 @@ private fun MonthBars(review: CurrencyReview) {
                         .height(Dimensions.Component.reviewBarHeight),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
-                    Box(
+                    if (point.recorded) Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .fillMaxHeight(fraction.coerceAtLeast(MIN_BAR_FRACTION))
@@ -472,5 +500,7 @@ private fun comparisonText(review: CurrencyReview, range: ReviewRange): String? 
     return changeText(LocalContext.current, change, comparisonTarget(range))
 }
 
-/** A month with almost nothing still shows a sliver, so it doesn't read as missing data. */
+/** A month with almost nothing still shows a sliver, so it doesn't read as missing data, which has no bar. */
 private const val MIN_BAR_FRACTION = 0.02f
+
+private const val TOP_LINES_BESIDE_CHANGES = 3

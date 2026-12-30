@@ -682,14 +682,16 @@ private fun MonthDetails(
             Spacer(modifier = Modifier.height(Spacing.md))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = stringResource(R.string.balance_card_total),
+                    text = stringResource(R.string.manage_accounts_summary_held),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    // Wraps at a large font, so the amount keeps its line.
+                    modifier = Modifier.weight(1f)
                 )
                 Text(
                     text = if (isBalanceHidden) {

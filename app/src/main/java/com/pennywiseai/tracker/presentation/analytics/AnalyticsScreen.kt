@@ -594,14 +594,12 @@ private fun BreakdownSection(
 
             AnalyticsGroupBy.ACCOUNT -> {
                 val accentColor = MaterialTheme.colorScheme.primary
-                val maxAmount = uiState.accountBreakdown.maxOfOrNull { it.amount } ?: BigDecimal.ZERO
                 ExpandableGroupedList(items = uiState.accountBreakdown) { account, position ->
                     ShareRow(
                         position = position,
                         title = account.label,
                         amount = CurrencyFormatter.formatCurrency(account.amount, currency),
-                        percent = account.percentage.toInt(),
-                        fraction = shareOfMax(account.amount, maxAmount),
+                        share = account.percentage,
                         barColor = accentColor,
                         onClick = { drillDown(TransactionsDrillDown(account = account.key)) },
                         leading = { TintBadge(Icons.Default.AccountBalanceWallet, accentColor) }

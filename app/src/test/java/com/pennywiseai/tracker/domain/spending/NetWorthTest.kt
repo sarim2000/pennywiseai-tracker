@@ -48,7 +48,7 @@ class NetWorthTest {
         assertEquals(d("1000"), total.assets)
         assertEquals(d("60000"), total.investments)
         assertEquals(d("61000"), total.net)
-        assertEquals(listOf("1111"), com.pennywiseai.tracker.presentation.home.spendableAccounts(accounts).map { it.accountLast4 })
+        assertEquals(listOf("1111"), spendableAccounts(accounts).map { it.accountLast4 })
     }
 
     @Test

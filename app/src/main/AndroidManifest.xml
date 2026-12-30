@@ -334,6 +334,19 @@
                 android:resource="@xml/challenge_widget_info" />
         </receiver>
 
+        <!-- Safe to spend: how much a day until the cycle ends -->
+        <receiver
+            android:name=".widget.SafeToSpendWidgetReceiver"
+            android:exported="true"
+            android:label="@string/safe_to_spend_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/safe_to_spend_widget_info" />
+        </receiver>
+
         <!-- Next bills: the next three payments due -->
         <receiver
             android:name=".widget.NextBillsWidgetReceiver"

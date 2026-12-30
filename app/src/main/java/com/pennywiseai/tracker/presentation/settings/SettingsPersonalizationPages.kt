@@ -34,6 +34,7 @@ import com.pennywiseai.tracker.widget.ChallengeWidgetReceiver
 import com.pennywiseai.tracker.widget.GoalsListWidgetReceiver
 import com.pennywiseai.tracker.widget.NextBillsWidgetReceiver
 import com.pennywiseai.tracker.widget.RecentTransactionsWidgetReceiver
+import com.pennywiseai.tracker.widget.SafeToSpendWidgetReceiver
 import com.pennywiseai.tracker.widget.SpendingSummaryWidgetReceiver
 import com.pennywiseai.tracker.widget.TrackingCheckupWidgetReceiver
 import com.pennywiseai.tracker.widget.WidgetPinning
@@ -76,6 +77,9 @@ internal val PINNABLE_WIDGETS = listOf(
     ),
     PinnableWidget(
         BudgetWidgetReceiver::class.java, R.string.widget_name_budget, R.string.widget_description_budget, Icons.Default.AccountBalanceWallet
+    ),
+    PinnableWidget(
+        SafeToSpendWidgetReceiver::class.java, R.string.safe_to_spend_title, R.string.widget_description_safe_to_spend, Icons.Default.Savings
     ),
     PinnableWidget(
         RecentTransactionsWidgetReceiver::class.java, R.string.widget_name_recent, R.string.widget_recent_description, Icons.Default.Receipt

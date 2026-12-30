@@ -66,6 +66,10 @@ class PennyWiseApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var nextBillsWidgetChanges: com.pennywiseai.tracker.widget.NextBillsWidgetChanges
 
+    // Lazy: building it opens SharedPreferences, which must not happen on the main thread.
+    @Inject
+    lateinit var safeToSpendWidgetLoader: dagger.Lazy<com.pennywiseai.tracker.widget.SafeToSpendWidgetLoader>
+
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var activityReferences = 0
 
@@ -159,6 +163,9 @@ class PennyWiseApplication : Application(), Configuration.Provider {
         // Next bills widget: whatever changes the bills it lists (transactions also reach it
         // through WidgetRefresher).
         applicationScope.launch { nextBillsWidgetChanges.watch() }
+
+        // Safe to spend widget: a balance, bill, budget, account or currency choice changed.
+        applicationScope.launch(Dispatchers.Default) { safeToSpendWidgetLoader.get().watch() }
 
         // Challenge widget: a challenge started, given up, finished or moved on from in Plan,
         // or a scan's cursor moving past its days, which settles them (a scan that finds

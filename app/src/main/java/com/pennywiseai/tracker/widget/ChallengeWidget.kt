@@ -242,7 +242,7 @@ private fun Context.challengeTitle(snapshot: ChallengeWidgetSnapshot): String = 
 }
 
 /** getQuantityString with Latin digits, like [latinString]. */
-private fun Context.latinQuantityString(@PluralsRes id: Int, quantity: Int, vararg args: Any): String =
+internal fun Context.latinQuantityString(@PluralsRes id: Int, quantity: Int, vararg args: Any): String =
     String.format(Locale.US, resources.getQuantityString(id, quantity), *args)
 
 /** Plan → Challenges. The data URI keeps this PendingIntent apart from the other widgets'. */

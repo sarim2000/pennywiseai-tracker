@@ -292,7 +292,6 @@
     <string name="add_sub_no_account_hint">Не повлияет на баланс</string>
     <string name="add_error_transfer_select_accounts">Выберите из счета и для счета</string>
     <string name="add_error_transfer_same_account">От и To счета должны отличаться</string>
-    <string name="add_error_transfer_currency">Оба счета должны использовать одну валюту</string>
     <string name="add_error_save_transaction">Не удалось сохранить транзакцию</string>
     <string name="add_error_save_transfer">Не удалось сохранить перевод</string>
     <string name="add_error_save_subscription">Не удалось сохранить подписку</string>

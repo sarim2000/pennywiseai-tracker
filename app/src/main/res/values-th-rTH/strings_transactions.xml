@@ -264,7 +264,6 @@
     <string name="add_sub_no_account_hint">ไม่มีผลกับยอดคงเหลือใดๆ</string>
     <string name="add_error_transfer_select_accounts">เลือกทั้งบัญชีต้นทางและปลายทาง</string>
     <string name="add_error_transfer_same_account">บัญชีต้นทางและปลายทางต้องไม่ใช่บัญชีเดียวกัน</string>
-    <string name="add_error_transfer_currency">ทั้งสองบัญชีต้องใช้สกุลเงินเดียวกัน</string>
     <string name="add_error_save_transaction">บันทึกธุรกรรมล้มเหลว</string>
     <string name="add_error_save_transfer">บันทึกการโอนไม่สำเร็จ</string>
     <string name="add_error_save_subscription">บันทึกการสมัครล้มเหลว</string>

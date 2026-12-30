@@ -289,7 +289,6 @@
     <string name="add_sub_no_account_hint">Не паўплывае ні на які баланс</string>
     <string name="add_error_transfer_select_accounts">Выберыце рахункі «З» і «На»</string>
     <string name="add_error_transfer_same_account">Рахункі «З» і «На» павінны адрознівацца</string>
-    <string name="add_error_transfer_currency">Абодва рахункі павінны быць у адной валюце</string>
     <string name="add_error_save_transaction">Не ўдалося захаваць транзакцыю</string>
     <string name="add_error_save_transfer">Не ўдалося захаваць перавод</string>
     <string name="add_error_save_subscription">Не ўдалося захаваць падпіску</string>

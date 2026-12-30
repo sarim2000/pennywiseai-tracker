@@ -273,7 +273,6 @@
     <string name="add_sub_no_account_hint">कुनै बालान्समा असर गर्दैन</string>
     <string name="add_error_transfer_select_accounts">पठाउने र पाउने दुवै खाता छान्नुहोस्</string>
     <string name="add_error_transfer_same_account">पठाउने र पाउने खाता फरक हुनुपर्छ</string>
-    <string name="add_error_transfer_currency">दुवै खाताको मुद्रा एउटै हुनुपर्छ</string>
     <string name="add_error_save_transaction">लेनदेन बचत गर्न असफल भयो</string>
     <string name="add_error_save_transfer">स्थानान्तरण सुरक्षित गर्न असफल</string>
     <string name="add_error_save_subscription">सदस्यता बचत गर्न असफल भयो</string>

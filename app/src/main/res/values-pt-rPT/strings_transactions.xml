@@ -274,7 +274,6 @@
     <string name="add_sub_no_account_hint">Não afetará nenhum saldo</string>
     <string name="add_error_transfer_select_accounts">Selecione a conta de Origem e Para</string>
     <string name="add_error_transfer_same_account">As contas de e para devem ser diferentes</string>
-    <string name="add_error_transfer_currency">Ambas as contas devem usar a mesma moeda</string>
     <string name="add_error_save_transaction">Falha ao salvar a transação</string>
     <string name="add_error_save_transfer">Falha ao salvar a transferência</string>
     <string name="add_error_save_subscription">Falha ao salvar a assinatura</string>

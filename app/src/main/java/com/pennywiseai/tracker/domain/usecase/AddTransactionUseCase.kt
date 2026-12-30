@@ -6,6 +6,7 @@ import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
+import com.pennywiseai.tracker.data.database.rules.ENTERED_PAIR_PREFIX
 import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.events.TransactionEvents
 import com.pennywiseai.tracker.data.events.TransactionOrigin
@@ -18,6 +19,7 @@ import java.math.BigDecimal
 import java.security.MessageDigest
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.util.UUID
 import javax.inject.Inject
 
 class AddTransactionUseCase @Inject constructor(
@@ -193,8 +195,9 @@ class AddTransactionUseCase @Inject constructor(
      * Manual account-to-account TRANSFER (#622). Records a single TRANSFER
      * transaction — its `fromAccount`/`toAccount` last4s drive the two-leg
      * balance move in [AccountBalanceRepository.insertTransferWithBalance] — and
-     * links any tags. Cross-currency transfers are rejected upstream in the
-     * ViewModel (we never sum across currencies); this path assumes both legs
+     * links any tags. An account in another currency gets [received], the amount
+     * that reached it: the transfer is then a linked pair of rows, each moving its own
+     * account in its own currency, so no amount crosses currencies. Without it both legs
      * share [currency]. Returns the new row's id, or -1 if an identical transfer exists.
      */
     suspend fun executeTransfer(
@@ -209,7 +212,8 @@ class AddTransactionUseCase @Inject constructor(
         toBankName: String,
         toLast4: String,
         category: String = "Others",
-        merchant: String = "Transfer"
+        merchant: String = "Transfer",
+        received: Money? = null
     ): Long {
         // Unique hash incorporating both legs — with bank names, not just last4 —
         // so two distinct transfers (e.g. Kotak ••9999 vs HDFC ••9999 to the same
@@ -249,13 +253,20 @@ class AddTransactionUseCase @Inject constructor(
         // Room's withTransaction is reentrant, so the repository's own
         // withTransaction and setTagsForTransaction join this outer one.
         val transactionId = database.withTransaction {
-            val transactionId = accountBalanceRepository.insertTransferWithBalance(
-                transaction = transaction,
-                fromBankName = fromBankName,
-                fromLast4 = fromLast4,
-                toBankName = toBankName,
-                toLast4 = toLast4
-            )
+            val transactionId = if (received == null) {
+                accountBalanceRepository.insertTransferWithBalance(
+                    transaction = transaction,
+                    fromBankName = fromBankName,
+                    fromLast4 = fromLast4,
+                    toBankName = toBankName,
+                    toLast4 = toLast4
+                )
+            } else {
+                insertPair(
+                    transaction.copy(fromBankName = fromBankName, toBankName = toBankName, transferPairId = ENTERED_PAIR_PREFIX + UUID.randomUUID()),
+                    received
+                )
+            }
 
             if (transactionId != -1L && tags.isNotEmpty()) {
                 tagRepository.setTagsForTransaction(transactionId, tags)
@@ -266,6 +277,24 @@ class AddTransactionUseCase @Inject constructor(
             transactionEvents.onSaved(TransactionType.TRANSFER, TransactionOrigin.MANUAL, money = Money(amount, currency))
         }
         return transactionId
+    }
+
+    /** Both rows of a transfer between two currencies, or neither. Returns the sending row's id, -1 if it's a duplicate. */
+    private suspend fun insertPair(sent: TransactionEntity, received: Money): Long {
+        val sentId = accountBalanceRepository.insertTransactionWithBalance(sent, sent.bankName, sent.accountNumber, joinTrip = false)
+        if (sentId == -1L) return -1L
+        val arrived = sent.copy(
+            amount = received.amount,
+            currency = received.currency,
+            bankName = sent.toBankName,
+            accountNumber = sent.toAccount,
+            transactionHash = "${sent.transactionHash}_IN"
+        )
+        // Thrown, so the sending row rolls back with it.
+        check(accountBalanceRepository.insertTransactionWithBalance(arrived, arrived.bankName, arrived.accountNumber, joinTrip = false) != -1L) {
+            "The receiving half of the transfer already exists"
+        }
+        return sentId
     }
 
     private fun generateManualTransactionHash(

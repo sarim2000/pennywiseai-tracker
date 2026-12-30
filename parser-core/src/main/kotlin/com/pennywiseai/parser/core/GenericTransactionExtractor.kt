@@ -33,7 +33,8 @@ object GenericTransactionExtractor {
         // A completed reversal/refund returns money, whatever the original purchase wording says.
         val type = when {
             REFUND.containsMatchIn(body) -> TransactionType.INCOME
-            CARD_SPEND.containsMatchIn(body) -> TransactionType.CREDIT
+            // Only when the card spend is what the message reports: "cashback credited for a purchase on your credit card" isn't.
+            DIRECTION.find(body)?.let { CARD_SPEND.matchesAt(body, it.range.first) } == true -> TransactionType.CREDIT
             else -> directionOf(body) ?: return null
         }
 
@@ -153,7 +154,7 @@ object GenericTransactionExtractor {
 
     // "spent on your Test credit card" is card spending. Not "paid ... credit card", which pays its bill.
     private val CARD_SPEND = Regex(
-        """\b(?:spent|charged|purchased?)\b[^.\n]{0,40}\b(?:on|to|using|via|with|from)\s+(?:your\s+)?(?:[\w-]+\s+){0,3}credit\s+card\b""",
+        """\b(?:spent|charged|purchased?)\b(?:[^.\n]|\.\d){0,60}?\b(?:on|to|using|via|with|from)\s+(?:your\s+)?(?:[\w-]+\s+){0,3}credit\s+card\b""",
         RegexOption.IGNORE_CASE
     )
 

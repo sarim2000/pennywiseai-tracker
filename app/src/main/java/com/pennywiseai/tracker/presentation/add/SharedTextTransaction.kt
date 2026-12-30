@@ -40,9 +40,9 @@ object SharedTextTransaction {
     private val DATE_FORMATS = listOf("d-MMM-yy", "d-MMM-yyyy", "d MMM yyyy", "d MMM yy", "d/M/yyyy", "d-M-yyyy", "d/M/yy", "d-M-yy")
         .map { DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(it).toFormatter(Locale.ENGLISH) }
 
-    // "RRN    100000000001", or "(UPI Ref: 100000000001)" inside a sentence. Digits only, and enough of them to be one.
+    // "RRN    100000000001", or "(UPI Ref: 100000000001)" inside a sentence. Letters too (a UTR), with enough digits to be one.
     private val REFERENCE = Regex(
-        """\b(?:RRN|UTR|UPI[ \t]+Ref|Ref(?:erence)?)\b(?:[ \t]*(?:No|Number|ID)\b)?\.?[ \t]*:?[ \t]*(?:\r?\n[ \t]*)?(\d{8,})\b""",
+        """\b(?:RRN|UTR|UPI[ \t]+Ref|Ref(?:erence)?)\b(?:[ \t]*(?:No|Number|ID)\b)?\.?[ \t]*[-:]?[ \t]*(?:\r?\n[ \t]*)?(?=[A-Z]*\d{6})([A-Z0-9]{8,})\b""",
         RegexOption.IGNORE_CASE
     )
 

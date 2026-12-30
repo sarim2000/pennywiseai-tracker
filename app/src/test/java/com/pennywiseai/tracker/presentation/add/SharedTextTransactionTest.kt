@@ -48,6 +48,23 @@ class SharedTextTransactionTest {
     }
 
     @Test
+    fun `a card spend with paise is one, money back for it isn't`() {
+        fun type(text: String) = SharedTextTransaction.read(text)!!.type
+        assertEquals(TransactionType.CREDIT, type("You spent ₹10.50 on your Test credit card xx1234."))
+        assertEquals(TransactionType.INCOME, type("₹25 cashback credited to your account for a purchase on your credit card xx1234."))
+        assertEquals(TransactionType.INCOME, type("INR 500 refunded for a purchase on your Test credit card xx1234."))
+    }
+
+    @Test
+    fun `a reference is read however it's joined to its label`() {
+        fun reference(tail: String) = SharedTextTransaction.read("Rs.450.00 debited from A/c XX1234 to Cafe Test. $tail")!!.reference
+        assertEquals("000000000001", reference("RRN-000000000001"))
+        assertEquals("TEST000000000001", reference("UTR: TEST000000000001"))
+        assertEquals("100000000001", reference("(UPI Ref No. 100000000001)"))
+        assertNull(reference("Ref your statement 12345678"))
+    }
+
+    @Test
     fun `paying a credit card's bill isn't card spending`() {
         assertEquals(TransactionType.EXPENSE, SharedTextTransaction.read("₹500 paid towards your Test credit card xx1234.")!!.type)
     }

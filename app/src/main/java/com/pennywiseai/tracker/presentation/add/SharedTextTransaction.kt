@@ -41,11 +41,11 @@ object SharedTextTransaction {
         .map { DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(it).toFormatter(Locale.ENGLISH) }
 
     // "RRN    100000000001", or "(UPI Ref: 100000000001)" inside a sentence. Letters too (a UTR), with
-    // enough digits to be one. A plain "Ref" may be an order's, so it's read last and only as digits.
+    // enough digits to be one. A plain "Ref" is read last, and an order's isn't the payment's.
     private const val AFTER_LABEL = """\b(?:[ \t]*(?:No|Number|ID)\b)?\.?[ \t]*[-:]?[ \t]*(?:\r?\n[ \t]*)?"""
     private val REFERENCES = listOf(
         Regex("""\b(?:RRN|UTR|UPI[ \t]+Ref)$AFTER_LABEL(?=[A-Z]*\d{6})([A-Z0-9]{8,})\b""", RegexOption.IGNORE_CASE),
-        Regex("""\bRef(?:erence)?$AFTER_LABEL(\d{8,})\b""", RegexOption.IGNORE_CASE)
+        Regex("""(?<!\border[ \t])\bRef(?:erence)?$AFTER_LABEL(?=[A-Z]*\d{5})([A-Z0-9]{8,})\b""", RegexOption.IGNORE_CASE)
     )
 
     // Mail apps line a copied email's columns up with one tab or no-break spaces: read either

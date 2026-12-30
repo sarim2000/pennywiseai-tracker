@@ -254,10 +254,7 @@
     <string name="onboarding_scan_remaining">~%1$ds remaining</string>
     <string name="onboarding_scan_preparing">Preparing scan...</string>
     <string name="onboarding_scan_complete">Scan Complete!</string>
-    <plurals name="onboarding_scan_saved">
-        <item quantity="one">%1$d transaction saved from %2$d messages</item>
-        <item quantity="other">%1$d transactions saved from %2$d messages</item>
-    </plurals>
+    <string name="onboarding_scan_found_body">Read on this phone, from your own messages.</string>
     <string name="onboarding_scan_none_found">No transactions found. You can add them manually later.</string>
     <string name="onboarding_scan_title">Scan Your Messages</string>
     <string name="onboarding_scan_body">We\'ll scan your SMS messages to find bank transactions and set up your accounts automatically.</string>

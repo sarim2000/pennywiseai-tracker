@@ -206,9 +206,6 @@
     <string name="onboarding_scan_remaining">เหลือ ~%1$d วินาที</string>
     <string name="onboarding_scan_preparing">กำลังเตรียมสแกน...</string>
     <string name="onboarding_scan_complete">สแกนเสร็จแล้ว!</string>
-    <plurals name="onboarding_scan_saved">
-        <item quantity="other">บันทึก %1$d ธุรกรรมจาก %2$d ข้อความ</item>
-    </plurals>
     <string name="onboarding_scan_none_found">ไม่พบธุรกรรม คุณเพิ่มเองภายหลังได้</string>
     <string name="onboarding_scan_title">สแกนข้อความของคุณ</string>
     <string name="onboarding_scan_body">เราจะสแกนข้อความ SMS เพื่อหาธุรกรรมธนาคารและตั้งค่าบัญชีของคุณให้อัตโนมัติ</string>

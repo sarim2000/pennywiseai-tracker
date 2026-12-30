@@ -37,6 +37,7 @@ import com.pennywiseai.tracker.data.preferences.UserPreferencesRepository
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
+import com.pennywiseai.tracker.data.repository.BudgetSummaryProvider
 import com.pennywiseai.tracker.data.repository.CardRepository
 import com.pennywiseai.tracker.data.repository.CategoryRepository
 import com.pennywiseai.tracker.data.repository.LoanRepository
@@ -77,6 +78,8 @@ import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
 import com.pennywiseai.tracker.domain.usecase.RestoreTransactionUseCase
 import com.pennywiseai.tracker.presentation.common.filterAccountsByProfile
 import com.pennywiseai.tracker.ui.components.celebration.CelebrationKeys
+import com.pennywiseai.tracker.ui.components.celebration.MonthUnderBudget
+import com.pennywiseai.tracker.ui.components.celebration.underBudgetWin
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.canReadSms
 import com.pennywiseai.tracker.worker.OptimizedSmsReaderWorker
@@ -141,6 +144,7 @@ class HomeViewModel @Inject constructor(
     private val ignoredAccountsStore: IgnoredAccountsStore,
     private val cardRepository: CardRepository,
     private val cardBillsLoader: CardBillsLoader,
+    budgetSummaryProvider: BudgetSummaryProvider,
 ) : ViewModel() {
 
     /**
@@ -324,6 +328,16 @@ class HomeViewModel @Inject constructor(
 
     // Today's date as a flow, so day-based figures move on when Home is resumed on a new day.
     private val today = MutableStateFlow(LocalDate.now())
+
+    /** Last month's budgets all held: Home says so until Budgets has shown it (and played its confetti) once. */
+    val underBudgetWin: StateFlow<MonthUnderBudget?> =
+        underBudgetWin(today, budgetSummaryProvider, userPreferencesRepository)
+            .combine(userPreferencesRepository.celebratedMoments) { win, seen -> win?.takeIf { it.key !in seen } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun dismissUnderBudgetWin(win: MonthUnderBudget) {
+        viewModelScope.launch { userPreferencesRepository.dismissBudgetMonthCard(win.key, win.month) }
+    }
 
     /** Split counts by transaction id, so a split row in Others isn't labelled "Needs a category". */
     val splitCounts: StateFlow<Map<Long, Int>> = flow { emitAll(transactionRepository.observeSplitCounts()) }

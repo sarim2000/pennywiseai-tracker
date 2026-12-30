@@ -226,12 +226,6 @@
     <string name="onboarding_scan_remaining">~%1$dсек осталось</string>
     <string name="onboarding_scan_preparing">Подготовка сканирования...</string>
     <string name="onboarding_scan_complete">Сканирование завершено!</string>
-    <plurals name="onboarding_scan_saved">
-        <item quantity="one">%1$d транзакция сохранена из сообщений %2$d</item>
-        <item quantity="few">%1$d транзакций сохранено из сообщений %2$d</item>
-        <item quantity="many">%1$d транзакций сохранено из сообщений %2$d</item>
-        <item quantity="other">%1$d транзакций сохранено из сообщений %2$d</item>
-    </plurals>
     <string name="onboarding_scan_none_found">Транзакции не найдены. Вы можете добавить их вручную позже.</string>
     <string name="onboarding_scan_title">Сканировать ваши сообщения</string>
     <string name="onboarding_scan_body">Мы отсканируем ваши SMS сообщения, чтобы найти банковские транзакции и настроить ваши счета автоматически.</string>

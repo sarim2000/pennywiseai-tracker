@@ -57,6 +57,7 @@ import com.pennywiseai.tracker.ui.components.RecurringSuggestionsCard
 import com.pennywiseai.tracker.ui.components.SmsAccessCard
 import com.pennywiseai.tracker.ui.components.TrackingProblemCard
 import com.pennywiseai.tracker.ui.components.cards.CashFlowCard
+import com.pennywiseai.tracker.ui.components.celebration.MonthUnderBudgetCard
 import com.pennywiseai.tracker.ui.components.rememberSmsAccess
 import com.pennywiseai.tracker.ui.components.rememberTripNow
 import com.pennywiseai.tracker.ui.components.skeleton.BalanceCardSkeleton
@@ -142,6 +143,7 @@ fun HomeScreen(
     val homeShortcuts by viewModel.homeShortcuts.collectAsStateWithLifecycle()
     val showSafeToSpend = homeSectionLayout.any { it.first == HomeSection.SAFE_TO_SPEND && it.second }
     val reviewPrompt by viewModel.reviewPrompt.collectAsStateWithLifecycle()
+    val underBudgetWin by viewModel.underBudgetWin.collectAsStateWithLifecycle()
     val weeklyGuess by viewModel.weeklyGuess.collectAsStateWithLifecycle()
     val guessSheet by viewModel.guessSheet.collectAsStateWithLifecycle()
     val showProHomeCard by viewModel.showProHomeCard.collectAsStateWithLifecycle()
@@ -175,7 +177,7 @@ fun HomeScreen(
     val sortUnsorted = {
         // The pile can empty between the shortcut showing and the tap; walk() needs one id.
         val ids = unsorted.take(UNSORTED_WALK_SIZE)
-        if (ids.isNotEmpty()) context.startActivity(QuickCategoryPickerActivity.walk(context, ids, fromHome = true))
+        if (ids.isNotEmpty()) context.startActivity(QuickCategoryPickerActivity.walk(context, ids, fromHome = true, wholePile = ids.size == unsorted.size))
     }
     // Unsorted is a queue: with nothing to sort it steps out of the row until there is.
     val shownShortcuts = homeShortcuts.filter { it != HomeShortcut.UNSORTED || unsorted.isNotEmpty() }
@@ -304,11 +306,11 @@ fun HomeScreen(
         (activity as? ComponentActivity)?.let { viewModel.checkForInAppReview(it) }
     }
 
-    // A new day moves the forecast and Safe to spend on, even with no data change.
-    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+    // A new day moves the forecast, Safe to spend and the under-budget card on, even with no data
+    // change: on resume, and at midnight while Home stays open.
+    LaunchedEffect(today) {
         viewModel.refreshDate()
         insightsViewModel.refreshDate()
-        onPauseOrDispose { }
     }
 
     // Refresh hidden accounts whenever this screen becomes visible
@@ -576,7 +578,18 @@ fun HomeScreen(
                     // actually has enough in it to be worth reading.
                     val prompt = reviewPrompt
                     val guess = weeklyGuess
-                    if (prompt != null) {
+                    val win = underBudgetWin
+                    if (win != null) {
+                        // Ahead of the review: this lasts a week at most, and one tap clears it.
+                        item(key = "under_budget") {
+                            MonthUnderBudgetCard(
+                                win = win,
+                                onDismiss = { viewModel.dismissUnderBudgetWin(win) },
+                                onClick = onNavigateToBudgets,
+                                modifier = Modifier.animateItem().padding(horizontal = Dimensions.Padding.content),
+                            )
+                        }
+                    } else if (prompt != null) {
                         item {
                             ReviewPromptBanner(
                                 prompt = prompt,
@@ -645,8 +658,9 @@ fun HomeScreen(
                 val visibleSections = homeSectionLayout.filter { it.second }.map { it.first }
                 // Mirrors each branch's own data guard below, so an empty section first in
                 // line doesn't drag the promo up under the balance card.
-                // The year's review comes once a year, so it goes straight under the balance card.
-                val promoFirst = reviewPrompt?.kind == ReviewKind.YEAR
+                // A month that held and the year's review are news about the figure above, and rare:
+                // straight under the balance card.
+                val promoFirst = underBudgetWin != null || reviewPrompt?.kind == ReviewKind.YEAR
                 if (promoFirst) promoSlot()
                 val promoAfter = visibleSections.firstOrNull { section ->
                     when (section) {

@@ -224,12 +224,6 @@
     <string name="onboarding_scan_remaining">Засталося ~%1$d с</string>
     <string name="onboarding_scan_preparing">Падрыхтоўка сканавання...</string>
     <string name="onboarding_scan_complete">Сканаванне завершана!</string>
-    <plurals name="onboarding_scan_saved">
-        <item quantity="one">Захавана %1$d транзакцыя, апрацавана паведамленняў: %2$d</item>
-        <item quantity="few">Захавана %1$d транзакцыі, апрацавана паведамленняў: %2$d</item>
-        <item quantity="many">Захавана %1$d транзакцый, апрацавана паведамленняў: %2$d</item>
-        <item quantity="other">Захавана %1$d транзакцыі, апрацавана паведамленняў: %2$d</item>
-    </plurals>
     <string name="onboarding_scan_none_found">Транзакцый не знойдзена. Іх можна дадаць уручную пазней.</string>
     <string name="onboarding_scan_title">Сканаванне паведамленняў</string>
     <string name="onboarding_scan_body">Мы праскануем вашы SMS, каб знайсці банкаўскія транзакцыі і аўтаматычна наладзіць рахункі.</string>

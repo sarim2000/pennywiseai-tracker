@@ -212,10 +212,6 @@
     <string name="onboarding_scan_remaining">~%1$ds बाकी</string>
     <string name="onboarding_scan_preparing">स्कैन की तैयारी हो रही है...</string>
     <string name="onboarding_scan_complete">स्कैन पूरा हुआ!</string>
-    <plurals name="onboarding_scan_saved">
-        <item quantity="one">%2$d मैसेज से %1$d लेन-देन सेव हुआ</item>
-        <item quantity="other">%2$d मैसेज से %1$d लेन-देन सेव हुए</item>
-    </plurals>
     <string name="onboarding_scan_none_found">कोई लेन-देन नहीं मिला। आप बाद में इन्हें खुद जोड़ सकते हैं।</string>
     <string name="onboarding_scan_title">अपने मैसेज स्कैन करें</string>
     <string name="onboarding_scan_body">हम आपके SMS मैसेज स्कैन करके बैंक लेन-देन ढूँढेंगे और आपके खाते अपने-आप सेट कर देंगे।</string>

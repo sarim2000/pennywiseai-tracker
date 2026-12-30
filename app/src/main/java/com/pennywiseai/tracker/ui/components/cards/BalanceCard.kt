@@ -260,9 +260,18 @@ fun BalanceCard(
                 HeroFooter(
                     line = if (budget != null) daysLeftText(budget.daysLeft) else monthLine(cycleEnd),
                     lineColor = MaterialTheme.colorScheme.onSurface,
-                    trailing = if (budget == null && changeText != null) changeText else null,
-                    trailingColor = changeColor,
-                    trailingIcon = changeIcon,
+                    trailing = when {
+                        budget == null -> changeText
+                        // Over: how far is above, so say of what. Opened, the details below say it.
+                        budget.remaining.signum() < 0 && !isExpanded && !isBalanceHidden -> stringResource(
+                            R.string.budget_card_spent_of,
+                            hidden(budget.spent, budget.currency),
+                            hidden(budget.limit, budget.currency),
+                        )
+                        else -> null
+                    },
+                    trailingColor = if (budget == null) changeColor else MaterialTheme.colorScheme.onSurface,
+                    trailingIcon = if (budget == null) changeIcon else null,
                     chevronRotation = chevronRotation,
                     isExpanded = isExpanded,
                 )

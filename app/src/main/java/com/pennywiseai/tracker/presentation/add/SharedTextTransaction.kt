@@ -40,10 +40,12 @@ object SharedTextTransaction {
     private val DATE_FORMATS = listOf("d-MMM-yy", "d-MMM-yyyy", "d MMM yyyy", "d MMM yy", "d/M/yyyy", "d-M-yyyy", "d/M/yy", "d-M-yy")
         .map { DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(it).toFormatter(Locale.ENGLISH) }
 
-    // "RRN    100000000001", or "(UPI Ref: 100000000001)" inside a sentence. Letters too (a UTR), with enough digits to be one.
-    private val REFERENCE = Regex(
-        """\b(?:RRN|UTR|UPI[ \t]+Ref|Ref(?:erence)?)\b(?:[ \t]*(?:No|Number|ID)\b)?\.?[ \t]*[-:]?[ \t]*(?:\r?\n[ \t]*)?(?=[A-Z]*\d{6})([A-Z0-9]{8,})\b""",
-        RegexOption.IGNORE_CASE
+    // "RRN    100000000001", or "(UPI Ref: 100000000001)" inside a sentence. Letters too (a UTR), with
+    // enough digits to be one. A plain "Ref" may be an order's, so it's read last and only as digits.
+    private const val AFTER_LABEL = """\b(?:[ \t]*(?:No|Number|ID)\b)?\.?[ \t]*[-:]?[ \t]*(?:\r?\n[ \t]*)?"""
+    private val REFERENCES = listOf(
+        Regex("""\b(?:RRN|UTR|UPI[ \t]+Ref)$AFTER_LABEL(?=[A-Z]*\d{6})([A-Z0-9]{8,})\b""", RegexOption.IGNORE_CASE),
+        Regex("""\bRef(?:erence)?$AFTER_LABEL(\d{8,})\b""", RegexOption.IGNORE_CASE)
     )
 
     // Mail apps line a copied email's columns up with one tab or no-break spaces: read either
@@ -56,7 +58,7 @@ object SharedTextTransaction {
         val t = GenericTransactionExtractor.extract("", folded)?.transaction ?: return null
         // A type the form has no entry for (a balance update) is not a transaction to add.
         val type = TransactionType.entries.firstOrNull { it.name == t.type.name } ?: return null
-        return Draft(t.amount, t.currency, type, t.merchant, dateOf(text), t.accountLast4, REFERENCE.find(text)?.groupValues?.get(1))
+        return Draft(t.amount, t.currency, type, t.merchant, dateOf(text), t.accountLast4, REFERENCES.firstNotNullOfOrNull { it.find(text) }?.groupValues?.get(1))
     }
 
     private fun dateOf(text: String): LocalDateTime? {

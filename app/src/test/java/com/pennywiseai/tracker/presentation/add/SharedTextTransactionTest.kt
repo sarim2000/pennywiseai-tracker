@@ -61,6 +61,8 @@ class SharedTextTransactionTest {
         assertEquals("000000000001", reference("RRN-000000000001"))
         assertEquals("TEST000000000001", reference("UTR: TEST000000000001"))
         assertEquals("100000000001", reference("(UPI Ref No. 100000000001)"))
+        assertEquals("100000000001", reference("Order reference: 12345678. RRN: 100000000001"))
+        assertNull(reference("Order reference: ORD12345678"))
         assertNull(reference("Ref your statement 12345678"))
     }
 

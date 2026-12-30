@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ══ Shared (accounts, loans, exchange rates) ══ -->
-    <string name="accounts_back">الرجوع</string>
     <string name="accounts_collapse">طي</string>
     <string name="accounts_expand">توسيع</string>
     <string name="accounts_action_cancel">إلغاء</string>
@@ -352,7 +351,6 @@
     <string name="card_bill_clear_message">سيُحذف يوم الاستحقاق ومبلغ الكشف، ولن يخصم «المتاح للإنفاق» هذه الفاتورة بعد الآن.</string>
     <!-- Net worth: what you own minus what you owe, per currency -->
     <string name="net_worth_title">صافي الثروة</string>
-    <string name="net_worth_back">رجوع</string>
     <string name="net_worth_empty_headline">لا توجد حسابات بعد</string>
     <string name="net_worth_empty_body">أضف حسابًا، أو دع PennyWise يقرأ رسائل البنك، لترى ما تملكه مطروحًا منه ما عليك.</string>
     <string name="net_worth_summary_hint">ما تملكه مطروحًا منه ما عليك</string>

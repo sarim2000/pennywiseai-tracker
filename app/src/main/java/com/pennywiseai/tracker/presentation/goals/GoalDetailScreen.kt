@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Delete
@@ -79,6 +78,7 @@ import com.pennywiseai.tracker.domain.goals.crossedMilestone
 import com.pennywiseai.tracker.domain.goals.toAmountIn
 import com.pennywiseai.tracker.presentation.paywall.UpgradeSheet
 import com.pennywiseai.tracker.ui.components.AmountBarHost
+import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.GoalRing
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.RoundedField
@@ -163,9 +163,7 @@ fun GoalDetailScreen(
             title = progress?.goal?.name.orEmpty(),
             snackbarHost = { SnackbarHost(snackbarHostState) { data -> Snackbar(data, shape = MaterialTheme.shapes.large) } },
             navigationIcon = {
-                IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.goal_back))
-                }
+                BackButton(onNavigateBack)
             },
             actions = {
                 if (progress != null) {

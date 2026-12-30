@@ -83,7 +83,6 @@
     <!-- Developer mode: a screen showing the mascot in every shape and mood, for checking it on a device -->
     <string name="mascot_playground_title">Mascot playground</string>
     <string name="mascot_playground_subtitle">Every shape and mood, and the Chat tab\'s reactions</string>
-    <string name="mascot_playground_back">Back</string>
     <string name="mascot_playground_hint">Tap to poke it. Drag to have it watch your finger.</string>
     <!-- The slider for the figure a shape draws (how full a jar is, where a gauge's needle sits). %1$d is a percentage -->
     <string name="mascot_playground_value">Value: %1$d%%</string>

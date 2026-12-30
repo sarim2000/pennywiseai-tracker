@@ -36,7 +36,6 @@
     <string name="permission_enable_button">Включить автоматическое обнаружение</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">Нераспознанные СМС</string>
-    <string name="unrecognized_back">Назад</string>
     <string name="unrecognized_header_title">Неопознанные банковские сообщения</string>
     <string name="unrecognized_header_body">Эти сообщения от потенциальных банков не удалось автоматически распознать. Помогите улучшить PennyWise, сообщая о них, чтобы мы могли добавить поддержку большего числа банков.</string>
     <string name="unrecognized_show_reported">Показать отправленные отчеты</string>
@@ -66,7 +65,6 @@
     <string name="unrecognized_suggestion_add">Добавить</string>
     <!-- ══ Import statement ══ -->
     <string name="import_statement_title">Импортировать отчёт</string>
-    <string name="import_statement_back">Назад</string>
     <string name="import_statement_description">Импортируйте PDF-выписку из Google Pay, PhonePe, Paytm, slice или ICICI Bank либо выписку любого банка в Excel (.xlsx) или CSV. Перед добавлением вы увидите, что нового.</string>
     <string name="import_statement_select_pdf">Выберите PDF-файл</string>
     <string name="import_statement_loading_title">Импорт транзакций...</string>
@@ -314,7 +312,6 @@
     <string name="chat_download_notification_description">Загрузка помощника AI для PennyWise</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">Умные правила</string>
-    <string name="rules_navigate_back">Назад</string>
     <string name="rules_more_options">Больше опций</string>
     <string name="rules_menu_export">Экспортировать правила</string>
     <string name="rules_menu_import">Импорт правил</string>

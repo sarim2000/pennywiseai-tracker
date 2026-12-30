@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ══ Shared (accounts, loans, exchange rates) ══ -->
-    <string name="accounts_back">Zurück</string>
     <string name="accounts_collapse">Einklappen</string>
     <string name="accounts_expand">Ausklappen</string>
     <string name="accounts_action_cancel">Abbrechen</string>

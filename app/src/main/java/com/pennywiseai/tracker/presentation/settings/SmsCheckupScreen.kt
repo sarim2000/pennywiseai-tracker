@@ -13,16 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +42,7 @@ import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.smsimport.LastScanStatus
 import com.pennywiseai.tracker.domain.smsimport.SmsScanCounts
 import com.pennywiseai.tracker.presentation.permission.PermissionViewModel
+import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
 import com.pennywiseai.tracker.ui.components.cards.GroupedList
@@ -97,9 +94,7 @@ fun SmsCheckupScreen(
         revealAmountsAction = false, // shows no amounts
         title = stringResource(R.string.sms_checkup_title),
         navigationIcon = {
-            IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.settings_back))
-            }
+            BackButton(onNavigateBack)
         }
     ) { innerPadding ->
         val scan = state ?: return@PennyWiseScaffold

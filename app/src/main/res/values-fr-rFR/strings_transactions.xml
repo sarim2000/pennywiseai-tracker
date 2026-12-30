@@ -51,7 +51,6 @@
     <!-- Transaction detail -->
     <string name="txn_detail_updated">Transaction mise à jour avec succès</string>
     <string name="txn_detail_title_edit">Modifier la transaction</string>
-    <string name="txn_detail_back">Précédent</string>
     <string name="txn_detail_action_cancel">Abandonner</string>
     <string name="txn_detail_action_edit">Editer</string>
     <string name="txn_detail_action_delete">Supprimez</string>
@@ -169,7 +168,6 @@
     <string name="txn_totals_net">NT</string>
     <string name="txn_totals_select_currency">Sélectionner une devise</string>
     <!-- Transactions list -->
-    <string name="txn_list_back">Précédent</string>
     <string name="txn_list_deleted">Transaction supprimée</string>
     <string name="txn_list_undo">Annuler</string>
     <string name="txn_list_selected_count">%1$d sélectionné</string>
@@ -236,7 +234,6 @@
     </plurals>
     <!-- Add transaction / subscription -->
     <string name="add_title">Ajouter un nouveau</string>
-    <string name="add_back">Précédent</string>
     <string name="add_tab_transaction">Opération</string>
     <string name="add_tab_subscription">Abonnement</string>
     <string name="add_field_amount">Montant *</string>
@@ -296,7 +293,6 @@
     <!-- Notification channel + the 14-day question for a trip with no end date -->
     <!-- %1$s: the trip\'s name -->
     <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
-    <string name="group_back">Précédent</string>
     <string name="group_name">Nom du groupe</string>
     <string name="group_note">Note (facultatif)</string>
     <string name="group_save">Enregistrer</string>
@@ -324,7 +320,6 @@
     <string name="group_detail_edit_title">Modifier le groupe</string>
     <!-- Recurring transactions -->
     <string name="recurring_title">Récurrents</string>
-    <string name="recurring_back">Précédent</string>
     <string name="recurring_add">Ajouter une opération récurrente</string>
     <string name="recurring_empty_title">Aucune opération récurrente</string>
     <string name="recurring_empty_hint">Planifier les dépenses en espèces ou manuelles à ajouter automatiquement — loyer, indemnité, nettoyeur hebdomadaire.</string>

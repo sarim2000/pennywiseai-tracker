@@ -76,7 +76,6 @@
     <string name="analytics_spending_by_tag">مخارج بر اساس برچسب</string>
     <!-- ══ Budgets screen ══ -->
     <string name="budgets_title">بودجه‌ها</string>
-    <string name="budgets_back">بازگشت</string>
     <string name="budgets_add">افزودن بودجه</string>
     <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
     <string name="budget_month_kept_title">%1$s کمتر از بودجه به پایان رسید</string>
@@ -232,7 +231,6 @@
     <string name="budget_history_percent_used">%1$d%% استفاده‌شده</string>
     <!-- ══ Categories screen ══ -->
     <string name="categories_title">دسته‌بندی‌ها</string>
-    <string name="categories_back">بازگشت</string>
     <string name="categories_add">افزودن دسته‌بندی</string>
     <string name="categories_expense_section">دسته‌بندی‌های هزینه</string>
     <string name="categories_income_section">دسته‌بندی‌های درآمد</string>
@@ -273,7 +271,6 @@
     <string name="category_edit_delete_message">«%1$s» حذف خواهد شد. تراکنش‌های فعلی برچسب کنونی خود را حفظ می‌کنند. این عمل قابل بازگشت نیست.</string>
     <!-- ══ Subscriptions screen ══ -->
     <string name="subscriptions_title">اشتراک‌ها</string>
-    <string name="subscriptions_back">بازگشت</string>
     <string name="subscriptions_add">افزودن اشتراک</string>
     <string name="subscriptions_undo">واگرد</string>
     <!-- %1$s = merchant name -->

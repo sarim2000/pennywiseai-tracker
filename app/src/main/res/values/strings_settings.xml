@@ -451,7 +451,6 @@
 
     <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">Appearance</string>
-    <string name="appearance_back">Back</string>
 
     <!-- Theme mode -->
     <string name="appearance_mode_system">System</string>
@@ -507,7 +506,6 @@
     <string name="webhooks_title_add">Add webhook</string>
     <string name="webhooks_title_edit">Edit webhook</string>
     <string name="webhooks_title_history">Delivery history</string>
-    <string name="webhooks_back">Back</string>
     <string name="webhooks_pro_body">Webhook sync is a Pro feature. Send selected financial data to your own endpoint automatically.</string>
     <string name="webhooks_unlock_pro">Unlock with Pro</string>
     <string name="webhooks_intro">Webhooks send your selected financial data outside this device to an endpoint you choose. Only enable endpoints you trust. Use HTTPS to protect data and credentials.</string>
@@ -617,7 +615,6 @@
 
     <!-- ══ FAQ screen ══ -->
     <string name="faq_title">FAQ</string>
-    <string name="faq_back">Back</string>
     <string name="faq_collapse">Collapse</string>
     <string name="faq_expand">Expand</string>
 

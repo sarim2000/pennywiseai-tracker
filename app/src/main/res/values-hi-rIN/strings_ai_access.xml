@@ -5,7 +5,6 @@
     <string name="ai_access_settings_subtitle">आपकी इजाज़त रहने तक AI ऐप्स आपका डेटा पढ़ सकें</string>
     <string name="ai_access_settings_subtitle_pro">Pro · आपकी इजाज़त रहने तक AI ऐप्स आपका डेटा पढ़ सकें</string>
     <string name="ai_access_title">AI एक्सेस</string>
-    <string name="ai_access_back">वापस</string>
     <string name="ai_access_pro_only">AI एक्सेस एक Pro सुविधा है।</string>
     <string name="ai_access_unlock">Pro से अनलॉक करें</string>
     <string name="ai_access_session_title">AI सेशन</string>

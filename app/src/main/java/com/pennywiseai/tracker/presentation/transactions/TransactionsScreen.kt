@@ -3,26 +3,15 @@ package com.pennywiseai.tracker.presentation.transactions
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,7 +35,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.BudgetScope
-import com.pennywiseai.tracker.data.database.entity.CategoryEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.MissingAccounts
 import com.pennywiseai.tracker.domain.model.TransactionTypeFilter
@@ -60,6 +48,7 @@ import com.pennywiseai.tracker.presentation.common.shortLabel
 import com.pennywiseai.tracker.ui.animations.pwCollapse
 import com.pennywiseai.tracker.ui.animations.pwExpand
 import com.pennywiseai.tracker.ui.components.*
+import com.pennywiseai.tracker.ui.components.AddFab
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.OnTabReselect
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
@@ -520,12 +509,7 @@ fun TransactionsScreen(
                     overline = headerOverline,
                     hasBackButton = showBackButton,
                     navigationContent = {
-                        IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.txn_list_back)
-                            )
-                        }
+                        BackButton(onNavigateBack)
                     },
                     actionContent = {
                         if (navDock != null && uiState.transactions.isNotEmpty()) {
@@ -579,7 +563,8 @@ fun TransactionsScreen(
         floatingActionButton = {
             if (navDock == null && !selectionMode) Column(
                 modifier = Modifier.padding(bottom = bottomBarClearance),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                horizontalAlignment = Alignment.End
             ) {
                 // Export FAB (only show if transactions exist)
                 if (uiState.transactions.isNotEmpty()) {
@@ -596,17 +581,8 @@ fun TransactionsScreen(
                     }
                 }
 
-                // Add Transaction FAB (consistent with Home screen)
-                SmallFloatingActionButton(
-                    onClick = onAddTransactionClick,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = stringResource(R.string.txn_list_add_transaction)
-                    )
-                }
+                // Add Transaction FAB
+                AddFab(stringResource(R.string.txn_list_add_transaction), onClick = onAddTransactionClick)
             }
         }
     ) { paddingValues ->

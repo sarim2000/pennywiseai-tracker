@@ -34,7 +34,6 @@
     <string name="permission_enable_button">आफैं पत्ता लगाउने सक्षम गर्नुहोस्</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">नचिनिएका SMS</string>
-    <string name="unrecognized_back">पछाडि</string>
     <string name="unrecognized_header_title">अचिन्तित बैंक सन्देशहरू</string>
     <string name="unrecognized_header_body">संभावित बैंकहरूबाट आएका यी सन्देशहरू स्वचालित रुपमा पार्स गर्न सकिएन। कृपया तिनीहरूलाई रिपोर्ट गरेर PennyWise सुधार गर्न मद्दत गर्नुहोस् ताकि हामी थप बैंकहरूको समर्थन थप्न सकौं।</string>
     <string name="unrecognized_show_reported">रिपोर्ट गरिएको देखाउनुहोस्</string>
@@ -60,7 +59,6 @@
     <string name="unrecognized_suggestion_add">थप्नुहोस्</string>
     <!-- ══ Import statement ══ -->
     <string name="import_statement_title">स्टेटमेन्ट आयात गर्नुहोस्</string>
-    <string name="import_statement_back">पछाडि</string>
     <string name="import_statement_description">Google Pay, PhonePe, Paytm, slice वा ICICI Bank को PDF स्टेटमेन्ट, वा जुनसुकै बैंकको Excel (.xlsx) वा CSV स्टेटमेन्ट आयात गर्नुहोस्। केही थपिनुअघि के नयाँ छ भनेर तपाईंले देख्नुहुनेछ।</string>
     <string name="import_statement_select_pdf">PDF स्टेटमेन्ट छान्नुहोस्</string>
     <string name="import_statement_loading_title">लेनदेन आयात गर्दै...</string>
@@ -296,7 +294,6 @@
     <string name="chat_download_notification_description">PennyWise का लागि AI च्याट सहायक डाउनलोड हुँदै</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">स्मार्ट नियमहरू</string>
-    <string name="rules_navigate_back">पछाडि जानुहोस्</string>
     <string name="rules_more_options">थप विकल्पहरू</string>
     <string name="rules_menu_export">नियमहरू निर्यात गर्नुहोस्</string>
     <string name="rules_menu_import">नियमहरू आयात गर्नुहोस्</string>

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.domain.achievements.Achievement
 import com.pennywiseai.tracker.ui.components.AchievementBadge
+import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.ErrorState
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
 import com.pennywiseai.tracker.ui.components.achievementDescription
@@ -84,9 +84,7 @@ fun AchievementsScreen(
             revealAmountsAction = false, // shows no amounts
             title = stringResource(R.string.achievements_title),
             navigationIcon = {
-                IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.achievements_back))
-                }
+                BackButton(onNavigateBack)
             },
             bottomBar = {
                 if (earned.isNotEmpty()) {

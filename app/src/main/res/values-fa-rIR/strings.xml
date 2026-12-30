@@ -71,7 +71,6 @@
     <!-- Developer mode: a screen showing the mascot in every shape and mood, for checking it on a device -->
     <string name="mascot_playground_title">زمین بازی نمادک</string>
     <string name="mascot_playground_subtitle">همه شکل‌ها و حالت‌ها، و واکنش‌های تب گفتگو</string>
-    <string name="mascot_playground_back">بازگشت</string>
     <string name="mascot_playground_hint">برای لمس کردن ضربه بزنید. بکشید تا انگشت شما را دنبال کند.</string>
     <!-- The slider for the figure a shape draws (how full a jar is, where a gauge's needle sits). %1$d is a percentage -->
     <string name="mascot_playground_value">مقدار: %1$d%%</string>

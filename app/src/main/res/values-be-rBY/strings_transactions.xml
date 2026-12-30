@@ -55,7 +55,6 @@
     <!-- Transaction detail -->
     <string name="txn_detail_updated">Транзакцыя абноўлена</string>
     <string name="txn_detail_title_edit">Рэдагаваць транзакцыю</string>
-    <string name="txn_detail_back">Назад</string>
     <string name="txn_detail_action_cancel">Скасаваць</string>
     <string name="txn_detail_action_edit">Рэдагаваць</string>
     <string name="txn_detail_action_delete">Выдаліць</string>
@@ -178,7 +177,6 @@
     <string name="txn_totals_net">Вынік</string>
     <string name="txn_totals_select_currency">Выберыце валюту</string>
     <!-- Transactions list -->
-    <string name="txn_list_back">Назад</string>
     <string name="txn_list_deleted">Транзакцыя выдалена</string>
     <string name="txn_list_undo">Адрабіць</string>
     <string name="txn_list_selected_count">Выбрана: %1$d</string>
@@ -253,7 +251,6 @@
     </plurals>
     <!-- Add transaction / subscription -->
     <string name="add_title">Дадаць</string>
-    <string name="add_back">Назад</string>
     <string name="add_tab_transaction">Транзакцыя</string>
     <string name="add_tab_subscription">Падпіска</string>
     <string name="add_field_amount">Сума *</string>
@@ -314,7 +311,6 @@
     <!-- Notification channel + the 14-day question for a trip with no end date -->
     <!-- %1$s: the trip\'s name -->
     <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
-    <string name="group_back">Назад</string>
     <string name="group_name">Назва групы</string>
     <string name="group_note">Нататка (неабавязкова)</string>
     <string name="group_save">Захаваць</string>
@@ -342,7 +338,6 @@
     <string name="group_detail_edit_title">Рэдагаваць групу</string>
     <!-- Recurring transactions -->
     <string name="recurring_title">Паўтаральныя</string>
-    <string name="recurring_back">Назад</string>
     <string name="recurring_add">Дадаць паўтаральную транзакцыю</string>
     <string name="recurring_empty_title">Няма паўтаральных транзакцый</string>
     <string name="recurring_empty_hint">Заплануйце наяўныя ці ручныя выдаткі, каб яны дадаваліся аўтаматычна — арэнда, кішэнныя грошы, штотыднёвая прыбіральшчыца.</string>

@@ -34,7 +34,6 @@
     <string name="permission_enable_button">Activer la détection automatique</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">SMS non reconnu</string>
-    <string name="unrecognized_back">Précédent</string>
     <string name="unrecognized_header_title">Messages bancaires non reconnus</string>
     <string name="unrecognized_header_body">Ces messages provenant de banques potentielles n\'ont pas pu être analysés automatiquement. Aidez à améliorer PennyWise en les signalant afin que nous puissions ajouter le support pour plus de banques.</string>
     <string name="unrecognized_show_reported">Afficher les signalés</string>
@@ -60,7 +59,6 @@
     <string name="unrecognized_suggestion_add">Ajouter</string>
     <!-- ══ Import statement ══ -->
     <string name="import_statement_title">Importer un relevé</string>
-    <string name="import_statement_back">Précédent</string>
     <string name="import_statement_description">Importez un relevé PDF de Google Pay, PhonePe, Paytm, slice ou ICICI Bank, ou le relevé Excel (.xlsx) ou CSV de n\'importe quelle banque. Vous verrez les nouveautés avant que quoi que ce soit soit ajouté.</string>
     <string name="import_statement_select_pdf">Sélectionner le relevé PDF</string>
     <string name="import_statement_loading_title">Importation des transactions...</string>
@@ -299,7 +297,6 @@
     <string name="chat_download_notification_description">Téléchargement de l\'assistant de chat AI pour PennyWise</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">Règles intelligentes</string>
-    <string name="rules_navigate_back">Revenir en arrière</string>
     <string name="rules_more_options">Plus d\'options</string>
     <string name="rules_menu_export">Règles d\'exportation</string>
     <string name="rules_menu_import">Importer des règles</string>

@@ -87,7 +87,6 @@
     <string name="analytics_spending_by_tag">الإنفاق حسب العلامة</string>
     <!-- ══ Budgets screen ══ -->
     <string name="budgets_title">الميزانيات</string>
-    <string name="budgets_back">الرجوع</string>
     <string name="budgets_add">إضافة ميزانية</string>
     <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
     <string name="budget_month_kept_title">انتهى %1$s ضمن الميزانية</string>
@@ -267,7 +266,6 @@
     <string name="budget_history_percent_used">استُهلك %1$d%%</string>
     <!-- ══ Categories screen ══ -->
     <string name="categories_title">الفئات</string>
-    <string name="categories_back">الرجوع</string>
     <string name="categories_add">إضافة فئة</string>
     <string name="categories_expense_section">فئات المصروفات</string>
     <string name="categories_income_section">فئات الدخل</string>
@@ -308,7 +306,6 @@
     <string name="category_edit_delete_message">سيُحذف \"%1$s\". ستحتفظ المعاملات الحالية بتسميتها الحالية. لا يمكن التراجع عن ذلك.</string>
     <!-- ══ Subscriptions screen ══ -->
     <string name="subscriptions_title">الاشتراكات</string>
-    <string name="subscriptions_back">الرجوع</string>
     <string name="subscriptions_add">إضافة اشتراك</string>
     <string name="subscriptions_undo">تراجع</string>
     <!-- %1$s = merchant name -->

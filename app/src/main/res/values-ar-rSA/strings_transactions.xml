@@ -62,7 +62,6 @@
     <!-- Transaction detail -->
     <string name="txn_detail_updated">تم تحديث المعاملة بنجاح</string>
     <string name="txn_detail_title_edit">تعديل المعاملة</string>
-    <string name="txn_detail_back">الرجوع</string>
     <string name="txn_detail_action_cancel">إلغاء</string>
     <string name="txn_detail_action_edit">تعديل</string>
     <string name="txn_detail_action_delete">حذف</string>
@@ -219,7 +218,6 @@
     <string name="txn_totals_net">صافي</string>
     <string name="txn_totals_select_currency">اختر العملة</string>
     <!-- Transactions list -->
-    <string name="txn_list_back">الرجوع</string>
     <string name="txn_list_deleted">تم حذف المعاملة</string>
     <string name="txn_list_undo">تراجع</string>
     <string name="txn_list_selected_count">تم تحديد %1$d</string>
@@ -328,7 +326,6 @@
     </plurals>
     <!-- Add transaction / subscription -->
     <string name="add_title">إضافة جديد</string>
-    <string name="add_back">الرجوع</string>
     <string name="add_tab_transaction">معاملة</string>
     <string name="add_tab_subscription">اشتراك</string>
     <string name="add_field_amount">المبلغ *</string>
@@ -492,7 +489,6 @@
     <string name="notif_txn_added_to_trip">أُضيفت إلى %1$s</string>
     <string name="notif_txn_action_remove_from_trip">إزالة من الرحلة</string>
     <string name="notif_txn_removed_from_trip">أُزيلت من %1$s</string>
-    <string name="group_back">الرجوع</string>
     <string name="group_name">اسم المجموعة</string>
     <string name="group_note">ملاحظة (اختياري)</string>
     <string name="group_save">حفظ</string>
@@ -520,7 +516,6 @@
     <string name="group_detail_edit_title">تعديل المجموعة</string>
     <!-- Recurring transactions -->
     <string name="recurring_title">المعاملات المتكررة</string>
-    <string name="recurring_back">الرجوع</string>
     <string name="recurring_add">إضافة معاملة متكررة</string>
     <string name="recurring_empty_title">لا توجد معاملات متكررة</string>
     <string name="recurring_empty_hint">جدوِل المصروفات النقدية أو اليدوية لتُضاف تلقائيًا، مثل الإيجار أو مصروف الجيب أو عاملة التنظيف الأسبوعية.</string>

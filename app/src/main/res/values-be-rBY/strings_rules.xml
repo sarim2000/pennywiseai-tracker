@@ -36,7 +36,6 @@
     <string name="permission_enable_button">Уключыць аўтараспазнаванне</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">Нераспазнаныя SMS</string>
-    <string name="unrecognized_back">Назад</string>
     <string name="unrecognized_header_title">Нераспазнаныя банкаўскія паведамленні</string>
     <string name="unrecognized_header_body">Гэтыя паведамленні ад магчымых банкаў не ўдалося разабраць аўтаматычна. Дапамажыце палепшыць PennyWise: паведаміце пра іх, і мы дададзім падтрымку новых банкаў.</string>
     <string name="unrecognized_show_reported">Паказаць адпраўленыя</string>
@@ -66,7 +65,6 @@
     <string name="unrecognized_suggestion_add">Дадаць</string>
     <!-- ══ Import statement ══ -->
     <string name="import_statement_title">Імпарт выпіскі</string>
-    <string name="import_statement_back">Назад</string>
     <string name="import_statement_description">Імпартуйце PDF-выпіску з Google Pay, PhonePe, Paytm, slice ці ICICI Bank або выпіску любога банка ў Excel (.xlsx) ці CSV. Перад даданнем вы ўбачыце, што новае.</string>
     <string name="import_statement_select_pdf">Выбраць PDF-выпіску</string>
     <string name="import_statement_loading_title">Імпарт транзакцый...</string>
@@ -311,7 +309,6 @@
     <string name="chat_download_notification_description">Спампоўка AI-памочніка для PennyWise</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">Разумныя правілы</string>
-    <string name="rules_navigate_back">Назад</string>
     <string name="rules_more_options">Іншыя параметры</string>
     <string name="rules_menu_export">Экспартаваць правілы</string>
     <string name="rules_menu_import">Імпартаваць правілы</string>

@@ -62,7 +62,6 @@
     <string name="analytics_spending_by_tag">ट्याग अनुसार खर्च</string>
     <!-- ══ Budgets screen ══ -->
     <string name="budgets_title">बजेटहरू</string>
-    <string name="budgets_back">पछाडि</string>
     <string name="budgets_add">बजेट थप्नुहोस्</string>
     <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
     <string name="budgets_action_cancel">रद्द गर्नुहोस्</string>
@@ -180,7 +179,6 @@
     <string name="budget_history_percent_used">%1$d%% प्रयोग भयो</string>
     <!-- ══ Categories screen ══ -->
     <string name="categories_title">वर्गहरू</string>
-    <string name="categories_back">पछाडि</string>
     <string name="categories_add">वर्ग थप्नुहोस्</string>
     <string name="categories_expense_section">खर्च वर्गहरू</string>
     <string name="categories_income_section">आय वर्गहरू</string>

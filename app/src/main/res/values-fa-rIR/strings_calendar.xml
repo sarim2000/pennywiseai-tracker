@@ -4,7 +4,6 @@
     <string name="calendar_title">تقویم هزینه‌ها</string>
     <!-- The Analytics toolbar button that opens the calendar -->
     <string name="calendar_open">تقویم هزینه‌ها</string>
-    <string name="calendar_back">بازگشت</string>
     <string name="calendar_previous_month">ماه قبل</string>
     <string name="calendar_next_month">ماه بعد</string>
     <!-- Toolbar button that jumps back to the current month -->

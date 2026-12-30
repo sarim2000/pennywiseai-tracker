@@ -266,7 +266,6 @@
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
     <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">Vzhled</string>
-    <string name="appearance_back">Zpět</string>
     <!-- Theme mode -->
     <string name="appearance_mode_system">Systém</string>
     <string name="appearance_mode_light">Světlo</string>
@@ -300,7 +299,6 @@
     <string name="webhooks_title_add">Přidat webhook</string>
     <string name="webhooks_title_edit">Upravit webhook</string>
     <string name="webhooks_title_history">Historie doručení</string>
-    <string name="webhooks_back">Zpět</string>
     <string name="webhooks_pro_body">Synchronizace přes webhooky je funkce Pro. Automaticky odesílejte vybraná finanční data na vlastní endpoint.</string>
     <string name="webhooks_unlock_pro">Odemknout s Pro</string>
     <string name="webhooks_intro">Webhooky odesílají vybraná finanční data mimo toto zařízení na endpoint, který si zvolíte. Zapínejte jen endpointy, kterým důvěřujete. K ochraně dat a přihlašovacích údajů používejte HTTPS.</string>
@@ -405,7 +403,6 @@
     <string name="webhooks_error_interval">Zadejte číslo od %1$d do %2$d</string>
     <!-- ══ FAQ screen ══ -->
     <string name="faq_title">Nejčastější dotazy</string>
-    <string name="faq_back">Zpět</string>
     <string name="faq_collapse">Sbalit</string>
     <string name="faq_expand">Rozbalit</string>
     <!-- Transaction Types -->

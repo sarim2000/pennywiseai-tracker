@@ -30,7 +30,6 @@
     <!-- Create / edit -->
     <string name="goal_edit_title_new">Новая мэта</string>
     <string name="goal_edit_title_edit">Змяніць мэту</string>
-    <string name="goal_back">Назад</string>
     <string name="goal_edit_name">Назва</string>
     <string name="goal_edit_name_hint">Напрыклад, страхоўка аўтамабіля</string>
     <string name="goal_edit_target">Мэтавая сума</string>

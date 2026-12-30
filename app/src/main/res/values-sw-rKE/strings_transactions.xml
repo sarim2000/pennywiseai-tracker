@@ -51,7 +51,6 @@
     <!-- Transaction detail -->
     <string name="txn_detail_updated">Muamala umesasishwa</string>
     <string name="txn_detail_title_edit">Hariri Muamala</string>
-    <string name="txn_detail_back">Rudi</string>
     <string name="txn_detail_action_cancel">Ghairi</string>
     <string name="txn_detail_action_edit">Hariri</string>
     <string name="txn_detail_action_delete">Futa</string>
@@ -169,7 +168,6 @@
     <string name="txn_totals_net">Halisi</string>
     <string name="txn_totals_select_currency">Chagua sarafu</string>
     <!-- Transactions list -->
-    <string name="txn_list_back">Rudi</string>
     <string name="txn_list_deleted">Muamala umefutwa</string>
     <string name="txn_list_undo">Tendua</string>
     <string name="txn_list_selected_count">%1$d zimechaguliwa</string>
@@ -236,7 +234,6 @@
     </plurals>
     <!-- Add transaction / subscription -->
     <string name="add_title">Ongeza Mpya</string>
-    <string name="add_back">Rudi</string>
     <string name="add_tab_transaction">Muamala</string>
     <string name="add_tab_subscription">Usajili</string>
     <string name="add_field_amount">Kiasi *</string>
@@ -296,7 +293,6 @@
     <!-- Notification channel + the 14-day question for a trip with no end date -->
     <!-- %1$s: the trip\'s name -->
     <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
-    <string name="group_back">Rudi</string>
     <string name="group_name">Jina la kikundi</string>
     <string name="group_note">Kumbuka (si lazima)</string>
     <string name="group_save">Hifadhi</string>
@@ -324,7 +320,6 @@
     <string name="group_detail_edit_title">Hariri Kikundi</string>
     <!-- Recurring transactions -->
     <string name="recurring_title">Inayojirudia</string>
-    <string name="recurring_back">Rudi</string>
     <string name="recurring_add">Ongeza muamala unaojirudia</string>
     <string name="recurring_empty_title">Hakuna miamala inayojirudia</string>
     <string name="recurring_empty_hint">Panga pesa taslimu au matumizi ya mkono yaongezwe moja kwa moja — kodi ya nyumba, posho, msafishaji wa kila wiki.</string>

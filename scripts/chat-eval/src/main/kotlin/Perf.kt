@@ -10,9 +10,7 @@ import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
-import com.google.ai.edge.litertlm.tool
 import com.google.gson.Gson
-import com.pennywiseai.tracker.data.service.AddTransactionsTool
 import com.pennywiseai.tracker.data.service.PennyWiseTools
 import com.pennywiseai.tracker.data.service.QwenChatTemplate
 import kotlinx.coroutines.flow.collect
@@ -62,7 +60,7 @@ private suspend fun perf(argv: Array<String>) {
     val system = appSystemPrompt()
     fun config(prefill: Boolean) = ConversationConfig(
         systemInstruction = Contents.of(system),
-        tools = listOf(tool(AddTransactionsTool()), tool(PennyWiseTools())),
+        tools = PennyWiseTools.all(),
         automaticToolCalling = false,
         samplerConfig = SamplerConfig(topK = 10, topP = 0.95, temperature = 0.8),
         chatTemplate = template,

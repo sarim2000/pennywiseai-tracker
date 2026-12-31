@@ -237,7 +237,7 @@ class LivBankParserTest {
             // number after it were read as a currency amount.
             ParserTestCase(
                 name = "Merchant Payment Acknowledgement (Should Not Parse)",
-                message = "Dear Customer, We have received your payment. Please ensure you restart your Smart Purifier and sync with mobile app to get it recharged. Livpure Smart 08061234567",
+                message = "Dear Customer, We have received your payment. Please ensure you restart your Smart Purifier and sync with mobile app to get it recharged. Livpure Smart 00000000000",
                 sender = "Liv",
                 shouldParse = false
             )
@@ -326,7 +326,7 @@ class LivBankParserTest {
                 bankName = "Liv Bank",
                 sender = "AX-LIVSMT-S",
                 currency = "AED",
-                message = "Dear Customer, We have received your payment. Please ensure you restart your Smart Purifier and sync with mobile app to get it recharged. Livpure Smart 08061234567",
+                message = "Dear Customer, We have received your payment. Please ensure you restart your Smart Purifier and sync with mobile app to get it recharged. Livpure Smart 00000000000",
                 shouldParse = false
             )
         )

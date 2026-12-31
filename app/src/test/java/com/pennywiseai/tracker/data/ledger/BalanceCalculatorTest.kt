@@ -27,6 +27,17 @@ class BalanceCalculatorTest {
     }
 
     @Test
+    fun `overpaying a card leaves it in credit, and later spends use the credit first`() {
+        fun after(type: TransactionType, amount: String, owed: BigDecimal) =
+            BalanceCalculator.calculateNewBalance(null, isCreditCard = true, type, BigDecimal(amount), owed)
+        val overpaid = after(TransactionType.INCOME, "6000", BigDecimal("1110"))
+        assertEquals(BigDecimal("-4890"), overpaid)
+        val spent = after(TransactionType.CREDIT, "4000", overpaid)
+        assertEquals(BigDecimal("-890"), spent)
+        assertEquals(BigDecimal("110"), after(TransactionType.CREDIT, "1000", spent))
+    }
+
+    @Test
     fun `availableCredit is the limit left after the outstanding, matching the SMS figure`() {
         // An SMS: spent 10,000, "avl limit 90,000". The row stores the total limit
         // (90,000 + 10,000) and the outstanding; Available Credit must read 90,000,

@@ -468,12 +468,22 @@ private fun CurrentBalanceCard(
                         color = MaterialTheme.colorScheme.error
                     )
                     billedSplit()
+                } else if (balance.signum() < 0) {
+                    Spacer(modifier = Modifier.height(Spacing.xs))
+                    Text(
+                        text = stringResource(R.string.card_credit_balance_amount, CurrencyFormatter.formatCurrency(balance.abs(), accountCurrency)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.income
+                    )
                 }
             } else {
+                // Paid more than the bill: the bank owes the difference (#1988).
+                val inCredit = isCard && balance.signum() < 0
                 // Regular account layout
                 Text(
                     text = stringResource(
                         when {
+                            inCredit -> R.string.card_credit_balance
                             // A card with no limit set owes its balance too.
                             isLoan || isCard -> R.string.manage_accounts_outstanding
                             isInvestment -> R.string.investment_current_value
@@ -485,10 +495,10 @@ private fun CurrentBalanceCard(
                 )
                 Spacer(modifier = Modifier.height(Spacing.xs))
                 Text(
-                    text = CurrencyFormatter.formatCurrency(balance, accountCurrency),
+                    text = CurrencyFormatter.formatCurrency(if (inCredit) balance.abs() else balance, accountCurrency),
                     style = MaterialTheme.typography.headlineMedium.money(),
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = if (inCredit) MaterialTheme.colorScheme.income else MaterialTheme.colorScheme.onSurface
                 )
                 if (isInvestment && invested != null) InvestedAndGain(invested, balance, accountCurrency)
                 if (isCard && balance > BigDecimal.ZERO) billedSplit()

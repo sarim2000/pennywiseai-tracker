@@ -407,10 +407,16 @@ internal fun HomeAccountsSection(
                 val isCard = index >= accountBalances.size
                 // Matches Manage Accounts' low-balance alert (#509).
                 val isLow = !isCard && account.lowBalanceThreshold?.let { account.balance <= it } == true
+                // Paid more than its bill: the figure is what the bank owes back (#1988).
+                val inCredit = isCard && account.balance.signum() < 0
                 val subtitle = listOfNotNull(
                     "••${account.accountLast4}".takeIf { account.accountLast4 != AccountBalanceEntity.WALLET_ACCOUNT_MARKER },
                     // The account's own type: a Current, Cash or Wallet account isn't "Savings".
-                    if (isLow) stringResource(R.string.account_card_low_balance) else account.getAccountType().displayName()
+                    when {
+                        isLow -> stringResource(R.string.account_card_low_balance)
+                        inCredit -> stringResource(R.string.card_credit_balance)
+                        else -> account.getAccountType().displayName()
+                    }
                 ).joinToString(" · ")
                 GroupedRow(
                     position = ListItemPosition.from(index, rowCount),
@@ -426,9 +432,9 @@ internal fun HomeAccountsSection(
                     )
                     // A card's figure is what's owed on it, not its limit.
                     Text(
-                        text = account.formatBalance(),
+                        text = if (inCredit) account.copy(balance = account.balance.abs()).formatBalance() else account.formatBalance(),
                         style = PennyWiseText.amountRow,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = if (inCredit) MaterialTheme.colorScheme.income else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1
                     )
                 }

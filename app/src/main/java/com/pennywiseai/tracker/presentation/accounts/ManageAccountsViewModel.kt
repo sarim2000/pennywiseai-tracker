@@ -69,9 +69,12 @@ data class ManageAccountsUiState(
 internal val AccountType.identifierIsOptional: Boolean
     get() = this == AccountType.CASH || this == AccountType.WALLET || this == AccountType.INVESTMENT
 
-/** A bank account can be overdrawn, so its balance may be entered below zero; nothing else's can. */
-internal val AccountType.canBeOverdrawn: Boolean
-    get() = this == AccountType.SAVINGS || this == AccountType.CURRENT
+/**
+ * A bank account can be overdrawn, and a card paid more than its bill owes less than nothing
+ * (#1988), so their balance may be entered below zero; nothing else's can.
+ */
+internal val AccountType.canBeNegative: Boolean
+    get() = this == AccountType.SAVINGS || this == AccountType.CURRENT || this == AccountType.CREDIT
 
 /**
  * The identifier an account is saved under: what was typed, else "CASH" for cash and the
@@ -103,8 +106,8 @@ internal fun isAccountFormValid(bankName: String, last4: String, balance: String
         (type.identifierIsOptional || last4.length == 4) &&
         balance.isNotBlank() &&
         balance.toDoubleOrNull() != null &&
-        // Switching to another type after typing an overdraft mustn't save it there.
-        (type.canBeOverdrawn || !balance.startsWith("-"))
+        // Switching to another type after typing a minus mustn't save it there.
+        (type.canBeNegative || !balance.startsWith("-"))
 
 /** A card's limit: blank for none, else above zero. A limit of 0 would show as no credit left. */
 internal fun isCreditLimitValid(limit: String): Boolean =
@@ -301,7 +304,7 @@ class ManageAccountsViewModel @Inject constructor(
     }
 
     fun updateBalance(balance: String) {
-        // Only allow valid numeric input; an overdraft's minus is checked in the form's validity.
+        // Only allow valid numeric input; a minus is checked in the form's validity.
         if (balance.isEmpty() || balance.matches(Regex("^-?\\d*\\.?\\d*$"))) {
             _formState.update {
                 it.copy(

@@ -139,10 +139,12 @@ abstract class UAEBankParser : BankParser() {
             Regex("""[A-Z]{3}\s+([A-Z]{3})""", RegexOption.IGNORE_CASE)
         )
         val CURRENCY_FALLBACK = Regex("""\b([A-Z]{3})\s+\d""", RegexOption.IGNORE_CASE)
+        // \b before the code: without it the last 3 letters of a plain word count as a
+        // currency ("Smart 0806…" read "art" as a code and the helpline number as money).
         val AMOUNT_PATTERNS = listOf(
-            Regex("""(?:purchase of|transfer of|amount|for|of)\s+(${CompiledPatterns.Currency.ISO_CODE.pattern})\s+([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE),
-            Regex("""(${CompiledPatterns.Currency.ISO_CODE.pattern})\s+([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE),
-            Regex("""(${CompiledPatterns.Currency.ISO_CODE.pattern})\s+\*+([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE) // Masked amount *123.45
+            Regex("""(?:purchase of|transfer of|amount|for|of)\s+\b(${CompiledPatterns.Currency.ISO_CODE.pattern})\s+([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE),
+            Regex("""\b(${CompiledPatterns.Currency.ISO_CODE.pattern})\s+([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE),
+            Regex("""\b(${CompiledPatterns.Currency.ISO_CODE.pattern})\s+\*+([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE) // Masked amount *123.45
         )
         val MONTH_ABBREVIATIONS = setOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
     }

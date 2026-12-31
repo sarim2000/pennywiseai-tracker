@@ -24,6 +24,9 @@ abstract class BankParser {
             RegexOption.IGNORE_CASE
         )
 
+        /** Merchant acknowledging our payment ("received your payment"): not a bank alert. */
+        val MERCHANT_PAYMENT_ACK = Regex("""\breceived\s+(?:your\s+|the\s+)?payment\b""")
+
         /** A verb saying money actually moved — used to tell a payment from a reminder. */
         val COMPLETED_MONEY_VERB = Regex(
             """\b(debited|deducted|credited|deposited|withdrawn|spent|received|transferred|""" +
@@ -252,8 +255,9 @@ abstract class BankParser {
             return true
         }
 
-        // Skip merchant payment acknowledgments
-        if (lowerMessage.contains("have received payment")) {
+        // Skip merchant payment acknowledgments ("have received payment",
+        // "have received your payment"): the bank's debit SMS already books the spend.
+        if (MERCHANT_PAYMENT_ACK.containsMatchIn(lowerMessage)) {
             return true
         }
 

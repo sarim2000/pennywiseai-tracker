@@ -29,7 +29,13 @@ class LivBankParser : UAEBankParser() {
 
     override fun canHandle(sender: String): Boolean {
         val normalizedSender = sender.uppercase().replace(WHITESPACE, "")
-        return normalizedSender.contains("LIV")
+        // "Liv" as the whole sender or as a hyphen/underscore-delimited token. A bare
+        // contains("LIV") also claims unrelated senders (e.g. …-LIVPUR, DELIVERY).
+        return normalizedSender == "LIV" ||
+            normalizedSender.startsWith("LIV-") ||
+            normalizedSender.startsWith("LIV_") ||
+            normalizedSender.contains("-LIV-") ||
+            normalizedSender.endsWith("-LIV")
     }
 
     override fun isTransactionMessage(message: String): Boolean {
@@ -174,8 +180,9 @@ class LivBankParser : UAEBankParser() {
             // "CURRENCY amount has been credited"
             Regex("""([A-Z]{3})\s+[\d,]+(?:\.\d{2})?[\s\n]+has been credited""", RegexOption.IGNORE_CASE),
 
-            // Generic pattern - CURRENCY followed by amount
-            Regex("""([A-Z]{3})\s+[\d,]+(?:\.\d{2})?""", RegexOption.IGNORE_CASE)
+            // Generic pattern - CURRENCY followed by amount (\b so the tail of a
+            // plain word, e.g. "Smart 0806…", is never read as a currency code)
+            Regex("""\b([A-Z]{3})\s+[\d,]+(?:\.\d{2})?""", RegexOption.IGNORE_CASE)
         )
 
         for (pattern in currencyPatterns) {

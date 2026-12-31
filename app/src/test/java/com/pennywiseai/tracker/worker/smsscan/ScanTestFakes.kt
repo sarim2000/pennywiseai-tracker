@@ -65,7 +65,6 @@ internal fun transactionRow(
 
 /**
  * The transactions table as a scan touches it: an auto-increment id and a UNIQUE hash.
- * Synchronized, because the balance consumer reads while the saver writes.
  */
 internal class FakeTransactionStore {
     private val lock = Any()
@@ -101,6 +100,17 @@ internal class FakeTransactionStore {
                 rows[id] = row.copy(id = id)
                 id
             }
+        }
+    }
+
+    /** As a database transaction does: a throw puts the rows back as they were. */
+    suspend fun <T> rollingBack(block: suspend () -> T): T {
+        val before = synchronized(lock) { LinkedHashMap(rows) }
+        return try {
+            block()
+        } catch (e: Exception) {
+            synchronized(lock) { rows.clear(); rows.putAll(before) }
+            throw e
         }
     }
 
@@ -158,7 +168,8 @@ internal class ScanHarness(
     init {
         mockkStatic(ROOM_COMPAT)
         coEvery { database.withTransaction(any<suspend () -> Any?>()) } coAnswers {
-            secondArg<suspend () -> Any?>().invoke()
+            val block = secondArg<suspend () -> Any?>()
+            store.rollingBack { block() }
         }
         every { merges.resolve(any()) } answers { firstArg() }
         coEvery { merges.withNumberlessAccount(any(), any()) } answers { firstArg() }
@@ -182,11 +193,16 @@ internal class ScanHarness(
         }
         coEvery { transactions.insertTransaction(any(), any()) } coAnswers { store.insert(firstArg()) }
 
+        balancesWork()
+        coEvery { unrecognized.insertAll(any()) } answers { filedUnrecognized += firstArg<List<UnrecognizedSmsEntity>>() }
+    }
+
+    /** Balance writes go through, as they do unless a test makes them fail. */
+    fun balancesWork() {
         coEvery { balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) } answers {
             balanceTimes += thirdArg<LocalDateTime>()
             arg<(BigDecimal?) -> AccountBalanceEntity>(4).invoke(null).also { builtBalances += it }
         }
-        coEvery { unrecognized.insertAll(any()) } answers { filedUnrecognized += firstArg<List<UnrecognizedSmsEntity>>() }
     }
 
     val writer = ScanTransactionWriter(

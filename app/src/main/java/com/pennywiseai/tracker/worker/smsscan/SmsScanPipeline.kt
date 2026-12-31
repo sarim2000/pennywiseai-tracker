@@ -21,9 +21,9 @@ private const val TAG = "OptimizedSmsReaderWorker"
 
 /**
  * The scan's topology: one feed into bounded channels, parallel parsers, one sequential
- * saver and one balance consumer. A coroutineScope, so a failing stage cancels the rest
- * and [run] only returns normally once every stage has finished. A feed that breaks off
- * is the exception: what it already read is still saved, then [run] throws its error.
+ * saver. A coroutineScope, so a failing stage cancels the rest and [run] only returns
+ * normally once every stage has finished. A feed that breaks off is the exception: what it
+ * already read is still saved, then [run] throws its error.
  */
 internal class SmsScanPipeline(
     private val source: SmsMessageSource,
@@ -115,17 +115,6 @@ internal class SmsScanPipeline(
         // Stage 3 – Save (single sequential coroutine, in feed order). Parsers finish out of
         // order, and a card or loan row isn't moved by one back-dated after it, so a card
         // spend saved after a newer one would drop out of the card's balance.
-        // Balance updates run concurrently via a dedicated consumer so they never block the saver.
-        val balanceUpdates = Channel<DeferredBalanceUpdate>(Channel.BUFFERED)
-        val balanceUpdater = launchStage(Dispatchers.IO) {
-            for (update in balanceUpdates) {
-                try { writer.applyBalanceUpdate(update) } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    Log.e(TAG, "Balance update failed: ${e.message}")
-                }
-            }
-        }
-
         val saver = launchStage(Dispatchers.IO) {
             Process.setThreadPriority(Process.THREAD_PRIORITY_FOREGROUND)
             val unrecognizedBatch = ArrayList<ScannedSms>(UNRECOGNIZED_BATCH_SIZE)
@@ -169,7 +158,7 @@ internal class SmsScanPipeline(
                                 stats.parsed.incrementAndGet()
                                 Trace.beginSection("saveTransaction")
                                 try {
-                                    when (writer.saveTransaction(result.parsed, result.sms, stats, balanceUpdates)) {
+                                    when (writer.saveTransaction(result.parsed, result.sms, stats)) {
                                         SaveOutcome.SAVED -> {
                                             stats.saved.incrementAndGet()
                                             widgetNeedsUpdate = true
@@ -208,8 +197,6 @@ internal class SmsScanPipeline(
         }
 
         saver.join()
-        balanceUpdates.close()
-        balanceUpdater.join()
         // Not a finished scan: the caller must neither record a success nor move the cursor.
         val readError = feedError.get()
         if (readError != null) throw readError

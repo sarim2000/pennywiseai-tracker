@@ -12,11 +12,12 @@ import com.pennywiseai.tracker.data.manager.SmsTransactionProcessor
 import com.pennywiseai.tracker.data.repository.BankNotificationRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 /**
- * Retries processing for bank notifications that previously failed.
- * Enqueued as a one-shot delayed job when a notification fails to parse.
+ * Processes bank notifications that were logged but never settled: the save failed, or the
+ * app was killed first. Enqueued as a one-shot delayed job, and again when the listener connects.
  */
 @HiltWorker
 class BankNotificationRetryWorker @AssistedInject constructor(
@@ -29,6 +30,7 @@ class BankNotificationRetryWorker @AssistedInject constructor(
     companion object {
         private const val TAG = "BankNotifRetryWorker"
         private const val WORK_NAME = "bank_notification_retry"
+        private const val MAX_ATTEMPTS = 5
 
         fun enqueue(context: Context) {
             val request = OneTimeWorkRequestBuilder<BankNotificationRetryWorker>()
@@ -45,27 +47,38 @@ class BankNotificationRetryWorker @AssistedInject constructor(
 
         Log.d(TAG, "Retrying ${unprocessed.size} unprocessed notifications")
 
+        var anyFailed = false
         for (notification in unprocessed) {
             try {
+                val postedAt = notification.postedAt
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli()
+                if (processor.isNotificationBooked(notification.senderAlias, notification.messageBody, postedAt)) {
+                    notificationRepository.markProcessed(notification.id, null)
+                    continue
+                }
                 val result = processor.processAndSaveTransaction(
                     sender = notification.senderAlias,
                     body = notification.messageBody,
-                    timestamp = notification.postedAt
-                        .atZone(java.time.ZoneId.systemDefault())
-                        .toInstant()
-                        .toEpochMilli()
+                    timestamp = postedAt
                 )
-                if (result.success || result.intentionallySkipped) {
+                anyFailed = anyFailed || result.failed
+                if (result.settled) {
                     // Clear intentional drops too, so an ignored account's
                     // notifications don't pile up and get retried forever (#826).
                     notificationRepository.markProcessed(notification.id, result.transactionId)
                     Log.d(TAG, "Retry settled notification ${notification.id}")
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                anyFailed = true
                 Log.e(TAG, "Retry failed for notification ${notification.id}", e)
             }
         }
 
-        return Result.success()
+        // Given up on here, it's tried again when the listener next connects.
+        return if (anyFailed && runAttemptCount + 1 < MAX_ATTEMPTS) Result.retry() else Result.success()
     }
 }

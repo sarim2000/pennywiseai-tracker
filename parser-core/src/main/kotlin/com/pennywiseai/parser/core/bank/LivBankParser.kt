@@ -29,13 +29,10 @@ class LivBankParser : UAEBankParser() {
 
     override fun canHandle(sender: String): Boolean {
         val normalizedSender = sender.uppercase().replace(WHITESPACE, "")
-        // "Liv" as the whole sender or as a hyphen/underscore-delimited token. A bare
-        // contains("LIV") also claims unrelated senders (e.g. …-LIVPUR, DELIVERY).
-        return normalizedSender == "LIV" ||
-            normalizedSender.startsWith("LIV-") ||
-            normalizedSender.startsWith("LIV_") ||
-            normalizedSender.contains("-LIV-") ||
-            normalizedSender.endsWith("-LIV")
+        // "LIV" as a complete token — whole sender, or bounded by start/end or a
+        // hyphen/underscore on each side (mixed delimiters included). A bare
+        // contains("LIV") also claims unrelated senders (AX-LIVSMT-S, DELIVERY).
+        return LIV_TOKEN.containsMatchIn(normalizedSender)
     }
 
     override fun isTransactionMessage(message: String): Boolean {
@@ -204,6 +201,7 @@ class LivBankParser : UAEBankParser() {
 
     private companion object {
         val WHITESPACE = Regex("\\s+")
+        val LIV_TOKEN = Regex("""(?:^|[-_])LIV(?:[-_]|$)""")
         val BALANCE_PATTERNS = listOf(
             Regex("""Current balance is\s+([A-Z]{3})\s+([\d,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE),
             Regex("""Avl Balance is\s+([A-Z]{3})\s+([\d,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE),

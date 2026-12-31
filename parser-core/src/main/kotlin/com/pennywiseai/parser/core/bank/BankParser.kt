@@ -24,8 +24,14 @@ abstract class BankParser {
             RegexOption.IGNORE_CASE
         )
 
-        /** Merchant acknowledging our payment ("received your payment"): not a bank alert. */
-        val MERCHANT_PAYMENT_ACK = Regex("""\breceived\s+(?:your\s+|the\s+)?payment\b""")
+        /**
+         * Merchant acknowledging our payment ("have received payment", "received your
+         * payment"): not a bank alert. The bare "received payment" form is deliberately
+         * not matched — a user's own incoming alert can use it ("Rs X received payment
+         * in your a/c"), and parsers relying on this base guard (e.g. Slice) must
+         * still see those.
+         */
+        val MERCHANT_PAYMENT_ACK = Regex("""\bhave received payment\b|\breceived\s+(?:your|the)\s+payment\b""")
 
         /** A verb saying money actually moved — used to tell a payment from a reminder. */
         val COMPLETED_MONEY_VERB = Regex(

@@ -18,7 +18,6 @@ import com.google.ai.edge.litertlm.ToolSet
 import com.google.ai.edge.litertlm.tool
 import com.google.gson.Gson
 import com.google.gson.JsonParser
-import com.pennywiseai.tracker.data.service.AddTransactionsTool
 import com.pennywiseai.tracker.data.service.PennyWiseTools
 import com.pennywiseai.tracker.data.service.QwenChatTemplate
 import kotlinx.coroutines.flow.collect
@@ -212,11 +211,11 @@ fun main(argv: Array<String>) = runBlocking {
         val system: String
         when (shape) {
             "app" -> {
-                tools = listOf(tool(AddTransactionsTool()), tool(PennyWiseTools()))
+                tools = PennyWiseTools.all()
                 system = appSystemPrompt()
             }
-            "prod" -> { tools = listOf(tool(PennyWiseTools())); system = systemPrompt("") }
-            "prod_hint" -> { tools = listOf(tool(PennyWiseTools())); system = systemPrompt(ONE_CALL_EACH) }
+            "prod" -> { tools = PennyWiseTools.others.map(::tool); system = systemPrompt("") }
+            "prod_hint" -> { tools = PennyWiseTools.others.map(::tool); system = systemPrompt(ONE_CALL_EACH) }
             "ext_hint" -> { tools = listOf(tool(ExtendedTools()), tool(OtherTools())); system = systemPrompt(ONE_CALL_EACH) }
             "ext_few" -> { tools = listOf(tool(ExtendedTools()), tool(OtherTools())); system = systemPrompt(ONE_CALL_EACH + EXAMPLES) }
             "ext_rules" -> { tools = listOf(tool(ExtendedTools()), tool(OtherTools())); system = systemPrompt(ONE_CALL_EACH + RULES) }

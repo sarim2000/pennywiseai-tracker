@@ -233,6 +233,19 @@ class SmsTransactionProcessorMoneyAlertsTest {
     }
 
     @Test
+    fun `an app's second notification of one payment is booked, one with its own reference isn't`() = runBlocking {
+        fun text(ref: Int) = "PKR 500.00 sent to DEMO RECIPIENT A/C *9901 via IBFT from FBL A/C *1234 on 06-FEB-2026 02:22 PM Ref # $ref."
+        val sender = "FaysalBank"
+        val at = 1_780_000_000_000L
+        val saved = com.pennywiseai.parser.core.bank.BankParserFactory.getParsers(sender)
+            .firstNotNullOf { it.parse(text(960855), sender, at) }.toEntity()
+        coEvery { transactions.getTransactionByAmountAndDate(any(), any(), any()) } returns listOf(saved)
+
+        assertTrue(processor.isNotificationBooked(sender, text(960855), at + 60_000))
+        assertFalse(processor.isNotificationBooked(sender, text(960856), at + 60_000))
+    }
+
+    @Test
     fun `a balance already under the threshold doesn't alert again`() = runBlocking {
         stubBalanceWrite(before = BigDecimal("450"))
 

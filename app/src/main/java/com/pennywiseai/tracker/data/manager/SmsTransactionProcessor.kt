@@ -162,7 +162,13 @@ class SmsTransactionProcessor @Inject constructor(
         if (transactionRepository.getTransactionByHash(incoming.transactionHash) != null) return true
         return transactionRepository.getTransactionByAmountAndDate(
             incoming.amount, incoming.dateTime.minusMinutes(2), incoming.dateTime.plusMinutes(2)
-        ).any { TransactionDeduplication.isSameSourceCharge(it, incoming) }
+        ).any { saved ->
+            // Two of the app's own notifications with their own references are two payments.
+            val otherPayment = saved.smsSender in BankNotificationConfig.notificationAliases &&
+                !saved.reference.isNullOrBlank() && !incoming.reference.isNullOrBlank() &&
+                saved.reference != incoming.reference
+            !otherPayment && TransactionDeduplication.isSameSourceCharge(saved, incoming)
+        }
     }
 
     /**

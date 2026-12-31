@@ -23,16 +23,20 @@ class BankNotificationRetryWorkerTest {
     private var booked: String? = null
 
     private fun run(attempt: Int, vararg results: ProcessingResult): Result = runBlocking {
-        coEvery { notifications.getUnprocessed() } returns results.indices.map {
-            BankNotificationEntity(
-                id = it + 1L, packageName = "com.example.bank", senderAlias = "BANK",
-                messageBody = "m$it", messageHash = "h$it", postedAt = LocalDateTime.of(2026, 1, 1, 9, 0),
-            )
-        }
+        coEvery { notifications.getUnprocessed() } returns results.indices.map { notification(it + 1L) }
         coEvery { processor.processAndSaveTransaction(any(), any(), any()) } returnsMany results.toList()
         coEvery { processor.isNotificationBooked(any(), any(), any()) } answers { secondArg<String>() == booked }
+        worker(attempt).doWork()
+    }
+
+    private fun notification(id: Long) = BankNotificationEntity(
+        id = id, packageName = "com.example.bank", senderAlias = "BANK",
+        messageBody = "m$id", messageHash = "h$id", postedAt = LocalDateTime.of(2026, 1, 1, 9, 0),
+    )
+
+    private fun worker(attempt: Int): BankNotificationRetryWorker {
         val params = mockk<WorkerParameters>(relaxed = true) { every { runAttemptCount } returns attempt }
-        BankNotificationRetryWorker(mockk(relaxed = true), params, processor, notifications).doWork()
+        return BankNotificationRetryWorker(mockk(relaxed = true), params, processor, notifications)
     }
 
     @Test
@@ -45,8 +49,18 @@ class BankNotificationRetryWorkerTest {
     }
 
     @Test
+    fun `one that arrived during the run gets another`() {
+        val ok = ProcessingResult(true, transactionId = 7)
+        assertEquals(Result.success(), run(0, ok))
+        val late = notification(2)
+        coEvery { notifications.getUnprocessed() } returnsMany listOf(listOf(notification(1)), listOf(late))
+        coEvery { processor.processAndSaveTransaction(any(), any(), any()) } returns ok
+        assertEquals(Result.retry(), runBlocking { worker(0).doWork() })
+    }
+
+    @Test
     fun `a charge saved since from another message isn't booked again`() {
-        booked = "m0"
+        booked = "m1"
         assertEquals(Result.success(), run(0, ProcessingResult(true, transactionId = 7)))
         coVerify(exactly = 0) { processor.processAndSaveTransaction(any(), any(), any()) }
         coVerify(exactly = 1) { notifications.markProcessed(1, null) }

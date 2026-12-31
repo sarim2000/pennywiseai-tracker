@@ -78,7 +78,10 @@ class BankNotificationRetryWorker @AssistedInject constructor(
             }
         }
 
+        // One that failed after the list was read couldn't queue a run of its own: this one was running.
+        val read = unprocessed.mapTo(HashSet()) { it.id }
+        val more = anyFailed || notificationRepository.getUnprocessed().any { it.id !in read }
         // Given up on here, it's tried again when the listener next connects.
-        return if (anyFailed && runAttemptCount + 1 < MAX_ATTEMPTS) Result.retry() else Result.success()
+        return if (more && runAttemptCount + 1 < MAX_ATTEMPTS) Result.retry() else Result.success()
     }
 }

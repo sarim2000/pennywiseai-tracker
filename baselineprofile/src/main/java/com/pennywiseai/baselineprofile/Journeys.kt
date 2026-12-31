@@ -9,6 +9,7 @@ import androidx.test.uiautomator.Until
 
 internal const val PACKAGE = "com.pennywiseai.tracker.benchmark"
 private const val TIMEOUT_MS = 30_000L
+private const val TAB_SETTLE_MS = 3_000L
 
 /** Fewer rows can fit on one screen, and then [scrollTransactions] has nothing to fling. */
 private const val MIN_ROWS = 100
@@ -50,6 +51,18 @@ internal fun MacrobenchmarkScope.openTransactions() {
     device.findObject(By.desc("Transactions")).click()
     tap("This Month")
     tap("All Time")
+    device.waitForIdle()
+}
+
+/** Opens a tab by its label and scrolls it if it can. */
+internal fun MacrobenchmarkScope.openTab(label: String) {
+    checkNotNull(device.wait(Until.findObject(By.desc(label)), TIMEOUT_MS)) { "$label tab missing" }.click()
+    device.waitForIdle()
+    // A tab with little in it (Plan without budgets) has nothing to scroll.
+    device.wait(Until.findObject(By.scrollable(true)), TAB_SETTLE_MS)?.run {
+        setGestureMarginPercentage(0.2f)
+        fling(Direction.DOWN)
+    }
     device.waitForIdle()
 }
 

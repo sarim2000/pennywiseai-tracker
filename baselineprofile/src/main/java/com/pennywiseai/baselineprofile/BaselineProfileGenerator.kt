@@ -27,6 +27,14 @@ class BaselineProfileGenerator {
         openTransactions()
         scrollTransactions()
     }
+
+    @Test fun tabs() = rule.collect(PACKAGE, filterPredicate = ::notSeedCode) {
+        pressHome()
+        startActivityAndWait()
+        waitForHome()
+        openTab("Plan")
+        openTab("Insights")
+    }
 }
 
 // Hilt loads the seed receiver's injector with the app component; it never ships in release.

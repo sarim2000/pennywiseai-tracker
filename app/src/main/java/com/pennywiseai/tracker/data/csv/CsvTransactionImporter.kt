@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.data.csv
 
-import com.opencsv.CSVReader
+import com.opencsv.CSVReaderBuilder
+import com.opencsv.RFC4180ParserBuilder
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import java.io.Reader
@@ -119,7 +120,9 @@ class CsvTransactionImporter @Inject constructor() {
         // gets its own hash, the same on every import of the file.
         val timesSeen = HashMap<String, Int>()
 
-        CSVReader(reader).use { csvReader ->
+        // RFC 4180, as the export writes it: a backslash is text. The default parser reads it as
+        // an escape, so it dropped them, and one before a closing quote swallowed the next rows.
+        CSVReaderBuilder(reader).withCSVParser(RFC4180ParserBuilder().build()).build().use { csvReader ->
             val header = csvReader.readNext()
                 ?: return ImportParseResult(emptyList(), 0)
 

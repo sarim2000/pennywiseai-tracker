@@ -601,7 +601,7 @@ fun ManageAccountsScreen(
                 bankName = selectedAccount!!.first,
                 accountLast4 = selectedAccount!!.second,
                 currency = accountCurrency(selectedAccountEntity!!),
-                allowNegative = selectedAccountEntity!!.getAccountType().canBeOverdrawn,
+                allowNegative = selectedAccountEntity!!.getAccountType().canBeNegative,
                 onDismiss = {
                     showUpdateDialog = false
                     selectedAccount = null
@@ -855,12 +855,14 @@ private fun AccountsSummaryCards(
         }
         if (creditCards.isNotEmpty()) {
             val owed = creditCards.sumByCurrency(currencySelector = ::accountCurrency, amountSelector = { it.balance })
+            // Paid more than the bills, and nothing owed in any currency: the bank owes it back (#1988).
+            val inCredit = owed.values.none { it.isPositive } && owed.values.any { showsAsCredit(it.amount) }
             AccountsSummaryCard(
                 icon = Icons.Default.CreditCard,
-                label = stringResource(R.string.manage_accounts_summary_owed),
-                amount = CurrencyFormatter.formatByCurrency(owed, keepSign = true),
-                container = MaterialTheme.colorScheme.errorContainer,
-                content = MaterialTheme.colorScheme.onErrorContainer,
+                label = stringResource(if (inCredit) R.string.card_credit_balance else R.string.manage_accounts_summary_owed),
+                amount = CurrencyFormatter.formatByCurrency(owed, keepSign = !inCredit),
+                container = if (inCredit) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer,
+                content = if (inCredit) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()

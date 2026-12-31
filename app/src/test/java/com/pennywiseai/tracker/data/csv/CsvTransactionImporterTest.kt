@@ -156,6 +156,13 @@ class CsvTransactionImporterTest {
     }
 
     @Test
+    fun `a BOM before a quoted first header is ignored too`() {
+        val csv = "\uFEFF\"Currency\",\"Date\",\"Type\",\"Amount\"\n\"AED\",\"2026-01-15\",\"Expense\",\"250.00\"\n"
+
+        assertEquals("AED", importer.parse(StringReader(csv), "INR").transactions.single().currency)
+    }
+
+    @Test
     fun `rows a file repeats and rows from another bank each get their own hash, the same on every parse`() {
         val csv = buildString {
             appendLine(header)

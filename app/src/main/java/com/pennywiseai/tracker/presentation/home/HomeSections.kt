@@ -34,6 +34,7 @@ import com.pennywiseai.tracker.data.repository.GroupSummary
 import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.spending.CardTotals
 import com.pennywiseai.tracker.presentation.accounts.displayName
+import com.pennywiseai.tracker.presentation.accounts.showsAsCredit
 import com.pennywiseai.tracker.presentation.reimbursements.pendingByCurrency
 import com.pennywiseai.tracker.ui.components.AmountByCurrency
 import com.pennywiseai.tracker.ui.components.BrandIcon
@@ -407,8 +408,7 @@ internal fun HomeAccountsSection(
                 val isCard = index >= accountBalances.size
                 // Matches Manage Accounts' low-balance alert (#509).
                 val isLow = !isCard && account.lowBalanceThreshold?.let { account.balance <= it } == true
-                // Paid more than its bill: the figure is what the bank owes back (#1988).
-                val inCredit = isCard && account.balance.signum() < 0
+                val inCredit = isCard && showsAsCredit(account.balance)
                 val subtitle = listOfNotNull(
                     "••${account.accountLast4}".takeIf { account.accountLast4 != AccountBalanceEntity.WALLET_ACCOUNT_MARKER },
                     // The account's own type: a Current, Cash or Wallet account isn't "Savings".

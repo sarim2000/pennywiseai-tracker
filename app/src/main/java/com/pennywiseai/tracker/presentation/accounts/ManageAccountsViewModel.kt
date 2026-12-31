@@ -22,6 +22,7 @@ import com.pennywiseai.tracker.domain.model.toDatabaseString
 import com.pennywiseai.tracker.domain.spending.CardBillStatus
 import com.pennywiseai.tracker.domain.spending.CardBillsLoader
 import com.pennywiseai.tracker.ui.UiText
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -108,6 +109,12 @@ internal fun isAccountFormValid(bankName: String, last4: String, balance: String
         balance.toDoubleOrNull() != null &&
         // Switching to another type after typing a minus mustn't save it there.
         (type.canBeNegative || !balance.startsWith("-"))
+
+/**
+ * Whether a card's [balance] shows as credit: paid more than the bill, so the bank owes the
+ * difference (#1988). Never while amounts are hidden, as the label alone would give it away.
+ */
+internal fun showsAsCredit(balance: BigDecimal): Boolean = balance.signum() < 0 && !AmountPrivacy.hidden
 
 /** A card's limit: blank for none, else above zero. A limit of 0 would show as no credit left. */
 internal fun isCreditLimitValid(limit: String): Boolean =

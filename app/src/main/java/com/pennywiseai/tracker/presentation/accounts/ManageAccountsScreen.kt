@@ -856,7 +856,7 @@ private fun AccountsSummaryCards(
         if (creditCards.isNotEmpty()) {
             val owed = creditCards.sumByCurrency(currencySelector = ::accountCurrency, amountSelector = { it.balance })
             // Paid more than the bills, and nothing owed in any currency: the bank owes it back (#1988).
-            val inCredit = owed.values.none { it.isPositive } && owed.values.any { it.amount.signum() < 0 }
+            val inCredit = owed.values.none { it.isPositive } && owed.values.any { showsAsCredit(it.amount) }
             AccountsSummaryCard(
                 icon = Icons.Default.CreditCard,
                 label = stringResource(if (inCredit) R.string.card_credit_balance else R.string.manage_accounts_summary_owed),

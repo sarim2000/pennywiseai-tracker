@@ -52,8 +52,7 @@ internal fun CreditCardItem(
         0
     }
 
-    // Paid more than the bill: the bank owes the difference (#1988).
-    val inCredit = card.balance.signum() < 0
+    val inCredit = showsAsCredit(card.balance)
     val utilizationColor = when {
         limit != null && available.signum() < 0 -> MaterialTheme.colorScheme.error
         utilization > 30 -> MaterialTheme.colorScheme.warning

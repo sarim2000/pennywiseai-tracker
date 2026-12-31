@@ -465,7 +465,8 @@ internal fun EditAccountDialog(
     // A sum that isn't an amount ("5÷0") hands on blank: it mustn't save as "no limit".
     var limitNotAnAmount by remember { mutableStateOf(false) }
     // A minus already saved may stay as it is (a rename); a new one only where the type allows it.
-    val keepsNegative = account.balance.signum() < 0 && balanceText == account.balance.toString()
+    val keepsNegative = account.balance.signum() < 0 && balanceText == account.balance.toString() &&
+        selectedType == account.getAccountType()
     val isValid = bankNameText.isNotBlank() &&
         balanceText.toDoubleOrNull() != null &&
         (selectedType.canBeNegative || keepsNegative || !balanceText.startsWith("-")) &&

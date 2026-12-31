@@ -468,7 +468,7 @@ private fun CurrentBalanceCard(
                         color = MaterialTheme.colorScheme.error
                     )
                     billedSplit()
-                } else if (balance.signum() < 0) {
+                } else if (showsAsCredit(balance)) {
                     Spacer(modifier = Modifier.height(Spacing.xs))
                     Text(
                         text = stringResource(R.string.card_credit_balance_amount, CurrencyFormatter.formatCurrency(balance.abs(), accountCurrency)),
@@ -477,8 +477,7 @@ private fun CurrentBalanceCard(
                     )
                 }
             } else {
-                // Paid more than the bill: the bank owes the difference (#1988).
-                val inCredit = isCard && balance.signum() < 0
+                val inCredit = isCard && showsAsCredit(balance)
                 // Regular account layout
                 Text(
                     text = stringResource(

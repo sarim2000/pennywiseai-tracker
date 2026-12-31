@@ -108,9 +108,14 @@ internal fun eligibleBudgetMonthDismissals(keys: Set<String>, keepMonth: YearMon
  * Settings that can't be parsed start over, setup included, instead of crashing every launch
  * until the user clears the app's data and loses their transactions with it. App lock may
  * have been on, so it comes back on: whoever holds the phone's screen lock can turn it off.
+ * The saved step keeps setup open: with SMS access granted and none saved, the next launch
+ * would take this for an upgrade from before setup existed and finish it unseen.
  */
 internal val userPreferencesCorruptionHandler = ReplaceFileCorruptionHandler<Preferences> {
-    preferencesOf(UserPreferencesRepository.PreferencesKeys.APP_LOCK_ENABLED to true)
+    preferencesOf(
+        UserPreferencesRepository.PreferencesKeys.APP_LOCK_ENABLED to true,
+        UserPreferencesRepository.PreferencesKeys.ONBOARDING_STEP to "WELCOME",
+    )
 }
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(

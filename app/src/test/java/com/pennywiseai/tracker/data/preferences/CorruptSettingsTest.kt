@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.preferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.pennywiseai.tracker.presentation.onboarding.OnBoardingStep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,9 +36,9 @@ class CorruptSettingsTest {
     )
 
     @Test
-    fun `unreadable settings start over with app lock on, and it can be turned off`() = runBlocking {
+    fun `unreadable settings start over at setup with app lock on, and it can be turned off`() = runBlocking {
         val store = corruptStore(userPreferencesCorruptionHandler)
-        assertEquals(preferencesOf(lock to true), store.data.first())
+        assertEquals(preferencesOf(lock to true, stringPreferencesKey("onboarding_step") to OnBoardingStep.WELCOME.name), store.data.first())
         store.edit { it[lock] = false }
         assertEquals(false, store.data.first()[lock])
     }

@@ -64,6 +64,12 @@ class NetWorthTest {
     }
 
     @Test
+    fun `a card paid more than its bill adds to net worth`() {
+        val total = NetWorth.totals(listOf(account("1111", "1000"), account("3333", "-4890", type = "CREDIT", card = true))).single()
+        assertEquals(d("5890"), total.net)
+    }
+
+    @Test
     fun `each currency is its own total, never summed`() {
         val totals = NetWorth.totals(
             listOf(

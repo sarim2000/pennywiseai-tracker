@@ -282,6 +282,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
                             atmCashWallets = if (userPreferencesRepository.atmCashToWallet.first()) {
                                 accountBalanceRepository.getAllLatestBalancesOnce().cashWallets()
                             } else emptyList(),
+                            lastTry = recorder.givesUpOnFailedSaves,
                         )
                     } finally {
                         Trace.endSection()

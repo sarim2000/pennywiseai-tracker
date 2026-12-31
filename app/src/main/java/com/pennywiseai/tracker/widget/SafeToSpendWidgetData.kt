@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pennywiseai.tracker.data.preferences.blankOnCorruption
 import com.pennywiseai.tracker.domain.spending.SafeToSpendState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -48,7 +49,7 @@ internal fun safeToSpendSnapshot(state: SafeToSpendState?, today: LocalDate): Sa
         cardsNeedingBill = state.cardsNeedingBill.size,
     )
 
-private val Context.safeToSpendWidgetDataStore by preferencesDataStore(name = "widget_safe_to_spend")
+private val Context.safeToSpendWidgetDataStore by preferencesDataStore(name = "widget_safe_to_spend", corruptionHandler = blankOnCorruption)
 
 object SafeToSpendWidgetDataStore {
     private val DATA = stringPreferencesKey("safe_to_spend_json")

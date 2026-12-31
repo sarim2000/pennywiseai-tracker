@@ -6,12 +6,13 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pennywiseai.tracker.data.preferences.blankOnCorruption
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.math.BigDecimal
 
-private val Context.widgetDataStore by preferencesDataStore(name = "widget_budget_data")
+private val Context.widgetDataStore by preferencesDataStore(name = "widget_budget_data", corruptionHandler = blankOnCorruption)
 
 object BudgetWidgetDataStore {
 

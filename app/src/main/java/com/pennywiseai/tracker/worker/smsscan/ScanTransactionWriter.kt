@@ -42,7 +42,6 @@ import com.pennywiseai.tracker.domain.service.RuleEngine
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.toJavaLocalDateTime
@@ -94,7 +93,7 @@ internal class ScanRunContext(
     /**
      * (bank, last4) of every account that had a balance row when the scan started, taken
      * before a rebuild wipes any. A rule may move a row onto one of these whatever order
-     * the messages come in; the deferred balance rows may not exist yet.
+     * the messages come in; that account's own balance rows may not exist yet.
      */
     val trackedAccounts: Set<Pair<String, String>> = emptySet(),
 
@@ -103,6 +102,9 @@ internal class ScanRunContext(
 
     /** Cash wallets an ATM withdrawal is booked into (#1062); empty when that setting is off. */
     val atmCashWallets: List<AccountBalanceEntity> = emptyList(),
+
+    /** Messages that fail to save in this scan aren't read again: [ScanOutcomeRecorder.givesUpOnFailedSaves]. */
+    val lastTry: Boolean = false,
 )
 
 internal enum class SaveOutcome {
@@ -116,18 +118,11 @@ internal enum class SaveOutcome {
     FAILED
 }
 
-internal data class DeferredBalanceUpdate(
-    // Capture the rule-selected account, then check it again at consumption.
-    val input: DeferredBalanceInput,
-    val transactionId: Long
-)
-
 /**
  * The scan's save stage: everything that writes rows, called from one coroutine.
  *
  * Each entry point takes [BankAccountMergeStore.mutationMutex] itself and the pipeline never
- * holds it. The mutex is not reentrant, and a balance update must be sent outside it so the
- * consumer can drain a full channel.
+ * holds it: the mutex is not reentrant.
  */
 internal class ScanTransactionWriter(
     private val transactionRepository: TransactionRepository,
@@ -202,10 +197,8 @@ internal class ScanTransactionWriter(
         parsedInput: ParsedTransaction,
         sms: ScannedSms,
         stats: ProcessingStats,
-        balanceUpdates: SendChannel<DeferredBalanceUpdate>
     ): SaveOutcome = try {
-        var pendingBalance: DeferredBalanceUpdate? = null
-        val outcome = BankAccountMergeStore.mutationMutex.withLock {
+        BankAccountMergeStore.mutationMutex.withLock {
             coroutineScope {
                 val parsedMessage = bankAccountMerges.withNumberlessAccount(parsedInput) {
                     // A card's leftover row looks like an account until a rebuild re-reads its card.
@@ -293,8 +286,8 @@ internal class ScanTransactionWriter(
                     return@coroutineScope SaveOutcome.EXCLUDED
                 }
 
-                // Before the rules: a scan's balance rows land after its rows, so the guard
-                // below can't wait for them.
+                // Before the rules: this message's own balance row lands after them, and a card
+                // with no linked account never gets one, so the guard below can't wait for it.
                 parsed.accountLast4?.let {
                     ownAccounts += parsed.bankName to it
                     if (!parsed.isFromCard || parsed.type.toEntityType() == TransactionType.CREDIT) seenAccounts += parsed.bankName to it
@@ -336,7 +329,10 @@ internal class ScanTransactionWriter(
                             paysCard = duplicate.paysCard,
                             countsCardBill = duplicate.countsCardBill
                         )
-                        database.withTransaction {
+                        val balanceInput = if (manualTarget != null) null else parsedMessage.atEnqueuedAccount(
+                            parsed, replacement.copy(transactionType = bankView.transactionType)
+                        )
+                        saveWithBalance(balanceInput) { balance ->
                             manualAccounts.forEach { (bank, account) ->
                                 accountBalanceRepository.ensureManualOpening(bank, account)
                             }
@@ -346,20 +342,18 @@ internal class ScanTransactionWriter(
                             manualAccounts.forEach { (bank, account) ->
                                 accountBalanceRepository.settleManualBalance(bank, account, replacement)
                             }
+                            balance?.let { processBalanceUpdate(it, duplicate.id) }
                         }
                         if (SmsTransferLinker.linksAt(replacement.bankName)) rowsToSettle += duplicate.id
-                        val replacementView = replacement.copy(transactionType = bankView.transactionType)
-                        pendingBalance = if (manualTarget != null) null else parsedMessage.atEnqueuedAccount(parsed, replacementView)?.let {
-                            DeferredBalanceUpdate(it, duplicate.id)
-                        }
                         return@coroutineScope SaveOutcome.UPDATED_DUPLICATE
                     }
                     return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
                 }
 
-                // Retry is blocked by the saved hash, so the row, manual balances
-                // and subscription advance need to commit together.
-                val rowId = database.withTransaction {
+                // Retry is blocked by the saved hash, so the row and everything it
+                // brings with it need to commit together.
+                val balanceInput = if (manualTarget != null) null else parsedMessage.atEnqueuedAccount(parsed, bankView)
+                val rowId = saveWithBalance(balanceInput) { balance ->
                     manualAccounts.forEach { (bank, account) ->
                         accountBalanceRepository.ensureManualOpening(bank, account)
                     }
@@ -370,22 +364,17 @@ internal class ScanTransactionWriter(
                         manualAccounts.forEach { (bank, account) ->
                             accountBalanceRepository.settleManualBalance(bank, account, finalEntity)
                         }
+                        saveRuleApplications(id, ruleApps)
+                        balance?.let { processBalanceUpdate(it, id) }
                     }
                     id
                 }
                 if (rowId == -1L) return@coroutineScope SaveOutcome.SKIPPED_DUPLICATE
 
-                saveRuleApplications(rowId, ruleApps)
                 if (SmsTransferLinker.linksAt(finalEntity.bankName)) rowsToSettle += rowId
-                pendingBalance = if (manualTarget != null) null else parsedMessage.atEnqueuedAccount(parsed, bankView)?.let {
-                    DeferredBalanceUpdate(it, rowId)
-                }
                 SaveOutcome.SAVED
             }
         }
-        // Send outside the mutation lock so the balance consumer can drain a full channel.
-        pendingBalance?.let { balanceUpdates.send(it) }
-        outcome
     } catch (e: Exception) {
         if (e is CancellationException) throw e
         Log.e(TAG, "Error saving transaction: ${e.message}")
@@ -415,17 +404,30 @@ internal class ScanTransactionWriter(
 
     // ─── Balance update ───────────────────────────────────────────────────────
 
-    /** Takes the mutation lock itself; the pipeline's balance consumer never holds it. */
-    suspend fun applyBalanceUpdate(update: DeferredBalanceUpdate) = BankAccountMergeStore.mutationMutex.withLock {
-        processBalanceUpdate(update.input, update.transactionId)
+    /**
+     * Runs [write] in one database transaction, handing it [input] to book the balance in the
+     * same one. A failure leaves nothing, so the next scan tries both again. On the last try
+     * the transaction is saved without its balance rather than lost.
+     */
+    private suspend fun <T> saveWithBalance(
+        input: DeferredBalanceInput?,
+        write: suspend (balance: DeferredBalanceInput?) -> T
+    ): T {
+        if (input == null) return database.withTransaction { write(null) }
+        return try {
+            database.withTransaction { write(input) }
+        } catch (e: Exception) {
+            if (e is CancellationException || !scanContext.lastTry) throw e
+            Log.e(TAG, "Saving with the balance failed, saving without it: ${e.message}")
+            database.withTransaction { write(null) }
+        }
     }
 
     private suspend fun processBalanceUpdate(
         input: DeferredBalanceInput,
         rowId: Long
     ) {
-        // The transaction may have moved again since enqueue, including a merge
-        // that invalidated its original short-mask mapping. Follow the saved row.
+        // Follow the row as saved: what a duplicate kept may differ from the message.
         val current = transactionRepository.getTransactionById(rowId) ?: return
         val parsed = input.forSavedTransaction(bankAccountMerges.resolve(input.account), current) ?: return
         val accountLast4 = parsed.accountLast4 ?: run {
@@ -484,21 +486,13 @@ internal class ScanTransactionWriter(
             transactionRepository.clearBalanceAfter(rowId)
         }
 
-        // The save released the lock before this write. A card switched to Credit
-        // in between replayed this transaction into its new account already.
-        if (rowId != -1L &&
-            accountBalanceRepository.hasBalanceForTransaction(parsed.bankName, targetAccount, rowId)
-        ) {
-            return
-        }
-
         // The account keeps its own currency; a foreign-currency spend isn't
         // added to it (see BalanceCalculator.balanceAfter).
         val accountCurrency = existing?.currency
             ?: parsed.accountCurrency
             ?: parsed.currency
         // Moves from the balance just before this SMS in time, not the newest
-        // row: the scan's parallel parsers save out of order (#982).
+        // row: an older SMS can be saved after a newer one (#982).
         val saved = accountBalanceRepository.insertSmsTransactionBalance(
             parsed.bankName, targetAccount, current.dateTime, scanContext.rebuildStartedAt
         ) { before ->

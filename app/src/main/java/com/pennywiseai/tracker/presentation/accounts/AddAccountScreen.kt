@@ -292,7 +292,7 @@ fun AddAccountScreen(
                     formState.balance,
                     viewModel::updateBalance,
                     formState.currency,
-                    allowNegative = formState.accountType.canBeOverdrawn
+                    allowNegative = formState.accountType.canBeNegative
                 )
                 val balanceSum = balance.sumHint
                 TextField(
@@ -313,7 +313,13 @@ fun AddAccountScreen(
                     },
                     leadingIcon = { Icon(Icons.Default.Payments, contentDescription = null) },
                     isError = balanceSum?.isError == true,
-                    supportingText = balanceSum.orSupporting(),
+                    supportingText = balanceSum.orSupporting(
+                        if (credit) {
+                            { Text(stringResource(R.string.manage_accounts_outstanding_balance_hint)) }
+                        } else {
+                            null
+                        }
+                    ),
                     modifier = Modifier.fillMaxWidth().then(balance.modifier),
                     lineLimits = TextFieldLineLimits.SingleLine,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

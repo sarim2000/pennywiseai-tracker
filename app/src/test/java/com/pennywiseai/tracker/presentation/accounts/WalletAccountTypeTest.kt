@@ -41,6 +41,16 @@ class WalletAccountTypeTest {
     }
 
     @Test
+    fun `a card can be in credit, and a loan or cash cannot`() {
+        listOf(AccountType.SAVINGS, AccountType.CURRENT, AccountType.CREDIT).forEach {
+            assertTrue(isAccountFormValid("Bank", "1234", "-4890", it))
+        }
+        listOf(AccountType.LOAN, AccountType.CASH, AccountType.WALLET, AccountType.INVESTMENT).forEach {
+            assertFalse(isAccountFormValid("Bank", "1234", "-4890", it))
+        }
+    }
+
+    @Test
     fun `validity depends on the type, so switching type must recompute it`() {
         assertFalse(isAccountFormValid("Bank", "", "100", AccountType.SAVINGS))
         assertTrue(isAccountFormValid("Bank", "", "100", AccountType.WALLET))

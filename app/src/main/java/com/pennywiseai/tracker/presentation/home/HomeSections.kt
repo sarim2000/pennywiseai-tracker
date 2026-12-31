@@ -34,6 +34,7 @@ import com.pennywiseai.tracker.data.repository.GroupSummary
 import com.pennywiseai.tracker.domain.model.getAccountType
 import com.pennywiseai.tracker.domain.spending.CardTotals
 import com.pennywiseai.tracker.presentation.accounts.displayName
+import com.pennywiseai.tracker.presentation.accounts.showsAsCredit
 import com.pennywiseai.tracker.presentation.reimbursements.pendingByCurrency
 import com.pennywiseai.tracker.ui.components.AmountByCurrency
 import com.pennywiseai.tracker.ui.components.BrandIcon
@@ -407,10 +408,15 @@ internal fun HomeAccountsSection(
                 val isCard = index >= accountBalances.size
                 // Matches Manage Accounts' low-balance alert (#509).
                 val isLow = !isCard && account.lowBalanceThreshold?.let { account.balance <= it } == true
+                val inCredit = isCard && showsAsCredit(account.balance)
                 val subtitle = listOfNotNull(
                     "••${account.accountLast4}".takeIf { account.accountLast4 != AccountBalanceEntity.WALLET_ACCOUNT_MARKER },
                     // The account's own type: a Current, Cash or Wallet account isn't "Savings".
-                    if (isLow) stringResource(R.string.account_card_low_balance) else account.getAccountType().displayName()
+                    when {
+                        isLow -> stringResource(R.string.account_card_low_balance)
+                        inCredit -> stringResource(R.string.card_credit_balance)
+                        else -> account.getAccountType().displayName()
+                    }
                 ).joinToString(" · ")
                 GroupedRow(
                     position = ListItemPosition.from(index, rowCount),
@@ -426,9 +432,9 @@ internal fun HomeAccountsSection(
                     )
                     // A card's figure is what's owed on it, not its limit.
                     Text(
-                        text = account.formatBalance(),
+                        text = if (inCredit) account.copy(balance = account.balance.abs()).formatBalance() else account.formatBalance(),
                         style = PennyWiseText.amountRow,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = if (inCredit) MaterialTheme.colorScheme.income else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1
                     )
                 }

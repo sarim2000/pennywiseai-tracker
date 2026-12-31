@@ -46,6 +46,7 @@ import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -107,8 +108,27 @@ class SmsTransactionProcessorMoneyAlertsTest {
         cardBillMatcher = mockk(relaxed = true),
     )
 
+    /** Database transactions open right now, and how many were rolled back by a throw. */
+    private var openTransactions = 0
+    private var rolledBack = 0
+
+    @After
+    fun tearDown() = unmockkStatic(ROOM_COMPAT)
+
     @Before
     fun setUp() {
+        mockkStatic(ROOM_COMPAT)
+        coEvery { database.withTransaction(any<suspend () -> Any?>()) } coAnswers {
+            openTransactions++
+            try {
+                secondArg<suspend () -> Any?>().invoke()
+            } catch (e: Exception) {
+                rolledBack++
+                throw e
+            } finally {
+                openTransactions--
+            }
+        }
         justRun { widgets.refresh() }
         justRun { alerts.onTransactionSaved() }
         justRun { alerts.showLowBalance(any()) }
@@ -178,6 +198,51 @@ class SmsTransactionProcessorMoneyAlertsTest {
         verify(exactly = 1) { alerts.onTransactionSaved() }
         verify(exactly = 1) { alerts.showLowBalance(saved.captured) }
         assertEquals(BigDecimal("400"), saved.captured.balance)
+    }
+
+    @Test
+    fun `the row and its balance commit together, and the alert waits for the commit`() = runBlocking {
+        val openAt = mutableMapOf<String, Int>()
+        stubBalanceWrite(before = BigDecimal("900"))
+        coEvery { transactions.insertTransaction(any()) } answers { openAt["row"] = openTransactions; 42L }
+        coEvery { balances.insertSmsTransactionBalance(bank, account, any(), any(), any()) } answers {
+            openAt["balance"] = openTransactions
+            arg<(BigDecimal?) -> AccountBalanceEntity>(4).invoke(BigDecimal("900"))
+        }
+        every { alerts.showLowBalance(any()) } answers { openAt["alert"] = openTransactions }
+
+        assertTrue(processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY).success)
+
+        assertEquals(mapOf("row" to 1, "balance" to 1, "alert" to 0), openAt)
+        coVerify(exactly = 1) { database.withTransaction(any<suspend () -> Any?>()) }
+    }
+
+    @Test
+    fun `a balance that fails to save rolls the row back and reports the message as failed`() = runBlocking {
+        stubBalanceWrite(before = BigDecimal("900"))
+        coEvery { balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) } throws
+            IllegalStateException("disk full")
+
+        val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
+
+        assertTrue("worth trying again", result.failed && !result.settled)
+        assertEquals(1, rolledBack)
+        verify(exactly = 0) { alerts.onTransactionSaved() }
+        verify(exactly = 0) { alerts.showLowBalance(any()) }
+        verify(exactly = 0) { widgets.refresh() }
+    }
+
+    @Test
+    fun `an app's second notification of one payment is booked, one with its own reference isn't`() = runBlocking {
+        fun text(ref: Int) = "PKR 500.00 sent to DEMO RECIPIENT A/C *9901 via IBFT from FBL A/C *1234 on 06-FEB-2026 02:22 PM Ref # $ref."
+        val sender = "FaysalBank"
+        val at = 1_780_000_000_000L
+        val saved = com.pennywiseai.parser.core.bank.BankParserFactory.getParsers(sender)
+            .firstNotNullOf { it.parse(text(960855), sender, at) }.toEntity()
+        coEvery { transactions.getTransactionByAmountAndDate(any(), any(), any()) } returns listOf(saved)
+
+        assertTrue(processor.isNotificationBooked(sender, text(960855), at + 60_000))
+        assertFalse(processor.isNotificationBooked(sender, text(960856), at + 60_000))
     }
 
     @Test
@@ -360,18 +425,9 @@ class SmsTransactionProcessorMoneyAlertsTest {
         coEvery { balances.ensureManualOpening(any(), any()) } returns Unit
         coEvery { balances.settleManualBalance(any(), any(), any()) } returns Unit
 
-        val transactionExtension = "com.pennywiseai.tracker.data.database.RoomCompatKt"
-        mockkStatic(transactionExtension)
-        try {
-            coEvery { database.withTransaction(any<suspend () -> Long>()) } coAnswers {
-                secondArg<suspend () -> Long>().invoke()
-            }
-            val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
-            assertTrue(result.reason, result.success)
-            coVerify(exactly = 1) { database.withTransaction(any<suspend () -> Long>()) }
-        } finally {
-            unmockkStatic(transactionExtension)
-        }
+        val result = processor.saveParsedTransaction(parsed(balance = BigDecimal("400")), BODY)
+        assertTrue(result.reason, result.success)
+        coVerify(exactly = 1) { database.withTransaction(any<suspend () -> Any?>()) }
         // Pinned before the insert, or the recompute would absorb this row; an SMS
         // balance written behind the wallet's MANUAL row would never show (#1394).
         coVerifyOrder {
@@ -764,6 +820,7 @@ class SmsTransactionProcessorMoneyAlertsTest {
     )
 
     private companion object {
+        const val ROOM_COMPAT = "com.pennywiseai.tracker.data.database.RoomCompatKt"
         const val BODY = "Paid INR 50.00 at Juice Bar"
     }
 }

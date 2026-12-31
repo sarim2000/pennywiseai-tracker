@@ -73,7 +73,7 @@ internal data class DeferredBalanceInput(
         resolvedAccount.forDeferredBalance(saved)?.copy(type = type, amount = amount)
 }
 
-/** Capture rule-selected identity before a balance update leaves the save lock. */
+/** The account, type and amount a saved row's balance update books, after the rules. */
 internal fun ParsedTransaction.atEnqueuedAccount(
     resolvedInput: ParsedTransaction,
     saved: TransactionEntity
@@ -179,7 +179,7 @@ internal suspend fun TransactionEntity.movedOntoManualAccount(
     return (bank to account).takeIf { isManualAccount(bank, account) }
 }
 
-/** Route a queued bank balance to the transaction's current account after edits or merges. */
+/** Route a bank balance to the account the transaction was saved on. */
 internal fun ParsedTransaction.forDeferredBalance(saved: TransactionEntity): ParsedTransaction? {
     if (saved.isDeleted || saved.currency != currency) return null
     // A card suffix identifies the card itself; its account binding is resolved separately.

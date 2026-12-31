@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pennywiseai.tracker.data.preferences.blankOnCorruption
 import com.pennywiseai.tracker.data.repository.GoalProgress
 import com.pennywiseai.tracker.domain.goals.GoalTone
 import com.pennywiseai.tracker.domain.goals.fraction
@@ -95,7 +96,7 @@ fun singleGoalState(items: List<GoalWidgetItem>?, chosenId: Long?): SingleGoalSt
     else -> SingleGoalState.Shown(items.first())
 }
 
-private val Context.goalWidgetDataStore by preferencesDataStore(name = "widget_goals_data")
+private val Context.goalWidgetDataStore by preferencesDataStore(name = "widget_goals_data", corruptionHandler = blankOnCorruption)
 
 /** Snapshot of every non-archived goal, shared by both goal widgets. */
 object GoalWidgetDataStore {

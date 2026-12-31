@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pennywiseai.tracker.data.preferences.blankOnCorruption
 import com.pennywiseai.tracker.domain.challenges.ChallengeKind
 import com.pennywiseai.tracker.domain.challenges.ChallengeProgress
 import com.pennywiseai.tracker.domain.challenges.ChallengeRun
@@ -95,7 +96,7 @@ fun challengeWidgetSnapshot(
 private fun ChallengeRun.labelWith(label: (String) -> String): String? =
     categoryName?.takeIf { kind == ChallengeKind.CATEGORY_WEEK }?.let(label)
 
-private val Context.challengeWidgetDataStore by preferencesDataStore(name = "widget_challenge_data")
+private val Context.challengeWidgetDataStore by preferencesDataStore(name = "widget_challenge_data", corruptionHandler = blankOnCorruption)
 
 /** The latest [ChallengeWidgetSnapshot], written by [ChallengeWidgetUpdateWorker]. */
 object ChallengeWidgetDataStore {

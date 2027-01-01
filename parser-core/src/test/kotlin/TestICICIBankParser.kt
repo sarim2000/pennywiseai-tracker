@@ -198,6 +198,28 @@ class ICICIBankParserTest {
                 shouldParse = false
             ),
             ParserTestCase(
+                name = "Failed Autopay, account not debited (#2028)",
+                message = "Your account is not debited with Rs 845.32 towards HDFC Ergo Gener for Autopay due to cbs rejection 0116, RRN 700123456789-ICICI Bank.",
+                sender = "AX-ICICIT-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Failed Autopay, account has not been debited",
+                message = "Your account has not been debited with Rs 845.32 towards SAMPLE MERCHANT for Autopay, RRN 700123456789-ICICI Bank.",
+                sender = "AX-ICICIT-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "A real debit with a fraud notice still parses",
+                message = "ICICI Bank Acct XX123 debited for Rs 845.32 on 01-Jan-27; SAMPLE MERCHANT credited. If it was not debited by you, call 18002662.",
+                sender = "AX-ICICIT-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("845.32"),
+                    currency = "INR",
+                    type = TransactionType.EXPENSE
+                )
+            ),
+            ParserTestCase(
                 name = "Prepaid card OTP is not a transaction",
                 message = "123456 is One-Time Password for INR 478.00 transaction towards SAMPLE MERCHANT using ICICI Bank INR Prepaid Card XX1234. OTPs are SECRET. DO NOT disclose",
                 sender = "AX-ICICIT-S",

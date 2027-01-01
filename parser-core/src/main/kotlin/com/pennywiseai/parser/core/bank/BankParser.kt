@@ -63,6 +63,8 @@ abstract class BankParser {
         // follows that alert's own amount, and the alert must still parse.
         private val LOAN_AD = Regex("""^\D*\bloan\s+(?:of\s+)?up\s?to\s+(?:rs|inr|₹)""")
 
+        private val NOT_DEBITED = Regex("""\b(?:is|was|has|could)\s+not\s+(?:been\s+|be\s+)?debited\b(?!\s+by\b)""")
+        private val MONEY_RETURNED = Regex("""\b(?:credited|refund(?:ed)?|reversed)\b""")
         private val MONEY_MOVED = Regex("""\b(?:debited|credited|refund(?:ed)?|reversed)\b""")
 
         private val CURRENCY_BEFORE_AMOUNT = Regex("""([A-Z]{3})\s*[0-9,]+(?:\.\d{2})?""", RegexOption.IGNORE_CASE)
@@ -238,6 +240,13 @@ abstract class BankParser {
             lowerMessage.contains("already paid") &&
             !MONEY_MOVED.containsMatchIn(lowerMessage)
         ) {
+            return true
+        }
+
+        // Skip failed debits: "Your account is not debited with Rs … for Autopay due to cbs
+        // rejection" (#2028). A credit or refund in the same message is real money, and
+        // "was not debited by you" is a fraud notice under a real debit.
+        if (NOT_DEBITED.containsMatchIn(lowerMessage) && !MONEY_RETURNED.containsMatchIn(lowerMessage)) {
             return true
         }
 

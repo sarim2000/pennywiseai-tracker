@@ -12,10 +12,14 @@ on:
     - '!app/src/test/**'
     - 'core/**'
     - 'feature/**'
-    - 'parser-core/src/commonMain/**'
+    - 'parser-core/**'
+    - '!parser-core/src/test/**'
     - 'shared/**'
     - 'build-logic/**'
-    - 'gradle/libs.versions.toml'
+    - 'gradle/**'
+    - '*.gradle.kts'
+    - 'gradle.properties'
+    - 'compose_compiler_config.conf'
     - '.github/workflows/device-tests.yml'
   pull_request:
     branches: [ main ]

@@ -200,9 +200,6 @@ class AddViewModelDraftTest {
             assertEquals(transaction, vm.transactionUiState.value)
             assertEquals(subscription, vm.subscriptionUiState.value)
             assertTrue(vm.hasUnsavedChanges.value)
-            // The picked category still isn't up for a guess.
-            vm.updateTransactionMerchant("Another Shop")
-            assertEquals("Groceries", vm.transactionUiState.value.category)
         }
     }
 

@@ -393,6 +393,8 @@ class AddViewModel @Inject constructor(
         categoryChosen = draft.categoryChosen
         beforeScan = draft.beforeScan
         opened.value = draft.opened
+        // A lookup the restart cut short runs again.
+        refreshCategory()
     }
 
     /** Keeps both forms in the saved state once they're filled in, so a restart brings them back. */

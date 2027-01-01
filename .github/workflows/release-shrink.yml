@@ -1,0 +1,62 @@
+name: Release Shrink
+
+# Shrinks the release app with R8, which only release builds do. A library that refers to a
+# class it doesn't ship fails there, so a debug build passes and the release build doesn't.
+# Runs for what can cause that: dependencies, build files and keep rules.
+
+on:
+  push:
+    branches: [ main ]
+    paths: &paths
+    - '**/*.gradle.kts'
+    - 'gradle/**'
+    - 'gradle.properties'
+    - 'build-logic/**'
+    - 'app/proguard-rules.pro'
+    - '.github/workflows/release-shrink.yml'
+  pull_request:
+    branches: [ main ]
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.caching=true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  shrink:
+    name: Release Shrink
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+
+    - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      with:
+        # The action's default list includes the retired 'tools' package, which
+        # sdkmanager now rejects (exit 1). Everything else is fetched by Gradle.
+        packages: platform-tools
+
+    - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+    # Stops before packaging, so it needs no signing key.
+    - name: Shrink the standard release app
+      run: ./gradlew :app:minifyStandardReleaseWithR8 --build-cache

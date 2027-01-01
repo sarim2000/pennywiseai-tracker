@@ -44,3 +44,7 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.apache.harmony.**
 -dontwarn javax.xml.stream.**
+
+# Jakarta Mail's SASL logins (ImapGmailSource logs in with plain AUTHENTICATE over TLS): Android has no SASL.
+-dontwarn javax.security.sasl.**
+-dontwarn javax.security.auth.callback.NameCallback

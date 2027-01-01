@@ -231,6 +231,7 @@
     <string name="gmail_app_password_title">Get an app password</string>
     <string name="gmail_app_password_steps">1. Open Google\'s page and sign in as %1$s.\n2. Name it “PennyWise” and tap Create.\n3. Copy the 16 letters and come back here.\n\nGoogle only offers this when 2-Step Verification is on for your account.</string>
     <string name="gmail_app_password_open">Open Google\'s page</string>
+    <string name="gmail_app_password_change_address">Change address</string>
     <string name="gmail_app_password_label">Paste app password</string>
     <string name="gmail_app_password_help">Kept encrypted on this phone only</string>
     <string name="gmail_app_password_connect">Connect</string>

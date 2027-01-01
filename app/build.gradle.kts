@@ -144,6 +144,8 @@ android {
                 "META-INF/LICENSE.md",
                 "META-INF/LICENSE-notice.md",
                 "META-INF/NOTICE.md",
+                // Both mail jars list their stores here; ImapGmailSource makes its store directly.
+                "META-INF/{jakarta,javamail}.providers",
                 // BouncyCastle (via PDFBox) data files for post-quantum ciphers and X.509 path
                 // review. R8 strips every class that reads them, so they were 4 MB of dead APK.
                 "org/bouncycastle/**",

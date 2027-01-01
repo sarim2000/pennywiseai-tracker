@@ -8,6 +8,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +101,14 @@ internal fun AppPasswordSheet(viewModel: GmailViewModel, knownAddress: String, o
             Text(stringResource(R.string.gmail_app_password_steps, address.trim()))
             OutlinedButton(onClick = openPage, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.gmail_app_password_open))
+            }
+            TextButton(
+                onClick = { onPassword = false; error = null },
+                enabled = !checking,
+                modifier = Modifier.fillMaxWidth(),
+                shapes = ButtonDefaults.shapes()
+            ) {
+                Text(stringResource(R.string.gmail_app_password_change_address))
             }
             OutlinedTextField(
                 value = password,

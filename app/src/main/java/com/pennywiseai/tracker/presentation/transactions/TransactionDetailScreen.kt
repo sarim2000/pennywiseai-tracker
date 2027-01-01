@@ -261,7 +261,7 @@ fun TransactionDetailScreen(
     val reread by viewModel.reread.collectAsStateWithLifecycle()
     transaction?.let { txn ->
         reread?.let {
-            RereadDialog(
+            RereadSheet(
                 transaction = txn,
                 reread = it,
                 onApply = viewModel::applyReread,

@@ -172,6 +172,10 @@
     <string name="reread_amount">Amount</string>
     <string name="reread_type">Type</string>
     <string name="reread_type_category">Type and category</string>
+    <!-- %1$s is the old value, e.g. "Was ₹25" -->
+    <string name="reread_was">Was %1$s</string>
+    <!-- %1$s and %2$s are transaction types, e.g. Expense and Transfer -->
+    <string name="reread_other_type">The message reads as %1$s, but this is saved as %2$s. If that\'s wrong, change the type with Edit.</string>
     <string name="reread_apply">Update</string>
     <string name="reread_same_title">Nothing to update</string>
     <string name="reread_same">The message still reads the same way. If that\'s wrong, report it so it can be fixed.</string>

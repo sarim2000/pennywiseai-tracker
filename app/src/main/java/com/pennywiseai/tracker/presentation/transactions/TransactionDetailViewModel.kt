@@ -1415,8 +1415,8 @@ class TransactionDetailViewModel @Inject constructor(
         viewModelScope.launch {
             val read = withContext(Dispatchers.Default) { runCatching { txn.readAgain() }.getOrNull() }
             val fresh = read?.let { asSavedToday(it) }?.let {
-                // "UPI Payment" or no shop at all says nothing about the one the row has.
-                if (LearnCategoryUseCase.isPlaceholderMerchant(read.merchantName)) it.copy(merchantName = txn.merchantName) else it
+                // "UPI Payment" or no shop at all says nothing about the one the row has, unless a rule named it.
+                if (LearnCategoryUseCase.isPlaceholderMerchant(it.merchantName)) it.copy(merchantName = txn.merchantName) else it
             }
             // A split's parts are spending categories: they can't follow the row to another kind.
             val typeLocked = fresh != null && txn.categoryGoesWith(fresh.transactionType) && transactionRepository.hasSplits(txn.id)

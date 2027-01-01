@@ -2,12 +2,6 @@ package com.pennywiseai.tracker.presentation.transactions
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -19,12 +13,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
@@ -32,6 +27,10 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.mapper.formatAmount
 import com.pennywiseai.tracker.data.mapper.toEntity
 import com.pennywiseai.tracker.domain.usecase.LearnCategoryUseCase
+import com.pennywiseai.tracker.ui.components.FormSheetButtons
+import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
+import com.pennywiseai.tracker.ui.components.cards.GroupedRow
+import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.theme.Spacing
 import java.time.ZoneId
 
@@ -70,7 +69,7 @@ internal fun TransactionEntity.categoryGoesWith(type: TransactionType): Boolean 
     transactionType !in LearnCategoryUseCase.sameKind(type)
 
 @Composable
-internal fun RereadDialog(
+internal fun RereadSheet(
     transaction: TransactionEntity,
     reread: Reread,
     onApply: (Set<RereadField>) -> Unit,
@@ -78,11 +77,19 @@ internal fun RereadDialog(
     onDismiss: () -> Unit,
 ) {
     val fresh = reread.fresh
+    // Says so rather than "the same": this part is the user's to change, in Edit.
+    val otherType = fresh?.transactionType?.takeIf { it != transaction.transactionType && RereadField.TYPE !in reread.changes }?.let {
+        stringResource(
+            R.string.reread_other_type,
+            stringResource(transactionTypeLabel(it)),
+            stringResource(transactionTypeLabel(transaction.transactionType))
+        )
+    }
     if (fresh == null || reread.changes.isEmpty()) {
         AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.reread_same_title)) },
-            text = { Text(stringResource(if (fresh == null) R.string.reread_unreadable else R.string.reread_same)) },
+            text = { Text(otherType ?: stringResource(if (fresh == null) R.string.reread_unreadable else R.string.reread_same)) },
             confirmButton = {
                 TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.reread_ok)) }
             },
@@ -93,58 +100,64 @@ internal fun RereadDialog(
         return
     }
     var picked by remember(reread) { mutableStateOf(reread.changes) }
-    AlertDialog(
+    PennyWiseFormSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.reread_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text(stringResource(R.string.reread_body))
-                reread.changes.forEach { field ->
-                    val (label, before, after) = when (field) {
-                        RereadField.MERCHANT -> Triple(R.string.reread_merchant, transaction.merchantName, fresh.merchantName)
-                        RereadField.AMOUNT -> Triple(R.string.reread_amount, transaction.formatAmount(), fresh.formatAmount())
-                        RereadField.TYPE -> {
-                            val withCategory = transaction.categoryGoesWith(fresh.transactionType)
-                            val (was, now) = listOf(transaction, fresh).map {
-                                val type = stringResource(transactionTypeLabel(it.transactionType))
-                                if (withCategory) "$type · ${it.category}" else type
-                            }
-                            Triple(if (withCategory) R.string.reread_type_category else R.string.reread_type, was, now)
+        title = stringResource(R.string.reread_title),
+        subtitle = stringResource(R.string.reread_body),
+        actions = {
+            FormSheetButtons(
+                dismissText = stringResource(R.string.txn_detail_action_cancel),
+                confirmText = stringResource(R.string.reread_apply),
+                confirmEnabled = picked.isNotEmpty(),
+                onConfirm = { onApply(picked) },
+            )
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.Layout.groupedListGap)) {
+            reread.changes.forEachIndexed { index, field ->
+                val (label, before, after) = when (field) {
+                    RereadField.MERCHANT -> Triple(R.string.reread_merchant, transaction.merchantName, fresh.merchantName)
+                    RereadField.AMOUNT -> Triple(R.string.reread_amount, transaction.formatAmount(), fresh.formatAmount())
+                    RereadField.TYPE -> {
+                        val withCategory = transaction.categoryGoesWith(fresh.transactionType)
+                        val (was, now) = listOf(transaction, fresh).map {
+                            val type = stringResource(transactionTypeLabel(it.transactionType))
+                            if (withCategory) "$type · ${it.category}" else type
                         }
+                        Triple(if (withCategory) R.string.reread_type_category else R.string.reread_type, was, now)
                     }
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .toggleable(field in picked, role = Role.Checkbox) { picked = if (it) picked + field else picked - field },
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(checked = field in picked, onCheckedChange = null)
-                        Column {
-                            Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
-                            Text(
-                                before,
-                                style = MaterialTheme.typography.bodyMedium,
-                                textDecoration = TextDecoration.LineThrough
-                            )
-                            Text(
-                                after,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                }
+                val checked = field in picked
+                GroupedRow(
+                    position = ListItemPosition.from(index, reread.changes.size),
+                    onClick = { picked = if (checked) picked - field else picked + field },
+                    // The sheet is surfaceContainerLow, the row's default: lift it off.
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    // The Checkbox has no callback, so the row carries the state TalkBack reads.
+                    modifier = Modifier.semantics {
+                        role = Role.Checkbox
+                        toggleableState = ToggleableState(checked)
+                    },
+                ) {
+                    Checkbox(checked = checked, onCheckedChange = null)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(after, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(R.string.reread_was, before),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onApply(picked) }, enabled = picked.isNotEmpty(), shapes = ButtonDefaults.shapes()) {
-                Text(stringResource(R.string.reread_apply))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.txn_detail_action_cancel)) }
-        },
-    )
+        }
+        otherType?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }

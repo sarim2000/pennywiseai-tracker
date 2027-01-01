@@ -131,6 +131,13 @@ class RereadMessageTest {
         )
         assertEquals("UPI Payment", read.readAgain()!!.merchantName.replace("Upi", "UPI"))
         assertEquals(emptySet<RereadField>(), reread(read))
+        // Unless the user's own rule names it.
+        val rule = TransactionRule(
+            name = "r",
+            conditions = listOf(RuleCondition(TransactionField.SMS_TEXT, ConditionOperator.CONTAINS, "UPI")),
+            actions = listOf(RuleAction(TransactionField.MERCHANT, ActionType.SET, "Corner Shop")),
+        )
+        assertEquals(setOf(RereadField.MERCHANT), reread(read, listOf(rule)))
     }
 
     @Test

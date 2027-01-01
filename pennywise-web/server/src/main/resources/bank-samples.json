@@ -418,6 +418,17 @@
       "reference": "ABC123456",
       "balance": "8000.00"
     },
+    "Credit Agricole Egypt": {
+      "sender": "CA-Egypt",
+      "message": "Your card/account 8765 was credited by EGP50.00 on 15/03 11:58 - IPN transfer from تجربة ا*** ref 1b2c3d4e. For details check banki Mobile",
+      "currency": "EGP",
+      "amount": "50.00",
+      "type": "INCOME",
+      "merchant": "تجربة ا***",
+      "accountLast4": "8765",
+      "reference": "1b2c3d4e",
+      "balance": null
+    },
     "Dashen Bank": {
       "sender": "DashenBank",
       "message": "Dear Customer, You have received ETB 525.00 from telebirr account number 251922222222 Ref No:2209012000164277  on 01/09/2022 11:47:11 to your bank account '5387*****9011'. Your account balance is ETB 543.49. Dashen Bank - Always one step ahead!",
@@ -483,6 +494,17 @@
       "accountLast4": "1234",
       "reference": null,
       "balance": null
+    },
+    "Egypt Post": {
+      "sender": "EGYPT POST",
+      "message": "تم خصم 79EGP من البطاقة رقم 4321 عند TEST Prime EG يوم 15-03 الساعة 11:45 المتاح 20.50 جم للمزيد اتصل ب 00000",
+      "currency": "EGP",
+      "amount": "79",
+      "type": "EXPENSE",
+      "merchant": "TEST Prime EG",
+      "accountLast4": "4321",
+      "reference": null,
+      "balance": "20.50"
     },
     "Emirates Islamic": {
       "sender": "EI SMS",
@@ -626,6 +648,17 @@
       "accountLast4": "4567",
       "reference": null,
       "balance": "85472.75"
+    },
+    "Housing & Development Bank": {
+      "sender": "HDB t 19995",
+      "message": "Dear Valued Customer, you have received an IPN Transfer of EGP 750.50 from TEST PERSON with transaction no. FT00000ABCDE on 2026-03-15. Should you require further information, please call 00000.",
+      "currency": "EGP",
+      "amount": "750.50",
+      "type": "INCOME",
+      "merchant": "TEST PERSON",
+      "accountLast4": null,
+      "reference": "FT00000ABCDE",
+      "balance": null
     },
     "Huntington Bank": {
       "sender": "Huntington Bank",

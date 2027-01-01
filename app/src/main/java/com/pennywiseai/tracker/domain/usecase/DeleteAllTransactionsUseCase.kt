@@ -1,7 +1,8 @@
 package com.pennywiseai.tracker.domain.usecase
 
-import com.pennywiseai.tracker.data.database.withTransaction
 import com.pennywiseai.tracker.data.database.PennyWiseDatabase
+import com.pennywiseai.tracker.data.database.withTransaction
+import com.pennywiseai.tracker.data.email.EmailDerivedData
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import javax.inject.Inject
@@ -41,7 +42,8 @@ import javax.inject.Singleton
 open class DeleteAllTransactionsUseCase @Inject constructor(
     private val database: PennyWiseDatabase,
     private val transactionRepository: TransactionRepository,
-    private val accountBalanceRepository: AccountBalanceRepository
+    private val accountBalanceRepository: AccountBalanceRepository,
+    private val emailDerived: EmailDerivedData
 ) {
     internal open suspend fun <R> runInTransaction(block: suspend () -> R): R =
         database.withTransaction(block)
@@ -65,7 +67,13 @@ open class DeleteAllTransactionsUseCase @Inject constructor(
      *   the user confirmed. Re-checked inside the transaction so the delete either
      *   removes exactly what was authorised or removes nothing at all.
      */
-    suspend operator fun invoke(expectedCount: Int): Result = runInTransaction {
+    suspend operator fun invoke(expectedCount: Int): Result {
+        // The rows that show email was read are about to go; the balances it moved stay.
+        emailDerived.guard()
+        return deleteAll(expectedCount)
+    }
+
+    private suspend fun deleteAll(expectedCount: Int): Result = runInTransaction {
         val actual = transactionRepository.countAllTransactions()
         if (actual != expectedCount) {
             return@runInTransaction Result.CountChanged(expectedCount, actual)

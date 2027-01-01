@@ -14,5 +14,6 @@
         <!-- Sealed with a Keystore key that never leaves this device: on a new phone it
              can't be opened, so it stays behind and the passphrase is entered there. -->
         <exclude domain="file" path="datastore/folder_backup_encryption.preferences_pb" />
+        <exclude domain="file" path="datastore/gmail_app_password.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>

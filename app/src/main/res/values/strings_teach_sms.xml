@@ -29,7 +29,7 @@
     <string name="teach_saved">Added. Similar messages will ask before they\'re added.</string>
     <string name="teach_added">Added.</string>
     <string name="teach_settled">Not added: it\'s already there, or your settings skip it.</string>
-    <string name="teach_booking_failed">Couldn\'t add it. It\'s still in Unrecognized SMS.</string>
+    <string name="teach_booking_failed">Couldn\'t add it. It\'s still in Unrecognized messages.</string>
     <string name="teach_format_changed">New format from this sender. Teach it too.</string>
     <!-- Under a notification from an app the user tracks, next to the Teach button and the report icon -->
     <string name="teach_unreadable">PennyWise couldn\'t read this one. Teach it or report it.</string>

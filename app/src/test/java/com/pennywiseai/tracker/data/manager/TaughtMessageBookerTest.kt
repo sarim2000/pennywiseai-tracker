@@ -93,6 +93,31 @@ class TaughtMessageBookerTest {
         assertFalse(booker.formatChanged(hdfc, body, 1L))
     }
 
+    private val iciciEmail = "ICICI EMAIL"
+    private val email = "ICICI Bank Acct XX123 debited for Rs 250.00 on 30-Dec-26; TEST STORE credited. UPI:100000000001."
+
+    @Test
+    fun `an email from a bank not proven yet is read by its parser and waits, HDFC's doesn't`() {
+        every { store.forSender(any()) } returns emptyList()
+        assertEquals(0, java.math.BigDecimal("250").compareTo(booker.read(iciciEmail, email, 1L)!!.amount))
+        assertNull(booker.read("HDFC EMAIL", "Rs.50.00 is debited from your account ending 1234 towards VPA x@hdfcbank (TEST CAFE) on 29-12-26.", 1L))
+    }
+
+    @Test
+    fun `a waiting email goes once its payment is saved from the SMS, and only then`() = runBlocking {
+        every { store.forSender(any()) } returns emptyList()
+        val sms = UnrecognizedSmsEntity(id = 5, sender = iciciEmail, smsBody = email, receivedAt = LocalDateTime.of(2026, 12, 30, 10, 0))
+        every { waiting.getAllVisible() } returns kotlinx.coroutines.flow.flowOf(listOf(sms, sms.copy(id = 6, sender = sender, smsBody = sample)))
+        coEvery { processor.isBookedElsewhere(any()) } returns false
+        booker.settleBookedEmails()
+        coVerify(exactly = 0) { waiting.settle(any(), any(), any()) }
+
+        coEvery { processor.isBookedElsewhere(any()) } returns true
+        booker.settleBookedEmails()
+        coVerify(exactly = 1) { waiting.settle(any(), any(), any()) }
+        coVerify { waiting.settle(iciciEmail, email, any()) }
+    }
+
     @Test
     fun `the learned account fills in when the message names none`() {
         every { learned.accountFor(sender) } returns LearnedSendersStore.Account("My Bank", "4321", "SAR")

@@ -10,11 +10,15 @@ import com.pennywiseai.tracker.aiaccess.AiSessionService
 import com.pennywiseai.tracker.aiaccess.AiSessionState
 import com.pennywiseai.tracker.aiaccess.AiWriteAccess
 import com.pennywiseai.tracker.billing.EntitlementGate
+import com.pennywiseai.tracker.data.email.EmailDerivedData
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -36,12 +40,17 @@ class AiAccessViewModel @Inject constructor(
     sessionState: AiSessionState,
     entitlementGate: EntitlementGate,
     private val writeAccess: AiWriteAccess,
+    emailDerived: EmailDerivedData,
 ) : ViewModel() {
 
     val isProEntitled: StateFlow<Boolean> = entitlementGate.isProEntitled
     val session = sessionState.session
     val relayUrl: StateFlow<String> = relay.relayUrl
     val allowChanges: StateFlow<Boolean> = writeAccess.allowed
+
+    /** Email reading was used, so part of the data is kept from AI apps. */
+    val emailKeptBack: StateFlow<Boolean> = flow { emit(emailDerived.guard().active) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     fun setAllowChanges(allowed: Boolean) = writeAccess.set(allowed)
 

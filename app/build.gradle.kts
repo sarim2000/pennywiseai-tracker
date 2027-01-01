@@ -144,6 +144,8 @@ android {
                 "META-INF/LICENSE.md",
                 "META-INF/LICENSE-notice.md",
                 "META-INF/NOTICE.md",
+                // Both mail jars list their stores here; ImapGmailSource makes its store directly.
+                "META-INF/{jakarta,javamail}.providers",
             )
         }
     }
@@ -342,6 +344,13 @@ dependencies {
 
     // Google Play In-App Reviews (only for standard flavor)
     "standardImplementation"(libs.review)
+
+    // Gmail over IMAP with an app password, for the build without Play services. R8 drops it from the other.
+    implementation(libs.angus.mail) { exclude(group = "org.eclipse.angus", module = "angus-activation") }
+    implementation(libs.angus.gimap) { exclude(group = "org.eclipse.angus", module = "angus-mail") }
+
+    // Gmail read-only authorization for bank alert emails (only for standard flavor)
+    "standardImplementation"(libs.play.services.auth)
 
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)

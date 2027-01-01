@@ -22,6 +22,7 @@ import com.pennywiseai.tracker.data.database.rules.MerchantSuggestion
 import com.pennywiseai.tracker.data.database.rules.MerchantSuggestions
 import com.pennywiseai.tracker.data.database.rules.isPairedTransferLeg
 import com.pennywiseai.tracker.data.database.rules.ledgerType
+import com.pennywiseai.tracker.data.email.BankEmailSenders
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.ledger.resolvedCurrency
 import com.pennywiseai.tracker.data.preferences.AccountOrderStore
@@ -1057,6 +1058,7 @@ class AddViewModel @Inject constructor(
                         receiptPath = receiptPath,
                         budgetCategory = state.budgetCategory,
                         budgetImpactType = state.budgetImpactType,
+                        emailSender = suggestedByEmail(),
                         joinTrip = state.joinTrip
                     )
                 } finally {
@@ -1096,6 +1098,10 @@ class AddViewModel @Inject constructor(
             else -> _transactionUiState.update { it.copy(isLoading = false, error = outcome.message(failedMessage)) }
         }
     }
+
+    /** The sender of the email the form was filled in from, or null when it wasn't one. */
+    private suspend fun suggestedByEmail(): String? =
+        unrecognizedSmsId?.let { unrecognizedSmsRepository.getById(it) }?.sender?.takeIf(BankEmailSenders::isEmailSender)
 
     /**
      * Booked from an SMS suggestion (#994): it's no longer an unrecognized message,
@@ -1140,6 +1146,7 @@ class AddViewModel @Inject constructor(
                     // under the name typed while it was an Investment entry.
                     category = if (to.isInvestment && !from.isInvestment) "Investment" else "Others",
                     merchant = state.merchant.trim().takeIf { it.isNotEmpty() && to.isInvestment && !from.isInvestment } ?: "Transfer",
+                    emailSender = suggestedByEmail(),
                     received = if (state.crossesCurrencies) Money(BigDecimal(state.receivedAmount), to.currency) else null
                 ).also { savedId = it }
             }

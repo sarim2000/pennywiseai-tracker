@@ -33,6 +33,8 @@ navigationevent = "1.2.0"
 opencsv = "5.12.0"
 pdfboxAndroid = "2.0.27.0"
 review = "2.0.2"
+playServicesAuth = "21.3.0"
+angusMail = "2.0.5"
 roomVersion = "3.0.3"
 sqliteVersion = "2.7.1"
 # litertlm >= 0.14 is built with -Xjvm-default=all and calls
@@ -143,6 +145,9 @@ mockk-android = { module = "io.mockk:mockk-android", version.ref = "mockk" }
 opencsv = { module = "com.opencsv:opencsv", version.ref = "opencsv" }
 pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfboxAndroid" }
 review = { module = "com.google.android.play:review", version.ref = "review" }
+angus-mail = { module = "org.eclipse.angus:jakarta.mail", version.ref = "angusMail" }
+angus-gimap = { module = "org.eclipse.angus:gimap", version.ref = "angusMail" }
+play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
 
 haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }

@@ -78,14 +78,17 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
     /** Apply a specific rule to all past transactions */
     suspend fun applyRuleToAllTransactions(
         rule: TransactionRule,
+        /** Rows to leave as they are, and out of every count. */
+        skip: (TransactionEntity) -> Boolean = { false },
         onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> }
-    ): BatchApplyResult = applyPaged(listOf(rule), onlyNeedingCategory = false, onProgress)
+    ): BatchApplyResult = applyPaged(listOf(rule), onlyNeedingCategory = false, onProgress, skip)
 
     /** Apply a specific rule to the transactions that still need a category */
     suspend fun applyRuleToUncategorizedTransactions(
         rule: TransactionRule,
+        skip: (TransactionEntity) -> Boolean = { false },
         onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> }
-    ): BatchApplyResult = applyPaged(listOf(rule), onlyNeedingCategory = true, onProgress)
+    ): BatchApplyResult = applyPaged(listOf(rule), onlyNeedingCategory = true, onProgress, skip)
 
     /** Apply all active rules to all past transactions */
     suspend fun applyAllActiveRulesToTransactions(
@@ -108,7 +111,8 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
     private suspend fun applyPaged(
         rules: List<TransactionRule>,
         onlyNeedingCategory: Boolean,
-        onProgress: (processed: Int, total: Int) -> Unit
+        onProgress: (processed: Int, total: Int) -> Unit,
+        skip: (TransactionEntity) -> Boolean = { false }
     ): BatchApplyResult {
         // Rows that arrive during the run already had the rules applied on their way in.
         val upTo = transactionRepository.maxLiveTransactionId() ?: return BatchApplyResult(0, 0)
@@ -173,7 +177,7 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
                 onProgress(scanned, maxOf(total, scanned))
 
                 // Skip deleted rows, and rows that aren't waiting for a category when asked (same test as the list's "?")
-                if (transaction.isDeleted) continue
+                if (transaction.isDeleted || skip(transaction)) continue
                 if (onlyNeedingCategory && !transaction.awaitsCategoryForRules()) continue
                 totalProcessed++
 
@@ -251,7 +255,8 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
      */
     suspend fun previewRuleApplication(
         rule: TransactionRule,
-        maxSamples: Int = 20
+        maxSamples: Int = 20,
+        skip: (TransactionEntity) -> Boolean = { false }
     ): DryRunResult {
         val upTo = transactionRepository.maxLiveTransactionId()
             ?: return DryRunResult(0, 0, 0, 0, emptyList())
@@ -272,7 +277,7 @@ class ApplyRulesToPastTransactionsUseCase @Inject constructor(
             val tagsByTransaction = tagRepository.getTagNamesFor(page.map { it.id })
 
             for (transaction in page) {
-                if (transaction.isDeleted) continue
+                if (transaction.isDeleted || skip(transaction)) continue
                 totalScanned++
 
                 val smsBody = transaction.ruleSmsText

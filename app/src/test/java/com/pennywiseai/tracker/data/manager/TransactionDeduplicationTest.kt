@@ -231,6 +231,51 @@ class TransactionDeduplicationTest {
     }
 
     @Test
+    fun `alert email after the sms is the same charge, two emails are two charges`() {
+        val aliases = com.pennywiseai.tracker.data.email.BankEmailSenders.aliases
+        val fromSms = transaction(id = 1, smsSender = "AD-HDFCBK-S")
+        val email = transaction(id = 2, smsSender = "HDFC EMAIL")
+
+        assertTrue(TransactionDeduplication.isBookedByOtherChannel(email, listOf(fromSms), aliases))
+        assertFalse(TransactionDeduplication.isBookedByOtherChannel(email, listOf(email.copy(id = 3)), aliases))
+    }
+
+    @Test
+    fun `alert email with the sms reference is the same charge whatever its merchant wording`() {
+        val aliases = com.pennywiseai.tracker.data.email.BankEmailSenders.aliases
+        val fromSms = transaction(id = 1, smsSender = "AD-HDFCBK-S", merchantName = "Sky Prints")
+        val email = transaction(id = 2, smsSender = "HDFC EMAIL", merchantName = "pay.y@okexample")
+
+        assertTrue(TransactionDeduplication.isBookedByOtherChannel(email, listOf(fromSms), aliases))
+        assertFalse(
+            TransactionDeduplication.isBookedByOtherChannel(email.copy(amount = BigDecimal("1.00")), listOf(fromSms), aliases)
+        )
+    }
+
+    @Test
+    fun `an email and an sms with different UPI references are two payments`() {
+        val aliases = setOf("HDFC EMAIL")
+        val email = transaction(id = 1, bankName = "HDFC Bank", accountNumber = "1234", smsSender = "HDFC EMAIL").copy(reference = "123456789012")
+        val sms = transaction(id = 2, bankName = "HDFC Bank", accountNumber = "1234", smsSender = "VM-HDFCBK").copy(reference = "123456789013")
+        assertFalse(TransactionDeduplication.isBookedByOtherChannel(sms, listOf(email), aliases))
+        assertTrue(TransactionDeduplication.isBookedByOtherChannel(sms.copy(reference = null), listOf(email), aliases))
+    }
+
+    @Test
+    fun `the other side of a transfer shares the reference but is kept`() {
+        val aliases = com.pennywiseai.tracker.data.email.BankEmailSenders.aliases
+        val debitSms = transaction(id = 1, smsSender = "AD-HDFCBK-S", merchantName = "Self").copy(accountNumber = null, transactionType = TransactionType.EXPENSE)
+        val creditEmail = transaction(id = 2, smsSender = "HDFC EMAIL", merchantName = "Own").copy(transactionType = TransactionType.INCOME)
+
+        assertFalse(TransactionDeduplication.isBookedByOtherChannel(creditEmail, listOf(debitSms), aliases))
+        assertFalse(
+            TransactionDeduplication.isBookedByOtherChannel(
+                creditEmail.copy(transactionType = TransactionType.EXPENSE, bankName = "ICICI Bank"), listOf(debitSms), aliases
+            )
+        )
+    }
+
+    @Test
     fun `two identical sms charges are both kept`() {
         // Two real purchases a minute apart — only a row from the other channel counts.
         val aliases = setOf("Huntington")

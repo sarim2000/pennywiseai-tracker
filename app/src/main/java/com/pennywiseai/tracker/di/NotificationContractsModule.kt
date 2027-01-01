@@ -1,8 +1,10 @@
 package com.pennywiseai.tracker.di
 
+import com.pennywiseai.tracker.data.email.EmailSuggestions
 import com.pennywiseai.tracker.data.manager.ConscienceNotificationActions
 import com.pennywiseai.tracker.data.repository.UnrecognizedSmsAlerts
 import com.pennywiseai.tracker.receiver.ReceiverConscienceNotificationActions
+import com.pennywiseai.tracker.receiver.ReceiverEmailSuggestions
 import com.pennywiseai.tracker.receiver.ReceiverUnrecognizedSmsAlerts
 import dagger.Binds
 import dagger.Module
@@ -21,4 +23,7 @@ abstract class NotificationContractsModule {
 
     @Binds
     abstract fun bindUnrecognizedSmsAlerts(impl: ReceiverUnrecognizedSmsAlerts): UnrecognizedSmsAlerts
+
+    @Binds
+    abstract fun bindEmailSuggestions(impl: ReceiverEmailSuggestions): EmailSuggestions
 }

@@ -109,6 +109,17 @@ class SmsBalanceOrderTest {
         }
     }
 
+    @Test
+    fun `a closing balance that arrives late corrects the payments made since`() {
+        anchor(at(1, 9, 0), "1000")
+        sms(1, at(3, 9, 0), TransactionType.EXPENSE, "100")
+
+        // The bank emails the 2nd's closing balance on the 3rd, after that day's payment.
+        runBlocking { repo.insertBalanceUpdate(BANK, ACCT, BigDecimal("800"), at(2, 23, 59), rebaseLater = true) }
+
+        assertEquals(listOf("1000", "800", "700"), rows.sortedBy { it.timestamp }.map { it.balance.toPlainString() })
+    }
+
     /** A signed delta row stamped "now", as a manual add or a delete/edit writes. */
     private fun delta(
         time: LocalDateTime, transactionId: Long, balance: String, creditLimit: String? = null,

@@ -45,6 +45,8 @@ class AddTransactionUseCase @Inject constructor(
         receiptPath: String? = null,
         budgetCategory: String? = null,
         budgetImpactType: BudgetImpactType? = null,
+        /** The email sender this was filled in from, so the row stays marked as email's; null for anything else. */
+        emailSender: String? = null,
         /** False to stay out of a running trip. */
         joinTrip: Boolean = true,
         /** False when the caller shows the amount itself, where the Chat tab's chip would sit. */
@@ -65,6 +67,7 @@ class AddTransactionUseCase @Inject constructor(
         receiptPath = receiptPath,
         budgetCategory = budgetCategory,
         budgetImpactType = budgetImpactType,
+        emailSender = emailSender,
         joinTrip = joinTrip
     ).also {
         if (it != -1L) transactionEvents.onSaved(type, TransactionOrigin.MANUAL, money = Money(amount, currency).takeIf { echoAmount })
@@ -87,6 +90,7 @@ class AddTransactionUseCase @Inject constructor(
         receiptPath: String? = null,
         budgetCategory: String? = null,
         budgetImpactType: BudgetImpactType? = null,
+        emailSender: String? = null,
         joinTrip: Boolean = true
     ): Long {
         // Generate a unique hash for manual transactions
@@ -107,7 +111,7 @@ class AddTransactionUseCase @Inject constructor(
             reference = reference,
             smsBody = null, // null indicates manual entry
             bankName = bankName ?: "Manual Entry",
-            smsSender = null, // null indicates manual entry
+            smsSender = emailSender, // null indicates manual entry
             accountNumber = accountLast4,
             balanceAfter = null,
             transactionHash = transactionHash,
@@ -213,6 +217,7 @@ class AddTransactionUseCase @Inject constructor(
         toLast4: String,
         category: String = "Others",
         merchant: String = "Transfer",
+        emailSender: String? = null,
         received: Money? = null
     ): Long {
         // Unique hash incorporating both legs — with bank names, not just last4 —
@@ -238,7 +243,7 @@ class AddTransactionUseCase @Inject constructor(
             reference = reference,
             smsBody = null, // null indicates manual entry
             bankName = fromBankName,
-            smsSender = null,
+            smsSender = emailSender,
             accountNumber = fromLast4,
             balanceAfter = null,
             transactionHash = transactionHash,

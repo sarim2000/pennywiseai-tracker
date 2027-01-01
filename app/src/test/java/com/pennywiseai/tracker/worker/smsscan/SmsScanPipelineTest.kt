@@ -74,6 +74,18 @@ class SmsScanPipelineTest {
         assertEquals(1, stats.saved.get())
     }
 
+    @Test
+    fun `a payment already booked from the bank's email isn't booked again by a scan`() = scanTest {
+        h.scan(listOf(hdfcDebit(1)))
+        // As the email booked it: another sender, its own wording, some minutes later.
+        h.store.updateAll { it.copy(smsSender = "HDFC EMAIL", smsBody = "email", transactionHash = "email", dateTime = it.dateTime.plusMinutes(40)) }
+
+        val stats = h.scan(listOf(hdfcDebit(1)))
+
+        assertEquals(0, stats.saved.get())
+        assertEquals(1, h.store.all.size)
+    }
+
     /** A debit-style card spend stating an available balance, as some banks send for a card marked Credit. */
     private fun cardSpendStatingAvailable(type: ParsedType = ParsedType.EXPENSE): Pair<ScannedSms, ParsedTransaction> {
         val sms = scannedSms("AD-ZQTBNK-S", "Rs 600.00 debited from card XX4321. Available Balance Rs 8,900.00")

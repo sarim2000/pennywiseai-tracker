@@ -65,6 +65,10 @@ object AiToolLogic {
 
     const val MAX_ROWS = 200
 
+    const val EMAIL_LEFT_OUT = "This phone also reads the bank's alert emails. Transactions that came from email stay on the phone and are left out here, so totals can be lower than PennyWise shows. Tell the user."
+    const val EMAIL_WITHHELD_FIGURES = "This phone also reads the bank's alert emails, which can change these figures, so they stay on the phone. Tell the user to look in PennyWise."
+    const val EMAIL_WITHHELD = "$EMAIL_WITHHELD_FIGURES This isn't an empty list."
+
     fun searchTransactions(
         all: List<TransactionEntity>,
         query: String?,

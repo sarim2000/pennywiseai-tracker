@@ -49,7 +49,12 @@ data class PennyWiseBackup(
     // every app version can read — older apps just ignore this key, and
     // backups written before it existed decode to an empty list.
     @SerialName("receipts")
-    val receipts: List<BackupReceipt> = emptyList()
+    val receipts: List<BackupReceipt> = emptyList(),
+
+    // Email reading was used on the phone this came from, so its balances and
+    // subscriptions stay out of AI access where it's restored too (EmailDerivedData).
+    @SerialName("email_used")
+    val emailUsed: Boolean = false
 ) {
     companion object {
         /** Current format string written by this app version. */

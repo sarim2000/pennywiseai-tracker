@@ -34,7 +34,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.time.Instant
-import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -86,7 +85,7 @@ class SchedulerWorkRequestsTest {
         val spec = request.captured.workSpec
         assertEquals(id.toString(), spec.id)
         val next = Instant.ofEpochMilli(spec.nextScheduleTimeOverride).atZone(ZoneId.systemDefault())
-        assertEquals(LocalTime.of(2, 0), next.toLocalTime())
+        assertEquals(next.toLocalDate().atTime(2, 0).atZone(next.zone), next)
         assertTrue(spec.constraints.requiresBatteryNotLow())
         assertEquals(TimeUnit.HOURS.toMillis(24), spec.intervalDuration)
     }

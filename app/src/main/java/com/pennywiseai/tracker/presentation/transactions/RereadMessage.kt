@@ -31,6 +31,7 @@ import com.pennywiseai.tracker.ui.components.FormSheetButtons
 import com.pennywiseai.tracker.ui.components.PennyWiseFormSheet
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
+import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.theme.Spacing
 import java.time.ZoneId
 
@@ -122,7 +123,7 @@ internal fun RereadSheet(
                         val withCategory = transaction.categoryGoesWith(fresh.transactionType)
                         val (was, now) = listOf(transaction, fresh).map {
                             val type = stringResource(transactionTypeLabel(it.transactionType))
-                            if (withCategory) "$type · ${it.category}" else type
+                            if (withCategory) "$type · ${categoryLabel(it.category)}" else type
                         }
                         Triple(if (withCategory) R.string.reread_type_category else R.string.reread_type, was, now)
                     }

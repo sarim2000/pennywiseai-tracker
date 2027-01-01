@@ -1420,6 +1420,8 @@ class TransactionDetailViewModel @Inject constructor(
             }
             // A split's parts are spending categories: they can't follow the row to another kind.
             val typeLocked = fresh != null && txn.categoryGoesWith(fresh.transactionType) && transactionRepository.hasSplits(txn.id)
+            // Edit was opened meanwhile: nothing could be applied over it.
+            if (_isEditMode.value) return@launch
             _reread.value = Reread(fresh, fresh?.let(txn::changesIn).orEmpty() - setOfNotNull(RereadField.TYPE.takeIf { typeLocked }))
         }
     }

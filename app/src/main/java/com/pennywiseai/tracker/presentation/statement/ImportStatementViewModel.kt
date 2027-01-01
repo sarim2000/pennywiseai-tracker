@@ -355,7 +355,9 @@ class ImportStatementViewModel @Inject constructor(
         return if (account != null) {
             account to StatementAccount(account.bankName, account.accountLast4, importStatementUseCase.currencyOf(account))
         } else {
-            null to StatementAccount(UNLINKED_BANK, null, importStatementUseCase.baseCurrency())
+            null to StatementAccount(
+                UNLINKED_BANK, null, importStatementUseCase.baseCurrency(), inferInstrumentAccount = true
+            )
         }
     }
 

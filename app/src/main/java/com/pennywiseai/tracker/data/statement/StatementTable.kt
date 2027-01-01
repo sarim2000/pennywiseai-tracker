@@ -58,8 +58,17 @@ data class StatementColumnMapping(
     }
 }
 
-/** Account the imported rows are booked on; [currency] tags every amount. */
-data class StatementAccount(val bankName: String, val last4: String?, val currency: String)
+/**
+ * Account the imported rows are booked on; [currency] tags every amount.
+ * [inferInstrumentAccount] (unlinked imports only) books each row on the account its
+ * Credit/Debit Instrument cell names instead.
+ */
+data class StatementAccount(
+    val bankName: String,
+    val last4: String?,
+    val currency: String,
+    val inferInstrumentAccount: Boolean = false
+)
 
 /** A cell's amount; [negative] is null when nothing (sign, Dr/Cr, brackets) marked it. */
 data class CellAmount(val value: BigDecimal, val negative: Boolean?)
@@ -102,6 +111,11 @@ object StatementTableParser {
         RegexOption.IGNORE_CASE
     )
     private val IFSC = Regex("""[A-Z]{4}0[A-Z0-9]{6}""")
+    // An instrument cell's account number: masked ("…XXXXXX1234"), digits after a label, or bare digits.
+    private val MASKED_ACCOUNT_END = Regex("""^(.*?)[\s\-]*[Xx*•][Xx*•.\s\-]*(\d{3,4})\s*$""")
+    private val LABELLED_ACCOUNT_END = Regex("""^(.*?[A-Za-z])[\s\-:]*(\d{3,4})\s*$""")
+    private val ACCOUNT_DIGITS = Regex("""\d{9,18}""")
+    private val GENERIC_ACCOUNT_LABELS = setOf("account", "bank account", "bank", "a/c", "acc", "acct")
     private val LEADING_MINUS = Regex("""^[^\d]*-""")
     // Exponent bounded to two digits: "1e1000000000" must not expand into a billion-digit number.
     private val PLAIN_NUMBER = Regex("""[+-]?\d{1,20}(\.\d{1,20})?([eE][+-]?\d{1,2})?""")
@@ -263,6 +277,46 @@ object StatementTableParser {
             else -> null
         }
 
+    /** The "Credit/Debit Instrument" column, if the header row names one. */
+    internal fun instrumentColumn(header: List<String>): Int =
+        header.indices.firstOrNull { i ->
+            val h = header[i].trim().lowercase().replace(WHITESPACE, " ")
+            "instrument" in h && ("credit" in h || "debit" in h)
+        } ?: StatementColumnMapping.NONE
+
+    /**
+     * The account an instrument cell names, or null when it names none: a wallet cell
+     * ("PhonePe Wallet") is its own account, and a cell that looks like an account
+     * number ("XXXXXX1234", bare digits, "Bank Account …") books on a bank account
+     * carrying its last digits. Anything else leaves the row on [fallback].
+     */
+    internal fun instrumentAccount(cell: String, fallback: StatementAccount): StatementAccount? {
+        val text = cell.trim().replace(WHITESPACE, " ")
+        if (text.isEmpty()) return null
+        val masked = MASKED_ACCOUNT_END.find(text)
+        if ("wallet" in text.lowercase()) {
+            val label = masked?.groupValues?.get(1)?.trim()?.trim('-', ':')?.takeIf { it.isNotBlank() } ?: text
+            return StatementAccount(label, masked?.groupValues?.get(2), fallback.currency)
+        }
+        val labelled = LABELLED_ACCOUNT_END.find(text)?.takeIf { match ->
+            val label = match.groupValues[1].lowercase()
+            "account" in label || "bank" in label || label.trim() in GENERIC_ACCOUNT_LABELS
+        }
+        val bareDigits = text.replace(" ", "").replace("-", "").takeIf { ACCOUNT_DIGITS.matches(it) }
+        val last4 = masked?.groupValues?.get(2) ?: labelled?.groupValues?.get(2) ?: bareDigits?.takeLast(4)
+        if (last4 != null) {
+            val label = (masked ?: labelled)?.groupValues?.get(1)?.trim()?.trim('-', ':').orEmpty()
+            val bank = label.takeUnless { label.isBlank() || label.lowercase() in GENERIC_ACCOUNT_LABELS }
+                ?: "Bank Account"
+            return StatementAccount(bank, last4, fallback.currency)
+        }
+        return if ("bank account" in text.lowercase()) {
+            StatementAccount("Bank Account", null, fallback.currency)
+        } else {
+            null
+        }
+    }
+
     fun encodeMappings(mappings: Map<String, StatementColumnMapping>): String = json.encodeToString(mappings)
 
     fun decodeMappings(raw: String?): Map<String, StatementColumnMapping> =
@@ -379,11 +433,17 @@ object StatementTableParser {
      */
     fun parse(rows: List<List<String>>, mapping: StatementColumnMapping, account: StatementAccount): TableParseResult {
         val format = effectiveDateFormat(rows, mapping)
+        // Unlinked imports may still tell each row's account apart: the instrument column.
+        val instrumentColumn = if (account.inferInstrumentAccount) {
+            instrumentColumn(rows.getOrNull(mapping.headerRow).orEmpty())
+        } else {
+            StatementColumnMapping.NONE
+        }
         val seen = HashMap<String, Int>()
         var skipped = 0
         val parsed = rows.drop(mapping.headerRow + 1).mapNotNull { row ->
             if (row.all { it.isBlank() }) return@mapNotNull null
-            val txn = parseRow(row, mapping, format, account, seen)
+            val txn = parseRow(row, mapping, format, account, instrumentColumn, seen)
             if (txn == null) skipped++
             txn
         }
@@ -416,24 +476,30 @@ object StatementTableParser {
         mapping: StatementColumnMapping,
         format: String?,
         account: StatementAccount,
+        instrumentColumn: Int,
         seen: MutableMap<String, Int>
     ): ParsedTransaction? {
         val date = parseDate(row.cell(mapping.dateColumn), format) ?: return null
         val (amount, type) = amountAndType(row, mapping) ?: return null
         val balance = parseAmount(row.cell(mapping.balanceColumn))?.let { if (it.negative == true) it.value.negate() else it.value }
         val description = row.cell(mapping.descriptionColumn).trim().replace(WHITESPACE, " ")
+        val effective = if (account.inferInstrumentAccount && instrumentColumn != StatementColumnMapping.NONE) {
+            instrumentAccount(row.cell(instrumentColumn), account) ?: account
+        } else {
+            account
+        }
 
         // The duplicate hash is built from this text. Identical rows (two ₹20 teas
         // on one day) get an occurrence number, so both import and a re-import of
         // the same file still matches each to itself.
         val direction = if (type == TransactionType.INCOME) "Cr" else "Dr"
-        val key = listOf(date, description, amount.toPlainString(), direction, balance?.toPlainString(), account.bankName, account.last4)
+        val key = listOf(date, description, amount.toPlainString(), direction, balance?.toPlainString(), effective.bankName, effective.last4)
             .joinToString("|")
         val occurrence = seen.merge(key, 1, Int::plus)!! - 1
         val body = buildString {
             append("$date · $description · $direction ${amount.toPlainString()}")
             balance?.let { append(" · balance ${it.toPlainString()}") }
-            append(" · ${account.bankName}${account.last4?.let { " $it" }.orEmpty()}")
+            append(" · ${effective.bankName}${effective.last4?.let { " $it" }.orEmpty()}")
             if (occurrence > 0) append(" · #${occurrence + 1}")
         }
 
@@ -442,13 +508,13 @@ object StatementTableParser {
             type = type,
             merchant = merchantFrom(description),
             reference = referenceFrom(row.cell(mapping.referenceColumn), description),
-            accountLast4 = account.last4,
+            accountLast4 = effective.last4,
             balance = balance,
             smsBody = body,
             sender = STATEMENT_SENDER,
             timestamp = date.atTime(LocalTime.NOON).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-            bankName = account.bankName,
-            currency = account.currency
+            bankName = effective.bankName,
+            currency = effective.currency
         )
     }
 

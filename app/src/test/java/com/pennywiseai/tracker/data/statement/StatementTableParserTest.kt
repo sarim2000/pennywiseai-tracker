@@ -348,6 +348,65 @@ class StatementTableParserTest {
     }
 
     @Test
+    fun `unlinked rows are booked on the account their instrument cell names`() {
+        // No account picked on the mapping screen: wallet rows keep their wallet,
+        // bank rows become a bank account, instead of every row landing on "Statement".
+        val csv = """
+            PhonePe Transaction Statement,,,,,,,
+            Account: XXXX1234,,,,,,,
+            Period: 01/04/2025 - 30/04/2025,,,,,,,
+            Generated on 05/05/2025,,,,,,,
+            Date,Time,Transaction Details,Transaction Id,UTR,Transaction Type,Credit/Debit Instrument,Amount
+            01/04/2025,10:15:00,Paid to GROCERY MART,TXN0001,UTR0000000001,DEBIT,PhonePe Wallet,250.50
+            02/04/2025,11:30:00,Received from EXAMPLE CORP,TXN0002,UTR0000000002,CREDIT,Bank Account,"1,000.00"
+            03/04/2025,12:45:00,Payment to SAMPLE SHOP,TXN0003,UTR0000000003,DEBIT,Bank Account,75.25
+        """.trimIndent()
+        val rows = StatementTableParser.readCsv(csv)
+        val mapping = StatementTableParser.guessMapping(rows)
+        assertEquals(6, StatementTableParser.instrumentColumn(rows[mapping.headerRow]))
+
+        val unlinked = StatementAccount("Statement", null, "INR", inferInstrumentAccount = true)
+        val txns = StatementTableParser.parse(rows, mapping, unlinked).transactions
+        assertEquals(listOf("PhonePe Wallet", "Bank Account", "Bank Account"), txns.map { it.bankName })
+        assertEquals(listOf(null, null, null), txns.map { it.accountLast4 })
+
+        // A picked account still wins for every row, whatever the instrument says.
+        val linked = StatementTableParser.parse(rows, mapping, account).transactions
+        assertEquals(List(3) { "Sample Bank" }, linked.map { it.bankName })
+        assertEquals(List(3) { "1234" }, linked.map { it.accountLast4 })
+    }
+
+    @Test
+    fun `instrument cells that look like account numbers give the row its last 4`() {
+        val csv = """
+            Date,Transaction Details,Transaction Type,Credit/Debit Instrument,Amount
+            01/04/2025,Paid to SHOP A,DEBIT,XXXXXX1234,10.00
+            02/04/2025,Paid to SHOP B,DEBIT,50100234567890,20.00
+            03/04/2025,Received from CORP,CREDIT,Bank Account XXXXXX9876,30.00
+            04/04/2025,Paid to SHOP D,DEBIT,PhonePe Wallet XXXX1111,40.00
+            05/04/2025,Paid to SHOP E,DEBIT,Credit Card,50.00
+            06/04/2025,Paid to SHOP F,DEBIT,,60.00
+        """.trimIndent()
+        val rows = StatementTableParser.readCsv(csv)
+        val mapping = StatementTableParser.guessMapping(rows)
+        val unlinked = StatementAccount("Statement", null, "INR", inferInstrumentAccount = true)
+        val txns = StatementTableParser.parse(rows, mapping, unlinked).transactions
+        assertEquals(
+            listOf("Bank Account", "Bank Account", "Bank Account", "PhonePe Wallet", "Statement", "Statement"),
+            txns.map { it.bankName }
+        )
+        assertEquals(listOf("1234", "7890", "9876", "1111", null, null), txns.map { it.accountLast4 })
+
+        // Without an instrument column every row stays on the unlinked account.
+        val noInstrumentRows = StatementTableParser.readCsv(debitCreditCsv)
+        val noInstrument = StatementTableParser.parse(
+            noInstrumentRows, StatementTableParser.guessMapping(noInstrumentRows), unlinked
+        ).transactions
+        assertTrue(noInstrument.isNotEmpty())
+        assertEquals(List(noInstrument.size) { "Statement" }, noInstrument.map { it.bankName })
+    }
+
+    @Test
     fun `a Dr-Cr column keeps its role beside a footer, and a lone letter elsewhere is no direction`() {
         val rows = StatementTableParser.readCsv(
             """

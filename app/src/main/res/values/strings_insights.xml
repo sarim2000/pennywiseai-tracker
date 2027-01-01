@@ -5,7 +5,8 @@
 
     <!-- Insights screen -->
     <string name="insights_title">Money insights</string>
-    <string name="insights_back">Back</string>
+    <!-- Under "Money insights", on the row that opens it -->
+    <string name="insights_entry_body">What needs attention and what\'s going well</string>
     <string name="insights_this_cycle">This cycle</string>
     <string name="insights_spent">Spent</string>
     <string name="insights_income">Income</string>

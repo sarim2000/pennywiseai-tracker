@@ -23,6 +23,7 @@ fun SettingsSectionScreen(
         SettingsSection.ACCOUNTS -> R.string.settings_accounts_categories_title to R.string.settings_accounts_categories_intro
         SettingsSection.PLANNING -> R.string.settings_planning_title to R.string.settings_planning_intro
         SettingsSection.CURRENCY -> R.string.settings_currency_section to R.string.settings_currency_intro
+        SettingsSection.WIDGETS -> R.string.settings_widgets_title to R.string.settings_widgets_intro
         SettingsSection.FORMATS -> R.string.settings_formats_title to R.string.settings_formats_intro
         SettingsSection.NOTIFICATIONS -> R.string.settings_notifications_section to R.string.settings_notifications_intro
         SettingsSection.SECURITY -> R.string.settings_security_section to R.string.settings_security_intro
@@ -41,6 +42,7 @@ fun SettingsSectionScreen(
             SettingsSection.ACCOUNTS -> AccountsPage(onNavigate)
             SettingsSection.PLANNING -> PlanningPage(onNavigate)
             SettingsSection.CURRENCY -> CurrencyPage(onNavigate)
+            SettingsSection.WIDGETS -> WidgetsPage()
             SettingsSection.FORMATS -> FormatsPage()
             SettingsSection.NOTIFICATIONS -> NotificationsPage(onNavigate)
             SettingsSection.SECURITY -> SecurityPage()

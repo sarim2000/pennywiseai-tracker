@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.ui.components
 
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +96,22 @@ fun CustomTitleTopAppBar(
     val actions: @Composable () -> Unit = {
         if (revealAmountsAction) RevealAmountsAction()
         actionContent()
+    }
+
+    // Scrolling a list from code doesn't reach the header, so it opens by itself.
+    // Effects spec: a spatial spring would overshoot into the fully open clamp.
+    val open = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    OnTabReselect {
+        val bar = scrollBehaviorLarge.state
+        bar.contentOffset = 0f
+        // Stops once a drag moves the header: the finger wins.
+        var written = bar.heightOffset
+        animate(written, 0f, animationSpec = open) { value, _ ->
+            if (bar.heightOffset == written) {
+                bar.heightOffset = value
+                written = bar.heightOffset
+            }
+        }
     }
 
     // LargeTopAppBar — only when we have a separate large behavior
@@ -233,7 +248,7 @@ private fun LargerTopAppBar(
                 titleMaxLines = 2,
                 modifier = modifier,
                 // M3 also draws this slot in the bar's collapsed top row (fading in late), still
-                // in our large style: a ghost behind the regular bar's centred title. Fading the
+                // in our large style: a ghost behind the regular bar's title. Fading the
                 // large title out early hides that copy as well.
                 titleAlpha = { CollapsingTitleFade.expanded(collapsedFraction()) },
                 extraInfoCard = extraInfoCard,
@@ -435,8 +450,7 @@ private fun RegularTopAppBar(
             .windowInsetsPadding(WindowInsets.statusBars)
 
         if (isHomeScreen) {
-            // Home's "title" is an avatar next to a name — it belongs at the
-            // start, so this one stays a plain (start-aligned) app bar.
+            // Home's "title" is an avatar next to a name.
             TopAppBar(
                 title = {
                     HomeBarTitle(
@@ -458,55 +472,33 @@ private fun RegularTopAppBar(
                 modifier = barModifier
             )
         } else {
-            // CenterAlignedTopAppBar centres against the *bar*, not against
-            // whatever is left over beside the navigation icon. This used to
-            // be a hand-rolled -26dp nudge applied only when the caller
-            // claimed to have no action button — so the nine screens that
-            // claimed an action button while rendering none ended up with the
-            // title visibly off to the right.
             // Shows only once the large title has faded out, so the two never overlap.
             val titleModifier = Modifier.graphicsLayer { alpha = CollapsingTitleFade.collapsed(collapsedFraction()) }
             val barTitle: @Composable () -> Unit = {
                 Text(
                     text = title,
                     style = collapsingTitleStyle(MaterialTheme.typography.titleLarge, morphState, restStep = TitleMorph.STEPS),
-                    textAlign = TextAlign.Center,
                     modifier = titleModifier,
                 )
             }
-            if (subtitle == null) {
-                CenterAlignedTopAppBar(
-                    title = barTitle,
-                    colors = barColors,
-                    navigationIcon = navigationIcon,
-                    actions = {
-                        actionContent()
-                        TabProfileButton()
-                    },
-                    scrollBehavior = scrollBehaviorSmall,
-                    windowInsets = WindowInsets(0.dp),
-                    modifier = barModifier
-                )
-            } else {
-                // Same centred layout (both share M3's single-row bar), plus
-                // the subtitle line under the title.
-                TopAppBar(
-                    title = barTitle,
-                    subtitle = {
+            TopAppBar(
+                title = barTitle,
+                subtitle = {
+                    if (subtitle != null) {
                         Text(text = subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = titleModifier)
-                    },
-                    titleHorizontalAlignment = Alignment.CenterHorizontally,
-                    colors = barColors,
-                    navigationIcon = navigationIcon,
-                    actions = {
-                        actionContent()
-                        TabProfileButton()
-                    },
-                    scrollBehavior = scrollBehaviorSmall,
-                    windowInsets = WindowInsets(0.dp),
-                    modifier = barModifier
-                )
-            }
+                    }
+                },
+                titleHorizontalAlignment = Alignment.Start,
+                colors = barColors,
+                navigationIcon = navigationIcon,
+                actions = {
+                    actionContent()
+                    TabProfileButton()
+                },
+                scrollBehavior = scrollBehaviorSmall,
+                windowInsets = WindowInsets(0.dp),
+                modifier = barModifier
+            )
         }
     }
 }

@@ -2,12 +2,14 @@ package com.pennywiseai.tracker.data.preferences
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -102,8 +104,23 @@ internal fun eligibleBudgetMonthDismissals(keys: Set<String>, keepMonth: YearMon
     return keys.filterTo(linkedSetOf()) { it.startsWith(prefix) }
 }
 
+/**
+ * Settings that can't be parsed start over, setup included, instead of crashing every launch
+ * until the user clears the app's data and loses their transactions with it. App lock may
+ * have been on, so it comes back on: whoever holds the phone's screen lock can turn it off.
+ * The saved step keeps setup open: with SMS access granted and none saved, the next launch
+ * would take this for an upgrade from before setup existed and finish it unseen.
+ */
+internal val userPreferencesCorruptionHandler = ReplaceFileCorruptionHandler<Preferences> {
+    preferencesOf(
+        UserPreferencesRepository.PreferencesKeys.APP_LOCK_ENABLED to true,
+        UserPreferencesRepository.PreferencesKeys.ONBOARDING_STEP to "WELCOME",
+    )
+}
+
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
     name = USER_PREFERENCES_STORE_NAME,
+    corruptionHandler = userPreferencesCorruptionHandler,
     produceMigrations = { _ -> listOf(SmsScanAllTimeMigration) }
 )
 
@@ -1675,6 +1692,10 @@ open class UserPreferencesRepository internal constructor(
             // Full disk: nothing stored, so the card can come back and the choice be made again.
         }
     }
+
+    /** Every moment already celebrated. */
+    val celebratedMoments: Flow<Set<String>> = dataStore.data
+        .map { it[PreferencesKeys.CELEBRATED_MOMENTS] ?: emptySet() }
 
     /** True only the first time [key] is asked for. */
     suspend fun celebrateOnce(key: String): Boolean = claimCelebrations(listOf(key)).isNotEmpty()

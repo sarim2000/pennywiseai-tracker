@@ -34,7 +34,6 @@
     <string name="permission_enable_button">अपने-आप पहचानना चालू करें</string>
     <!-- ══ Unrecognized SMS ══ -->
     <string name="unrecognized_title">नहीं पहचाने गए SMS</string>
-    <string name="unrecognized_back">वापस</string>
     <string name="unrecognized_header_title">अमान्यता प्राप्त बैंक संदेश</string>
     <string name="unrecognized_header_body">संभावित बैंकों से ये संदेश स्वचालित रूप से पार्स नहीं किए जा सके। उन्हें रिपोर्ट करके PennyWise को सुधारने में मदद करें ताकि हम अधिक बैंकों के लिए समर्थन जोड़ सकें।</string>
     <string name="unrecognized_show_reported">रिपोर्ट दिखाएँ</string>
@@ -60,7 +59,6 @@
     <string name="unrecognized_suggestion_add">जोड़ें</string>
     <!-- ══ Import statement ══ -->
     <string name="import_statement_title">स्टेटमेंट इंपोर्ट करें</string>
-    <string name="import_statement_back">वापस</string>
     <string name="import_statement_description">Google Pay, PhonePe, Paytm, slice या ICICI Bank का PDF स्टेटमेंट, या किसी भी बैंक का Excel (.xlsx) या CSV स्टेटमेंट इंपोर्ट करें। कुछ भी जोड़ने से पहले आपको दिखेगा कि नया क्या है।</string>
     <string name="import_statement_select_pdf">PDF स्टेटमेंट चुनें</string>
     <string name="import_statement_loading_title">लेन-देन इंपोर्ट हो रहे हैं...</string>
@@ -212,10 +210,6 @@
     <string name="onboarding_scan_remaining">~%1$ds बाकी</string>
     <string name="onboarding_scan_preparing">स्कैन की तैयारी हो रही है...</string>
     <string name="onboarding_scan_complete">स्कैन पूरा हुआ!</string>
-    <plurals name="onboarding_scan_saved">
-        <item quantity="one">%2$d मैसेज से %1$d लेन-देन सेव हुआ</item>
-        <item quantity="other">%2$d मैसेज से %1$d लेन-देन सेव हुए</item>
-    </plurals>
     <string name="onboarding_scan_none_found">कोई लेन-देन नहीं मिला। आप बाद में इन्हें खुद जोड़ सकते हैं।</string>
     <string name="onboarding_scan_title">अपने मैसेज स्कैन करें</string>
     <string name="onboarding_scan_body">हम आपके SMS मैसेज स्कैन करके बैंक लेन-देन ढूँढेंगे और आपके खाते अपने-आप सेट कर देंगे।</string>
@@ -300,7 +294,6 @@
     <string name="chat_download_notification_description">PennyWise के लिए AI चैट असिस्टेंट डाउनलोड हो रहा है</string>
     <!-- ══ Smart Rules list ══ -->
     <string name="rules_title">स्मार्ट नियम</string>
-    <string name="rules_navigate_back">वापस जाएँ</string>
     <string name="rules_more_options">अधिक विकल्प</string>
     <string name="rules_menu_export">नियम एक्सपोर्ट करें</string>
     <string name="rules_menu_import">नियम इंपोर्ट करें</string>

@@ -62,7 +62,6 @@
     <string name="analytics_spending_by_tag">Matumizi kwa Lebo</string>
     <!-- ══ Budgets screen ══ -->
     <string name="budgets_title">Bajeti</string>
-    <string name="budgets_back">Rudi</string>
     <string name="budgets_add">Ongeza Bajeti</string>
     <!-- Budgets card the week after a budget cycle ends: %1$s is the month's name ("October ended under budget"), or the cycle's dates when it starts on another day than the 1st ("Sep 25 - Oct 24 ended under budget") -->
     <string name="budgets_action_cancel">Ghairi</string>
@@ -180,7 +179,6 @@
     <string name="budget_history_percent_used">%1$d%% imetumika</string>
     <!-- ══ Categories screen ══ -->
     <string name="categories_title">Kategoria</string>
-    <string name="categories_back">Rudi</string>
     <string name="categories_add">Ongeza Kategoria</string>
     <string name="categories_expense_section">Kategoria za Matumizi</string>
     <string name="categories_income_section">Kategoria za Mapato</string>

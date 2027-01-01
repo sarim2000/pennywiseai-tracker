@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
@@ -89,6 +88,7 @@ import com.pennywiseai.tracker.presentation.add.PickerRow
 import com.pennywiseai.tracker.presentation.add.SaveBar
 import com.pennywiseai.tracker.presentation.settings.SettingsChoice
 import com.pennywiseai.tracker.presentation.settings.SettingsChoiceSheet
+import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.CategoryIcon
 import com.pennywiseai.tracker.ui.components.ColorSwatchRow
 import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
@@ -170,9 +170,7 @@ fun BudgetGroupEditScreen(
                 title = stringResource(if (isEditing) R.string.budget_edit_title_edit else R.string.budget_edit_title_new),
                 hasBackButton = true,
                 navigationContent = {
-                    IconButton(onClick = back, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.budgets_back))
-                    }
+                    BackButton(back)
                 },
                 actionContent = {
                     if (isEditing) {

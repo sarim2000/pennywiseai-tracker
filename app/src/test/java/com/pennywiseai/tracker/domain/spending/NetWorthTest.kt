@@ -48,7 +48,7 @@ class NetWorthTest {
         assertEquals(d("1000"), total.assets)
         assertEquals(d("60000"), total.investments)
         assertEquals(d("61000"), total.net)
-        assertEquals(listOf("1111"), com.pennywiseai.tracker.presentation.home.spendableAccounts(accounts).map { it.accountLast4 })
+        assertEquals(listOf("1111"), spendableAccounts(accounts).map { it.accountLast4 })
     }
 
     @Test
@@ -61,6 +61,12 @@ class NetWorthTest {
     fun `an overdrawn account lowers assets`() {
         val total = NetWorth.totals(listOf(account("1111", "-250"), account("2222", "1000"))).single()
         assertEquals(d("750"), total.assets)
+    }
+
+    @Test
+    fun `a card paid more than its bill adds to net worth`() {
+        val total = NetWorth.totals(listOf(account("1111", "1000"), account("3333", "-4890", type = "CREDIT", card = true))).single()
+        assertEquals(d("5890"), total.net)
     }
 
     @Test

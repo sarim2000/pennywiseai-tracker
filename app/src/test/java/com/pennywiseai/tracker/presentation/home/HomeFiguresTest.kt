@@ -7,6 +7,7 @@ import com.pennywiseai.tracker.data.ledger.breakdownByCurrency
 import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.repository.TransactionRepository.MonthlyBreakdown
 import com.pennywiseai.tracker.domain.spending.CardTotals
+import com.pennywiseai.tracker.domain.spending.withResolvedCurrency
 import com.pennywiseai.tracker.ui.components.cards.isUnsortedCategory
 import com.pennywiseai.tracker.ui.components.cards.needsCategory
 import kotlinx.coroutines.test.runTest

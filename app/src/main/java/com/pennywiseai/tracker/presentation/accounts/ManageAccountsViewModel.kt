@@ -22,6 +22,7 @@ import com.pennywiseai.tracker.domain.model.toDatabaseString
 import com.pennywiseai.tracker.domain.spending.CardBillStatus
 import com.pennywiseai.tracker.domain.spending.CardBillsLoader
 import com.pennywiseai.tracker.ui.UiText
+import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -69,9 +70,12 @@ data class ManageAccountsUiState(
 internal val AccountType.identifierIsOptional: Boolean
     get() = this == AccountType.CASH || this == AccountType.WALLET || this == AccountType.INVESTMENT
 
-/** A bank account can be overdrawn, so its balance may be entered below zero; nothing else's can. */
-internal val AccountType.canBeOverdrawn: Boolean
-    get() = this == AccountType.SAVINGS || this == AccountType.CURRENT
+/**
+ * A bank account can be overdrawn, and a card paid more than its bill owes less than nothing
+ * (#1988), so their balance may be entered below zero; nothing else's can.
+ */
+internal val AccountType.canBeNegative: Boolean
+    get() = this == AccountType.SAVINGS || this == AccountType.CURRENT || this == AccountType.CREDIT
 
 /**
  * The identifier an account is saved under: what was typed, else "CASH" for cash and the
@@ -103,8 +107,14 @@ internal fun isAccountFormValid(bankName: String, last4: String, balance: String
         (type.identifierIsOptional || last4.length == 4) &&
         balance.isNotBlank() &&
         balance.toDoubleOrNull() != null &&
-        // Switching to another type after typing an overdraft mustn't save it there.
-        (type.canBeOverdrawn || !balance.startsWith("-"))
+        // Switching to another type after typing a minus mustn't save it there.
+        (type.canBeNegative || !balance.startsWith("-"))
+
+/**
+ * Whether a card's [balance] shows as credit: paid more than the bill, so the bank owes the
+ * difference (#1988). Never while amounts are hidden, as the label alone would give it away.
+ */
+internal fun showsAsCredit(balance: BigDecimal): Boolean = balance.signum() < 0 && !AmountPrivacy.hidden
 
 /** A card's limit: blank for none, else above zero. A limit of 0 would show as no credit left. */
 internal fun isCreditLimitValid(limit: String): Boolean =
@@ -301,7 +311,7 @@ class ManageAccountsViewModel @Inject constructor(
     }
 
     fun updateBalance(balance: String) {
-        // Only allow valid numeric input; an overdraft's minus is checked in the form's validity.
+        // Only allow valid numeric input; a minus is checked in the form's validity.
         if (balance.isEmpty() || balance.matches(Regex("^-?\\d*\\.?\\d*$"))) {
             _formState.update {
                 it.copy(

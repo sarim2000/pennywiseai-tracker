@@ -140,7 +140,6 @@
     <string name="balance_card_last_month">पिछला महीना</string>
     <string name="balance_card_accounts">खाते</string>
     <string name="balance_card_credit_cards">क्रेडिट कार्ड</string>
-    <string name="balance_card_total">कुल</string>
     <string name="balance_card_spent_this_month">इस महीने खर्च</string>
     <string name="balance_card_change_currency">मुद्रा बदलें</string>
     <string name="balance_card_summary_income">आय</string>

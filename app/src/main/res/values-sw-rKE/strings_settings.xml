@@ -245,7 +245,6 @@
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
     <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">Mwonekano</string>
-    <string name="appearance_back">Rudi</string>
     <!-- Theme mode -->
     <string name="appearance_mode_system">Mfumo</string>
     <string name="appearance_mode_light">Mwanga</string>
@@ -278,7 +277,6 @@
     <string name="webhooks_title_add">Ongeza webhook</string>
     <string name="webhooks_title_edit">Hariri webhook</string>
     <string name="webhooks_title_history">Historia ya utumaji</string>
-    <string name="webhooks_back">Rudi</string>
     <string name="webhooks_pro_body">Usawazishaji wa webhook ni kipengele cha Pro. Tuma data ya kifedha uliyochagua kwenye endpoint yako mwenyewe kiotomatiki.</string>
     <string name="webhooks_unlock_pro">Fungua kwa Pro</string>
     <string name="webhooks_intro">Webhooks hutuma data ya kifedha uliyochagua nje ya kifaa hiki kwenda endpoint unayochagua. Washa tu endpoint unazoziamini. Tumia HTTPS kulinda data na vitambulisho.</string>
@@ -379,7 +377,6 @@
     <string name="webhooks_error_interval">Weka namba kati ya %1$d na %2$d</string>
     <!-- ══ FAQ screen ══ -->
     <string name="faq_title">Maswali</string>
-    <string name="faq_back">Rudi</string>
     <string name="faq_collapse">Kunja</string>
     <string name="faq_expand">Panua</string>
     <!-- Transaction Types -->

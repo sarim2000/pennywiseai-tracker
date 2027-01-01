@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import com.pennywiseai.tracker.data.database.entity.isCardBill
 import com.pennywiseai.tracker.domain.model.BudgetScopeName
 import com.pennywiseai.tracker.domain.model.BudgetScopes
+import com.pennywiseai.tracker.domain.spending.PayeeHistory
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -142,7 +143,9 @@ data class BudgetGroupSpending(
      */
     val hasUnconvertedSpend: Boolean = false,
     /** What a budget limited to some accounts or one profile covers; null when it covers everything. */
-    val scopeName: BudgetScopeName? = null
+    val scopeName: BudgetScopeName? = null,
+    /** The part of [totalActual] that won't repeat this period ([budgetOneOffs]): a forecast counts it once. */
+    val oneOffSpend: BigDecimal = BigDecimal.ZERO
 ) {
     /** Stands for all of the user's spending: no categories, and not limited to some accounts or a profile. */
     val coversAllSpending: Boolean get() = isTrackingAllExpenses && !group.budget.scope.isLimited
@@ -258,8 +261,14 @@ data class BudgetGroupSpendingRaw(
     /** Sub-category → parent name, for [budgetSpend]: live totals and [budgetCarry] alike. */
     val parentOf: Map<String, String> = emptyMap(),
     /** For [countedBy]: [allTransactions] and [prevCycleTransactions] hold every account's rows. */
-    val scopes: BudgetScopes = BudgetScopes()
+    val scopes: BudgetScopes = BudgetScopes(),
+    /** Every row read, reaching [PayeeHistory.DAYS] back from each current window. */
+    val readTransactions: List<TransactionWithSplits> = emptyList()
 ) {
+    /** How [group]'s accounts paid its payees the month before its current window. */
+    fun payeeHistory(group: BudgetWithCategories): PayeeHistory = currentWindows[group.budget.id]
+        ?.let { PayeeHistory.before(it.start, readTransactions.countedBy(group, scopes).map { row -> row.transaction }) } ?: PayeeHistory.EMPTY
+
     /**
      * The transactions in [budgetId]'s current window as the Budgets screen counts
      * them (up to today), or null without one.

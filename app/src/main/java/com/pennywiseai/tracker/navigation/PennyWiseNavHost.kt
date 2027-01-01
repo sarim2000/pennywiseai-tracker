@@ -201,8 +201,8 @@ fun PennyWiseNavHost(
     backStack: NavBackStack<NavKey>,
     modifier: Modifier = Modifier,
     onEditComplete: () -> Unit = {},
-    widgetPlan: Plan? = null,
-    onWidgetPlanHandled: () -> Unit = {},
+    widgetTab: NavKey? = null,
+    onWidgetTabHandled: () -> Unit = {},
     onHomeOnTopChange: (Boolean) -> Unit = {},
 ) {
     val motion = MaterialTheme.motionScheme
@@ -262,8 +262,8 @@ fun PennyWiseNavHost(
                             MainScreen(
                                 rootBackStack = backStack,
                                 mainViewModel = mainViewModel,
-                                widgetPlan = widgetPlan,
-                                onWidgetPlanHandled = onWidgetPlanHandled,
+                                widgetTab = widgetTab,
+                                onWidgetTabHandled = onWidgetTabHandled,
                                 onHomeOnTopChange = onHomeOnTopChange,
                             )
                         }

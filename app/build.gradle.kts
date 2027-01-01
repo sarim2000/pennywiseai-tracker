@@ -287,6 +287,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
 
     // Navigation
+    // Comes with activity and Compose, but as 1.1.1, which crashes when a back swipe lands as the
+    // screen closes. Droppable once they ask for 1.2.0 themselves.
+    implementation(libs.androidx.navigationevent)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)

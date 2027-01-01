@@ -296,6 +296,8 @@ class PeriodReviewTest {
         assertEquals(BigDecimal("400"), year.months.first { it.month == YearMonth.of(2025, 3) }.spent)
         assertEquals(BigDecimal("40"), year.months.first { it.month == YearMonth.of(2025, 7) }.spent)
         assertEquals(BigDecimal.ZERO, year.months.first { it.month == YearMonth.of(2025, 1) }.spent)
+        // Nothing tracked before March or after July; an empty month between them is a real zero.
+        assertEquals((3..7).toList(), year.months.filter { it.recorded }.map { it.month.monthValue })
     }
 
     @Test

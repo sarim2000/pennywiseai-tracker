@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pennywiseai.tracker.data.preferences.blankOnCorruption
 import com.pennywiseai.tracker.data.repository.GoalProgress
 import com.pennywiseai.tracker.domain.goals.GoalTone
 import com.pennywiseai.tracker.domain.goals.fraction
@@ -14,6 +15,7 @@ import com.pennywiseai.tracker.ui.components.statusLine
 import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.inAppLanguage
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -76,6 +78,8 @@ sealed interface SingleGoalState {
     /** The chosen goal was deleted or archived. */
     data object Removed : SingleGoalState
     data object NoGoals : SingleGoalState
+    /** Nothing written yet, or it can't be read. */
+    data object NotBuilt : SingleGoalState
 }
 
 /** Goals the 4×2 widget lists: the snapshot is already soonest due first, Reached last. */
@@ -85,13 +89,14 @@ const val GOALS_WIDGET_MAX = 3
  * [items] are the non-archived goals in display order; [chosenId] is the goal
  * picked when the widget was added (null if it never was: show the first).
  */
-fun singleGoalState(items: List<GoalWidgetItem>, chosenId: Long?): SingleGoalState = when {
+fun singleGoalState(items: List<GoalWidgetItem>?, chosenId: Long?): SingleGoalState = when {
+    items == null -> SingleGoalState.NotBuilt
     chosenId != null -> items.firstOrNull { it.id == chosenId }?.let { SingleGoalState.Shown(it) } ?: SingleGoalState.Removed
     items.isEmpty() -> SingleGoalState.NoGoals
     else -> SingleGoalState.Shown(items.first())
 }
 
-private val Context.goalWidgetDataStore by preferencesDataStore(name = "widget_goals_data")
+private val Context.goalWidgetDataStore by preferencesDataStore(name = "widget_goals_data", corruptionHandler = blankOnCorruption)
 
 /** Snapshot of every non-archived goal, shared by both goal widgets. */
 object GoalWidgetDataStore {
@@ -100,11 +105,15 @@ object GoalWidgetDataStore {
     private val serializer = ListSerializer(GoalWidgetItem.serializer())
 
     fun encode(items: List<GoalWidgetItem>): String = json.encodeToString(serializer, items)
-    fun decode(raw: String?): List<GoalWidgetItem> =
-        raw?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
 
-    fun getData(context: Context): Flow<List<GoalWidgetItem>> =
+    /** Null until the worker has written a snapshot, or when it can't be read: not the same as no goals. */
+    fun decode(raw: String?): List<GoalWidgetItem>? =
+        raw?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }
+
+    fun getData(context: Context): Flow<List<GoalWidgetItem>?> =
         context.goalWidgetDataStore.data.map { decode(it[DATA]) }
+            // A failed read shows the unbuilt widget instead of killing the Glance session.
+            .catch { emit(null) }
 
     suspend fun update(context: Context, items: List<GoalWidgetItem>) {
         context.goalWidgetDataStore.edit { it[DATA] = encode(items) }

@@ -128,10 +128,6 @@ open class AccountBalanceRepository @Inject constructor(
     suspend fun hasSmsBalance(bankName: String, accountLast4: String): Boolean =
         accountBalanceDao.countSmsSourcedBalances(bankName, accountLast4) > 0
 
-    /** True when [transactionId] already has a balance row on the account. */
-    suspend fun hasBalanceForTransaction(bankName: String, accountLast4: String, transactionId: Long): Boolean =
-        accountBalanceDao.getOwnBalanceRow(bankName, accountLast4, transactionId) != null
-
     /** The oldest row [transactionId] wrote on the account, or null if it never moved it. */
     suspend fun getOwnBalanceRow(bankName: String, accountLast4: String, transactionId: Long): AccountBalanceEntity? =
         accountBalanceDao.getOwnBalanceRow(bankName, accountLast4, transactionId)
@@ -1020,7 +1016,8 @@ open class AccountBalanceRepository @Inject constructor(
                 bankName = bankName,
                 accountLast4 = accountLast4,
                 amount = transaction.amount,
-                type = transaction.transactionType,
+                // A paired transfer's row moves its own account, as the money out or in it is.
+                type = transaction.ledgerType(),
                 transactionId = rowId,
                 currency = transaction.currency
             )

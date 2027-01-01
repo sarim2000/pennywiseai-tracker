@@ -904,6 +904,35 @@ class TransactionsViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
+    // The period became All Time because a search began, not because the user picked it.
+    private var searchWidened = false
+
+    // The user chose the period from its menu, This Month included: a search then keeps to it.
+    private var periodPicked = false
+
+    /** The period menu's pick. */
+    fun pickPeriod(period: TimePeriod) {
+        selectPeriod(period)
+        periodPicked = true
+    }
+
+    /**
+     * Text typed in the search field. The untouched list shows this month, and a search held to it
+     * says "No results" for an older payment, so starting one there looks through every month and
+     * clearing it brings the month back. A period the user or a drill-down chose stays.
+     */
+    fun search(query: String) {
+        if (query.isNotBlank() && _searchQuery.value.isBlank() &&
+            _selectedPeriod.value == TimePeriod.THIS_MONTH && !periodPicked && appliedNavigationParams == null
+        ) {
+            selectPeriod(TimePeriod.ALL)
+            searchWidened = true
+        } else if (query.isBlank() && searchWidened) {
+            selectPeriod(TimePeriod.THIS_MONTH)
+        }
+        updateSearchQuery(query)
+    }
+
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
     }
@@ -918,6 +947,8 @@ class TransactionsViewModel @Inject constructor(
     fun selectPeriod(period: TimePeriod) {
         // A relative period resolves against today, which may have moved since the last resume.
         refreshDate()
+        searchWidened = false
+        periodPicked = false
         _selectedPeriod.value = period
     }
 
@@ -1088,6 +1119,7 @@ class TransactionsViewModel @Inject constructor(
         }
         // Store as epoch days for process death survival
         savedStateHandle["customDateRange"] = startDate.toEpochDay() to endDate.toEpochDay()
+        searchWidened = false
         _selectedPeriod.value = TimePeriod.CUSTOM
     }
 

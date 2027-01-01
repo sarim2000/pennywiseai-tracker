@@ -135,6 +135,8 @@ fun BalanceCard(
     currentMonthIncome: BigDecimal,
     currentMonthExpenses: BigDecimal,
     currentMonthLent: BigDecimal = BigDecimal.ZERO,
+    /** Card purchases left out of [currentMonthExpenses]: a budget's spent counts them. 0 hides the figure. */
+    currentMonthOnCards: BigDecimal = BigDecimal.ZERO,
     currentMonthTotal: BigDecimal,
     spendingHistory: List<BigDecimal> = emptyList(),
     lastMonthSpendingHistory: List<BigDecimal> = emptyList(),
@@ -156,6 +158,7 @@ fun BalanceCard(
     /** Open the rows behind the opened card's Income and Expenses; null leaves the figure inert. */
     onOpenIncome: (() -> Unit)? = null,
     onOpenExpenses: (() -> Unit)? = null,
+    onOpenOnCards: (() -> Unit)? = null,
     /** Opens Net worth from a labelled link in the expanded card; null hides the link. */
     onOpenNetWorth: (() -> Unit)? = null,
     /** A row at the card's foot, under the opened detail: Home's Safe to spend. */
@@ -257,9 +260,18 @@ fun BalanceCard(
                 HeroFooter(
                     line = if (budget != null) daysLeftText(budget.daysLeft) else monthLine(cycleEnd),
                     lineColor = MaterialTheme.colorScheme.onSurface,
-                    trailing = if (budget == null && changeText != null) changeText else null,
-                    trailingColor = changeColor,
-                    trailingIcon = changeIcon,
+                    trailing = when {
+                        budget == null -> changeText
+                        // Over: how far is above, so say of what. Opened, the details below say it.
+                        budget.remaining.signum() < 0 && !isExpanded && !isBalanceHidden -> stringResource(
+                            R.string.budget_card_spent_of,
+                            hidden(budget.spent, budget.currency),
+                            hidden(budget.limit, budget.currency),
+                        )
+                        else -> null
+                    },
+                    trailingColor = if (budget == null) changeColor else MaterialTheme.colorScheme.onSurface,
+                    trailingIcon = if (budget == null) changeIcon else null,
                     chevronRotation = chevronRotation,
                     isExpanded = isExpanded,
                 )
@@ -319,6 +331,7 @@ fun BalanceCard(
                             currentMonthIncome = currentMonthIncome,
                             currentMonthExpenses = currentMonthExpenses,
                             currentMonthLent = currentMonthLent,
+                            currentMonthOnCards = currentMonthOnCards,
                             currentMonthTotal = currentMonthTotal,
                             spendingHistory = spendingHistory,
                             lastMonthSpendingHistory = lastMonthSpendingHistory,
@@ -329,6 +342,7 @@ fun BalanceCard(
                             onOpenNetWorth = onOpenNetWorth,
                             onOpenIncome = onOpenIncome,
                             onOpenExpenses = onOpenExpenses,
+                            onOpenOnCards = onOpenOnCards,
                             actionLabel = stringResource(
                                 if (budget != null) R.string.home_hero_view_budget else R.string.home_hero_see_transactions
                             ),
@@ -466,7 +480,7 @@ private fun BudgetMeter(budget: HomeHeroBudget, outer: ColorScheme, containerCol
     WavyMeter(
         fraction = budget.fractionUsed,
         color = when {
-            budget.fractionUsed >= DANGER_AT -> outer.error
+            budget.remaining.signum() < 0 -> outer.error
             budget.fractionUsed >= WARNING_AT -> outer.warning
             else -> outer.primary
         },
@@ -546,6 +560,7 @@ private fun MonthDetails(
     currentMonthIncome: BigDecimal,
     currentMonthExpenses: BigDecimal,
     currentMonthLent: BigDecimal,
+    currentMonthOnCards: BigDecimal,
     currentMonthTotal: BigDecimal,
     spendingHistory: List<BigDecimal>,
     lastMonthSpendingHistory: List<BigDecimal>,
@@ -556,6 +571,7 @@ private fun MonthDetails(
     onOpenNetWorth: (() -> Unit)?,
     onOpenIncome: (() -> Unit)?,
     onOpenExpenses: (() -> Unit)?,
+    onOpenOnCards: (() -> Unit)?,
     actionLabel: String,
     onAction: () -> Unit,
 ) {
@@ -622,7 +638,7 @@ private fun MonthDetails(
 
         Spacer(modifier = Modifier.height(Spacing.md))
 
-        // Income | Expenses | Lent | Saved: figure over label, no bars or arrows — the card's
+        // Income | Expenses | On cards | Lent | Saved: figure over label, no bars or arrows — the card's
         // title already names the month, and the tappable ones ripple. FlowRow so long
         // amounts (a 3-letter "MZN" prefix on big numbers) wrap onto a second line
         // instead of crushing the last column into one character per line.
@@ -642,6 +658,13 @@ private fun MonthDetails(
                 value = if (isBalanceHidden) "••••" else CurrencyFormatter.formatCurrency(currentMonthExpenses, currency),
                 onClick = onOpenExpenses,
             )
+            if (currentMonthOnCards > BigDecimal.ZERO) {
+                SummaryItem(
+                    label = stringResource(R.string.balance_card_summary_on_cards),
+                    value = if (isBalanceHidden) "••••" else CurrencyFormatter.formatCurrency(currentMonthOnCards, currency),
+                    onClick = onOpenOnCards,
+                )
+            }
             if (currentMonthLent > BigDecimal.ZERO) {
                 SummaryItem(
                     label = stringResource(R.string.balance_card_summary_lent),
@@ -659,14 +682,16 @@ private fun MonthDetails(
             Spacer(modifier = Modifier.height(Spacing.md))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = stringResource(R.string.balance_card_total),
+                    text = stringResource(R.string.manage_accounts_summary_held),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    // Wraps at a large font, so the amount keeps its line.
+                    modifier = Modifier.weight(1f)
                 )
                 Text(
                     text = if (isBalanceHidden) {
@@ -807,9 +832,8 @@ private fun SummaryItem(
 // isBalanceHidden, and a second, longer mask would flash in between.
 private const val MASK = AmountPrivacy.MASK
 
-/** The meter turns warning here, and error at [DANGER_AT] (fractions of the limit used). */
+/** The meter turns warning at this fraction of the limit, and error only over it. */
 private const val WARNING_AT = 0.7f
-private const val DANGER_AT = 0.9f
 
 /** Height of the inline spending sparkline inside the expanded card. */
 private val SPARKLINE_HEIGHT = Spacing.xxl + Spacing.xl

@@ -1,11 +1,13 @@
 package com.pennywiseai.tracker.data.csv
 
+import com.opencsv.CSVWriter
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.StringReader
+import java.io.StringWriter
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
@@ -154,6 +156,13 @@ class CsvTransactionImporterTest {
     }
 
     @Test
+    fun `a BOM before a quoted first header is ignored too`() {
+        val csv = "\uFEFF\"Currency\",\"Date\",\"Type\",\"Amount\"\n\"AED\",\"2026-01-15\",\"Expense\",\"250.00\"\n"
+
+        assertEquals("AED", importer.parse(StringReader(csv), "INR").transactions.single().currency)
+    }
+
+    @Test
     fun `rows a file repeats and rows from another bank each get their own hash, the same on every parse`() {
         val csv = buildString {
             appendLine(header)
@@ -199,5 +208,23 @@ class CsvTransactionImporterTest {
 
         assertEquals(stored, keys[0])
         assertTrue(stored != keys[1])
+    }
+
+    @Test
+    fun `backslashes, quotes and line breaks come back as exported`() {
+        val texts = listOf("C:\\", "UPI\\AB12\\Shop", "The \"Corner\" Shop", "Line one\nline two", "Plain")
+        val file = StringWriter()
+        CSVWriter(file).use { writer ->
+            writer.writeNext(header.split(",").toTypedArray())
+            texts.forEach {
+                writer.writeNext(arrayOf("2026-01-15", "09:30:00", it, "Food", "Expense", "250.00", "INR", "", "", "", it, ""))
+            }
+        }
+
+        val result = importer.parse(StringReader(file.toString()), "INR")
+
+        assertEquals(0, result.failedCount)
+        assertEquals(texts, result.transactions.map { it.merchantName })
+        assertEquals(texts, result.transactions.map { it.description })
     }
 }

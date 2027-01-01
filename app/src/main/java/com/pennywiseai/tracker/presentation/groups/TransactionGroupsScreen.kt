@@ -12,7 +12,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,6 +35,8 @@ import com.pennywiseai.tracker.data.database.rules.isTrip
 import com.pennywiseai.tracker.data.database.rules.tripStatus
 import com.pennywiseai.tracker.data.repository.GroupSummary
 import com.pennywiseai.tracker.presentation.paywall.UpgradeSheet
+import com.pennywiseai.tracker.ui.components.AddFab
+import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.FormSheetButtons
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
@@ -55,7 +56,6 @@ import com.pennywiseai.tracker.utils.AmountPrivacy
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import java.math.BigDecimal
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -79,19 +79,13 @@ fun TransactionGroupsScreen(
                 title = stringResource(R.string.groups_title),
                 hasBackButton = true,
                 navigationContent = {
-                    IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.group_back))
-                    }
+                    BackButton(onNavigateBack)
                 },
                 hazeState = hazeState
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { viewModel.showCreateDialog() }
-            ) {
-                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.groups_create))
-            }
+            AddFab(stringResource(R.string.groups_create)) { viewModel.showCreateDialog() }
         }
     ) { paddingValues ->
         val lazyListState = rememberLazyListState()

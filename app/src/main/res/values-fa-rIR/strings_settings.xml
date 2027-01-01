@@ -407,7 +407,6 @@
     <string name="settings_notification_types_subtitle">هر نوع هشدار را در تنظیمات سیستم روشن یا خاموش کنید</string>
     <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">ظاهر</string>
-    <string name="appearance_back">بازگشت</string>
     <!-- Theme mode -->
     <string name="appearance_mode_system">سیستم</string>
     <string name="appearance_mode_light">روشن</string>
@@ -443,7 +442,6 @@
     <string name="webhooks_title_add">افزودن وب‌هوک</string>
     <string name="webhooks_title_edit">ویرایش وب‌هوک</string>
     <string name="webhooks_title_history">تاریخچه ارسال</string>
-    <string name="webhooks_back">بازگشت</string>
     <string name="webhooks_pro_body">همگام‌سازی وب‌هوک یک ویژگی حرفه‌ای است. داده‌های مالی انتخاب‌شده را به‌طور خودکار به نقطه پایانی خودتان ارسال کنید.</string>
     <string name="webhooks_unlock_pro">باز کردن قفل با نسخه حرفه‌ای</string>
     <string name="webhooks_intro">وب‌هوک‌ها داده‌های مالی انتخاب‌شده شما را به خارج از این دستگاه و به نقطه پایانی که انتخاب می‌کنید ارسال می‌کنند. فقط نقاط پایانی مورد اعتماد خود را فعال کنید. برای محافظت از داده‌ها و اطلاعات ورود از HTTPS استفاده کنید.</string>
@@ -545,7 +543,6 @@
     <string name="webhooks_error_interval">عددی بین %1$d و %2$d وارد کنید</string>
     <!-- ══ FAQ screen ══ -->
     <string name="faq_title">پرسش‌های متداول</string>
-    <string name="faq_back">بازگشت</string>
     <string name="faq_collapse">جمع کردن</string>
     <string name="faq_expand">باز کردن</string>
     <!-- Transaction Types -->

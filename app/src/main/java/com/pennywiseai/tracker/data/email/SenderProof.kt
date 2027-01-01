@@ -41,12 +41,14 @@ enum class SenderProof {
         private fun withoutComments(s: String): String = buildString {
             var depth = 0
             var quoted = false
-            for (c in s) when {
-                c == '"' && depth == 0 -> quoted = !quoted
-                quoted -> Unit
-                c == '(' -> depth++
-                c == ')' && depth > 0 -> depth--
-                depth == 0 -> append(c)
+            for (c in s) {
+                when {
+                    c == '"' && depth == 0 -> quoted = !quoted
+                    quoted -> Unit
+                    c == '(' -> depth++
+                    c == ')' && depth > 0 -> depth--
+                    depth == 0 -> append(c)
+                }
             }
         }
 

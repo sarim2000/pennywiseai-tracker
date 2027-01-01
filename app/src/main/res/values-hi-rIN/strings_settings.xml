@@ -245,7 +245,6 @@
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
     <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">दिखावट</string>
-    <string name="appearance_back">वापस</string>
     <!-- Theme mode -->
     <string name="appearance_mode_system">सिस्टम</string>
     <string name="appearance_mode_light">लाइट</string>
@@ -279,7 +278,6 @@
     <string name="webhooks_title_add">वेबहुक जोड़ें</string>
     <string name="webhooks_title_edit">वेबहुक संपादित करें</string>
     <string name="webhooks_title_history">डिलीवरी इतिहास</string>
-    <string name="webhooks_back">वापस</string>
     <string name="webhooks_pro_body">वेबहुक सिंक एक Pro फ़ीचर है। चुना हुआ वित्तीय डेटा अपने-आप अपने एंडपॉइंट पर भेजें।</string>
     <string name="webhooks_unlock_pro">Pro से अनलॉक करें</string>
     <string name="webhooks_intro">वेबहुक आपका चुना हुआ वित्तीय डेटा इस डिवाइस से बाहर आपके चुने एंडपॉइंट पर भेजते हैं। सिर्फ़ भरोसेमंद एंडपॉइंट ही चालू करें। डेटा और क्रेडेंशियल सुरक्षित रखने के लिए HTTPS इस्तेमाल करें।</string>
@@ -380,7 +378,6 @@
     <string name="webhooks_error_interval">%1$d से %2$d के बीच कोई संख्या डालें</string>
     <!-- ══ FAQ screen ══ -->
     <string name="faq_title">सामान्य प्रश्न</string>
-    <string name="faq_back">वापस</string>
     <string name="faq_collapse">संकुचित करें</string>
     <string name="faq_expand">विस्तार करें</string>
     <!-- Transaction Types -->

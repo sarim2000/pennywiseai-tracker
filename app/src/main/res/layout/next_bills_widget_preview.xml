@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Widget picker preview for the 4x2 Next bills widget. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?android:attr/colorBackground"
     android:orientation="vertical"
     android:paddingHorizontal="16dp"
     android:paddingVertical="4dp"
-    android:theme="@style/Theme.Pennywisecompose">
+    android:theme="@style/Theme.PennyWise.WidgetPreview">
 
     <TextView
         android:layout_width="match_parent"

@@ -106,7 +106,10 @@ class SmsTransactionProcessor @Inject constructor(
         val failed: Boolean = false,
         /** True when one of the user's blocking rules stopped it: they don't want it saved, so it isn't offered either. */
         val blockedByRule: Boolean = false
-    )
+    ) {
+        /** Nothing left to do for this message, so a queued copy of it needn't be tried again. */
+        val settled: Boolean get() = success || intentionallySkipped || blockedByRule
+    }
 
     /** Bill [subscriptionId], [subscriptionName], bills [previousAmount]; the saved charge carries the new amount and currency. */
     data class PriceChange(val subscriptionId: Long, val subscriptionName: String, val previousAmount: BigDecimal)
@@ -178,6 +181,28 @@ class SmsTransactionProcessor @Inject constructor(
                 rebaseLater = true)
         }
         return true
+    }
+
+    /**
+     * Whether a bank app's notification is a charge already saved. Two layers: the exact
+     * transaction hash (the same value the SMS path stores), so identical bodies dedup, then
+     * the same bank, merchant and amount within two minutes, for the same charge whose sender
+     * or text differs (an SMS, or the app posting it again). The account compared is the saved
+     * row's as parsed, not where a rule moved it.
+     */
+    suspend fun isNotificationBooked(sender: String, body: String, timestamp: Long): Boolean {
+        val incoming = BankParserFactory.getParsers(sender)
+            .firstNotNullOfOrNull { it.parse(body, sender, timestamp) }?.toEntity() ?: return false
+        if (transactionRepository.getTransactionByHash(incoming.transactionHash) != null) return true
+        return transactionRepository.getTransactionByAmountAndDate(
+            incoming.amount, incoming.dateTime.minusMinutes(2), incoming.dateTime.plusMinutes(2)
+        ).any { saved ->
+            // Two of the app's own notifications with their own references are two payments.
+            val otherPayment = saved.smsSender in BankNotificationConfig.notificationAliases &&
+                !saved.reference.isNullOrBlank() && !incoming.reference.isNullOrBlank() &&
+                saved.reference != incoming.reference
+            !otherPayment && TransactionDeduplication.isSameSourceCharge(saved, incoming)
+        }
     }
 
     /**
@@ -337,63 +362,62 @@ class SmsTransactionProcessor @Inject constructor(
             val manualTarget = finalEntity.movedOntoManualAccount(if (accountFilledIn) parsedInput.copy(isFromCard = false) else parsedTransaction, accountBalanceRepository::isManualAccount)
             val manualAccounts = listOfNotNull(walletLeg, manualTarget).distinct()
 
-            val rowId = if (matchedSubscription == null && manualAccounts.isEmpty()) {
-                transactionRepository.insertTransaction(finalEntity)
+            // A rule may have moved the row to another account or changed its type: the
+            // balance follows it as the inbox scan does, so that account moves by the saved
+            // type and amount, and the SMS's balance, which is the source account's, isn't
+            // written onto it. A routed ATM withdrawal still debits the bank as the SMS's own type.
+            val bankView = if (walletLeg != null && entityWithMapping !== mapped) {
+                finalEntity.copy(transactionType = mapped.transactionType)
             } else {
-                // An SMS retry skips a row by hash. Commit its manual balances and any
-                // subscription advance with the row, so a failure leaves it safe to retry.
-                database.withTransaction {
-                    manualAccounts.forEach { (bank, account) ->
-                        accountBalanceRepository.ensureManualOpening(bank, account)
-                    }
-                    val id = transactionRepository.insertTransaction(finalEntity)
-                    if (id != -1L) {
-                        matchedSubscription?.let { subscriptionRepository.recordCharge(it, finalEntity.dateTime.toLocalDate()) }
-                        manualAccounts.forEach { (bank, account) ->
-                            accountBalanceRepository.settleManualBalance(bank, account, finalEntity)
-                        }
-                    }
-                    id
-                }
+                finalEntity
             }
-            if (rowId != -1L) {
-                Log.d(TAG, "Saved new transaction with ID: $rowId${if (finalEntity.isRecurring) " (Recurring)" else ""}")
+            // A manual account it moved onto is recomputed from its rows instead.
+            val balanceInput = if (manualTarget != null) null else parsedTransaction.atEnqueuedAccount(parsedTransaction, bankView)
 
-                // Save rule applications if any rules were applied. The engine ran
-                // before the insert, so each application still carries the entity's
-                // placeholder id of 0 — remap to the real row id, as the SMS worker
-                // does, or the FK on rule_applications.transaction_id rejects the write
-                // and the throw skips the tag/balance/widget work below.
-                if (ruleApplications.isNotEmpty()) {
-                    ruleRepository.saveRuleApplications(
-                        ruleApplications.map { it.copy(transactionId = rowId.toString()) }
-                    )
-                    // ADD_TAG / REMOVE_TAG live in the tag table, not on the row (#748).
-                    val (add, remove) = ruleApplications.tagChanges()
-                    if (add.isNotEmpty() || remove.isNotEmpty()) tagRepository.applyTagChanges(rowId, add, remove)
+            // A retry skips a saved row by hash, so everything the row brings with it commits
+            // with it: a failure or a killed app leaves nothing behind and the message can be retried.
+            var fellLow: AccountBalanceEntity? = null
+            val rowId = database.withTransaction {
+                manualAccounts.forEach { (bank, account) ->
+                    accountBalanceRepository.ensureManualOpening(bank, account)
                 }
-
-                // Process balance updates. A rule may have moved the row to another
-                // account or changed its type: follow it as the inbox scan does, so
-                // that account moves by the saved type and amount, and the SMS's
-                // balance, which is the source account's, isn't written onto it. A
-                // routed ATM withdrawal still debits the bank as the SMS's own type.
-                val bankView = if (walletLeg != null && entityWithMapping !== mapped) {
-                    finalEntity.copy(transactionType = mapped.transactionType)
-                } else {
-                    finalEntity
-                }
-                // A manual account it moved onto was recomputed above.
-                if (manualTarget == null) {
-                    parsedTransaction.atEnqueuedAccount(parsedTransaction, bankView)?.let {
-                        processBalanceUpdate(
+                val id = transactionRepository.insertTransaction(finalEntity)
+                if (id != -1L) {
+                    matchedSubscription?.let { subscriptionRepository.recordCharge(it, finalEntity.dateTime.toLocalDate()) }
+                    manualAccounts.forEach { (bank, account) ->
+                        accountBalanceRepository.settleManualBalance(bank, account, finalEntity)
+                    }
+                    // The engine ran before the insert, so each application still carries the
+                    // entity's placeholder id of 0: remap to the real row id, or the FK on
+                    // rule_applications.transaction_id rejects the write.
+                    if (ruleApplications.isNotEmpty()) {
+                        ruleRepository.saveRuleApplications(
+                            ruleApplications.map { it.copy(transactionId = id.toString()) }
+                        )
+                        // ADD_TAG / REMOVE_TAG live in the tag table, not on the row (#748).
+                        val (add, remove) = ruleApplications.tagChanges()
+                        if (add.isNotEmpty() || remove.isNotEmpty()) tagRepository.applyTagChanges(id, add, remove)
+                    }
+                    balanceInput?.let {
+                        fellLow = processBalanceUpdate(
                             it.account.copy(type = it.type, amount = it.amount),
                             finalEntity,
-                            rowId,
+                            id,
                             smsType = parsedTransaction.type
                         )
                     }
                 }
+                id
+            }
+            if (rowId != -1L) {
+                Log.d(TAG, "Saved new transaction with ID: $rowId${if (finalEntity.isRecurring) " (Recurring)" else ""}")
+
+                // Apart from the save: a notification that fails mustn't report the SMS as failed.
+                fellLow?.let { account ->
+                    runCatching { moneyAlerts.showLowBalance(account) }
+                        .onFailure { Log.e(TAG, "Low-balance alert failed", it) }
+                }
+
                 // A transfer to or from your other account at this bank moves that one too,
                 // unless that account's own SMS for the money is here; this SMS may be that one.
                 // The row is saved: a failed link mustn't report it failed, as a retry skips it.
@@ -442,6 +466,7 @@ class SmsTransactionProcessor @Inject constructor(
     private suspend fun isTrackedAccount(bankName: String, accountLast4: String): Boolean =
         accountBalanceRepository.getBalanceCountForAccount(bankName, accountLast4) > 0
 
+    /** Returns the account when this SMS made it fall low (#509), to alert on once the save commits. */
     private suspend fun processBalanceUpdate(
         parsedTransaction: ParsedTransaction,
         entity: TransactionEntity,
@@ -449,16 +474,17 @@ class SmsTransactionProcessor @Inject constructor(
         // The SMS's own type says whether the card is a credit card; a rule's type
         // change moves the balance, not what kind of card it is.
         smsType: com.pennywiseai.parser.core.TransactionType = parsedTransaction.type
-    ) {
+    ): AccountBalanceEntity? {
         if (parsedTransaction.accountLast4 == null) {
             // Mobile-money wallets (eMola, M-Pesa Mozambique) have no per-account
             // number — the whole wallet is one account. Derive a single service-level
             // account row from the running balance the SMS carries, so the wallet shows
             // up as an account and counts toward the total balance.
-            if (parsedTransaction.isMobileWallet && parsedTransaction.balance != null) {
+            return if (parsedTransaction.isMobileWallet && parsedTransaction.balance != null) {
                 upsertWalletBalance(parsedTransaction, entity, rowId)
+            } else {
+                null
             }
-            return
         }
 
         val isFromCard = parsedTransaction.isFromCard
@@ -466,7 +492,7 @@ class SmsTransactionProcessor @Inject constructor(
         val targetAccountLast4: String? = if (isFromCard) {
             val card = cardRepository.cardForSms(
                 bankName = parsedTransaction.bankName,
-                cardLast4 = parsedTransaction.accountLast4 ?: return,
+                cardLast4 = parsedTransaction.accountLast4 ?: return null,
                 type = smsType.toEntityType(),
                 smsBody = parsedTransaction.smsBody,
                 balance = parsedTransaction.balance,
@@ -560,9 +586,10 @@ class SmsTransactionProcessor @Inject constructor(
                     lowBalanceThreshold = existingAccount?.lowBalanceThreshold
                 ).withAccountFieldsOf(existingAccount)
             }
-            notifyIfBalanceFellLow(statedBalance, existingAccount, balanceBefore, savedBalance)
             Log.d(TAG, "Saved balance update for ${parsedTransaction.bankName} **$targetAccountLast4")
+            return savedBalance.takeIf { fellLow(statedBalance, existingAccount, balanceBefore, it) }
         }
+        return null
     }
 
     /**
@@ -576,12 +603,12 @@ class SmsTransactionProcessor @Inject constructor(
         parsedTransaction: ParsedTransaction,
         entity: TransactionEntity,
         rowId: Long
-    ) {
-        val balance = parsedTransaction.balance ?: return
+    ): AccountBalanceEntity? {
+        val balance = parsedTransaction.balance ?: return null
         if (accountBalanceRepository.manualAccountRejectsSmsBalance(
                 parsedTransaction.bankName, AccountBalanceEntity.WALLET_ACCOUNT_MARKER, parsedTransaction.accountCurrency ?: parsedTransaction.currency
             )
-        ) return
+        ) return null
         val existingAccount = accountBalanceRepository.getLatestBalance(
             parsedTransaction.bankName,
             AccountBalanceEntity.WALLET_ACCOUNT_MARKER
@@ -606,32 +633,28 @@ class SmsTransactionProcessor @Inject constructor(
         ).withAccountFieldsOf(existingAccount)
 
         accountBalanceRepository.insertBalance(balanceEntity)
-        notifyIfBalanceFellLow(balance, existingAccount, existingAccount?.balance, balanceEntity)
-        // A wallet the user also keeps by hand follows what its SMS states. After the
-        // alert above, which needs the SMS row to still be the account's newest.
+        // A wallet the user also keeps by hand follows what its SMS states.
         accountBalanceRepository.anchorManualBalanceToSms(
             parsedTransaction.bankName, AccountBalanceEntity.WALLET_ACCOUNT_MARKER, balance, balanceEntity.currency, entity.dateTime
         )
         Log.d(TAG, "Saved wallet balance for ${parsedTransaction.bankName}")
+        return balanceEntity.takeIf { fellLow(balance, existingAccount, existingAccount?.balance, it) }
     }
 
     /**
-     * #509: tell the user the moment an account falls to its low-balance
+     * #509: whether the account just fell to its low-balance
      * threshold. Only on a balance the bank reported ([reported]): a derived one
      * can drift. Only when [saved] is the account's newest row: a delayed SMS
      * isn't its balance now. Credit cards and loans owe money, so "low" means nothing there.
      */
-    private fun notifyIfBalanceFellLow(
+    private fun fellLow(
         reported: BigDecimal?,
         latest: AccountBalanceEntity?,
         before: BigDecimal?,
         saved: AccountBalanceEntity
-    ) {
-        if (reported == null || saved.isLiability) return
-        if (latest != null && saved.timestamp.isBefore(latest.timestamp)) return
-        if (!MoneyAlertRules.crossedLowBalance(before, saved.balance, saved.lowBalanceThreshold)) return
-        // Apart from the save: a notification that fails mustn't report the SMS as failed.
-        runCatching { moneyAlerts.showLowBalance(saved) }
-            .onFailure { Log.e(TAG, "Low-balance alert failed", it) }
+    ): Boolean {
+        if (reported == null || saved.isLiability) return false
+        if (latest != null && saved.timestamp.isBefore(latest.timestamp)) return false
+        return MoneyAlertRules.crossedLowBalance(before, saved.balance, saved.lowBalanceThreshold)
     }
 }

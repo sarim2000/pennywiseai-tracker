@@ -16,9 +16,9 @@ import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.preferences.BudgetPreferences
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
+import com.pennywiseai.tracker.domain.spending.safeToSpendCap
 import com.pennywiseai.tracker.navigation.transactionsFor
 import com.pennywiseai.tracker.presentation.budgetgroups.categoryRows
-import com.pennywiseai.tracker.presentation.home.safeToSpendCap
 import com.pennywiseai.tracker.widget.unifiedGroupSpending
 import io.mockk.coEvery
 import io.mockk.every
@@ -324,11 +324,15 @@ class BudgetScopeTest {
             assertNull(summary.safeToSpendCap(today))
             assertNull(summary.heroBudgetGroup(today))
             assertFalse(summary.groups.single().coversAllSpending)
+            // Home on that profile leads with it; on another, with neither.
+            assertEquals(id, summary.heroBudgetGroup(today, profileId = 1)!!.group.budget.id)
+            assertNull(summary.heroBudgetGroup(today, profileId = 2))
         }
         create()
         for (summary in listOf(overall(false), overall(true), home())) {
             assertEquals("5000000", summary.safeToSpendCap(today)!!.amount.whole())
             assertNotEquals(id, summary.heroBudgetGroup(today)!!.group.budget.id)
+            assertNull(summary.heroBudgetGroup(today, profileId = 2))
         }
     }
 

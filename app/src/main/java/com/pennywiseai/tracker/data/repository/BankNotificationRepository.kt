@@ -45,8 +45,9 @@ class BankNotificationRepository @Inject constructor(
         dao.updateStatus(id, processed = true, transactionId = transactionId)
     }
 
+    /** Recent ones only: most of what stays unprocessed isn't a transaction and never will be. */
     suspend fun getUnprocessed(): List<BankNotificationEntity> =
-        dao.getUnprocessed()
+        dao.getUnprocessed(LocalDateTime.now().minusDays(3))
 
     private fun hash(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256")

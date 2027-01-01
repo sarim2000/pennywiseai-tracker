@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ShowChart
@@ -36,6 +35,7 @@ import com.pennywiseai.tracker.domain.model.isCashOrWallet
 import com.pennywiseai.tracker.domain.spending.CardBillStatus
 import com.pennywiseai.tracker.domain.spending.CardTotals
 import com.pennywiseai.tracker.ui.components.AmountByCurrency
+import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.CustomTitleTopAppBar
 import com.pennywiseai.tracker.ui.components.PennyWiseEmptyState
 import com.pennywiseai.tracker.ui.components.ProfileChoiceRow
@@ -172,16 +172,7 @@ fun ManageAccountsScreen(
                 title = stringResource(R.string.manage_accounts_title),
                 hasBackButton = true,
                 navigationContent = {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        colors = IconButtonDefaults.iconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                        shapes = IconButtonDefaults.shapes()
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.accounts_back))
-                    }
+                    BackButton(onNavigateBack)
                 },
                 actionContent = {
                     if (visibleAccounts.size >= 2) {
@@ -610,7 +601,7 @@ fun ManageAccountsScreen(
                 bankName = selectedAccount!!.first,
                 accountLast4 = selectedAccount!!.second,
                 currency = accountCurrency(selectedAccountEntity!!),
-                allowNegative = selectedAccountEntity!!.getAccountType().canBeOverdrawn,
+                allowNegative = selectedAccountEntity!!.getAccountType().canBeNegative,
                 onDismiss = {
                     showUpdateDialog = false
                     selectedAccount = null
@@ -864,12 +855,14 @@ private fun AccountsSummaryCards(
         }
         if (creditCards.isNotEmpty()) {
             val owed = creditCards.sumByCurrency(currencySelector = ::accountCurrency, amountSelector = { it.balance })
+            // Paid more than the bills, and nothing owed in any currency: the bank owes it back (#1988).
+            val inCredit = owed.values.none { it.isPositive } && owed.values.any { showsAsCredit(it.amount) }
             AccountsSummaryCard(
                 icon = Icons.Default.CreditCard,
-                label = stringResource(R.string.manage_accounts_summary_owed),
-                amount = CurrencyFormatter.formatByCurrency(owed, keepSign = true),
-                container = MaterialTheme.colorScheme.errorContainer,
-                content = MaterialTheme.colorScheme.onErrorContainer,
+                label = stringResource(if (inCredit) R.string.card_credit_balance else R.string.manage_accounts_summary_owed),
+                amount = CurrencyFormatter.formatByCurrency(owed, keepSign = !inCredit),
+                container = if (inCredit) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer,
+                content = if (inCredit) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()

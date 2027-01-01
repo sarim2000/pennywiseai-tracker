@@ -5,7 +5,6 @@
     <string name="ai_access_settings_subtitle">ให้แอป AI อ่านข้อมูลของคุณได้เฉพาะตอนที่คุณอนุญาต</string>
     <string name="ai_access_settings_subtitle_pro">Pro · ให้แอป AI อ่านข้อมูลของคุณได้เฉพาะตอนที่คุณอนุญาต</string>
     <string name="ai_access_title">การเข้าถึงของ AI</string>
-    <string name="ai_access_back">กลับ</string>
     <string name="ai_access_pro_only">การเข้าถึงของ AI เป็นฟีเจอร์ Pro</string>
     <string name="ai_access_unlock">ปลดล็อกด้วย Pro</string>
     <string name="ai_access_session_title">เซสชัน AI</string>

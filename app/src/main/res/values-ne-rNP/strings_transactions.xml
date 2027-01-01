@@ -51,7 +51,6 @@
     <!-- Transaction detail -->
     <string name="txn_detail_updated">लेनदेन सफलतापूर्वक अपडेट भयो</string>
     <string name="txn_detail_title_edit">लेनदेन सम्पादन गर्नुहोस्</string>
-    <string name="txn_detail_back">पछाडि</string>
     <string name="txn_detail_action_cancel">रद्द गर्नुहोस्</string>
     <string name="txn_detail_action_edit">सम्पादन गर्नुहोस्</string>
     <string name="txn_detail_action_delete">हटाउनुहोस्</string>
@@ -169,7 +168,6 @@
     <string name="txn_totals_net">नेट</string>
     <string name="txn_totals_select_currency">मुद्रा छान्नुहोस्</string>
     <!-- Transactions list -->
-    <string name="txn_list_back">पछाडि</string>
     <string name="txn_list_deleted">लेनदेन मेटाइयो</string>
     <string name="txn_list_undo">पूर्ववत गर्नुहोस्</string>
     <string name="txn_list_selected_count">%1$d चयन गरिएको</string>
@@ -236,7 +234,6 @@
     </plurals>
     <!-- Add transaction / subscription -->
     <string name="add_title">नयाँ थप्नुहोस्</string>
-    <string name="add_back">पछाडि</string>
     <string name="add_tab_transaction">लेनदेन</string>
     <string name="add_tab_subscription">सदस्यता</string>
     <string name="add_field_amount">रकम *</string>
@@ -273,7 +270,6 @@
     <string name="add_sub_no_account_hint">कुनै बालान्समा असर गर्दैन</string>
     <string name="add_error_transfer_select_accounts">पठाउने र पाउने दुवै खाता छान्नुहोस्</string>
     <string name="add_error_transfer_same_account">पठाउने र पाउने खाता फरक हुनुपर्छ</string>
-    <string name="add_error_transfer_currency">दुवै खाताको मुद्रा एउटै हुनुपर्छ</string>
     <string name="add_error_save_transaction">लेनदेन बचत गर्न असफल भयो</string>
     <string name="add_error_save_transfer">स्थानान्तरण सुरक्षित गर्न असफल</string>
     <string name="add_error_save_subscription">सदस्यता बचत गर्न असफल भयो</string>
@@ -297,7 +293,6 @@
     <!-- Notification channel + the 14-day question for a trip with no end date -->
     <!-- %1$s: the trip\'s name -->
     <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
-    <string name="group_back">पछाडि</string>
     <string name="group_name">समूहको नाम</string>
     <string name="group_note">नोट (वैकल्पिक)</string>
     <string name="group_save">सुरक्षित गर्नुहोस्</string>
@@ -325,7 +320,6 @@
     <string name="group_detail_edit_title">समूह सम्पादन गर्नुहोस्</string>
     <!-- Recurring transactions -->
     <string name="recurring_title">पुनरावृत्ती हुने</string>
-    <string name="recurring_back">पछाडि</string>
     <string name="recurring_add">पुनरावर्ती लेनदेन थप्नुहोस्</string>
     <string name="recurring_empty_title">कुनै पुनरावर्ती लेनदेन छैन</string>
     <string name="recurring_empty_hint">नगद वा म्यानुअल खर्च आफैं थपिने गरी तालिका बनाउनुहोस् — भाडा, भत्ता, हरेक हप्ताको सफाइ।</string>

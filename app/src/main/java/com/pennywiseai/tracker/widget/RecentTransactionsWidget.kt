@@ -116,7 +116,9 @@ class RecentTransactionsWidget : GlanceAppWidget() {
                 add = actionRunCallback<OpenAddTransactionAction>(),
                 addDescription = context.getString(R.string.widget_add_content_description)
             )
-            if (data.transactions.isEmpty()) {
+            if (!data.isBuilt) {
+                // The name and + alone, not a "No transactions yet" that may be false.
+            } else if (data.transactions.isEmpty()) {
                 WidgetEmptyState(
                     title = context.getString(R.string.widget_recent_empty),
                     hint = context.getString(R.string.widget_recent_empty_add_cash)

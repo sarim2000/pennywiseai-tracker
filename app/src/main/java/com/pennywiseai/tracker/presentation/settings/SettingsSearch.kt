@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -207,6 +208,10 @@ internal fun settingsSearchIndex(
             visible = sdkInt >= Build.VERSION_CODES.S,
         ),
         Row(R.string.appearance_red_spending_title, R.string.appearance_red_spending_subtitle),
+    )
+    section(
+        R.string.settings_widgets_title, R.string.settings_widgets_summary, Icons.Default.Widgets, SettingsSection.WIDGETS,
+        *PINNABLE_WIDGETS.map { Row(it.name, it.description) }.toTypedArray(),
     )
     section(
         R.string.settings_formats_title, R.string.settings_formats_summary, Icons.Default.Language, SettingsSection.FORMATS,

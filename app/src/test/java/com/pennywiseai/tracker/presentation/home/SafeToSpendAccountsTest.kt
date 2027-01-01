@@ -9,6 +9,9 @@ import com.pennywiseai.tracker.data.database.entity.BudgetWithCategories
 import com.pennywiseai.tracker.data.repository.BudgetGroupSpending
 import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
 import com.pennywiseai.tracker.domain.spending.SafeToSpend
+import com.pennywiseai.tracker.domain.spending.SafeToSpendState
+import com.pennywiseai.tracker.domain.spending.countedInSafeToSpend
+import com.pennywiseai.tracker.domain.spending.safeToSpendCap
 import com.pennywiseai.tracker.utils.Money
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -132,7 +135,7 @@ class SafeToSpendAccountsTest {
     @Test fun `hero waits for the month, the budgets and Safe to spend`() {
         val account = account("Bank", "96869.54")
         val budgets = summary(budget("984"))
-        val loaded = SafeToSpendUi(safeToSpend(budgets), emptyList(), periodEnd, listOf(account), emptySet(), emptyList())
+        val loaded = SafeToSpendState(safeToSpend(budgets), emptyList(), periodEnd, listOf(account), emptySet(), emptyList())
         // Balances first: before the fix this alone showed "Spent this month ₹0".
         val balances = HomeUiState(isBalanceReady = true, accountBalances = listOf(account))
         assertFalse(balances.isHeroReady(null))

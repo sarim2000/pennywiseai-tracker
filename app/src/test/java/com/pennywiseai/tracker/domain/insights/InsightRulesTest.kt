@@ -154,6 +154,16 @@ class InsightRulesTest {
     }
 
     @Test
+    fun `rent that is paid once is no pace warning`() {
+        // 2,000 rent and 300 of the rest in 10 of 30 days heads for 2,900, under the 3,000 limit.
+        val withRent = budget(1, "2300").copy(oneOff = BigDecimal("2000"))
+        assertTrue(evaluate(budgets = listOf(withRent)).facts<BudgetPace>().isEmpty())
+        // The rest alone still warns when it heads past the limit: 2,000 + 400 × 3.
+        val pace = evaluate(budgets = listOf(budget(1, "2400").copy(oneOff = BigDecimal("2000")))).facts<BudgetPace>().single()
+        assertEquals(Money(BigDecimal("3200"), "INR"), pace.projected)
+    }
+
+    @Test
     fun `early in the window a fast start is not yet a pace warning`() {
         val insights = evaluate(budgets = listOf(budget(1, "1000", elapsed = 5)))
         assertTrue(insights.facts<BudgetPace>().isEmpty())

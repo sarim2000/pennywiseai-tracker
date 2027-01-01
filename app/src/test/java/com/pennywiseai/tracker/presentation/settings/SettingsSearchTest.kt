@@ -230,6 +230,8 @@ class SettingsSearchTest {
             "tab.titleRes",
             // AppearanceScreen's navigation style choices, found through the Navigation row.
             "style.titleRes()",
+            // WidgetsPage's rows, which the index lists from the same PINNABLE_WIDGETS.
+            "widget.name",
             // SettingsPages' bar title: the page itself, indexed under its hub name.
             "title",
         )

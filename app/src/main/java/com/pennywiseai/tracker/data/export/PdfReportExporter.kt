@@ -234,7 +234,7 @@ class PdfReportExporter @Inject constructor(
                 blocks += ReportBlock(8f)
                 blocks += header
                 review.months.forEach { point ->
-                    blocks += row(NAME_AMOUNT_COLUMNS, listOf(point.month.format(monthNames), money(point.spent, currency)), body, header = header)
+                    blocks += row(NAME_AMOUNT_COLUMNS, listOf(point.month.format(monthNames), if (point.recorded) money(point.spent, currency) else "—"), body, header = header)
                 }
             }
             if (review.categories.isNotEmpty()) {
@@ -334,7 +334,7 @@ class PdfReportExporter @Inject constructor(
             }
         }
 
-        /** One bar per month in reading order, the busiest full height, an empty month a flat sliver. */
+        /** One bar per month in reading order, the busiest full height, a zero a flat sliver, an untracked month no bar. */
         private fun monthBars(review: CurrencyReview): ReportBlock {
             val months = review.months
             val highest = months.maxOf { it.spent }
@@ -347,7 +347,7 @@ class PdfReportExporter @Inject constructor(
                     val x = start(index * slot, slot)
                     val fraction = if (highest.signum() > 0) point.spent.toFloat() / highest.toFloat() else 0f
                     val inset = slot * 0.2f
-                    drawRect(
+                    if (point.recorded) drawRect(
                         x + inset, top + BAR_HEIGHT * (1f - fraction.coerceAtLeast(MIN_BAR_FRACTION)),
                         x + slot - inset, top + BAR_HEIGHT, bar,
                     )

@@ -5,7 +5,12 @@ import android.content.pm.PackageManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -181,7 +186,7 @@ fun PennyWiseApp(
         backStack.add(com.pennywiseai.tracker.navigation.AddTransaction(sharedText = text))
         onSharedTextHandled?.invoke()
     }
-    var widgetPlan by remember { mutableStateOf<Plan?>(null) }
+    var widgetTab by remember { mutableStateOf<NavKey?>(null) }
     NavigateWhenUnlocked(
         request = widgetDestination,
         onboarded = themeUiState.hasCompletedOnboarding,
@@ -190,8 +195,14 @@ fun PennyWiseApp(
         refreshLock = actualAppLockViewModel::refreshLockState,
         showLockScreen = showLockScreen,
     ) { destination ->
+        // Home is under everything: a screen over it (an unsaved edit) stays, and going back lands on Home's tab.
+        if (destination == Home) {
+            widgetTab = destination
+            onWidgetDestinationHandled?.invoke()
+            return@NavigateWhenUnlocked
+        }
         if (destination is Plan && backStack.lastOrNull() == Home) {
-            widgetPlan = destination.copy(request = System.nanoTime())
+            widgetTab = destination.copy(request = System.nanoTime())
             onWidgetDestinationHandled?.invoke()
             return@NavigateWhenUnlocked
         }
@@ -300,7 +311,14 @@ fun PennyWiseApp(
             blurEffects = themeUiState.blurEffectsEnabled,
             redSpending = themeUiState.redSpending
         ) {
-            Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    // Sideways, the camera cutout and the 3-button bar sit at the screen's sides. Kept
+                    // clear here once for every screen; top and bottom stay each screen's own.
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            ) {
                 // + − × ÷ = on the keyboard for every amount field on a screen.
                 AmountBarScreenHost {
                     PennyWiseNavHost(
@@ -308,8 +326,8 @@ fun PennyWiseApp(
                         // Out of the accessibility tree too, or TalkBack reads what the cover hides.
                         modifier = if (covered) Modifier.clearAndSetSemantics { } else Modifier,
                         onEditComplete = onEditComplete ?: {},
-                        widgetPlan = widgetPlan,
-                        onWidgetPlanHandled = { widgetPlan = null },
+                        widgetTab = widgetTab,
+                        onWidgetTabHandled = { widgetTab = null },
                         onHomeOnTopChange = { homeOnTop = it }
                     )
                 }

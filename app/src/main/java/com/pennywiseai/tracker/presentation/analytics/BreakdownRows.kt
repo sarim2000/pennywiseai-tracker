@@ -44,6 +44,7 @@ import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.ui.theme.inkOnWash
 import com.pennywiseai.tracker.utils.AmountPrivacy
+import kotlin.math.roundToInt
 
 /**
  * A grouped block that shows its first [visibleCount] rows and a "View all"
@@ -85,14 +86,13 @@ internal fun <T> ExpandableGroupedList(
     }
 }
 
-/** Each meter is scaled against the largest row in the group. */
+/** One row of a breakdown: [share] is its percent of the total, spelled out and as the meter's length. */
 @Composable
 internal fun ShareRow(
     position: ListItemPosition,
     title: String,
     amount: String,
-    percent: Int?,
-    fraction: Float,
+    share: Float,
     barColor: Color,
     onClick: (() -> Unit)?,
     leading: (@Composable () -> Unit)? = null
@@ -118,9 +118,9 @@ internal fun ShareRow(
                     verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
                 ) {
                     Text(text = amount, style = PennyWiseText.amountRow)
-                    if (percent != null && !AmountPrivacy.hidden) {
+                    if (!AmountPrivacy.hidden) {
                         Text(
-                            text = stringResource(R.string.analytics_percent, percent),
+                            text = stringResource(R.string.analytics_percent, share.roundToInt()),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -129,9 +129,9 @@ internal fun ShareRow(
             }
         }
         if (!AmountPrivacy.hidden) {
-            // The spoken share is the percentage of the total, not the meter's relative width.
+            // The percent above already says it.
             WavyMeter(
-                fraction = fraction,
+                fraction = share / 100f,
                 color = barColor,
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 modifier = Modifier.clearAndSetSemantics {},

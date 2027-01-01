@@ -188,5 +188,6 @@ internal fun budgetStatuses(summary: BudgetOverallSummary, today: LocalDate): Li
                 windowEnd = it.windowEnd,
                 incomplete = it.hasUnconvertedSpend,
                 hasLimit = it.hasLimit,
+                oneOff = it.oneOffSpend,
             )
         }

@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.data.csv
 
-import com.opencsv.CSVReader
+import com.opencsv.CSVReaderBuilder
+import com.opencsv.RFC4180ParserBuilder
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import java.io.Reader
@@ -32,6 +33,8 @@ class CsvTransactionImporter @Inject constructor() {
     companion object {
         private val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
         private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
+
+        private const val BOM = 0xFEFF
 
         // Header labels as written by CsvExporter (matched case-insensitively).
         private const val COL_DATE = "Date"
@@ -119,15 +122,19 @@ class CsvTransactionImporter @Inject constructor() {
         // gets its own hash, the same on every import of the file.
         val timesSeen = HashMap<String, Int>()
 
-        CSVReader(reader).use { csvReader ->
+        // RFC 4180, as the export writes it: a backslash is text. The default parser reads it as
+        // an escape, so it dropped them, and one before a closing quote swallowed the next rows.
+        // Excel's "CSV UTF-8" starts with a BOM: gone before parsing, or a quoted first header
+        // keeps its quotes and isn't recognised.
+        val text = reader.buffered().apply { mark(1); if (read() != BOM) reset() }
+        CSVReaderBuilder(text).withCSVParser(RFC4180ParserBuilder().build()).build().use { csvReader ->
             val header = csvReader.readNext()
                 ?: return ImportParseResult(emptyList(), 0)
 
-            // Map normalized header label -> column index. Excel's "CSV UTF-8" prefixes
-            // the first header with a BOM, which trim() keeps, so strip it explicitly.
+            // Map normalized header label -> column index.
             val columnIndex = HashMap<String, Int>()
             header.forEachIndexed { index, name ->
-                columnIndex[name.removePrefix("\uFEFF").trim().lowercase()] = index
+                columnIndex[name.trim().lowercase()] = index
             }
 
             fun indexOf(label: String): Int? = columnIndex[label.lowercase()]

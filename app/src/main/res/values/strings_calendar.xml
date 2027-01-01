@@ -4,7 +4,6 @@
     <string name="calendar_title">Spending calendar</string>
     <!-- The Analytics toolbar button that opens the calendar -->
     <string name="calendar_open">Spending calendar</string>
-    <string name="calendar_back">Back</string>
     <string name="calendar_previous_month">Previous month</string>
     <string name="calendar_next_month">Next month</string>
     <!-- Toolbar button that jumps back to the current month -->

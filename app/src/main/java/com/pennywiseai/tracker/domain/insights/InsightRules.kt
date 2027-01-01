@@ -25,6 +25,7 @@ import com.pennywiseai.tracker.domain.spending.SpendForecast
 import com.pennywiseai.tracker.domain.spending.SubscriptionCost
 import com.pennywiseai.tracker.domain.spending.budgetPace
 import com.pennywiseai.tracker.domain.spending.myShare
+import com.pennywiseai.tracker.domain.spending.projectedSpend
 import com.pennywiseai.tracker.utils.Money
 import com.pennywiseai.tracker.utils.sumByCurrency
 import java.math.BigDecimal
@@ -51,8 +52,13 @@ data class BudgetStatus(
      * used up, not missing ([com.pennywiseai.tracker.data.repository.BudgetGroupSpending.hasLimit]).
      */
     val hasLimit: Boolean = limit.signum() > 0,
+    /** The part of [spent] that won't repeat: [projected] counts it once. */
+    val oneOff: BigDecimal = BigDecimal.ZERO,
 ) {
     val isRunning: Boolean get() = hasLimit && daysElapsed in 1..windowDays
+
+    /** What the window should end at; only while [isRunning]. */
+    internal val projected: BigDecimal get() = projectedSpend(spent, oneOff, daysElapsed, windowDays)
 
     /** A weekly budget's week 2 is news again after week 1 was dismissed. */
     internal val windowKey: String get() = "$id@$windowStart"
@@ -104,7 +110,7 @@ object InsightRules {
 
     /**
      * Over the limit (or at it with days to go), or on pace to pass it once a quarter
-     * of the window has gone (day-one rent isn't a trend). A currency whose budgets are
+     * of the window has gone (day-one rent isn't a trend), one-offs counted once ([BudgetStatus.oneOff]). A currency whose budgets are
      * all on track gets one "on track" line, unless a figure is incomplete.
      */
     internal fun budgets(budgets: List<BudgetStatus>, period: String): List<Insight> {
@@ -128,17 +134,13 @@ object InsightRules {
                     id("budget_over", period, b.currency, b.windowKey), InsightSeverity.ALERT, b.currency,
                     BudgetOver(b.name, spent, limit, b.incomplete), InsightAction.OpenBudgets,
                 )
-                b.daysElapsed * 4 >= b.windowDays -> Insight(
+                b.daysElapsed * 4 >= b.windowDays && b.projected > b.limit -> Insight(
                     id("budget_pace", period, b.currency, b.windowKey), InsightSeverity.WARNING, b.currency,
                     BudgetPace(
                         name = b.name,
                         spent = spent,
                         limit = limit,
-                        projected = Money(
-                            b.spent.multiply(BigDecimal(b.windowDays))
-                                .divide(BigDecimal(b.daysElapsed), 0, RoundingMode.HALF_UP),
-                            b.currency,
-                        ),
+                        projected = Money(b.projected, b.currency),
                         perDayLeft = Money(perDayLeft, b.currency),
                         windowEnd = b.windowEnd,
                         incomplete = b.incomplete,

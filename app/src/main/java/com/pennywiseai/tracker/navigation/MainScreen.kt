@@ -74,6 +74,7 @@ import com.pennywiseai.tracker.ui.animations.pwPush
 import com.pennywiseai.tracker.ui.components.LocalHideNavBar
 import com.pennywiseai.tracker.ui.components.LocalNavDock
 import com.pennywiseai.tracker.ui.components.LocalTabProfile
+import com.pennywiseai.tracker.ui.components.LocalTabReselect
 import com.pennywiseai.tracker.ui.components.NavDockState
 import com.pennywiseai.tracker.ui.components.SpotlightTutorial
 import com.pennywiseai.tracker.ui.components.TabProfile
@@ -84,6 +85,7 @@ import com.pennywiseai.tracker.ui.viewmodel.SpotlightViewModel
 import com.pennywiseai.tracker.ui.viewmodel.ThemeViewModel
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 /** The tab a key's screen belongs to in the bar, if it's a tab's own screen. */
 private fun tabOf(key: NavKey?): BottomNavItem? = when (key) {
@@ -196,8 +198,8 @@ fun MainScreen(
     themeViewModel: ThemeViewModel? = null,
     spotlightViewModel: SpotlightViewModel? = null,
     mainViewModel: MainViewModel? = null,
-    widgetPlan: Plan? = null,
-    onWidgetPlanHandled: () -> Unit = {},
+    widgetTab: NavKey? = null,
+    onWidgetTabHandled: () -> Unit = {},
     onHomeOnTopChange: (Boolean) -> Unit = {},
 ) {
     val themeViewModel = themeViewModel ?: hiltViewModel()
@@ -299,11 +301,16 @@ fun MainScreen(
         planReturnRoute = from.route.takeIf { from != BottomNavItem.Home && from != BottomNavItem.Plan }
     }
 
-    LaunchedEffect(widgetPlan, themeState.isLoading) {
+    LaunchedEffect(widgetTab, themeState.isLoading) {
         if (themeState.isLoading) return@LaunchedEffect
-        widgetPlan?.let {
-            openPlan(currentTab, it.section)
-            onWidgetPlanHandled()
+        widgetTab?.let {
+            if (it is Plan) {
+                openPlan(currentTab, it.section)
+            } else {
+                // As it was left: a form open in Home's tab (Add account) keeps its draft.
+                selectTab(BottomNavItem.Home)
+            }
+            onWidgetTabHandled()
         }
     }
 
@@ -315,12 +322,23 @@ fun MainScreen(
         selectTab(BottomNavItem.Chat)
     }
 
+    val tabReselect = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+
     // Tab bar tap: show that tab as it was left; reselecting the tab on screen
-    // pops it back to its first screen (as navigation-compose's popUpTo did).
+    // pops it back to its first screen (as navigation-compose's popUpTo did), and on that
+    // screen goes to the top of its list. Plan keeps the section it's on.
     // Reads the tab from state at tap time: Compose memoizes `::onTabClick`, so a
     // captured `currentTab` would be stale (reselect never popped).
     fun onTabClick(tab: BottomNavItem) {
-        if (tab.route == currentTabRoute) tabStacks.getValue(tab).resetTo(rootOf(tab)) else selectTab(tab)
+        val tabStack = tabStacks.getValue(tab)
+        val top = tabStack.singleOrNull()
+        when {
+            tab.route != currentTabRoute -> selectTab(tab)
+            // A chat reads from its end: its top isn't somewhere to go back to.
+            top == Chat -> Unit
+            top == rootOf(tab) || top is Plan -> tabReselect.tryEmit(Unit)
+            else -> tabStack.resetTo(rootOf(tab))
+        }
     }
 
     // What's New dialog state
@@ -385,6 +403,10 @@ fun MainScreen(
         onDispose { onHomeOnTopChange(false) }
     }
 
+    // Set by Ask's "Can I afford it?", taken by Home once it's on screen.
+    var affordRequested by remember { mutableStateOf(false) }
+    // Still waiting when they leave Home: dropped, or the sheet would open unasked later.
+    LaunchedEffect(currentTabRoute) { if (currentTabRoute != BottomNavItem.Home.route) affordRequested = false }
     // Home's scan, for the Spotlight tutorial drawn over the bar (set by Home's entry).
     var scanSms by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -412,6 +434,8 @@ fun MainScreen(
             HomeScreen(
                 viewModel = homeViewModel,
                 onOverlayChange = { homeOverlay = it },
+                affordRequested = affordRequested,
+                onAffordHandled = { affordRequested = false },
                 onAccountClick = { bankName, accountLast4 ->
                     openRoot(AccountDetail(bankName = bankName, accountLast4 = accountLast4))
                 },
@@ -674,6 +698,11 @@ fun MainScreen(
                         onNavigateToSettings = {
                             open(tab, SettingsPage(SettingsSection.AI))
                         },
+                        onAfford = {
+                            tabStacks.getValue(BottomNavItem.Home).resetTo(rootOf(BottomNavItem.Home))
+                            selectTab(BottomNavItem.Home)
+                            affordRequested = true
+                        },
                         onOpenLink = { link ->
                             when (link) {
                                 is ChatLink -> open(tab, transactionsFor(link))
@@ -808,6 +837,7 @@ fun MainScreen(
     CompositionLocalProvider(
         LocalNavDock provides dockForTabs,
         LocalHideNavBar provides hideNavBar,
+        LocalTabReselect provides tabReselect,
     ) {
         Box(
             modifier = Modifier

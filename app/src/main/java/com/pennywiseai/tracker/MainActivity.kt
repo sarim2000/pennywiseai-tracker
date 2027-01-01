@@ -64,6 +64,8 @@ class MainActivity : FragmentActivity() {
         private const val KEY_LAUNCH_INTENT = "launch_request_intent"
         const val EXTRA_OPEN_GOALS = "com.pennywiseai.tracker.OPEN_GOALS"
         const val EXTRA_OPEN_BUDGETS = "com.pennywiseai.tracker.OPEN_BUDGETS"
+        /** The Safe to spend widget: Home, where its breakdown is. */
+        const val EXTRA_OPEN_HOME = "com.pennywiseai.tracker.OPEN_HOME"
         const val EXTRA_OPEN_BILLS = "com.pennywiseai.tracker.OPEN_BILLS"
         const val EXTRA_CREATE_GOAL = "com.pennywiseai.tracker.CREATE_GOAL"
 
@@ -319,6 +321,8 @@ class MainActivity : FragmentActivity() {
                 com.pennywiseai.tracker.navigation.Plan(PlanSection.BILLS)
             intent.getBooleanExtra(EXTRA_OPEN_CHALLENGES, false) ->
                 com.pennywiseai.tracker.navigation.Plan(PlanSection.CHALLENGES)
+            intent.getBooleanExtra(EXTRA_OPEN_HOME, false) ->
+                com.pennywiseai.tracker.navigation.Home
             intent.getBooleanExtra(EXTRA_OPEN_BUDGETS, false) ->
                 com.pennywiseai.tracker.navigation.Plan()
             else -> return

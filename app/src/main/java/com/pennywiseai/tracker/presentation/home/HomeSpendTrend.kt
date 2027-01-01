@@ -28,6 +28,8 @@ internal suspend fun spendTrend(
     today: LocalDate,
     currency: String,
     isUnified: Boolean,
+    /** Card purchases count as spending (#705), as in the "Expenses" figure under the line. */
+    creditAsExpense: Boolean = false,
     convert: ConvertAmount
 ): SpendTrend {
     // Split into current cycle and previous cycle
@@ -40,8 +42,8 @@ internal suspend fun spendTrend(
     // Net daily expense (EXPENSE adds, Refund subtracts) for both
     // months, then cumulative below clamps at zero so refunds pull the
     // sparkline endpoint in lockstep with the displayed "Spent" stat.
-    val dailySums = dailyNetExpense(currentMonthTxs, isUnified, currency, convert)
-    val lastMonthDailySums = dailyNetExpense(lastMonthTxs, isUnified, currency, convert)
+    val dailySums = dailyNetExpense(currentMonthTxs, isUnified, currency, creditAsExpense, convert)
+    val lastMonthDailySums = dailyNetExpense(lastMonthTxs, isUnified, currency, creditAsExpense, convert)
 
     // Carry the running total forward unclamped (so a refund dated
     // before the first expense still counts) and only clamp the value
@@ -76,7 +78,7 @@ internal suspend fun spendTrend(
 }
 
 /**
- * Net daily expense map for the sparkline: EXPENSE adds, Refund (INCOME +
+ * Net daily expense map for the sparkline: EXPENSE (and CREDIT with [creditAsExpense]) adds, Refund (INCOME +
  * DEDUCT_SPENT) subtracts. Loan-linked transactions are excluded. Amounts are
  * converted into [selectedCurrency] when [isUnified] is true and the txn's
  * native currency differs; otherwise only txns already in [selectedCurrency]
@@ -87,6 +89,7 @@ private suspend fun dailyNetExpense(
     transactions: List<TransactionEntity>,
     isUnified: Boolean,
     selectedCurrency: String,
+    creditAsExpense: Boolean,
     convert: ConvertAmount
 ): Map<LocalDate, BigDecimal> {
     val daily = mutableMapOf<LocalDate, BigDecimal>()
@@ -95,7 +98,8 @@ private suspend fun dailyNetExpense(
         if (!isUnified && tx.currency != selectedCurrency) continue
 
         val sign = when {
-            tx.transactionType == TransactionType.EXPENSE -> BigDecimal.ONE
+            tx.transactionType == TransactionType.EXPENSE ||
+                (creditAsExpense && tx.transactionType == TransactionType.CREDIT) -> BigDecimal.ONE
             tx.transactionType == TransactionType.INCOME &&
                 tx.budgetImpactType == BudgetImpactType.DEDUCT_SPENT -> BigDecimal.ONE.negate()
             else -> continue

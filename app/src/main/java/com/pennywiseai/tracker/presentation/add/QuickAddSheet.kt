@@ -32,7 +32,9 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -56,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -98,6 +101,7 @@ import com.pennywiseai.tracker.ui.components.ConnectedChoiceRow
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.amountSumHint
+import com.pennywiseai.tracker.ui.components.discardChangesGuard
 import com.pennywiseai.tracker.ui.components.normalizeAmount
 import com.pennywiseai.tracker.ui.components.rememberAmountInputTransformation
 import com.pennywiseai.tracker.ui.icons.CategoryMapping
@@ -154,11 +158,16 @@ fun QuickAddSheet(
     var listening by rememberSaveable { mutableStateOf(listenFirst) }
     // Only read as the sheet first fills; its own saveable fields carry it from there.
     var heard by remember { mutableStateOf<VoiceEntry?>(null) }
-    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+    // Back, a scrim tap or a swipe down all ask the sheet state first: ask before dropping what's typed.
+    val typed = rememberSaveable { mutableStateOf(false) }
+    val close by rememberUpdatedState(discardChangesGuard(typed.value, onDismiss))
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)) { value ->
+        if (value == SheetValue.Hidden && typed.value) { close(); false } else true
+    }
     val scope = rememberCoroutineScope()
     // Keeps the typed draft while the mic pane is up; a voice entry starts it afresh.
     val panes = rememberSaveableStateHolder()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(onDismissRequest = { close() }, sheetState = sheetState) {
         if (listening) {
             VoicePane(
                 setup = s,
@@ -194,7 +203,11 @@ fun QuickAddSheet(
                     heard = heard,
                     viewModel = viewModel,
                     onListen = { listening = true },
-                    onSaved = { scope.launch { sheetState.hide() }.invokeOnCompletion { onSaved() } },
+                    onTypedChange = { typed.value = it },
+                    onSaved = {
+                        typed.value = false
+                        scope.launch { sheetState.hide() }.invokeOnCompletion { onSaved() }
+                    },
                     onMoreDetails = onMoreDetails,
                     onSubscription = onSubscription
                 )
@@ -323,6 +336,7 @@ private fun QuickAddForm(
     heard: VoiceEntry?,
     viewModel: QuickAddViewModel,
     onListen: () -> Unit,
+    onTypedChange: (Boolean) -> Unit,
     onSaved: () -> Unit,
     onMoreDetails: (QuickAddDraft) -> Unit,
     onSubscription: ((QuickAddDraft) -> Unit)?
@@ -383,6 +397,9 @@ private fun QuickAddForm(
                     filledCategory = ruled
                 }
             }
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { !saving && (amountState.text.isNotBlank() || whereState.text.isNotBlank()) }.collect { onTypedChange(it) }
     }
     LaunchedEffect(Unit) {
         snapshotFlow { whereState.text.toString() }.collectLatest { typed ->
@@ -656,6 +673,20 @@ private fun QuickAddForm(
                     .padding(bottom = Spacing.sm)
                     .semantics { liveRegion = LiveRegionMode.Polite }
             )
+        }
+        // The keyboard takes the pad's place, and its Save key with it.
+        if (WindowInsets.isImeVisible) {
+            Button(
+                onClick = ::save,
+                enabled = amount != null && !saving,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimensions.Padding.dialog, vertical = Spacing.sm)
+                    .heightIn(min = Dimensions.Component.minTouchTarget)
+            ) {
+                if (saving) CircularProgressIndicator(Modifier.size(Dimensions.Icon.small)) else Text(stringResource(R.string.add_save))
+            }
         }
         // A calculator's layout, left to right in every language.
         if (!WindowInsets.isImeVisible) CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {

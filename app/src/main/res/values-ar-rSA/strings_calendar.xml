@@ -4,7 +4,6 @@
     <string name="calendar_title">تقويم الإنفاق</string>
     <!-- The Analytics toolbar button that opens the calendar -->
     <string name="calendar_open">تقويم الإنفاق</string>
-    <string name="calendar_back">رجوع</string>
     <string name="calendar_previous_month">الشهر السابق</string>
     <string name="calendar_next_month">الشهر التالي</string>
     <!-- Toolbar button that jumps back to the current month -->

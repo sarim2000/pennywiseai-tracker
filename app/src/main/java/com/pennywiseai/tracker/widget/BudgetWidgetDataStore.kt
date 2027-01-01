@@ -6,12 +6,13 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pennywiseai.tracker.data.preferences.blankOnCorruption
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.math.BigDecimal
 
-private val Context.widgetDataStore by preferencesDataStore(name = "widget_budget_data")
+private val Context.widgetDataStore by preferencesDataStore(name = "widget_budget_data", corruptionHandler = blankOnCorruption)
 
 object BudgetWidgetDataStore {
 
@@ -46,7 +47,8 @@ object BudgetWidgetDataStore {
                 savingsDelta = prefs[SAVINGS_DELTA]?.takeIf { it.isNotBlank() }?.toBigDecimalOrNull(),
                 currency = prefs[CURRENCY] ?: "INR",
                 overPace = prefs[OVER_PACE],
-                fastBudget = prefs[FAST_BUDGET]
+                fastBudget = prefs[FAST_BUDGET],
+                isBuilt = prefs[TOTAL_LIMIT] != null
             )
         }
             // A failed read (corrupt file, unknown enum) shows the empty widget

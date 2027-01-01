@@ -47,13 +47,14 @@ internal fun CreditCardItem(
     val limit = card.creditLimit?.takeIf { it > BigDecimal.ZERO }
     val available = (card.creditLimit ?: BigDecimal.ZERO) - card.balance
     val utilization = if (limit != null) {
-        ((card.balance.toDouble() / limit.toDouble()) * 100).toInt()
+        ((card.balance.toDouble() / limit.toDouble()) * 100).toInt().coerceAtLeast(0)
     } else {
         0
     }
 
+    val inCredit = showsAsCredit(card.balance)
     val utilizationColor = when {
-        utilization > 70 -> MaterialTheme.colorScheme.error
+        limit != null && available.signum() < 0 -> MaterialTheme.colorScheme.error
         utilization > 30 -> MaterialTheme.colorScheme.warning
         else -> MaterialTheme.colorScheme.primary
     }
@@ -105,19 +106,15 @@ internal fun CreditCardItem(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = CurrencyFormatter.formatCurrency(card.balance, currency),
+                        text = CurrencyFormatter.formatCurrency(card.balance.abs(), currency),
                         style = PennyWiseText.amountRow,
                         fontWeight = FontWeight.Bold,
-                        color = if (card.balance > BigDecimal.ZERO) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
+                        color = if (inCredit) MaterialTheme.colorScheme.income else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = stringResource(R.string.manage_accounts_outstanding),
+                        text = stringResource(if (inCredit) R.string.card_credit_balance else R.string.manage_accounts_outstanding),
                         style = PennyWiseText.metadata,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

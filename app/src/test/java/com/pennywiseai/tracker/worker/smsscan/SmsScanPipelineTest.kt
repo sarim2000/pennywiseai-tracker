@@ -86,20 +86,6 @@ class SmsScanPipelineTest {
         assertEquals(1, h.store.all.size)
     }
 
-    @Test
-    fun `a queued balance write skips a transaction a card switch already replayed`() = scanTest {
-        // A card switched to Credit between the save and its queued balance write
-        // replays the transaction into its new account; the write must not add it again.
-        coEvery { h.balances.hasBalanceForTransaction(any(), any(), any()) } returns true
-
-        val stats = h.scan(listOf(hdfcDebit(1)))
-
-        assertEquals(1, stats.saved.get())
-        assertEquals(1, h.store.all.size)
-        assertTrue("no second balance row", h.builtBalances.isEmpty())
-        coVerify(exactly = 1) { h.balances.hasBalanceForTransaction(any(), any(), h.store.all.single().id) }
-    }
-
     /** A debit-style card spend stating an available balance, as some banks send for a card marked Credit. */
     private fun cardSpendStatingAvailable(type: ParsedType = ParsedType.EXPENSE): Pair<ScannedSms, ParsedTransaction> {
         val sms = scannedSms("AD-ZQTBNK-S", "Rs 600.00 debited from card XX4321. Available Balance Rs 8,900.00")
@@ -119,7 +105,6 @@ class SmsScanPipelineTest {
                 currency = "INR", isCreditCard = true, accountType = "CREDIT",
             )
         }
-        coEvery { h.balances.hasBalanceForTransaction(any(), any(), any()) } returns false
         coEvery { h.balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) } answers {
             arg<(BigDecimal?) -> AccountBalanceEntity>(4).invoke(owed).also { h.builtBalances += it }
         }
@@ -537,14 +522,49 @@ class SmsScanPipelineTest {
     }
 
     @Test
-    fun `a balance that fails to save keeps the transaction`() = scanTest {
+    fun `a balance that fails to save rolls the row back, and the next scan books both`() = scanTest {
+        val inbox = (1..3).map(::hdfcDebit)
         coEvery { h.balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) } throws
             IllegalStateException("database is locked")
 
-        val stats = h.scan((1..3).map(::hdfcDebit))
+        val stats = h.scan(inbox)
 
-        assertEquals(3, stats.saved.get())
-        assertEquals(3, h.store.all.size)
+        assertEquals(3, stats.failed.get())
+        assertTrue(h.store.all.isEmpty())
+
+        h.balancesWork()
+        assertEquals(3, h.scan(inbox).saved.get())
+        assertEquals(3, h.builtBalances.size)
+    }
+
+    @Test
+    fun `on the last try a balance that still fails doesn't cost the transaction`() = scanTest {
+        val last = ScanHarness(
+            ScanRunContext(
+                merchantCategories = emptyMap(), categoryIsIncome = emptyMap(), rulesByType = emptyMap(),
+                accountsBeforeRebuild = emptyMap(), rebuildStartedAt = null, lastTry = true,
+            )
+        )
+        coEvery { last.balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) } throws
+            IllegalStateException("never fits")
+
+        assertEquals(3, last.scan((1..3).map(::hdfcDebit)).saved.get())
+        assertEquals(3, last.store.all.size)
+    }
+
+    @Test
+    fun `stopping during a balance write leaves neither, so the next scan books both`() = scanTest {
+        val inbox = listOf(hdfcDebit(1))
+        coEvery { h.balances.insertSmsTransactionBalance(any(), any(), any(), any(), any()) } throws
+            CancellationException("work stopped")
+
+        failureOf { h.scan(inbox) }
+
+        assertTrue("the row must not stay without its balance", h.store.all.isEmpty())
+
+        h.balancesWork()
+        assertEquals(1, h.scan(inbox).saved.get())
+        assertEquals(1, h.builtBalances.size)
     }
 
     @Test

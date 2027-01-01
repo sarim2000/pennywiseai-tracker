@@ -1,9 +1,15 @@
 package com.pennywiseai.tracker.data.repository
 
+import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
 import com.pennywiseai.tracker.data.database.entity.BudgetWithCategories
+import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
+import com.pennywiseai.tracker.data.database.entity.countedCategory
 import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.domain.spending.BudgetRollover
+import com.pennywiseai.tracker.domain.spending.PayeeHistory
+import com.pennywiseai.tracker.domain.spending.Payment
+import com.pennywiseai.tracker.domain.spending.oneOffs
 import com.pennywiseai.tracker.utils.Money
 import java.math.BigDecimal
 import java.math.MathContext
@@ -184,4 +190,48 @@ internal suspend fun budgetSpend(
         group.categories.filter { it.matchType == null }
             .fold(BigDecimal.ZERO) { sum, c -> sum + (agg.categoryLimitBoosts[c.categoryName] ?: BigDecimal.ZERO) }
     )
+}
+
+/**
+ * How much of what [group] counts in [transactions] won't repeat this period ([oneOffs]), so a
+ * forecast doesn't multiply it. Each line's part is at most what the line has left after its
+ * refunds. Counts rows and converts as [budgetSpend] does.
+ */
+internal suspend fun budgetOneOffs(
+    group: BudgetWithCategories,
+    transactions: List<TransactionWithSplits>,
+    parentOf: Map<String, String>,
+    daysElapsed: Int,
+    history: PayeeHistory,
+    convert: suspend (fromCurrency: String, amount: BigDecimal) -> BigDecimal?
+): BigDecimal {
+    val lineOf = group.paceLineOf(parentOf)
+    val types = group.categories.mapNotNull { it.matchType }.toSet()
+    val left = mutableMapOf<String, BigDecimal>()
+    val payments = transactions.forTotals().mapNotNull { row ->
+        val tx = row.transaction
+        val byLine = mutableMapOf<String, BigDecimal>()
+        when {
+            tx.transactionType == TransactionType.INCOME -> {
+                val line = tx.budgetCategory?.takeIf { tx.budgetImpactType == BudgetImpactType.DEDUCT_SPENT }?.let(lineOf)
+                if (line != null) convert(tx.currency, tx.amount)?.let { left.merge(line, -it, BigDecimal::add) }
+            }
+            tx.transactionType == TransactionType.TRANSFER -> Unit
+            tx.transactionType in BudgetGroupRepository.BUDGET_TYPE_BUCKETS ->
+                if (tx.transactionType.name in types) {
+                    convert(tx.currency, tx.amount)?.let { byLine[PaceLines.typeLine(tx.transactionType.name)] = it }
+                }
+            else -> for ((category, amount) in row.getAmountByCategory()) {
+                val line = lineOf(countedCategory(category)) ?: continue
+                convert(tx.currency, amount)?.let { byLine.merge(line, it, BigDecimal::add) }
+            }
+        }
+        byLine.forEach { (line, amount) -> left.merge(line, amount, BigDecimal::add) }
+        val counted = byLine.values.fold(BigDecimal.ZERO, BigDecimal::add)
+        if (counted.signum() <= 0) null else Payment(tx.merchantName, counted, history.rhythmOf(tx), byLine)
+    }
+    return oneOffs(payments, daysElapsed).flatMap { it.byLine.entries }
+        .groupBy({ it.key }, { it.value })
+        .map { (line, amounts) -> amounts.fold(BigDecimal.ZERO, BigDecimal::add).min(left.getValue(line)).max(BigDecimal.ZERO) }
+        .fold(BigDecimal.ZERO, BigDecimal::add)
 }

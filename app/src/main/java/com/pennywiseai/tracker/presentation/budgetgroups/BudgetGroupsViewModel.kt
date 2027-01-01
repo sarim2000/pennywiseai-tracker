@@ -10,6 +10,9 @@ import com.pennywiseai.tracker.data.repository.BudgetGroupRepository
 import com.pennywiseai.tracker.data.repository.BudgetOverallSummary
 import com.pennywiseai.tracker.data.repository.BudgetSummaryProvider
 import com.pennywiseai.tracker.data.repository.BudgetWindow
+import com.pennywiseai.tracker.ui.components.celebration.MonthUnderBudget
+import com.pennywiseai.tracker.ui.components.celebration.underBudgetCycle
+import com.pennywiseai.tracker.ui.components.celebration.underBudgetWin
 import com.pennywiseai.tracker.utils.inAppLanguage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -65,31 +68,15 @@ class BudgetGroupsViewModel @Inject constructor(
      */
     private val today = MutableStateFlow(LocalDate.now())
 
-    /** The budget cycle whose card can show today, or null; it follows the cycle start day. */
-    private val cardCycle: Flow<BudgetWindow?> =
-        combine(today, userPreferencesRepository.budgetCycleStartDay) { day, startDay -> underBudgetCycle(day, startDay) }
-            .distinctUntilChanged()
-
     /**
      * The cycle that just ended kept every monthly spending limit, during the week after it.
-     * [UnderBudgetCardState.ready] stays false until that decision arrives, including "no card".
+     * [UnderBudgetCardState.ready] stays false until that decision arrives, including "no card",
+     * so a deep link waits for it instead of scrolling before a late card shifts the rows.
      */
-    val underBudget: StateFlow<UnderBudgetCardState> = cardCycle.flatMapLatest { cycle ->
-        val decided: Flow<MonthUnderBudget?> = if (cycle == null) {
-            // No cycle ended in the last week: skip the query.
-            flowOf(null)
-        } else {
-            combine(
-                // Read as of the cycle's last day, so each budget's window is the cycle that just
-                // ended. Flagged: spending in another currency it can't count would hide an overspend.
-                budgetSummaryProvider.summary(YearMonth.from(cycle.end), flagUncounted = true, today = cycle.end),
-                userPreferencesRepository.budgetMonthCardsDismissed,
-            ) { summary, dismissed -> monthUnderBudget(cycle, summary, dismissed) }
-        }
-        // The StateFlow starts not-ready, so a deep link waits for this decision instead of
-        // scrolling before a late card shifts the rows. A new cycle replaces that value.
-        decided.map { win -> UnderBudgetCardState(win = win, ready = true) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UnderBudgetCardState())
+    val underBudget: StateFlow<UnderBudgetCardState> =
+        underBudgetWin(today, budgetSummaryProvider, userPreferencesRepository)
+            .map { win -> UnderBudgetCardState(win = win, ready = true) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UnderBudgetCardState())
 
     /** Called on resume and at midnight; a new day recounts, the same day does nothing. */
     fun refreshDate() {

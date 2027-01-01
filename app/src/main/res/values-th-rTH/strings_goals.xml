@@ -27,7 +27,6 @@
     <!-- Create / edit -->
     <string name="goal_edit_title_new">เป้าหมายใหม่</string>
     <string name="goal_edit_title_edit">แก้ไขเป้าหมาย</string>
-    <string name="goal_back">กลับ</string>
     <string name="goal_edit_name">ชื่อ</string>
     <string name="goal_edit_name_hint">เช่น ค่าประกันรถ</string>
     <string name="goal_edit_target">ยอดเป้าหมาย</string>

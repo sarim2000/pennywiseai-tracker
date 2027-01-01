@@ -83,10 +83,10 @@ internal fun accountKeyOf(tx: TransactionEntity): String = "${tx.bankName}_${tx.
 internal fun accountLabelFor(key: String, tx: TransactionEntity, labels: Map<String, String>, unknown: String): String =
     labels[key] ?: AccountBalanceEntity.accountLabel(tx.bankName ?: unknown, tx.accountNumber)
 
-/** [amount] as a percent of [total], capped at 100 (an over-refund can shrink the total). */
+/** [amount] as a percent of [total], capped at 100 (an over-refund can shrink the total). Unrounded: the label rounds once. */
 internal fun shareOf(amount: BigDecimal, total: BigDecimal): Float =
     if (total > BigDecimal.ZERO) {
-        (amount.divide(total, 4, RoundingMode.HALF_UP) * BigDecimal(100)).toFloat().coerceAtMost(100f)
+        (amount.divide(total, 6, RoundingMode.HALF_UP) * BigDecimal(100)).toFloat().coerceAtMost(100f)
     } else 0f
 
 /** The [selected] tag if it still exists in [tagNames], else null ("All tags"): a deleted tag stops filtering. */

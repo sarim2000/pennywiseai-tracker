@@ -2,7 +2,6 @@
 <resources>
     <!-- Review screen -->
     <string name="review_title">المراجعات</string>
-    <string name="review_back">رجوع</string>
     <string name="review_share">مشاركة</string>
     <string name="review_export_pdf">تصدير PDF</string>
     <!-- Paywall list of what Pro includes -->

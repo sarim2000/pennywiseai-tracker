@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,6 +89,8 @@ fun ChatScreen(
     modifier: Modifier = Modifier,
     viewModel: ChatViewModel = hiltViewModel(),
     onNavigateToSettings: () -> Unit,
+    /** Opens Home's Safe to spend, ready for a price. */
+    onAfford: () -> Unit = {},
     onOpenLink: (ReplyLink) -> Unit = {}
 ) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
@@ -137,9 +141,20 @@ fun ChatScreen(
     val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
 
+    // Reading back through the chat holds it still while a reply comes in; reaching the end
+    // again, or sending a message, follows the reply once more.
+    var following by remember { mutableStateOf(true) }
+    val dragged by listState.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragged) {
+        if (dragged) following = false
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { !listState.isScrollInProgress && !listState.canScrollForward }.collect { if (it) following = true }
+    }
+
     // Auto-scroll to bottom when new messages arrive
     LaunchedEffect(messages.size, currentResponse) {
-        if (messages.isNotEmpty() || currentResponse.isNotEmpty()) {
+        if (following && (messages.isNotEmpty() || currentResponse.isNotEmpty())) {
             scope.launch {
                 listState.animateScrollToItem(
                     index = if (currentResponse.isNotEmpty()) messages.size else messages.size - 1
@@ -302,7 +317,11 @@ fun ChatScreen(
                         QuickActionChips(
                             suggestions = suggestions,
                             enabled = !uiState.isLoading && !isConfirming,
-                            onAsk = viewModel::runQuickAction
+                            onAfford = onAfford,
+                            onAsk = { action, question ->
+                                following = true
+                                viewModel.runQuickAction(action, question)
+                            }
                         )
                         // With no messages the centred prompt above already holds these controls.
                         if (messages.isNotEmpty()) {
@@ -497,7 +516,11 @@ fun ChatScreen(
                                     QuickActionChips(
                                         suggestions = suggestions,
                                         enabled = !uiState.isLoading && !isConfirming,
-                                        onAsk = viewModel::runQuickAction,
+                                        onAfford = onAfford,
+                                        onAsk = { action, question ->
+                                            following = true
+                                            viewModel.runQuickAction(action, question)
+                                        },
                                         leading = { if (voice.available) VoiceLanguageChip(voice) }
                                     )
                                 }
@@ -510,6 +533,7 @@ fun ChatScreen(
                                     isSending = uiState.isLoading,
                                     onStop = viewModel::stopReply,
                                     onSend = {
+                                        following = true
                                         viewModel.sendMessage(inputText)
                                         inputText = ""
                                         // Keep keyboard open by requesting focus
@@ -1380,6 +1404,7 @@ private fun QuickActionChips(
     suggestions: List<ChatSuggestion>,
     enabled: Boolean,
     onAsk: (QuickAction, String) -> Unit,
+    onAfford: () -> Unit,
     leading: @Composable () -> Unit = {}
 ) {
     Row(
@@ -1391,23 +1416,29 @@ private fun QuickActionChips(
         verticalAlignment = Alignment.CenterVertically
     ) {
         leading()
+        PromptChip(stringResource(R.string.afford_ask), enabled, onAfford)
         suggestions.forEach { suggestion ->
             val label = if (suggestion.overdue > 0) {
                 pluralStringResource(R.plurals.chat_quick_bills_overdue, suggestion.overdue, suggestion.overdue)
             } else {
                 suggestion.action.text(LocalContext.current)
             }
-            SuggestionChip(
-                onClick = { onAsk(suggestion.action, label) },
-                label = { Text(label) },
-                enabled = enabled,
-                shape = MaterialTheme.shapes.medium,
-                colors = SuggestionChipDefaults.suggestionChipColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    labelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                ),
-                border = null
-            )
+            PromptChip(label, enabled) { onAsk(suggestion.action, label) }
         }
     }
+}
+
+@Composable
+private fun PromptChip(label: String, enabled: Boolean, onClick: () -> Unit) {
+    SuggestionChip(
+        onClick = onClick,
+        label = { Text(label) },
+        enabled = enabled,
+        shape = MaterialTheme.shapes.medium,
+        colors = SuggestionChipDefaults.suggestionChipColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            labelColor = MaterialTheme.colorScheme.onSecondaryContainer
+        ),
+        border = null
+    )
 }

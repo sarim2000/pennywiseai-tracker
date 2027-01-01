@@ -52,7 +52,6 @@
     <!-- Transaction detail -->
     <string name="txn_detail_updated">Transaktion erfolgreich aktualisiert</string>
     <string name="txn_detail_title_edit">Transaktion bearbeiten</string>
-    <string name="txn_detail_back">Zurück</string>
     <string name="txn_detail_action_cancel">Abbrechen</string>
     <string name="txn_detail_action_edit">Bearbeiten</string>
     <string name="txn_detail_action_delete">Löschen</string>
@@ -170,7 +169,6 @@
     <string name="txn_totals_net">Netz</string>
     <string name="txn_totals_select_currency">Währung auswählen</string>
     <!-- Transactions list -->
-    <string name="txn_list_back">Zurück</string>
     <string name="txn_list_deleted">Transaktion gelöscht</string>
     <string name="txn_list_undo">Rückgängig</string>
     <string name="txn_list_selected_count">%1$d ausgewählt</string>
@@ -237,7 +235,6 @@
     </plurals>
     <!-- Add transaction / subscription -->
     <string name="add_title">Neu</string>
-    <string name="add_back">Zurück</string>
     <string name="add_tab_transaction">Transaktion</string>
     <string name="add_tab_subscription">Abonnement</string>
     <string name="add_field_amount">Betrag *</string>
@@ -274,7 +271,6 @@
     <string name="add_sub_no_account_hint">Hat keinen Saldo beeinflusst</string>
     <string name="add_error_transfer_select_accounts">Wählen Sie sowohl ein Ab- als auch ein An-Konto</string>
     <string name="add_error_transfer_same_account">Von und zu Konten müssen unterschiedlich sein</string>
-    <string name="add_error_transfer_currency">Beide Konten müssen dieselbe Währung verwenden</string>
     <string name="add_error_save_transaction">Transaktion konnte nicht gespeichert werden</string>
     <string name="add_error_save_transfer">Übertragung konnte nicht gespeichert werden</string>
     <string name="add_error_save_subscription">Abonnement konnte nicht gespeichert werden</string>
@@ -298,7 +294,6 @@
     <!-- Notification channel + the 14-day question for a trip with no end date -->
     <!-- %1$s: the trip\'s name -->
     <!-- The new-transaction alert when the row joined a running trip. %1$s: the trip\'s name -->
-    <string name="group_back">Zurück</string>
     <string name="group_name">Gruppenname</string>
     <string name="group_note">Notiz (optional)</string>
     <string name="group_save">Speichern</string>
@@ -326,7 +321,6 @@
     <string name="group_detail_edit_title">Gruppe bearbeiten</string>
     <!-- Recurring transactions -->
     <string name="recurring_title">Wiederkehrende</string>
-    <string name="recurring_back">Zurück</string>
     <string name="recurring_add">Wiederkehrende Transaktion hinzufügen</string>
     <string name="recurring_empty_title">Keine wiederkehrenden Transaktionen</string>
     <string name="recurring_empty_hint">Planen Sie Bargeld oder manuelle Ausgaben automatisch hinzuzufügen — Miete, ein Zuschuss, ein wöchentlicher Reiniger.</string>

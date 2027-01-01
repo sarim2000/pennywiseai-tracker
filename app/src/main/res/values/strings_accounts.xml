@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ══ Shared (accounts, loans, exchange rates) ══ -->
-    <string name="accounts_back">Back</string>
     <string name="accounts_collapse">Collapse</string>
     <string name="accounts_expand">Expand</string>
     <string name="accounts_action_cancel">Cancel</string>
@@ -172,6 +171,9 @@
     <string name="manage_accounts_reassign_keep">Keep as is</string>
     <string name="manage_accounts_hidden_badge">Ignored</string>
     <string name="manage_accounts_outstanding">Outstanding</string>
+    <!-- A card paid more than its bill: what the bank owes the user back -->
+    <string name="card_credit_balance">Credit balance</string>
+    <string name="card_credit_balance_amount">Credit balance: %1$s</string>
     <string name="manage_accounts_credit_limit">Credit Limit</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
     <string name="manage_accounts_limit_used">%1$d%% of %2$s limit used</string>
@@ -232,7 +234,7 @@
     <string name="manage_accounts_new_balance">New Balance</string>
     <string name="manage_accounts_update_credit_card">Update Credit Card</string>
     <string name="manage_accounts_outstanding_balance">Outstanding Balance</string>
-    <string name="manage_accounts_outstanding_balance_hint">Amount currently owed on the card</string>
+    <string name="manage_accounts_outstanding_balance_hint">Amount owed on the card. Start with a minus if you paid more than the bill.</string>
     <string name="manage_accounts_loan_outstanding_hint">Amount still owed on the loan</string>
     <string name="manage_accounts_credit_limit_hint">Total credit limit of the card</string>
     <string name="manage_accounts_available_credit_label">Available Credit:</string>
@@ -355,7 +357,6 @@
 
     <!-- Net worth: what you own minus what you owe, per currency -->
     <string name="net_worth_title">Net worth</string>
-    <string name="net_worth_back">Back</string>
     <string name="net_worth_empty_headline">No accounts yet</string>
     <string name="net_worth_empty_body">Add an account, or let PennyWise read your bank SMS, to see what you own minus what you owe.</string>
     <string name="net_worth_summary_hint">What you own minus what you owe</string>

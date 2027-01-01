@@ -2,7 +2,6 @@ package com.pennywiseai.tracker.domain.spending
 
 import com.pennywiseai.tracker.data.database.entity.TransactionWithSplits
 import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -77,13 +76,15 @@ object SpendingCalendar {
             .map { it.key }
 
     /**
-     * How strongly to shade a day: 0 for no spend, then 1..[LEVELS] by its share of the
-     * month's biggest day ([max]), in the same currency.
+     * How strongly to shade a day: 0 for no spend, then 1..[LEVELS] by where it ranks among
+     * [spentDays], the amounts above 0 in the same currency, smallest first. By rank, not by
+     * share of the biggest day: one rent day left every other day at the palest shade.
      */
-    fun level(amount: BigDecimal?, max: BigDecimal): Int {
-        if (amount == null || amount.signum() <= 0 || max.signum() <= 0) return 0
-        val scaled = amount.multiply(BigDecimal(LEVELS)).divide(max, 0, RoundingMode.CEILING).toInt()
-        return scaled.coerceIn(1, LEVELS)
+    fun level(amount: BigDecimal?, spentDays: List<BigDecimal>): Int {
+        if (amount == null || amount.signum() <= 0 || spentDays.isEmpty()) return 0
+        // Days up to this amount: never "equal", so the search ends past the last one.
+        val upTo = -(spentDays.binarySearch { if (it <= amount) -1 else 1 } + 1)
+        return ((upTo * LEVELS + spentDays.size - 1) / spentDays.size).coerceIn(1, LEVELS)
     }
 
     const val LEVELS = 4

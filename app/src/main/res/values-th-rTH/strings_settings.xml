@@ -236,7 +236,6 @@
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
     <!-- ══ Appearance screen ══ -->
     <string name="appearance_title">ลักษณะ</string>
-    <string name="appearance_back">กลับ</string>
     <!-- Theme mode -->
     <string name="appearance_mode_system">ระบบ</string>
     <string name="appearance_mode_light">สว่าง</string>
@@ -270,7 +269,6 @@
     <string name="webhooks_title_add">เพิ่ม Webhook</string>
     <string name="webhooks_title_edit">แก้ไข Webhook</string>
     <string name="webhooks_title_history">ประวัติการส่ง</string>
-    <string name="webhooks_back">กลับ</string>
     <string name="webhooks_pro_body">การซิงค์ผ่าน Webhook เป็นฟีเจอร์ Pro ส่งข้อมูลการเงินที่เลือกไปยังปลายทางของคุณเองโดยอัตโนมัติ</string>
     <string name="webhooks_unlock_pro">ปลดล็อกด้วย Pro</string>
     <string name="webhooks_intro">Webhook จะส่งข้อมูลการเงินที่คุณเลือกออกนอกเครื่องนี้ไปยังปลายทางที่คุณกำหนด เปิดใช้เฉพาะปลายทางที่คุณเชื่อถือ และใช้ HTTPS เพื่อปกป้องข้อมูลและข้อมูลยืนยันตัวตน</string>
@@ -369,7 +367,6 @@
     <string name="webhooks_error_interval">ใส่ตัวเลขระหว่าง %1$d ถึง %2$d</string>
     <!-- ══ FAQ screen ══ -->
     <string name="faq_title">คำถามที่พบบ่อย</string>
-    <string name="faq_back">กลับ</string>
     <string name="faq_collapse">ย่อ</string>
     <string name="faq_expand">ขยาย</string>
     <!-- Transaction Types -->

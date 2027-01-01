@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pennywiseai.tracker.data.preferences.blankOnCorruption
 import com.pennywiseai.tracker.domain.spending.Bill
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -65,7 +66,7 @@ fun nextBills(bills: List<Bill>, max: Int = NEXT_BILLS_MAX): List<NextBillItem> 
             )
         }
 
-private val Context.nextBillsWidgetDataStore by preferencesDataStore(name = "widget_next_bills")
+private val Context.nextBillsWidgetDataStore by preferencesDataStore(name = "widget_next_bills", corruptionHandler = blankOnCorruption)
 
 object NextBillsWidgetDataStore {
     private val DATA = stringPreferencesKey("next_bills_json")

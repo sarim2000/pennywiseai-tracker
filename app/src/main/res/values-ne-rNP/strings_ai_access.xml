@@ -5,7 +5,6 @@
     <string name="ai_access_settings_subtitle">तपाईंले अनुमति दिएको बेला AI app ले तपाईंको डेटा पढ्न सक्छ</string>
     <string name="ai_access_settings_subtitle_pro">Pro · तपाईंले अनुमति दिएको बेला AI app ले तपाईंको डेटा पढ्न सक्छ</string>
     <string name="ai_access_title">AI पहुँच</string>
-    <string name="ai_access_back">पछाडि</string>
     <string name="ai_access_pro_only">AI पहुँच Pro सुविधा हो।</string>
     <string name="ai_access_unlock">Pro बाट अनलक गर्नुहोस्</string>
     <string name="ai_access_session_title">AI सत्र</string>

@@ -16,11 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +39,7 @@ import com.pennywiseai.tracker.domain.spending.NetWorthDay
 import com.pennywiseai.tracker.domain.spending.NetWorthGroup
 import com.pennywiseai.tracker.domain.spending.NetWorthTotal
 import com.pennywiseai.tracker.domain.spending.netWorthGroup
+import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.BalanceChart
 import com.pennywiseai.tracker.ui.components.BalancePoint
 import com.pennywiseai.tracker.ui.components.ChartReadout
@@ -83,9 +80,7 @@ fun NetWorthScreen(
     PennyWiseScaffold(
         title = stringResource(R.string.net_worth_title),
         navigationIcon = {
-            IconButton(onClick = onNavigateBack, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.net_worth_back))
-            }
+            BackButton(onNavigateBack)
         },
     ) { padding ->
         val loaded = state

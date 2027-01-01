@@ -55,6 +55,7 @@ import com.pennywiseai.tracker.domain.model.rule.RuleAction
 import com.pennywiseai.tracker.domain.model.rule.RuleCondition
 import com.pennywiseai.tracker.domain.model.rule.TransactionField
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
+import com.pennywiseai.tracker.domain.service.RuleEngine
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
 import com.pennywiseai.tracker.domain.usecase.LearnCategoryUseCase
 import com.pennywiseai.tracker.presentation.add.message
@@ -64,11 +65,13 @@ import com.pennywiseai.tracker.ui.components.pickerDefault
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.SmsReportUrlBuilder
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.time.LocalDateTime
 import javax.inject.Inject
@@ -95,6 +98,7 @@ class TransactionDetailViewModel @Inject constructor(
     private val ignoredAccountsStore: IgnoredAccountsStore,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val mascotMoments: MascotMoments,
+    private val ruleEngine: RuleEngine = RuleEngine(),
 ) : ViewModel() {
 
     private val _transaction = MutableStateFlow<TransactionEntity?>(null)
@@ -1400,6 +1404,45 @@ class TransactionDetailViewModel @Inject constructor(
                 _isSaving.value = false
             }
         }
+    }
+
+    private val _reread = MutableStateFlow<Reread?>(null)
+    val reread: StateFlow<Reread?> = _reread.asStateFlow()
+
+    /** Reads the row's message with today's parsers and the user's rules, and shows what would change. Nothing is saved yet. */
+    fun rereadMessage() {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            val read = withContext(Dispatchers.Default) { runCatching { txn.readAgain() }.getOrNull() }
+            val fresh = read?.let {
+                ruleEngine.evaluateRules(
+                    it, it.smsBody, ruleRepository.getActiveRulesByType(it.transactionType), ruleRepository.getMerchantAliases()
+                ).first
+            }
+            _reread.value = Reread(fresh, fresh?.let(txn::changesIn).orEmpty())
+        }
+    }
+
+    fun dismissReread() {
+        _reread.value = null
+    }
+
+    /** Saves the [picked] changes as an edit, so the balance, the checks and the refusals are the edit's own. */
+    fun applyReread(picked: Set<RereadField>) {
+        val fresh = _reread.value?.fresh ?: return
+        _reread.value = null
+        if (_isEditMode.value || picked.isEmpty()) return
+        enterEditMode()
+        if (RereadField.MERCHANT in picked) updateMerchantName(fresh.merchantName)
+        if (RereadField.AMOUNT in picked) {
+            updateAmount(fresh.amount.toPlainString())
+            updateCurrency(fresh.currency)
+        }
+        if (RereadField.TYPE in picked) {
+            if (_transaction.value?.categoryGoesWith(fresh.transactionType) == true) updateCategory(fresh.category)
+            updateTransactionType(fresh.transactionType)
+        }
+        saveChanges()
     }
 
     fun cancelEdit() {

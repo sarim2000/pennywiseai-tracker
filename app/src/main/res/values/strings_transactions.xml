@@ -164,6 +164,19 @@
     <string name="txn_detail_label_date">Date</string>
     <string name="txn_detail_label_note">Note</string>
     <string name="txn_detail_note_add">Add</string>
+    <!-- "Read message again": reads a transaction's own bank message with the current app version -->
+    <string name="reread_menu">Read message again</string>
+    <string name="reread_title">Update this transaction?</string>
+    <string name="reread_body">This is what the bank message says now. Everything else stays as it is.</string>
+    <string name="reread_merchant">Merchant</string>
+    <string name="reread_amount">Amount</string>
+    <string name="reread_type">Type</string>
+    <string name="reread_type_category">Type and category</string>
+    <string name="reread_apply">Update</string>
+    <string name="reread_same_title">Nothing to update</string>
+    <string name="reread_same">The message still reads the same way. If that\'s wrong, report it so it can be fixed.</string>
+    <string name="reread_unreadable">PennyWise can\'t find a transaction in this message now. Nothing was changed.</string>
+    <string name="reread_ok">OK</string>
     <string name="txn_detail_report_mistake">Report a reading mistake</string>
     <string name="txn_detail_delete_transaction">Delete transaction</string>
     <string name="txn_detail_uncategorized_hint">I couldn\'t tell what this was. Pick a category above and I can remember it for next time.</string>

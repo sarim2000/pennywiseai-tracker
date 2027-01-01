@@ -401,10 +401,8 @@ class StatementTableParserTest {
             listOf("Bank Account", "Bank Account", "Bank Account", "PhonePe Wallet", "Statement", "Statement"),
             txns.map { it.bankName }
         )
-        assertEquals(
-            listOf("1234", "7890", "9876", AccountBalanceEntity.WALLET_ACCOUNT_MARKER, null, null),
-            txns.map { it.accountLast4 }
-        )
+        // A numbered wallet keeps its ending; the marker is only for wallets with no number.
+        assertEquals(listOf("1234", "7890", "9876", "1111", null, null), txns.map { it.accountLast4 })
         assertEquals(listOf(false, false, false, false, true, false), txns.map { it.isFromCard })
         assertEquals(listOf(false, false, false, true, false, false), txns.map { it.isMobileWallet })
 
@@ -464,6 +462,48 @@ class StatementTableParserTest {
         ).transactions
         assertEquals(listOf("Bank Account"), bareTxns.map { it.bankName })
         assertEquals(listOf("1234"), bareTxns.map { it.accountLast4 })
+
+        // A bank named in the cell is never overridden by a suffix-only match to another bank;
+        // a card naming its issuer links only to a compatible card.
+        val namedKnown = listOf(
+            KnownStatementAccount("ICICI Bank", "1234", isCreditCard = false, currency = "INR"),
+            KnownStatementAccount("HDFC Bank", "1234", isCreditCard = true, currency = "INR")
+        )
+        val namedUnlinked = unlinked.copy(knownAccounts = namedKnown)
+        val namedRows = StatementTableParser.readCsv(
+            """
+            Date,Transaction Details,Transaction Type,Credit/Debit Instrument,Amount
+            01/04/2025,Paid to SHOP A,DEBIT,HDFC Bank XXXX1234,10.00
+            02/04/2025,Paid to SHOP B,DEBIT,HDFC Bank Credit Card XXXX1234,20.00
+            03/04/2025,Paid to SHOP C,DEBIT,Credit Card XXXX1234,30.00
+            """.trimIndent()
+        )
+        val namedTxns = StatementTableParser.parse(
+            namedRows, StatementTableParser.guessMapping(namedRows), namedUnlinked
+        ).transactions
+        assertEquals(List(3) { "HDFC Bank" }, namedTxns.map { it.bankName })
+        assertEquals(List(3) { "1234" }, namedTxns.map { it.accountLast4 })
+        assertEquals(listOf(false, true, true), namedTxns.map { it.isFromCard })
+
+        // A known account in another currency never adopts the row: amounts are not converted.
+        val mismatched = unlinked.copy(
+            knownAccounts = listOf(
+                KnownStatementAccount("HDFC Bank", "1234", isCreditCard = true, currency = "USD")
+            )
+        )
+        val currencyRows = StatementTableParser.readCsv(
+            """
+            Date,Transaction Details,Transaction Type,Credit/Debit Instrument,Amount
+            01/04/2025,Paid to SHOP,DEBIT,Credit Card XXXX1234,10.00
+            """.trimIndent()
+        )
+        val currencyTxns = StatementTableParser.parse(
+            currencyRows, StatementTableParser.guessMapping(currencyRows), mismatched
+        ).transactions
+        assertEquals(listOf("Statement"), currencyTxns.map { it.bankName })
+        assertEquals(listOf(null), currencyTxns.map { it.accountLast4 })
+        assertEquals(listOf(true), currencyTxns.map { it.isFromCard })
+        assertEquals(listOf("INR"), currencyTxns.map { it.currency })
     }
 
     @Test

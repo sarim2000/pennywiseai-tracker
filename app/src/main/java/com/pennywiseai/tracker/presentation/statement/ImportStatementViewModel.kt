@@ -361,7 +361,7 @@ class ImportStatementViewModel @Inject constructor(
                 null,
                 importStatementUseCase.baseCurrency(),
                 inferInstrumentAccount = true,
-                knownAccounts = accounts.map {
+                knownAccounts = accounts.filterNot { it.isLoan || it.isInvestment }.map {
                     KnownStatementAccount(
                         it.bankName, it.accountLast4, it.isCreditCard, importStatementUseCase.currencyOf(it)
                     )

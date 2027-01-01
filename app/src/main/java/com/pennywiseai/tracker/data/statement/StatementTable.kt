@@ -303,11 +303,12 @@ object StatementTableParser {
 
     /**
      * The account an instrument cell names, or null when it names none: a wallet cell
-     * ("PhonePe Wallet") books on the wallet marker, a card cell links to the known card
-     * ending in its digits (never a "Credit Card" bank), and a cell that looks like an
-     * account number ("XXXXXX1234", bare or labelled digits, "Bank Account …") books on
-     * the known bank ending in them, or on a bank account carrying its last digits.
-     * Anything else leaves the row on [fallback].
+     * ("PhonePe Wallet") books on its digits or the wallet marker, a card cell links to
+     * the known card ending in its digits (never a "Credit Card" bank), and a cell that
+     * looks like an account number ("XXXXXX1234", bare or labelled digits, "Bank Account …")
+     * books on the known bank ending in them, or on a bank account carrying its last digits.
+     * A link is made only to a same-currency account, and only when a bank named in the
+     * cell is compatible with it. Anything else leaves the row on [fallback].
      */
     internal fun instrumentAccount(cell: String, fallback: StatementAccount): InstrumentResolution? {
         val text = cell.trim().replace(WHITESPACE, " ")
@@ -324,19 +325,26 @@ object StatementTableParser {
 
         if ("wallet" in lowerText) {
             val walletName = label.takeIf { it.isNotBlank() } ?: text
+            // A numbered wallet keeps its ending; the marker is for wallets with no number.
+            val walletLast4 = last4 ?: AccountBalanceEntity.WALLET_ACCOUNT_MARKER
             val knownWallet = fallback.knownAccounts.firstOrNull {
                 it.bankName.equals(walletName, ignoreCase = true) &&
-                    it.last4 == AccountBalanceEntity.WALLET_ACCOUNT_MARKER
+                    it.last4 == walletLast4 && it.currency == fallback.currency
             }
             val account = knownWallet?.let { StatementAccount(it.bankName, it.last4, it.currency) }
-                ?: StatementAccount(
-                    walletName, AccountBalanceEntity.WALLET_ACCOUNT_MARKER, fallback.currency
-                )
+                ?: StatementAccount(walletName, walletLast4, fallback.currency)
             return InstrumentResolution(account, isMobileWallet = true)
         }
         if ("card" in lowerLabel || (label.isBlank() && "card" in lowerText)) {
+            // The issuer named before "card", when the cell names one ("HDFC Bank Credit Card").
+            val issuer = lowerLabel.replace("credit card", " ").replace("card", " ")
+                .trim().replace(WHITESPACE, " ")
+                .takeUnless { it.isBlank() || it in GENERIC_ACCOUNT_LABELS }
             val linked = last4?.let { ending ->
-                fallback.knownAccounts.filter { it.last4 == ending && it.isCreditCard }.singleOrNull()
+                fallback.knownAccounts.filter {
+                    it.last4 == ending && it.isCreditCard && it.currency == fallback.currency &&
+                        (issuer == null || bankNameCompatible(issuer, it.bankName))
+                }.singleOrNull()
             }
             val account = linked?.let { StatementAccount(it.bankName, it.last4, it.currency) } ?: fallback
             return InstrumentResolution(account, isFromCard = true)
@@ -346,15 +354,13 @@ object StatementTableParser {
         }
         val bankLast4 = if (masked != null || labelled != null || bareDigits != null) last4 else null
         if (bankLast4 != null) {
+            val namedBank = label.takeUnless { label.isBlank() || lowerLabel in GENERIC_ACCOUNT_LABELS }
             val linked = fallback.knownAccounts.filter {
-                it.last4 == bankLast4 && !it.isCreditCard
+                it.last4 == bankLast4 && !it.isCreditCard && it.currency == fallback.currency &&
+                    (namedBank == null || bankNameCompatible(namedBank, it.bankName))
             }.singleOrNull()
             val account = linked?.let { StatementAccount(it.bankName, it.last4, it.currency) }
-                ?: StatementAccount(
-                    label.takeUnless { label.isBlank() || lowerLabel in GENERIC_ACCOUNT_LABELS } ?: "Bank Account",
-                    bankLast4,
-                    fallback.currency
-                )
+                ?: StatementAccount(namedBank ?: "Bank Account", bankLast4, fallback.currency)
             return InstrumentResolution(account)
         }
         return if ("bank account" in lowerText) {
@@ -362,6 +368,13 @@ object StatementTableParser {
         } else {
             null
         }
+    }
+
+    /** Whether a bank named in a cell and a known account's bank name could be the same bank. */
+    private fun bankNameCompatible(cellBank: String, knownBank: String): Boolean {
+        val cell = cellBank.trim().lowercase()
+        val known = knownBank.trim().lowercase()
+        return cell == known || known.startsWith(cell) || cell.startsWith(known)
     }
 
     fun encodeMappings(mappings: Map<String, StatementColumnMapping>): String = json.encodeToString(mappings)

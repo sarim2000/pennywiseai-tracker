@@ -242,6 +242,10 @@
         <item quantity="one">Checked %1$s · %2$d transaction from email so far</item>
         <item quantity="other">Checked %1$s · %2$d transactions from email so far</item>
     </plurals>
+    <plurals name="gmail_status_unverified">
+        <item quantity="one">%1$d email skipped: Gmail couldn\'t confirm who sent it</item>
+        <item quantity="other">%1$d emails skipped: Gmail couldn\'t confirm who sent them</item>
+    </plurals>
     <string name="email_sender_label">%1$s · email</string>
     <string name="gmail_senders_add_hint">e.g. alerts@bank.com</string>
     <string name="gmail_senders_add">Add sender</string>

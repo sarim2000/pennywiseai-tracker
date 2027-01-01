@@ -26,6 +26,10 @@ class BankEmailTest {
     }
 
     @Test
+    fun `only HDFC is saved without asking`() =
+        assertEquals(setOf("ICICI EMAIL", "SBI EMAIL", "AXISBANK EMAIL", "KOTAK EMAIL"), BankEmailSenders.askFirstAliases)
+
+    @Test
     fun `sender domain and its subdomains map, lookalikes do not`() {
         assertEquals("HDFC EMAIL", BankEmailSenders.aliasFor("HDFC Bank InstaAlerts <alerts@hdfcbank.net>"))
         assertEquals("SBI EMAIL", BankEmailSenders.aliasFor("donotreply@alerts.sbi.co.in"))

@@ -5,6 +5,7 @@ import com.pennywiseai.parser.core.MessageTemplates
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.data.database.entity.UnrecognizedSmsEntity
+import com.pennywiseai.tracker.data.email.BankEmailSenders
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.preferences.LearnedSendersStore
 import com.pennywiseai.tracker.data.preferences.TaughtSenderAutoAddStore
@@ -12,6 +13,7 @@ import com.pennywiseai.tracker.data.preferences.TaughtTemplatesStore
 import com.pennywiseai.tracker.data.repository.CardRepository
 import com.pennywiseai.tracker.data.repository.UnrecognizedSmsRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -46,8 +48,13 @@ class TaughtMessageBooker @Inject constructor(
         FAILED
     }
 
-    /** What a taught template reads in this message. A bank parser that reads it always wins. */
+    /**
+     * What a taught template reads in this message. A bank parser that reads it always wins, and its
+     * messages are booked without asking; only an email from a bank whose format isn't proven yet
+     * waits here too, for the user to check.
+     */
     fun read(sender: String, body: String, timestamp: Long): ParsedTransaction? {
+        if (sender in BankEmailSenders.askFirstAliases) builtInRead(sender, body, timestamp)?.let { return it }
         val forSender = templates.forSender(sender)
         if (forSender.isEmpty() || builtInReads(sender, body, timestamp)) return null
         val parsed = MessageTemplates.matchAny(forSender, body, sender, timestamp) ?: return null
@@ -89,7 +96,7 @@ class TaughtMessageBooker @Inject constructor(
         return processor.saveParsedTransaction(
             parsed.copy(
                 transactionHash = "$HASH_PREFIX${parsed.generateTransactionId()}_${parsed.timestamp}",
-                isFromCard = isCard
+                isFromCard = isCard || parsed.isFromCard
             ),
             parsed.smsBody,
             sameEventWindow = UnrecognizedSmsRepository.REDELIVERY_WINDOW
@@ -125,6 +132,19 @@ class TaughtMessageBooker @Inject constructor(
         // Saved or settled already; a failure to hide the waiting row mustn't offer it again.
         attempt { settle(parsed) }
         return result
+    }
+
+    /** Whether [parsed] is already saved, from the bank's SMS for one. */
+    suspend fun isBooked(parsed: ParsedTransaction): Boolean = attempt { processor.isBookedElsewhere(parsed) } == true
+
+    /** Stops offering emails whose payment has since been saved from the bank's SMS. */
+    suspend fun settleBookedEmails() {
+        attempt { unrecognizedSms.getAllVisible().first() }.orEmpty()
+            .filter { it.sender in BankEmailSenders.askFirstAliases }
+            .forEach { sms ->
+                val parsed = read(sms.sender, sms.smsBody, sms.receivedAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+                if (parsed != null && isBooked(parsed)) attempt { settle(parsed) }
+            }
     }
 
     /** Books a waiting message. */
@@ -167,7 +187,10 @@ class TaughtMessageBooker @Inject constructor(
     }
 
     private fun builtInReads(sender: String, body: String, timestamp: Long): Boolean =
-        BankParserFactory.getParsers(sender).any { it.parse(body, sender, timestamp) != null }
+        builtInRead(sender, body, timestamp) != null
+
+    private fun builtInRead(sender: String, body: String, timestamp: Long): ParsedTransaction? =
+        BankParserFactory.getParsers(sender).firstNotNullOfOrNull { it.parse(body, sender, timestamp) }
 
     private companion object {
         const val TAG = "TaughtMessageBooker"

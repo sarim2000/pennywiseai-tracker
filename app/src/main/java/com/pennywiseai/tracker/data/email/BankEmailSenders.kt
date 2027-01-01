@@ -26,6 +26,12 @@ object BankEmailSenders {
 
     val aliases: Set<String> = domains.values.toSet()
 
+    /** Banks whose emails were checked against real ones, so what the parser reads is saved without asking. */
+    private val provenAliases = setOf("HDFC EMAIL")
+
+    /** The other banks: their emails wait in Unrecognized for the user to add. */
+    val askFirstAliases: Set<String> = aliases - provenAliases
+
     /** Banks that can arrive by email; only these can have an email/SMS duplicate. */
     val bankNames: Set<String> by lazy {
         aliases.mapNotNull { BankParserFactory.getParser(it)?.getBankName() }.toSet()
@@ -45,13 +51,19 @@ object BankEmailSenders {
      * or `@domain`) is its own key, so what the user teaches from it stays with it.
      */
     fun aliasFor(fromHeader: String, custom: Collection<String> = emptyList()): String? {
-        val address = fromHeader.substringAfterLast('<').substringBefore('>').trim().lowercase()
-        val domain = address.substringAfterLast('@', "")
+        val address = addressOf(fromHeader)
+        val domain = domainOf(fromHeader)
         if (domain.isEmpty()) return null
         fun covers(d: String) = domain == d || domain.endsWith(".$d")
         domains.entries.firstOrNull { (d, _) -> covers(d) }?.let { return it.value }
         return custom.firstOrNull { if (it.startsWith('@')) covers(it.drop(1)) else it == address }
     }
+
+    private fun addressOf(fromHeader: String) =
+        fromHeader.substringAfterLast('<').substringBefore('>').trim().lowercase()
+
+    /** The domain a `From:` header names, or "". */
+    fun domainOf(fromHeader: String): String = addressOf(fromHeader).substringAfterLast('@', "")
 
     /** The bank behind a built-in email alias ("HDFC EMAIL" → "HDFC Bank"), or null. */
     fun bankFor(sender: String): String? =

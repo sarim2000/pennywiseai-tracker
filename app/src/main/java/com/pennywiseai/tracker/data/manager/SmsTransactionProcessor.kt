@@ -150,6 +150,10 @@ class SmsTransactionProcessor @Inject constructor(
         }
     }
 
+    /** Whether the payment in [parsed] is already saved from another message about it, such as the bank's SMS. */
+    suspend fun isBookedElsewhere(parsed: ParsedTransaction): Boolean =
+        transactionRepository.isBookedByOtherChannel(bankAccountMerges.resolve(parsed).toEntity(), bankAccountMerges::resolve)
+
     /**
      * Records a bank's balance-only alert (no transaction in it), e.g. HDFC's daily balance email.
      * Returns false when [body] isn't one. A re-read alert (same account, time and balance) is not stored twice.

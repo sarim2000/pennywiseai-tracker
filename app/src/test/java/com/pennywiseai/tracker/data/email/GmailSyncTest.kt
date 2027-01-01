@@ -44,7 +44,8 @@ class GmailSyncTest {
     private val processor = mockk<SmsTransactionProcessor> {
         coEvery { processAndSaveTransaction(any(), any(), any()) } returns ProcessingResult(true)
     }
-    private val sync by lazy { GmailSync(context, auth, client, processor, mockk(relaxed = true), mockk(relaxed = true)) }
+    private val suggestions = mockk<EmailSuggestions>(relaxed = true)
+    private val sync by lazy { GmailSync(context, auth, client, processor, suggestions, mockk(relaxed = true)) }
 
     @Before
     fun setUp() = runBlocking<Unit> {
@@ -53,10 +54,13 @@ class GmailSyncTest {
         clearMocks(auth, answers = false)
     }
 
-    private fun mail(id: String) = GmailMessage(
+    private fun authResults(domain: String, dmarc: String) = "mx.google.com; spf=pass smtp.mailfrom=x@$domain; dmarc=$dmarc (p=REJECT) header.from=$domain"
+
+    private fun mail(id: String, domain: String = "hdfcbank.net", auth: String? = authResults(domain, "pass")) = GmailMessage(
         id, System.currentTimeMillis().toString(),
         GmailMessage.Part(
-            "text/plain", listOf(GmailMessage.Header("From", "alerts@hdfcbank.net")),
+            "text/plain",
+            listOfNotNull(GmailMessage.Header("From", "alerts@$domain"), auth?.let { GmailMessage.Header("Authentication-Results", it) }),
             GmailMessage.Body(Base64.getUrlEncoder().encodeToString("Rs.10 debited $id".toByteArray()))
         )
     )
@@ -108,6 +112,46 @@ class GmailSyncTest {
         { coEvery { client.message(any(), "a") } throws java.io.IOException("offline") },
         { coEvery { client.message(any(), any()) } answers { mail(secondArg()) } },
     )
+
+    private fun read(mail: GmailMessage) = runBlocking {
+        coEvery { client.listIds(any(), any()) } returns listOf(mail.id)
+        coEvery { client.message(any(), any()) } returns mail
+        sync.start(30)
+        sync.sync()
+        sync.sync() // the overlap reads it again: still one
+        sync.status.first()
+    }
+
+    @Test
+    fun `mail from a bank's address that Gmail doesn't confirm touches nothing, and is counted once`() {
+        for (auth in listOf(null, authResults("hdfcbank.net", "fail"), authResults("evil.example", "pass"))) {
+            assertEquals(1, read(mail("a", auth = auth)).unverified)
+            runBlocking { sync.disconnect() }
+        }
+        coVerify(exactly = 0) { processor.processAndSaveTransaction(any(), any(), any()) }
+        coVerify(exactly = 0) { processor.saveBalanceAlert(any(), any(), any()) }
+        coVerify(exactly = 0) { suggestions.offer(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a bank whose emails aren't proven yet is offered, never saved`() {
+        assertEquals(0, read(mail("a", "icicibank.com")).unverified)
+        coVerify { suggestions.offer("ICICI EMAIL", any(), any(), verified = true) }
+        coVerify(exactly = 0) { processor.processAndSaveTransaction(any(), any(), any()) }
+        coVerify(exactly = 0) { processor.saveBalanceAlert(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a sender the user added is offered as unconfirmed without a pass, and dropped on a fail`() = runBlocking {
+        coEvery { processor.processAndSaveTransaction(any(), any(), any()) } returns ProcessingResult(false)
+        coEvery { processor.saveBalanceAlert(any(), any(), any()) } returns false
+        sync.addSender("alerts@bank.example")
+        assertEquals(1, read(mail("a", "bank.example", authResults("bank.example", "fail"))).unverified)
+        coVerify(exactly = 0) { suggestions.offer(any(), any(), any(), any()) }
+        read(mail("b", "bank.example", auth = null))
+        coVerify { suggestions.offer("alerts@bank.example", any(), any(), verified = false) }
+        sync.removeSender("alerts@bank.example")
+    }
 
     @Test
     fun `an email deleted before it was read is let go`() = runBlocking {

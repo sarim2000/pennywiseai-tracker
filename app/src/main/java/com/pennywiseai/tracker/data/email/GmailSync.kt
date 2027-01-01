@@ -54,18 +54,19 @@ class GmailSync @Inject constructor(
     private val errorKey = stringPreferencesKey("last_error")
     private val pendingSendersKey = stringSetPreferencesKey("pending_senders")
     private val retryKey = stringSetPreferencesKey("retry")
+    private val unverifiedKey = stringSetPreferencesKey("unverified") // ids: a mail read twice counts once
 
     /** Emails done and found in the run under way; null when none is. */
     data class Progress(val done: Int, val total: Int)
 
     /** The last finished run, for Settings: which account, when, and what came of it. */
-    data class Status(val account: String?, val checkedAt: Long?, val error: String?)
+    data class Status(val account: String?, val checkedAt: Long?, val error: String?, val unverified: Int = 0)
 
     private val _progress = MutableStateFlow<Progress?>(null)
     val progress = _progress.asStateFlow()
 
     val status = context.gmailSettings.data.map {
-        Status(it[accountKey], it[checkedAtKey], it[errorKey])
+        Status(it[accountKey], it[checkedAtKey], it[errorKey], it[unverifiedKey].orEmpty().size)
     }
 
     // The 15-minute job and the on-open run can overlap; one at a time.
@@ -112,7 +113,7 @@ class GmailSync @Inject constructor(
             runCatching { auth.forget(token.value) }
         }
         context.gmailSettings.edit {
-            listOf(enabledKey, lastSyncKey, notBeforeKey, accountKey, checkedAtKey, errorKey, pendingSendersKey, retryKey).forEach { key -> it.remove(key) }
+            listOf(enabledKey, lastSyncKey, notBeforeKey, accountKey, checkedAtKey, errorKey, pendingSendersKey, retryKey, unverifiedKey).forEach { key -> it.remove(key) }
         }
     }
 
@@ -230,8 +231,21 @@ class GmailSync @Inject constructor(
     /** Books [mail] as a transaction, or offers it in Unrecognized. False when it couldn't be saved and has to be read again. */
     private suspend fun book(mail: GmailMessage, custom: Set<String>): Boolean {
         val alias = BankEmailSenders.aliasFor(mail.from, custom) ?: return true
+        val proof = mail.senderProof
+        // Anyone can write a bank's address in From. Banks' real mail always passes Gmail's check.
+        if (proof == SenderProof.FAIL || (alias in BankEmailSenders.aliases && proof != SenderProof.PASS)) {
+            context.gmailSettings.edit {
+                val seen = it[unverifiedKey].orEmpty()
+                if (seen.size < MAX_UNVERIFIED) it[unverifiedKey] = seen + mail.id
+            }
+            return true
+        }
         val body = mail.text(::htmlToText) ?: return true
         if (BuildConfig.DEBUG) Log.d(TAG, "[$alias] $body") // debug builds only: collecting formats
+        if (alias in BankEmailSenders.askFirstAliases) {
+            suggestions.offer(alias, body, mail.receivedAtMillis, verified = true)
+            return true
+        }
         val result = processor.processAndSaveTransaction(alias, body, mail.receivedAtMillis)
         if (result.success) return true
         if (result.failed) return false
@@ -241,7 +255,7 @@ class GmailSync @Inject constructor(
         // user can add it or teach its shape. Built-in banks too: an email format the parser
         // hasn't seen would otherwise vanish. Only mail that reads as a payment is listed.
         if (!result.intentionallySkipped && !result.blockedByRule) {
-            suggestions.offer(alias, body, mail.receivedAtMillis, tracked = true)
+            suggestions.offer(alias, body, mail.receivedAtMillis, verified = proof == SenderProof.PASS)
         }
         return true
     }
@@ -255,6 +269,7 @@ class GmailSync @Inject constructor(
         private val BACKFILL_MS = TimeUnit.DAYS.toMillis(90)
         private val GIVE_UP_MS = TimeUnit.DAYS.toMillis(7)
         private const val BATCH = 5
+        private const val MAX_UNVERIFIED = 999
         private val STYLE_OR_SCRIPT = Regex("(?is)<(style|script)[^>]*>.*?</\\1>")
     }
 }

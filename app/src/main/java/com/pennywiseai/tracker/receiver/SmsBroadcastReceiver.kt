@@ -636,7 +636,11 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
              * instead of the carrier [timestamp]: a later scan stamps the same SMS with the inbox's receive
              * time, and the two must agree within the redelivery window or the scan revives a booked message.
              */
-            receivedAt: Long = timestamp
+            receivedAt: Long = timestamp,
+            /** False when nothing shows who sent it: then it is only ever offered. */
+            mayAutoAdd: Boolean = true,
+            /** False to list it without an alert. */
+            mayAlert: Boolean = true
         ) {
             val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext,
@@ -658,7 +662,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             // switched automatic adding on for this sender (the same booking, then the usual alert).
             booker.read(sender, body, receivedAt)?.let { taught ->
                 if (booker.isIgnored(taught)) return
-                (if (fromSmsApp) null else booker.autoAdd(sender, body, receivedAt))?.let { added ->
+                (if (fromSmsApp || !mayAutoAdd) null else booker.autoAdd(sender, body, receivedAt))?.let { added ->
                     val id = added.transactionId
                     if (added.success && id != null) {
                         SmsBroadcastReceiver().announceSaved(context, id, added.priceChange, body, receivedAt)
@@ -667,7 +671,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                 }
                 val sms = row(receivedAt)
                 val id = entryPoint.unrecognizedSmsRepository().insertOrRevive(sms).takeIf { it > 0 } ?: return
-                showSuggestionNotification(context, Suggestion(sms.copy(id = id), taught, null, taught = true))
+                if (mayAlert) showSuggestionNotification(context, Suggestion(sms.copy(id = id), taught, null, taught = true))
                 return
             }
             // A taught sender's new format waits in the list with a note, rather than vanishing.
@@ -697,7 +701,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             val id = entryPoint.unrecognizedSmsRepository().insertOrRevive(sms).takeIf { it > 0 } ?: return
             // Picking an app is asking to hear from it, unless the bank's SMS already recorded this payment.
             val alert = if (fromTrackedApp && !fromSmsApp) !alreadyBooked(entryPoint.transactionRepository(), transaction, sms.receivedAt) else isLearned
-            if (alert) showSuggestionNotification(context, Suggestion(sms.copy(id = id), transaction, learnedAccount))
+            if (alert && mayAlert) showSuggestionNotification(context, Suggestion(sms.copy(id = id), transaction, learnedAccount))
         }
 
         /** The same amount, currency and direction within two minutes, deleted since or not: most likely this payment, read from its SMS. */
@@ -897,6 +901,8 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             )
             val repository = entryPoint.transactionRepository()
             val saved = repository.getTransactionById(transactionId) ?: return
+            // The same payment's email may still be waiting to be added.
+            receiverScope.launch { entryPoint.taughtMessageBooker().settleBookedEmails() }
             // Beside the alert, not ahead of it: its history reads mustn't hold the alert up.
             conscience = receiverScope.launch {
                 entryPoint.conscienceManager().onLiveTransaction(saved.id, timestamp)

@@ -96,7 +96,13 @@ data class GmailMessage(val id: String, val internalDate: String = "0", val payl
     @Serializable
     data class Body(val data: String? = null)
 
-    val from: String get() = payload.headers.firstOrNull { it.name.equals("From", ignoreCase = true) }?.value.orEmpty()
+    val from: String get() = header("From").orEmpty()
+
+    /** Whether Gmail confirmed [from]. */
+    val senderProof: SenderProof get() = SenderProof.of(header("Authentication-Results"), from)
+
+    /** The first, topmost one. */
+    private fun header(name: String) = payload.headers.firstOrNull { it.name.equals(name, ignoreCase = true) }?.value
 
     val receivedAtMillis: Long get() = internalDate.toLongOrNull() ?: 0L
 

@@ -446,7 +446,8 @@ private fun gmailStatusText(progress: GmailSync.Progress?, status: GmailSync.Sta
         .format(java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT))
     val line = status.error?.let { stringResource(R.string.gmail_status_failed, time, it) }
         ?: pluralStringResource(R.plurals.gmail_status_done, fromEmail, time, fromEmail)
-    return status.account?.takeIf { it.isNotEmpty() }?.let { "$it\n$line" } ?: line
+    val skipped = if (status.unverified > 0) pluralStringResource(R.plurals.gmail_status_unverified, status.unverified, status.unverified) else null
+    return listOfNotNull(status.account?.takeIf { it.isNotEmpty() }, line, skipped).joinToString("\n")
 }
 
 /** Every address PennyWise reads mail from: the banks it knows, then the user's own, which they can add and remove. */

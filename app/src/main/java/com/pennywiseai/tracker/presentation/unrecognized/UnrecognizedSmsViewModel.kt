@@ -53,6 +53,10 @@ class UnrecognizedSmsViewModel @Inject constructor(
     private val mascotMoments: MascotMoments
 ) : ViewModel() {
 
+    init {
+        viewModelScope.launch(Dispatchers.IO) { taughtMessageBooker.settleBookedEmails() }
+    }
+
     private companion object {
         const val TAG = "UnrecognizedSmsViewModel"
     }

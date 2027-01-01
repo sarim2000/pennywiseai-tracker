@@ -13,9 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.pennywiseai.tracker.BuildConfig
 import com.pennywiseai.tracker.data.manager.SmsTransactionProcessor
 import dagger.hilt.android.qualifiers.ApplicationContext
-import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.ResponseException
-import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -39,8 +37,7 @@ internal val Context.gmailSettings by preferencesDataStore(name = "gmail_sync")
 @Singleton
 class GmailSync @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val auth: GmailAuth,
-    private val client: GmailClient,
+    private val source: GmailSource,
     private val processor: SmsTransactionProcessor,
     private val suggestions: EmailSuggestions,
     private val emailDerived: EmailDerivedData,
@@ -54,25 +51,27 @@ class GmailSync @Inject constructor(
     private val errorKey = stringPreferencesKey("last_error")
     private val pendingSendersKey = stringSetPreferencesKey("pending_senders")
     private val retryKey = stringSetPreferencesKey("retry")
+    private val refusedKey = booleanPreferencesKey("refused")
     private val unverifiedKey = stringSetPreferencesKey("unverified") // ids: a mail read twice counts once
 
     /** Emails done and found in the run under way; null when none is. */
     data class Progress(val done: Int, val total: Int)
 
     /** The last finished run, for Settings: which account, when, and what came of it. */
-    data class Status(val account: String?, val checkedAt: Long?, val error: String?, val unverified: Int = 0)
+    data class Status(val account: String?, val checkedAt: Long?, val error: String?, val unverified: Int = 0, val needsReconnect: Boolean = false)
 
     private val _progress = MutableStateFlow<Progress?>(null)
     val progress = _progress.asStateFlow()
 
     val status = context.gmailSettings.data.map {
-        Status(it[accountKey], it[checkedAtKey], it[errorKey], it[unverifiedKey].orEmpty().size)
+        Status(it[accountKey], it[checkedAtKey], it[errorKey], it[unverifiedKey].orEmpty().size, it[refusedKey] == true)
     }
 
     // The 15-minute job and the on-open run can overlap; one at a time.
     private val running = Mutex()
 
-    val isAvailable: Boolean get() = auth.isAvailable
+    /** Connects with an app password ([connect]) rather than a Google sign-in ([authorize]). */
+    val usesAppPassword: Boolean get() = source.usesAppPassword
     val enabled = context.gmailSettings.data.map { it[enabledKey] == true }
 
     /** Senders the user added, each `name@domain` or `@domain`. */
@@ -92,7 +91,20 @@ class GmailSync @Inject constructor(
         context.gmailSettings.edit { it[customSendersKey] = it[customSendersKey].orEmpty() - sender }
     }
 
-    suspend fun authorize(): GmailAuthResult = auth.authorize()
+    suspend fun authorize(): GmailAuthResult = source.authorize()
+
+    /**
+     * Checks the app password and keeps it if it works. True in the pair's second when reading was
+     * already on for this [address] and just goes on; if not, [start] has to be called.
+     */
+    suspend fun connect(address: String, password: String): Pair<AppPasswordResult, Boolean> = running.withLock {
+        val result = source.connect(address, password)
+        if (result != AppPasswordResult.CONNECTED) return result to false
+        val settings = context.gmailSettings.data.first()
+        val resumes = settings[enabledKey] == true && settings[accountKey].equals(address.trim(), ignoreCase = true)
+        if (resumes) context.gmailSettings.edit { it.remove(refusedKey); it.remove(errorKey) }
+        result to resumes
+    }
 
     /** Turns reading on; the first check looks back [backDays] days (0: only mail from now on). */
     suspend fun start(backDays: Int) {
@@ -104,42 +116,35 @@ class GmailSync @Inject constructor(
             it[notBeforeKey] = from
             it.remove(retryKey)
             it.remove(accountKey)
+            it.remove(refusedKey)
+            it.remove(errorKey)
         }
     }
 
     suspend fun disconnect() {
-        (runCatching { auth.authorize() }.getOrNull() as? GmailAuthResult.Token)?.let { token ->
-            runCatching { client.revoke(token.value) }.onFailure { Log.w(TAG, "Revoke failed", it) }
-            runCatching { auth.forget(token.value) }
-        }
+        source.disconnect()
         context.gmailSettings.edit {
-            listOf(enabledKey, lastSyncKey, notBeforeKey, accountKey, checkedAtKey, errorKey, pendingSendersKey, retryKey, unverifiedKey).forEach { key -> it.remove(key) }
+            listOf(enabledKey, lastSyncKey, notBeforeKey, accountKey, checkedAtKey, errorKey, pendingSendersKey, retryKey, unverifiedKey, refusedKey).forEach { key -> it.remove(key) }
         }
     }
 
     suspend fun sync() = running.withLock {
         if (!enabled.first()) return@withLock
         emailDerived.markUsed() // turned on by a build that didn't mark it yet
-        // Consent withdrawn at Google: stay quiet until the user reconnects in Settings.
-        val token = (auth.authorize() as? GmailAuthResult.Token)?.value ?: return@withLock
+        // An app password Gmail turned down: knocking again every 15 minutes could get the account locked.
+        if (context.gmailSettings.data.first()[refusedKey] == true) return@withLock
         try {
-            try {
-                run(token)
-            } catch (e: ClientRequestException) {
-                if (!e.isStatus(HttpStatusCode.Unauthorized)) throw e
-                // A cached token that Google no longer takes (revoked, or expired early): drop it, get a new one, try once more.
-                auth.forget(token)
-                run((auth.authorize() as? GmailAuthResult.Token)?.value ?: throw e)
-            }
+            source.read(::run)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             context.gmailSettings.edit {
                 it[checkedAtKey] = System.currentTimeMillis()
-                it[errorKey] = when {
-                    e.isStatus(HttpStatusCode.Unauthorized) ->
-                        "Gmail refused access. Turn this off and on to reconnect"
-                    else -> describe(e)
+                if (e is GmailStopped.Refused) {
+                    it[errorKey] = "Gmail refused access. Turn this off and on to reconnect"
+                    if (source.usesAppPassword) it[refusedKey] = true
+                } else {
+                    it[errorKey] = describe(e)
                 }
             }
             throw e
@@ -148,7 +153,7 @@ class GmailSync @Inject constructor(
         }
     }
 
-    private suspend fun run(token: String) {
+    private suspend fun run(mailbox: GmailMailbox) {
         val startedAt = System.currentTimeMillis()
         val settings = context.gmailSettings.data.first()
         val lastSync = settings[lastSyncKey]
@@ -159,9 +164,9 @@ class GmailSync @Inject constructor(
 
         // Senders added since the last run: their past mail too, without re-reading everyone else's.
         val pending = settings[pendingSendersKey].orEmpty().intersect(custom)
-        val account = settings[accountKey] ?: client.address(token)
-        val new = client.listIds(token, BankEmailSenders.query(since / 1000, custom)).asReversed() // oldest first, so balances land in order
-        val past = if (pending.isEmpty()) emptyList() else client.listIds(token, BankEmailSenders.query((startedAt - BACKFILL_MS) / 1000, pending, builtIn = false)).asReversed()
+        val account = settings[accountKey] ?: mailbox.address()
+        val new = mailbox.listIds(BankEmailSenders.query(since / 1000, custom)).asReversed() // oldest first, so balances land in order
+        val past = if (pending.isEmpty()) emptyList() else mailbox.listIds(BankEmailSenders.query((startedAt - BACKFILL_MS) / 1000, pending, builtIn = false)).asReversed()
         // What failed before, by id, with when it first did.
         val retry = settings[retryKey].orEmpty().associateTo(mutableMapOf()) { it.substringBefore(' ') to it.substringAfter(' ').toLong() }
         // Only the new ones, read in order, move the resume point: the others say nothing about what's left.
@@ -176,13 +181,12 @@ class GmailSync @Inject constructor(
         // resume point on, so a run Android stops part way (10 minutes at most) picks up from there.
         // An email that fails is remembered by its id, so only that one is read again.
         for (batch in ids.chunked(BATCH)) {
-            val mails = coroutineScope { batch.map { id -> async { runCatching { client.message(token, id) } } }.awaitAll() }
+            val mails = coroutineScope { batch.map { id -> async { runCatching { mailbox.message(id) } } }.awaitAll() }
             for ((id, fetched) in batch.zip(mails)) {
                 val error = fetched.exceptionOrNull()
                 val finished = when {
-                    error == null -> tryBook(fetched.getOrThrow(), custom).also { if (!it) unsaved++ }
-                    error is CancellationException || error.isStatus(HttpStatusCode.Unauthorized) -> throw error
-                    error.isStatus(HttpStatusCode.NotFound) -> true // deleted since it was listed
+                    error == null -> fetched.getOrNull()?.let { mail -> tryBook(mail, custom).also { if (!it) unsaved++ } } ?: true // deleted since it was listed
+                    error is CancellationException || error is GmailStopped -> throw error
                     else -> {
                         Log.w(TAG, "Fetch failed", error)
                         unfetched++
@@ -223,10 +227,8 @@ class GmailSync @Inject constructor(
         false
     }
 
-    private fun Throwable.isStatus(status: HttpStatusCode) = this is ClientRequestException && response.status == status
-
     private fun describe(e: Throwable): String =
-        (e as? ResponseException)?.let { "Gmail answered ${it.response.status.value}" } ?: e.javaClass.simpleName
+        (e as? ResponseException)?.let { "Gmail answered ${it.response.status.value}" } ?: (e as? GmailStopped)?.message ?: e.javaClass.simpleName
 
     /** Books [mail] as a transaction, or offers it in Unrecognized. False when it couldn't be saved and has to be read again. */
     private suspend fun book(mail: GmailMessage, custom: Set<String>): Boolean {

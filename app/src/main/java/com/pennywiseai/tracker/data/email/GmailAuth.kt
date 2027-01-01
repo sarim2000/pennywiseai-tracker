@@ -3,13 +3,10 @@ package com.pennywiseai.tracker.data.email
 import android.app.PendingIntent
 
 /**
- * Read-only Gmail access. The Play build asks Google's on-device authorization
- * (the token never leaves the phone); the F-Droid build has none, since that
- * needs Play services.
+ * Read-only Gmail access through Google's on-device authorization (the token never leaves the
+ * phone). Needs Play services, so only the Play build has it.
  */
 interface GmailAuth {
-    val isAvailable: Boolean
-
     /** A fresh access token, or the consent screen Google wants shown first. */
     suspend fun authorize(): GmailAuthResult
 

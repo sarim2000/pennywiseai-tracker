@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pennywiseai.tracker.data.email.AppPasswordResult
 import com.pennywiseai.tracker.data.email.GmailAuthResult
 import com.pennywiseai.tracker.data.email.GmailSync
 import com.pennywiseai.tracker.worker.GmailSyncScheduler
@@ -21,8 +22,12 @@ class GmailViewModel @Inject constructor(
     private val scheduler: GmailSyncScheduler,
     transactionRepository: com.pennywiseai.tracker.data.repository.TransactionRepository,
 ) : ViewModel() {
-    // ponytail: debug builds only until Google verifies the Gmail scope; drop the DEBUG check then.
-    val isAvailable = gmailSync.isAvailable && com.pennywiseai.tracker.BuildConfig.DEBUG
+    // ponytail: debug builds only, until Google verifies the Gmail scope (Play) and the app password
+    // route is tried on real mail (F-Droid). Drop the check per build then, here and in SettingsSearch.
+    val isAvailable = com.pennywiseai.tracker.BuildConfig.DEBUG
+
+    /** Connects with an app password, not a Google sign-in. */
+    val usesAppPassword = gmailSync.usesAppPassword
     val enabled = gmailSync.enabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val progress = gmailSync.progress
@@ -57,6 +62,15 @@ class GmailViewModel @Inject constructor(
             is GmailAuthResult.NeedsConsent -> consent.send(result.intent)
             GmailAuthResult.Unavailable, null -> Unit
         }
+    }
+
+    /** Checks the app password with Gmail. Connected: reading goes on, or the page asks how far back to start. */
+    suspend fun connect(address: String, password: String): AppPasswordResult {
+        val (result, resumes) = gmailSync.connect(address, password)
+        if (result == AppPasswordResult.CONNECTED) {
+            if (resumes) scheduler.syncSoon() else granted.send(Unit)
+        }
+        return result
     }
 
     fun disconnect() = viewModelScope.launch { scheduler.disconnect() }

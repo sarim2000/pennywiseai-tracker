@@ -45,7 +45,7 @@ class GmailSyncTest {
         coEvery { processAndSaveTransaction(any(), any(), any()) } returns ProcessingResult(true)
     }
     private val suggestions = mockk<EmailSuggestions>(relaxed = true)
-    private val sync by lazy { GmailSync(context, auth, client, processor, suggestions, mockk(relaxed = true)) }
+    private val sync by lazy { GmailSync(context, ApiGmailSource(auth, client), processor, suggestions, mockk(relaxed = true)) }
 
     @Before
     fun setUp() = runBlocking<Unit> {
@@ -180,6 +180,37 @@ class GmailSyncTest {
         assertEquals(3, everyones.size)
         assertEquals(1, everyones.map(::after).distinct().size)
         sync.removeSender("alerts@bank.example")
+    }
+
+    @Test
+    fun `a refused app password stops the checks until the same account reconnects, which goes on where it was`() = runBlocking {
+        var works = true
+        val source = mockk<GmailSource>(relaxed = true) {
+            every { usesAppPassword } returns true
+            coEvery { connect(any(), any()) } returns AppPasswordResult.CONNECTED
+            coEvery { read(any()) } coAnswers {
+                if (!works) throw GmailStopped.Refused()
+                firstArg<suspend (GmailMailbox) -> Unit>()(mockk { coEvery { address() } returns "someone@example.com"; coEvery { listIds(any()) } returns emptyList() })
+                true
+            }
+        }
+        val sync = GmailSync(context, source, processor, suggestions, mockk(relaxed = true))
+        assertEquals(AppPasswordResult.CONNECTED to false, sync.connect("someone@example.com", "x"))
+        sync.start(30)
+        sync.sync()
+
+        works = false
+        runCatching { sync.sync() }
+        sync.sync()
+        coVerify(exactly = 2) { source.read(any()) }
+        assertTrue(sync.status.first().needsReconnect)
+
+        works = true
+        assertEquals(AppPasswordResult.CONNECTED to true, sync.connect("Someone@example.com ", "y"))
+        assertNull(sync.status.first().error)
+        sync.sync()
+        coVerify(exactly = 3) { source.read(any()) }
+        sync.disconnect()
     }
 
     @Test

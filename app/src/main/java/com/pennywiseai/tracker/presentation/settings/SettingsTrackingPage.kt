@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -340,6 +341,8 @@ private fun GmailSection(viewModel: GmailViewModel) {
     var explain by remember { mutableStateOf(false) }
     var showSenders by remember { mutableStateOf(false) }
     var askRange by remember { mutableStateOf(false) }
+    var enterPassword by rememberSaveable { mutableStateOf(false) }
+    var confirmOff by remember { mutableStateOf(false) }
     val consentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { if (it.resultCode == android.app.Activity.RESULT_OK) viewModel.connect() }
@@ -357,10 +360,24 @@ private fun GmailSection(viewModel: GmailViewModel) {
             title = stringResource(R.string.settings_gmail_alerts_title),
             subtitle = if (enabled) gmailStatusText(progress, status, fromEmail) else stringResource(R.string.settings_gmail_alerts_subtitle),
             checked = enabled,
-            onCheckedChange = { on -> if (on) explain = true else viewModel.disconnect() },
+            onCheckedChange = { on ->
+                when {
+                    on -> explain = true
+                    viewModel.usesAppPassword -> confirmOff = true
+                    else -> viewModel.disconnect()
+                }
+            },
             position = ListItemPosition.Top
         )
-        if (enabled) {
+        if (enabled && status?.needsReconnect == true) {
+            SettingsNavItem(
+                icon = Icons.Default.Refresh,
+                title = stringResource(R.string.gmail_reconnect),
+                subtitle = stringResource(R.string.gmail_reconnect_subtitle),
+                onClick = { enterPassword = true },
+                position = ListItemPosition.Middle
+            )
+        } else if (enabled) {
             SettingsNavItem(
                 icon = Icons.Default.Refresh,
                 title = stringResource(R.string.gmail_check_now),
@@ -378,7 +395,10 @@ private fun GmailSection(viewModel: GmailViewModel) {
             trailingText = (viewModel.builtInSenders.size + customSenders.size).toString()
         )
     }
-    if (askRange) GmailRangeSheet(onDismiss = { askRange = false }) { days -> askRange = false; viewModel.start(days) }
+    if (enterPassword) AppPasswordSheet(viewModel, status?.account.orEmpty()) { enterPassword = false }
+    if (confirmOff) GmailOffSheet(onDismiss = { confirmOff = false }) { confirmOff = false; viewModel.disconnect() }
+    // Backing out here drops an app password that was just saved: it isn't kept for a mailbox nobody reads.
+    if (askRange) GmailRangeSheet(onDismiss = { askRange = false; if (viewModel.usesAppPassword) viewModel.disconnect() }) { days -> askRange = false; viewModel.start(days) }
     if (showSenders) GmailSendersSheet(viewModel, customSenders) { showSenders = false }
 
     if (explain) {
@@ -389,11 +409,11 @@ private fun GmailSection(viewModel: GmailViewModel) {
                 FormSheetButtons(
                     dismissText = stringResource(android.R.string.cancel),
                     confirmText = stringResource(R.string.gmail_connect_confirm),
-                    onConfirm = { explain = false; viewModel.connect() }
+                    onConfirm = { explain = false; if (viewModel.usesAppPassword) enterPassword = true else viewModel.connect() }
                 )
             }
         ) {
-            Text(stringResource(R.string.gmail_connect_body))
+            Text(stringResource(if (viewModel.usesAppPassword) R.string.gmail_app_password_body else R.string.gmail_connect_body))
         }
     }
 }

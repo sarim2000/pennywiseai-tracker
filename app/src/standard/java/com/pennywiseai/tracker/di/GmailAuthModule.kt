@@ -5,9 +5,11 @@ import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
+import com.pennywiseai.tracker.data.email.ApiGmailSource
 import com.pennywiseai.tracker.data.email.GMAIL_READONLY_SCOPE
 import com.pennywiseai.tracker.data.email.GmailAuth
 import com.pennywiseai.tracker.data.email.GmailAuthResult
+import com.pennywiseai.tracker.data.email.GmailSource
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -24,8 +26,6 @@ import kotlin.coroutines.resumeWithException
 class PlayGmailAuth @Inject constructor(
     @ApplicationContext private val context: Context
 ) : GmailAuth {
-    override val isAvailable = true
-
     override suspend fun authorize(): GmailAuthResult {
         val request = AuthorizationRequest.builder()
             .setRequestedScopes(listOf(Scope(GMAIL_READONLY_SCOPE)))
@@ -49,4 +49,7 @@ class PlayGmailAuth @Inject constructor(
 abstract class GmailAuthModule {
     @Binds
     abstract fun bindGmailAuth(impl: PlayGmailAuth): GmailAuth
+
+    @Binds
+    abstract fun bindGmailSource(impl: ApiGmailSource): GmailSource
 }

@@ -121,7 +121,7 @@ private class Row(
 // point at their page so its upgrade gate applies.
 internal fun settingsSearchIndex(
     sdkInt: Int = Build.VERSION.SDK_INT,
-    gmail: Boolean = com.pennywiseai.tracker.BuildConfig.DEBUG && com.pennywiseai.tracker.BuildConfig.FLAVOR == "standard",
+    gmail: Boolean = com.pennywiseai.tracker.BuildConfig.DEBUG,
 ): List<SettingsSearchEntry> = buildList {
     fun page(title: Int, subtitle: Int?, icon: ImageVector, target: NavKey, vararg rows: Row) {
         add(SettingsSearchEntry(title, subtitle, null, icon, target))
@@ -146,11 +146,11 @@ internal fun settingsSearchIndex(
         Row(R.string.settings_hide_sms_alerts_title, R.string.settings_hide_sms_alerts_subtitle),
         Row(R.string.settings_tracked_apps_title),
         Row(R.string.background_access_title, R.string.background_access_settings_subtitle, BackgroundAccess),
-        // Same gate as GmailViewModel.isAvailable: Play builds, debug only until Google verifies the scope.
+        // Same gate as GmailViewModel.isAvailable: debug builds only for now.
         // Check now only shows once connected, so it's a keyword here.
         Row(
             R.string.settings_gmail_alerts_title, R.string.settings_gmail_alerts_subtitle,
-            keywords = listOf(R.string.gmail_senders_title, R.string.gmail_check_now),
+            keywords = listOf(R.string.gmail_senders_title, R.string.gmail_check_now, R.string.gmail_reconnect),
             visible = gmail,
         ),
     )

@@ -1,24 +1,16 @@
 package com.pennywiseai.tracker.di
 
-import com.pennywiseai.tracker.data.email.GmailAuth
-import com.pennywiseai.tracker.data.email.GmailAuthResult
+import com.pennywiseai.tracker.data.email.GmailSource
+import com.pennywiseai.tracker.data.email.ImapGmailSource
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import javax.inject.Inject
 
-// ponytail: no Gmail on F-Droid; Google's authorization needs Play services. Add an
-// AppAuth (browser OAuth) implementation here if F-Droid users ask for it.
-class NoGmailAuth @Inject constructor() : GmailAuth {
-    override val isAvailable = false
-    override suspend fun authorize() = GmailAuthResult.Unavailable
-    override suspend fun forget(token: String) = Unit
-}
-
+/** Google's sign-in needs Play services, so this build reads Gmail over IMAP with an app password. */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class GmailAuthModule {
     @Binds
-    abstract fun bindGmailAuth(impl: NoGmailAuth): GmailAuth
+    abstract fun bindGmailSource(impl: ImapGmailSource): GmailSource
 }

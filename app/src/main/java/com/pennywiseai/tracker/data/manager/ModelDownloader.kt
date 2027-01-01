@@ -127,10 +127,20 @@ class ModelDownloader @Inject constructor(
         return true
     }
 
-    /** Stops the download and discards what it fetched. */
+    /**
+     * Stops fetching but keeps the `.part` file, for [ModelDownloadJob] to continue later.
+     * False if nothing is left to fetch: a finished download goes on to its integrity check.
+     */
+    fun pause(): Boolean {
+        if (!isUnfinished) return false
+        job?.cancel()
+        return true
+    }
+
+    /** Stops the download, or drops a paused one, and discards what it fetched. */
     fun cancel() {
-        val running = job?.takeIf { it.isActive } ?: return
-        running.cancel(DiscardDownload())
+        val running = job?.takeIf { it.isActive }
+        if (running != null) running.cancel(DiscardDownload()) else if (!partFile().delete()) return
         cancelJob()
         _progress.value = Progress()
         modelRepository.updateModelState(ModelState.NOT_DOWNLOADED)
@@ -159,6 +169,8 @@ class ModelDownloader @Inject constructor(
                 }
                 val before = part.length()
                 try {
+                    // Marks the download as unfinished before the first byte, should the app be killed by then.
+                    part.createNewFile()
                     fetch.into(part)
                     break
                 } catch (e: DiskFullException) {

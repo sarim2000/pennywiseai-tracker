@@ -50,7 +50,8 @@ class ModelDownloadJob : JobService() {
             }
             downloader.awaitEnd()
             shown.cancel()
-            jobFinished(params, false)
+            // Out of retries, say on Wi-Fi without internet: Android tries again later.
+            jobFinished(params, downloader.progress.value.failure == ModelDownloader.Failure.NETWORK)
         }
         return true
     }
@@ -58,7 +59,7 @@ class ModelDownloadJob : JobService() {
     /** True asks Android to start the job again once it can, unless the download is done or was cancelled. */
     override fun onStopJob(params: JobParameters): Boolean {
         watch?.cancel()
-        return downloader.isUnfinished
+        return downloader.pause()
     }
 
     override fun onDestroy() {

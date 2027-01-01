@@ -20,7 +20,7 @@ kotlin {
         commonMain.dependencies {
             api(libs.kotlinx.datetime)
         }
-        val jvmMain by getting {
+        jvmMain {
             kotlin.srcDir("src/main/kotlin")
         }
         // The same parser sources compile for iOS. They import java.math /
@@ -32,7 +32,7 @@ kotlin {
         iosTest.dependencies {
             implementation(kotlin("test"))
         }
-        val jvmTest by getting {
+        jvmTest {
             kotlin.srcDir("src/test/kotlin")
             resources.srcDir("src/test/resources")
             dependencies {

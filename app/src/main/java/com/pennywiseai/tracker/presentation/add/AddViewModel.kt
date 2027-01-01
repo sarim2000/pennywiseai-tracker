@@ -10,6 +10,7 @@ import com.pennywiseai.parser.core.GenericTransactionExtractor
 import com.pennywiseai.shared.domain.money.MinorUnits
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.core.DefaultDispatcher
+import com.pennywiseai.tracker.data.backup.backupJson
 import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
@@ -60,6 +61,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Contextual
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -89,7 +98,7 @@ class AddViewModel @Inject constructor(
     private val ruleRepository: RuleRepository,
     private val ruleEngine: RuleEngine,
     private val currencyConversion: CurrencyConversionService,
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     // Reads the receipt's text off the main thread.
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
@@ -142,7 +151,7 @@ class AddViewModel @Inject constructor(
     val subscriptionUiState: StateFlow<SubscriptionUiState> = _subscriptionUiState.asStateFlow()
 
     // What was typed or attached in either form, as init left it (prefills included).
-    private val opened = MutableStateFlow<List<Any?>?>(null)
+    private val opened = MutableStateFlow<Typed?>(null)
 
     /** Either form holds typing it didn't open with: Back asks before throwing it away. */
     val hasUnsavedChanges: StateFlow<Boolean> = combine(_transactionUiState, _subscriptionUiState, opened) { t, s, start ->
@@ -162,6 +171,10 @@ class AddViewModel @Inject constructor(
     // True once the user picked a category in this form (or it came prefilled with a real
     // one): the user's rules then leave it alone. A type change resets the category too.
     private var categoryChosen = false
+
+    // The currency, date and category the form had before a scan changed them: a later
+    // scan reads another photo, so it starts from these.
+    private var beforeScan: BeforeScan? = null
 
     // What was last typed into the merchant field; cleared once a suggestion is picked.
     private val merchantQuery = MutableStateFlow("")
@@ -367,6 +380,31 @@ class AddViewModel @Inject constructor(
     // and the base currency can arrive without suspending, so this body can run inside
     // the constructor, before any property declared after it is set.
     init {
+        val draft = savedStateHandle.get<String>(DRAFT_KEY)
+            ?.let { runCatching { backupJson.decodeFromString<AddDraft>(it) }.getOrNull() }
+        if (draft != null) restore(draft) else prefill()
+        viewModelScope.launch { keepDraft() }
+    }
+
+    /** The form as it was when Android closed the app behind it, in place of what it opened with. */
+    private fun restore(draft: AddDraft) {
+        _transactionUiState.value = draft.transaction
+        _subscriptionUiState.value = draft.subscription
+        categoryChosen = draft.categoryChosen
+        beforeScan = draft.beforeScan
+        opened.value = draft.opened
+        // A lookup the restart cut short runs again.
+        refreshCategory()
+    }
+
+    /** Keeps both forms in the saved state once they're filled in, so a restart brings them back. */
+    private suspend fun keepDraft() {
+        combine(_transactionUiState, _subscriptionUiState, opened.filterNotNull()) { t, s, start ->
+            AddDraft(t, s, categoryChosen, beforeScan, start)
+        }.collect { savedStateHandle[DRAFT_KEY] = backupJson.encodeToString(it) }
+    }
+
+    private fun prefill() {
         // Load base currency and set as default for both transaction and subscription
         viewModelScope.launch {
             val baseCurrency = userPreferencesRepository.baseCurrency.first()
@@ -816,10 +854,6 @@ class AddViewModel @Inject constructor(
         receiptScan?.cancel()
         _transactionUiState.update { it.copy(scanningReceipt = false) }
     }
-
-    // The currency, date and category the form had before a scan changed them: a later
-    // scan reads another photo, so it starts from these.
-    private var beforeScan: BeforeScan? = null
 
     /**
      * "Scan receipt": attaches the photo like any receipt, reads it on the device, and
@@ -1316,15 +1350,16 @@ private fun SaveOutcome.message(failed: Int): UiText = when (this) {
 }
 
 // UI State Classes
+@Serializable
 data class TransactionUiState(
     val amount: String = "",
-    val amountError: UiText? = null,
+    @Transient val amountError: UiText? = null,
     val transactionType: TransactionType = TransactionType.EXPENSE,
     val merchant: String = "",
-    val merchantError: UiText? = null,
+    @Transient val merchantError: UiText? = null,
     val category: String = "Others",
-    val categoryError: UiText? = null,
-    val date: LocalDateTime = LocalDateTime.now(),
+    @Transient val categoryError: UiText? = null,
+    @Contextual val date: LocalDateTime = LocalDateTime.now(),
     val notes: String = "",
     val reference: String = "",
     val tags: List<String> = emptyList(),
@@ -1333,8 +1368,8 @@ data class TransactionUiState(
     /** Whether a running trip may take the row when no [group] is picked. */
     val joinTrip: Boolean = true,
     val isRecurring: Boolean = false,
-    val isLoading: Boolean = false,
-    val error: UiText? = null,
+    @Transient val isLoading: Boolean = false,
+    @Transient val error: UiText? = null,
     val selectedAccount: AccountBalanceEntity? = null,
     // For a TRANSFER, [selectedAccount] is the FROM account and this is the TO
     // account. Unused for all other transaction types.
@@ -1343,13 +1378,13 @@ data class TransactionUiState(
     val receivedAmount: String = "",
     val receivedTyped: Boolean = false,
     val currency: String = "INR",
-    val receiptUri: Uri? = null,
-    val receiptError: UiText? = null,
+    @Serializable(with = UriSerializer::class) val receiptUri: Uri? = null,
+    @Transient val receiptError: UiText? = null,
     // A picked receipt is still being checked; Save waits for it.
-    val checkingReceipt: Boolean = false,
+    @Transient val checkingReceipt: Boolean = false,
     // "Scan receipt" is reading the photo, and what it then has to say (shown once).
-    val scanningReceipt: Boolean = false,
-    val scanMessage: UiText? = null,
+    @Transient val scanningReceipt: Boolean = false,
+    @Transient val scanMessage: UiText? = null,
     // The fields the user (or a draft) set: a scanned receipt never replaces them.
     val edited: Set<ScanField> = emptySet(),
     // The fields holding what the last scan read: a scan of another photo may replace them.
@@ -1389,19 +1424,20 @@ data class TransactionUiState(
         }
 }
 
+@Serializable
 data class SubscriptionUiState(
     val serviceName: String = "",
-    val serviceError: UiText? = null,
+    @Transient val serviceError: UiText? = null,
     val amount: String = "",
-    val amountError: UiText? = null,
+    @Transient val amountError: UiText? = null,
     val billingCycle: String = "Monthly",
-    val nextPaymentDate: LocalDate = LocalDate.now().plusMonths(1),
+    @Contextual val nextPaymentDate: LocalDate = LocalDate.now().plusMonths(1),
     // The built-in by its current name, should the user have renamed it (#823).
     val category: String = BuiltinCategoryNames.current("Subscriptions"),
-    val categoryError: UiText? = null,
+    @Transient val categoryError: UiText? = null,
     val notes: String = "",
-    val isLoading: Boolean = false,
-    val error: UiText? = null,
+    @Transient val isLoading: Boolean = false,
+    @Transient val error: UiText? = null,
     val currency: String = "INR",
     /**
      * Income vs Expense (#371). Income subscriptions get phantom-created
@@ -1445,16 +1481,51 @@ data class SubscriptionUiState(
 }
 
 /** The fields that hold the user's typing (or a receipt), not the ones a form fills by itself. */
-private fun typed(t: TransactionUiState, s: SubscriptionUiState): List<Any?> = listOf(
+private fun typed(t: TransactionUiState, s: SubscriptionUiState) = Typed(
     t.amount, t.merchant, t.notes, t.reference, t.tags, t.group, t.receiptUri,
     s.serviceName, s.amount, s.notes, s.totalPayments, s.paymentsMade
+)
+
+@Serializable
+private data class Typed(
+    val amount: String,
+    val merchant: String,
+    val notes: String,
+    val reference: String,
+    val tags: List<String>,
+    val group: TransactionGroupEntity?,
+    @Serializable(with = UriSerializer::class) val receiptUri: Uri?,
+    val serviceName: String,
+    val subscriptionAmount: String,
+    val subscriptionNotes: String,
+    val totalPayments: String,
+    val paymentsMade: String,
 )
 
 /** A form field "Scan receipt" can fill. */
 enum class ScanField { AMOUNT, MERCHANT, CURRENCY, DATE, CATEGORY }
 
 /** What a scan changed, as the form had it before. */
-private data class BeforeScan(val currency: String, val date: LocalDateTime, val category: String)
+@Serializable
+private data class BeforeScan(val currency: String, @Contextual val date: LocalDateTime, val category: String)
+
+/** Both forms as saved state keeps them. Messages and work in progress aren't in it. */
+@Serializable
+private data class AddDraft(
+    val transaction: TransactionUiState,
+    val subscription: SubscriptionUiState,
+    val categoryChosen: Boolean,
+    val beforeScan: BeforeScan?,
+    val opened: Typed,
+)
+
+private const val DRAFT_KEY = "formDraft"
+
+private object UriSerializer : KSerializer<Uri> {
+    override val descriptor = PrimitiveSerialDescriptor("Uri", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: Uri) = encoder.encodeString(value.toString())
+    override fun deserialize(decoder: Decoder): Uri = Uri.parse(decoder.decodeString())
+}
 
 /** [field] set by the user: no scan replaces it, and it no longer holds a scan's reading. */
 private fun TransactionUiState.userSet(field: ScanField): TransactionUiState =

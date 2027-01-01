@@ -151,7 +151,7 @@ class AddViewModel @Inject constructor(
     val subscriptionUiState: StateFlow<SubscriptionUiState> = _subscriptionUiState.asStateFlow()
 
     // What was typed or attached in either form, as init left it (prefills included).
-    private val opened = MutableStateFlow<List<Any?>?>(null)
+    private val opened = MutableStateFlow<Typed?>(null)
 
     /** Either form holds typing it didn't open with: Back asks before throwing it away. */
     val hasUnsavedChanges: StateFlow<Boolean> = combine(_transactionUiState, _subscriptionUiState, opened) { t, s, start ->
@@ -392,14 +392,13 @@ class AddViewModel @Inject constructor(
         _subscriptionUiState.value = draft.subscription
         categoryChosen = draft.categoryChosen
         beforeScan = draft.beforeScan
-        // Nothing equals an empty list, so a changed form still asks before Back drops it.
-        opened.value = if (draft.changed) emptyList() else typed(draft.transaction, draft.subscription)
+        opened.value = draft.opened
     }
 
     /** Keeps both forms in the saved state once they're filled in, so a restart brings them back. */
     private suspend fun keepDraft() {
         combine(_transactionUiState, _subscriptionUiState, opened.filterNotNull()) { t, s, start ->
-            AddDraft(t, s, categoryChosen, beforeScan, changed = typed(t, s) != start)
+            AddDraft(t, s, categoryChosen, beforeScan, start)
         }.collect { savedStateHandle[DRAFT_KEY] = backupJson.encodeToString(it) }
     }
 
@@ -1480,9 +1479,25 @@ data class SubscriptionUiState(
 }
 
 /** The fields that hold the user's typing (or a receipt), not the ones a form fills by itself. */
-private fun typed(t: TransactionUiState, s: SubscriptionUiState): List<Any?> = listOf(
+private fun typed(t: TransactionUiState, s: SubscriptionUiState) = Typed(
     t.amount, t.merchant, t.notes, t.reference, t.tags, t.group, t.receiptUri,
     s.serviceName, s.amount, s.notes, s.totalPayments, s.paymentsMade
+)
+
+@Serializable
+private data class Typed(
+    val amount: String,
+    val merchant: String,
+    val notes: String,
+    val reference: String,
+    val tags: List<String>,
+    val group: TransactionGroupEntity?,
+    @Serializable(with = UriSerializer::class) val receiptUri: Uri?,
+    val serviceName: String,
+    val subscriptionAmount: String,
+    val subscriptionNotes: String,
+    val totalPayments: String,
+    val paymentsMade: String,
 )
 
 /** A form field "Scan receipt" can fill. */
@@ -1499,7 +1514,7 @@ private data class AddDraft(
     val subscription: SubscriptionUiState,
     val categoryChosen: Boolean,
     val beforeScan: BeforeScan?,
-    val changed: Boolean,
+    val opened: Typed,
 )
 
 private const val DRAFT_KEY = "formDraft"

@@ -207,11 +207,13 @@ class AddViewModelDraftTest {
     }
 
     @Test
-    fun `an untouched form comes back untouched`() {
+    fun `a restored form put back to how it opened has nothing to discard`() {
         val handle = SavedStateHandle(mapOf("type" to TransactionType.EXPENSE.name, "amount" to "12"))
-        withDraft(TransactionType.EXPENSE, handle = handle) { }
+        withDraft(TransactionType.EXPENSE, handle = handle) { it.updateTransactionAmount("15") }
         withDraft(TransactionType.EXPENSE, handle = SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) })) { vm ->
-            assertEquals("12", vm.transactionUiState.value.amount)
+            assertEquals("15", vm.transactionUiState.value.amount)
+            assertTrue(vm.hasUnsavedChanges.value)
+            vm.updateTransactionAmount("12")
             assertFalse(vm.hasUnsavedChanges.value)
         }
     }

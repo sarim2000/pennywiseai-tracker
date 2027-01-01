@@ -240,6 +240,16 @@ class LivBankParserTest {
                 message = "Dear Customer, We have received your payment. Please ensure you restart your Smart Purifier and sync with mobile app to get it recharged. Livpure Smart 00000000000",
                 sender = "Liv",
                 shouldParse = false
+            ),
+
+            // Guard-only regression: this acknowledgement carries a real amount, so
+            // the amount boundary cannot reject it — only the base merchant-ack
+            // guard ("have received payment") in isNonTransactionMessage can.
+            ParserTestCase(
+                name = "Merchant Payment Acknowledgement With Amount (Should Not Parse)",
+                message = "We have received payment of AED 100.00.",
+                sender = "Liv",
+                shouldParse = false
             )
         )
 

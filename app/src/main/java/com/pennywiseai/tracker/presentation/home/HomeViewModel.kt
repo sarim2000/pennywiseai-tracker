@@ -97,7 +97,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -998,7 +997,8 @@ class HomeViewModel @Inject constructor(
                 .map { HomeSection.ACTIVITY to true in it }
                 .distinctUntilChanged()
                 .flatMapLatest { shown ->
-                    if (!shown) return@flatMapLatest emptyFlow()
+                    // Cleared, so another profile's grid isn't there when it is shown again.
+                    if (!shown) return@flatMapLatest flowOf(emptyList())
                     combine(
                         transactionRepository.getTransactionsBetweenDates(
                             startDate = LocalDate.now().minusDays(182),

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
@@ -108,10 +109,11 @@ class AddReviewCardTest {
         compose.onNodeWithText("Done").assertIsNotEnabled()
         compose.onNodeWithText("Amount *").performTextInput("120")
         compose.onNodeWithText("Income").performClick()
-        compose.onNodeWithText("Done").performClick()
+        // On a small screen the button is below the fold, where a tap hits nothing.
+        compose.onNodeWithText("Done").performScrollTo().performClick()
         compose.waitForIdle()
         val edited = rows().single()
-        assertEquals(0, BigDecimal("120").compareTo(edited.draft.amount))
+        assertEquals("120", edited.draft.amount.toPlainString())
         assertEquals(TransactionType.INCOME, edited.draft.type)
         // The old category isn't an income one, so it moved to one that is.
         assertEquals("Salary", edited.draft.category)

@@ -97,7 +97,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -993,28 +992,23 @@ class HomeViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            // Load transaction heatmap (last 26 weeks / 182 days), only while Home shows it: new installs hide it.
-            userPreferencesRepository.homeSectionLayout
-                .map { HomeSection.ACTIVITY to true in it }
-                .distinctUntilChanged()
-                .flatMapLatest { shown ->
-                    if (!shown) return@flatMapLatest emptyFlow()
-                    combine(
-                        transactionRepository.getTransactionsBetweenDates(
-                            startDate = LocalDate.now().minusDays(182),
-                            endDate = LocalDate.now()
-                        ),
-                        userPreferencesRepository.selectedProfileId,
-                        accountBalanceRepository.profileAccountKeys(),
-                    ) { transactions, profileId, keys ->
-                        filterTransactionsByProfile(transactions, profileId, keys)
-                    }
-                }.flowOn(Dispatchers.Default).collect { transactions ->
-                    val heatmap = transactions
-                        .groupBy { it.dateTime.toLocalDate().toEpochDay() }
-                        .mapValues { it.value.size }
-                    _uiState.value = _uiState.value.copy(transactionHeatmap = heatmap)
-                }
+            // Load transaction heatmap (last 26 weeks / 182 days)
+            val heatmapStart = LocalDate.now().minusDays(182)
+            combine(
+                transactionRepository.getTransactionsBetweenDates(
+                    startDate = heatmapStart,
+                    endDate = LocalDate.now()
+                ),
+                userPreferencesRepository.selectedProfileId,
+                accountBalanceRepository.profileAccountKeys(),
+            ) { transactions, profileId, keys ->
+                filterTransactionsByProfile(transactions, profileId, keys)
+            }.flowOn(Dispatchers.Default).collect { transactions ->
+                val heatmap = transactions
+                    .groupBy { it.dateTime.toLocalDate().toEpochDay() }
+                    .mapValues { it.value.size }
+                _uiState.value = _uiState.value.copy(transactionHeatmap = heatmap)
+            }
         }
 
         viewModelScope.launch {

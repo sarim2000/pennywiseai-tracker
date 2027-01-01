@@ -100,7 +100,11 @@ class TransactionsViewModel @Inject constructor(
             .map { list -> list.associate { it.merchantName to it.alias } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    private val _selectedPeriod = MutableStateFlow(TimePeriod.THIS_MONTH)
+    /** The period, with its range, that was showing when Android closed the app. Null on a list just opened. */
+    private var periodBeforeRestart: Pair<TimePeriod, Pair<Long, Long>?>? =
+        savedStateHandle.get<TimePeriod>("selectedPeriod")?.let { it to savedStateHandle["customDateRange"] }
+
+    private val _selectedPeriod = MutableStateFlow(periodBeforeRestart?.first ?: TimePeriod.THIS_MONTH)
     val selectedPeriod: StateFlow<TimePeriod> = _selectedPeriod.asStateFlow()
 
     /** Drives the period chip's date label (#686). */
@@ -927,6 +931,8 @@ class TransactionsViewModel @Inject constructor(
         ) {
             selectPeriod(TimePeriod.ALL)
             searchWidened = true
+            // The search isn't kept through a restart, so neither is the period it widened to.
+            savedStateHandle["selectedPeriod"] = TimePeriod.THIS_MONTH
         } else if (query.isBlank() && searchWidened) {
             selectPeriod(TimePeriod.THIS_MONTH)
         }
@@ -949,6 +955,11 @@ class TransactionsViewModel @Inject constructor(
         refreshDate()
         searchWidened = false
         periodPicked = false
+        setPeriod(period)
+    }
+
+    private fun setPeriod(period: TimePeriod) {
+        savedStateHandle["selectedPeriod"] = period
         _selectedPeriod.value = period
     }
 
@@ -1120,7 +1131,7 @@ class TransactionsViewModel @Inject constructor(
         // Store as epoch days for process death survival
         savedStateHandle["customDateRange"] = startDate.toEpochDay() to endDate.toEpochDay()
         searchWidened = false
-        _selectedPeriod.value = TimePeriod.CUSTOM
+        setPeriod(TimePeriod.CUSTOM)
     }
 
     /**
@@ -1132,7 +1143,7 @@ class TransactionsViewModel @Inject constructor(
         // Always reset to a valid period to prevent CUSTOM with null dates
         if (_selectedPeriod.value == TimePeriod.CUSTOM) {
             refreshDate()
-            _selectedPeriod.value = TimePeriod.THIS_MONTH
+            setPeriod(TimePeriod.THIS_MONTH)
         }
     }
 
@@ -1204,6 +1215,11 @@ class TransactionsViewModel @Inject constructor(
             // Only apply filters once, when first navigating to the screen
             resetToNavigated(category, merchant, period, currency, startDateEpochDay, endDateEpochDay, account, tag, type, alsoTag, leftOutAccounts)
             hasAppliedInitialFilters = true
+            periodBeforeRestart?.let { (shownPeriod, shownRange) ->
+                savedStateHandle["customDateRange"] = shownRange
+                setPeriod(shownPeriod)
+            }
+            periodBeforeRestart = null
         }
     }
 

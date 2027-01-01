@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- No maxResizeWidth: with one, a launcher whose 4 cells are wider ignores targetCellWidth and lands it small. -->
+<!-- updatePeriodMillis is 0: its 30-minute worker rebuilds and redraws it, and this would only redraw the same data. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:initialLayout="@layout/widget_loading"
@@ -13,7 +14,7 @@
     android:resizeMode="horizontal|vertical"
     android:previewLayout="@layout/widget_preview"
     android:description="@string/widget_description_budget"
-    android:updatePeriodMillis="1800000"
+    android:updatePeriodMillis="0"
     android:widgetCategory="home_screen"
     app:widgetStyle="colorful"
     app:widgetSize="large" />

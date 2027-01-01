@@ -8,12 +8,13 @@ on:
   push:
     branches: [ main ]
     paths: &paths
-    - 'app/build.gradle.kts'
-    - 'app/schemas/**'
-    - 'app/src/main/**'
-    - 'app/src/debug/**'
-    - 'app/src/androidTest/**'
+    - 'app/**'
+    - '!app/src/test/**'
     - 'core/**'
+    - 'feature/**'
+    - 'parser-core/src/commonMain/**'
+    - 'shared/**'
+    - 'build-logic/**'
     - 'gradle/libs.versions.toml'
     - '.github/workflows/device-tests.yml'
   pull_request:

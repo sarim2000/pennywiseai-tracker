@@ -16,7 +16,8 @@ class ScheduledFolderBackupWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val folderBackupWriter: FolderBackupWriter,
     private val folderBackupRunner: FolderBackupRunner,
-    private val userPreferencesRepository: BackupPreferences
+    private val userPreferencesRepository: BackupPreferences,
+    private val scheduler: ScheduledFolderBackupScheduler
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
@@ -43,6 +44,7 @@ class ScheduledFolderBackupWorker @AssistedInject constructor(
                 } else {
                     Log.i(TAG, "Scheduled folder backup completed")
                 }
+                runCatching { scheduler.pinNextRun(id) }
                 Result.success()
             }
             // Never a plain backup instead: try again later, and Settings asks for the passphrase meanwhile.

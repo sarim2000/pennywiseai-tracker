@@ -8,6 +8,7 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.Operation
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
+import androidx.work.WorkRequest
 import com.pennywiseai.tracker.billing.EntitlementGate
 import com.pennywiseai.tracker.data.database.entity.WebhookProfileEntity
 import com.pennywiseai.tracker.data.database.entity.WebhookSyncReason
@@ -32,6 +33,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /**
@@ -63,6 +68,27 @@ class SchedulerWorkRequestsTest {
         assertEquals("com.pennywiseai.tracker.worker.OptimizedSmsReaderWorker", request.captured.workSpec.workerClassName)
         assertTrue(request.captured.tags.containsAll(setOf("sms_logging", "optimized_sms_processing")))
         assertEquals(NetworkType.NOT_REQUIRED, request.captured.workSpec.constraints.requiredNetworkType)
+    }
+
+    @Test fun folderBackup_keepsTheOneAlreadyScheduled() {
+        ScheduledFolderBackupScheduler(context).schedule()
+
+        verify { workManager.enqueueUniquePeriodicWork("scheduled_folder_backup", ExistingPeriodicWorkPolicy.KEEP, any()) }
+    }
+
+    @Test fun folderBackup_pinsTheNextRunToTwoAm() {
+        val request = slot<WorkRequest>()
+        every { workManager.updateWork(capture(request)) } returns mockk(relaxed = true)
+        val id = UUID.randomUUID()
+
+        ScheduledFolderBackupScheduler(context).pinNextRun(id)
+
+        val spec = request.captured.workSpec
+        assertEquals(id.toString(), spec.id)
+        val next = Instant.ofEpochMilli(spec.nextScheduleTimeOverride).atZone(ZoneId.systemDefault())
+        assertEquals(LocalTime.of(2, 0), next.toLocalTime())
+        assertTrue(spec.constraints.requiresBatteryNotLow())
+        assertEquals(TimeUnit.HOURS.toMillis(24), spec.intervalDuration)
     }
 
     @Test fun webhookEnqueue_keepsUniqueOneShotWorkWithInputData() {

@@ -43,6 +43,7 @@ class AddViewModelRulesTest {
     private fun withForm(
         rules: List<TransactionRule>,
         draft: Map<String, Any> = emptyMap(),
+        handle: SavedStateHandle = SavedStateHandle(draft),
         block: (AddViewModel, () -> Unit) -> Unit,
     ) {
         val dispatcher = UnconfinedTestDispatcher()
@@ -77,7 +78,7 @@ class AddViewModelRulesTest {
                 ruleRepository = ruleRepository,
                 ruleEngine = RuleEngine(),
                 currencyConversion = mockk(relaxed = true),
-                savedStateHandle = SavedStateHandle(draft),
+                savedStateHandle = handle,
             )
             try {
                 block(viewModel) { dispatcher.scheduler.advanceUntilIdle() }
@@ -133,5 +134,26 @@ class AddViewModelRulesTest {
         vm.updateTransactionMerchant("Somewhere else")
         settle()
         assertEquals("Others", vm.transactionUiState.value.category)
+    }
+
+    @Test
+    fun `a restored form finishes its category lookup, never over a picked one`() {
+        fun restored(fill: (AddViewModel) -> Unit): String {
+            val handle = SavedStateHandle()
+            // Closed before the rules ran.
+            withForm(listOf(cafeRule), handle = handle) { vm, _ ->
+                vm.updateTransactionAmount("12")
+                vm.updateTransactionMerchant("TESTCAFE")
+                fill(vm)
+            }
+            var category = ""
+            withForm(listOf(cafeRule), handle = SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) })) { vm, settle ->
+                settle()
+                category = vm.transactionUiState.value.category
+            }
+            return category
+        }
+        assertEquals("Food & Dining", restored { })
+        assertEquals("Travel", restored { it.updateTransactionCategory("Travel") })
     }
 }

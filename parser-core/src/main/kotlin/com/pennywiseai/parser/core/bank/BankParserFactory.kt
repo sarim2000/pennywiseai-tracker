@@ -123,6 +123,7 @@ object BankParserFactory {
         BanqueMisrParser(),  // Banque Misr (Egypt) — sender "Banque Misr", Arabic account + English/Arabic card SMS
         CreditAgricoleEgyptParser(),  // Credit Agricole Egypt (Egypt) — sender "CA-Egypt", Arabic card/account + English InstaPay SMS
         HousingAndDevelopmentBankParser(),  // Housing & Development Bank / HDB (Egypt) — sender "HDB t 19995" only; a bare "HDB" is an Indian lender
+        EgyptPostParser(),  // Egypt Post (Egypt) — sender "EGYPT POST", Arabic card purchase SMS
         JordanIslamicBankParser(),  // Jordan Islamic Bank (Jordan) — JIB, Arabic SMS
         IslamicInternationalArabBankParser(),  // Islamic International Arab Bank (Jordan) — ARABIISLAMI
         BankAlEtihadParser(),  // Bank al Etihad (Jordan) — BankEtihad

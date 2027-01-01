@@ -495,6 +495,17 @@
       "reference": null,
       "balance": null
     },
+    "Egypt Post": {
+      "sender": "EGYPT POST",
+      "message": "تم خصم 79EGP من البطاقة رقم 4321 عند TEST Prime EG يوم 15-03 الساعة 11:45 المتاح 20.50 جم للمزيد اتصل ب 00000",
+      "currency": "EGP",
+      "amount": "79",
+      "type": "EXPENSE",
+      "merchant": "TEST Prime EG",
+      "accountLast4": "4321",
+      "reference": null,
+      "balance": "20.50"
+    },
     "Emirates Islamic": {
       "sender": "EI SMS",
       "message": "Online Banking Transfer From Account: 123XXX12XXX12 Amount: AED 12,123.00 Date: 21/12/2024 20:12 Available Balance: AED 123,123.12",

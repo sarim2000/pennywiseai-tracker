@@ -1,5 +1,5 @@
 {
-  "totalBanks": 190,
+  "totalBanks": 191,
   "totalCountries": 27,
   "countries": [
     {
@@ -63,8 +63,8 @@
       "flag": "🇪🇬",
       "currency": "EGP",
       "symbol": "E£",
-      "bankCount": 7,
-      "banks": ["Arab Bank", "Banque Misr", "CIB Egypt", "Credit Agricole Egypt", "Housing & Development Bank", "Mashreq Egypt", "National Bank of Egypt"]
+      "bankCount": 8,
+      "banks": ["Arab Bank", "Banque Misr", "CIB Egypt", "Credit Agricole Egypt", "Egypt Post", "Housing & Development Bank", "Mashreq Egypt", "National Bank of Egypt"]
     },
     {
       "country": "Iran",

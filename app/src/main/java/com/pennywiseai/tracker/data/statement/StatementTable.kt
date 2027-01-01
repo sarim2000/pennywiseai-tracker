@@ -4,6 +4,7 @@ import com.opencsv.CSVReaderBuilder
 import com.opencsv.RFC4180ParserBuilder
 import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -61,13 +62,22 @@ data class StatementColumnMapping(
 /**
  * Account the imported rows are booked on; [currency] tags every amount.
  * [inferInstrumentAccount] (unlinked imports only) books each row on the account its
- * Credit/Debit Instrument cell names instead.
+ * Credit/Debit Instrument cell names, linking by last digits to [knownAccounts] when one fits.
  */
 data class StatementAccount(
     val bankName: String,
     val last4: String?,
     val currency: String,
-    val inferInstrumentAccount: Boolean = false
+    val inferInstrumentAccount: Boolean = false,
+    val knownAccounts: List<KnownStatementAccount> = emptyList()
+)
+
+/** An existing account an unlinked row may link onto by its last digits. */
+data class KnownStatementAccount(
+    val bankName: String,
+    val last4: String,
+    val isCreditCard: Boolean,
+    val currency: String
 )
 
 /** A cell's amount; [negative] is null when nothing (sign, Dr/Cr, brackets) marked it. */
@@ -113,7 +123,7 @@ object StatementTableParser {
     private val IFSC = Regex("""[A-Z]{4}0[A-Z0-9]{6}""")
     // An instrument cell's account number: masked ("…XXXXXX1234"), digits after a label, or bare digits.
     private val MASKED_ACCOUNT_END = Regex("""^(.*?)[\s\-]*[Xx*•][Xx*•.\s\-]*(\d{3,4})\s*$""")
-    private val LABELLED_ACCOUNT_END = Regex("""^(.*?[A-Za-z])[\s\-:]*(\d{3,4})\s*$""")
+    private val LABELLED_ACCOUNT_END = Regex("""^(.*?[A-Za-z])[\s\-:]*(\d{9,18}|\d{3,4})\s*$""")
     private val ACCOUNT_DIGITS = Regex("""\d{9,18}""")
     private val GENERIC_ACCOUNT_LABELS = setOf("account", "bank account", "bank", "a/c", "acc", "acct")
     private val LEADING_MINUS = Regex("""^[^\d]*-""")
@@ -284,34 +294,71 @@ object StatementTableParser {
             "instrument" in h && ("credit" in h || "debit" in h)
         } ?: StatementColumnMapping.NONE
 
+    /** What an instrument cell resolved to: the row's account and its card/wallet kind. */
+    internal data class InstrumentResolution(
+        val account: StatementAccount,
+        val isFromCard: Boolean = false,
+        val isMobileWallet: Boolean = false
+    )
+
     /**
      * The account an instrument cell names, or null when it names none: a wallet cell
-     * ("PhonePe Wallet") is its own account, and a cell that looks like an account
-     * number ("XXXXXX1234", bare digits, "Bank Account …") books on a bank account
-     * carrying its last digits. Anything else leaves the row on [fallback].
+     * ("PhonePe Wallet") books on the wallet marker, a card cell links to the known card
+     * ending in its digits (never a "Credit Card" bank), and a cell that looks like an
+     * account number ("XXXXXX1234", bare or labelled digits, "Bank Account …") books on
+     * the known bank ending in them, or on a bank account carrying its last digits.
+     * Anything else leaves the row on [fallback].
      */
-    internal fun instrumentAccount(cell: String, fallback: StatementAccount): StatementAccount? {
+    internal fun instrumentAccount(cell: String, fallback: StatementAccount): InstrumentResolution? {
         val text = cell.trim().replace(WHITESPACE, " ")
         if (text.isEmpty()) return null
+        val lowerText = text.lowercase()
         val masked = MASKED_ACCOUNT_END.find(text)
-        if ("wallet" in text.lowercase()) {
-            val label = masked?.groupValues?.get(1)?.trim()?.trim('-', ':')?.takeIf { it.isNotBlank() } ?: text
-            return StatementAccount(label, masked?.groupValues?.get(2), fallback.currency)
-        }
-        val labelled = LABELLED_ACCOUNT_END.find(text)?.takeIf { match ->
-            val label = match.groupValues[1].lowercase()
-            "account" in label || "bank" in label || label.trim() in GENERIC_ACCOUNT_LABELS
-        }
+        val labelledRaw = LABELLED_ACCOUNT_END.find(text)
         val bareDigits = text.replace(" ", "").replace("-", "").takeIf { ACCOUNT_DIGITS.matches(it) }
-        val last4 = masked?.groupValues?.get(2) ?: labelled?.groupValues?.get(2) ?: bareDigits?.takeLast(4)
-        if (last4 != null) {
-            val label = (masked ?: labelled)?.groupValues?.get(1)?.trim()?.trim('-', ':').orEmpty()
-            val bank = label.takeUnless { label.isBlank() || label.lowercase() in GENERIC_ACCOUNT_LABELS }
-                ?: "Bank Account"
-            return StatementAccount(bank, last4, fallback.currency)
+        val label = (masked ?: labelledRaw)?.groupValues?.get(1)?.trim()?.trim('-', ':').orEmpty()
+        val lowerLabel = label.lowercase()
+        // The digits the cell carries as an account number; a full number's ending is its last four.
+        val digits = bareDigits ?: masked?.groupValues?.get(2) ?: labelledRaw?.groupValues?.get(2)
+        val last4 = digits?.takeLast(4)
+
+        if ("wallet" in lowerText) {
+            val walletName = label.takeIf { it.isNotBlank() } ?: text
+            val knownWallet = fallback.knownAccounts.firstOrNull {
+                it.bankName.equals(walletName, ignoreCase = true) &&
+                    it.last4 == AccountBalanceEntity.WALLET_ACCOUNT_MARKER
+            }
+            val account = knownWallet?.let { StatementAccount(it.bankName, it.last4, it.currency) }
+                ?: StatementAccount(
+                    walletName, AccountBalanceEntity.WALLET_ACCOUNT_MARKER, fallback.currency
+                )
+            return InstrumentResolution(account, isMobileWallet = true)
         }
-        return if ("bank account" in text.lowercase()) {
-            StatementAccount("Bank Account", null, fallback.currency)
+        if ("card" in lowerLabel || (label.isBlank() && "card" in lowerText)) {
+            val linked = last4?.let { ending ->
+                fallback.knownAccounts.filter { it.last4 == ending && it.isCreditCard }.singleOrNull()
+            }
+            val account = linked?.let { StatementAccount(it.bankName, it.last4, it.currency) } ?: fallback
+            return InstrumentResolution(account, isFromCard = true)
+        }
+        val labelled = labelledRaw?.takeIf {
+            "account" in lowerLabel || "bank" in lowerLabel || lowerLabel.trim() in GENERIC_ACCOUNT_LABELS
+        }
+        val bankLast4 = if (masked != null || labelled != null || bareDigits != null) last4 else null
+        if (bankLast4 != null) {
+            val linked = fallback.knownAccounts.filter {
+                it.last4 == bankLast4 && !it.isCreditCard
+            }.singleOrNull()
+            val account = linked?.let { StatementAccount(it.bankName, it.last4, it.currency) }
+                ?: StatementAccount(
+                    label.takeUnless { label.isBlank() || lowerLabel in GENERIC_ACCOUNT_LABELS } ?: "Bank Account",
+                    bankLast4,
+                    fallback.currency
+                )
+            return InstrumentResolution(account)
+        }
+        return if ("bank account" in lowerText) {
+            InstrumentResolution(StatementAccount("Bank Account", null, fallback.currency))
         } else {
             null
         }
@@ -483,11 +530,12 @@ object StatementTableParser {
         val (amount, type) = amountAndType(row, mapping) ?: return null
         val balance = parseAmount(row.cell(mapping.balanceColumn))?.let { if (it.negative == true) it.value.negate() else it.value }
         val description = row.cell(mapping.descriptionColumn).trim().replace(WHITESPACE, " ")
-        val effective = if (account.inferInstrumentAccount && instrumentColumn != StatementColumnMapping.NONE) {
-            instrumentAccount(row.cell(instrumentColumn), account) ?: account
+        val resolution = if (account.inferInstrumentAccount && instrumentColumn != StatementColumnMapping.NONE) {
+            instrumentAccount(row.cell(instrumentColumn), account)
         } else {
-            account
+            null
         }
+        val effective = resolution?.account ?: account
 
         // The duplicate hash is built from this text. Identical rows (two ₹20 teas
         // on one day) get an occurrence number, so both import and a re-import of
@@ -514,7 +562,9 @@ object StatementTableParser {
             sender = STATEMENT_SENDER,
             timestamp = date.atTime(LocalTime.NOON).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
             bankName = effective.bankName,
-            currency = effective.currency
+            currency = effective.currency,
+            isFromCard = resolution?.isFromCard ?: false,
+            isMobileWallet = resolution?.isMobileWallet ?: false
         )
     }
 

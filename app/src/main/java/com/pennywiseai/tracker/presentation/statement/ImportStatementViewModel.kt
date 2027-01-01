@@ -12,6 +12,7 @@ import com.pennywiseai.tracker.data.events.MascotMoment
 import com.pennywiseai.tracker.data.events.MascotMoments
 import com.pennywiseai.tracker.data.preferences.BillingPreferences
 import com.pennywiseai.tracker.data.statement.ImportStatementUseCase
+import com.pennywiseai.tracker.data.statement.KnownStatementAccount
 import com.pennywiseai.tracker.data.statement.StatementAccount
 import com.pennywiseai.tracker.data.statement.StatementBalanceCheck
 import com.pennywiseai.tracker.data.statement.StatementColumnMapping
@@ -356,7 +357,15 @@ class ImportStatementViewModel @Inject constructor(
             account to StatementAccount(account.bankName, account.accountLast4, importStatementUseCase.currencyOf(account))
         } else {
             null to StatementAccount(
-                UNLINKED_BANK, null, importStatementUseCase.baseCurrency(), inferInstrumentAccount = true
+                UNLINKED_BANK,
+                null,
+                importStatementUseCase.baseCurrency(),
+                inferInstrumentAccount = true,
+                knownAccounts = accounts.map {
+                    KnownStatementAccount(
+                        it.bankName, it.accountLast4, it.isCreditCard, importStatementUseCase.currencyOf(it)
+                    )
+                }
             )
         }
     }

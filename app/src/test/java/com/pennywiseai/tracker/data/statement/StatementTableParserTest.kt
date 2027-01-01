@@ -1,6 +1,7 @@
 package com.pennywiseai.tracker.data.statement
 
 import com.pennywiseai.parser.core.TransactionType
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -368,7 +369,12 @@ class StatementTableParserTest {
         val unlinked = StatementAccount("Statement", null, "INR", inferInstrumentAccount = true)
         val txns = StatementTableParser.parse(rows, mapping, unlinked).transactions
         assertEquals(listOf("PhonePe Wallet", "Bank Account", "Bank Account"), txns.map { it.bankName })
-        assertEquals(listOf(null, null, null), txns.map { it.accountLast4 })
+        // Wallet rows key on the wallet marker, like SMS wallet rows, so they join the wallet account.
+        assertEquals(
+            listOf(AccountBalanceEntity.WALLET_ACCOUNT_MARKER, null, null), txns.map { it.accountLast4 }
+        )
+        assertEquals(listOf(true, false, false), txns.map { it.isMobileWallet })
+        assertEquals(List(3) { false }, txns.map { it.isFromCard })
 
         // A picked account still wins for every row, whatever the instrument says.
         val linked = StatementTableParser.parse(rows, mapping, account).transactions
@@ -395,7 +401,12 @@ class StatementTableParserTest {
             listOf("Bank Account", "Bank Account", "Bank Account", "PhonePe Wallet", "Statement", "Statement"),
             txns.map { it.bankName }
         )
-        assertEquals(listOf("1234", "7890", "9876", "1111", null, null), txns.map { it.accountLast4 })
+        assertEquals(
+            listOf("1234", "7890", "9876", AccountBalanceEntity.WALLET_ACCOUNT_MARKER, null, null),
+            txns.map { it.accountLast4 }
+        )
+        assertEquals(listOf(false, false, false, false, true, false), txns.map { it.isFromCard })
+        assertEquals(listOf(false, false, false, true, false, false), txns.map { it.isMobileWallet })
 
         // Without an instrument column every row stays on the unlinked account.
         val noInstrumentRows = StatementTableParser.readCsv(debitCreditCsv)
@@ -404,6 +415,55 @@ class StatementTableParserTest {
         ).transactions
         assertTrue(noInstrument.isNotEmpty())
         assertEquals(List(noInstrument.size) { "Statement" }, noInstrument.map { it.bankName })
+    }
+
+    @Test
+    fun `instrument digits link to the known account ending in them`() {
+        // A card cell links only to a known card, a bank cell only to a known bank;
+        // a card cell with no known card stays unlinked instead of inventing a bank.
+        val known = listOf(
+            KnownStatementAccount("HDFC Bank", "1234", isCreditCard = true, currency = "INR"),
+            KnownStatementAccount("ICICI Bank", "9876", isCreditCard = false, currency = "INR")
+        )
+        val unlinked = StatementAccount(
+            "Statement", null, "INR", inferInstrumentAccount = true, knownAccounts = known
+        )
+        val csv = """
+            Date,Transaction Details,Transaction Type,Credit/Debit Instrument,Amount
+            01/04/2025,Paid to SHOP A,DEBIT,Credit Card XXXX1234,10.00
+            02/04/2025,Received from CORP,CREDIT,Bank Account XXXXXX9876,20.00
+            03/04/2025,Paid to SHOP C,DEBIT,Credit Card XXXX9876,30.00
+            04/04/2025,Paid to SHOP D,DEBIT,HDFC Bank 50100234567890,40.00
+            05/04/2025,Paid to SHOP E,DEBIT,Bank Account 50100234567890,50.00
+            06/04/2025,Paid to SHOP F,DEBIT,XXXXXX1234,60.00
+        """.trimIndent()
+        val rows = StatementTableParser.readCsv(csv)
+        val txns = StatementTableParser.parse(rows, StatementTableParser.guessMapping(rows), unlinked).transactions
+        assertEquals(
+            listOf("HDFC Bank", "ICICI Bank", "Statement", "HDFC Bank", "Bank Account", "Bank Account"),
+            txns.map { it.bankName }
+        )
+        assertEquals(listOf("1234", "9876", null, "7890", "7890", "1234"), txns.map { it.accountLast4 })
+        assertEquals(listOf(true, false, true, false, false, false), txns.map { it.isFromCard })
+
+        // Two known banks ending in the same digits: no link, the generic account stands.
+        val ambiguous = unlinked.copy(
+            knownAccounts = listOf(
+                KnownStatementAccount("HDFC Bank", "1234", isCreditCard = false, currency = "INR"),
+                KnownStatementAccount("ICICI Bank", "1234", isCreditCard = false, currency = "INR")
+            )
+        )
+        val bareRows = StatementTableParser.readCsv(
+            """
+            Date,Transaction Details,Transaction Type,Credit/Debit Instrument,Amount
+            01/04/2025,Paid to SHOP,DEBIT,XXXXXX1234,10.00
+            """.trimIndent()
+        )
+        val bareTxns = StatementTableParser.parse(
+            bareRows, StatementTableParser.guessMapping(bareRows), ambiguous
+        ).transactions
+        assertEquals(listOf("Bank Account"), bareTxns.map { it.bankName })
+        assertEquals(listOf("1234"), bareTxns.map { it.accountLast4 })
     }
 
     @Test

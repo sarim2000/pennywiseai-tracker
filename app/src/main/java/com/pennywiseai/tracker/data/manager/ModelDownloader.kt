@@ -39,10 +39,11 @@ import javax.inject.Singleton
  * nothing is trusted until [ModelRepository.finalizeDownloadedModel] has checked
  * the pinned SHA-256. Like the old request, it never downloads while roaming.
  *
- * ponytail: runs in the app process, not a foreground service, so it pauses if
- * Android kills the app in the background and resumes from the `.part` when
- * Chat or Settings is next opened. A foreground service (dataSync) would keep
- * it going, at the cost of a Play Console foreground-service declaration.
+ * On Android 14+ [ModelDownloadJob] keeps it going in the background.
+ * ponytail: before that it pauses if Android stops the app in the background and
+ * resumes from the `.part` when Chat or Settings is next opened. A foreground
+ * service (dataSync) would cover those versions, at the cost of a Play Console
+ * foreground-service declaration.
  */
 @Singleton
 class ModelDownloader @Inject constructor(
@@ -65,6 +66,9 @@ class ModelDownloader @Inject constructor(
     private var job: Job? = null
     val isRunning: Boolean get() = job?.isActive == true
 
+    /** Something is left to continue: not yet complete, and not cancelled. */
+    val isUnfinished: Boolean get() = partFile().exists()
+
     private fun partFile() = File(modelRepository.getModelFile().path + PART_SUFFIX)
 
     /**
@@ -74,6 +78,11 @@ class ModelDownloader @Inject constructor(
      */
     fun start() {
         if (isRunning) return
+        launchDownload()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ModelDownloadJob.schedule(context)
+    }
+
+    private fun launchDownload() {
         val previous = job
         job = scope.launch(Dispatchers.IO) {
             previous?.join()
@@ -83,8 +92,18 @@ class ModelDownloader @Inject constructor(
 
     /** Picks up a download the process was killed in the middle of; true if one is running. */
     fun resumeIfInterrupted(): Boolean {
-        if (!isRunning && partFile().exists()) start()
+        if (!isRunning && isUnfinished) start()
         return isRunning
+    }
+
+    /** [resumeIfInterrupted] for [ModelDownloadJob] itself: scheduling the job again would stop it. */
+    fun continueInJob(): Boolean {
+        if (!isRunning && isUnfinished) launchDownload()
+        return isRunning
+    }
+
+    suspend fun awaitEnd() {
+        job?.join()
     }
 
     /**
@@ -112,6 +131,7 @@ class ModelDownloader @Inject constructor(
     fun cancel() {
         val running = job?.takeIf { it.isActive } ?: return
         running.cancel(DiscardDownload())
+        cancelJob()
         _progress.value = Progress()
         modelRepository.updateModelState(ModelState.NOT_DOWNLOADED)
     }
@@ -192,7 +212,13 @@ class ModelDownloader @Inject constructor(
         return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)
     }
 
+    private fun cancelJob() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ModelDownloadJob.cancel(context)
+    }
+
     private fun fail(failure: Failure) {
+        // A lost network may come back by itself; the others wait for the user to try again.
+        if (failure != Failure.NETWORK) cancelJob()
         _progress.value = _progress.value.copy(failure = failure)
         modelRepository.updateModelState(ModelState.NOT_DOWNLOADED)
     }

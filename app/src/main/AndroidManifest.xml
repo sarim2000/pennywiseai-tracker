@@ -16,6 +16,8 @@
 
     <!-- Internet permission for downloading AI model -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 14+: the download the user started continues in the background -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
 
     <!-- AI access: a user-started, timed session that keeps a line open to the relay (ADR 0002) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -155,6 +157,11 @@
             android:theme="@style/Theme.PennyWise.Transparent" />
 
         <!-- Quick Settings tile: swipe down -> tap -> Add Transaction -->
+        <service
+            android:name=".data.manager.ModelDownloadJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".aiaccess.AiSessionService"
             android:exported="false"

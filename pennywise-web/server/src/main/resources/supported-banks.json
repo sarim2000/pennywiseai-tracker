@@ -1,5 +1,5 @@
 {
-  "totalBanks": 189,
+  "totalBanks": 190,
   "totalCountries": 27,
   "countries": [
     {
@@ -59,6 +59,14 @@
       "banks": ["Al Rajhi Bank", "Alinma Bank", "Banque Saudi Fransi", "Barq", "D360 Bank", "Mobily Pay", "SABB", "STC Bank", "Saudi National Bank"]
     },
     {
+      "country": "Egypt",
+      "flag": "🇪🇬",
+      "currency": "EGP",
+      "symbol": "E£",
+      "bankCount": 7,
+      "banks": ["Arab Bank", "Banque Misr", "CIB Egypt", "Credit Agricole Egypt", "Housing & Development Bank", "Mashreq Egypt", "National Bank of Egypt"]
+    },
+    {
       "country": "Iran",
       "flag": "🇮🇷",
       "currency": "IRR",
@@ -89,14 +97,6 @@
       "symbol": "د.إ",
       "bankCount": 7,
       "banks": ["Abu Dhabi Commercial Bank", "Dubai First", "Emirates Islamic", "Emirates NBD", "First Abu Dhabi Bank", "Liv Bank", "Mashreq Bank"]
-    },
-    {
-      "country": "Egypt",
-      "flag": "🇪🇬",
-      "currency": "EGP",
-      "symbol": "E£",
-      "bankCount": 6,
-      "banks": ["Arab Bank", "Banque Misr", "CIB Egypt", "Credit Agricole Egypt", "Mashreq Egypt", "National Bank of Egypt"]
     },
     {
       "country": "Bangladesh",

@@ -638,6 +638,17 @@
       "reference": null,
       "balance": "85472.75"
     },
+    "Housing & Development Bank": {
+      "sender": "HDB t 19995",
+      "message": "Dear Valued Customer, you have received an IPN Transfer of EGP 750.50 from TEST PERSON with transaction no. FT00000ABCDE on 2026-03-15. Should you require further information, please call 00000.",
+      "currency": "EGP",
+      "amount": "750.50",
+      "type": "INCOME",
+      "merchant": "TEST PERSON",
+      "accountLast4": null,
+      "reference": "FT00000ABCDE",
+      "balance": null
+    },
     "Huntington Bank": {
       "sender": "Huntington Bank",
       "message": "Huntington Heads Up. We processed a debit card withdrawal: $1,250.00 at BEST BUY. Acct CK5678 has a $3,500.75 bal (11/15/25 10:00 AM ET).",

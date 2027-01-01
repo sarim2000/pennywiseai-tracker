@@ -150,7 +150,7 @@ internal fun RereadSheet(
                         Text(after, style = MaterialTheme.typography.bodyLarge)
                         Text(
                             stringResource(R.string.reread_was, before),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }

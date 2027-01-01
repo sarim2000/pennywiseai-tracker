@@ -63,9 +63,12 @@ abstract class BankParser {
         // follows that alert's own amount, and the alert must still parse.
         private val LOAN_AD = Regex("""^\D*\bloan\s+(?:of\s+)?up\s?to\s+(?:rs|inr|₹)""")
 
+        // Within one sentence; the period of "A/c No." doesn't end it. "If your account is not debited …" is only a notice.
         private val ACCOUNT_NOT_DEBITED = Regex(
-            """\b(?:account|acct|a/c)\b[^.]*?\b(?:is|was|has|could)\s+not\s+(?:been\s+|be\s+)?debited\b(?!\s+by\s+you\b)"""
+            """(?<!\bif )(?<!\bif your )(?<!\bif the )\b(?:account|acct|acc|a/c)\b(?:[^.]|(?<=\bno)\.)*?""" +
+                """\b(?:is|was|has|could)\s+not\s+(?:been\s+|be\s+)?debited\b(?!\s+by\s+you\b)"""
         )
+        private val MONEY_RETURNED = Regex("""\b(?:is|was|been)\s+(?:credited|refunded|reversed)\b""")
         private val MONEY_MOVED = Regex("""\b(?:debited|credited|refund(?:ed)?|reversed)\b""")
 
         private val CURRENCY_BEFORE_AMOUNT = Regex("""([A-Z]{3})\s*[0-9,]+(?:\.\d{2})?""", RegexOption.IGNORE_CASE)
@@ -246,8 +249,8 @@ abstract class BankParser {
 
         // Skip failed debits: "Your account is not debited with Rs … for Autopay due to cbs
         // rejection" (#2028). Only about the account itself, and "was not debited by you" is a
-        // fraud notice under a real debit.
-        if (ACCOUNT_NOT_DEBITED.containsMatchIn(lowerMessage)) {
+        // fraud notice under a real debit. Money already returned in the same message is real.
+        if (ACCOUNT_NOT_DEBITED.containsMatchIn(lowerMessage) && !MONEY_RETURNED.containsMatchIn(lowerMessage)) {
             return true
         }
 
@@ -375,7 +378,8 @@ abstract class BankParser {
      * Extracts the transaction type (INCOME/EXPENSE/INVESTMENT).
      */
     protected open fun extractTransactionType(message: String): TransactionType? {
-        val lowerMessage = message.lowercase()
+        // "Not debited" beside a completed refund says nothing about which way the money went.
+        val lowerMessage = ACCOUNT_NOT_DEBITED.replace(message.lowercase(), " ")
 
         // Check for investment transactions first (highest priority)
         if (isInvestmentTransaction(lowerMessage)) {

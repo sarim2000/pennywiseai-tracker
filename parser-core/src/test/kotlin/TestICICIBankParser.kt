@@ -242,6 +242,38 @@ class ICICIBankParserTest {
                 shouldParse = false
             ),
             ParserTestCase(
+                name = "Failed Autopay with a numbered Acc",
+                message = "ICICI Bank Acc XX123 is not debited with Rs 845.32 for Autopay.",
+                sender = "AX-ICICIT-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Failed Autopay with A/c No.",
+                message = "Your A/c No. XX123 is not debited with Rs 845.32 for Autopay.",
+                sender = "AX-ICICIT-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "A real debit with an if-not-debited notice",
+                message = "ICICI Bank Acct XX123 debited for Rs 845.32 on 01-Jan-27. If your account is not debited within 24 hours, call 18002662.",
+                sender = "AX-ICICIT-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("845.32"),
+                    currency = "INR",
+                    type = TransactionType.EXPENSE
+                )
+            ),
+            ParserTestCase(
+                name = "A completed refund still parses",
+                message = "Your Acct XX123 is credited with Rs 845.32 on 01-Jan-27. Your account was not charged again and was not debited for the retry.",
+                sender = "AX-ICICIT-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("845.32"),
+                    currency = "INR",
+                    type = TransactionType.INCOME
+                )
+            ),
+            ParserTestCase(
                 name = "Prepaid card OTP is not a transaction",
                 message = "123456 is One-Time Password for INR 478.00 transaction towards SAMPLE MERCHANT using ICICI Bank INR Prepaid Card XX1234. OTPs are SECRET. DO NOT disclose",
                 sender = "AX-ICICIT-S",

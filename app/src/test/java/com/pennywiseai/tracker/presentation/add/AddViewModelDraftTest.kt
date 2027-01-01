@@ -52,6 +52,7 @@ class AddViewModelDraftTest {
         type: TransactionType,
         vararg draft: Pair<String, String> = arrayOf("amount" to "12", "note" to "Lunch with team"),
         balances: List<AccountBalanceEntity> = emptyList(),
+        handle: SavedStateHandle = SavedStateHandle(mapOf("type" to type.name, *draft)),
         block: (AddViewModel) -> Unit,
     ) {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -78,7 +79,7 @@ class AddViewModelDraftTest {
                 ruleRepository = mockk(relaxed = true),
                 ruleEngine = RuleEngine(),
                 currencyConversion = conversion,
-                savedStateHandle = SavedStateHandle(mapOf("type" to type.name, *draft)),
+                savedStateHandle = handle,
             )
             try {
                 block(viewModel)
@@ -166,6 +167,52 @@ class AddViewModelDraftTest {
             vm.updateToAccount(account(3, "3333", "BDT"))
             assertEquals("", vm.transactionUiState.value.receivedAmount)
             assertTrue(vm.transactionUiState.value.isValid)
+        }
+    }
+
+    @Test
+    fun `a form Android closed in the background comes back as it was`() {
+        val account = AccountBalanceEntity(
+            id = 1, bankName = "Test Bank", accountLast4 = "1111", balance = BigDecimal.TEN,
+            timestamp = LocalDateTime.of(2026, 1, 10, 9, 0), currency = "EUR", sourceType = "MANUAL"
+        )
+        // What "More details" opened the form with: the restored form must win over it.
+        val handle = SavedStateHandle(mapOf("type" to TransactionType.EXPENSE.name, "amount" to "12"))
+        lateinit var transaction: TransactionUiState
+        lateinit var subscription: SubscriptionUiState
+        withDraft(TransactionType.EXPENSE, handle = handle) { vm ->
+            vm.updateTransactionType(TransactionType.INCOME)
+            vm.updateSelectedAccount(account)
+            vm.updateTransactionAmount("45.50")
+            vm.updateTransactionMerchant("Corner Shop")
+            vm.updateTransactionCategory("Groceries")
+            vm.updateTransactionDate(LocalDateTime.of(2026, 1, 9, 0, 0).toInstant(java.time.ZoneOffset.UTC).toEpochMilli())
+            vm.updateTransactionNotes("Milk")
+            vm.addTransactionTag("home")
+            vm.updateTransactionGroup(TransactionGroupEntity(name = "Trip"))
+            vm.updateSubscriptionService("Gym")
+            vm.updateSubscriptionTotalPayments("6")
+            transaction = vm.transactionUiState.value
+            subscription = vm.subscriptionUiState.value
+        }
+        val saved = SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) })
+        withDraft(TransactionType.EXPENSE, handle = saved) { vm ->
+            assertEquals(transaction, vm.transactionUiState.value)
+            assertEquals(subscription, vm.subscriptionUiState.value)
+            assertTrue(vm.hasUnsavedChanges.value)
+            // The picked category still isn't up for a guess.
+            vm.updateTransactionMerchant("Another Shop")
+            assertEquals("Groceries", vm.transactionUiState.value.category)
+        }
+    }
+
+    @Test
+    fun `an untouched form comes back untouched`() {
+        val handle = SavedStateHandle(mapOf("type" to TransactionType.EXPENSE.name, "amount" to "12"))
+        withDraft(TransactionType.EXPENSE, handle = handle) { }
+        withDraft(TransactionType.EXPENSE, handle = SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) })) { vm ->
+            assertEquals("12", vm.transactionUiState.value.amount)
+            assertFalse(vm.hasUnsavedChanges.value)
         }
     }
 

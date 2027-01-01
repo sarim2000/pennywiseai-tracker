@@ -89,7 +89,11 @@ fun Application.configureRouting() {
             // West Bengal State Co-operative Bank (India, #1770).
             WBSCBLBankParser(),
             // Refah Bank (Iran, #1975).
-            RefahBankParser()
+            RefahBankParser(),
+            // Egypt: the web tester advertises a sample of each.
+            CreditAgricoleEgyptParser(),
+            HousingAndDevelopmentBankParser(),
+            EgyptPostParser()
         )
     )
 

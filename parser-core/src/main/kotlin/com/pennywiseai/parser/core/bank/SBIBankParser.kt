@@ -67,6 +67,11 @@ class SBIBankParser : BaseIndianBankParser() {
                     normalizedBody.contains("credited to your SBI Credit Card", ignoreCase = true) -> {
                     TransactionType.INCOME  // Payment received by credit card
                 }
+                // Cashback received on credit card
+                normalizedBody.contains("cashback of", ignoreCase = true) &&
+                    normalizedBody.contains("received on your SBI Credit Card", ignoreCase = true) -> {
+                    TransactionType.INCOME
+                }
                 // Credit card spending
                 normalizedBody.contains("spent on", ignoreCase = true) ||
                     normalizedBody.contains("spent", ignoreCase = true) -> {

@@ -121,6 +121,7 @@ class StatementTableParserTest {
         // An alphanumeric channel reference is not the payee, prefixed or not.
         assertEquals("SAMPLE SHOP", p.merchantFrom("NEFT/ABCDN12345678901/SAMPLE SHOP"))
         assertEquals("SAMPLE SHOP", p.merchantFrom("Paid to NEFT/ABCDN12345678901/SAMPLE SHOP"))
+        assertEquals("7ELEVEN", p.merchantFrom("UPI/7ELEVEN/okaxis"))
         assertEquals("ATM WDL/SAMPLE ATM", p.merchantFrom("ATM WDL/SAMPLE ATM"))
         assertEquals("SALARY", p.merchantFrom("SALARY"))
         assertNull(p.merchantFrom(""))

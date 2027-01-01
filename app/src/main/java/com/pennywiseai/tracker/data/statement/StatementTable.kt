@@ -462,7 +462,8 @@ object StatementTableParser {
         val narration = DIRECTION_PREFIX.replaceFirst(description.trim(), "")
         val parts = narration.split('/').map { it.trim() }.filter { it.isNotEmpty() }
         val payee = if (parts.size >= 2 && parts[0].uppercase() in CHANNELS) {
-            val reference = CHANNEL_REFERENCE.find(narration)?.groupValues?.getOrNull(1)
+            // Six digits at least, so a payee like "7ELEVEN" isn't taken for a reference.
+            val reference = CHANNEL_REFERENCE.find(narration)?.groupValues?.get(1)?.takeIf { it.count(Char::isDigit) >= 6 }
             parts.drop(1).firstOrNull { p ->
                 p != reference && p.any(Char::isLetter) && '@' !in p && !IFSC.matches(p)
             }

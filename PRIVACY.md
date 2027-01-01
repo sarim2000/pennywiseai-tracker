@@ -75,6 +75,7 @@ No location or camera permission is requested.
 Reading bank alert emails is off until you turn it on, and isn't in the public app yet. [The privacy page](https://pennywise.zynth.dev/privacy#gmail) covers it in full:
 
 - **Access**: read-only (`gmail.readonly`). Google has no narrower permission for reading alert text, but PennyWise searches for and downloads only mail from the bank addresses listed in the app and any you add
+- **App password (F-Droid build)**: that build has no Google sign-in, so it reads Gmail with an app password you create. An app password opens the whole mailbox, but PennyWise uses it read-only and fetches the same bank mail and nothing else. It is kept encrypted on your phone and deleted when you turn email reading off; remove it at Google too to cancel it
 - **Use**: only to add payments and balances to your records. Your phone talks to Google directly; email doesn't pass through a PennyWise server
 - **Storage**: the transaction with its alert text, unread payment-like emails, your Gmail address, your senders and whether email reading has ever been on, on your phone only
 - **Sharing**: nothing goes to our servers. Connected AI apps don't get transactions that came from email and, once email reading has been on, don't get account balances, subscriptions, budget spending or the amount saved in goals linked to transactions either. Reporting an email opens an empty GitHub form. It leaves your phone only if you set up a webhook (the data you pick, including balances) or share a backup or export

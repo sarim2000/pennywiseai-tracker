@@ -418,6 +418,17 @@
       "reference": "ABC123456",
       "balance": "8000.00"
     },
+    "Credit Agricole Egypt": {
+      "sender": "CA-Egypt",
+      "message": "Your card/account 8765 was credited by EGP50.00 on 15/03 11:58 - IPN transfer from تجربة ا*** ref 1b2c3d4e. For details check banki Mobile",
+      "currency": "EGP",
+      "amount": "50.00",
+      "type": "INCOME",
+      "merchant": "تجربة ا***",
+      "accountLast4": "8765",
+      "reference": "1b2c3d4e",
+      "balance": null
+    },
     "Dashen Bank": {
       "sender": "DashenBank",
       "message": "Dear Customer, You have received ETB 525.00 from telebirr account number 251922222222 Ref No:2209012000164277  on 01/09/2022 11:47:11 to your bank account '5387*****9011'. Your account balance is ETB 543.49. Dashen Bank - Always one step ahead!",

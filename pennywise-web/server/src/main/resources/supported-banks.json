@@ -1,5 +1,5 @@
 {
-  "totalBanks": 188,
+  "totalBanks": 189,
   "totalCountries": 27,
   "countries": [
     {
@@ -91,20 +91,20 @@
       "banks": ["Abu Dhabi Commercial Bank", "Dubai First", "Emirates Islamic", "Emirates NBD", "First Abu Dhabi Bank", "Liv Bank", "Mashreq Bank"]
     },
     {
+      "country": "Egypt",
+      "flag": "🇪🇬",
+      "currency": "EGP",
+      "symbol": "E£",
+      "bankCount": 6,
+      "banks": ["Arab Bank", "Banque Misr", "CIB Egypt", "Credit Agricole Egypt", "Mashreq Egypt", "National Bank of Egypt"]
+    },
+    {
       "country": "Bangladesh",
       "flag": "🇧🇩",
       "currency": "BDT",
       "symbol": "৳",
       "bankCount": 5,
       "banks": ["BRAC Bank", "City Bank (Bangladesh)", "IFIC Bank (Bangladesh)", "Standard Chartered Bank (Bangladesh)", "bKash"]
-    },
-    {
-      "country": "Egypt",
-      "flag": "🇪🇬",
-      "currency": "EGP",
-      "symbol": "E£",
-      "bankCount": 5,
-      "banks": ["Arab Bank", "Banque Misr", "CIB Egypt", "Mashreq Egypt", "National Bank of Egypt"]
     },
     {
       "country": "Jordan",

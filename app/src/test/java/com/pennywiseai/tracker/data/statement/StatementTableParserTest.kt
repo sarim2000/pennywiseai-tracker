@@ -118,6 +118,9 @@ class StatementTableParserTest {
         val p = StatementTableParser
         assertEquals("GROCERY MART", p.merchantFrom("UPI/512345678901/GROCERY MART/okaxis"))
         assertEquals("EXAMPLE CORP", p.merchantFrom("NEFT/HDFC0001234/EXAMPLE CORP"))
+        // An alphanumeric channel reference is not the payee, prefixed or not.
+        assertEquals("SAMPLE SHOP", p.merchantFrom("NEFT/ABCDN12345678901/SAMPLE SHOP"))
+        assertEquals("SAMPLE SHOP", p.merchantFrom("Paid to NEFT/ABCDN12345678901/SAMPLE SHOP"))
         assertEquals("ATM WDL/SAMPLE ATM", p.merchantFrom("ATM WDL/SAMPLE ATM"))
         assertEquals("SALARY", p.merchantFrom("SALARY"))
         assertNull(p.merchantFrom(""))

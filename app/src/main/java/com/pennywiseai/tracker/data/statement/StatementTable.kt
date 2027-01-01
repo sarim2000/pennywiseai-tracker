@@ -454,14 +454,18 @@ object StatementTableParser {
 
     /**
      * The payee in a channel-prefixed narration ("UPI/612345678901/GROCERY MART/okaxis"
-     * → "GROCERY MART") or a direction-prefixed one ("Paid to GROCERY MART" →
+     * → "GROCERY MART"; the reference segment after the channel is skipped, even
+     * when it holds letters) or a direction-prefixed one ("Paid to GROCERY MART" →
      * "GROCERY MART"); any other narration is used as it is.
      */
     internal fun merchantFrom(description: String): String? {
         val narration = DIRECTION_PREFIX.replaceFirst(description.trim(), "")
         val parts = narration.split('/').map { it.trim() }.filter { it.isNotEmpty() }
         val payee = if (parts.size >= 2 && parts[0].uppercase() in CHANNELS) {
-            parts.drop(1).firstOrNull { p -> p.any(Char::isLetter) && '@' !in p && !IFSC.matches(p) }
+            val reference = CHANNEL_REFERENCE.find(narration)?.groupValues?.getOrNull(1)
+            parts.drop(1).firstOrNull { p ->
+                p != reference && p.any(Char::isLetter) && '@' !in p && !IFSC.matches(p)
+            }
         } else {
             null
         }

@@ -39,6 +39,7 @@ import com.pennywiseai.tracker.ui.components.CategoryEditDialog
 import com.pennywiseai.tracker.ui.components.QuickCategoryPickerSheet
 import com.pennywiseai.tracker.ui.components.forPicker
 import com.pennywiseai.tracker.ui.security.BiometricAuthManager
+import com.pennywiseai.tracker.ui.text.TextFieldCommitScope
 import com.pennywiseai.tracker.ui.viewmodel.PennyWiseUserTheme
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.withLatinDigits
@@ -154,7 +155,7 @@ class QuickCategoryPickerActivity : FragmentActivity() {
         setContent {
             PennyWiseUserTheme {
                 val args by currentArgs
-                if (unlocked.value) args?.let { PickerHost(it, walkGen) }
+                if (unlocked.value) args?.let { TextFieldCommitScope { PickerHost(it, walkGen) } }
             }
         }
     }

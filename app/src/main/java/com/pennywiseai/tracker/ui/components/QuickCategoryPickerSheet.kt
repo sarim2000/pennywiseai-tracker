@@ -55,6 +55,7 @@ import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.icons.categoryLabel
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
+import com.pennywiseai.tracker.ui.text.withCommittedText
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 
@@ -132,6 +133,9 @@ fun QuickCategoryPickerSheet(
         // Before Android 9 a new window focuses its first focusable view: without this the
         // tags field takes it and the keyboard covers the categories (#1629).
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) Spacer(Modifier.size(1.dp).focusable())
+        // A tag typed but not added yet is saved with the category picked under it (#2026).
+        val commitTag = withCommittedText { }
+        val pick = { name: String -> commitTag(); onCategorySelected(name) }
         if (onTagsChanged != null) {
             var tags by remember(initialTags) { mutableStateOf(initialTags) }
             TagInputField(
@@ -221,7 +225,7 @@ fun QuickCategoryPickerSheet(
             if (top.isNotEmpty()) {
                 item(key = "most-used") { CategoryPickerLabel(stringResource(R.string.category_picker_most_used)) }
                 itemsIndexed(top, key = { _, c -> "top-${c.id}" }) { index, category ->
-                    CategoryRow(category, currentCategory == category.name, ListItemPosition.from(index, top.size), Modifier.animateItem()) { onCategorySelected(category.name) }
+                    CategoryRow(category, currentCategory == category.name, ListItemPosition.from(index, top.size), Modifier.animateItem()) { pick(category.name) }
                 }
                 item(key = "all") { CategoryPickerLabel(stringResource(R.string.category_picker_all)) }
             }
@@ -236,7 +240,7 @@ fun QuickCategoryPickerSheet(
                     ListItemPosition.from(index, shown.size),
                     Modifier.animateItem(),
                     indent = query.isBlank()
-                ) { onCategorySelected(category.name) }
+                ) { pick(category.name) }
             }
             if (onAddCategory != null && query.isNotBlank()) {
                 item(key = "create") {

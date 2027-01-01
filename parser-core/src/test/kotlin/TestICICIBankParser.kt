@@ -211,13 +211,35 @@ class ICICIBankParserTest {
             ),
             ParserTestCase(
                 name = "A real debit with a fraud notice still parses",
-                message = "ICICI Bank Acct XX123 debited for Rs 845.32 on 01-Jan-27; SAMPLE MERCHANT credited. If it was not debited by you, call 18002662.",
+                message = "ICICI Bank Acct XX123 debited for Rs 845.32 on 01-Jan-27. If your account was not debited by you, call 18002662.",
                 sender = "AX-ICICIT-S",
                 expected = ExpectedTransaction(
                     amount = BigDecimal("845.32"),
                     currency = "INR",
                     type = TransactionType.EXPENSE
                 )
+            ),
+            ParserTestCase(
+                name = "A duplicate that failed doesn't drop the real debit",
+                message = "Your account has been successfully debited with Rs 845.32 for Autopay. Duplicate request was not debited.",
+                sender = "AX-ICICIT-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("845.32"),
+                    currency = "INR",
+                    type = TransactionType.EXPENSE
+                )
+            ),
+            ParserTestCase(
+                name = "Failed Autopay, not debited by an amount",
+                message = "Your account is not debited by Rs 845.32 for Autopay due to cbs rejection 0116-ICICI Bank.",
+                sender = "AX-ICICIT-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Failed Autopay that promises a refund",
+                message = "Your account is not debited with Rs 845.32 for Autopay. If charged, a refund will be processed-ICICI Bank.",
+                sender = "AX-ICICIT-S",
+                shouldParse = false
             ),
             ParserTestCase(
                 name = "Prepaid card OTP is not a transaction",

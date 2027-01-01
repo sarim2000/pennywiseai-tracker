@@ -51,8 +51,8 @@ internal fun TransactionEntity.readAgain(): TransactionEntity? {
     val timestamp = dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     val parsed = BankParserFactory.getParsers(sender).firstNotNullOfOrNull { it.parse(body, sender, timestamp) }
         ?.takeUnless { it.type == com.pennywiseai.parser.core.TransactionType.BALANCE_UPDATE } ?: return null
-    // No shop in the message says nothing about the one the row has.
-    return parsed.toEntity().let { if (parsed.merchant == null) it.copy(merchantName = merchantName) else it }
+    // The row's own account: it may be one the user merged or picked, and rules can ask for it.
+    return parsed.toEntity().copy(bankName = bankName, accountNumber = accountNumber)
 }
 
 internal fun TransactionEntity.changesIn(fresh: TransactionEntity): Set<RereadField> = setOfNotNull(

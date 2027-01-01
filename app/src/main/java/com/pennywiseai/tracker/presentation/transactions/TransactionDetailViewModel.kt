@@ -1414,23 +1414,35 @@ class TransactionDetailViewModel @Inject constructor(
         val txn = _transaction.value ?: return
         viewModelScope.launch {
             val read = withContext(Dispatchers.Default) { runCatching { txn.readAgain() }.getOrNull() }
-            val fresh = read?.let {
-                ruleEngine.evaluateRules(
-                    it, it.smsBody, ruleRepository.getActiveRulesByType(it.transactionType), ruleRepository.getMerchantAliases()
-                ).first
+            val fresh = read?.let { asSavedToday(it) }?.let {
+                // "UPI Payment" or no shop at all says nothing about the one the row has.
+                if (LearnCategoryUseCase.isPlaceholderMerchant(read.merchantName)) it.copy(merchantName = txn.merchantName) else it
             }
-            _reread.value = Reread(fresh, fresh?.let(txn::changesIn).orEmpty())
+            // A split's parts are spending categories: they can't follow the row to another kind.
+            val typeLocked = fresh != null && txn.categoryGoesWith(fresh.transactionType) && transactionRepository.hasSplits(txn.id)
+            _reread.value = Reread(fresh, fresh?.let(txn::changesIn).orEmpty() - setOfNotNull(RereadField.TYPE.takeIf { typeLocked }))
         }
+    }
+
+    /** The merchant's learned category, then the user's rules, in the order a new message gets them. */
+    private suspend fun asSavedToday(read: TransactionEntity): TransactionEntity {
+        val learned = merchantMappingRepository.getCategoryForMerchant(read.merchantName)
+            ?.takeIf { mappingFits(categoryRepository.getCategoryByName(it)?.isIncome, read.transactionType) }
+        val mapped = if (learned != null) read.copy(category = learned) else read
+        val rules = ruleRepository.getActiveRulesByType(mapped.transactionType)
+        return ruleEngine.evaluateRules(mapped, mapped.smsBody, rules, ruleRepository.getMerchantAliases()).first
     }
 
     fun dismissReread() {
         _reread.value = null
     }
 
-    /** Saves the [picked] changes as an edit, so the balance, the checks and the refusals are the edit's own. */
-    fun applyReread(picked: Set<RereadField>) {
+    /** Saves the [ticked] changes as an edit, so the balance, the checks and the refusals are the edit's own. */
+    fun applyReread(ticked: Set<RereadField>) {
         val fresh = _reread.value?.fresh ?: return
         _reread.value = null
+        // The row may have changed under the dialog.
+        val picked = ticked intersect _transaction.value?.changesIn(fresh).orEmpty()
         if (_isEditMode.value || picked.isEmpty()) return
         enterEditMode()
         if (RereadField.MERCHANT in picked) updateMerchantName(fresh.merchantName)

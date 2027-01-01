@@ -100,11 +100,14 @@ class TransactionsViewModel @Inject constructor(
             .map { list -> list.associate { it.merchantName to it.alias } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    /** The period, with its range, that was showing when Android closed the app. Null on a list just opened. */
-    private var periodBeforeRestart: Pair<TimePeriod, Pair<Long, Long>?>? =
-        savedStateHandle.get<TimePeriod>("selectedPeriod")?.let { it to savedStateHandle["customDateRange"] }
+    private class ShownPeriod(val period: TimePeriod, val range: Pair<Long, Long>?, val picked: Boolean)
 
-    private val _selectedPeriod = MutableStateFlow(periodBeforeRestart?.first ?: TimePeriod.THIS_MONTH)
+    /** The period that was showing when Android closed the app. Null on a list just opened. */
+    private var periodBeforeRestart: ShownPeriod? = savedStateHandle.get<TimePeriod>("selectedPeriod")?.let {
+        ShownPeriod(it, savedStateHandle["customDateRange"], savedStateHandle["periodPicked"] ?: false)
+    }
+
+    private val _selectedPeriod = MutableStateFlow(periodBeforeRestart?.period ?: TimePeriod.THIS_MONTH)
     val selectedPeriod: StateFlow<TimePeriod> = _selectedPeriod.asStateFlow()
 
     /** Drives the period chip's date label (#686). */
@@ -912,7 +915,9 @@ class TransactionsViewModel @Inject constructor(
     private var searchWidened = false
 
     // The user chose the period from its menu, This Month included: a search then keeps to it.
-    private var periodPicked = false
+    private var periodPicked: Boolean
+        get() = savedStateHandle["periodPicked"] ?: false
+        set(value) { savedStateHandle["periodPicked"] = value }
 
     /** The period menu's pick. */
     fun pickPeriod(period: TimePeriod) {
@@ -1215,9 +1220,10 @@ class TransactionsViewModel @Inject constructor(
             // Only apply filters once, when first navigating to the screen
             resetToNavigated(category, merchant, period, currency, startDateEpochDay, endDateEpochDay, account, tag, type, alsoTag, leftOutAccounts)
             hasAppliedInitialFilters = true
-            periodBeforeRestart?.let { (shownPeriod, shownRange) ->
-                savedStateHandle["customDateRange"] = shownRange
-                setPeriod(shownPeriod)
+            periodBeforeRestart?.let { shown ->
+                savedStateHandle["customDateRange"] = shown.range
+                setPeriod(shown.period)
+                periodPicked = shown.picked
             }
             periodBeforeRestart = null
         }

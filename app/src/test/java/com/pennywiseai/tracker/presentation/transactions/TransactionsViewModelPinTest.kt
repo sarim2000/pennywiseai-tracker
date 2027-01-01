@@ -184,6 +184,16 @@ class TransactionsViewModelPinTest {
         assertEquals(TimePeriod.THIS_MONTH, viewModel.selectedPeriod.value)
     }
 
+    @Test
+    fun `a search after a restart keeps to the This Month the user picked`() = runTest(dispatcher) {
+        openPlainList()
+        viewModel.pickPeriod(TimePeriod.THIS_MONTH)
+        restart(::openPlainList)
+        viewModel.search("coffee")
+
+        assertEquals(TimePeriod.THIS_MONTH, viewModel.selectedPeriod.value)
+    }
+
     private fun openTravelInOctober() = viewModel.applyInitialFilters(
         "Travel", null, "CUSTOM", "USD", october.first.toEpochDay(), october.second.toEpochDay(),
     )

@@ -95,6 +95,12 @@ object StatementTableParser {
     private val DIRECTION_HEADERS = listOf("dr/cr", "cr/dr", "dr / cr", "cr / dr", "debit/credit", "credit/debit")
     private val WHITESPACE = Regex("""\s+""")
     private val CHANNELS = setOf("UPI", "IMPS", "NEFT", "RTGS", "POS", "ACH", "NACH", "BIL", "VIN", "MMT", "CMS", "INF")
+    // Wallet statements (PhonePe/GPay) prefix the payee/payer with the direction:
+    // "Paid to …" / "Payment to …" for money out, "Received from …" for money in.
+    private val DIRECTION_PREFIX = Regex(
+        """^(?:(?:paid|payment|sent|transferred)\s+to|received\s+from)(?:\s+|$)""",
+        RegexOption.IGNORE_CASE
+    )
     private val IFSC = Regex("""[A-Z]{4}0[A-Z0-9]{6}""")
     private val LEADING_MINUS = Regex("""^[^\d]*-""")
     // Exponent bounded to two digits: "1e1000000000" must not expand into a billion-digit number.
@@ -448,16 +454,18 @@ object StatementTableParser {
 
     /**
      * The payee in a channel-prefixed narration ("UPI/612345678901/GROCERY MART/okaxis"
-     * → "GROCERY MART"); any other narration is used as it is.
+     * → "GROCERY MART") or a direction-prefixed one ("Paid to GROCERY MART" →
+     * "GROCERY MART"); any other narration is used as it is.
      */
     internal fun merchantFrom(description: String): String? {
-        val parts = description.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+        val narration = DIRECTION_PREFIX.replaceFirst(description.trim(), "")
+        val parts = narration.split('/').map { it.trim() }.filter { it.isNotEmpty() }
         val payee = if (parts.size >= 2 && parts[0].uppercase() in CHANNELS) {
             parts.drop(1).firstOrNull { p -> p.any(Char::isLetter) && '@' !in p && !IFSC.matches(p) }
         } else {
             null
         }
-        return (payee ?: description).take(MAX_MERCHANT).ifBlank { null }
+        return (payee ?: narration).take(MAX_MERCHANT).ifBlank { null }
     }
 
     /**

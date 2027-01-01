@@ -121,6 +121,12 @@ class StatementTableParserTest {
         assertEquals("ATM WDL/SAMPLE ATM", p.merchantFrom("ATM WDL/SAMPLE ATM"))
         assertEquals("SALARY", p.merchantFrom("SALARY"))
         assertNull(p.merchantFrom(""))
+        // Wallet statements prefix the counterparty with the direction.
+        assertEquals("GROCERY MART", p.merchantFrom("Paid to GROCERY MART"))
+        assertEquals("GROCERY MART", p.merchantFrom("Payment to GROCERY MART"))
+        assertEquals("EXAMPLE CORP", p.merchantFrom("Received from EXAMPLE CORP"))
+        assertEquals("grocery mart", p.merchantFrom("paid to grocery mart"))
+        assertNull(p.merchantFrom("Paid to"))
     }
 
     @Test
@@ -316,6 +322,7 @@ class StatementTableParserTest {
             Date,Time,Transaction Details,Transaction Id,UTR,Transaction Type,Credit/Debit Instrument,Amount
             01/04/2025,10:15:00,Paid to GROCERY MART,TXN0001,UTR0000000001,DEBIT,PhonePe Wallet,250.50
             02/04/2025,11:30:00,Received from EXAMPLE CORP,TXN0002,UTR0000000002,CREDIT,Bank Account,"1,000.00"
+            03/04/2025,12:45:00,Payment to SAMPLE SHOP,TXN0003,UTR0000000003,DEBIT,Bank Account,75.25
         """.trimIndent()
         val rows = StatementTableParser.readCsv(csv)
         assertEquals(4, StatementTableParser.guessHeaderRow(rows))
@@ -326,12 +333,14 @@ class StatementTableParserTest {
         assertEquals(5, mapping.typeColumn)
 
         val txns = StatementTableParser.parse(rows, mapping, account).transactions
-        assertEquals(listOf(TransactionType.EXPENSE, TransactionType.INCOME), txns.map { it.type })
-        assertEquals(listOf(BigDecimal("250.50"), BigDecimal("1000.00")), txns.map { it.amount })
+        assertEquals(listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.EXPENSE), txns.map { it.type })
+        assertEquals(listOf(BigDecimal("250.50"), BigDecimal("1000.00"), BigDecimal("75.25")), txns.map { it.amount })
+        // The direction words are not part of the merchant.
+        assertEquals(listOf("GROCERY MART", "EXAMPLE CORP", "SAMPLE SHOP"), txns.map { it.merchant })
 
         // A mapping saved while the instrument column was picked still reads the row's direction.
         val stale = StatementTableParser.parse(rows, mapping.copy(typeColumn = 6), account).transactions
-        assertEquals(listOf(TransactionType.EXPENSE, TransactionType.INCOME), stale.map { it.type })
+        assertEquals(listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.EXPENSE), stale.map { it.type })
     }
 
     @Test

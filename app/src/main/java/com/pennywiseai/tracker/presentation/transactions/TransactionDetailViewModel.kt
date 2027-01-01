@@ -55,6 +55,7 @@ import com.pennywiseai.tracker.domain.model.rule.RuleAction
 import com.pennywiseai.tracker.domain.model.rule.RuleCondition
 import com.pennywiseai.tracker.domain.model.rule.TransactionField
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
+import com.pennywiseai.tracker.domain.service.RuleEngine
 import com.pennywiseai.tracker.domain.usecase.DeleteTransactionUseCase
 import com.pennywiseai.tracker.domain.usecase.LearnCategoryUseCase
 import com.pennywiseai.tracker.presentation.add.message
@@ -64,11 +65,13 @@ import com.pennywiseai.tracker.ui.components.pickerDefault
 import com.pennywiseai.tracker.utils.CurrencyFormatter
 import com.pennywiseai.tracker.utils.SmsReportUrlBuilder
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.time.LocalDateTime
 import javax.inject.Inject
@@ -95,6 +98,7 @@ class TransactionDetailViewModel @Inject constructor(
     private val ignoredAccountsStore: IgnoredAccountsStore,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val mascotMoments: MascotMoments,
+    private val ruleEngine: RuleEngine = RuleEngine(),
 ) : ViewModel() {
 
     private val _transaction = MutableStateFlow<TransactionEntity?>(null)
@@ -1400,6 +1404,59 @@ class TransactionDetailViewModel @Inject constructor(
                 _isSaving.value = false
             }
         }
+    }
+
+    private val _reread = MutableStateFlow<Reread?>(null)
+    val reread: StateFlow<Reread?> = _reread.asStateFlow()
+
+    /** Reads the row's message with today's parsers and the user's rules, and shows what would change. Nothing is saved yet. */
+    fun rereadMessage() {
+        val txn = _transaction.value ?: return
+        viewModelScope.launch {
+            val read = withContext(Dispatchers.Default) { runCatching { txn.readAgain() }.getOrNull() }
+            val fresh = read?.let { asSavedToday(it) }?.let {
+                // "UPI Payment" or no shop at all says nothing about the one the row has, unless a rule named it.
+                if (LearnCategoryUseCase.isPlaceholderMerchant(it.merchantName)) it.copy(merchantName = txn.merchantName) else it
+            }
+            // A split's parts are spending categories: they can't follow the row to another kind.
+            val typeLocked = fresh != null && txn.categoryGoesWith(fresh.transactionType) && transactionRepository.hasSplits(txn.id)
+            // Edit was opened meanwhile: nothing could be applied over it.
+            if (_isEditMode.value) return@launch
+            _reread.value = Reread(fresh, fresh?.let(txn::changesIn).orEmpty() - setOfNotNull(RereadField.TYPE.takeIf { typeLocked }))
+        }
+    }
+
+    /** The merchant's learned category, then the user's rules, in the order a new message gets them. */
+    private suspend fun asSavedToday(read: TransactionEntity): TransactionEntity {
+        val learned = merchantMappingRepository.getCategoryForMerchant(read.merchantName)
+            ?.takeIf { mappingFits(categoryRepository.getCategoryByName(it)?.isIncome, read.transactionType) }
+        val mapped = if (learned != null) read.copy(category = learned) else read
+        val rules = ruleRepository.getActiveRulesByType(mapped.transactionType)
+        return ruleEngine.evaluateRules(mapped, mapped.smsBody, rules, ruleRepository.getMerchantAliases()).first
+    }
+
+    fun dismissReread() {
+        _reread.value = null
+    }
+
+    /** Saves the [ticked] changes as an edit, so the balance, the checks and the refusals are the edit's own. */
+    fun applyReread(ticked: Set<RereadField>) {
+        val fresh = _reread.value?.fresh ?: return
+        _reread.value = null
+        // The row may have changed under the dialog.
+        val picked = ticked intersect _transaction.value?.changesIn(fresh).orEmpty()
+        if (_isEditMode.value || picked.isEmpty()) return
+        enterEditMode()
+        if (RereadField.MERCHANT in picked) updateMerchantName(fresh.merchantName)
+        if (RereadField.AMOUNT in picked) {
+            updateAmount(fresh.amount.toPlainString())
+            updateCurrency(fresh.currency)
+        }
+        if (RereadField.TYPE in picked) {
+            if (_transaction.value?.categoryGoesWith(fresh.transactionType) == true) updateCategory(fresh.category)
+            updateTransactionType(fresh.transactionType)
+        }
+        saveChanges()
     }
 
     fun cancelEdit() {

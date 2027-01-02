@@ -35,8 +35,8 @@ class AlRajhiBankParser : BankParser() {
     private fun isEnglishPosFormat(message: String): Boolean {
         // "Online Purchase" uses the same By:/Amount:/At: layout (plus a From: line).
         return (message.contains("PoS Purchase", ignoreCase = true) ||
-                message.contains("Online Purchase", ignoreCase = true)) &&
-                POS_DETECT.containsMatchIn(message)
+            message.contains("Online Purchase", ignoreCase = true)) &&
+            POS_DETECT.containsMatchIn(message)
     }
 
     private companion object {
@@ -58,8 +58,8 @@ class AlRajhiBankParser : BankParser() {
         // Al Rajhi Jordan ("AlRajhi JO") quotes JOD; this parser would book it as SAR.
         if (normalized.endsWith(" JO")) return false
         return normalized.contains("ALRAJHI") ||
-                normalized.contains("RAJHI") ||
-                sender.contains("الراجحي")
+            normalized.contains("RAJHI") ||
+            sender.contains("الراجحي")
     }
 
     override fun extractAmount(message: String): BigDecimal? {
@@ -70,6 +70,11 @@ class AlRajhiBankParser : BankParser() {
             POS_AMOUNT.find(message)?.let { match ->
                 return parseSarAmount(match.groupValues[1].ifBlank { match.groupValues[2] })
             }
+        }
+
+        // English Credit/Debit Transfer alerts share the explicit Amount: field.
+        if (isEnglishCreditTransfer(message) || isEnglishDebitTransfer(message)) {
+            return labelledSarAmount(message)
         }
 
         // Historical English refund/cashback alerts use an explicit Amount field
@@ -139,6 +144,10 @@ class AlRajhiBankParser : BankParser() {
             // above has already classified it as income.
             isEnglishPosFormat(message) -> TransactionType.EXPENSE
 
+            // English transfers (title-line gated so merchant names cannot trigger)
+            isEnglishCreditTransfer(message) -> TransactionType.INCOME
+            isEnglishDebitTransfer(message) -> TransactionType.EXPENSE
+
             // Incoming (واردة = incoming)
             message.contains("واردة") -> TransactionType.INCOME
 
@@ -161,6 +170,14 @@ class AlRajhiBankParser : BankParser() {
             (isPurchaseMessage(message) || isRefundOrReversalMessage(message) ||
                 isCashbackMessage(message))) {
             labelledMerchant(message)?.let { return it }
+        }
+
+        // English transfers: counterparty is on From: (credit) or To: (debit)
+        if (isEnglishCreditTransfer(message)) {
+            return firstNonNumericLabelledLine(message, "From")
+        }
+        if (isEnglishDebitTransfer(message)) {
+            return firstNonNumericLabelledLine(message, "To")
         }
 
         // English PoS: merchant is the value after "At:" up to end of line
@@ -261,6 +278,19 @@ class AlRajhiBankParser : BankParser() {
     }
 
     override fun extractAccountLast4(message: String): String? {
+        // English transfers: own account is on To:<digits> (credit) or From:<digits> (debit).
+        // Return directly so a masked own-account line never falls through and grabs the counterparty's digits.
+        if (isEnglishCreditTransfer(message)) {
+            return Regex("""(?im)^\s*To\s*:\s*\**(\d{3,4})\s*$""").find(message)?.let { match ->
+                extractLast4Digits(match.groupValues[1])
+            }
+        }
+        if (isEnglishDebitTransfer(message)) {
+            return Regex("""(?im)^\s*From\s*:\s*\**(\d{3,4})\s*$""").find(message)?.let { match ->
+                extractLast4Digits(match.groupValues[1])
+            }
+        }
+
         // English PoS: "By:<digits>;<method>" — the digits identify the card;
         // keep only the last 4 (the leading digits may be a longer card number).
         if (isEnglishPosFormat(message)) {
@@ -294,6 +324,9 @@ class AlRajhiBankParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
+        if (isEnglishCreditTransfer(message) || isEnglishDebitTransfer(message)) {
+            return false
+        }
         // English PoS purchase is a card transaction
         if (isEnglishPosFormat(message)) {
             return true
@@ -318,8 +351,8 @@ class AlRajhiBankParser : BankParser() {
             return false
         }
 
-        // Accept the English multi-line PoS purchase format
-        if (isEnglishPosFormat(message)) {
+        // Accept the English multi-line PoS purchase format or English transfers
+        if (isEnglishPosFormat(message) || isEnglishCreditTransfer(message) || isEnglishDebitTransfer(message)) {
             return true
         }
 
@@ -341,6 +374,24 @@ class AlRajhiBankParser : BankParser() {
         )
         return keywords.any { message.contains(it, ignoreCase = true) }
     }
+
+    private fun titleLine(message: String): String =
+        message.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+
+    private fun isEnglishCreditTransfer(message: String): Boolean =
+        Regex("""^credit\s+transfer\s+(?:local|internal)$""", RegexOption.IGNORE_CASE)
+            .matches(titleLine(message))
+
+    private fun isEnglishDebitTransfer(message: String): Boolean =
+        Regex("""^debit\s+(?:internal\s+transfer|transfer\s+(?:local|internal))$""", RegexOption.IGNORE_CASE)
+            .matches(titleLine(message))
+
+    private fun firstNonNumericLabelledLine(message: String, label: String): String? =
+        Regex("""(?im)^\s*$label\s*:\s*([^\n]+?)\s*$""")
+            .findAll(message)
+            .map { it.groupValues[1].trim() }
+            .firstOrNull { raw -> raw.isNotBlank() && !raw.all { it == '*' || it.isDigit() || it.isWhitespace() } }
+            ?.let { raw -> cleanMerchantName(raw).takeIf { isValidMerchantName(it) } }
 
     private fun isPurchaseMessage(message: String): Boolean =
         message.contains("purchase", ignoreCase = true) ||

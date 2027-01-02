@@ -1,7 +1,12 @@
 package com.pennywiseai.tracker.ui.effects
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.graphics.Color
@@ -15,6 +20,9 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 
+/** Off until the app's first frames are out: compiling the blur's shaders is the slowest part of a cold start. */
+private var blurReady by mutableStateOf(false)
+
 /**
  * The app's frosted-glass blur over the [state]'s sources: no noise, transparent background, and
  * [tint] at 70% of its alpha (Haze 1.x `HazeDefaults.tint`). [Color.Unspecified] means no tint.
@@ -27,6 +35,14 @@ fun Modifier.frostedBlur(
     edgeTreatment: BlurredEdgeTreatment = BlurredEdgeTreatment.Unbounded,
     progressive: HazeProgressive? = null,
 ): Modifier {
+    if (!blurReady) {
+        LaunchedEffect(Unit) {
+            // The first callback runs before the first frame draws, the next after it.
+            repeat(2) { withFrameNanos {} }
+            blurReady = true
+        }
+        return this
+    }
     // Haze 2 styles compare by identity, so remember it or every recomposition re-resolves it.
     val style = remember(tint, blurRadius, edgeTreatment, progressive) {
         HazeBlurStyle {

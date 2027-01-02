@@ -49,11 +49,10 @@ fun BlurredAnimatedVisibility(
         ) {
             Box(
                 modifier = Modifier.graphicsLayer {
-                    renderEffect = BlurEffect(
-                        radiusX = blurRadius,
-                        radiusY = blurRadius,
-                        edgeTreatment = TileMode.Decal
-                    )
+                    // Null once settled: even a zero-radius effect draws through an offscreen layer every frame.
+                    renderEffect = if (blurRadius > 0f) {
+                        BlurEffect(radiusX = blurRadius, radiusY = blurRadius, edgeTreatment = TileMode.Decal)
+                    } else null
                     alpha = 0.95f + (0.05f * (1f - blurRadius / 5f))
                 }
             ) {

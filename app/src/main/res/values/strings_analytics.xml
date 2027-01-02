@@ -379,6 +379,8 @@
 
     <!-- A plan that ends after a set number of payments (#1061). %1$d = paid, %2$d = total, %3$s = amount left -->
     <string name="subscriptions_payments_progress">%1$d of %2$d paid · %3$s left</string>
+    <!-- %1$s is subscriptions_payments_progress: 3 of 12 paid · ₹4,500 left · ends Sep 2027 -->
+    <string name="subscriptions_progress_ends">%1$s · ends %2$s</string>
     <string name="subscriptions_payments_count">%1$d of %2$d paid</string>
 
     <!-- Mark-as-paid results (snackbar); %1$s = merchant, %2$s = next payment date -->

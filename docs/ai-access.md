@@ -25,7 +25,7 @@ Open `https://ai.pennywise.zynth.dev/dashboard/` on a computer, click **Connect 
 
 ## What AI apps can and can't see
 
-- **Can read:** transactions (date, merchant or payee, category, type, tags, whether it counts in analytics, amount and currency, bank and last 4 digits of the account), account balances, the card bills you entered (statement amount, paid, left to pay, due date), and active subscriptions — across your whole history and all profiles.
+- **Can read:** transactions (date, merchant or payee, category, type, tags, whether it counts in analytics, amount and currency, bank and last 4 digits of the account), account balances, the card bills you entered (statement amount, paid, left to pay, due date), and active subscriptions, with how much of an EMI is paid and when it ends — across your whole history and all profiles.
 - **Also read:** your budgets (name, period, limit, what is spent and the categories each covers) and goals (name, target, amount saved, deadline). They are in one currency each, so nothing is added across currencies.
 - **Never get:** SMS text, full account numbers, UPI or reference numbers, receipts, loans or settings.
 - **Notes only if you allow it.** Turn on **Share notes with AI apps** on the same screen to send each transaction's note with it. It's off by default. A note can hold what a bank statement or file import put there, including a reference number. Rules that read or write notes are still made only in the app.

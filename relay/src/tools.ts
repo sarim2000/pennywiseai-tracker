@@ -153,7 +153,7 @@ export const TOOLS = [
 	{
 		name: "list_subscriptions",
 		title: "List subscriptions",
-		description: "The user's recurring payments and subscriptions, with amount, currency and next payment date.",
+		description: "The user's recurring payments and subscriptions, with amount, currency and next payment date. An EMI or instalment plan also has plan: payments_made, payments_total, amount_left (payments still to make times the full amount, so it can differ from a loan's payoff amount) and last_payment_month (YYYY-MM), when it ends if no payment is missed.",
 		inputSchema: { type: "object", properties: {} },
 		annotations: readOnly,
 	},

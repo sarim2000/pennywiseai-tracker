@@ -527,17 +527,19 @@ fun SubscriptionsScreen(
     }
 }
 
-/** "3 of 12 paid · ₹4,500 left" for a plan with an end (#1061), null for one that keeps renewing. */
+/** "3 of 12 paid · ₹4,500 left · ends Sep 2027" for a plan with an end (#1061), null for one that keeps renewing. */
 @Composable
 internal fun paymentsProgress(subscription: SubscriptionEntity): String? {
     val total = subscription.totalPayments ?: return null
     val left = RecurringCharge.amountLeft(subscription) ?: return null
-    return stringResource(
+    val progress = stringResource(
         R.string.subscriptions_payments_progress,
         subscription.paymentsMade,
         total,
         CurrencyFormatter.formatCurrency(left, subscription.currency)
     )
+    val ends = RecurringCharge.lastPaymentMonth(subscription) ?: return progress
+    return stringResource(R.string.subscriptions_progress_ends, progress, ends.format(AppDates.pattern("MMM yyyy")))
 }
 
 /** Gap between the blocks of a Plan section (hero, suggestions, payments); rows inside a block sit 2dp apart. */
@@ -893,7 +895,8 @@ private fun SwipeableSubscriptionItem(
                             TextButton(
                                 onClick = onTap,
                                 shapes = ButtonDefaults.shapes(),
-                                modifier = Modifier.overhangVertically(Spacing.smd)
+                                // Its full width counts when the row decides what fits; by default only its longest word does.
+                                modifier = Modifier.overhangVertically(Spacing.smd).width(IntrinsicSize.Max)
                             ) {
                                 // One line, so the row moves the button down rather than wrap its label.
                                 Text(stringResource(markLabel), maxLines = 1, softWrap = false)

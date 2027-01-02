@@ -137,20 +137,13 @@ class BSFBankParser : BankParser() {
 
     override fun extractTransactionType(message: String): TransactionType? {
         return when {
+            // The English title decides first: a name can hold an Arabic keyword.
+            ENGLISH_INCOME.containsMatchIn(message) -> TransactionType.INCOME
+            ENGLISH_EXPENSE.containsMatchIn(message) -> TransactionType.EXPENSE
             // Arabic
             message.contains("واردة") -> TransactionType.INCOME
             message.contains("صادرة") -> TransactionType.EXPENSE
             message.contains("خصم") -> TransactionType.EXPENSE
-            // English income / reversals / refunds
-            message.contains("Incoming Transfer", ignoreCase = true) -> TransactionType.INCOME
-            message.contains("Transaction Refund", ignoreCase = true) -> TransactionType.INCOME
-            message.contains("Reverse Transaction", ignoreCase = true) -> TransactionType.INCOME
-            message.contains("Credit Card Payment", ignoreCase = true) -> TransactionType.INCOME
-            // English expenses
-            message.contains("PoS Purchase", ignoreCase = true) -> TransactionType.EXPENSE
-            message.contains("Online Purchase", ignoreCase = true) -> TransactionType.EXPENSE
-            message.contains("SADAD/MOI Payment", ignoreCase = true) -> TransactionType.EXPENSE
-            message.contains("SADAD Payment", ignoreCase = true) -> TransactionType.EXPENSE
             else -> null
         }
     }
@@ -211,6 +204,11 @@ class BSFBankParser : BankParser() {
         Regex("""Card\s+Number\s*:\s*\d+_(\d{3,4})""", RegexOption.IGNORE_CASE).find(message)?.let {
             return extractLast4Digits(it.groupValues[1])
         }
+        // English incoming transfer: "To: ****0136" is the user's own account.
+        if (INCOMING_TRANSFER.containsMatchIn(message)) {
+            return Regex("""^\s*To\s*:\s*\*+(\d{3,4})\s*$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+                .find(message)?.let { extractLast4Digits(it.groupValues[1]) }
+        }
         // English: "Credit Card *9999" / "Credit Card VISA *9999" / "By: *9999;" / "From: *9999;"
         Regex("""(?:Credit\s+Card(?:\s+[A-Z]+)?|By:|From:)\s*\*+(\d{3,4})""", RegexOption.IGNORE_CASE)
             .find(message)?.let {
@@ -235,8 +233,17 @@ class BSFBankParser : BankParser() {
         return null
     }
 
+    // The English card messages also name the account the card belongs to, which the base check reads as "not a card".
+    override fun detectIsCard(message: String): Boolean =
+        CARD.containsMatchIn(message) || super.detectIsCard(message)
+
+    // The unlabelled "Balance 15000.87" on a card payment is not what the card owes, so don't save it as the card's balance.
+    override fun extractBalance(message: String): BigDecimal? =
+        if (CARD.containsMatchIn(message)) null else super.extractBalance(message)
+
     override fun isTransactionMessage(message: String): Boolean {
-        if (message.contains("رمز") || message.contains("OTP", ignoreCase = true) ||
+        if (SaudiTransactionMessageGuards.isDeclinedOrFailed(message)) return false
+        if (message.contains("رمز") ||
             message.contains("كلمة المرور") ||
             message.contains("Statement Issued", ignoreCase = true) ||
             message.contains("Apple Wallet", ignoreCase = true) ||
@@ -248,21 +255,24 @@ class BSFBankParser : BankParser() {
         ) {
             return false
         }
-        val keywords = listOf(
-            "حوالة", "واردة", "صادرة", "خصم",
-            "PoS Purchase",
-            "Online Purchase",
-            "Incoming Transfer",
-            "Reverse Transaction",
-            "Transaction Refund",
-            "Credit Card Payment",
-            "SADAD Payment",
-            "SADAD/MOI Payment"
-        )
-        return keywords.any { message.contains(it, ignoreCase = true) }
+        return ENGLISH_INCOME.containsMatchIn(message) || ENGLISH_EXPENSE.containsMatchIn(message) ||
+            listOf("حوالة", "واردة", "صادرة", "خصم").any { message.contains(it) }
     }
 
     private companion object {
+        // The message starts with its title, so a shop or a note that holds the same words doesn't match.
+        // A title with another word after it ("Online Purchase Reversal") is a different message.
+        val ENGLISH_INCOME = Regex(
+            """^\s*(?:Incoming\s+Transfer[ \t\r]*\n|Transaction\s+Refund\s+Amount\b""" +
+                """|Reverse\s+Transaction\s+By\b|Credit\s+Card\s+Payment[ \t\r]*\n)""",
+            RegexOption.IGNORE_CASE
+        )
+        val ENGLISH_EXPENSE = Regex(
+            """^\s*(?:PoS\s+Purchase\s+SAR\b|Online\s+Purchase[ \t\r]*\n|SADAD(?:/MOI)?\s+Payment[ \t\r]*\n)""",
+            RegexOption.IGNORE_CASE
+        )
+        val INCOMING_TRANSFER = Regex("""^\s*Incoming\s+Transfer\b""", RegexOption.IGNORE_CASE)
+        val CARD = Regex("""\bCredit\s+Card\b|\bCard\s+Number\b""", RegexOption.IGNORE_CASE)
         val BSF_TOKEN = Regex("""(?:^|[^A-Z])BSF(?:[^A-Z]|$)""")
         val SENDER_SEPARATOR = Regex("[\\s\\-_]")
     }

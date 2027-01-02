@@ -34,6 +34,11 @@ class CardPaymentReceiptTest {
             "Repayment of Rs.2,418 received for the slice credit card. The amount has been credited to your card account - slice",
             receipt("Slice", null, "2418")
         ),
+        Triple(
+            "BSF",
+            "Credit Card Payment\nSAR 1000.10\nCredit Card *9999\nAccount Number *1234\nBalance 15000.87\nOn 01-01-2027 16:00:00",
+            receipt("Banque Saudi Fransi", "9999", "1000.10").copy(currency = "SAR")
+        ),
     ).map { (sender, message, expected) ->
         DynamicTest.dynamicTest(expected.bankName) {
             assertEquals(expected, CardPaymentReceipt.parse(sender, message))

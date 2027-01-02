@@ -10,7 +10,7 @@ internal object FinancialMessageSafety {
 
     fun isSecurityCode(message: String): Boolean {
         val lower = message.lowercase()
-        return SECURITY_PHRASES.any { lower.contains(it) }
+        return OTP_WORD.containsMatchIn(lower) || SECURITY_PHRASES.any { lower.contains(it) }
     }
 
     fun isOperationalOrPromotionalNotice(message: String): Boolean {
@@ -18,6 +18,8 @@ internal object FinancialMessageSafety {
         return OPERATIONAL_PHRASES.any { lower.contains(it) }
     }
 
+    // A whole word: "HOTPOT" is a restaurant, not a one-time code.
+    private val OTP_WORD = Regex("""(?<![a-z])otps?(?![a-z])""")
     private val GENERIC_FAILURES = listOf(
         "declined", "decline", "failed", "failure", "not successful",
         "was not completed", "could not be completed", "rejected",
@@ -25,7 +27,7 @@ internal object FinancialMessageSafety {
     )
     private val SECURITY_PHRASES = listOf(
         "your code is", "verification code", "one time password",
-        "one-time password", "otp", "الرقم السري"
+        "one-time password", "الرقم السري"
     )
     private val OPERATIONAL_PHRASES = listOf(
         "scheduled maintenance", "service interruption", "service is unavailable",

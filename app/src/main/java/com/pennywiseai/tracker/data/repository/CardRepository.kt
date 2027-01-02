@@ -151,6 +151,11 @@ private val DEBIT_OR_BEFORE = Regex("""debit(\s+card)?\s*(/|&|or\b|and\b)\s*$"""
  * number belongs to that label, not to this phrase.
  */
 internal fun namesCreditCard(body: String, last4: String): Boolean {
+    // Banque Saudi Fransi: "By: *4321;\nCredit Card Amount: …" and "Card type: … Credit Card\nCard Number: 400000_4321".
+    val number = Regex.escape(last4)
+    if (Regex("""\*$number;\s*credit card\b|\bcard type\s*:[^\n]*\bcredit card\s*\n\s*card number\s*:\s*\d+_$number\b""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(body)
+    ) return true
     var idx = body.indexOf("credit card", ignoreCase = true)
     while (idx >= 0) {
         val at = body.indexOf(last4, idx)

@@ -6,26 +6,68 @@ import java.math.BigDecimal
 /**
  * Parser for BSF - Banque Saudi Fransi (Saudi Arabia) SMS messages.
  *
- * Handles Arabic transfer formats. The two known layouts use different field
- * wording:
+ * Handles both Arabic transfer formats and English card/transfer/SADAD formats:
  *
- * Outgoing (debit):
- *   عملية حوالة مالية صادرة مقبولة        (outgoing money transfer, accepted)
- *   خصمت من حساب ****0136                 (debited from account ****0136)
- *   إلى <RECIPIENT>                       (to <recipient>)
- *   بنك ...                               (beneficiary bank)
- *   آيبان ****8287                        (IBAN)
- *   القيمة SAR 505.00                     (amount SAR 505.00)
- *   الرسوم SAR 0.58                       (fee SAR 0.58 — NOT the transaction amount)
- *   في28-07-2026 14:33:53                (on 28-07-2026 14:33:53)
+ * Arabic Outgoing (debit):
+ *   عملية حوالة مالية صادرة مقبولة
+ *   خصمت من حساب ****0136
+ *   إلى <RECIPIENT>
+ *   آيبان ****8287
+ *   القيمة SAR 505.00
+ *   الرسوم SAR 0.58
  *
- * Incoming (credit):
- *   حوالة واردة                          (incoming transfer)
- *   مبلغ: 359.0 SAR                      (amount: 359.0 SAR)
- *   لـ:SA**********R1******8             (to: masked IBAN)
- *   من: <SENDER>                         (from: sender)
- *   آيبان: ****4318                       (IBAN)
- *   في: 04-08-2026 15:51                (on: 04-08-2026 15:51)
+ * Arabic Incoming (credit):
+ *   حوالة واردة
+ *   مبلغ: 359.0 SAR
+ *   من: <SENDER>
+ *   آيبان: ****4318
+ *
+ * English PoS Purchase (expense):
+ *   PoS Purchase SAR 18.50
+ *   Transaction Fees 0.00
+ *    At MERCHANT
+ *   Credit Card *9999 conducted via SAMSUNG Pay
+ *   Outstanding Balance SAR 120.42
+ *    Available Balance SAR 15879.58
+ *
+ * English Online Purchase (expense) — two variants:
+ *   Variant A:
+ *     Online Purchase
+ *     Amount: 42.00 SAR
+ *     At: Merchant #183
+ *     Credit Card VISA *9999
+ *   Variant B:
+ *     Online Purchase
+ *     SAR 55.00
+ *     At MERCHANT
+ *     Credit Card *9999
+ *
+ * English Incoming Transfer (income):
+ *   Incoming Transfer
+ *   Amount: SAR 500.00
+ *   To: ****0136
+ *   From: SENDER NAME
+ *   IBAN: ****4318
+ *
+ * English Reverse Transaction (income):
+ *   Reverse Transaction By: *9999;
+ *   Credit Card Amount: SAR 25.00
+ *   At: Merchant Name
+ *
+ * English Refund (income):
+ *   Transaction Refund Amount: SAR 1.00
+ *   At: MERCHANT_NAME
+ *   Card Number: 400000_9999
+ *
+ * English Credit Card Payment (income):
+ *   Credit Card Payment
+ *   SAR 1000.10
+ *   Credit Card *9999
+ *
+ * English SADAD / SADAD/MOI Payment (expense):
+ *   SADAD Payment
+ *   From: *9999;Credit Card
+ *   Amount: SAR 150.00
  *
  * Sender: BSF
  */
@@ -46,18 +88,38 @@ class BSFBankParser : BankParser() {
     }
 
     override fun extractAmount(message: String): BigDecimal? {
-        // Amount is either labelled القيمة (value) or مبلغ (amount). Never الرسوم (fee).
-        val amountLabel = """(?:القيمة|مبلغ)"""
-
-        // "القيمة SAR 505.00" / "مبلغ: SAR 505.00" (currency first)
+        // 1. Arabic labelled amount: القيمة (value) or مبلغ (amount). Never الرسوم (fee).
+        val arAmountLabel = """(?:القيمة|مبلغ)"""
         Regex(
-            """$amountLabel\s*:?\s*SAR\s*([0-9,]+(?:\.\d{1,2})?)""",
+            """$arAmountLabel\s*:?\s*SAR\s*([0-9,]+(?:\.\d{1,2})?)""",
             RegexOption.IGNORE_CASE
         ).find(message)?.let { return parseSarAmount(it.groupValues[1]) }
 
-        // "مبلغ: 359.0 SAR" / "القيمة 359.0 SAR" (currency last)
         Regex(
-            """$amountLabel\s*:?\s*([0-9,]+(?:\.\d{1,2})?)\s*SAR""",
+            """$arAmountLabel\s*:?\s*([0-9,]+(?:\.\d{1,2})?)\s*SAR""",
+            RegexOption.IGNORE_CASE
+        ).find(message)?.let { return parseSarAmount(it.groupValues[1]) }
+
+        // 2. English "PoS Purchase SAR 18.50"
+        Regex(
+            """PoS\s+Purchase\s+SAR\s*([0-9,]+(?:\.\d{1,2})?)""",
+            RegexOption.IGNORE_CASE
+        ).find(message)?.let { return parseSarAmount(it.groupValues[1]) }
+
+        // 3. English "Amount: SAR 25.00" or "Amount: 42.00 SAR" (Online, Incoming, Reverse, Refund, SADAD)
+        Regex(
+            """Amount\s*:?\s*SAR\s*([0-9,]+(?:\.\d{1,2})?)""",
+            RegexOption.IGNORE_CASE
+        ).find(message)?.let { return parseSarAmount(it.groupValues[1]) }
+
+        Regex(
+            """Amount\s*:?\s*([0-9,]+(?:\.\d{1,2})?)\s*SAR""",
+            RegexOption.IGNORE_CASE
+        ).find(message)?.let { return parseSarAmount(it.groupValues[1]) }
+
+        // 4. English bare SAR amount line (Online Purchase variant B & Credit Card Payment)
+        Regex(
+            """(?:Online\s+Purchase|Credit\s+Card\s+Payment)\s*\n\s*SAR\s*([0-9,]+(?:\.\d{1,2})?)""",
             RegexOption.IGNORE_CASE
         ).find(message)?.let { return parseSarAmount(it.groupValues[1]) }
 
@@ -75,40 +137,65 @@ class BSFBankParser : BankParser() {
 
     override fun extractTransactionType(message: String): TransactionType? {
         return when {
-            message.contains("واردة") -> TransactionType.INCOME   // incoming transfer
-            message.contains("صادرة") -> TransactionType.EXPENSE  // outgoing transfer
-            message.contains("خصم") -> TransactionType.EXPENSE    // debited
+            // Arabic
+            message.contains("واردة") -> TransactionType.INCOME
+            message.contains("صادرة") -> TransactionType.EXPENSE
+            message.contains("خصم") -> TransactionType.EXPENSE
+            // English income / reversals / refunds
+            message.contains("Incoming Transfer", ignoreCase = true) -> TransactionType.INCOME
+            message.contains("Transaction Refund", ignoreCase = true) -> TransactionType.INCOME
+            message.contains("Reverse Transaction", ignoreCase = true) -> TransactionType.INCOME
+            message.contains("Credit Card Payment", ignoreCase = true) -> TransactionType.INCOME
+            // English expenses
+            message.contains("PoS Purchase", ignoreCase = true) -> TransactionType.EXPENSE
+            message.contains("Online Purchase", ignoreCase = true) -> TransactionType.EXPENSE
+            message.contains("SADAD/MOI Payment", ignoreCase = true) -> TransactionType.EXPENSE
+            message.contains("SADAD Payment", ignoreCase = true) -> TransactionType.EXPENSE
             else -> null
         }
     }
 
     override fun extractMerchant(message: String, sender: String): String? {
-        val isIncoming = message.contains("واردة")
-        val isOutgoing = message.contains("صادرة")
-
-        // Outgoing transfer: recipient follows "إلى" (to).
-        if (isOutgoing) {
+        // Arabic outgoing / incoming
+        if (message.contains("صادرة")) {
             Regex("""إلى\s*:?\s*([^\n]+?)(?:\n|$)""").find(message)?.let { match ->
                 cleanCounterparty(match.groupValues[1])?.let { return it }
             }
         }
-
-        // Incoming transfer: sender follows "من:" (from).
-        if (isIncoming) {
+        if (message.contains("واردة")) {
             Regex("""من\s*:?\s*([^\n]+?)(?:\n|$)""").find(message)?.let { match ->
                 cleanCounterparty(match.groupValues[1])?.let { return it }
             }
         }
 
+        // English Incoming Transfer: "From: SENDER NAME"
+        if (message.contains("Incoming Transfer", ignoreCase = true)) {
+            Regex("""From\s*:\s*([^\n]+?)(?:\n|$)""", RegexOption.IGNORE_CASE).find(message)?.let { match ->
+                cleanCounterparty(match.groupValues[1])?.let { return it }
+            }
+        }
+
+        // English PoS / Online / Reverse / Refund: "At: MERCHANT" or " At MERCHANT"
+        // Scoped to avoid matching trailing "At: <date>" timestamps on Incoming Transfer messages.
+        if (message.contains("Purchase", ignoreCase = true) ||
+            message.contains("Reverse Transaction", ignoreCase = true) ||
+            message.contains("Transaction Refund", ignoreCase = true)
+        ) {
+            Regex("""^\s*At\s*:?\s*([^\n]+?)(?:\n|$)""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+                .find(message)?.let { match ->
+                    cleanCounterparty(match.groupValues[1])?.let { return it }
+                }
+        }
+
+        if (message.contains("SADAD/MOI Payment", ignoreCase = true)) return "SADAD/MOI Payment"
+        if (message.contains("SADAD Payment", ignoreCase = true)) return "SADAD Payment"
+        if (message.contains("Credit Card Payment", ignoreCase = true)) return "Credit Card Payment"
+
         return null
     }
 
-    /**
-     * Cleans a captured counterparty: trims, strips trailing masking chars,
-     * rejects purely masked / numeric values (e.g. account or IBAN fragments).
-     */
     private fun cleanCounterparty(raw: String): String? {
-        var value = raw.trim().trimEnd('*', '×', ' ', '\t')
+        val value = raw.trim().trimEnd('*', '×', ' ', '\t')
         if (value.isBlank()) return null
         if (value.all { it == '*' || it == '×' || it.isDigit() || it.isWhitespace() }) return null
         val cleaned = cleanMerchantName(value)
@@ -116,18 +203,31 @@ class BSFBankParser : BankParser() {
     }
 
     override fun extractAccountLast4(message: String): String? {
-        // "خصمت من حساب ****0136" — own account with last 4.
+        // Arabic: "خصمت من حساب ****0136"
         Regex("""حساب\s*\*+\s*(\d{3,4})""").find(message)?.let {
             return extractLast4Digits(it.groupValues[1])
         }
-        // No plain account present (incoming layout only carries IBANs) — return
-        // null rather than risk picking digits out of a masked IBAN.
+        // English: "Card Number: 400000_9999"
+        Regex("""Card\s+Number\s*:\s*\d+_(\d{3,4})""", RegexOption.IGNORE_CASE).find(message)?.let {
+            return extractLast4Digits(it.groupValues[1])
+        }
+        // English: "Credit Card *9999" / "Credit Card VISA *9999" / "By: *9999;" / "From: *9999;"
+        Regex("""(?:Credit\s+Card(?:\s+[A-Z]+)?|By:|From:)\s*\*+(\d{3,4})""", RegexOption.IGNORE_CASE)
+            .find(message)?.let {
+                return extractLast4Digits(it.groupValues[1])
+            }
         return null
     }
 
     override fun extractReference(message: String): String? {
-        // Beneficiary IBAN: "آيبان ****8287" / "آيبان: ****4318" (masked).
+        // Arabic: "آيبان ****8287" / "آيبان: ****4318"
         Regex("""آيبان\s*:?\s*([\*A-Z0-9]+)""", RegexOption.IGNORE_CASE)
+            .find(message)?.let {
+                val value = it.groupValues[1].trim()
+                if (value.isNotBlank()) return value
+            }
+        // English: "IBAN: ****4318"
+        Regex("""IBAN\s*:?\s*([\*A-Z0-9]+)""", RegexOption.IGNORE_CASE)
             .find(message)?.let {
                 val value = it.groupValues[1].trim()
                 if (value.isNotBlank()) return value
@@ -137,18 +237,29 @@ class BSFBankParser : BankParser() {
 
     override fun isTransactionMessage(message: String): Boolean {
         if (message.contains("رمز") || message.contains("OTP", ignoreCase = true) ||
-            message.contains("كلمة المرور")
+            message.contains("كلمة المرور") ||
+            message.contains("Statement Issued", ignoreCase = true) ||
+            message.contains("Apple Wallet", ignoreCase = true) ||
+            (message.contains("Apple Pay", ignoreCase = true) && message.contains("activate", ignoreCase = true)) ||
+            message.contains("reported as", ignoreCase = true) ||
+            message.contains("Credit Card Request", ignoreCase = true) ||
+            message.contains("PENDING ISSUANCE", ignoreCase = true) ||
+            message.contains("Status: Active", ignoreCase = true)
         ) {
             return false
         }
         val keywords = listOf(
-            "حوالة",   // transfer
-            "واردة",   // incoming
-            "صادرة",   // outgoing
-            "خصم",     // debit
-            "SAR"
+            "حوالة", "واردة", "صادرة", "خصم",
+            "PoS Purchase",
+            "Online Purchase",
+            "Incoming Transfer",
+            "Reverse Transaction",
+            "Transaction Refund",
+            "Credit Card Payment",
+            "SADAD Payment",
+            "SADAD/MOI Payment"
         )
-        return keywords.any { message.contains(it) }
+        return keywords.any { message.contains(it, ignoreCase = true) }
     }
 
     private companion object {

@@ -473,6 +473,11 @@ class HDFCBankParser : BaseIndianBankParser() {
 
         val lowerMessage = message.lowercase()
 
+        // Skip failed card payments: "Transaction Failed! Of INR X on HDFC Bank Prepaid Card …"
+        if (lowerMessage.trimStart().startsWith("transaction failed")) {
+            return false
+        }
+
         // Skip NACH mandate processing notifications (not actual transactions)
         if (lowerMessage.contains("nach mandate") && lowerMessage.contains("received") &&
             lowerMessage.contains("for processing")

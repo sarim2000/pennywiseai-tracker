@@ -278,6 +278,12 @@ class SBIBankParserTest {
                 shouldParse = false
             ),
             ParserTestCase(
+                name = "Failed payment is not a transaction",
+                message = "Txn of Rs 1234.05 for Axis Bank Credit ... with ref no AB12CD34 is FAILED. If debited it will be refunded within 3-4 working days-SBI",
+                sender = "JD-SBIINB-S",
+                shouldParse = false
+            ),
+            ParserTestCase(
                 name = "SBI Card spend from JD-SBICRD-S still parses",
                 message = "Rs.499.00 spent on your SBI Credit Card ending with 1234 at JIOPOSTPAID on 15/11/26. Trxn. not done by you? Report at https://sbicard.com/Dispute",
                 sender = "JD-SBICRD-S",

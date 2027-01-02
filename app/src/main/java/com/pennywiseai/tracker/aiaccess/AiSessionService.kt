@@ -18,6 +18,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.pennywiseai.tracker.MainActivity
 import com.pennywiseai.tracker.R
 import dagger.hilt.android.AndroidEntryPoint
@@ -60,6 +61,7 @@ class AiSessionService : Service() {
     @Inject lateinit var writeAccess: AiWriteAccess
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val prefs by lazy { getSharedPreferences("ai_session", MODE_PRIVATE) }
     private var lineJob: Job? = null
     private var timerJob: Job? = null
     /** Null: until the user stops it. */
@@ -87,19 +89,22 @@ class AiSessionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
-            ACTION_CHECK -> {
-                // An alarm left over from a session that's gone mustn't start one.
-                if (lineJob == null) { stopSelf(); return START_NOT_STICKY }
+            ACTION_CHECK -> if (lineJob != null) {
                 checkAfterSleep()
                 // Swiped away: show it again, as it's how the user sees and stops the session.
                 publish(lineUp = state.session.value?.lineUp == true)
                 return stickiness()
+            } else {
+                // The app was killed since. Only an endless session the user hasn't stopped comes back.
+                if (!prefs.getBoolean(KEY_UNTIL_STOPPED, false)) { stopSelf(); return START_NOT_STICKY }
+                endsAt = null
             }
             // A tap that lands after the session ended starts a new one of that length, never an endless one.
             ACTION_EXTEND -> if (lineJob == null || endsAt != null) endsAt = maxOf(endsAt ?: 0, System.currentTimeMillis()) + EXTEND_MS
             // No intent: the system brought back a session that has no end.
             else -> endsAt = intent?.getIntExtra(EXTRA_MINUTES, 30)?.takeIf { it != UNTIL_STOPPED }?.let { System.currentTimeMillis() + it * 60_000L }
         }
+        prefs.edit { putBoolean(KEY_UNTIL_STOPPED, endsAt == null) }
         try {
             ServiceCompat.startForeground(
                 this, NOTIFICATION_ID, notification(),
@@ -107,7 +112,7 @@ class AiSessionService : Service() {
             )
         } catch (e: IllegalStateException) {
             // Android may refuse a session it brought back itself while the app is in the background.
-            if (intent != null) throw e
+            if (intent != null && intent.action != ACTION_CHECK) throw e
             stopSelf()
             return START_NOT_STICKY
         }
@@ -124,6 +129,8 @@ class AiSessionService : Service() {
     private fun stickiness() = if (endsAt == null) START_STICKY else START_NOT_STICKY
 
     override fun onDestroy() {
+        // Runs when the session is stopped, not when the system kills the app.
+        prefs.edit { remove(KEY_UNTIL_STOPPED) }
         getSystemService(AlarmManager::class.java).cancel(serviceIntent(ACTION_CHECK, 3))
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback) }
         scope.cancel()
@@ -260,6 +267,7 @@ class AiSessionService : Service() {
         private const val ACTION_STOP = "com.pennywiseai.tracker.aiaccess.STOP"
         private const val ACTION_EXTEND = "com.pennywiseai.tracker.aiaccess.EXTEND"
         private const val ACTION_CHECK = "com.pennywiseai.tracker.aiaccess.CHECK"
+        private const val KEY_UNTIL_STOPPED = "until_stopped"
         private const val EXTRA_MINUTES = "minutes"
         private const val EXTEND_MS = 15 * 60_000L
         private const val PING_MS = 25_000L

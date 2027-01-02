@@ -84,11 +84,26 @@ jobs:
         profile: pixel_2
         emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
         disable-animations: true
-        script: ./gradlew :app:connectedStandardDebugAndroidTest --build-cache
+        # A test that hangs fails by name after 3 minutes, instead of using up the whole job.
+        script: ./gradlew :app:connectedStandardDebugAndroidTest --build-cache -Pandroid.testInstrumentationRunnerArguments.timeout_msec=180000
 
     # A failed APK install still exits 0 and writes a results file with no tests.
     - name: Confirm the tests ran
       run: grep -Eq '<testsuite [^>]*tests="[1-9]' app/build/outputs/androidTest-results/connected/debug/flavors/standard/TEST-*.xml
+
+    # The Gradle log only says that some test failed, not which.
+    - name: Name the failed tests
+      if: failure()
+      run: |
+        python3 - <<'PY'
+        import glob
+        import xml.etree.ElementTree as ET
+        for path in glob.glob('app/build/outputs/androidTest-results/connected/**/TEST-*.xml', recursive=True):
+            for case in ET.parse(path).iter('testcase'):
+                for failure in case.findall('failure') + case.findall('error'):
+                    reason = ((failure.text or '').strip().splitlines() or ['no reason given'])[0]
+                    print(f"::error::{case.get('classname').split('.')[-1]}.{case.get('name')}: {reason}")
+        PY
 
     - name: Upload test reports
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

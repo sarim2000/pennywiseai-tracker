@@ -131,7 +131,7 @@ class AiToolsBudgetsGoalsTest {
         val aiBudgetsGoals = AiBudgetsGoals(provider, budgets, goals, categories, prefs, gate, database, widgets)
         tools = AiTools(
             mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), gate, mockk(relaxed = true), mockk(relaxed = true),
-            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), database, access, widgets, aiBudgetsGoals,
+            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), database, access, widgets, aiBudgetsGoals, mockk(relaxed = true),
         )
     }
 

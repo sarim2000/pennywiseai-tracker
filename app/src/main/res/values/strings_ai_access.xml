@@ -15,6 +15,8 @@
     <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">On · %1$d:%2$02d left</string>
     <string name="ai_access_session_connecting">Connecting… · %1$d:%2$02d left</string>
+    <string name="ai_access_session_until_stopped">Until I turn it off</string>
+    <string name="ai_access_session_on_until_stopped">On until you turn it off</string>
     <string name="ai_access_extend">+15 min</string>
     <string name="ai_access_stop">Stop</string>
 
@@ -41,7 +43,9 @@
 
     <string name="ai_access_allow_changes_title">Let AI apps make changes</string>
     <string name="ai_access_allow_changes_body">Connected apps can create categories and rules, change or delete your rules, add, change or delete budgets and goals, set a merchant\'s category or display name, re-file past transactions into categories or tags, and change a transaction\'s category, tags and whether it counts in analytics. They can\'t delete transactions or edit amounts.</string>
-    <string name="ai_access_privacy">Your data stays on your phone. During an AI session, the AI app\'s questions pass through the relay to your phone and the answers go back the same way. The relay never stores or logs them. The AI app\'s provider (for example Anthropic or OpenAI) sees the answers it receives.\n\nConnected apps can search your whole history across all profiles, including payee names on transfers. They never get SMS text, full account numbers or reference numbers. They can only change data while Let AI apps make changes is on.</string>
+    <string name="ai_access_share_notes_title">Share notes with AI apps</string>
+    <string name="ai_access_share_notes_body">Connected apps also see the notes on your transactions. Notes can hold text you wrote and details a bank statement or file import added.</string>
+    <string name="ai_access_privacy">Your data stays on your phone. During an AI session, the AI app\'s questions pass through the relay to your phone and the answers go back the same way. The relay never stores or logs them. The AI app\'s provider (for example Anthropic or OpenAI) sees the answers it receives.\n\nConnected apps can search your whole history across all profiles, including payee names on transfers. They never get SMS text, full account numbers or reference numbers, other than what a note you share contains. They see notes only while Share notes with AI apps is on, and can only change data while Let AI apps make changes is on.</string>
 
     <string name="ai_access_relay_title">Use your own relay</string>
     <string name="ai_access_relay_body">For full control, deploy the open-source relay (relay/ in PennyWise\'s GitHub repository) to your own Cloudflare account and enter its address. Switching relays disconnects every AI app.</string>

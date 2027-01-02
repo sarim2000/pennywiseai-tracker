@@ -12,7 +12,7 @@ The connection then shows under **Connected apps**, where you can disconnect it 
 
 ## Ask questions
 
-1. Start an **AI session** in the app (15, 30 or 60 minutes), or tap the **PennyWise AI** tile in Quick Settings. A notification shows while it's on, with **+15 min** and **Stop**.
+1. Start an **AI session** in the app (15, 30 or 60 minutes, or until you turn it off), or tap the **PennyWise AI** tile in Quick Settings for 30 minutes. A notification shows while it's on, with **Stop**, and **+15 min** on a timed one. Restarting the phone ends any session.
 2. Ask the AI app anything, for example “What did I spend on food last month?” or “Which subscriptions renew this week?”. With changes allowed, you can also ask it to tidy up, for example “file everything from Swiggy and Zomato under Food” or “make a rule that puts my rent payments in Housing”.
 
 Outside a session the AI app gets a message telling you to start one. Nothing can reach your data then.
@@ -25,9 +25,10 @@ Open `https://ai.pennywise.zynth.dev/dashboard/` on a computer, click **Connect 
 
 ## What AI apps can and can't see
 
-- **Can read:** transactions (date, merchant or payee, category, type, amount and currency, bank and last 4 digits of the account), account balances and card dues, and active subscriptions — across your whole history and all profiles.
+- **Can read:** transactions (date, merchant or payee, category, type, tags, whether it counts in analytics, amount and currency, bank and last 4 digits of the account), account balances, the card bills you entered (statement amount, paid, left to pay, due date), and active subscriptions — across your whole history and all profiles.
 - **Also read:** your budgets (name, period, limit, what is spent and the categories each covers) and goals (name, target, amount saved, deadline). They are in one currency each, so nothing is added across currencies.
-- **Never get:** SMS text, full account numbers, UPI or reference numbers, notes, receipts, loans or settings.
+- **Never get:** SMS text, full account numbers, UPI or reference numbers, receipts, loans or settings.
+- **Notes only if you allow it.** Turn on **Share notes with AI apps** on the same screen to send each transaction's note with it. It's off by default. A note can hold what a bank statement or file import put there, including a reference number. Rules that read or write notes are still made only in the app.
 - **Change nothing unless you allow it.** Turn on **Let AI apps make changes** on the Connect Claude / ChatGPT screen to let them create categories and rules, add, change or delete budgets and goals (not the money saved toward a goal), set a merchant's category (for its future transactions, and its past ones still in Others) or display name. It's off by default, and the AI app asks you before each change. They can never delete transactions or edit amounts.
 - Amounts always come with their currency; totals are never added across currencies.
 - The AI app's provider (for example Anthropic or OpenAI) sees the answers it receives, under its own privacy policy.

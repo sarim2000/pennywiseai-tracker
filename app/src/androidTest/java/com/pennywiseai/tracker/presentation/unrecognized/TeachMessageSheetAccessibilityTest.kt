@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.presentation.unrecognized
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.text.Spanned
 import android.text.style.ClickableSpan
 import android.view.KeyEvent
@@ -13,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasSetTextAction
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pennywiseai.tracker.debug.UiVerificationActivity
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -68,10 +71,19 @@ class TeachMessageSheetAccessibilityTest {
         fun walk(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> =
             listOf(node) + (0 until node.childCount).mapNotNull(node::getChild).flatMap(::walk)
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        // Look in every window: the sheet isn't always the one Android calls active, and Android 8 can list none.
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
         var found = emptyList<AccessibilityNodeInfo>()
-        compose.waitUntil(10_000) {
-            found = automation.rootInActiveWindow?.let(::walk).orEmpty()
-            found.any { it.text?.toString() == state.body }
+        try {
+            compose.waitUntil(10_000) {
+                found = (automation.windows.map { it.root } + automation.rootInActiveWindow).filterNotNull().map(::walk)
+                    .firstOrNull { nodes -> nodes.any { it.text?.toString() == state.body } }.orEmpty()
+                found.isNotEmpty()
+            }
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("The message is in none of these windows: ${automation.windows}", e)
         }
         return found
     }
@@ -167,16 +179,23 @@ class TeachMessageSheetAccessibilityTest {
         nameField().performScrollTo().performClick().assertIsFocused()
     }
 
+    /** Tab goes straight to the sheet: a key sent through Android can wait 30 seconds for a window to take it. */
     @Test
     fun tabStillReachesTheNameFromAHardwareKeyboard() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        instrumentation.setInTouchMode(true)
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         show(TeachField.MERCHANT, "Rs 500 at Shop")
+        val sheet = compose.onNodeWithText(state.body).fetchSemanticsNode().root as ViewRootForTest
+        compose.runOnUiThread { sheet.view.requestFocus() }
         var tabs = 0
         while (tabs++ < 30 && compose.onAllNodes(hasSetTextAction() and isFocused()).fetchSemanticsNodes().isEmpty()) {
-            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+            compose.runOnUiThread {
+                listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach { sheet.view.dispatchKeyEvent(KeyEvent(it, KeyEvent.KEYCODE_TAB)) }
+            }
             compose.waitForIdle()
         }
         nameField().assertIsFocused()
     }
+
+    @After
+    fun backToTouch() = InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
 }

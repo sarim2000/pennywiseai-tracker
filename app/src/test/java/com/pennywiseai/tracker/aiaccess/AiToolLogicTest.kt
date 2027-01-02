@@ -146,7 +146,7 @@ class AiToolLogicTest {
         assertEquals("3", plan["payments_made"]!!.jsonPrimitive.content)
         assertEquals("12", plan["payments_total"]!!.jsonPrimitive.content)
         assertEquals("2027-08", plan["last_payment_month"]!!.jsonPrimitive.content)
-        assertTrue(plan["amount_left"].toString(), "13500" in plan["amount_left"].toString() && "INR" in plan["amount_left"].toString())
+        assertEquals(Json.parseToJsonElement("""{"amount":"13500.00","currency":"INR"}"""), plan["amount_left"])
         assertFalse("plan" in rows[1].jsonObject)
     }
 

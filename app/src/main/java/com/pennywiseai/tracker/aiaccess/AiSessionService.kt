@@ -91,9 +91,12 @@ class AiSessionService : Service() {
                 // An alarm left over from a session that's gone mustn't start one.
                 if (lineJob == null) { stopSelf(); return START_NOT_STICKY }
                 checkAfterSleep()
+                // Swiped away: show it again, as it's how the user sees and stops the session.
+                publish(lineUp = state.session.value?.lineUp == true)
                 return stickiness()
             }
-            ACTION_EXTEND -> endsAt = endsAt?.let { maxOf(it, System.currentTimeMillis()) + EXTEND_MS }
+            // A tap that lands after the session ended starts a new one of that length, never an endless one.
+            ACTION_EXTEND -> if (lineJob == null || endsAt != null) endsAt = maxOf(endsAt ?: 0, System.currentTimeMillis()) + EXTEND_MS
             // No intent: the system brought back a session that has no end.
             else -> endsAt = intent?.getIntExtra(EXTRA_MINUTES, 30)?.takeIf { it != UNTIL_STOPPED }?.let { System.currentTimeMillis() + it * 60_000L }
         }
@@ -241,6 +244,7 @@ class AiSessionService : Service() {
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(open)
+            .setDeleteIntent(serviceIntent(ACTION_CHECK, 3))
             .addAction(0, getString(R.string.ai_access_stop), serviceIntent(ACTION_STOP, 2))
             .build()
     }

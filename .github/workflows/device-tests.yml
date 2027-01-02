@@ -84,7 +84,8 @@ jobs:
         profile: pixel_2
         emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
         disable-animations: true
-        script: ./gradlew :app:connectedStandardDebugAndroidTest --build-cache
+        # A test that hangs fails by name after 3 minutes, instead of using up the whole job.
+        script: ./gradlew :app:connectedStandardDebugAndroidTest --build-cache -Pandroid.testInstrumentationRunnerArguments.timeout_msec=180000
 
     # A failed APK install still exits 0 and writes a results file with no tests.
     - name: Confirm the tests ran

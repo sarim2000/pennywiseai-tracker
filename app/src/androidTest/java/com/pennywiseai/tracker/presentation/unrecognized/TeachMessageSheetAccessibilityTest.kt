@@ -3,6 +3,7 @@ package com.pennywiseai.tracker.presentation.unrecognized
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.text.Spanned
 import android.text.style.ClickableSpan
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import androidx.compose.material3.MaterialTheme
@@ -11,15 +12,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pennywiseai.tracker.debug.UiVerificationActivity
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -47,19 +55,14 @@ class TeachMessageSheetAccessibilityTest {
         settle()
     }
 
-    /**
-     * The sheet slides up from below the screen, and before Android 9 it opens with the name field focused,
-     * whose keyboard scrolls the message away. Nothing can touch or read the message until both are done.
-     */
+    /** The sheet slides up from below the screen: nothing can touch or read the message until it arrives. */
     private fun settle() {
         var last = Rect.Zero
         var still = 0
         compose.waitUntil(15_000) {
-            val message = compose.onNodeWithText(state.body)
-            val now = message.fetchSemanticsNode().boundsInWindow
+            val now = compose.onNodeWithText(state.body).fetchSemanticsNode().boundsInWindow
             still = if (!now.isEmpty && now == last) still + 1 else 0
             last = now
-            if (now.isEmpty) message.performScrollTo()
             still >= 20
         }
     }
@@ -68,14 +71,14 @@ class TeachMessageSheetAccessibilityTest {
         fun walk(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> =
             listOf(node) + (0 until node.childCount).mapNotNull(node::getChild).flatMap(::walk)
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        // Look in every window: the sheet isn't always the one Android calls active.
+        // Look in every window: the sheet isn't always the one Android calls active, and Android 8 can list none.
         automation.serviceInfo = automation.serviceInfo.apply {
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
         var found = emptyList<AccessibilityNodeInfo>()
         try {
             compose.waitUntil(10_000) {
-                found = automation.windows.mapNotNull { it.root }.map(::walk)
+                found = (automation.windows.map { it.root } + automation.rootInActiveWindow).filterNotNull().map(::walk)
                     .firstOrNull { nodes -> nodes.any { it.text?.toString() == state.body } }.orEmpty()
                 found.isNotEmpty()
             }
@@ -156,4 +159,43 @@ class TeachMessageSheetAccessibilityTest {
         touch(layout().getBoundingBox(body.indexOf("500") + 1).center)
         assertEquals("500", state.amountText)
     }
+
+    private fun nameField() = compose.onNode(hasSetTextAction())
+
+    /** What a new window does before Android 9, asked for here so that every version is checked. */
+    private fun focusTheWindow() {
+        val root = compose.onNodeWithText(state.body).fetchSemanticsNode().root as ViewRootForTest
+        compose.runOnUiThread { root.view.clearFocus(); root.view.requestFocus() }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun theKeyboardStaysClosedUntilTheNameIsTapped() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        show(TeachField.MERCHANT)
+        nameField().assertIsNotFocused()
+        focusTheWindow()
+        nameField().assertIsNotFocused()
+        nameField().performScrollTo().performClick().assertIsFocused()
+    }
+
+    /** Tab goes straight to the sheet: a key sent through Android can wait 30 seconds for a window to take it. */
+    @Test
+    fun tabStillReachesTheNameFromAHardwareKeyboard() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        show(TeachField.MERCHANT, "Rs 500 at Shop")
+        val sheet = compose.onNodeWithText(state.body).fetchSemanticsNode().root as ViewRootForTest
+        compose.runOnUiThread { sheet.view.requestFocus() }
+        var tabs = 0
+        while (tabs++ < 30 && compose.onAllNodes(hasSetTextAction() and isFocused()).fetchSemanticsNodes().isEmpty()) {
+            compose.runOnUiThread {
+                listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach { sheet.view.dispatchKeyEvent(KeyEvent(it, KeyEvent.KEYCODE_TAB)) }
+            }
+            compose.waitForIdle()
+        }
+        nameField().assertIsFocused()
+    }
+
+    @After
+    fun backToTouch() = InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
 }

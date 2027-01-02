@@ -76,6 +76,7 @@ import com.pennywiseai.tracker.ui.components.RoundedField
 import com.pennywiseai.tracker.ui.components.cards.GroupedColumn
 import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
+import com.pennywiseai.tracker.ui.components.opensWithoutKeyboard
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
 import com.pennywiseai.tracker.ui.text.withCommittedText
 import com.pennywiseai.tracker.ui.theme.Dimensions
@@ -130,6 +131,7 @@ fun TeachMessageSheet(
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
+                    .opensWithoutKeyboard()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = Dimensions.Padding.content)
                     .padding(bottom = Spacing.md),

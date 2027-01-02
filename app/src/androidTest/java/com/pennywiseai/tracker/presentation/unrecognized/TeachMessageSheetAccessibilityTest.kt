@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.presentation.unrecognized
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.text.Spanned
 import android.text.style.ClickableSpan
 import android.view.accessibility.AccessibilityNodeInfo
@@ -11,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -66,10 +68,19 @@ class TeachMessageSheetAccessibilityTest {
         fun walk(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> =
             listOf(node) + (0 until node.childCount).mapNotNull(node::getChild).flatMap(::walk)
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        // Look in every window: the sheet isn't always the one Android calls active.
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
         var found = emptyList<AccessibilityNodeInfo>()
-        compose.waitUntil(10_000) {
-            found = automation.rootInActiveWindow?.let(::walk).orEmpty()
-            found.any { it.text?.toString() == state.body }
+        try {
+            compose.waitUntil(10_000) {
+                found = automation.windows.mapNotNull { it.root }.map(::walk)
+                    .firstOrNull { nodes -> nodes.any { it.text?.toString() == state.body } }.orEmpty()
+                found.isNotEmpty()
+            }
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("The message is in none of these windows: ${automation.windows}", e)
         }
         return found
     }

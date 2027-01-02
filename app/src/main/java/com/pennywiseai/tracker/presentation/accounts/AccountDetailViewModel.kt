@@ -390,8 +390,12 @@ data class LoanEmi(val linked: List<SubscriptionEntity>, val canLink: List<Subsc
         fun of(bills: List<SubscriptionEntity>, loanAccount: String): LoanEmi {
             val shown = bills.filter { it.direction == SubscriptionDirection.EXPENSE && it.state != SubscriptionState.HIDDEN }
             return LoanEmi(
-                // Two only after their loans were merged. A finished plan stays, as "12 of 12 paid".
-                linked = shown.filter { it.loanAccount == loanAccount },
+                // Two only after their loans were merged or a backup was. A plan paid in full stays, as
+                // "12 of 12 paid"; one ended early goes, as nothing more is due on it.
+                linked = shown.filter {
+                    it.loanAccount == loanAccount &&
+                        (it.state == SubscriptionState.ACTIVE || it.totalPayments?.let { total -> it.paymentsMade >= total } == true)
+                },
                 canLink = shown.filter { it.state == SubscriptionState.ACTIVE }.sortedBy { it.totalPayments == null }
             )
         }

@@ -342,6 +342,8 @@
     <string name="loan_emi_add">Add the EMI as a subscription, then link it here</string>
     <string name="loan_emi_edit">Choose EMI</string>
     <string name="loan_emi_none">No EMI</string>
+    <!-- In the list of bills, one another loan uses: ₹24,500 · pays HDFC Bank ••1234 -->
+    <string name="loan_emi_other_loan">%1$s · pays %2$s</string>
     <!-- Home loan EMI · ₹24,500 -->
     <string name="loan_emi_linked">%1$s · %2$s</string>
     <!-- Home loan EMI · ₹24,500 due 10 Jan -->

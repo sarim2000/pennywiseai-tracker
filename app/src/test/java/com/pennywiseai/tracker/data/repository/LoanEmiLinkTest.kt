@@ -51,27 +51,28 @@ class LoanEmiLinkTest {
     }
 
     @Test
-    fun `the link follows a renamed or merged loan, and stays when it's deleted`() = runBlocking {
+    fun `the link follows a renamed or merged loan, and goes when it's deleted`() = runBlocking {
         dao.linkToLoan("Bank_1111", dao.insertSubscription(bill("Home")))
         dao.linkToLoan("Bank_2222", dao.insertSubscription(bill("Car")))
 
         db.moveScopedBudgets("Bank", "1111", to = "New Bank" to "1111")
         assertEquals(mapOf("Home" to "New Bank_1111", "Car" to "Bank_2222"), links())
         db.moveScopedBudgets("Bank", "2222", to = null)
-        assertEquals("Bank_2222", links()["Car"])
-        db.moveScopedBudgets("Bank", "2222", to = "New Bank" to "1111", merged = true)
-        assertEquals(setOf<String?>("New Bank_1111"), links().values.toSet())
+        assertEquals(mapOf("Home" to "New Bank_1111", "Car" to null), links())
+        db.moveScopedBudgets("New Bank", "1111", to = "Bank" to "3333", merged = true)
+        assertEquals(mapOf("Home" to "Bank_3333", "Car" to null), links())
     }
 
     @Test
-    fun `the loan shows its own EMI, a finished one too, and offers active expenses with plans first`() {
-        val emi = bill("EMI").copy(id = 1, loanAccount = "Bank_1111", state = SubscriptionState.ENDED)
+    fun `the loan shows its own EMI, a paid-off one too, and offers active expenses with plans first`() {
+        val emi = bill("EMI").copy(id = 1, loanAccount = "Bank_1111", state = SubscriptionState.ENDED, paymentsMade = 12)
+        val foreclosed = bill("Foreclosed").copy(id = 6, loanAccount = "Bank_1111", state = SubscriptionState.ENDED, paymentsMade = 8)
         val gym = bill("Gym", total = null).copy(id = 2)
         val other = bill("Other").copy(id = 3, loanAccount = "Bank_2222")
         val hidden = bill("Hidden").copy(id = 4, loanAccount = "Bank_1111", state = SubscriptionState.HIDDEN)
         val salary = bill("Salary", total = null).copy(id = 5, direction = SubscriptionDirection.INCOME)
 
-        val row = LoanEmi.of(listOf(emi, gym, other, hidden, salary), "Bank_1111")
+        val row = LoanEmi.of(listOf(emi, foreclosed, gym, other, hidden, salary), "Bank_1111")
 
         assertEquals(listOf("EMI"), row.linked.map { it.merchantName })
         assertEquals(listOf("Other", "Gym"), row.canLink.map { it.merchantName })

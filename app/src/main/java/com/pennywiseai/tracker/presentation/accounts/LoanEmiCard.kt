@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.domain.spending.RecurringCharge
 import com.pennywiseai.tracker.presentation.subscriptions.paymentsProgress
@@ -110,8 +111,15 @@ fun LoanEmiCard(emi: LoanEmi, onLink: (Long?) -> Unit) {
                     text = {
                         Column {
                             Text(bill.merchantName)
+                            val amount = CurrencyFormatter.formatCurrency(bill.amount, bill.currency)
+                            val otherLoan = bill.loanAccount?.takeIf { emi.linked.none { linked -> linked.id == bill.id } }
                             Text(
-                                CurrencyFormatter.formatCurrency(bill.amount, bill.currency),
+                                // Picking another loan's EMI moves it here, so say whose it is.
+                                if (otherLoan == null) amount else stringResource(
+                                    R.string.loan_emi_other_loan,
+                                    amount,
+                                    AccountBalanceEntity.accountLabel(otherLoan.substringBeforeLast('_'), otherLoan.substringAfterLast('_'))
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

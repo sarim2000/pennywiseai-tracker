@@ -84,9 +84,9 @@ interface SubscriptionDao {
     @Query("UPDATE subscriptions SET loan_account = CASE WHEN id = :id THEN :loanAccount ELSE NULL END WHERE id = :id OR loan_account = :loanAccount")
     suspend fun linkToLoan(loanAccount: String, id: Long?)
 
-    /** The loan [old] is now [new]: it was renamed, or merged into it. */
+    /** The loan [old] is now [new]: it was renamed or merged into it, or deleted (null). */
     @Query("UPDATE subscriptions SET loan_account = :new WHERE loan_account = :old")
-    suspend fun moveLoanAccount(old: String, new: String)
+    suspend fun moveLoanAccount(old: String, new: String?)
 
     @Delete
     suspend fun deleteSubscription(subscription: SubscriptionEntity)

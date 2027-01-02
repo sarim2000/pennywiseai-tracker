@@ -31,6 +31,13 @@ import java.math.BigDecimal
  *   At: MERCHANT
  *   Amount: SAR 75.00
  *
+ * English transfers use the same fields as the Arabic ones ("From:", "To:", "Amount:", "Fees:")
+ * under "Funds Transfer Accepted (sarie)" (out) or "Fund Transfer Credited (sarie)" (in).
+ *
+ * English cash withdrawal:
+ *   ATM Withdrawal
+ *   Account (***123) was debited with SAR 80.00 by (1234) on 2026-12-20 12:14:09 at JIDDAH
+ *
  * Sender example: SAB
  */
 class SabbBankParser : BankParser() {
@@ -99,7 +106,10 @@ class SabbBankParser : BankParser() {
             message.contains("سحب") -> TransactionType.EXPENSE
             message.contains("خصم") -> TransactionType.EXPENSE
             message.contains("سداد") -> TransactionType.EXPENSE
-            ENGLISH_PURCHASE.containsMatchIn(message) -> TransactionType.EXPENSE
+            ENGLISH_TRANSFER_IN.containsMatchIn(message) -> TransactionType.INCOME
+            ENGLISH_PURCHASE.containsMatchIn(message) ||
+                ENGLISH_TRANSFER_OUT.containsMatchIn(message) ||
+                ENGLISH_ATM.containsMatchIn(message) -> TransactionType.EXPENSE
             else -> null
         }
     }
@@ -124,6 +134,15 @@ class SabbBankParser : BankParser() {
                 cleanSabbMerchant(match.groupValues[1])?.let { return it }
             }
         }
+
+        if (ENGLISH_ATM.containsMatchIn(message)) return "ATM Withdrawal"
+
+        val englishParty = when {
+            ENGLISH_TRANSFER_OUT.containsMatchIn(message) -> ENGLISH_TO
+            ENGLISH_TRANSFER_IN.containsMatchIn(message) -> ENGLISH_FROM
+            else -> null
+        }
+        englishParty?.find(message)?.let { return cleanSabbMerchant(it.groupValues[1]) }
 
         // Outgoing transfer: recipient is on "إلى:" line (Arabic "to").
         if (isOutgoingTransfer) {
@@ -167,6 +186,16 @@ class SabbBankParser : BankParser() {
 
         ENGLISH_CARD.firstNotNullOfOrNull { it.find(message) }
             ?.let { return extractLast4Digits(it.groupValues[1]) }
+
+        val englishAccount = when {
+            ENGLISH_TRANSFER_OUT.containsMatchIn(message) -> ENGLISH_FROM
+            ENGLISH_TRANSFER_IN.containsMatchIn(message) -> ENGLISH_TO
+            ENGLISH_ATM.containsMatchIn(message) -> ENGLISH_ATM_ACCOUNT
+            else -> null
+        }
+        if (englishAccount != null) {
+            return englishAccount.find(message)?.let { ACCOUNT_TAIL.find(it.groupValues[1].trim()) }?.value
+        }
 
         // For transfers, own account often appears as "من: **9999" (outgoing)
         // or "إلى: **9999" (incoming). Capture those too.
@@ -237,6 +266,21 @@ class SabbBankParser : BankParser() {
             """^\s*(?:PoS|Online)(?:\s+International)?\s+Purchase[ \t\r]*\n""",
             RegexOption.IGNORE_CASE
         )
+        val ENGLISH_TRANSFER_OUT = Regex(
+            """^\s*Funds?\s+Transfer\s+Accepted[ \t]*(?:\([^)\n]*\))?[ \t\r]*\n""",
+            RegexOption.IGNORE_CASE
+        )
+        val ENGLISH_TRANSFER_IN = Regex(
+            """^\s*Funds?\s+Transfer\s+Credited[ \t]*(?:\([^)\n]*\))?[ \t\r]*\n""",
+            RegexOption.IGNORE_CASE
+        )
+        val ENGLISH_ATM = Regex("""^\s*ATM\s+Withdrawal[ \t\r]*\n""", RegexOption.IGNORE_CASE)
+        val ENGLISH_FROM = Regex("""\n[ \t]*From[ \t]*:[ \t]*([^\n]+)""", RegexOption.IGNORE_CASE)
+        val ENGLISH_TO = Regex("""\n[ \t]*To[ \t]*:[ \t]*([^\n]+)""", RegexOption.IGNORE_CASE)
+        val ENGLISH_ATM_ACCOUNT = Regex("""\bAccount\s*\(([^)\n]*)\)\s+was\s+debited""", RegexOption.IGNORE_CASE)
+
+        /** The visible end of a masked account ("**9999", "***999"). */
+        val ACCOUNT_TAIL = Regex("""[0-9]{3,4}$""")
         val ENGLISH_MERCHANT = listOf(
             Regex("""\bwas used at\s+(.+?)\s+for\s+SAR\s*[0-9]""", RegexOption.IGNORE_CASE),
             Regex("""\n[ \t]*At[ \t]*:[ \t]*([^\n]+)""", RegexOption.IGNORE_CASE)

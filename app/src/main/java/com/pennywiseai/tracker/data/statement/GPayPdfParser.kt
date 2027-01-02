@@ -36,6 +36,10 @@ class GPayPdfParser : PdfStatementParser {
     private val receivedAnchorRegex = Regex(
         """^Received\s+from\s+(.+)$""", RegexOption.IGNORE_CASE
     )
+    // Money moved between the user's own accounts, in the newer layout (#2003).
+    private val selfTransferAnchorRegex = Regex(
+        """^Self\s+transfer\s+to\s+.+$""", RegexOption.IGNORE_CASE
+    )
     // Account line shape: "Paid by/to <name> 1234". The shape alone can't tell it
     // from a payee ("Paid to CARD SHOP 2024"), so the row structure decides: it
     // is the account only after the row's anchor and UPI ID line (#1100).
@@ -43,7 +47,12 @@ class GPayPdfParser : PdfStatementParser {
         """^Paid\s+(?:by|to)\s+(.+?)\s+(\d{4})$""", RegexOption.IGNORE_CASE
     )
     private val upiIdRegex = Regex(
-        """UPI\s+Transaction\s+ID[:\s]+(\d+)""", RegexOption.IGNORE_CASE
+        """UPI\s+(?:Transaction\s+ID|reference\s+number)[:\s]+(\d+)""", RegexOption.IGNORE_CASE
+    )
+    // The row's ID line. The newer layout masks the number ("UPI reference number: ********3406"),
+    // so it marks the place in the row but gives no reference (#2003).
+    private val upiIdLineRegex = Regex(
+        """UPI\s+(?:Transaction\s+ID[:\s]+\d|reference\s+number[:\s]+[*xX\d])""", RegexOption.IGNORE_CASE
     )
     // Amount on its own line — currency prefix (₹, Rs.) required; bare numbers
     // like the year line ("2025") are intentionally excluded by the [₹Rs.\s]+ prefix.
@@ -60,7 +69,8 @@ class GPayPdfParser : PdfStatementParser {
 
     override fun canHandle(text: String): Boolean {
         val lower = text.lowercase()
-        val result = ("google pay" in lower || "gpay" in lower) && "upi transaction id" in lower
+        val result = ("google pay" in lower || "gpay" in lower) &&
+            ("upi transaction id" in lower || "upi reference number" in lower)
         Log.d(TAG, "canHandle=$result")
         return result
     }
@@ -94,7 +104,7 @@ class GPayPdfParser : PdfStatementParser {
      * because they belong to the *next* transaction — otherwise N+1's date lines
      * would bleed into N's block and confuse `extractTimestamp`.
      *
-     * An anchor is "Paid to <X>" or "Received from <X>". The account line of a
+     * An anchor is "Paid to <X>", "Received from <X>" or "Self transfer to <X>". The account line of a
      * received row ("Paid to South Indian Bank 1234") is told apart by its place
      * in the row (after the UPI ID line), not by its wording.
      */
@@ -175,14 +185,14 @@ class GPayPdfParser : PdfStatementParser {
             if (isYear) { pendingYear = line; continue }
             if (isTime && inBlock && !timeLineRegex.find(line)?.groupValues?.getOrNull(3).isNullOrBlank()) {
                 current.appendLine(line)
-                if (upiIdRegex.containsMatchIn(line)) awaitingAccount = true
+                if (upiIdLineRegex.containsMatchIn(line)) awaitingAccount = true
                 continue
             }
             if (isTime) { pendingTime = line; continue }
 
             if (inBlock) {
                 current.appendLine(line)
-                if (upiIdRegex.containsMatchIn(line)) awaitingAccount = true
+                if (upiIdLineRegex.containsMatchIn(line)) awaitingAccount = true
             }
         }
 
@@ -193,7 +203,7 @@ class GPayPdfParser : PdfStatementParser {
     }
 
     private fun isTransactionAnchor(line: String): Boolean =
-        receivedAnchorRegex.matches(line) || merchantAnchorRegex.matches(line)
+        receivedAnchorRegex.matches(line) || merchantAnchorRegex.matches(line) || selfTransferAnchorRegex.matches(line)
 
     // ─── Block parsing ────────────────────────────────────────────────────────
 
@@ -209,9 +219,12 @@ class GPayPdfParser : PdfStatementParser {
             return null
         }
 
-        val isExpense = merchantAnchorRegex.matches(anchorLine)
-        val type      = if (isExpense) TransactionType.EXPENSE else TransactionType.INCOME
-        val merchant  = extractMerchant(anchorLine, isExpense)
+        val type = when {
+            selfTransferAnchorRegex.matches(anchorLine) -> TransactionType.TRANSFER
+            merchantAnchorRegex.matches(anchorLine) -> TransactionType.EXPENSE
+            else -> TransactionType.INCOME
+        }
+        val merchant = extractMerchant(anchorLine, type)
 
         if (merchant == null) {
             Log.w(TAG, "Block[$index] — could not extract merchant")
@@ -245,8 +258,9 @@ class GPayPdfParser : PdfStatementParser {
 
     // ─── Field extractors ─────────────────────────────────────────────────────
 
-    private fun extractMerchant(anchorLine: String, isExpense: Boolean): String? {
-        val regex = if (isExpense) merchantAnchorRegex else receivedAnchorRegex
+    private fun extractMerchant(anchorLine: String, type: TransactionType): String? {
+        if (type == TransactionType.TRANSFER) return anchorLine
+        val regex = if (type == TransactionType.EXPENSE) merchantAnchorRegex else receivedAnchorRegex
         return regex.find(anchorLine)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
     }
 

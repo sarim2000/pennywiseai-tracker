@@ -291,6 +291,42 @@ class ImportStatementUseCaseTest {
     }
 
     @Test
+    fun googlePayNewerLayoutReadsMaskedReferencesAndSelfTransfers() = runTest {
+        val preview = useCase.previewText(
+            """
+            Google Pay
+            06 Dec, 2026
+            10:04 PM
+            Received from SAMPLE FRIEND
+            UPI reference number: ********3406
+            Paid to Example Bank 1234
+            ₹10,000
+            07 Dec, 2026
+            09:18 AM
+            Self transfer to Sample Bank 5678
+            UPI reference number: ********6203
+            Paid by Example Bank 1234
+            ₹12,000
+            07 Dec, 2026
+            02:14 PM
+            Paid to SAMPLE STORE
+            UPI reference number: ********6701
+            Paid by Example Bank 1234
+            ₹130
+            """.trimIndent()
+        )
+        assertEquals(listOf("SAMPLE FRIEND", "Self transfer to Sample Bank 5678", "SAMPLE STORE"), preview.rows.map { it.merchantName })
+        assertEquals(listOf("INCOME", "TRANSFER", "EXPENSE"), preview.rows.map { it.transactionType })
+        assertEquals(listOf(1_000_000L, 1_200_000L, 13_000L), preview.rows.map { it.amountMinor })
+        assertEquals(List(3) { "Example Bank" }, preview.rows.map { it.bankName })
+        assertEquals(List(3) { null }, preview.rows.map { it.candidate.transaction.reference })
+        assertEquals(
+            listOf("2026-12-06T22:04", "2026-12-07T09:18", "2026-12-07T14:14"),
+            preview.rows.map { it.candidate.ruleSubject.ruleLocalTimestamp }
+        )
+    }
+
+    @Test
     fun paytmResolvesDatesAcrossNewYearAndSkipsMandates() = runTest {
         val preview = useCase.previewText(
             """

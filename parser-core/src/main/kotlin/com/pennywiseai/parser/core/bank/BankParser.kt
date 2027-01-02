@@ -68,7 +68,6 @@ abstract class BankParser {
             """(?<!\bif )(?<!\bif your )(?<!\bif the )\b(?:account|acct|acc|a/c)\b(?:[^.]|(?<=\bno)\.)*?""" +
                 """\b(?:is|was|has|could)\s+not\s+(?:been\s+|be\s+)?debited\b(?!\s+by\s+you\b)"""
         )
-        private val MONEY_RETURNED = Regex("""\b(?:is|was|been)\s+(?:credited|refunded|reversed)\b""")
         private val MONEY_MOVED = Regex("""\b(?:debited|credited|refund(?:ed)?|reversed)\b""")
 
         private val CURRENCY_BEFORE_AMOUNT = Regex("""([A-Z]{3})\s*[0-9,]+(?:\.\d{2})?""", RegexOption.IGNORE_CASE)
@@ -249,8 +248,9 @@ abstract class BankParser {
 
         // Skip failed debits: "Your account is not debited with Rs … for Autopay due to cbs
         // rejection" (#2028). Only about the account itself, and "was not debited by you" is a
-        // fraud notice under a real debit. Money already returned in the same message is real.
-        if (ACCOUNT_NOT_DEBITED.containsMatchIn(lowerMessage) && !MONEY_RETURNED.containsMatchIn(lowerMessage)) {
+        // fraud notice under a real debit. A refund in the same SMS is skipped too: its amount
+        // can't be told from the failed one.
+        if (ACCOUNT_NOT_DEBITED.containsMatchIn(lowerMessage)) {
             return true
         }
 
@@ -378,8 +378,7 @@ abstract class BankParser {
      * Extracts the transaction type (INCOME/EXPENSE/INVESTMENT).
      */
     protected open fun extractTransactionType(message: String): TransactionType? {
-        // "Not debited" beside a completed refund says nothing about which way the money went.
-        val lowerMessage = ACCOUNT_NOT_DEBITED.replace(message.lowercase(), " ")
+        val lowerMessage = message.lowercase()
 
         // Check for investment transactions first (highest priority)
         if (isInvestmentTransaction(lowerMessage)) {

@@ -264,14 +264,10 @@ class ICICIBankParserTest {
                 )
             ),
             ParserTestCase(
-                name = "A completed refund still parses",
-                message = "Your Acct XX123 is credited with Rs 845.32 on 01-Jan-27. Your account was not charged again and was not debited for the retry.",
+                name = "Failed Autopay beside a refund of another amount isn't saved with the wrong amount",
+                message = "Your account is not debited with Rs 845.32 for Autopay. Your account is credited with Rs 500.00 as a partial refund.",
                 sender = "AX-ICICIT-S",
-                expected = ExpectedTransaction(
-                    amount = BigDecimal("845.32"),
-                    currency = "INR",
-                    type = TransactionType.INCOME
-                )
+                shouldParse = false
             ),
             ParserTestCase(
                 name = "Prepaid card OTP is not a transaction",

@@ -253,8 +253,9 @@ object AiToolLogic {
                                 put("statement_amount", money(bill.amount, bill.currency))
                                 put("paid", money(bill.paid, bill.currency))
                                 put("left_to_pay", money(bill.remaining, bill.currency))
-                                put("statement_date", bill.statementDate.toString())
                                 put("due_date", bill.dueDate.toString())
+                                // Without a statement day the dates are worked out from when the user entered the bill.
+                                if (b.statementDay != null) put("statement_date", bill.statementDate.toString()) else put("due_date_estimated", true)
                             }
                         }
                         // Nothing owed looks the same as nothing known, so say which.

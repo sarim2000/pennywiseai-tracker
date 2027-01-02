@@ -113,7 +113,7 @@ class AiToolLogicTest {
 
     @Test
     fun `a card shows its bill, and says when the latest one isn't known`() {
-        fun card(id: Long) = AccountBalanceEntity(id = id, bankName = "ICICI", accountLast4 = "109$id", balance = BigDecimal("3914"), timestamp = LocalDateTime.of(2026, 10, 12, 9, 0), isCreditCard = true)
+        fun card(id: Long) = AccountBalanceEntity(id = id, bankName = "ICICI", accountLast4 = "109$id", balance = BigDecimal("3914"), timestamp = LocalDateTime.of(2026, 10, 12, 9, 0), isCreditCard = true, statementDay = 1)
         val bill = CardBill("ICICI", "1091", "ICICI", "INR", BigDecimal("3000"), BigDecimal("500"), LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 20))
         val out = AiToolLogic.accounts(
             listOf(card(1), card(2)),
@@ -123,6 +123,11 @@ class AiToolLogicTest {
         assertEquals("2500.00", shown["left_to_pay"]!!.jsonObject["amount"]!!.jsonPrimitive.content)
         assertEquals("INR", shown["left_to_pay"]!!.jsonObject["currency"]!!.jsonPrimitive.content)
         assertEquals("2026-10-20", shown["due_date"]!!.jsonPrimitive.content)
+        assertEquals("2026-10-01", shown["statement_date"]!!.jsonPrimitive.content)
+        assertFalse("due_date_estimated" in shown)
+        val guessed = AiToolLogic.accounts(listOf(card(1).copy(statementDay = null)), listOf(CardBillStatus(card(1), bill, needsBill = false)))["accounts"]!!.jsonArray.single().jsonObject["bill"]!!.jsonObject
+        assertTrue("due_date_estimated" in guessed)
+        assertFalse("statement_date" in guessed)
         assertFalse("latest_bill_not_entered" in out[0])
         assertFalse("bill" in out[1])
         assertTrue("latest_bill_not_entered" in out[1])

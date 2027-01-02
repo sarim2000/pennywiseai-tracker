@@ -146,7 +146,7 @@ export const TOOLS = [
 	{
 		name: "list_accounts",
 		title: "List accounts",
-		description: "The user's bank accounts and cards with their latest known balance. Account numbers are masked. A credit card with an unpaid bill the user entered also has bill: statement_amount, paid since then, left_to_pay, statement_date and due_date. latest_bill_not_entered means the newest statement's amount isn't known, so don't guess it.",
+		description: "The user's bank accounts and cards with their latest known balance. Account numbers are masked. A credit card with an unpaid bill the user entered also has bill: statement_amount, paid since then, left_to_pay, due_date and statement_date. due_date_estimated means the day of the month is right but the month is a guess: say so, and never call the bill overdue on it alone. latest_bill_not_entered means the newest statement's amount isn't known, so don't guess it.",
 		inputSchema: { type: "object", properties: {} },
 		annotations: readOnly,
 	},

@@ -17,6 +17,7 @@ class NamesCreditCardTest {
     fun `a shop's name does not make a debit card a credit card`() {
         assertFalse(namesCreditCard("CREDIT CARD SERVICES on your debit card#4321", "4321"))
         assertFalse(namesCreditCard("At: CREDIT CARD SERVICES\nCard Number: 400000_4321", "4321"))
+        assertFalse(namesCreditCard("At: PAY MY CREDIT CARD\nCard Number: 400000_4321", "4321"))
         assertFalse(namesCreditCard("By: *4321;\nDebit Card Amount: SAR 25.00", "4321"))
     }
 }

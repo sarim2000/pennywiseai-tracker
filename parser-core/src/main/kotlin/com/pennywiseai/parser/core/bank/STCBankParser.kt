@@ -118,6 +118,21 @@ class STCBankParser : BankParser() {
             }
         }
 
+        // "At: MERCHANT" — PoS / Local Purchase alerts (skip trailing "At: <date or time>" timestamps)
+        val atPattern = Regex(
+            """^[ \t]*At[ \t]*:[ \t]*([^\n]+?)[ \t\r]*$""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)
+        )
+        atPattern.find(message)?.let { match ->
+            val raw = match.groupValues[1].trim()
+            if (!Regex("""^\d{1,4}[-/]\d{1,2}[-/]\d{1,4}|^\d{1,2}:\d{2}\b""").containsMatchIn(raw)) {
+                val merchant = cleanMerchantName(raw)
+                if (isValidMerchantName(merchant)) {
+                    return merchant
+                }
+            }
+        }
+
         return null
     }
 
@@ -125,6 +140,9 @@ class STCBankParser : BankParser() {
         // "**0001 Purchase" / "*0001 Purchase"
         val starPattern = Regex("""\*+(\d{4})\b""")
         starPattern.find(message)?.let { return extractLast4Digits(it.groupValues[1]) }
+
+        // "Card:0001;VISA-Samsung Pay", with no mask
+        CARD_FIELD.find(message)?.let { return extractLast4Digits(it.groupValues[1]) }
 
         // "Via:0001" / "Via: 0001"
         val viaPattern = Regex("""Via\s*:\s*(\d{4})""", RegexOption.IGNORE_CASE)
@@ -134,6 +152,7 @@ class STCBankParser : BankParser() {
     }
 
     override fun detectIsCard(message: String): Boolean {
+        if (CARD_FIELD.containsMatchIn(message)) return true
         // Presence of masked card (**XXXX) or Via:XXXX indicates card transaction
         if (Regex("""\*+\d{4}""").containsMatchIn(message)) return true
         if (Regex("""Via\s*:\s*\d{4}""", RegexOption.IGNORE_CASE).containsMatchIn(message)) return true
@@ -192,6 +211,7 @@ class STCBankParser : BankParser() {
             """(?:online\s+)?purchase\s+transaction\s+amount\s+([0-9][0-9,]*(?:\.\d{1,2})?)\s*(?:SAR|SR)\b""",
             RegexOption.IGNORE_CASE
         )
+        private val CARD_FIELD = Regex("""^[ \t]*Card[ \t]*:[ \t]*(\d{4})\b""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
         private val SENDER_SEPARATOR = Regex("[\\s\\-_]")
     }
 }

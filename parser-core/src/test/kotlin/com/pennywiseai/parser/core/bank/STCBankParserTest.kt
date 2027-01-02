@@ -198,6 +198,45 @@ class STCBankParserTest {
                 message = "<CODE> is your OTP\nFor: SYNTHETIC MERCHANT\nAmount: USD 0.0",
                 sender = "STCBank",
                 shouldParse = false
+            ),
+            ParserTestCase(
+                name = "PoS Purchase extracts merchant from At field",
+                message = "PoS Purchase\nCard:0007;VISA-Samsung Pay\nAmount:52.47SR\nAt:SYNTHETIC STATION\n01/01/30 12:00",
+                sender = "STC Bank",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("52.47"),
+                    currency = "SAR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "SYNTHETIC STATION",
+                    accountLast4 = "0007",
+                    isFromCard = true
+                )
+            ),
+            ParserTestCase(
+                name = "A time after At is not the merchant",
+                message = "Local Purchase\nCard: *0007; Samsung Pay\nAmount: 120 SAR\nAt: 12:00 PM",
+                sender = "STC Bank",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("120"),
+                    currency = "SAR",
+                    type = TransactionType.EXPENSE,
+                    expectNullMerchant = true,
+                    accountLast4 = "0007",
+                    isFromCard = true
+                )
+            ),
+            ParserTestCase(
+                name = "Local Purchase extracts merchant from At field",
+                message = "Local Purchase\nCard: *0007; Samsung Pay\nAmount: 120 SAR\nAt: SYNTHETIC SALON\nDate: 01/01/30 12:00",
+                sender = "STC Bank",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("120"),
+                    currency = "SAR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "SYNTHETIC SALON",
+                    accountLast4 = "0007",
+                    isFromCard = true
+                )
             )
         )
 

@@ -70,6 +70,15 @@ class CardBillMatcherTest {
     }
 
     @Test
+    fun `a receipt that never says received still marks its debit`() {
+        row("900", CREDIT, paidAt.minusDays(20), "Banque Saudi Fransi", "9999", "Shop") { copy(currency = "SAR") }
+        runBlocking { matcher.keep("BSF", "Credit Card Payment\nSAR 1000.10\nCredit Card *9999\nAccount Number *1234", paidAt) }
+        val debit = row("1000.10", bank = "Al Rajhi Bank") { copy(currency = "SAR") }
+        match()
+        assertEquals("Banque Saudi Fransi_9999", paysCard(debit))
+    }
+
+    @Test
     fun `two debits that both fit are both left alone`() {
         purchase()
         receipt()

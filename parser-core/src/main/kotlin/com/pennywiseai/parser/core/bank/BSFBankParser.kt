@@ -238,9 +238,15 @@ class BSFBankParser : BankParser() {
     override fun detectIsCard(message: String): Boolean =
         CARD.containsMatchIn(message) || super.detectIsCard(message)
 
-    // A card message's "Balance" can be what is left to spend, so don't save it as what the card owes.
-    override fun extractBalance(message: String): BigDecimal? =
-        if (CARD.containsMatchIn(message)) null else super.extractBalance(message)
+    // What a card owes and what is left to spend each have their own labels; the two add up to the card's limit.
+    // A card message's plain "Balance" says neither, so it isn't saved.
+    override fun extractBalance(message: String): BigDecimal? = when {
+        CARD.containsMatchIn(message) -> CARD_OWED.find(message)?.let { parseSarAmount(it.groupValues[1]) }
+        else -> super.extractBalance(message)
+    }
+
+    override fun extractAvailableLimit(message: String): BigDecimal? =
+        CARD_AVAILABLE.find(message)?.let { parseSarAmount(it.groupValues[1]) }
 
     override fun isTransactionMessage(message: String): Boolean {
         if (SaudiTransactionMessageGuards.isDeclinedOrFailed(message)) return false
@@ -274,6 +280,14 @@ class BSFBankParser : BankParser() {
         )
         val INCOMING_TRANSFER = Regex("""^\s*Incoming\s+Transfer\b""", RegexOption.IGNORE_CASE)
         val CARD = Regex("""\bCredit\s+Card\b|\bCard\s+Number\b""", RegexOption.IGNORE_CASE)
+        val CARD_OWED = Regex(
+            """\b(?:Outstanding\s+Balance|Total\s+Amount\s+Due)\s*:?\s*SAR\s*([0-9,]+(?:\.\d{1,2})?)""",
+            RegexOption.IGNORE_CASE
+        )
+        val CARD_AVAILABLE = Regex(
+            """\b(?:Available\s+Balance|Remaining\s+(?:Balance|Limit))\s*:?\s*SAR\s*([0-9,]+(?:\.\d{1,2})?)""",
+            RegexOption.IGNORE_CASE
+        )
         val BSF_TOKEN = Regex("""(?:^|[^A-Z])BSF(?:[^A-Z]|$)""")
         val SENDER_SEPARATOR = Regex("[\\s\\-_]")
     }

@@ -67,6 +67,8 @@ class BSFBankParserTest {
                     type = TransactionType.CREDIT,
                     merchant = "SPREAD",
                     accountLast4 = "9999",
+                    balance = BigDecimal("120.42"),
+                    creditLimit = BigDecimal("15879.58"),
                     isFromCard = true
                 )
             ),
@@ -90,6 +92,8 @@ class BSFBankParserTest {
                     type = TransactionType.CREDIT,
                     merchant = "Sample Store #101",
                     accountLast4 = "9999",
+                    balance = BigDecimal("200.63"),
+                    creditLimit = BigDecimal("15799.37"),
                     isFromCard = true
                 )
             ),
@@ -110,6 +114,8 @@ class BSFBankParserTest {
                     type = TransactionType.CREDIT,
                     merchant = "SAMPLE MERCHANT",
                     accountLast4 = "9999",
+                    balance = BigDecimal("255.35"),
+                    creditLimit = BigDecimal("15744.65"),
                     isFromCard = true
                 )
             ),
@@ -148,6 +154,7 @@ class BSFBankParserTest {
                     type = TransactionType.INCOME,
                     merchant = "Sample Merchant",
                     accountLast4 = "9999",
+                    balance = BigDecimal("100.31"),
                     isFromCard = true
                 )
             ),
@@ -170,6 +177,7 @@ class BSFBankParserTest {
                     type = TransactionType.INCOME,
                     merchant = "SAMPLE_CARD_REGISTR",
                     accountLast4 = "9999",
+                    balance = BigDecimal("99.93"),
                     isFromCard = true
                 )
             ),
@@ -198,6 +206,7 @@ class BSFBankParserTest {
                     type = TransactionType.CREDIT,
                     merchant = "SADAD Payment",
                     accountLast4 = "9999",
+                    expectNullBalance = true,
                     isFromCard = true
                 )
             ),

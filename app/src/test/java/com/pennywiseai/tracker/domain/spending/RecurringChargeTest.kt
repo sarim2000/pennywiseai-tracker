@@ -393,13 +393,17 @@ class RecurringChargeTest {
 
     @Test
     fun `a plan ends in its last payment's month`() {
+        val today = LocalDate.of(2026, 12, 10)
         // Next is 5 Dec 2026 and 9 are left: the ninth falls 8 months on.
-        assertEquals(YearMonth.of(2027, 8), RecurringCharge.lastPaymentMonth(plan(total = 12, made = 3)))
-        assertEquals(YearMonth.of(2026, 12), RecurringCharge.lastPaymentMonth(plan(total = 12, made = 11)))
-        assertEquals(YearMonth.of(2028, 12), RecurringCharge.lastPaymentMonth(plan(total = 12, made = 3).copy(billingCycle = "Quarterly")))
-        assertNull(RecurringCharge.lastPaymentMonth(plan(total = 12, made = 12)))
-        assertNull(RecurringCharge.lastPaymentMonth(plan(total = null, made = 0)))
-        assertNull(RecurringCharge.lastPaymentMonth(plan(total = 12, made = 3).copy(nextPaymentDate = null)))
+        assertEquals(YearMonth.of(2027, 8), RecurringCharge.lastPaymentMonth(plan(total = 12, made = 3), today))
+        assertEquals(YearMonth.of(2026, 12), RecurringCharge.lastPaymentMonth(plan(total = 12, made = 11), today))
+        assertEquals(YearMonth.of(2028, 12), RecurringCharge.lastPaymentMonth(plan(total = 12, made = 3).copy(billingCycle = "Quarterly"), today))
+        assertNull(RecurringCharge.lastPaymentMonth(plan(total = 12, made = 12), today))
+        assertNull(RecurringCharge.lastPaymentMonth(plan(total = null, made = 0), today))
+        assertNull(RecurringCharge.lastPaymentMonth(plan(total = 12, made = 3).copy(nextPaymentDate = null), today))
+        // Two left from 5 Dec is January, already over in March: some weren't recorded, so no end is named.
+        assertEquals(YearMonth.of(2027, 1), RecurringCharge.lastPaymentMonth(plan(total = 12, made = 10), LocalDate.of(2027, 1, 31)))
+        assertNull(RecurringCharge.lastPaymentMonth(plan(total = 12, made = 10), LocalDate.of(2027, 3, 1)))
     }
 
     @Test

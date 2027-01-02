@@ -323,10 +323,12 @@ object RecurringCharge {
     /**
      * The month of a plan's last payment if none is missed. Null for one with no end, no date or nothing left
      * to pay. A month, because one due on the 31st moves to an earlier day as it passes shorter months.
+     * Null too when that month is over by [today]: payments were missed or not recorded, so the end isn't known.
      */
-    fun lastPaymentMonth(sub: SubscriptionEntity): YearMonth? {
+    fun lastPaymentMonth(sub: SubscriptionEntity, today: LocalDate = LocalDate.now()): YearMonth? {
         val left = (sub.totalPayments ?: return null) - sub.paymentsMade
         return sub.nextPaymentDate?.takeIf { left > 0 }?.let { YearMonth.from(advance(it, sub.billingCycle, left - 1L)) }
+            ?.takeIf { it >= YearMonth.from(today) }
     }
 
     const val EARLY_PAY_DAYS = 3L

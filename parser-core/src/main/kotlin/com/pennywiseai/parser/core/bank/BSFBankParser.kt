@@ -1,5 +1,7 @@
 package com.pennywiseai.parser.core.bank
 
+import com.pennywiseai.parser.core.ParsedAvailableCredit
+import com.pennywiseai.parser.core.ParsedTransaction
 import com.pennywiseai.parser.core.TransactionType
 import java.math.BigDecimal
 
@@ -86,6 +88,14 @@ class BSFBankParser : BankParser() {
         // Arabic name for Banque Saudi Fransi (Al Bank Al Saudi Al Fransi)
         if (sender.contains("الفرنسي")) return true
         return false
+    }
+
+    // Every card message states what is left to spend, a refund too. With it the app knows the stated
+    // balance is what the card owes; the base parser reads it for spends only.
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+        val parsed = super.parse(smsBody, sender, timestamp) ?: return null
+        val available = extractAvailableLimit(smsBody)?.takeIf { parsed.isFromCard } ?: return parsed
+        return parsed.copy(creditLimit = available, reportedAvailableCredit = ParsedAvailableCredit(available, getCurrency()))
     }
 
     override fun extractAmount(message: String): BigDecimal? {

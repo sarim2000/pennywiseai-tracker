@@ -1,3 +1,4 @@
+import com.pennywiseai.parser.core.ParsedAvailableCredit
 import com.pennywiseai.parser.core.TransactionType
 import com.pennywiseai.parser.core.bank.BSFBankParser
 import com.pennywiseai.parser.core.test.ExpectedTransaction
@@ -69,6 +70,7 @@ class BSFBankParserTest {
                     accountLast4 = "9999",
                     balance = BigDecimal("120.42"),
                     creditLimit = BigDecimal("15879.58"),
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("15879.58"), "SAR"),
                     isFromCard = true
                 )
             ),
@@ -94,6 +96,7 @@ class BSFBankParserTest {
                     accountLast4 = "9999",
                     balance = BigDecimal("200.63"),
                     creditLimit = BigDecimal("15799.37"),
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("15799.37"), "SAR"),
                     isFromCard = true
                 )
             ),
@@ -116,6 +119,7 @@ class BSFBankParserTest {
                     accountLast4 = "9999",
                     balance = BigDecimal("255.35"),
                     creditLimit = BigDecimal("15744.65"),
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("15744.65"), "SAR"),
                     isFromCard = true
                 )
             ),
@@ -155,6 +159,8 @@ class BSFBankParserTest {
                     merchant = "Sample Merchant",
                     accountLast4 = "9999",
                     balance = BigDecimal("100.31"),
+                    creditLimit = BigDecimal("15899.69"),
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("15899.69"), "SAR"),
                     isFromCard = true
                 )
             ),
@@ -178,6 +184,8 @@ class BSFBankParserTest {
                     merchant = "SAMPLE_CARD_REGISTR",
                     accountLast4 = "9999",
                     balance = BigDecimal("99.93"),
+                    creditLimit = BigDecimal("15900.07"),
+                    reportedAvailableCredit = ParsedAvailableCredit(BigDecimal("15900.07"), "SAR"),
                     isFromCard = true
                 )
             ),

@@ -152,6 +152,21 @@ class IDFCFirstBankParserTest {
                 )
             ),
 
+            ParserTestCase(
+                name = "Interest under one rupee without a leading zero",
+                message = "Monthly interest of INR.50 earned on your Savings A/c XX1234 has been credited to your A/C on 31-12-2026. New bal: INR.705.98. IDFC FIRST Bank",
+                sender = "BM-IDFCBK-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("0.50"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "Interest Credit",
+                    accountLast4 = "1234",
+                    balance = BigDecimal("705.98"),
+                    isFromCard = false
+                )
+            ),
+
             // Negative test cases - should NOT parse
             ParserTestCase(
                 name = "OTP Message (Should Not Parse)",

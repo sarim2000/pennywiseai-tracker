@@ -7,7 +7,8 @@ object CompiledPatterns {
         // pattern skipped the real amount and matched a later balance/limit.
         private const val NUM = """(?:[0-9,]+(?:\.\d{1,2})?|\.\d{1,2})"""
         val RS_PATTERN = Regex("""Rs\.?\s*($NUM)""", RegexOption.IGNORE_CASE)
-        val INR_PATTERN = Regex("""INR\.?\s*($NUM)""", RegexOption.IGNORE_CASE)
+        // "INR.112.00": the dot belongs to INR, unless it starts the paise ("INR.50").
+        val INR_PATTERN = Regex("""INR(?:\.(?!\d{1,2}(?![\d,]|\.\d)))?\s*($NUM)""", RegexOption.IGNORE_CASE)
         val RUPEE_SYMBOL_PATTERN = Regex("""₹\s*($NUM)""")
         val ALL_PATTERNS = listOf(RS_PATTERN, INR_PATTERN, RUPEE_SYMBOL_PATTERN)
     }

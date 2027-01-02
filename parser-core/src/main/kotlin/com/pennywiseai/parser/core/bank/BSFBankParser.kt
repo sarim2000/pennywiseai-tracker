@@ -22,7 +22,7 @@ import java.math.BigDecimal
  *   من: <SENDER>
  *   آيبان: ****4318
  *
- * English PoS Purchase (expense):
+ * English PoS Purchase (credit on a credit card, else expense):
  *   PoS Purchase SAR 18.50
  *   Transaction Fees 0.00
  *    At MERCHANT
@@ -30,7 +30,7 @@ import java.math.BigDecimal
  *   Outstanding Balance SAR 120.42
  *    Available Balance SAR 15879.58
  *
- * English Online Purchase (expense) — two variants:
+ * English Online Purchase (same) — two variants:
  *   Variant A:
  *     Online Purchase
  *     Amount: 42.00 SAR
@@ -59,7 +59,8 @@ import java.math.BigDecimal
  *   At: MERCHANT_NAME
  *   Card Number: 400000_9999
  *
- * English Credit Card Payment (income):
+ * English Credit Card Payment (not a transaction, the paying account's debit is;
+ * see [com.pennywiseai.parser.core.CardPaymentReceipt]):
  *   Credit Card Payment
  *   SAR 1000.10
  *   Credit Card *9999
@@ -139,7 +140,8 @@ class BSFBankParser : BankParser() {
         return when {
             // The English title decides first: a name can hold an Arabic keyword.
             ENGLISH_INCOME.containsMatchIn(message) -> TransactionType.INCOME
-            ENGLISH_EXPENSE.containsMatchIn(message) -> TransactionType.EXPENSE
+            ENGLISH_EXPENSE.containsMatchIn(message) ->
+                if (CARD.containsMatchIn(message)) TransactionType.CREDIT else TransactionType.EXPENSE
             // Arabic
             message.contains("واردة") -> TransactionType.INCOME
             message.contains("صادرة") -> TransactionType.EXPENSE
@@ -182,7 +184,6 @@ class BSFBankParser : BankParser() {
 
         if (message.contains("SADAD/MOI Payment", ignoreCase = true)) return "SADAD/MOI Payment"
         if (message.contains("SADAD Payment", ignoreCase = true)) return "SADAD Payment"
-        if (message.contains("Credit Card Payment", ignoreCase = true)) return "Credit Card Payment"
 
         return null
     }
@@ -237,7 +238,7 @@ class BSFBankParser : BankParser() {
     override fun detectIsCard(message: String): Boolean =
         CARD.containsMatchIn(message) || super.detectIsCard(message)
 
-    // The unlabelled "Balance 15000.87" on a card payment is not what the card owes, so don't save it as the card's balance.
+    // A card message's "Balance" can be what is left to spend, so don't save it as what the card owes.
     override fun extractBalance(message: String): BigDecimal? =
         if (CARD.containsMatchIn(message)) null else super.extractBalance(message)
 
@@ -264,7 +265,7 @@ class BSFBankParser : BankParser() {
         // A title with another word after it ("Online Purchase Reversal") is a different message.
         val ENGLISH_INCOME = Regex(
             """^\s*(?:Incoming\s+Transfer[ \t\r]*\n|Transaction\s+Refund\s+Amount\b""" +
-                """|Reverse\s+Transaction\s+By\b|Credit\s+Card\s+Payment[ \t\r]*\n)""",
+                """|Reverse\s+Transaction\s+By\b)""",
             RegexOption.IGNORE_CASE
         )
         val ENGLISH_EXPENSE = Regex(

@@ -64,7 +64,7 @@ class BSFBankParserTest {
                 expected = ExpectedTransaction(
                     amount = BigDecimal("18.50"),
                     currency = "SAR",
-                    type = TransactionType.EXPENSE,
+                    type = TransactionType.CREDIT,
                     merchant = "SPREAD",
                     accountLast4 = "9999",
                     isFromCard = true
@@ -87,7 +87,7 @@ class BSFBankParserTest {
                 expected = ExpectedTransaction(
                     amount = BigDecimal("42.00"),
                     currency = "SAR",
-                    type = TransactionType.EXPENSE,
+                    type = TransactionType.CREDIT,
                     merchant = "Sample Store #101",
                     accountLast4 = "9999",
                     isFromCard = true
@@ -107,7 +107,7 @@ class BSFBankParserTest {
                 expected = ExpectedTransaction(
                     amount = BigDecimal("55.00"),
                     currency = "SAR",
-                    type = TransactionType.EXPENSE,
+                    type = TransactionType.CREDIT,
                     merchant = "SAMPLE MERCHANT",
                     accountLast4 = "9999",
                     isFromCard = true
@@ -174,7 +174,7 @@ class BSFBankParserTest {
                 )
             ),
             ParserTestCase(
-                name = "Credit Card Payment — English",
+                name = "Credit Card Payment is a receipt, not a transaction",
                 message = "Credit Card Payment\n" +
                     "SAR 1000.10\n" +
                     "Credit Card *9999\n" +
@@ -182,15 +182,7 @@ class BSFBankParserTest {
                     "Balance 15000.87\n" +
                     "On 01-01-2027 16:00:00",
                 sender = "BSF",
-                expected = ExpectedTransaction(
-                    amount = BigDecimal("1000.10"),
-                    currency = "SAR",
-                    type = TransactionType.INCOME,
-                    merchant = "Credit Card Payment",
-                    expectNullBalance = true,
-                    accountLast4 = "9999",
-                    isFromCard = true
-                )
+                shouldParse = false
             ),
             ParserTestCase(
                 name = "SADAD Payment — English",
@@ -203,7 +195,7 @@ class BSFBankParserTest {
                 expected = ExpectedTransaction(
                     amount = BigDecimal("150.00"),
                     currency = "SAR",
-                    type = TransactionType.EXPENSE,
+                    type = TransactionType.CREDIT,
                     merchant = "SADAD Payment",
                     accountLast4 = "9999",
                     isFromCard = true
@@ -216,10 +208,23 @@ class BSFBankParserTest {
                 expected = ExpectedTransaction(
                     amount = BigDecimal("150.00"),
                     currency = "SAR",
-                    type = TransactionType.EXPENSE,
+                    type = TransactionType.CREDIT,
                     merchant = "SADAD/MOI Payment",
                     accountLast4 = "9999",
                     isFromCard = true
+                )
+            ),
+            ParserTestCase(
+                name = "SADAD Payment from an account is an expense",
+                message = "SADAD Payment\nFrom: *1234\nAmount: SAR 150.00",
+                sender = "BSF",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("150.00"),
+                    currency = "SAR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "SADAD Payment",
+                    accountLast4 = "1234",
+                    isFromCard = false
                 )
             ),
             ParserTestCase(
@@ -229,7 +234,7 @@ class BSFBankParserTest {
                 expected = ExpectedTransaction(
                     amount = BigDecimal("55.00"),
                     currency = "SAR",
-                    type = TransactionType.EXPENSE,
+                    type = TransactionType.CREDIT,
                     merchant = "HOTPOT HOUSE",
                     accountLast4 = "9999",
                     isFromCard = true

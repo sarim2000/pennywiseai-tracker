@@ -66,11 +66,14 @@ fun AccountDetailScreen(
     onTransactionClick: (Long) -> Unit,
     /** This account's transactions from the first day to the last, in the currency given. */
     onOpenTransactions: (accountKey: String, start: LocalDate, end: LocalDate, currency: String) -> Unit = { _, _, _, _ -> },
+    /** Opens the form for a new bill, such as a loan's EMI. */
+    onAddBill: () -> Unit = {},
     viewModel: AccountDetailViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val selectedDateRange by viewModel.selectedDateRange.collectAsStateWithLifecycle()
     val splitCounts by viewModel.splitCounts.collectAsStateWithLifecycle()
+    val today by viewModel.today.collectAsStateWithLifecycle()
 
     // The balance chart's state lives here, not in its card, which leaves composition when
     // scrolled away. A selected point is saved with the range and currency it was picked in,
@@ -168,6 +171,12 @@ fun AccountDetailScreen(
             uiState.cardBill?.let { status ->
                 item(key = "card_bill") {
                     CardBillCard(status = status, onSave = viewModel::setCardBill, onClear = viewModel::clearCardBill)
+                }
+            }
+
+            uiState.loanEmi?.let { emi ->
+                item(key = "loan_emi") {
+                    LoanEmiCard(emi = emi, today = today, onLink = viewModel::linkEmi, onAddBill = onAddBill)
                 }
             }
 

@@ -8,11 +8,15 @@ import com.pennywiseai.parser.core.bank.BankParserFactory
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.data.currency.CurrencyConversionService
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
+import com.pennywiseai.tracker.data.database.entity.SubscriptionDirection
+import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
+import com.pennywiseai.tracker.data.database.entity.SubscriptionState
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.preferences.CurrencyPreferences
 import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.repository.AccountBalanceRepository
 import com.pennywiseai.tracker.data.repository.CardRepository
+import com.pennywiseai.tracker.data.repository.SubscriptionRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.spending.CardBillStatus
 import com.pennywiseai.tracker.domain.spending.CardBills
@@ -39,6 +43,7 @@ class AccountDetailViewModel @Inject constructor(
     private val currencyConversionService: CurrencyConversionService,
     private val userPreferencesRepository: CurrencyPreferences,
     private val cardBillsLoader: CardBillsLoader,
+    private val subscriptionRepository: SubscriptionRepository,
 ) : ViewModel() {
 
     private val bankName: String = savedStateHandle.get<String>("bankName") ?: ""
@@ -47,8 +52,10 @@ class AccountDetailViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(AccountDetailUiState())
     val uiState: StateFlow<AccountDetailUiState> = _uiState.asStateFlow()
 
-    /** Today, moved on by [refreshDate]: the card's bill depends on the date as well as its rows. */
-    private val today = MutableStateFlow(LocalDate.now())
+    private val _today = MutableStateFlow(LocalDate.now())
+
+    /** Today, moved on by [refreshDate]: a card's bill and a loan's EMI depend on the date as well as their rows. */
+    val today: StateFlow<LocalDate> = _today.asStateFlow()
 
     private val _selectedDateRange = MutableStateFlow(DateRange.LAST_30_DAYS)
     val selectedDateRange: StateFlow<DateRange> = _selectedDateRange.asStateFlow()
@@ -64,6 +71,7 @@ class AccountDetailViewModel @Inject constructor(
         observeBalanceHistory()
         observeBalanceChartData()
         observeCardBill()
+        observeLoanEmi()
     }
 
     /** A credit card's bill, as Safe to spend sees it; null for any other account. */
@@ -75,6 +83,25 @@ class AccountDetailViewModel @Inject constructor(
                     else cardBillsLoader.observe(listOf(card), day).map { it.single() }
                 }
                 .collect { status -> _uiState.update { it.copy(cardBill = status) } }
+        }
+    }
+
+    /** A loan's EMIs and the bills that could be one; null for any other account. */
+    private fun observeLoanEmi() {
+        viewModelScope.launch {
+            combine(
+                accountBalanceRepository.getLatestBalanceFlow(bankName, accountLast4),
+                subscriptionRepository.getAllSubscriptions()
+            ) { account, bills ->
+                if (account?.isLoan == true) LoanEmi.of(bills, IgnoredAccountsStore.keyFor(bankName, accountLast4)) else null
+            }.collect { emi -> _uiState.update { it.copy(loanEmi = emi) } }
+        }
+    }
+
+    /** Links the bill [id] to this loan as its EMI; null unlinks it. */
+    fun linkEmi(id: Long?) {
+        viewModelScope.launch {
+            subscriptionRepository.linkToLoan(IgnoredAccountsStore.keyFor(bankName, accountLast4), id)
         }
     }
 
@@ -94,7 +121,7 @@ class AccountDetailViewModel @Inject constructor(
 
     /** Called when the screen resumes: a statement may have closed since. */
     fun refreshDate() {
-        today.value = LocalDate.now()
+        _today.value = LocalDate.now()
     }
 
     /** "Update value" on an investment account; see [AccountBalanceRepository.updateInvestment]. */
@@ -359,6 +386,24 @@ internal fun billedUnbilled(
     return (owed - unbilled) to unbilled
 }
 
+/** A loan's "EMI" row: the bills [linked] to it, and the ones it [canLink], instalment plans first. */
+data class LoanEmi(val linked: List<SubscriptionEntity>, val canLink: List<SubscriptionEntity>) {
+    companion object {
+        fun of(bills: List<SubscriptionEntity>, loanAccount: String): LoanEmi {
+            val shown = bills.filter { it.direction == SubscriptionDirection.EXPENSE && it.state != SubscriptionState.HIDDEN }
+            return LoanEmi(
+                // Two only after their loans were merged or a backup was. A plan paid in full stays, as
+                // "12 of 12 paid"; one ended early goes, as nothing more is due on it.
+                linked = shown.filter {
+                    it.loanAccount == loanAccount &&
+                        (it.state == SubscriptionState.ACTIVE || it.totalPayments?.let { total -> it.paymentsMade >= total } == true)
+                },
+                canLink = shown.filter { it.state == SubscriptionState.ACTIVE }.sortedBy { it.totalPayments == null }
+            )
+        }
+    }
+}
+
 data class AccountDetailUiState(
     val bankName: String = "",
     val accountLast4: String = "",
@@ -375,6 +420,7 @@ data class AccountDetailUiState(
     val billedOutstanding: BigDecimal? = null,
     val unbilledOutstanding: BigDecimal? = null,
     val cardBill: CardBillStatus? = null,
+    val loanEmi: LoanEmi? = null,
     /** What was put into an investment account; null for any other, or when not known. */
     val invested: BigDecimal? = null,
 ) {

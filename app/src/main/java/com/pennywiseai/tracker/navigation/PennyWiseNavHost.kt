@@ -429,6 +429,7 @@ fun PennyWiseNavHost(
                     entry<AccountDetail> { key ->
                         com.pennywiseai.tracker.presentation.accounts.AccountDetailScreen(
                             onNavigateBack = { backStack.pop(key) },
+                            onAddBill = { backStack.navigate(AddTransaction(form = AddForm.SUBSCRIPTION)) },
                             onTransactionClick = { id ->
                                 backStack.navigate(TransactionDetail(id))
                             },

@@ -415,7 +415,7 @@ private class AndroidBackupConversion(private val database: JsonObject, private 
         require(state in setOf("ACTIVE", "PAUSED", "CANCELLED", "HIDDEN", "ENDED"))
         val parsedCadence = SubscriptionCadence.parse(row.string("billingCycle"))
         val cadence = parsedCadence ?: SubscriptionCadence.MONTHLY.takeIf { direction == "INCOME" }
-        if (row.hasAny("totalPayments") || row.primitive("paymentsMade")?.intOrNull?.let { it > 0 } == true ||
+        if (row.hasAny("totalPayments", "loanAccount") || row.primitive("paymentsMade")?.intOrNull?.let { it > 0 } == true ||
             (row.hasAny("billingCycle") && parsedCadence == null)
         ) omitted++
         val created = row.string("createdAt")?.let(::moment) ?: 0L

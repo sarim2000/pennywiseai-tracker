@@ -65,6 +65,7 @@ fun SubscriptionTabContent(
     var showBillingCycleMenu by remember { mutableStateOf(false) }
     var showAccountMenu by remember { mutableStateOf(false) }
     var moreOpen by rememberSaveable { mutableStateOf(false) }
+    var saveBarHeight by remember { mutableIntStateOf(0) }
     // "Already paid" reaching the plan's end can't be saved: keep it in view.
     val moreExpanded = moreOpen || uiState.paymentsMadeError
     val isIncome = uiState.direction == SubscriptionDirection.INCOME
@@ -75,6 +76,7 @@ fun SubscriptionTabContent(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
+                .aboveSaveBar(saveBarHeight)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Dimensions.Padding.content, vertical = Dimensions.Padding.content),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
@@ -288,6 +290,7 @@ fun SubscriptionTabContent(
                     viewModel.saveSubscription(onSuccess = onSave)
                 }
             },
+            onHeight = { saveBarHeight = it },
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }

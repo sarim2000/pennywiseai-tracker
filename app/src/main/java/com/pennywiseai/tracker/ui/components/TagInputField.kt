@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.tracker.R
+import com.pennywiseai.tracker.ui.text.RegisterTextFieldCommit
 import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.Spacing
 
@@ -37,8 +38,8 @@ import com.pennywiseai.tracker.ui.theme.Spacing
  * Free-text tag picker. Shows the currently selected tags as removable chips,
  * a text field for typing, and live suggestions drawn from existing tags. The
  * typed value can either match an existing tag (select) or be committed as a
- * brand-new tag (create) via the IME action, the add icon, or the "Create"
- * suggestion chip.
+ * brand-new tag (create) via the IME action, the add icon, the "Create"
+ * suggestion chip, or the form's own Save.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -61,6 +62,8 @@ fun TagInputField(
         }
         inputState.clearText()
     }
+    // A name typed but not added yet is meant as a tag: Save takes it too (#2026).
+    RegisterTextFieldCommit { commit(inputState.text.toString()) }
 
     val trimmed = input.trim()
     val suggestions = remember(input, allTags, selectedTags) {

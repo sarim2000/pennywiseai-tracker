@@ -335,19 +335,16 @@
     <string name="loan_detail_amount_label">Amount</string>
     <string name="loan_detail_add">Add</string>
 
-    <!-- Card bill on a credit card's page (Safe to spend sets it aside) -->
     <!-- A loan account's row for the bill that pays it off -->
     <string name="loan_emi_title">EMI</string>
     <string name="loan_emi_link">Choose the bill that pays this loan</string>
-    <string name="loan_emi_add">Add the EMI as a subscription, then link it here</string>
+    <string name="loan_emi_add">Add the bill that pays this loan</string>
+    <string name="loan_emi_add_bill">Add a bill</string>
     <string name="loan_emi_edit">Choose EMI</string>
-    <string name="loan_emi_none">No EMI</string>
+    <string name="loan_emi_unlink">Unlink EMI</string>
     <!-- In the list of bills, one another loan uses: ₹24,500 · pays HDFC Bank ••1234 -->
     <string name="loan_emi_other_loan">%1$s · pays %2$s</string>
-    <!-- Home loan EMI · ₹24,500 -->
-    <string name="loan_emi_linked">%1$s · %2$s</string>
-    <!-- Home loan EMI · ₹24,500 due 10 Jan -->
-    <string name="loan_emi_linked_due">%1$s · %2$s due %3$s</string>
+    <!-- Card bill on a credit card's page (Safe to spend sets it aside) -->
     <string name="card_bill_title">Card bill</string>
     <string name="card_bill_edit">Edit card bill</string>
     <string name="card_bill_due">%1$s due %2$s</string>

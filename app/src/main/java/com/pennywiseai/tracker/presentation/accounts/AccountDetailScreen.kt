@@ -66,6 +66,8 @@ fun AccountDetailScreen(
     onTransactionClick: (Long) -> Unit,
     /** This account's transactions from the first day to the last, in the currency given. */
     onOpenTransactions: (accountKey: String, start: LocalDate, end: LocalDate, currency: String) -> Unit = { _, _, _, _ -> },
+    /** Opens the form for a new bill, such as a loan's EMI. */
+    onAddBill: () -> Unit = {},
     viewModel: AccountDetailViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -173,7 +175,7 @@ fun AccountDetailScreen(
 
             uiState.loanEmi?.let { emi ->
                 item(key = "loan_emi") {
-                    LoanEmiCard(emi = emi, onLink = viewModel::linkEmi)
+                    LoanEmiCard(emi = emi, onLink = viewModel::linkEmi, onAddBill = onAddBill)
                 }
             }
 

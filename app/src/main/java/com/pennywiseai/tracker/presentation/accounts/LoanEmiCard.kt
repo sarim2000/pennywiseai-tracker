@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventRepeat
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,17 +42,20 @@ import com.pennywiseai.tracker.ui.theme.Dimensions
 import com.pennywiseai.tracker.ui.theme.PennyWiseText
 import com.pennywiseai.tracker.ui.theme.Spacing
 import com.pennywiseai.tracker.utils.CurrencyFormatter
+import java.time.LocalDate
 
-/** A loan's "EMI" row: what's due next, how much is paid and when it ends. A tap picks the bill that pays it (#2027). */
+/** A loan's "EMI" row: what's due next, how much is paid and when it ends. A tap picks the bill that pays it, or adds one (#2027). */
 @Composable
-fun LoanEmiCard(emi: LoanEmi, onLink: (Long?) -> Unit) {
+fun LoanEmiCard(emi: LoanEmi, onLink: (Long?) -> Unit, onAddBill: () -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val canChoose = emi.canLink.isNotEmpty() || emi.linked.isNotEmpty()
+    val today = LocalDate.now()
+    val overdue = emi.linked.any { it.isOverdueEmi(today) }
     Box(Modifier.fillMaxWidth()) {
         PennyWiseCardV2(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = Spacing.md,
-            onClick = if (canChoose) ({ choosing = true }) else null
+            onClick = { if (canChoose) choosing = true else onAddBill() }
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -58,8 +63,8 @@ fun LoanEmiCard(emi: LoanEmi, onLink: (Long?) -> Unit) {
             ) {
                 IconTile(
                     icon = Icons.Default.EventRepeat,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    containerColor = if (overdue) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = if (overdue) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
                     Text(
@@ -75,16 +80,15 @@ fun LoanEmiCard(emi: LoanEmi, onLink: (Long?) -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    emi.linked.forEach { LinkedEmi(it) }
+                    emi.linked.forEach { LinkedEmi(it, today) }
                 }
-                if (canChoose) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = stringResource(R.string.loan_emi_edit),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(Dimensions.Icon.inline)
-                    )
-                }
+                Icon(
+                    imageVector = if (canChoose) Icons.Default.Edit else Icons.Default.Add,
+                    // With no bills, the text already says what a tap does.
+                    contentDescription = if (canChoose) stringResource(R.string.loan_emi_edit) else null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(Dimensions.Icon.inline)
+                )
             }
         }
         DropdownMenu(shape = MaterialTheme.shapes.large, expanded = choosing, onDismissRequest = { choosing = false }) {
@@ -92,16 +96,6 @@ fun LoanEmiCard(emi: LoanEmi, onLink: (Long?) -> Unit) {
                 onLink(id)
                 choosing = false
             }
-            SelectableDropdownMenuItem(
-                selected = emi.linked.isEmpty(),
-                shapes = MenuDefaults.itemShape(0, 1),
-                colors = MenuDefaults.selectableItemColors(containerColor = Color.Transparent),
-                text = { Text(stringResource(R.string.loan_emi_none)) },
-                onClick = { pick(null) },
-                leadingIcon = { Icon(Icons.Default.Block, contentDescription = null) },
-                selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) }
-            )
-            HorizontalDivider()
             emi.canLink.forEachIndexed { index, bill ->
                 SelectableDropdownMenuItem(
                     selected = emi.linked.any { it.id == bill.id },
@@ -119,8 +113,8 @@ fun LoanEmiCard(emi: LoanEmi, onLink: (Long?) -> Unit) {
                                     amount,
                                     AccountBalanceEntity.accountLabel(otherLoan.substringBeforeLast('_'), otherLoan.substringAfterLast('_'))
                                 ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                // No colour of its own: the selected row's fill needs the row's.
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
                     },
@@ -129,21 +123,49 @@ fun LoanEmiCard(emi: LoanEmi, onLink: (Long?) -> Unit) {
                     selectedLeadingIcon = { Icon(Icons.Default.Check, contentDescription = null) }
                 )
             }
+            if (emi.canLink.isNotEmpty()) HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.loan_emi_add_bill)) },
+                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+                onClick = {
+                    choosing = false
+                    onAddBill()
+                }
+            )
+            if (emi.linked.isNotEmpty()) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.loan_emi_unlink)) },
+                    leadingIcon = { Icon(Icons.Default.LinkOff, contentDescription = null) },
+                    onClick = { pick(null) }
+                )
+            }
         }
     }
 }
 
+/** A paid-off plan keeps its last date, which is no longer due. */
+private fun SubscriptionEntity.emiDue(): LocalDate? = nextPaymentDate?.takeUnless { RecurringCharge.isPlanDone(this) }
+
+private fun SubscriptionEntity.isOverdueEmi(today: LocalDate) = emiDue()?.isBefore(today) == true
+
 @Composable
-private fun LinkedEmi(bill: SubscriptionEntity) {
+private fun LinkedEmi(bill: SubscriptionEntity, today: LocalDate) {
     val amount = CurrencyFormatter.formatCurrency(bill.amount, bill.currency)
-    val due = bill.nextPaymentDate?.takeUnless { RecurringCharge.isPlanDone(bill) }
-    Text(
-        text = if (due == null) stringResource(R.string.loan_emi_linked, bill.merchantName, amount)
-        else stringResource(R.string.loan_emi_linked_due, bill.merchantName, amount, due.format(SHORT_DATE)),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    paymentsProgress(bill)?.let { progress ->
-        Text(progress, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val due = bill.emiDue()
+    val overdue = bill.isOverdueEmi(today)
+    if (!RecurringCharge.isPlanDone(bill)) {
+        Text(
+            text = when {
+                due == null -> amount
+                overdue -> stringResource(R.string.card_bill_overdue, amount, due.format(SHORT_DATE))
+                else -> stringResource(R.string.card_bill_due, amount, due.format(SHORT_DATE))
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+        )
+    }
+    // What's left isn't said: with interest it's more than the Outstanding above, and would look wrong there.
+    listOfNotNull(bill.merchantName, paymentsProgress(bill, withLeft = false)).forEach {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

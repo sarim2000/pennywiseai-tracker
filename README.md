@@ -48,7 +48,7 @@ Your bank already texts you every transaction. PennyWise reads those SMS on your
 - **🤖 Smart SMS Parsing** — <!-- BANKS_SUMMARY -->191 banks across 27 countries<!-- /BANKS_SUMMARY --> with real-time detection of incoming SMS; SMS from banks we don't support yet, and notifications from apps you pick, become suggested transactions
 - **🌍 Multi-Currency** — Per-account currency, live exchange rates, and totals that never mix currencies
 - **🏦 Accounts, Cards & Loans** — Live balances from SMS, balance history, discrepancy fixes, low-balance alerts, account merge, a per-currency Net Worth screen, loans by person, and bill splits with UPI QR requests
-- **📥 Statement Import** — PDF (including password-protected), Excel and CSV statements with column mapping, preview and balance check
+- **📥 Statement Import** — PDF (including password-protected), Excel and CSV statements with column mapping, preview and balance check; a [CSV layout](docs/csv-import.md) for anything else
 - **🧾 Receipts** — Attach photos or PDF receipts to a transaction; scan a receipt photo to fill in the amount, date and shop, read on your device by Tesseract *(Standard Android build only; not in the F-Droid build)*
 - **🏷️ Categories, Tags & Smart Rules** — Sub-categories, emoji icons, renamable built-ins, learned merchant categories, and rules with multiple conditions and actions ([rules reference](docs/rules.md))
 

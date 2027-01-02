@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Safe to spend widget. Its name and "%1$s a day" are Home's strings. -->
+    <!-- Label over the whole amount left; %1$s is a date like "31 Jan". -->
+    <!-- Sample figure in the widget picker. -->
+</resources>

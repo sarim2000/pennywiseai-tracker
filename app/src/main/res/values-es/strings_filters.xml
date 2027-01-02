@@ -16,6 +16,7 @@
     <string name="filter_type_spending">Gastos (Gasto + Tarjeta)</string>
     <string name="filter_type_transfer">Transferencia</string>
     <string name="filter_type_investment">Inversión</string>
+    <!-- Account filter: show only the picked account, or every account but the picked ones -->
     <!-- Account types -->
     <string name="account_type_savings">Ahorros</string>
     <string name="account_type_current">Corriente</string>

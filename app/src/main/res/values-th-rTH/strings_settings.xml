@@ -231,6 +231,7 @@
     <!-- Settings hub: the profile block and shortcut tiles -->
     <!-- %1$d = position of the color in the picker, e.g. 3 -->
     <!-- Settings hub: what each page holds. Keep to one line. -->
+    <!-- Toast when the launcher can't place a widget itself -->
     <!-- Settings pages: the short explanation at the top of each page -->
     <!-- Settings pages: groups and rows -->
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
@@ -396,7 +397,6 @@
     <!-- AI Features -->
     <string name="faq_ai_section">ฟีเจอร์ AI</string>
     <string name="faq_ai_download_question">ทำไมต้องดาวน์โหลดโมเดล AI?</string>
-    <string name="faq_ai_download_answer">โมเดลขนาด 750MB ช่วยให้แชทเรื่องค่าใช้จ่ายได้ในเครื่อง โดยไม่ส่งข้อมูลไปเซิร์ฟเวอร์ไหนเลย จึงเป็นส่วนตัวเต็มที่</string>
     <string name="faq_ai_ask_question">ถามผู้ช่วย AI เรื่องอะไรได้บ้าง?</string>
     <string name="faq_ai_ask_answer">ถามเรื่องรูปแบบการใช้จ่าย คำแนะนำเรื่องงบประมาณ สรุปธุรกรรม และคำถามการเงินทั่วไปจากข้อมูลของคุณได้</string>
     <!-- Account Management -->

@@ -4,5 +4,6 @@
     <!-- FY = financial year (India: April to March) -->
     <!-- Transaction type filter -->
     <!-- Analytics only: expense + credit-card spend shown together -->
+    <!-- Account filter: show only the picked account, or every account but the picked ones -->
     <!-- Account types -->
 </resources>

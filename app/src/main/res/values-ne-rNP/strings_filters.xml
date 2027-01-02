@@ -16,6 +16,7 @@
     <string name="filter_type_spending">खर्च (खर्च + कार्ड)</string>
     <string name="filter_type_transfer">स्थानान्तरण</string>
     <string name="filter_type_investment">लगानी</string>
+    <!-- Account filter: show only the picked account, or every account but the picked ones -->
     <!-- Account types -->
     <string name="account_type_savings">बचत</string>
     <string name="account_type_current">चल्ती</string>

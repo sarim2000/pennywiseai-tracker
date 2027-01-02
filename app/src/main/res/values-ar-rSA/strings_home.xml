@@ -210,6 +210,7 @@
     <string name="balance_card_change_currency">تغيير العملة</string>
     <string name="balance_card_summary_income">الدخل</string>
     <string name="balance_card_summary_expenses">المصروفات</string>
+    <!-- Under an amount: what was bought on credit cards this month, not part of Expenses. -->
     <string name="balance_card_summary_lent">أقرضت</string>
     <string name="balance_card_summary_saved">ادّخرت</string>
     <!-- TalkBack: what tapping a figure does ("double tap to see its transactions") -->
@@ -539,6 +540,10 @@
     <string name="safe_to_spend_overdue">متأخرة، كانت تستحق في %1$s</string>
     <string name="safe_to_spend_card_bill">فاتورة البطاقة · %1$s</string>
     <string name="safe_to_spend_cards_incomplete">لم تُخصم بعد: %1$s. اضغط لإضافة يوم الاستحقاق ومبلغ الكشف.</string>
+    <!-- Short button and Ask prompt; opens the "Can I afford this?" check. -->
+    <!-- %1$s amount left, %2$s amount a day, %3$s date -->
+    <!-- %1$s amount, %2$s date -->
+    <!-- %1$s goal name, %2$s amount -->
     <plurals name="safe_to_spend_incomplete">
         <item quantity="zero">كل فواتير البطاقات مخصومة</item>
         <item quantity="one">غير مكتمل: %1$d فاتورة بطاقة لم تُخصم</item>

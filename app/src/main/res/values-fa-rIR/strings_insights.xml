@@ -4,6 +4,7 @@
     <string name="home_section_insights">بینش‌ها</string>
     <!-- Insights screen -->
     <string name="insights_title">بینش‌های مالی</string>
+    <!-- Under "Money insights", on the row that opens it -->
     <string name="insights_this_cycle">این دوره</string>
     <string name="insights_spent">خرج‌شده</string>
     <string name="insights_income">درآمد</string>

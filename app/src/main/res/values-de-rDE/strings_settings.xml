@@ -242,6 +242,7 @@
     <!-- Settings hub: the profile block and shortcut tiles -->
     <!-- %1$d = position of the color in the picker, e.g. 3 -->
     <!-- Settings hub: what each page holds. Keep to one line. -->
+    <!-- Toast when the launcher can't place a widget itself -->
     <!-- Settings pages: the short explanation at the top of each page -->
     <!-- Settings pages: groups and rows -->
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
@@ -404,7 +405,6 @@
     <!-- AI Features -->
     <string name="faq_ai_section">KI-Funktionen</string>
     <string name="faq_ai_download_question">Warum muss ich das KI-Modell herunterladen?</string>
-    <string name="faq_ai_download_answer">Das 750MB Modell ermöglicht auf dem Gerät einen Chat über Ihre Kosten, ohne Daten an einen Server zu senden und somit die vollständige Privatsphäre zu gewährleisten.</string>
     <string name="faq_ai_ask_question">Was kann ich den Assistenten der KI fragen?</string>
     <string name="faq_ai_ask_answer">Sie können Fragen zu Ausgabenmuster, Budgetberatung, Transaktionszusammenfassungen und allgemeinen finanziellen Fragen auf der Grundlage Ihrer Daten stellen.</string>
     <!-- Account Management -->

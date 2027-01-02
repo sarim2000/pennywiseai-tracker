@@ -240,6 +240,7 @@
     <!-- Settings hub: the profile block and shortcut tiles -->
     <!-- %1$d = position of the color in the picker, e.g. 3 -->
     <!-- Settings hub: what each page holds. Keep to one line. -->
+    <!-- Toast when the launcher can't place a widget itself -->
     <!-- Settings pages: the short explanation at the top of each page -->
     <!-- Settings pages: groups and rows -->
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
@@ -407,7 +408,6 @@
     <!-- AI Features -->
     <string name="faq_ai_section">AI फ़ीचर्स</string>
     <string name="faq_ai_download_question">मुझे AI मॉडल डाउनलोड क्यों करना होगा?</string>
-    <string name="faq_ai_download_answer">750MB का यह मॉडल आपके खर्चों के बारे में फ़ोन पर ही चैट करने देता है, बिना किसी सर्वर पर डेटा भेजे, ताकि आपकी प्राइवेसी पूरी तरह बनी रहे।</string>
     <string name="faq_ai_ask_question">मैं AI सहायक से क्या पूछ सकता हूँ?</string>
     <string name="faq_ai_ask_answer">आप अपने डेटा के आधार पर खर्च के पैटर्न, बजट सलाह, लेन-देन के सारांश और पैसों से जुड़े आम सवाल पूछ सकते हैं।</string>
     <!-- Account Management -->

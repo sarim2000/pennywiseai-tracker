@@ -59,6 +59,10 @@
     <string name="txn_detail_action_confirm">Valider</string>
     <string name="txn_detail_more_actions">Plus d\'actions</string>
     <string name="txn_detail_menu_add_to_group">Ajouter au groupe</string>
+    <!-- Undoes "Mark as transfer" on a payment paired with another one (#801) -->
+    <!-- Asked about a payment whose bank message named no account (#801) -->
+    <!-- %1$s is the bank's name -->
+    <!-- The transactions list's filter for payments with no account -->
     <string name="txn_detail_menu_duplicate">Dupliquer</string>
     <!-- Opens the transactions list for this merchant; %1$s is its name -->
     <!-- Opens the transactions list for this category; %1$s is its name -->
@@ -80,6 +84,9 @@
     <!-- Part of a loan-linked transaction that counts as the user's own income. %1$s = formatted amount -->
     <string name="txn_detail_receipt_full_screen">Reçu en plein écran</string>
     <string name="txn_detail_close">Fermer</string>
+    <!-- A bank debit that paid a credit card bill. Switch: whether budgets for all spending count it. -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
     <string name="txn_detail_exclude_analytics_title">Exclure des analyses</string>
     <string name="txn_detail_exclude_analytics_subtitle">Gardée dans l’historique &amp; équilibre, ignorée dans les statistiques de dépenses</string>
     <plurals name="txn_detail_split_categories">
@@ -111,6 +118,9 @@
     <string name="txn_detail_receipt_tap_to_view">Appuyer pour voir</string>
     <string name="txn_detail_sms_hide">Masquer les SMS</string>
     <string name="txn_detail_sms_show">Afficher les SMS originaux</string>
+    <!-- "Read message again": reads a transaction's own bank message with the current app version -->
+    <!-- %1$s is the old value, e.g. "Was ₹25" -->
+    <!-- %1$s and %2$s are transaction types, e.g. Expense and Transfer -->
     <string name="txn_detail_field_amount">Montant</string>
     <string name="txn_detail_field_merchant">Commerçant</string>
     <string name="txn_detail_field_alias">Afficher l\'alias (facultatif)</string>
@@ -172,6 +182,7 @@
     <string name="txn_list_undo">Annuler</string>
     <string name="txn_list_selected_count">%1$d sélectionné</string>
     <string name="txn_list_exit_selection">Quitter la sélection</string>
+    <!-- Menu item and title: pick transactions to edit together. -->
     <string name="txn_list_mark_as_transfer">Marquer comme transfert</string>
     <string name="txn_list_change_category">Changer de catégorie</string>
     <string name="txn_list_add_to_group">Ajouter au groupe</string>
@@ -270,6 +281,8 @@
     <string name="add_sub_no_account_hint">N\'affectera aucun solde</string>
     <string name="add_error_transfer_select_accounts">Sélectionnez à la fois un compte From et To</string>
     <string name="add_error_transfer_same_account">Les comptes de et vers les comptes doivent être différents</string>
+    <!-- Second amount of a transfer between accounts in different currencies: what reached the To account -->
+    <!-- %1$s is a rate such as "$1 = ₹84.20" -->
     <string name="add_error_save_transaction">Échec de l\'enregistrement de la transaction</string>
     <string name="add_error_save_transfer">Échec de l\'enregistrement du transfert</string>
     <string name="add_error_save_subscription">Échec de l\'enregistrement de l\'abonnement</string>

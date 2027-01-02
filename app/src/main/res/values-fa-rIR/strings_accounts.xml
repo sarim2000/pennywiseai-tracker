@@ -129,6 +129,7 @@
     <string name="manage_accounts_empty_title">حسابی وجود ندارد</string>
     <string name="manage_accounts_empty_description">برای شروع ردیابی، اولین حساب بانکی خود را اضافه کنید.</string>
     <string name="manage_accounts_section_bank">حساب‌های بانکی</string>
+    <!-- The sheet that picks an account for a new transaction -->
     <string name="manage_accounts_section_unlinked_cards">کارت‌های متصل‌نشده</string>
     <string name="manage_accounts_section_credit_cards">کارت‌های اعتباری</string>
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
@@ -144,6 +145,7 @@
     <string name="manage_accounts_reassign_keep">به همین شکل بماند</string>
     <string name="manage_accounts_hidden_badge">نادیده گرفته‌شده</string>
     <string name="manage_accounts_outstanding">باقیمانده</string>
+    <!-- A card paid more than its bill: what the bank owes the user back -->
     <string name="manage_accounts_credit_limit">سقف اعتبار</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
     <string name="manage_accounts_limit_used">%1$d %% از سقف %2$s استفاده شده است</string>
@@ -204,7 +206,6 @@
     <string name="manage_accounts_new_balance">موجودی جدید</string>
     <string name="manage_accounts_update_credit_card">به‌روزرسانی کارت اعتباری</string>
     <string name="manage_accounts_outstanding_balance">مانده بدهی</string>
-    <string name="manage_accounts_outstanding_balance_hint">مبلغ بدهی فعلی روی کارت</string>
     <string name="manage_accounts_loan_outstanding_hint">مبلغ باقیمانده بدهی وام</string>
     <string name="manage_accounts_credit_limit_hint">سقف اعتبار کل کارت</string>
     <string name="manage_accounts_available_credit_label">اعتبار در دسترس:</string>
@@ -299,6 +300,8 @@
     <string name="loan_detail_enter_amount">مبلغ را وارد کنید</string>
     <string name="loan_detail_amount_label">مبلغ</string>
     <string name="loan_detail_add">افزودن</string>
+    <!-- A loan account's row for the bill that pays it off -->
+    <!-- In the list of bills, one another loan uses: ₹24,500 · pays HDFC Bank ••1234 -->
     <!-- Card bill on a credit card's page (Safe to spend sets it aside) -->
     <string name="card_bill_title">صورتحساب کارت</string>
     <string name="card_bill_edit">ویرایش صورتحساب کارت</string>
@@ -325,4 +328,6 @@
     <string name="net_worth_assets">حساب‌ها</string>
     <string name="net_worth_cards">کارت‌های اعتباری</string>
     <string name="net_worth_loans">وام‌ها</string>
+    <!-- Opens the list of payments whose bank message named no account (#801) -->
+    <!-- Account menu: new messages from this bank with no account number no longer go to this account -->
 </resources>

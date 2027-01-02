@@ -144,6 +144,7 @@
     <!-- Link under budget_rollover_incomplete; opens the Exchange Rates screen -->
     <!-- Shown while a budget is in the period rollover was turned on in, which carries nothing in -->
     <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
+    <!-- Which accounts, or which profile, a budget counts spending from (#1750) -->
     <string name="budget_edit_category_limits">Límites por categoría (opcional)</string>
     <string name="budget_edit_no_categories">No hay categorías. Este presupuesto seguirá todos los gastos.</string>
     <string name="budget_edit_unallocated">Sin asignar: %1$s</string>
@@ -278,6 +279,7 @@
     <string name="subscriptions_edit_pick_account">Elegir cuenta</string>
     <string name="subscriptions_edit_save">Guardar</string>
     <!-- A plan that ends after a set number of payments (#1061). %1$d = paid, %2$d = total, %3$s = amount left -->
+    <!-- %1$s is subscriptions_payments_progress: 3 of 12 paid · ₹4,500 left · ends Sep 2027 -->
     <!-- Mark-as-paid results (snackbar); %1$s = merchant, %2$s = next payment date -->
     <string name="subscriptions_msg_marked_paid">%1$s marcada como pagada · próximo ciclo el %2$s</string>
     <string name="subscriptions_msg_linked">%1$s vinculada · próximo ciclo el %2$s</string>

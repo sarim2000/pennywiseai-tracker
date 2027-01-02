@@ -159,6 +159,7 @@
     <!-- Link under budget_rollover_incomplete; opens the Exchange Rates screen -->
     <!-- Shown while a budget is in the period rollover was turned on in, which carries nothing in -->
     <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
+    <!-- Which accounts, or which profile, a budget counts spending from (#1750) -->
     <string name="budget_edit_category_limits">Ліміты па катэгорыях (неабавязкова)</string>
     <string name="budget_edit_no_categories">Катэгорыі не дададзены. Гэты бюджэт будзе ўлічваць усе выдаткі.</string>
     <string name="budget_edit_unallocated">Не размеркавана: %1$s</string>
@@ -299,6 +300,7 @@
     <string name="subscriptions_edit_pick_account">Абраць рахунак</string>
     <string name="subscriptions_edit_save">Захаваць</string>
     <!-- A plan that ends after a set number of payments (#1061). %1$d = paid, %2$d = total, %3$s = amount left -->
+    <!-- %1$s is subscriptions_payments_progress: 3 of 12 paid · ₹4,500 left · ends Sep 2027 -->
     <!-- Mark-as-paid results (snackbar); %1$s = merchant, %2$s = next payment date -->
     <string name="subscriptions_msg_marked_paid">%1$s пазначана як аплачаная · наступны цыкл %2$s</string>
     <string name="subscriptions_msg_linked">%1$s прывязана · наступны цыкл %2$s</string>

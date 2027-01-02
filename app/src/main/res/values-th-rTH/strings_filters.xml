@@ -16,6 +16,7 @@
     <string name="filter_type_spending">การใช้จ่าย (ค่าใช้จ่าย + บัตร)</string>
     <string name="filter_type_transfer">โอน</string>
     <string name="filter_type_investment">การลงทุน</string>
+    <!-- Account filter: show only the picked account, or every account but the picked ones -->
     <!-- Account types -->
     <string name="account_type_savings">การออม</string>
     <string name="account_type_current">กระแสรายวัน</string>

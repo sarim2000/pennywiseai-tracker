@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ══ Profiles: Personal, Business and the user's own, such as Father ══ -->
+    <!-- Last item of the profile menu on Home -->
+    <!-- An account\'s menu -->
+    <!-- Add or edit -->
+    <!-- Under an account. %1$s = the profile it belongs to -->
+    <!-- Delete. %1$s = profile name -->
+</resources>

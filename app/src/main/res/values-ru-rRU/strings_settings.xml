@@ -261,6 +261,7 @@
     <!-- Settings hub: the profile block and shortcut tiles -->
     <!-- %1$d = position of the color in the picker, e.g. 3 -->
     <!-- Settings hub: what each page holds. Keep to one line. -->
+    <!-- Toast when the launcher can't place a widget itself -->
     <!-- Settings pages: the short explanation at the top of each page -->
     <!-- Settings pages: groups and rows -->
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
@@ -432,7 +433,6 @@
     <!-- AI Features -->
     <string name="faq_ai_section">Функции AI</string>
     <string name="faq_ai_download_question">Зачем мне нужно скачать модель ИИ?</string>
-    <string name="faq_ai_download_answer">Модель 750MB позволяет общаться на устройстве без отправки данных на сервер, обеспечивая полную конфиденциальность.</string>
     <string name="faq_ai_ask_question">Что я могу спросить помощника ИИ?</string>
     <string name="faq_ai_ask_answer">На основе данных вы можете задать параметры расходов, бюджетные консультации, резюме транзакций и общие финансовые вопросы.</string>
     <!-- Account Management -->

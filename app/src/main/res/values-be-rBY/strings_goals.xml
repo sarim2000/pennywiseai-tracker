@@ -10,6 +10,7 @@
     <string name="goals_empty_action">Стварыць мэту</string>
     <string name="goals_archived_row">У архіве (%1$d)</string>
     <string name="goals_archived_title">Мэты ў архіве</string>
+    <!-- Under the goals listed for the profile chosen on Home (#1695) -->
     <string name="goals_unarchive">Вярнуць з архіва</string>
     <string name="goals_amount_of">%1$s з %2$s</string>
     <string name="goals_per_month">%1$s/мес.</string>

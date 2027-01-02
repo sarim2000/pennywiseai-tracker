@@ -240,6 +240,7 @@
     <!-- Settings hub: the profile block and shortcut tiles -->
     <!-- %1$d = position of the color in the picker, e.g. 3 -->
     <!-- Settings hub: what each page holds. Keep to one line. -->
+    <!-- Toast when the launcher can't place a widget itself -->
     <!-- Settings pages: the short explanation at the top of each page -->
     <!-- Settings pages: groups and rows -->
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
@@ -406,7 +407,6 @@
     <!-- AI Features -->
     <string name="faq_ai_section">Vipengele vya AI</string>
     <string name="faq_ai_download_question">Kwa nini nahitaji kupakua modeli ya AI?</string>
-    <string name="faq_ai_download_answer">Modeli ya 750MB inawezesha gumzo kuhusu matumizi yako kwenye kifaa bila kutuma data kwa seva yoyote, hivyo faragha kamili.</string>
     <string name="faq_ai_ask_question">Naweza kumuuliza msaidizi wa AI nini?</string>
     <string name="faq_ai_ask_answer">Unaweza kuuliza kuhusu mwenendo wa matumizi, ushauri wa bajeti, muhtasari wa miamala, na maswali ya jumla ya kifedha kulingana na data yako.</string>
     <!-- Account Management -->

@@ -31,6 +31,7 @@
     <string name="teach_settled">थपिएन: यो पहिल्यै छ, वा तपाईँको सेटिङले छोड्छ।</string>
     <string name="teach_booking_failed">थप्न सकिएन। यो अझै नचिनिएका SMS मा छ।</string>
     <string name="teach_format_changed">यो पठाउनेको नयाँ ढाँचा। यसलाई पनि सिकाउनुहोस्।</string>
+    <!-- Under a notification from an app the user tracks, next to the Teach button and the report icon -->
     <string name="teach_find_message">सन्देश खोज्नुहोस्</string>
     <string name="teach_picker_title">हालका पैसासम्बन्धी सन्देशहरू</string>
     <string name="teach_picker_body">तपाईँको इनबक्सबाट: पैसासँग मिल्दा तर तपाईँका कारोबारमा नभएका सन्देशहरू। केही पनि तपाईँको फोनबाट बाहिर जाँदैन।</string>

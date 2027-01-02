@@ -16,6 +16,7 @@
     <string name="filter_type_spending">Gastos (Despesa + Cartão)</string>
     <string name="filter_type_transfer">Transferência</string>
     <string name="filter_type_investment">Investimento</string>
+    <!-- Account filter: show only the picked account, or every account but the picked ones -->
     <!-- Account types -->
     <string name="account_type_savings">Economia</string>
     <string name="account_type_current">Atual</string>

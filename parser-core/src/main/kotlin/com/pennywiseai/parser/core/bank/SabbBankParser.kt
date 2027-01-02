@@ -96,6 +96,12 @@ class SabbBankParser : BankParser() {
 
     override fun extractTransactionType(message: String): TransactionType? {
         return when {
+            // The English title decides first: a name in the message can hold an Arabic keyword ("شركة سداد").
+            ENGLISH_TRANSFER_IN.containsMatchIn(message) -> TransactionType.INCOME
+            ENGLISH_PURCHASE.containsMatchIn(message) ||
+                ENGLISH_TRANSFER_OUT.containsMatchIn(message) ||
+                ENGLISH_ATM.containsMatchIn(message) -> TransactionType.EXPENSE
+
             // Incoming / deposit first so it wins over generic "حوالة"
             message.contains("حوالة راتب") -> TransactionType.INCOME   // salary credit
             message.contains("إيداع") -> TransactionType.INCOME
@@ -106,10 +112,6 @@ class SabbBankParser : BankParser() {
             message.contains("سحب") -> TransactionType.EXPENSE
             message.contains("خصم") -> TransactionType.EXPENSE
             message.contains("سداد") -> TransactionType.EXPENSE
-            ENGLISH_TRANSFER_IN.containsMatchIn(message) -> TransactionType.INCOME
-            ENGLISH_PURCHASE.containsMatchIn(message) ||
-                ENGLISH_TRANSFER_OUT.containsMatchIn(message) ||
-                ENGLISH_ATM.containsMatchIn(message) -> TransactionType.EXPENSE
             else -> null
         }
     }

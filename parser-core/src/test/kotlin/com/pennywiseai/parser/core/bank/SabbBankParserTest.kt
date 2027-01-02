@@ -213,6 +213,19 @@ class SabbBankParserTest {
                 )
             ),
             ParserTestCase(
+                name = "English incoming transfer from a name with an Arabic keyword",
+                message = "Fund Transfer Credited (sarie)\nFrom: شركة سداد\nTo: **9999\nAmount: SAR 25.00",
+                sender = "SAB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("25.00"),
+                    currency = "SAR",
+                    type = TransactionType.INCOME,
+                    merchant = "شركة سداد",
+                    accountLast4 = "9999",
+                    isFromCard = false
+                )
+            ),
+            ParserTestCase(
                 name = "A rejected transfer is not recorded",
                 message = "Funds Transfer Rejected (sarie)\nFrom: **9999\nTo: SAMPLE PERSON ONE\nAmount: SAR 150.00",
                 sender = "SAB",

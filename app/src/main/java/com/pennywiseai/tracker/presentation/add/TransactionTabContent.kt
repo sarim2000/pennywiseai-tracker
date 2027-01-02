@@ -152,6 +152,7 @@ fun TransactionTabContent(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
+                .aboveSaveBar()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Dimensions.Padding.content, vertical = Dimensions.Padding.content),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
@@ -570,6 +571,15 @@ fun TransactionTabContent(
         )
     }
 }
+
+/**
+ * While typing, ends a form's scrolling area above its [SaveBar], so the field being typed in
+ * scrolls clear of the bar instead of behind it. Otherwise the form runs on under the bar's fade.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun Modifier.aboveSaveBar(): Modifier =
+    if (WindowInsets.isImeVisible) padding(bottom = Dimensions.Component.fab + Spacing.lg + Spacing.sm) else this
 
 /**
  * Save, pinned to the bottom above the keyboard, with a save failure said right above it

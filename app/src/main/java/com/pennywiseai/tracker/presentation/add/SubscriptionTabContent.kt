@@ -75,6 +75,7 @@ fun SubscriptionTabContent(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
+                .aboveSaveBar()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Dimensions.Padding.content, vertical = Dimensions.Padding.content),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)

@@ -1,4 +1,0 @@
-• ICICI Bank: mandate setup messages are no longer logged as transactions, and iWish deposits are now correctly filed as investments
-• Pressing back twice quickly no longer crashes the app
-• Opening a goal no longer freezes while the app checks for widgets
-• Improved accuracy of money calculations at extreme decimal scales

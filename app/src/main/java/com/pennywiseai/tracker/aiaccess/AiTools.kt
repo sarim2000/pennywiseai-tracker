@@ -111,7 +111,7 @@ class AiTools @Inject constructor(
                 "list_accounts" -> balances.getAllLatestBalances().first().let { all ->
                     AiToolLogic.accounts(all, cardBills.observe(all.filter { it.isCreditCard }, LocalDate.now()).first())
                 }
-                "list_subscriptions" -> AiToolLogic.subscriptions(subscriptions.getActiveSubscriptions().first())
+                "list_subscriptions" -> AiToolLogic.subscriptions(subscriptions.getActiveSubscriptions().first(), balances.getAllLatestBalances().first())
                 "list_categories" -> AiToolLogic.categories(categories.getVisibleCategories().first())
                 "list_rules" -> return text(AiToolLogic.listRules(rules.getAllRules().first()), isError = false)
                 "list_budgets" -> budgetsGoals.listBudgets()

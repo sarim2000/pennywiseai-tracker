@@ -49,7 +49,6 @@ fun LoanEmiCard(emi: LoanEmi, onLink: (Long?) -> Unit) {
     Box(Modifier.fillMaxWidth()) {
         PennyWiseCardV2(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.extraLarge,
             contentPadding = Spacing.md,
             onClick = if (canChoose) ({ choosing = true }) else null
         ) {

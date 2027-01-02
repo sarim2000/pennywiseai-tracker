@@ -138,17 +138,22 @@ class AiToolLogicTest {
     fun `an EMI shows how much is paid and when it ends, a plain subscription doesn't`() {
         val emi = SubscriptionEntity(
             merchantName = "Synthetic EMI", amount = BigDecimal("1500"), currency = "INR",
-            nextPaymentDate = LocalDate.of(2099, 12, 5), totalPayments = 12, paymentsMade = 3, loanAccount = "Test_Bank_4821",
+            nextPaymentDate = LocalDate.of(2099, 12, 5), totalPayments = 12, paymentsMade = 3, loanAccount = "Test Bank_1234_4821",
         )
-        val rows = AiToolLogic.subscriptions(listOf(emi, emi.copy(totalPayments = null, paymentsMade = 0, loanAccount = null)))["subscriptions"]!!.jsonArray
+        val loan = AccountBalanceEntity(bankName = "Test Bank", accountLast4 = "1234_4821", balance = BigDecimal("9000"), timestamp = LocalDateTime.of(2026, 10, 12, 9, 0), accountType = "LOAN")
+        fun rows(account: AccountBalanceEntity) = AiToolLogic.subscriptions(
+            listOf(emi, emi.copy(totalPayments = null, paymentsMade = 0, loanAccount = null)), listOf(account)
+        )["subscriptions"]!!.jsonArray
+        val rows = rows(loan)
 
         val plan = rows[0].jsonObject["plan"]!!.jsonObject
         assertEquals("3", plan["payments_made"]!!.jsonPrimitive.content)
         assertEquals("12", plan["payments_total"]!!.jsonPrimitive.content)
         assertEquals("2100-08", plan["last_payment_month"]!!.jsonPrimitive.content)
         assertEquals(Json.parseToJsonElement("""{"amount":"13500.00","currency":"INR"}"""), plan["amount_left"])
-        assertEquals("Test_Bank ••4821", rows[0].jsonObject["loan_account"]!!.jsonPrimitive.content)
+        assertEquals("Test Bank ••4821", rows[0].jsonObject["loan_account"]!!.jsonPrimitive.content)
         assertFalse("plan" in rows[1].jsonObject || "loan_account" in rows[1].jsonObject)
+        assertFalse("loan_account" in rows(loan.copy(accountType = "SAVINGS"))[0].jsonObject)
     }
 
     @Test

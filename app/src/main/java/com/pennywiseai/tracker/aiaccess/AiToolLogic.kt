@@ -13,6 +13,7 @@ import com.pennywiseai.tracker.data.rules.RuleSharingCodec
 import com.pennywiseai.tracker.domain.model.rule.ActionType
 import com.pennywiseai.tracker.domain.model.rule.TransactionField
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
+import com.pennywiseai.tracker.domain.spending.CardBillStatus
 import com.pennywiseai.tracker.domain.spending.isShared
 import com.pennywiseai.tracker.domain.spending.myShare
 import com.pennywiseai.tracker.utils.sumByCurrency
@@ -80,6 +81,7 @@ object AiToolLogic {
         excludeCategories: List<String> = emptyList(),
         excludeTags: List<String> = emptyList(),
         subCategories: Map<String, List<String>> = emptyMap(),
+        shareNotes: Boolean = false,
     ): JsonObject {
         val q = query?.trim()?.lowercase().orEmpty()
         val excludedCategories = withSubCategories(excludeCategories, subCategories)
@@ -121,6 +123,9 @@ object AiToolLogic {
                         put("type", t.transactionType.name)
                         put("amount", money(t.amount, t.currency))
                         accountOf(t)?.let { put("account", it) }
+                        tagsById[t.id]?.let { names -> putJsonArray("tags") { names.forEach { add(it) } } }
+                        if (t.excludedFromAnalytics) put("excluded_from_analytics", true)
+                        if (shareNotes) t.description?.takeIf { it.isNotBlank() }?.let { put("note", it) }
                     })
                 }
             }
@@ -231,7 +236,8 @@ object AiToolLogic {
 
     private fun accountOf(t: TransactionEntity) = maskedAccount(t.bankName, t.accountNumber)
 
-    fun accounts(balances: List<AccountBalanceEntity>): JsonObject = buildJsonObject {
+    /** [bills] are the credit cards' bills, as entered by the user; a paid-off or unknown one shows nothing. */
+    fun accounts(balances: List<AccountBalanceEntity>, bills: List<CardBillStatus> = emptyList()): JsonObject = buildJsonObject {
         putJsonArray("accounts") {
             balances.forEach { b ->
                 add(buildJsonObject {
@@ -241,6 +247,19 @@ object AiToolLogic {
                     put(if (b.isCreditCard) "outstanding" else "balance", money(b.balance, b.currency))
                     b.creditLimit?.let { put("credit_limit", money(it, b.currency)) }
                     put("as_of", b.timestamp.toString())
+                    bills.firstOrNull { it.card.id == b.id }?.let { status ->
+                        status.bill?.let { bill ->
+                            putJsonObject("bill") {
+                                put("statement_amount", money(bill.amount, bill.currency))
+                                put("paid", money(bill.paid, bill.currency))
+                                put("left_to_pay", money(bill.remaining, bill.currency))
+                                put("statement_date", bill.statementDate.toString())
+                                put("due_date", bill.dueDate.toString())
+                            }
+                        }
+                        // Nothing owed looks the same as nothing known, so say which.
+                        if (status.needsBill) put("latest_bill_not_entered", true)
+                    }
                 })
             }
         }

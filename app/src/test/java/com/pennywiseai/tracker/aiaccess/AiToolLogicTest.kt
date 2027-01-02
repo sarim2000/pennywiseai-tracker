@@ -11,6 +11,8 @@ import com.pennywiseai.tracker.domain.model.rule.RuleCondition
 import com.pennywiseai.tracker.domain.model.rule.TransactionField
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
 import com.pennywiseai.tracker.domain.service.RuleEngine
+import com.pennywiseai.tracker.domain.spending.CardBill
+import com.pennywiseai.tracker.domain.spending.CardBillStatus
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -22,6 +24,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 class AiToolLogicTest {
@@ -106,6 +109,35 @@ class AiToolLogicTest {
         assertEquals("ICICI ••1093", out[0]["account"]!!.jsonPrimitive.content)
         assertEquals("3914.00", out[0]["outstanding"]!!.jsonObject["amount"]!!.jsonPrimitive.content)
         assertEquals("eMola", out[1]["account"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a card shows its bill, and says when the latest one isn't known`() {
+        fun card(id: Long) = AccountBalanceEntity(id = id, bankName = "ICICI", accountLast4 = "109$id", balance = BigDecimal("3914"), timestamp = LocalDateTime.of(2026, 10, 12, 9, 0), isCreditCard = true)
+        val bill = CardBill("ICICI", "1091", "ICICI", "INR", BigDecimal("3000"), BigDecimal("500"), LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 20))
+        val out = AiToolLogic.accounts(
+            listOf(card(1), card(2)),
+            listOf(CardBillStatus(card(1), bill, needsBill = false), CardBillStatus(card(2), null, needsBill = true)),
+        )["accounts"]!!.jsonArray.map { it.jsonObject }
+        val shown = out[0]["bill"]!!.jsonObject
+        assertEquals("2500.00", shown["left_to_pay"]!!.jsonObject["amount"]!!.jsonPrimitive.content)
+        assertEquals("INR", shown["left_to_pay"]!!.jsonObject["currency"]!!.jsonPrimitive.content)
+        assertEquals("2026-10-20", shown["due_date"]!!.jsonPrimitive.content)
+        assertFalse("latest_bill_not_entered" in out[0])
+        assertFalse("bill" in out[1])
+        assertTrue("latest_bill_not_entered" in out[1])
+    }
+
+    @Test
+    fun `tags always show on a row and its note only when the user shares notes`() {
+        val rows = listOf(txn("A", "10", excluded = true).copy(id = 7, description = "Lunch with the team"))
+        fun search(share: Boolean) = AiToolLogic.searchTransactions(rows, null, null, null, limit = 50, tagsById = mapOf(7L to listOf("work")), shareNotes = share)
+        val off = search(false)
+        assertFalse("Lunch" in off.toString())
+        val row = search(true)["transactions"]!!.jsonArray.single().jsonObject
+        assertEquals("Lunch with the team", row["note"]!!.jsonPrimitive.content)
+        assertEquals("work", row["tags"]!!.jsonArray.single().jsonPrimitive.content)
+        assertEquals("true", row["excluded_from_analytics"]!!.jsonPrimitive.content)
     }
 
     @Test

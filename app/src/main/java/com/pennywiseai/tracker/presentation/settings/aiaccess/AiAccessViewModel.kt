@@ -45,6 +45,10 @@ class AiAccessViewModel @Inject constructor(
 
     fun setAllowChanges(allowed: Boolean) = writeAccess.set(allowed)
 
+    val shareNotes: StateFlow<Boolean> = writeAccess.notes
+
+    fun setShareNotes(shared: Boolean) = writeAccess.setNotes(shared)
+
     private val _state = MutableStateFlow(AiAccessUiState())
     val state: StateFlow<AiAccessUiState> = _state.asStateFlow()
 

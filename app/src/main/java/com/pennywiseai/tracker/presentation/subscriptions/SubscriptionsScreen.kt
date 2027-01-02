@@ -897,7 +897,8 @@ private fun SwipeableSubscriptionItem(
                             TextButton(
                                 onClick = onTap,
                                 shapes = ButtonDefaults.shapes(),
-                                modifier = Modifier.overhangVertically(Spacing.smd)
+                                // Its full width counts when the row decides what fits; by default only its longest word does.
+                                modifier = Modifier.overhangVertically(Spacing.smd).width(IntrinsicSize.Max)
                             ) {
                                 // One line, so the row moves the button down rather than wrap its label.
                                 Text(stringResource(markLabel), maxLines = 1, softWrap = false)

@@ -584,6 +584,12 @@ class SBIBankParser : BaseIndianBankParser() {
             return false
         }
 
+        // Skip failed payments: "Txn of Rs X for … is FAILED. If debited it will be refunded".
+        // The "debited" is only a condition; a real debit has its own SMS.
+        if (FAILED_TXN.containsMatchIn(lowerMessage)) {
+            return false
+        }
+
         // Skip UPI-Mandate creation notifications
         if (isEMandateNotification(normalizedMessage) || isUPIMandateNotification(normalizedMessage)) {
             return false
@@ -721,6 +727,7 @@ class SBIBankParser : BaseIndianBankParser() {
     }
 
     private companion object {
+        val FAILED_TXN = Regex("""\btxn\s+of\s+rs\.?\s*[0-9][^\n]*\bis\s+failed\b""")
         val MANDATE_DEBIT = Regex(
             """\bRs\.?\s*[0-9][0-9,]*(?:\.\d{1,2})?\s+has\s+been\s+debited\s+to\s+your\s+SBI\s+Credit\s+Card\s+[X*\d]+\s+against\s+recurring\s+e-mandate\b""",
             RegexOption.IGNORE_CASE

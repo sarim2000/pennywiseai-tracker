@@ -171,6 +171,12 @@ fun AccountDetailScreen(
                 }
             }
 
+            uiState.loanEmi?.let { emi ->
+                item(key = "loan_emi") {
+                    LoanEmiCard(emi = emi, onLink = viewModel::linkEmi)
+                }
+            }
+
             // Date Range Filter
             item {
                 DateRangeFilter(

@@ -279,6 +279,8 @@ object AiToolLogic {
                     put("direction", s.direction.name)
                     s.nextPaymentDate?.let { put("next_payment", it.toString()) }
                     s.category?.let { put("category", it) }
+                    // "Bank_1234", as the app keys accounts.
+                    s.loanAccount?.let { put("loan_account", maskedAccount(it.substringBeforeLast('_'), it.substringAfterLast('_'))) }
                     // An EMI or instalment plan: how far along it is and when it ends.
                     s.totalPayments?.let { total ->
                         putJsonObject("plan") {

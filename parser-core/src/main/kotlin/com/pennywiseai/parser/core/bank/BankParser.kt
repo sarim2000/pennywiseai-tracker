@@ -20,7 +20,7 @@ abstract class BankParser {
          * patterns run (#888).
          */
         val CREDIT_LIMIT_CLAUSE = Regex(
-            """\b(?:Avl|Avail|Available)\.?\s+(?:Credit\s+)?(?:Limit|Lmt)\b\s*(?:is)?\s*:?\s*(?:INR|Rs\.?|₹)?\s*[0-9,]*\.?\d+""",
+            """\b(?:Avl|Avail|Available)\.?\s+(?:Credit\s+)?(?:Limit|Lmt)\b\s*(?:is)?\s*:?\s*(?:INR\.?|Rs\.?|₹)?\s*[0-9,]*\.?\d+""",
             RegexOption.IGNORE_CASE
         )
 
@@ -77,7 +77,7 @@ abstract class BankParser {
 
         // Currency token: most banks print "Rs"/"₹", but some (e.g. IndusInd) use
         // "Avl Lmt: INR ..." — accept all three.
-        private const val LIMIT_CURRENCY = """(?:Rs\.?|INR|₹)"""
+        private const val LIMIT_CURRENCY = """(?:Rs\.?|INR\.?|₹)"""
         private val AVAILABLE_LIMIT_PATTERNS = listOf(
             // "Available limit Rs.111,111.89" / "Available limit INR 111,111.89"
             Regex("""Available\s+limit\s+$LIMIT_CURRENCY\s*([0-9,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE),

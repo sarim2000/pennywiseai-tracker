@@ -53,14 +53,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import com.pennywiseai.parser.core.AmountFormat
@@ -96,6 +96,9 @@ private fun TeachField.colors(): FieldColors = when (this) {
     TeachField.MERCHANT -> FieldColors(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
     TeachField.ACCOUNT -> FieldColors(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
 }
+
+/** Words look like the rest of the message, not like web links, until a keyboard lands on one. */
+private val wordStyles = TextLinkStyles(focusedStyle = SpanStyle(textDecoration = TextDecoration.Underline))
 
 /** Keeps every character in place, so tap positions still line up while amounts are hidden. */
 private fun maskedDigits(text: String): String =
@@ -222,6 +225,12 @@ private fun TappableMessage(state: TeachState, onTap: (Int) -> Unit) {
         highlight(state.amount, amountColors)
         highlight(state.merchant, merchantColors)
         highlight(state.account, accountColors)
+        // Tapping a spot in the text is no use to a screen reader: its links menu lists these instead.
+        // Not custom actions: Android crashes on a node with 32 or more, and a bank message can have more words.
+        // Every word, even one the active field ignores: otherwise a number beside it would take its tap.
+        state.spans.forEach { span ->
+            addLink(LinkAnnotation.Clickable("word", wordStyles) { onTap(span.range.first) }, span.range.first, span.range.last + 1)
+        }
     }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -238,15 +247,6 @@ private fun TappableMessage(state: TeachState, onTap: (Int) -> Unit) {
                 .pointerInput(Unit) {
                     detectTapGestures { position ->
                         layout?.let { onTap(it.getOffsetForPosition(position)) }
-                    }
-                }
-                // Tapping a spot in the text is no use to a screen reader: every word is an action instead.
-                .semantics {
-                    customActions = state.spans.map { span ->
-                        CustomAccessibilityAction(maskedDigits(state.body.substring(span.range.first, span.range.last + 1))) {
-                            onTap(span.range.first)
-                            true
-                        }
                     }
                 }
         )

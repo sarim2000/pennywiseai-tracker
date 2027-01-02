@@ -532,16 +532,14 @@ fun SubscriptionsScreen(
 internal fun paymentsProgress(subscription: SubscriptionEntity): String? {
     val total = subscription.totalPayments ?: return null
     val left = RecurringCharge.amountLeft(subscription) ?: return null
-    val leftText = CurrencyFormatter.formatCurrency(left, subscription.currency)
-    val ends = RecurringCharge.lastPaymentDate(subscription)
-        ?: return stringResource(R.string.subscriptions_payments_progress, subscription.paymentsMade, total, leftText)
-    return stringResource(
-        R.string.subscriptions_payments_progress_ends,
+    val progress = stringResource(
+        R.string.subscriptions_payments_progress,
         subscription.paymentsMade,
         total,
-        leftText,
-        ends.format(AppDates.pattern("MMM yyyy")),
+        CurrencyFormatter.formatCurrency(left, subscription.currency)
     )
+    val ends = RecurringCharge.lastPaymentMonth(subscription) ?: return progress
+    return stringResource(R.string.subscriptions_progress_ends, progress, ends.format(AppDates.pattern("MMM yyyy")))
 }
 
 /** Gap between the blocks of a Plan section (hero, suggestions, payments); rows inside a block sit 2dp apart. */

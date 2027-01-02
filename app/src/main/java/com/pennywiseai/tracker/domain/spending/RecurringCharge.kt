@@ -10,6 +10,7 @@ import com.pennywiseai.tracker.domain.loan.SplitRules
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
 /**
@@ -319,10 +320,13 @@ object RecurringCharge {
         sub.amount.multiply(BigDecimal((total - sub.paymentsMade).coerceAtLeast(0)))
     }
 
-    /** When a plan's last payment is due if none is missed. Null for one with no end, no date or nothing left to pay. */
-    fun lastPaymentDate(sub: SubscriptionEntity): LocalDate? {
+    /**
+     * The month of a plan's last payment if none is missed. Null for one with no end, no date or nothing left
+     * to pay. A month, because one due on the 31st moves to an earlier day as it passes shorter months.
+     */
+    fun lastPaymentMonth(sub: SubscriptionEntity): YearMonth? {
         val left = (sub.totalPayments ?: return null) - sub.paymentsMade
-        return sub.nextPaymentDate?.takeIf { left > 0 }?.let { advance(it, sub.billingCycle, left - 1L) }
+        return sub.nextPaymentDate?.takeIf { left > 0 }?.let { YearMonth.from(advance(it, sub.billingCycle, left - 1L)) }
     }
 
     const val EARLY_PAY_DAYS = 3L

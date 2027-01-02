@@ -285,7 +285,7 @@ object AiToolLogic {
                             put("payments_made", s.paymentsMade)
                             put("payments_total", total)
                             RecurringCharge.amountLeft(s)?.let { put("amount_left", money(it, s.currency)) }
-                            RecurringCharge.lastPaymentDate(s)?.let { put("last_payment", it.toString()) }
+                            RecurringCharge.lastPaymentMonth(s)?.let { put("last_payment_month", it.toString()) }
                         }
                     }
                 })

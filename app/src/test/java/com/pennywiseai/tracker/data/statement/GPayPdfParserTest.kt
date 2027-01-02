@@ -256,6 +256,9 @@ class GPayPdfParserTest {
             listOf("06 Dec, 2026 10:04 PM", "07 Dec, 2026 09:18 AM", "07 Dec, 2026 02:14 PM").map(::epochForIstDate),
             txs.map { it.timestamp }
         )
+        // Only the self transfer names both sides, so it moves both accounts' balances.
+        assertEquals(listOf(null, "1234", null), txs.map { it.fromAccount })
+        assertEquals(listOf(null, "5678", null), txs.map { it.toAccount })
         // The masked number is not a reference: two payments can share its last digits.
         assertEquals(listOf(null, null, null), txs.map { it.reference })
         txs.forEach {

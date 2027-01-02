@@ -38,7 +38,7 @@ class GPayPdfParser : PdfStatementParser {
     )
     // Money moved between the user's own accounts, in the newer layout (#2003).
     private val selfTransferAnchorRegex = Regex(
-        """^Self\s+transfer\s+to\s+.+$""", RegexOption.IGNORE_CASE
+        """^Self\s+transfer\s+to\s+.+?(?:\s+(\d{4}))?$""", RegexOption.IGNORE_CASE
     )
     // Account line shape: "Paid by/to <name> 1234". The shape alone can't tell it
     // from a payee ("Paid to CARD SHOP 2024"), so the row structure decides: it
@@ -242,6 +242,9 @@ class GPayPdfParser : PdfStatementParser {
         // Only after the anchor: the anchor itself can look like an account ("Paid to CARD SHOP 2024").
         val account   = extractAccountInfo(lines.drop(lines.indexOf(anchorLine) + 1))
 
+        // Name both sides, so each account's balance moves, not only the row's type.
+        val toAccount = selfTransferAnchorRegex.find(anchorLine)?.groupValues?.get(1)?.takeIf { it.isNotEmpty() }
+
         return ParsedTransaction(
             amount       = amount,
             type         = type,
@@ -253,6 +256,8 @@ class GPayPdfParser : PdfStatementParser {
             sender       = "GPay PDF",
             timestamp    = timestamp ?: System.currentTimeMillis(),
             bankName     = account.bankName ?: "Google Pay",
+            fromAccount  = account.last4.takeIf { type == TransactionType.TRANSFER },
+            toAccount    = toAccount,
         )
     }
 

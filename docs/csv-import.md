@@ -22,8 +22,7 @@ Columns can be in any order, and extra ones are ignored. Rows that can't be read
 skipped.
 
 The import adds transactions, not accounts: `Bank` labels them, and `Balance After` is kept on the
-transaction. To track the wallet's balance, add the account by hand first and give the rows the same
-`Bank` and `Account` as it.
+transaction.
 
 ## Duplicates
 

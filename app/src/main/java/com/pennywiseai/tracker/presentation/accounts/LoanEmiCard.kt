@@ -46,10 +46,9 @@ import java.time.LocalDate
 
 /** A loan's "EMI" row: what's due next, how much is paid and when it ends. A tap picks the bill that pays it, or adds one (#2027). */
 @Composable
-fun LoanEmiCard(emi: LoanEmi, onLink: (Long?) -> Unit, onAddBill: () -> Unit) {
+fun LoanEmiCard(emi: LoanEmi, today: LocalDate, onLink: (Long?) -> Unit, onAddBill: () -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val canChoose = emi.canLink.isNotEmpty() || emi.linked.isNotEmpty()
-    val today = LocalDate.now()
     val overdue = emi.linked.any { it.isOverdueEmi(today) }
     Box(Modifier.fillMaxWidth()) {
         PennyWiseCardV2(

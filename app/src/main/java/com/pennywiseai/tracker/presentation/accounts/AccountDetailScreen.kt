@@ -73,6 +73,7 @@ fun AccountDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val selectedDateRange by viewModel.selectedDateRange.collectAsStateWithLifecycle()
     val splitCounts by viewModel.splitCounts.collectAsStateWithLifecycle()
+    val today by viewModel.today.collectAsStateWithLifecycle()
 
     // The balance chart's state lives here, not in its card, which leaves composition when
     // scrolled away. A selected point is saved with the range and currency it was picked in,
@@ -175,7 +176,7 @@ fun AccountDetailScreen(
 
             uiState.loanEmi?.let { emi ->
                 item(key = "loan_emi") {
-                    LoanEmiCard(emi = emi, onLink = viewModel::linkEmi, onAddBill = onAddBill)
+                    LoanEmiCard(emi = emi, today = today, onLink = viewModel::linkEmi, onAddBill = onAddBill)
                 }
             }
 

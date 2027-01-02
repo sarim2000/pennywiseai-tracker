@@ -52,8 +52,10 @@ class AccountDetailViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(AccountDetailUiState())
     val uiState: StateFlow<AccountDetailUiState> = _uiState.asStateFlow()
 
-    /** Today, moved on by [refreshDate]: the card's bill depends on the date as well as its rows. */
-    private val today = MutableStateFlow(LocalDate.now())
+    private val _today = MutableStateFlow(LocalDate.now())
+
+    /** Today, moved on by [refreshDate]: a card's bill and a loan's EMI depend on the date as well as their rows. */
+    val today: StateFlow<LocalDate> = _today.asStateFlow()
 
     private val _selectedDateRange = MutableStateFlow(DateRange.LAST_30_DAYS)
     val selectedDateRange: StateFlow<DateRange> = _selectedDateRange.asStateFlow()
@@ -119,7 +121,7 @@ class AccountDetailViewModel @Inject constructor(
 
     /** Called when the screen resumes: a statement may have closed since. */
     fun refreshDate() {
-        today.value = LocalDate.now()
+        _today.value = LocalDate.now()
     }
 
     /** "Update value" on an investment account; see [AccountBalanceRepository.updateInvestment]. */

@@ -53,6 +53,7 @@ class ManualLowBalanceRearmTest {
         every { cardDao() } returns mockk { every { getAllCards() } returns flowOf(emptyList()) }
         every { accountBalanceDao() } returns balanceDao
         every { budgetDao() } returns mockk(relaxed = true)
+        every { subscriptionDao() } returns mockk(relaxed = true)
         every { transactionDao() } returns transactionDao
     }
     private val preferences = mockk<UserPreferencesRepository>(relaxed = true)

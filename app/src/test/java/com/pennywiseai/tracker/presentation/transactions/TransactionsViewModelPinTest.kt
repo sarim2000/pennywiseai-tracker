@@ -18,6 +18,7 @@ import com.pennywiseai.tracker.data.repository.ProfileRepository
 import com.pennywiseai.tracker.data.repository.TagRepository
 import com.pennywiseai.tracker.data.repository.TransactionGroupRepository
 import com.pennywiseai.tracker.data.repository.TransactionRepository
+import com.pennywiseai.tracker.presentation.common.TimePeriod
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -66,6 +67,8 @@ class TransactionsViewModelPinTest {
     )
 
     private lateinit var viewModel: TransactionsViewModel
+    private lateinit var open: (SavedStateHandle) -> TransactionsViewModel
+    private var saved = SavedStateHandle()
 
     // Main and the ViewModel's background work share this one thread and virtual clock.
     private val dispatcher = UnconfinedTestDispatcher()
@@ -122,16 +125,73 @@ class TransactionsViewModelPinTest {
         val ignored = mockk<IgnoredAccountsStore> { every { keysFlow } returns flowOf(emptySet()) }
         val profiles = mockk<ProfileRepository> { every { observeAllProfiles() } returns flowOf(emptyList()) }
         val groups = mockk<TransactionGroupRepository> { every { getAllGroups() } returns flowOf(emptyList()) }
-        viewModel = TransactionsViewModel(
+        open = { handle -> TransactionsViewModel(
             transactions, categories, tags, aliases, prefs, mockk(relaxed = true), accounts, cards, ignored,
-            profiles, groups, mockk(relaxed = true), mockk(relaxed = true), SavedStateHandle(), mockk<Context>(relaxed = true), dispatcher,
-        )
+            profiles, groups, mockk(relaxed = true), mockk(relaxed = true), handle, mockk<Context>(relaxed = true), dispatcher,
+        ) }
+        viewModel = open(saved)
     }
 
     @After
     fun tearDown() {
         viewModel.viewModelScope.cancel()
         Dispatchers.resetMain()
+    }
+
+    /** Android closes the app in the background; the reopened screen applies what it was opened on again. */
+    private fun restart(openScreen: () -> Unit) {
+        viewModel.viewModelScope.cancel()
+        saved = SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+        viewModel = open(saved)
+        openScreen()
+    }
+
+    private fun openPlainList() = viewModel.applyInitialFilters(null, null, null, null)
+
+    @Test
+    fun `a picked date range is still the one shown after a restart`() = runTest(dispatcher) {
+        openPlainList()
+        viewModel.setCustomDateRange(october.first, october.second)
+        restart(::openPlainList)
+
+        assertEquals(TimePeriod.CUSTOM, viewModel.selectedPeriod.value)
+        assertEquals(october, viewModel.customDateRange.value)
+
+        // Only the restart brings it back: a reset goes to this month, and stays there.
+        viewModel.resetFilters()
+        openPlainList()
+        assertEquals(TimePeriod.THIS_MONTH, viewModel.selectedPeriod.value)
+    }
+
+    @Test
+    fun `a range picked over the one a list opened on survives a restart`() = runTest(dispatcher) {
+        openTravelInOctober()
+        viewModel.setCustomDateRange(euroDay, euroDay)
+        restart(::openTravelInOctober)
+
+        assertEquals(TimePeriod.CUSTOM, viewModel.selectedPeriod.value)
+        assertEquals(euroDay to euroDay, viewModel.customDateRange.value)
+        assertEquals("Travel", viewModel.categoryFilter.value)
+    }
+
+    @Test
+    fun `a period only a search widened goes back with the search`() = runTest(dispatcher) {
+        openPlainList()
+        viewModel.search("coffee")
+        assertEquals(TimePeriod.ALL, viewModel.selectedPeriod.value)
+        restart(::openPlainList)
+
+        assertEquals(TimePeriod.THIS_MONTH, viewModel.selectedPeriod.value)
+    }
+
+    @Test
+    fun `a search after a restart keeps to the This Month the user picked`() = runTest(dispatcher) {
+        openPlainList()
+        viewModel.pickPeriod(TimePeriod.THIS_MONTH)
+        restart(::openPlainList)
+        viewModel.search("coffee")
+
+        assertEquals(TimePeriod.THIS_MONTH, viewModel.selectedPeriod.value)
     }
 
     private fun openTravelInOctober() = viewModel.applyInitialFilters(

@@ -10,8 +10,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Whether connected AI apps may change data (categories, aliases, rules). Off by default:
- * apps paired before write tools existed were connected on a read-only promise.
+ * What the user lets connected AI apps do beyond reading: change data, and see notes. Both are
+ * off by default: apps paired before either existed were connected on a promise of neither.
  */
 @Singleton
 class AiWriteAccess @Inject constructor(@ApplicationContext context: Context) {
@@ -24,5 +24,17 @@ class AiWriteAccess @Inject constructor(@ApplicationContext context: Context) {
         _allowed.value = allowed
     }
 
-    private companion object { const val KEY = "allow_changes" }
+    private val _notes = MutableStateFlow(prefs.getBoolean(KEY_NOTES, false))
+    /** Whether transactions reach AI apps with the user's notes. */
+    val notes: StateFlow<Boolean> = _notes.asStateFlow()
+
+    fun setNotes(shared: Boolean) {
+        prefs.edit { putBoolean(KEY_NOTES, shared) }
+        _notes.value = shared
+    }
+
+    private companion object {
+        const val KEY = "allow_changes"
+        const val KEY_NOTES = "share_notes"
+    }
 }

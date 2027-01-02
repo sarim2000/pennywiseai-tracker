@@ -144,9 +144,6 @@ android {
                 "META-INF/LICENSE.md",
                 "META-INF/LICENSE-notice.md",
                 "META-INF/NOTICE.md",
-                // BouncyCastle (via PDFBox) data files for post-quantum ciphers and X.509 path
-                // review. R8 strips every class that reads them, so they were 4 MB of dead APK.
-                "org/bouncycastle/**",
             )
         }
     }
@@ -382,7 +379,11 @@ dependencies {
     implementation(libs.opencsv)
 
     // PDFBox Android for PDF statement parsing
-    implementation(libs.pdfbox.android)
+    implementation(libs.pdfbox.android) {
+        // Only for PDFs locked with a certificate, which the app can't open anyway: a bank
+        // locks its statements with a password (PdfTextExtractorTest covers both).
+        exclude(group = "org.bouncycastle")
+    }
 
     // Google Play Billing — STANDARD FLAVOR ONLY. F-Droid forbids the
     // proprietary library; its build keeps Pro features unlocked via the

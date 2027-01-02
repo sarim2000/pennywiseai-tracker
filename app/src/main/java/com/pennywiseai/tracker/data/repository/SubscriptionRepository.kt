@@ -79,6 +79,10 @@ class SubscriptionRepository @Inject constructor(
     suspend fun reactivateSubscription(id: Long) =
         updateSubscriptionState(id, SubscriptionState.ACTIVE)
 
+    /** Makes [id] the EMI of the loan [loanAccount], in place of any other; null unlinks it. */
+    suspend fun linkToLoan(loanAccount: String, id: Long?) =
+        subscriptionDao.linkToLoan(loanAccount, id)
+
     suspend fun deleteSubscription(id: Long) =
         subscriptionDao.deleteSubscriptionById(id)
 

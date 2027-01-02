@@ -237,6 +237,13 @@ T&C. Ignore if paid""",
             ),
 
             ParserTestCase(
+                name = "Failed prepaid card payment - Should Not Parse",
+                message = "Transaction Failed!\nOf INR 1370.50 on HDFC Bank Prepaid Card 1234 due to insufficient funds.\nTo reload: https://example.com",
+                sender = "AD-HDFCBK-S",
+                shouldParse = false
+            ),
+
+            ParserTestCase(
                 name = "Pixel Play non-transaction card-block message - Should Not Parse",
                 message = "Block your HDFC Bank Pixel Play Credit Card for transactions above Rs. 5,000.00? SMS BLOCKPCC 0000 to 1800000000",
                 sender = "JM-HDFC-BK",

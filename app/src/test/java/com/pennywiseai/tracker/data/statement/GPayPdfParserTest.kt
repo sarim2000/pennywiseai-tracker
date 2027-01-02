@@ -218,6 +218,56 @@ class GPayPdfParserTest {
         assertIssue1100Fixture("gpay_statement_rows.txt")
 
     @Test
+    fun `issue 2003 - newer layout with masked references and a self transfer`() {
+        val text = """
+            Google Pay
+            06 Dec, 2026
+            10:04 PM
+            Received from SAMPLE FRIEND
+            UPI reference number: ********3406
+            Paid to Example Bank 1234
+            ₹10,000
+            07 Dec, 2026
+            09:18 AM
+            Self transfer to Sample Bank 5678
+            UPI reference number: ********6203
+            Paid by Example Bank 1234
+            ₹12,000
+            07 Dec, 2026
+            02:14 PM
+            Paid to SAMPLE STORE
+            UPI reference number: ********6701
+            Paid by Example Bank 1234
+            ₹130
+        """.trimIndent()
+        assertTrue(parser.canHandle(text))
+        val txs = parser.parse(text)
+
+        assertEquals(
+            listOf("SAMPLE FRIEND", "Self transfer to Sample Bank 5678", "SAMPLE STORE"),
+            txs.map { it.merchant }
+        )
+        assertEquals(
+            listOf(TransactionType.INCOME, TransactionType.TRANSFER, TransactionType.EXPENSE),
+            txs.map { it.type }
+        )
+        assertEquals(listOf("10000", "12000", "130").map(::BigDecimal), txs.map { it.amount })
+        assertEquals(
+            listOf("06 Dec, 2026 10:04 PM", "07 Dec, 2026 09:18 AM", "07 Dec, 2026 02:14 PM").map(::epochForIstDate),
+            txs.map { it.timestamp }
+        )
+        // Only the self transfer names both sides, so it moves both accounts' balances.
+        assertEquals(listOf(null, "1234", null), txs.map { it.fromAccount })
+        assertEquals(listOf(null, "5678", null), txs.map { it.toAccount })
+        // The masked number is not a reference: two payments can share its last digits.
+        assertEquals(listOf(null, null, null), txs.map { it.reference })
+        txs.forEach {
+            assertEquals("Example Bank", it.bankName)
+            assertEquals("1234", it.accountLast4)
+        }
+    }
+
+    @Test
     fun `middle transactions do not borrow next transaction's date`() {
         // Before the fix, block 2's date lines (02 Sep) were being appended to
         // block 1's content because splitIntoBlocks kept adding every non-anchor

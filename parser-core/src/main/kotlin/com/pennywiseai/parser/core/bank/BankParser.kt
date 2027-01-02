@@ -20,7 +20,7 @@ abstract class BankParser {
          * patterns run (#888).
          */
         val CREDIT_LIMIT_CLAUSE = Regex(
-            """\b(?:Avl|Avail|Available)\.?\s+(?:Credit\s+)?(?:Limit|Lmt)\b\s*(?:is)?\s*:?\s*(?:INR|Rs\.?|₹)?\s*[0-9,]*\.?\d+""",
+            """\b(?:Avl|Avail|Available)\.?\s+(?:Credit\s+)?(?:Limit|Lmt)\b\s*(?:is)?\s*:?\s*(?:INR\.?|Rs\.?|₹)?\s*[0-9,]*\.?\d+""",
             RegexOption.IGNORE_CASE
         )
 
@@ -63,6 +63,11 @@ abstract class BankParser {
         // follows that alert's own amount, and the alert must still parse.
         private val LOAN_AD = Regex("""^\D*\bloan\s+(?:of\s+)?up\s?to\s+(?:rs|inr|₹)""")
 
+        // Within one sentence; the period of "A/c No." doesn't end it. "If your account is not debited …" is only a notice.
+        private val ACCOUNT_NOT_DEBITED = Regex(
+            """(?<!\bif )(?<!\bif your )(?<!\bif the )\b(?:account|acct|acc|a/c)\b(?:[^.]|(?<=\bno)\.)*?""" +
+                """\b(?:is|was|has|could)\s+not\s+(?:been\s+|be\s+)?debited\b(?!\s+by\s+you\b)"""
+        )
         private val MONEY_MOVED = Regex("""\b(?:debited|credited|refund(?:ed)?|reversed)\b""")
 
         private val CURRENCY_BEFORE_AMOUNT = Regex("""([A-Z]{3})\s*[0-9,]+(?:\.\d{2})?""", RegexOption.IGNORE_CASE)
@@ -72,7 +77,7 @@ abstract class BankParser {
 
         // Currency token: most banks print "Rs"/"₹", but some (e.g. IndusInd) use
         // "Avl Lmt: INR ..." — accept all three.
-        private const val LIMIT_CURRENCY = """(?:Rs\.?|INR|₹)"""
+        private const val LIMIT_CURRENCY = """(?:Rs\.?|INR\.?|₹)"""
         private val AVAILABLE_LIMIT_PATTERNS = listOf(
             // "Available limit Rs.111,111.89" / "Available limit INR 111,111.89"
             Regex("""Available\s+limit\s+$LIMIT_CURRENCY\s*([0-9,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE),
@@ -238,6 +243,14 @@ abstract class BankParser {
             lowerMessage.contains("already paid") &&
             !MONEY_MOVED.containsMatchIn(lowerMessage)
         ) {
+            return true
+        }
+
+        // Skip failed debits: "Your account is not debited with Rs … for Autopay due to cbs
+        // rejection" (#2028). Only about the account itself, and "was not debited by you" is a
+        // fraud notice under a real debit. A refund in the same SMS is skipped too: its amount
+        // can't be told from the failed one.
+        if (ACCOUNT_NOT_DEBITED.containsMatchIn(lowerMessage)) {
             return true
         }
 

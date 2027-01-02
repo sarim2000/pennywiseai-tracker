@@ -128,6 +128,13 @@ data class SubscriptionEntity(
      */
     @ColumnInfo(name = "share_split_count", defaultValue = "NULL")
     val shareSplitCount: Int? = null,
+
+    /**
+     * The loan account this EMI pays off, as [com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore.keyFor]
+     * names it, so the loan's page can show it. Null when it isn't linked to one (#2027).
+     */
+    @ColumnInfo(name = "loan_account", defaultValue = "NULL")
+    val loanAccount: String? = null,
 )
 
 @Serializable

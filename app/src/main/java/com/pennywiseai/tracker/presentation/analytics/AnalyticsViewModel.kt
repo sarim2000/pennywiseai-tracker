@@ -131,7 +131,7 @@ class AnalyticsViewModel @Inject constructor(
         viewModelScope.launch { userPreferencesRepository.updateSelectedProfileId(id) }
     }
 
-    private val _selectedPeriod = MutableStateFlow(TimePeriod.THIS_MONTH)
+    private val _selectedPeriod = savedStateHandle.getMutableStateFlow("selectedPeriod", TimePeriod.THIS_MONTH)
     val selectedPeriod: StateFlow<TimePeriod> = _selectedPeriod.asStateFlow()
 
     /** Drives the period chip's date label (#686). */

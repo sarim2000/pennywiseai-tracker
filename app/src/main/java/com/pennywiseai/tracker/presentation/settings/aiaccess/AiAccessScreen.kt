@@ -57,6 +57,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.aiaccess.AiRelayClient
+import com.pennywiseai.tracker.aiaccess.AiSessionService
 import com.pennywiseai.tracker.presentation.paywall.UpgradeSheet
 import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
@@ -77,6 +78,7 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
     val isPro by viewModel.isProEntitled.collectAsStateWithLifecycle()
     val relayUrl by viewModel.relayUrl.collectAsStateWithLifecycle()
     val allowChanges by viewModel.allowChanges.collectAsStateWithLifecycle()
+    val shareNotes by viewModel.shareNotes.collectAsStateWithLifecycle()
     var showUpgrade by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
     var confirmRevoke by remember { mutableStateOf<AiRelayClient.Connection?>(null) }
@@ -132,14 +134,24 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
                                     else OutlinedButton(onClick = { viewModel.startSession(m) }, shapes = ButtonDefaults.shapes()) { Text(label) }
                                 }
                             }
+                            OutlinedButton(onClick = { viewModel.startSession(AiSessionService.UNTIL_STOPPED) }, shapes = ButtonDefaults.shapes()) {
+                                Text(stringResource(R.string.ai_access_session_until_stopped))
+                            }
                         } else {
-                            val (min, sec) = mmss(((s.endsAtMillis - now) / 1000).coerceAtLeast(0))
+                            val endsAt = s.endsAtMillis
                             Text(
-                                stringResource(if (s.lineUp) R.string.ai_access_session_on else R.string.ai_access_session_connecting, min, sec),
+                                if (endsAt == null) {
+                                    stringResource(if (s.lineUp) R.string.ai_access_session_on_until_stopped else R.string.ai_session_notification_connecting)
+                                } else {
+                                    val (min, sec) = mmss(((endsAt - now) / 1000).coerceAtLeast(0))
+                                    stringResource(if (s.lineUp) R.string.ai_access_session_on else R.string.ai_access_session_connecting, min, sec)
+                                },
                                 style = MaterialTheme.typography.bodyLarge
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                                FilledTonalButton(onClick = viewModel::extendSession, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_extend)) }
+                                if (endsAt != null) {
+                                    FilledTonalButton(onClick = viewModel::extendSession, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_extend)) }
+                                }
                                 OutlinedButton(onClick = viewModel::stopSession, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_stop)) }
                             }
                         }
@@ -147,22 +159,18 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
                 }
             }
 
-            // ── Let AI apps make changes ──
+            // ── What AI apps may do beyond reading ──
             item {
-                Card(Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier
-                            .toggleable(value = allowChanges, role = Role.Switch, onValueChange = viewModel::setAllowChanges)
-                            .padding(Spacing.md),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            Text(stringResource(R.string.ai_access_allow_changes_title), style = MaterialTheme.typography.titleMedium)
-                            Text(stringResource(R.string.ai_access_allow_changes_body), style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(checked = allowChanges, onCheckedChange = null)
-                    }
-                }
+                PermissionCard(
+                    stringResource(R.string.ai_access_allow_changes_title), stringResource(R.string.ai_access_allow_changes_body),
+                    allowChanges, viewModel::setAllowChanges
+                )
+            }
+            item {
+                PermissionCard(
+                    stringResource(R.string.ai_access_share_notes_title), stringResource(R.string.ai_access_share_notes_body),
+                    shareNotes, viewModel::setShareNotes
+                )
             }
 
             // ── Connect an AI app ──
@@ -309,5 +317,22 @@ private fun CopyableAddress(address: String, copyLabel: String, onCopy: () -> Un
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onCopy, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.ContentCopy, copyLabel) }
+    }
+}
+
+/** One thing the user can let AI apps do, as a switch. */
+@Composable
+private fun PermissionCard(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange).padding(Spacing.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(body, style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = checked, onCheckedChange = null)
+        }
     }
 }

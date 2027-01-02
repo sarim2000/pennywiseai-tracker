@@ -152,9 +152,11 @@ internal fun TransactionReceipt(
             onUnmarkLoanClick = onUnmarkLoanClick
         )
 
+        val detailTags by viewModel.transactionTags.collectAsStateWithLifecycle()
         DetailGroup(
             primaryRows(
                 transaction = transaction,
+                tags = detailTags,
                 splits = splits,
                 hasSplits = hasSplits,
                 onCategoryClick = onCategoryClick,
@@ -198,7 +200,6 @@ internal fun TransactionReceipt(
         }
 
         // ── More details: everything the SMS said, tucked away until asked for ──
-        val detailTags by viewModel.transactionTags.collectAsStateWithLifecycle()
         val appliedRules by viewModel.appliedRules.collectAsStateWithLifecycle()
         val accountCurrency by viewModel.accountCurrency.collectAsStateWithLifecycle()
         val discrepancy by viewModel.balanceDiscrepancy.collectAsStateWithLifecycle()
@@ -253,7 +254,6 @@ internal fun TransactionReceipt(
                 DetailGroup(
                     moreRows(
                         transaction = transaction,
-                        tags = detailTags,
                         rules = appliedRules,
                         accountProfileId = accountProfileId,
                         accountCurrency = accountCurrency,
@@ -522,6 +522,7 @@ private fun DetailHero(
 @Composable
 private fun primaryRows(
     transaction: TransactionEntity,
+    tags: List<String>,
     splits: List<SplitItem>,
     hasSplits: Boolean,
     onCategoryClick: () -> Unit,
@@ -554,6 +555,8 @@ private fun primaryRows(
     // A one-legged transfer shows its leg under the details below instead.
     val hasLeg = transaction.fromAccount != null || transaction.toAccount != null
     val note = transaction.description?.takeIf { it.isNotBlank() }
+
+    val tagsLabel = pluralStringResource(R.plurals.txn_detail_label_tags, tags.size)
 
     return buildList {
         add { position ->
@@ -619,6 +622,9 @@ private fun primaryRows(
                 transaction.dateTime.format(AppDates.dateTimeFormatter(weekday = true))
             )
         }
+        if (tags.isNotEmpty()) {
+            add { DetailValueRow(it, Icons.Outlined.Sell, tagsLabel, tags.joinToString(", ")) }
+        }
         add { position ->
             GroupedRow(position = position, onClick = onEditClick) {
                 DetailIcon(Icons.Outlined.EditNote)
@@ -650,11 +656,10 @@ private fun primaryRows(
     }
 }
 
-/** Tags, recurring, classification, one-sided transfer legs, balance, mismatch, reference. */
+/** Recurring, classification, one-sided transfer legs, balance, mismatch, reference. */
 @Composable
 private fun moreRows(
     transaction: TransactionEntity,
-    tags: List<String>,
     rules: List<String>,
     accountProfileId: Long?,
     accountCurrency: String?,
@@ -662,7 +667,6 @@ private fun moreRows(
 ): List<DetailRowSlot> {
     val profiles = LocalProfiles.current
     val profile = (transaction.profileId ?: accountProfileId ?: ProfileEntity.PERSONAL_ID).let { id -> profiles.firstOrNull { it.id == id } }
-    val tagsLabel = pluralStringResource(R.plurals.txn_detail_label_tags, tags.size)
     val rulesLabel = pluralStringResource(R.plurals.txn_detail_label_rules, rules.size)
     val recurringLabel = stringResource(R.string.txn_detail_label_status)
     val recurringValue = stringResource(R.string.txn_detail_status_recurring)
@@ -686,9 +690,6 @@ private fun moreRows(
     val pairedTransfer = transaction.fromAccount != null && transaction.toAccount != null
 
     return buildList {
-        if (tags.isNotEmpty()) {
-            add { DetailValueRow(it, Icons.Outlined.Sell, tagsLabel, tags.joinToString(", ")) }
-        }
         if (rules.isNotEmpty()) {
             add { DetailValueRow(it, Icons.Outlined.AutoFixHigh, rulesLabel, rules.joinToString(", ")) }
         }

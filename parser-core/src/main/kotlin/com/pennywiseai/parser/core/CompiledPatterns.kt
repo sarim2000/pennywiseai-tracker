@@ -7,7 +7,8 @@ object CompiledPatterns {
         // pattern skipped the real amount and matched a later balance/limit.
         private const val NUM = """(?:[0-9,]+(?:\.\d{1,2})?|\.\d{1,2})"""
         val RS_PATTERN = Regex("""Rs\.?\s*($NUM)""", RegexOption.IGNORE_CASE)
-        val INR_PATTERN = Regex("""INR\s*($NUM)""", RegexOption.IGNORE_CASE)
+        // "INR.112.00": the dot belongs to INR, unless it starts the paise ("INR.50").
+        val INR_PATTERN = Regex("""INR(?:\.(?!\d{1,2}(?![\d,]|\.\d)))?\s*($NUM)""", RegexOption.IGNORE_CASE)
         val RUPEE_SYMBOL_PATTERN = Regex("""₹\s*($NUM)""")
         val ALL_PATTERNS = listOf(RS_PATTERN, INR_PATTERN, RUPEE_SYMBOL_PATTERN)
     }
@@ -45,11 +46,11 @@ object CompiledPatterns {
 
     object Balance {
         val AVL_BAL_RS = Regex("""(?:Bal|Balance|Avl Bal|Available Balance)[-:\s]+Rs\.?\s*([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
-        val AVL_BAL_INR = Regex("""(?:Bal|Balance|Avl Bal|Available Balance)[-:\s]+INR\s*([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
+        val AVL_BAL_INR = Regex("""(?:Bal|Balance|Avl Bal|Available Balance)[-:\s]+INR\.?\s*([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
         val AVL_BAL_RUPEE = Regex("""(?:Bal|Balance|Avl Bal|Available Balance)[-:\s]+₹\s*([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
         val AVL_BAL_NO_CURRENCY = Regex("""(?:Bal|Balance|Avl Bal|Available Balance)[-:\s]+([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
         val UPDATED_BAL_RS = Regex("""(?:Updated Balance|Remaining Balance)[-:\s]+Rs\.?\s*([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
-        val UPDATED_BAL_INR = Regex("""(?:Updated Balance|Remaining Balance)[-:\s]+INR\s*([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
+        val UPDATED_BAL_INR = Regex("""(?:Updated Balance|Remaining Balance)[-:\s]+INR\.?\s*([0-9,]+(?:\.\d{2})?)""", RegexOption.IGNORE_CASE)
         val ALL_PATTERNS = listOf(AVL_BAL_RS, AVL_BAL_INR, AVL_BAL_RUPEE, AVL_BAL_NO_CURRENCY, UPDATED_BAL_RS, UPDATED_BAL_INR)
     }
 

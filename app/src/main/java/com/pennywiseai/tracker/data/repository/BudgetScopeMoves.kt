@@ -28,6 +28,8 @@ internal suspend fun PennyWiseDatabase.moveScopedBudgets(
     budgetDao().replaceScopeAccount(old, cardKeys + (target ?: old), mergedInto = target.takeIf { merged })
     // The bills it was paid with name it too (#1888).
     if (target != null) transactionDao().movePaysCard(old, target)
+    // So does a loan's EMI (#2027), which pays nothing once the loan is deleted.
+    subscriptionDao().moveLoanAccount(old, target)
     // Merged across profiles, past spending leaves one profile's budgets for the other's.
     if (merged) {
         val profiles = balances.filter { IgnoredAccountsStore.keyFor(it.bankName, it.accountLast4) in setOf(old, target) }

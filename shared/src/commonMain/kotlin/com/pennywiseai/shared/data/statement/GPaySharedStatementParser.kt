@@ -3,8 +3,15 @@ package com.pennywiseai.shared.data.statement
 import com.pennywiseai.shared.data.model.SharedTransactionType
 
 class GPaySharedStatementParser : SharedStatementParser {
-    private val anchor = Regex("""^(Paid\s+to|Received\s+from)\s+(.+)$""", RegexOption.IGNORE_CASE)
-    private val reference = Regex("""UPI\s+Transaction\s+ID\s*[:\-]?\s*(\d+)""", RegexOption.IGNORE_CASE)
+    private val anchor = Regex("""^(Paid\s+to|Received\s+from|Self\s+transfer\s+to)\s+(.+)$""", RegexOption.IGNORE_CASE)
+    private val reference = Regex("""UPI\s+(?:Transaction\s+ID|reference\s+number)\s*[:\-]?\s*(\d+)""", RegexOption.IGNORE_CASE)
+
+    // The newer layout masks the number ("UPI reference number: ********3406"): it marks the
+    // row's ID line but gives no reference (#2003).
+    private val referenceLine = Regex(
+        """UPI\s+(?:Transaction\s+ID\s*[:\-]?\s*\d|reference\s+number\s*[:\-]?\s*[*xX\d])""",
+        RegexOption.IGNORE_CASE
+    )
     private val account = Regex("""^Paid\s+(?:by|to)\s+(.*?)\s*[Xx*]*(\d{4})$""", RegexOption.IGNORE_CASE)
     private val date = Regex("""^(\d{1,2})\s+([A-Za-z]{3}),?(?:\s+(20\d{2}))?(?:\s+(.+))?$""")
     private val year = Regex("""^(20\d{2})$""")
@@ -13,7 +20,8 @@ class GPaySharedStatementParser : SharedStatementParser {
 
     override fun canHandle(text: String): Boolean {
         val lower = text.lowercase()
-        return ("gpay" in lower || "google pay" in lower) && "upi transaction id" in lower
+        return ("gpay" in lower || "google pay" in lower) &&
+            ("upi transaction id" in lower || "upi reference number" in lower)
     }
 
     override fun parse(text: String): List<SharedParsedStatementTransaction> = split(text).mapNotNull(::parseRow)
@@ -78,7 +86,7 @@ class GPaySharedStatementParser : SharedStatementParser {
             } else if (pendingDate == null) {
                 current?.let {
                     it.lines.add(line)
-                    if (reference.containsMatchIn(line)) awaitingAccount = true
+                    if (referenceLine.containsMatchIn(line)) awaitingAccount = true
                 }
             }
         }
@@ -99,10 +107,15 @@ class GPaySharedStatementParser : SharedStatementParser {
         } ?: return null
         if (amount !in 1..1_000_000_000L) return null
         val accountMatch = row.lines.drop(1).firstNotNullOfOrNull(account::matchEntire)
+        val type = when {
+            merchant.groupValues[1].startsWith("Paid", true) -> SharedTransactionType.EXPENSE
+            merchant.groupValues[1].startsWith("Self", true) -> SharedTransactionType.TRANSFER
+            else -> SharedTransactionType.INCOME
+        }
         return SharedParsedStatementTransaction(
             amountMinor = amount,
-            transactionType = if (merchant.groupValues[1].startsWith("Paid", true)) SharedTransactionType.EXPENSE else SharedTransactionType.INCOME,
-            merchant = merchant.groupValues[2].trim(),
+            transactionType = type,
+            merchant = if (type == SharedTransactionType.TRANSFER) merchant.value else merchant.groupValues[2].trim(),
             reference = row.lines.firstNotNullOfOrNull { reference.find(it)?.groupValues?.get(1) },
             accountLast4 = accountMatch?.groupValues?.get(2),
             bankName = accountMatch?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() } ?: "UPI (GPay)",

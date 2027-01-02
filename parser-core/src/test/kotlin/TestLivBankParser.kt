@@ -229,6 +229,27 @@ class LivBankParserTest {
                 message = "Transaction declined. Your purchase of AED 200.00 was not processed.",
                 sender = "Liv",
                 shouldParse = false
+            ),
+
+            // A merchant's payment acknowledgement is not a Liv Bank alert. Regression:
+            // "received" passed the keyword check, "your" slipped past the
+            // "have received payment" guard, and "art" in "Smart" + the helpline
+            // number after it were read as a currency amount.
+            ParserTestCase(
+                name = "Merchant Payment Acknowledgement (Should Not Parse)",
+                message = "Dear Customer, We have received your payment. Please ensure you restart your Smart Purifier and sync with mobile app to get it recharged. Livpure Smart 00000000000",
+                sender = "Liv",
+                shouldParse = false
+            ),
+
+            // Guard-only regression: this acknowledgement carries a real amount, so
+            // the amount boundary cannot reject it — only the base merchant-ack
+            // guard ("have received payment") in isNonTransactionMessage can.
+            ParserTestCase(
+                name = "Merchant Payment Acknowledgement With Amount (Should Not Parse)",
+                message = "We have received payment of AED 100.00.",
+                sender = "Liv",
+                shouldParse = false
             )
         )
 
@@ -236,10 +257,18 @@ class LivBankParserTest {
             "Liv" to true,
             "LIV" to true,
             "liv" to true,
+            "AX-LIV-S" to true,
+            "AX_LIV_S" to true,
+            "AX_LIV" to true,
+            "AX-LIV_S" to true,
+            "AX_LIV-S" to true,
             "EmiratesNBD" to false,
             "FAB" to false,
             "Mashreq" to false,
             "HDFC" to false,
+            // Unrelated senders that merely contain the letters L-I-V.
+            "AX-LIVSMT-S" to false,
+            "DELIVERY" to false,
             "" to false
         )
 
@@ -300,6 +329,15 @@ class LivBankParserTest {
                     isFromCard = true
                 ),
                 shouldHandle = true
+            ),
+            // The same merchant acknowledgement under the Livpure sender id from
+            // #1996 must not be claimed (or parsed) by Liv Bank at all.
+            SimpleTestCase(
+                bankName = "Liv Bank",
+                sender = "AX-LIVSMT-S",
+                currency = "AED",
+                message = "Dear Customer, We have received your payment. Please ensure you restart your Smart Purifier and sync with mobile app to get it recharged. Livpure Smart 00000000000",
+                shouldParse = false
             )
         )
 

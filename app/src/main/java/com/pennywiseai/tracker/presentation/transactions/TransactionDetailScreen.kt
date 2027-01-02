@@ -257,6 +257,23 @@ fun TransactionDetailScreen(
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(reportUrl))) }
     }
 
+    val canReread = remember(transaction?.smsSender, transaction?.smsBody) { transaction?.canReread() == true }
+    val reread by viewModel.reread.collectAsStateWithLifecycle()
+    transaction?.let { txn ->
+        reread?.let {
+            RereadSheet(
+                transaction = txn,
+                reread = it,
+                onApply = viewModel::applyReread,
+                onReport = {
+                    viewModel.dismissReread()
+                    reportMistake()
+                },
+                onDismiss = viewModel::dismissReread
+            )
+        }
+    }
+
     Scaffold(
         // Only the editor has a collapsing bar that consumes scroll.
         modifier = if (isEditMode) Modifier.nestedScroll(scrollBehaviorLarge.nestedScrollConnection) else Modifier,
@@ -397,6 +414,16 @@ fun TransactionDetailScreen(
                                 transaction?.let { onDuplicateTransaction(it.id) }
                             }
                         )
+                        if (canReread) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.reread_menu)) },
+                                leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
+                                onClick = {
+                                    dismiss()
+                                    viewModel.rereadMessage()
+                                }
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.txn_detail_report_mistake)) },
                             leadingIcon = { Icon(Icons.Outlined.Flag, contentDescription = null) },

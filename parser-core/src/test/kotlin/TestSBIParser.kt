@@ -195,6 +195,20 @@ class SBIBankParserTest {
                 )
             ),
             ParserTestCase(
+                name = "SBI Card cashback received",
+                message = "Dear Cardholder, Cashback of Rs.16.00 has been received on your SBI Credit Card XX1234 from Google Pay on 24-12-26.",
+                sender = "VM-SBICRD-S",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("16.00"),
+                    currency = "INR",
+                    type = TransactionType.INCOME,
+                    merchant = "Google Pay",
+                    accountLast4 = "1234",
+                    isFromCard = true,
+                    expectNullReportedAvailableCredit = true
+                )
+            ),
+            ParserTestCase(
                 name = "SBI Card Bill Pay Alert reminder is not a transaction (#1255)",
                 message = "SBI Card Bill Pay Alert! Dear Cardholder, you have a new Jio Postpaid Fetch and Pay bill with account no. XXXXXXXXXX for Rs. 1234.56 due by 20-Nov-2026. Click here to pay now: https://ila.sbicard.com/d/ebp - SBI Card",
                 sender = "JD-SBICRD-S",
@@ -261,6 +275,12 @@ class SBIBankParserTest {
                     currency = "INR",
                     type = TransactionType.CREDIT
                 ),
+                shouldParse = false
+            ),
+            ParserTestCase(
+                name = "Failed payment is not a transaction",
+                message = "Txn of Rs 1234.05 for Axis Bank Credit ... with ref no AB12CD34 is FAILED. If debited it will be refunded within 3-4 working days-SBI",
+                sender = "JD-SBIINB-S",
                 shouldParse = false
             ),
             ParserTestCase(

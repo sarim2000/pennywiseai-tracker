@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.aiaccess
 
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
+import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.domain.model.rule.ActionType
@@ -11,6 +12,8 @@ import com.pennywiseai.tracker.domain.model.rule.RuleCondition
 import com.pennywiseai.tracker.domain.model.rule.TransactionField
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
 import com.pennywiseai.tracker.domain.service.RuleEngine
+import com.pennywiseai.tracker.domain.spending.CardBill
+import com.pennywiseai.tracker.domain.spending.CardBillStatus
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -22,6 +25,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 class AiToolLogicTest {
@@ -106,6 +110,62 @@ class AiToolLogicTest {
         assertEquals("ICICI ••1093", out[0]["account"]!!.jsonPrimitive.content)
         assertEquals("3914.00", out[0]["outstanding"]!!.jsonObject["amount"]!!.jsonPrimitive.content)
         assertEquals("eMola", out[1]["account"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a card shows its bill, and says when the latest one isn't known`() {
+        fun card(id: Long) = AccountBalanceEntity(id = id, bankName = "ICICI", accountLast4 = "109$id", balance = BigDecimal("3914"), timestamp = LocalDateTime.of(2026, 10, 12, 9, 0), isCreditCard = true, statementDay = 1)
+        val bill = CardBill("ICICI", "1091", "ICICI", "INR", BigDecimal("3000"), BigDecimal("500"), LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 20))
+        val out = AiToolLogic.accounts(
+            listOf(card(1), card(2)),
+            listOf(CardBillStatus(card(1), bill, needsBill = false), CardBillStatus(card(2), null, needsBill = true)),
+        )["accounts"]!!.jsonArray.map { it.jsonObject }
+        val shown = out[0]["bill"]!!.jsonObject
+        assertEquals("2500.00", shown["left_to_pay"]!!.jsonObject["amount"]!!.jsonPrimitive.content)
+        assertEquals("INR", shown["left_to_pay"]!!.jsonObject["currency"]!!.jsonPrimitive.content)
+        assertEquals("2026-10-20", shown["due_date"]!!.jsonPrimitive.content)
+        assertEquals("2026-10-01", shown["statement_date"]!!.jsonPrimitive.content)
+        assertFalse("due_date_estimated" in shown)
+        val guessed = AiToolLogic.accounts(listOf(card(1).copy(statementDay = null)), listOf(CardBillStatus(card(1), bill, needsBill = false)))["accounts"]!!.jsonArray.single().jsonObject["bill"]!!.jsonObject
+        assertTrue("due_date_estimated" in guessed)
+        assertFalse("statement_date" in guessed)
+        assertFalse("latest_bill_not_entered" in out[0])
+        assertFalse("bill" in out[1])
+        assertTrue("latest_bill_not_entered" in out[1])
+    }
+
+    @Test
+    fun `an EMI shows how much is paid and when it ends, a plain subscription doesn't`() {
+        val emi = SubscriptionEntity(
+            merchantName = "Synthetic EMI", amount = BigDecimal("1500"), currency = "INR",
+            nextPaymentDate = LocalDate.of(2099, 12, 5), totalPayments = 12, paymentsMade = 3, loanAccount = "Test Bank_1234_4821",
+        )
+        val loan = AccountBalanceEntity(bankName = "Test Bank", accountLast4 = "1234_4821", balance = BigDecimal("9000"), timestamp = LocalDateTime.of(2026, 10, 12, 9, 0), accountType = "LOAN")
+        fun rows(account: AccountBalanceEntity) = AiToolLogic.subscriptions(
+            listOf(emi, emi.copy(totalPayments = null, paymentsMade = 0, loanAccount = null)), listOf(account)
+        )["subscriptions"]!!.jsonArray
+        val rows = rows(loan)
+
+        val plan = rows[0].jsonObject["plan"]!!.jsonObject
+        assertEquals("3", plan["payments_made"]!!.jsonPrimitive.content)
+        assertEquals("12", plan["payments_total"]!!.jsonPrimitive.content)
+        assertEquals("2100-08", plan["last_payment_month"]!!.jsonPrimitive.content)
+        assertEquals(Json.parseToJsonElement("""{"amount":"13500.00","currency":"INR"}"""), plan["amount_left"])
+        assertEquals("Test Bank ••4821", rows[0].jsonObject["loan_account"]!!.jsonPrimitive.content)
+        assertFalse("plan" in rows[1].jsonObject || "loan_account" in rows[1].jsonObject)
+        assertFalse("loan_account" in rows(loan.copy(accountType = "SAVINGS"))[0].jsonObject)
+    }
+
+    @Test
+    fun `tags always show on a row and its note only when the user shares notes`() {
+        val rows = listOf(txn("A", "10", excluded = true).copy(id = 7, description = "Lunch with the team"))
+        fun search(share: Boolean) = AiToolLogic.searchTransactions(rows, null, null, null, limit = 50, tagsById = mapOf(7L to listOf("work")), shareNotes = share)
+        val off = search(false)
+        assertFalse("Lunch" in off.toString())
+        val row = search(true)["transactions"]!!.jsonArray.single().jsonObject
+        assertEquals("Lunch with the team", row["note"]!!.jsonPrimitive.content)
+        assertEquals("work", row["tags"]!!.jsonArray.single().jsonPrimitive.content)
+        assertEquals("true", row["excluded_from_analytics"]!!.jsonPrimitive.content)
     }
 
     @Test

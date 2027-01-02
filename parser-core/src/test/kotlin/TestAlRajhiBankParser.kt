@@ -303,6 +303,86 @@ class AlRajhiBankParserTest {
                     accountLast4 = "4196",
                     isFromCard = true
                 )
+            ),
+            ParserTestCase(
+                name = "English Credit Transfer Local (salary format)",
+                message = "Credit Transfer Local\n" +
+                    "Via:SAUDI AWWAL BANK (FORMERLY: THE SAUDI BRITISH BANK\n" +
+                    "Amount:SR 10000.22\n" +
+                    "To:0008\n" +
+                    "From:SYNTHETIC EMPLOYER LIMITED\n" +
+                    "From:TED\n" +
+                    "26/12/25 10:00",
+                sender = "AlRajhiBank",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("10000.22"),
+                    currency = "SAR",
+                    type = TransactionType.INCOME,
+                    merchant = "SYNTHETIC EMPLOYER",
+                    accountLast4 = "0008"
+                )
+            ),
+            ParserTestCase(
+                name = "English Credit Transfer Internal",
+                message = "Credit Transfer Internal\n" +
+                    "Amount:SR 29\n" +
+                    "To:0008\n" +
+                    "From:SYNTHETIC SENDER\n" +
+                    "From:0009\n" +
+                    "26/12/01 12:00",
+                sender = "AlRajhiBank",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("29"),
+                    currency = "SAR",
+                    type = TransactionType.INCOME,
+                    merchant = "SYNTHETIC SENDER",
+                    accountLast4 = "0008"
+                )
+            ),
+            ParserTestCase(
+                name = "English Debit Internal Transfer",
+                message = "Debit Internal Transfer\n" +
+                    "From:0008\n" +
+                    "Amount:SR 1000\n" +
+                    "To:SYNTHETIC RECIPIENT\n" +
+                    "To:0009\n" +
+                    "26/12/01 12:00",
+                sender = "AlRajhiBank",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("1000"),
+                    currency = "SAR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "SYNTHETIC RECIPIENT",
+                    accountLast4 = "0008",
+                    isFromCard = false
+                )
+            ),
+            ParserTestCase(
+                name = "English Credit Transfer Internal with masked own account does not steal sender account",
+                message = "Credit Transfer Internal\n" +
+                    "Amount:SR 50\n" +
+                    "To:****\n" +
+                    "From:SYNTHETIC SENDER\n" +
+                    "From:0009\n" +
+                    "26/12/01 12:00",
+                sender = "AlRajhiBank",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("50"),
+                    currency = "SAR",
+                    type = TransactionType.INCOME,
+                    merchant = "SYNTHETIC SENDER",
+                    isFromCard = false,
+                    expectNullAccountLast4 = true
+                )
+            ),
+            ParserTestCase(
+                name = "Declined English transfer is ignored",
+                message = "Credit Transfer Local Declined\n" +
+                    "Amount:SR 100\n" +
+                    "To:0008\n" +
+                    "From:SYNTHETIC SENDER",
+                sender = "AlRajhiBank",
+                shouldParse = false
             )
         )
 

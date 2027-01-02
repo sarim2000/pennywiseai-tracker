@@ -153,6 +153,85 @@ class SabbBankParserTest {
                 )
             ),
             ParserTestCase(
+                name = "English outgoing transfer",
+                message = """
+                    Funds Transfer Accepted (sarie)
+                    From: **9999
+                    To: SAMPLE PERSON ONE
+                    IBAN: **8888
+                    The Saudi Investment Bank
+                    Amount: SAR 150.00
+                    Fees: SAR 0.57
+                    On: 2026-12-20 12:05:41
+                """.trimIndent(),
+                sender = "SAB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("150.00"),
+                    currency = "SAR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "SAMPLE PERSON ONE",
+                    accountLast4 = "9999",
+                    isFromCard = false
+                )
+            ),
+            ParserTestCase(
+                name = "English ATM withdrawal",
+                message = """
+                    ATM Withdrawal
+                    Account (***999) was debited with SAR 80.00 by (1111) on 2026-12-20 12:14:09 at JIDDAH
+                """.trimIndent(),
+                sender = "SAB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("80.00"),
+                    currency = "SAR",
+                    type = TransactionType.EXPENSE,
+                    merchant = "ATM Withdrawal",
+                    accountLast4 = "999",
+                    isFromCard = false
+                )
+            ),
+            ParserTestCase(
+                name = "English incoming transfer",
+                message = """
+                    Fund Transfer Credited (sarie)
+                    From: SAMPLE PERSON TWO
+                    The Saudi Investment Bank
+                    To: **9999
+                    IBAN: **7777
+                    The Saudi Investment Bank
+                    Amount: SAR 25.00
+                    On: 2026-12-20 12:20:30
+                """.trimIndent(),
+                sender = "SAB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("25.00"),
+                    currency = "SAR",
+                    type = TransactionType.INCOME,
+                    merchant = "SAMPLE PERSON TWO",
+                    accountLast4 = "9999",
+                    isFromCard = false
+                )
+            ),
+            ParserTestCase(
+                name = "English incoming transfer from a name with an Arabic keyword",
+                message = "Fund Transfer Credited (sarie)\nFrom: شركة سداد\nTo: **9999\nAmount: SAR 25.00",
+                sender = "SAB",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("25.00"),
+                    currency = "SAR",
+                    type = TransactionType.INCOME,
+                    merchant = "شركة سداد",
+                    accountLast4 = "9999",
+                    isFromCard = false
+                )
+            ),
+            ParserTestCase(
+                name = "A rejected transfer is not recorded",
+                message = "Funds Transfer Rejected (sarie)\nFrom: **9999\nTo: SAMPLE PERSON ONE\nAmount: SAR 150.00",
+                sender = "SAB",
+                shouldParse = false
+            ),
+            ParserTestCase(
                 name = "A refund title is not recorded as spending",
                 message = "Online Purchase Refund\nBy: ***1111;mada\nAmount: SAR 75.00\nAt: Hungerstation",
                 sender = "SAB",

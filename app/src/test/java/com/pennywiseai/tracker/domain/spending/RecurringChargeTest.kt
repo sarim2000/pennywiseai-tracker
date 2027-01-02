@@ -13,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.YearMonth
 
 class RecurringChargeTest {
 
@@ -388,6 +389,21 @@ class RecurringChargeTest {
         // A plan shortened below what's been paid owes nothing, never a negative amount.
         assertEquals(0, BigDecimal.ZERO.compareTo(RecurringCharge.amountLeft(plan(total = 2, made = 3))))
         assertNull(RecurringCharge.amountLeft(plan(total = null, made = 0)))
+    }
+
+    @Test
+    fun `a plan ends in its last payment's month`() {
+        val today = LocalDate.of(2026, 12, 10)
+        // Next is 5 Dec 2026 and 9 are left: the ninth falls 8 months on.
+        assertEquals(YearMonth.of(2027, 8), RecurringCharge.lastPaymentMonth(plan(total = 12, made = 3), today))
+        assertEquals(YearMonth.of(2026, 12), RecurringCharge.lastPaymentMonth(plan(total = 12, made = 11), today))
+        assertEquals(YearMonth.of(2028, 12), RecurringCharge.lastPaymentMonth(plan(total = 12, made = 3).copy(billingCycle = "Quarterly"), today))
+        assertNull(RecurringCharge.lastPaymentMonth(plan(total = 12, made = 12), today))
+        assertNull(RecurringCharge.lastPaymentMonth(plan(total = null, made = 0), today))
+        assertNull(RecurringCharge.lastPaymentMonth(plan(total = 12, made = 3).copy(nextPaymentDate = null), today))
+        // Two left from 5 Dec is January, already over in March: some weren't recorded, so no end is named.
+        assertEquals(YearMonth.of(2027, 1), RecurringCharge.lastPaymentMonth(plan(total = 12, made = 10), LocalDate.of(2027, 1, 31)))
+        assertNull(RecurringCharge.lastPaymentMonth(plan(total = 12, made = 10), LocalDate.of(2027, 3, 1)))
     }
 
     @Test

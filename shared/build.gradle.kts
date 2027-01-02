@@ -20,27 +20,23 @@ kotlin {
     }
 
     sourceSets {
-        val commonMain by getting {
-            dependencies {
-                implementation(libs.kotlinx.coroutines.core)
-                implementation(libs.kotlinx.serialization.json)
-                implementation(libs.kotlinx.datetime)
-                implementation(project(":parser-core"))
-            }
+        commonMain.dependencies {
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.kotlinx.datetime)
+            implementation(project(":parser-core"))
         }
-        val commonTest by getting {
-            dependencies {
-                implementation(libs.kotlinx.coroutines.test)
-                // SharedDatabaseMigrationTest opens a real SQLite. Test-only, so the APK stays free of it.
-                implementation(libs.androidx.sqlite.bundled)
-            }
+        commonTest.dependencies {
+            implementation(libs.kotlinx.coroutines.test)
+            // SharedDatabaseMigrationTest opens a real SQLite. Test-only, so the APK stays free of it.
+            implementation(libs.androidx.sqlite.bundled)
         }
         getByName("androidHostTest").dependencies {
             // The Android bundled-SQLite artifact ships device JNI only; its JVM twin (same version,
             // same classes) carries host natives, so the migration test runs a real SQLite here.
             runtimeOnly(libs.androidx.sqlite.bundled.jvm)
         }
-        val androidMain by getting {
+        androidMain {
             // Bank SMS parsers are platform code in parser-core (no common API),
             // so the one bridge file compiles into each platform source set.
             kotlin.srcDir("src/bankParserMain/kotlin")

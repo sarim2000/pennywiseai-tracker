@@ -69,11 +69,13 @@ class AmountEntryFieldTest {
     }
 
     @Test
-    fun afterARestoreTheFieldShowsWhatTheCallerHolds() {
+    fun afterARestoreTheFieldKeepsWhatWasTypedAndTellsTheCaller() {
         val restore = StateRestorationTester(compose)
+        var held = ""
         restore.setContent {
             // A plain remember, like the loan sheet's: it comes back with its first amount.
             var owner by remember { mutableStateOf("5500") }
+            held = owner
             val entry = rememberAmountEntry(owner, { owner = it }, "INR")
             OutlinedTextField(state = entry.state, modifier = Modifier.testTag("amount"))
         }
@@ -81,6 +83,7 @@ class AmountEntryFieldTest {
         field.performTextInput("1")
         field.assertTextEquals("55001")
         restore.emulateSavedInstanceStateRestore()
-        field.assertTextEquals("5500")
+        field.assertTextEquals("55001")
+        compose.runOnIdle { assertEquals("55001", held) }
     }
 }

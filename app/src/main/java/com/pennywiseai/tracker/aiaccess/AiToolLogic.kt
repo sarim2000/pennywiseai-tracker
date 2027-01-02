@@ -9,10 +9,13 @@ import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.data.ledger.forTotals
 import com.pennywiseai.tracker.data.ledger.totalsType
+import com.pennywiseai.tracker.data.preferences.IgnoredAccountsStore
 import com.pennywiseai.tracker.data.rules.RuleSharingCodec
 import com.pennywiseai.tracker.domain.model.rule.ActionType
 import com.pennywiseai.tracker.domain.model.rule.TransactionField
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
+import com.pennywiseai.tracker.domain.spending.CardBillStatus
+import com.pennywiseai.tracker.domain.spending.RecurringCharge
 import com.pennywiseai.tracker.domain.spending.isShared
 import com.pennywiseai.tracker.domain.spending.myShare
 import com.pennywiseai.tracker.utils.sumByCurrency
@@ -80,6 +83,7 @@ object AiToolLogic {
         excludeCategories: List<String> = emptyList(),
         excludeTags: List<String> = emptyList(),
         subCategories: Map<String, List<String>> = emptyMap(),
+        shareNotes: Boolean = false,
     ): JsonObject {
         val q = query?.trim()?.lowercase().orEmpty()
         val excludedCategories = withSubCategories(excludeCategories, subCategories)
@@ -121,6 +125,9 @@ object AiToolLogic {
                         put("type", t.transactionType.name)
                         put("amount", money(t.amount, t.currency))
                         accountOf(t)?.let { put("account", it) }
+                        tagsById[t.id]?.let { names -> putJsonArray("tags") { names.forEach { add(it) } } }
+                        if (t.excludedFromAnalytics) put("excluded_from_analytics", true)
+                        if (shareNotes) t.description?.takeIf { it.isNotBlank() }?.let { put("note", it) }
                     })
                 }
             }
@@ -231,22 +238,40 @@ object AiToolLogic {
 
     private fun accountOf(t: TransactionEntity) = maskedAccount(t.bankName, t.accountNumber)
 
-    fun accounts(balances: List<AccountBalanceEntity>): JsonObject = buildJsonObject {
+    private fun accountName(b: AccountBalanceEntity): String =
+        maskedAccount(b.bankName, b.accountLast4.takeUnless { it == AccountBalanceEntity.WALLET_ACCOUNT_MARKER }) ?: b.bankName
+
+    /** [bills] are the credit cards' bills, as entered by the user; a paid-off or unknown one shows nothing. */
+    fun accounts(balances: List<AccountBalanceEntity>, bills: List<CardBillStatus> = emptyList()): JsonObject = buildJsonObject {
         putJsonArray("accounts") {
             balances.forEach { b ->
                 add(buildJsonObject {
-                    val last4 = b.accountLast4.takeUnless { it == AccountBalanceEntity.WALLET_ACCOUNT_MARKER }
-                    put("account", maskedAccount(b.bankName, last4) ?: b.bankName)
+                    put("account", accountName(b))
                     put("kind", if (b.isCreditCard) "credit card" else (b.accountType ?: "account").lowercase())
                     put(if (b.isCreditCard) "outstanding" else "balance", money(b.balance, b.currency))
                     b.creditLimit?.let { put("credit_limit", money(it, b.currency)) }
                     put("as_of", b.timestamp.toString())
+                    bills.firstOrNull { it.card.id == b.id }?.let { status ->
+                        status.bill?.let { bill ->
+                            putJsonObject("bill") {
+                                put("statement_amount", money(bill.amount, bill.currency))
+                                put("paid", money(bill.paid, bill.currency))
+                                put("left_to_pay", money(bill.remaining, bill.currency))
+                                put("due_date", bill.dueDate.toString())
+                                // Without a statement day the dates are worked out from when the user entered the bill.
+                                if (b.statementDay != null) put("statement_date", bill.statementDate.toString()) else put("due_date_estimated", true)
+                            }
+                        }
+                        // Nothing owed looks the same as nothing known, so say which.
+                        if (status.needsBill) put("latest_bill_not_entered", true)
+                    }
                 })
             }
         }
     }
 
-    fun subscriptions(subs: List<SubscriptionEntity>): JsonObject = buildJsonObject {
+    /** [balances] name the loan an EMI pays. */
+    fun subscriptions(subs: List<SubscriptionEntity>, balances: List<AccountBalanceEntity>): JsonObject = buildJsonObject {
         putJsonArray("subscriptions") {
             subs.forEach { s ->
                 add(buildJsonObject {
@@ -258,6 +283,19 @@ object AiToolLogic {
                     put("direction", s.direction.name)
                     s.nextPaymentDate?.let { put("next_payment", it.toString()) }
                     s.category?.let { put("category", it) }
+                    // Matched, not split: a wallet's own id can hold a "_". An account that's no longer a loan isn't one.
+                    s.loanAccount?.let { key ->
+                        balances.singleOrNull { it.isLoan && IgnoredAccountsStore.keyFor(it.bankName, it.accountLast4) == key }
+                    }?.let { put("loan_account", accountName(it)) }
+                    // An EMI or instalment plan: how far along it is and when it ends.
+                    s.totalPayments?.let { total ->
+                        putJsonObject("plan") {
+                            put("payments_made", s.paymentsMade)
+                            put("payments_total", total)
+                            RecurringCharge.amountLeft(s)?.let { put("amount_left", money(it, s.currency)) }
+                            RecurringCharge.lastPaymentMonth(s)?.let { put("last_payment_month", it.toString()) }
+                        }
+                    }
                 })
             }
         }

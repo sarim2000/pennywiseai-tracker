@@ -5,7 +5,12 @@ import android.content.pm.PackageManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -306,7 +311,14 @@ fun PennyWiseApp(
             blurEffects = themeUiState.blurEffectsEnabled,
             redSpending = themeUiState.redSpending
         ) {
-            Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    // Sideways, the camera cutout and the 3-button bar sit at the screen's sides. Kept
+                    // clear here once for every screen; top and bottom stay each screen's own.
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            ) {
                 // + − × ÷ = on the keyboard for every amount field on a screen.
                 AmountBarScreenHost {
                     PennyWiseNavHost(

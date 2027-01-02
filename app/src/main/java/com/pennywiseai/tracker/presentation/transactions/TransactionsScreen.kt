@@ -26,6 +26,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -982,7 +984,7 @@ fun TransactionsScreen(
  * pair surfaces once.
  */
 @Composable
-private fun ActivityRow(
+internal fun ActivityRow(
     transaction: com.pennywiseai.tracker.data.database.entity.TransactionEntity,
     position: ListItemPosition,
     showDate: Boolean,
@@ -1002,6 +1004,7 @@ private fun ActivityRow(
     onMarkAsTransfer: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val changeCategory = stringResource(R.string.txn_list_change_category)
     val row: @Composable () -> Unit = {
         com.pennywiseai.tracker.ui.components.cards.TransactionItem(
             transaction = transaction,
@@ -1018,8 +1021,14 @@ private fun ActivityRow(
             // with the swipe box around it (bulk-edit didn't fire when nested).
             onLongClick = onLongPress,
             containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else null,
-            // The fill alone shows selection; TalkBack needs the state too.
-            modifier = if (selectionMode) Modifier.semantics { selected = isSelected } else Modifier
+            // The fill alone shows selection, and the swipe is a gesture: TalkBack needs both said here.
+            modifier = Modifier.semantics {
+                if (selectionMode) {
+                    selected = isSelected
+                } else {
+                    customActions = listOf(CustomAccessibilityAction(changeCategory) { onRequestCategoryEdit(transaction); true })
+                }
+            }
         )
     }
     if (selectionMode) {

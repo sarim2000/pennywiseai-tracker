@@ -45,7 +45,6 @@ import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.mapper.formatAmount
 import com.pennywiseai.tracker.domain.model.getAccountType
-import com.pennywiseai.tracker.domain.spending.RecurringCharge
 import com.pennywiseai.tracker.domain.spending.RecurringSuggestion
 import com.pennywiseai.tracker.domain.spending.isShared
 import com.pennywiseai.tracker.domain.spending.myShare
@@ -77,6 +76,7 @@ import com.pennywiseai.tracker.ui.components.dockedActionSnackbarClearance
 import com.pennywiseai.tracker.ui.components.mascot.Mascot
 import com.pennywiseai.tracker.ui.components.mascot.MascotShape
 import com.pennywiseai.tracker.ui.components.orSupporting
+import com.pennywiseai.tracker.ui.components.paymentsProgress
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
 import com.pennywiseai.tracker.ui.components.skeleton.TransactionItemSkeleton
 import com.pennywiseai.tracker.ui.effects.overScrollVertical
@@ -527,19 +527,6 @@ fun SubscriptionsScreen(
     }
 }
 
-/** "3 of 12 paid · ₹4,500 left" for a plan with an end (#1061), null for one that keeps renewing. */
-@Composable
-internal fun paymentsProgress(subscription: SubscriptionEntity): String? {
-    val total = subscription.totalPayments ?: return null
-    val left = RecurringCharge.amountLeft(subscription) ?: return null
-    return stringResource(
-        R.string.subscriptions_payments_progress,
-        subscription.paymentsMade,
-        total,
-        CurrencyFormatter.formatCurrency(left, subscription.currency)
-    )
-}
-
 /** Gap between the blocks of a Plan section (hero, suggestions, payments); rows inside a block sit 2dp apart. */
 private val BlockGap = Spacing.smd
 
@@ -893,7 +880,8 @@ private fun SwipeableSubscriptionItem(
                             TextButton(
                                 onClick = onTap,
                                 shapes = ButtonDefaults.shapes(),
-                                modifier = Modifier.overhangVertically(Spacing.smd)
+                                // Its full width counts when the row decides what fits; by default only its longest word does.
+                                modifier = Modifier.overhangVertically(Spacing.smd).width(IntrinsicSize.Max)
                             ) {
                                 // One line, so the row moves the button down rather than wrap its label.
                                 Text(stringResource(markLabel), maxLines = 1, softWrap = false)
@@ -1271,7 +1259,6 @@ private fun EditSubscriptionDialog(
                                     Text(
                                         CurrencyFormatter.formatCurrency(account.balance, account.currency),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             },

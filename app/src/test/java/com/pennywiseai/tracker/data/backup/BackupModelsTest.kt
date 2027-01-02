@@ -835,6 +835,17 @@ class BackupModelsTest {
         assertEquals(3, subs.single { it.id == 11L }.shareSplitCount)
     }
 
+    /** A backup from before schema 85 links no EMI to a loan; a newer one keeps its link. */
+    @Test
+    fun loanAccount_defaultsToNone_andRoundTrips() {
+        val old = backupJson.decodeFromString<SubscriptionEntity>(
+            """{ "id": 9, "merchantName": "Home loan EMI", "amount": "499.00", "nextPaymentDate": "2023-06-01" }"""
+        )
+        assertNull(old.loanAccount)
+        val linked = old.copy(loanAccount = "Test Bank_1234")
+        assertEquals(linked.loanAccount, backupJson.decodeFromString<SubscriptionEntity>(backupJson.encodeToString(linked)).loanAccount)
+    }
+
     @Test
     fun billShare_roundTrips() {
         val sub = SubscriptionEntity(

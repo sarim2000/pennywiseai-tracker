@@ -19,13 +19,14 @@ data class CardPaymentReceipt(val bankName: String, val cardLast4: String?, val 
             "Punjab National Bank" to """$RUPEES(?:/-)? has been received as payment towards your PNB credit card\s+(?:XX)?(\d{4})""",
             "Bank of Baroda" to """Payment of $RUPEES received for your BOBCARD ending (\d{4})""",
             "Slice" to """Repayment of $RUPEES received for the slice credit card""",
+            "Banque Saudi Fransi" to """^\s*Credit Card Payment\s+SAR\s*([\d,]+(?:\.\d+)?)\s+Credit Card \*+(\d{4})""",
         ).mapValues { Regex(it.value, RegexOption.IGNORE_CASE) }
 
         fun parse(sender: String, message: String): CardPaymentReceipt? =
             BankParserFactory.getParsers(sender).firstNotNullOfOrNull { parser ->
                 val match = FORMATS[parser.getBankName()]?.find(message)
                 val amount = match?.groupValues?.get(1)?.replace(",", "")?.toBigDecimalOrNull()
-                amount?.let { CardPaymentReceipt(parser.getBankName(), match.groupValues.getOrNull(2), it, "INR") }
+                amount?.let { CardPaymentReceipt(parser.getBankName(), match.groupValues.getOrNull(2), it, parser.getCurrency()) }
             }
     }
 }

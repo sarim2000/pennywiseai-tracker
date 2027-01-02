@@ -6,6 +6,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -18,6 +19,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.pennywiseai.tracker.data.database.entity.CategoryEntity
@@ -107,11 +110,13 @@ class AddReviewCardTest {
         compose.onNodeWithText("420").performTextClearance()
         compose.onNodeWithText("Done").assertIsNotEnabled()
         compose.onNodeWithText("Amount *").performTextInput("120")
-        compose.onNodeWithText("Income").performClick()
-        compose.onNodeWithText("Done").performClick()
+        // The keyboard slides in after typing and moves the sheet, so a tap at a position can land
+        // beside its target. Click the node itself; the scroll still proves Done can be reached.
+        compose.onNodeWithText("Income").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("Done").performScrollTo().assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         val edited = rows().single()
-        assertEquals(0, BigDecimal("120").compareTo(edited.draft.amount))
+        assertEquals("120", edited.draft.amount.toPlainString())
         assertEquals(TransactionType.INCOME, edited.draft.type)
         // The old category isn't an income one, so it moved to one that is.
         assertEquals("Salary", edited.draft.category)

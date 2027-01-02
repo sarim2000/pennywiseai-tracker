@@ -59,6 +59,10 @@
     <string name="txn_detail_action_confirm">पुष्टि करें</string>
     <string name="txn_detail_more_actions">और विकल्प</string>
     <string name="txn_detail_menu_add_to_group">ग्रुप में जोड़ें</string>
+    <!-- Undoes "Mark as transfer" on a payment paired with another one (#801) -->
+    <!-- Asked about a payment whose bank message named no account (#801) -->
+    <!-- %1$s is the bank's name -->
+    <!-- The transactions list's filter for payments with no account -->
     <string name="txn_detail_menu_duplicate">कॉपी बनाएँ</string>
     <!-- Opens the transactions list for this merchant; %1$s is its name -->
     <!-- Opens the transactions list for this category; %1$s is its name -->
@@ -80,6 +84,9 @@
     <!-- Part of a loan-linked transaction that counts as the user's own income. %1$s = formatted amount -->
     <string name="txn_detail_receipt_full_screen">रसीद फ़ुल स्क्रीन</string>
     <string name="txn_detail_close">बंद करें</string>
+    <!-- A bank debit that paid a credit card bill. Switch: whether budgets for all spending count it. -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
     <string name="txn_detail_exclude_analytics_title">विश्लेषण से बाहर रखें</string>
     <string name="txn_detail_exclude_analytics_subtitle">हिस्ट्री और बाकी राशि में रहेगा, खर्च के आँकड़ों में नहीं गिना जाएगा</string>
     <plurals name="txn_detail_split_categories">
@@ -111,6 +118,9 @@
     <string name="txn_detail_receipt_tap_to_view">देखने के लिए टैप करें</string>
     <string name="txn_detail_sms_hide">SMS छुपाएँ</string>
     <string name="txn_detail_sms_show">असली SMS दिखाएँ</string>
+    <!-- "Read message again": reads a transaction's own bank message with the current app version -->
+    <!-- %1$s is the old value, e.g. "Was ₹25" -->
+    <!-- %1$s and %2$s are transaction types, e.g. Expense and Transfer -->
     <string name="txn_detail_field_amount">राशि</string>
     <string name="txn_detail_field_merchant">व्यापारी</string>
     <string name="txn_detail_field_alias">दिखने वाला नाम (वैकल्पिक)</string>
@@ -172,6 +182,7 @@
     <string name="txn_list_undo">पूर्ववत करें</string>
     <string name="txn_list_selected_count">%1$d चयनित</string>
     <string name="txn_list_exit_selection">चयन से बाहर निकलें</string>
+    <!-- Menu item and title: pick transactions to edit together. -->
     <string name="txn_list_mark_as_transfer">स्थानांतरण के रूप में मार्क करें</string>
     <string name="txn_list_change_category">श्रेणी बदलें</string>
     <string name="txn_list_add_to_group">ग्रुप में जोड़ें</string>
@@ -270,6 +281,8 @@
     <string name="add_sub_no_account_hint">किसी बाकी राशि पर असर नहीं पड़ेगा</string>
     <string name="add_error_transfer_select_accounts">भेजने और पाने वाले, दोनों खाते चुनें</string>
     <string name="add_error_transfer_same_account">भेजने और पाने वाले खाते अलग होने चाहिए</string>
+    <!-- Second amount of a transfer between accounts in different currencies: what reached the To account -->
+    <!-- %1$s is a rate such as "$1 = ₹84.20" -->
     <string name="add_error_save_transaction">लेन-देन सहेजने में विफल</string>
     <string name="add_error_save_transfer">स्थानांतरण सेव नहीं हो पाया</string>
     <string name="add_error_save_subscription">सदस्यता सहेजने में विफल</string>

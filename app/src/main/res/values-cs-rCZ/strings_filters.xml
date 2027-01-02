@@ -16,6 +16,7 @@
     <string name="filter_type_spending">Útrata (výdaje + karta)</string>
     <string name="filter_type_transfer">Převod</string>
     <string name="filter_type_investment">Investice</string>
+    <!-- Account filter: show only the picked account, or every account but the picked ones -->
     <!-- Account types -->
     <string name="account_type_savings">Úspory</string>
     <string name="account_type_current">Aktuální</string>

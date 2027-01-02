@@ -149,6 +149,7 @@
     <string name="manage_accounts_empty_title">لا توجد حسابات</string>
     <string name="manage_accounts_empty_description">أضف حسابك البنكي الأول لبدء التعقب.</string>
     <string name="manage_accounts_section_bank">الحسابات البنكية</string>
+    <!-- The sheet that picks an account for a new transaction -->
     <string name="manage_accounts_section_unlinked_cards">البطاقات غير المرتبطة</string>
     <string name="manage_accounts_section_credit_cards">بطاقات الائتمان</string>
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
@@ -168,6 +169,7 @@
     <string name="manage_accounts_reassign_keep">إبقاؤها كما هي</string>
     <string name="manage_accounts_hidden_badge">متجاهَل</string>
     <string name="manage_accounts_outstanding">المستحق</string>
+    <!-- A card paid more than its bill: what the bank owes the user back -->
     <string name="manage_accounts_credit_limit">حد الائتمان</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
     <string name="manage_accounts_limit_used">تم استخدام %1$d%% من حد %2$s</string>
@@ -236,7 +238,6 @@
     <string name="manage_accounts_new_balance">رصيد جديد</string>
     <string name="manage_accounts_update_credit_card">تحديث بطاقة الائتمان</string>
     <string name="manage_accounts_outstanding_balance">الرصيد المستحق</string>
-    <string name="manage_accounts_outstanding_balance_hint">المبلغ المستحق حاليا على البطاقة</string>
     <string name="manage_accounts_loan_outstanding_hint">المبلغ الذي لا يزال مستحقًا على القرض</string>
     <string name="manage_accounts_credit_limit_hint">إجمالي حد الائتمان للبطاقة</string>
     <string name="manage_accounts_available_credit_label">الائتمان المتاح:</string>
@@ -331,6 +332,8 @@
     <string name="loan_detail_enter_amount">أدخل المبلغ</string>
     <string name="loan_detail_amount_label">المبلغ</string>
     <string name="loan_detail_add">إضافة</string>
+    <!-- A loan account's row for the bill that pays it off -->
+    <!-- In the list of bills, one another loan uses: ₹24,500 · pays HDFC Bank ••1234 -->
     <!-- Card bill on a credit card's page (Safe to spend sets it aside) -->
     <string name="card_bill_title">فاتورة البطاقة</string>
     <string name="card_bill_edit">تعديل فاتورة البطاقة</string>
@@ -357,4 +360,6 @@
     <string name="net_worth_assets">الحسابات</string>
     <string name="net_worth_cards">البطاقات الائتمانية</string>
     <string name="net_worth_loans">القروض</string>
+    <!-- Opens the list of payments whose bank message named no account (#801) -->
+    <!-- Account menu: new messages from this bank with no account number no longer go to this account -->
 </resources>

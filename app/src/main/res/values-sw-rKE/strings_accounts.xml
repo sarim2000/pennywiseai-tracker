@@ -127,6 +127,7 @@
     <string name="manage_accounts_empty_title">Hakuna Akaunti</string>
     <string name="manage_accounts_empty_description">Ongeza akaunti yako ya kwanza ya benki ili uanze kufuatilia.</string>
     <string name="manage_accounts_section_bank">Akaunti za Benki</string>
+    <!-- The sheet that picks an account for a new transaction -->
     <string name="manage_accounts_section_unlinked_cards">Kadi Zisizounganishwa</string>
     <string name="manage_accounts_section_credit_cards">Kadi za Mkopo</string>
     <!-- Bank loan accounts (home/car/personal loan), not the Lent/Borrowed Loans screen -->
@@ -142,6 +143,7 @@
     <string name="manage_accounts_reassign_keep">Acha ilivyo</string>
     <string name="manage_accounts_hidden_badge">Imepuuzwa</string>
     <string name="manage_accounts_outstanding">Deni</string>
+    <!-- A card paid more than its bill: what the bank owes the user back -->
     <string name="manage_accounts_credit_limit">Kikomo cha Mkopo</string>
     <!-- %1$d = utilization percentage, %2$s = formatted credit limit -->
     <!-- %1$s = formatted available credit -->
@@ -188,7 +190,6 @@
     <string name="manage_accounts_new_balance">Salio Jipya</string>
     <string name="manage_accounts_update_credit_card">Sasisha Kadi ya Mkopo</string>
     <string name="manage_accounts_outstanding_balance">Deni Lililopo</string>
-    <string name="manage_accounts_outstanding_balance_hint">Kiasi unachodaiwa kwa sasa kwenye kadi</string>
     <string name="manage_accounts_loan_outstanding_hint">Kiasi ambacho bado unadaiwa kwenye mkopo</string>
     <string name="manage_accounts_credit_limit_hint">Jumla ya kikomo cha mkopo cha kadi</string>
     <string name="manage_accounts_available_credit_label">Mkopo Unaopatikana:</string>
@@ -274,6 +275,10 @@
     <string name="loan_detail_enter_amount">Weka kiasi</string>
     <string name="loan_detail_amount_label">Kiasi</string>
     <string name="loan_detail_add">Ongeza</string>
+    <!-- A loan account's row for the bill that pays it off -->
+    <!-- In the list of bills, one another loan uses: ₹24,500 · pays HDFC Bank ••1234 -->
     <!-- Card bill on a credit card's page (Safe to spend sets it aside) -->
     <!-- Net worth: what you own minus what you owe, per currency -->
+    <!-- Opens the list of payments whose bank message named no account (#801) -->
+    <!-- Account menu: new messages from this bank with no account number no longer go to this account -->
 </resources>

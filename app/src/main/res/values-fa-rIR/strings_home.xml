@@ -24,6 +24,7 @@
     <!-- Account carousel -->
     <!-- Balance / spending card -->
     <!-- %1$s is a formatted (or masked) amount -->
+    <!-- Under an amount: what was bought on credit cards this month, not part of Expenses. -->
     <!-- TalkBack: what tapping a figure does ("double tap to see its transactions") -->
     <!-- Budget card -->
     <!-- Amount the user can still spend each day for the rest of the budget window, e.g. "₹450/day" -->
@@ -79,6 +80,10 @@
     <!-- Subtitle of a recent transaction still in Others -->
     <!-- Month-end forecast on the "Spent this month" card -->
     <!-- Safe to spend card + breakdown sheet -->
+    <!-- Short button and Ask prompt; opens the "Can I afford this?" check. -->
+    <!-- %1$s amount left, %2$s amount a day, %3$s date -->
+    <!-- %1$s amount, %2$s date -->
+    <!-- %1$s goal name, %2$s amount -->
     <!-- Weekly guess: a Home card and its sheet. %1$s is a category name, %2$s a currency code. -->
     <!-- %1$s is the setting's name, "Count card spend as expense". -->
     <!-- %1$s is the guessed amount. -->

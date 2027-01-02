@@ -64,6 +64,10 @@
     <string name="txn_detail_action_confirm">Potvrdit</string>
     <string name="txn_detail_more_actions">Další akce</string>
     <string name="txn_detail_menu_add_to_group">Přidat do skupiny</string>
+    <!-- Undoes "Mark as transfer" on a payment paired with another one (#801) -->
+    <!-- Asked about a payment whose bank message named no account (#801) -->
+    <!-- %1$s is the bank's name -->
+    <!-- The transactions list's filter for payments with no account -->
     <string name="txn_detail_menu_duplicate">Duplikovat</string>
     <!-- Opens the transactions list for this merchant; %1$s is its name -->
     <!-- Opens the transactions list for this category; %1$s is its name -->
@@ -85,6 +89,9 @@
     <!-- Part of a loan-linked transaction that counts as the user's own income. %1$s = formatted amount -->
     <string name="txn_detail_receipt_full_screen">Příjem na celou obrazovku</string>
     <string name="txn_detail_close">Zavřít</string>
+    <!-- A bank debit that paid a credit card bill. Switch: whether budgets for all spending count it. -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
     <string name="txn_detail_exclude_analytics_title">Vyloučit z analýzy</string>
     <string name="txn_detail_exclude_analytics_subtitle">Úskok v historii &amp; bilance, ignorován ve výdajových statistikách</string>
     <plurals name="txn_detail_split_categories">
@@ -120,6 +127,9 @@
     <string name="txn_detail_receipt_tap_to_view">Klepnutím zobrazíte</string>
     <string name="txn_detail_sms_hide">Skrýt SMS</string>
     <string name="txn_detail_sms_show">Zobrazit původní SMS</string>
+    <!-- "Read message again": reads a transaction's own bank message with the current app version -->
+    <!-- %1$s is the old value, e.g. "Was ₹25" -->
+    <!-- %1$s and %2$s are transaction types, e.g. Expense and Transfer -->
     <string name="txn_detail_field_amount">Částka</string>
     <string name="txn_detail_field_merchant">Obchodník</string>
     <string name="txn_detail_field_alias">Zobrazit alias (volitelné)</string>
@@ -183,6 +193,7 @@
     <string name="txn_list_undo">Zpět</string>
     <string name="txn_list_selected_count">%1$d vybráno</string>
     <string name="txn_list_exit_selection">Ukončit výběr</string>
+    <!-- Menu item and title: pick transactions to edit together. -->
     <string name="txn_list_mark_as_transfer">Označit jako převod</string>
     <string name="txn_list_change_category">Změnit kategorii</string>
     <string name="txn_list_add_to_group">Přidat do skupiny</string>
@@ -289,6 +300,8 @@
     <string name="add_sub_no_account_hint">Neovlivní žádný zůstatek</string>
     <string name="add_error_transfer_select_accounts">Vyberte jak z účtu, tak do účtu</string>
     <string name="add_error_transfer_same_account">Od a na účty se musí lišit</string>
+    <!-- Second amount of a transfer between accounts in different currencies: what reached the To account -->
+    <!-- %1$s is a rate such as "$1 = ₹84.20" -->
     <string name="add_error_save_transaction">Nepodařilo se uložit transakci</string>
     <string name="add_error_save_transfer">Nepodařilo se uložit přenos</string>
     <string name="add_error_save_subscription">Nepodařilo se uložit předplatné</string>

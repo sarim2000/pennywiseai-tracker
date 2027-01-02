@@ -2,6 +2,7 @@
 <resources>
     <!-- Home: the section, its title in Edit home, and the menu entry -->
     <!-- Insights screen -->
+    <!-- Under "Money insights", on the row that opens it -->
     <!-- What active subscriptions cost a month, beside this cycle's figures -->
     <!-- How long the money in savings, current and cash accounts would last at a usual month's spending -->
     <!-- Some balances are estimates. %1$s = a number of months, e.g. "2.4 months" -->

@@ -59,6 +59,10 @@
     <string name="txn_detail_action_confirm">Thibitisha</string>
     <string name="txn_detail_more_actions">Vitendo zaidi</string>
     <string name="txn_detail_menu_add_to_group">Ongeza kwenye kikundi</string>
+    <!-- Undoes "Mark as transfer" on a payment paired with another one (#801) -->
+    <!-- Asked about a payment whose bank message named no account (#801) -->
+    <!-- %1$s is the bank's name -->
+    <!-- The transactions list's filter for payments with no account -->
     <string name="txn_detail_menu_duplicate">Nakili</string>
     <!-- Opens the transactions list for this merchant; %1$s is its name -->
     <!-- Opens the transactions list for this category; %1$s is its name -->
@@ -80,6 +84,9 @@
     <!-- Part of a loan-linked transaction that counts as the user's own income. %1$s = formatted amount -->
     <string name="txn_detail_receipt_full_screen">Risiti skrini nzima</string>
     <string name="txn_detail_close">Funga</string>
+    <!-- A bank debit that paid a credit card bill. Switch: whether budgets for all spending count it. -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
     <string name="txn_detail_exclude_analytics_title">Usijumuishe kwenye takwimu</string>
     <string name="txn_detail_exclude_analytics_subtitle">Inabaki kwenye historia &amp; salio, haihesabiwi kwenye takwimu za matumizi</string>
     <plurals name="txn_detail_split_categories">
@@ -111,6 +118,9 @@
     <string name="txn_detail_receipt_tap_to_view">Gusa kuona</string>
     <string name="txn_detail_sms_hide">Ficha SMS</string>
     <string name="txn_detail_sms_show">Onyesha SMS asili</string>
+    <!-- "Read message again": reads a transaction's own bank message with the current app version -->
+    <!-- %1$s is the old value, e.g. "Was ₹25" -->
+    <!-- %1$s and %2$s are transaction types, e.g. Expense and Transfer -->
     <string name="txn_detail_field_amount">Kiasi</string>
     <string name="txn_detail_field_merchant">Muuzaji</string>
     <string name="txn_detail_field_alias">Jina la kuonyesha (Si lazima)</string>
@@ -172,6 +182,7 @@
     <string name="txn_list_undo">Tendua</string>
     <string name="txn_list_selected_count">%1$d zimechaguliwa</string>
     <string name="txn_list_exit_selection">Toka kwenye uchaguzi</string>
+    <!-- Menu item and title: pick transactions to edit together. -->
     <string name="txn_list_mark_as_transfer">Weka kama uhamisho</string>
     <string name="txn_list_change_category">Badilisha kategoria</string>
     <string name="txn_list_add_to_group">Ongeza kwenye kikundi</string>
@@ -270,6 +281,8 @@
     <string name="add_sub_no_account_hint">Haitaathiri salio lolote</string>
     <string name="add_error_transfer_select_accounts">Chagua akaunti ya Kutoka na ya Kwenda</string>
     <string name="add_error_transfer_same_account">Akaunti za Kutoka na Kwenda lazima ziwe tofauti</string>
+    <!-- Second amount of a transfer between accounts in different currencies: what reached the To account -->
+    <!-- %1$s is a rate such as "$1 = ₹84.20" -->
     <string name="add_error_save_transaction">Imeshindwa kuhifadhi muamala</string>
     <string name="add_error_save_transfer">Imeshindwa kuhifadhi uhamisho</string>
     <string name="add_error_save_subscription">Imeshindwa kuhifadhi usajili</string>

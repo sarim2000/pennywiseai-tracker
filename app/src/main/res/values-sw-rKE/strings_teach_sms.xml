@@ -31,6 +31,7 @@
     <string name="teach_settled">Haikuongezwa: tayari ipo, au mipangilio yako huiruka.</string>
     <string name="teach_booking_failed">Haikuweza kuongezwa. Bado iko kwenye SMS Zisizotambuliwa.</string>
     <string name="teach_format_changed">Muundo mpya kutoka kwa mtumaji huyu. Fundisha huu pia.</string>
+    <!-- Under a notification from an app the user tracks, next to the Teach button and the report icon -->
     <string name="teach_find_message">Tafuta ujumbe</string>
     <string name="teach_picker_title">Jumbe za hivi karibuni za pesa</string>
     <string name="teach_picker_body">Kutoka kwenye kikasha chako: jumbe zinazoonekana kuhusu pesa lakini hazimo kwenye miamala yako. Hakuna kinachotoka kwenye simu yako.</string>

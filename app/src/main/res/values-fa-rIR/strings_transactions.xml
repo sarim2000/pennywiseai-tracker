@@ -4,6 +4,10 @@
     <!-- Transaction detail: errors -->
     <!-- Transaction types -->
     <!-- Transaction detail -->
+    <!-- Undoes "Mark as transfer" on a payment paired with another one (#801) -->
+    <!-- Asked about a payment whose bank message named no account (#801) -->
+    <!-- %1$s is the bank's name -->
+    <!-- The transactions list's filter for payments with no account -->
     <!-- Opens the transactions list for this merchant; %1$s is its name -->
     <!-- Opens the transactions list for this category; %1$s is its name -->
     <!-- Unmarking leaves the loan's other transactions running the other way (e.g. undoing an overpayment that turned the loan around) -->
@@ -14,12 +18,21 @@
     <!-- Part of a loan-linked transaction that is on the loan. %1$s = formatted amount -->
     <!-- Part of a loan-linked transaction that counts as the user's own spending. %1$s = formatted amount -->
     <!-- Part of a loan-linked transaction that counts as the user's own income. %1$s = formatted amount -->
+    <!-- A bank debit that paid a credit card bill. Switch: whether budgets for all spending count it. -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
     <!-- Label of a transaction detail row that names the user&apos;s rule(s) that ran on this transaction -->
+    <!-- "Read message again": reads a transaction's own bank message with the current app version -->
+    <!-- %1$s is the old value, e.g. "Was ₹25" -->
+    <!-- %1$s and %2$s are transaction types, e.g. Expense and Transfer -->
     <!-- Transaction totals card -->
     <!-- Screen-reader text for the Transfer tile's figures with one account in view; %1$s is the amount -->
     <!-- Transactions list -->
+    <!-- Menu item and title: pick transactions to edit together. -->
     <!-- A day heading's breakdown under its net, one line per currency: money in, then money spent. -->
     <!-- Add transaction / subscription -->
+    <!-- Second amount of a transfer between accounts in different currencies: what reached the To account -->
+    <!-- %1$s is a rate such as "$1 = ₹84.20" -->
     <!-- Transaction groups -->
     <!-- Notification channel + the 14-day question for a trip with no end date -->
     <!-- %1$s: the trip\'s name -->

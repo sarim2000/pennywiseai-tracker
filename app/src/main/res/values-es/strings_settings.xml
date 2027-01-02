@@ -237,6 +237,7 @@
     <!-- Settings hub: the profile block and shortcut tiles -->
     <!-- %1$d = position of the color in the picker, e.g. 3 -->
     <!-- Settings hub: what each page holds. Keep to one line. -->
+    <!-- Toast when the launcher can't place a widget itself -->
     <!-- Settings pages: the short explanation at the top of each page -->
     <!-- Settings pages: groups and rows -->
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
@@ -401,7 +402,6 @@
     <!-- AI Features -->
     <string name="faq_ai_section">Funciones de AI</string>
     <string name="faq_ai_download_question">¿Por qué tengo que descargar el modelo de AI?</string>
-    <string name="faq_ai_download_answer">El modelo de 750 MB permite chatear sobre tus gastos en el dispositivo sin enviar datos a ningún servidor, con total privacidad.</string>
     <string name="faq_ai_ask_question">¿Qué le puedo preguntar al asistente de AI?</string>
     <string name="faq_ai_ask_answer">Puedes preguntar por tus patrones de gasto, consejos de presupuesto, resúmenes de transacciones y dudas financieras generales basadas en tus datos.</string>
     <!-- Account Management -->

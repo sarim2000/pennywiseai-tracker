@@ -238,6 +238,7 @@
     <!-- Settings hub: the profile block and shortcut tiles -->
     <!-- %1$d = position of the color in the picker, e.g. 3 -->
     <!-- Settings hub: what each page holds. Keep to one line. -->
+    <!-- Toast when the launcher can't place a widget itself -->
     <!-- Settings pages: the short explanation at the top of each page -->
     <!-- Settings pages: groups and rows -->
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
@@ -401,7 +402,6 @@
     <!-- AI Features -->
     <string name="faq_ai_section">Fonctionnalités IA</string>
     <string name="faq_ai_download_question">Pourquoi ai-je besoin de télécharger le modèle IA ?</string>
-    <string name="faq_ai_download_answer">Le modèle 750Mo permet de discuter sur votre appareil à propos de vos dépenses sans envoyer de données à aucun serveur, ce qui garantit une confidentialité totale.</string>
     <string name="faq_ai_ask_question">Que puis-je demander à l\'assistant AI ?</string>
     <string name="faq_ai_ask_answer">Vous pouvez poser des questions sur les modèles de dépenses, les conseils budgétaires, les résumés des transactions et les questions financières générales en fonction de vos données.</string>
     <!-- Account Management -->

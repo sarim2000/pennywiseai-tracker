@@ -458,6 +458,7 @@
     <string name="settings_planning_title">التخطيط</string>
     <string name="settings_planning_summary">دورة الميزانية، المعاملات المتكررة، القروض</string>
     <string name="settings_currency_summary">العملة الافتراضية، التحويل، أسعار الصرف</string>
+    <!-- Toast when the launcher can't place a widget itself -->
     <string name="settings_formats_title">اللغة والتنسيقات</string>
     <string name="settings_formats_summary">اللغة، الأرقام، التواريخ</string>
     <string name="settings_notifications_summary">الملخص اليومي، أنواع التنبيهات</string>
@@ -663,7 +664,6 @@
     <!-- AI Features -->
     <string name="faq_ai_section">ميزات الذكاء الاصطناعي</string>
     <string name="faq_ai_download_question">لماذا أحتاج إلى تنزيل نموذج الذكاء الاصطناعي؟</string>
-    <string name="faq_ai_download_answer">يتيح نموذج 750 ميغابايت دردشة على الجهاز حول مصروفاتك دون إرسال البيانات إلى أي خادم، مما يضمن الخصوصية الكاملة.</string>
     <string name="faq_ai_ask_question">ماذا يمكنني أن أسأل مساعد الذكاء الاصطناعي؟</string>
     <string name="faq_ai_ask_answer">يمكنك أن تسأل عن أنماط الإنفاق، ونصائح الميزانية، وملخصات المعاملات، والأسئلة المالية العامة بناء على بياناتك.</string>
     <!-- Account Management -->

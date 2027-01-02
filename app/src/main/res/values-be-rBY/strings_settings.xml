@@ -258,6 +258,7 @@
     <!-- Settings hub: the profile block and shortcut tiles -->
     <!-- %1$d = position of the color in the picker, e.g. 3 -->
     <!-- Settings hub: what each page holds. Keep to one line. -->
+    <!-- Toast when the launcher can't place a widget itself -->
     <!-- Settings pages: the short explanation at the top of each page -->
     <!-- Settings pages: groups and rows -->
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
@@ -428,7 +429,6 @@
     <!-- AI Features -->
     <string name="faq_ai_section">Функцыі AI</string>
     <string name="faq_ai_download_question">Навошта спампоўваць мадэль AI?</string>
-    <string name="faq_ai_download_answer">Мадэль памерам 750 МБ дазваляе размаўляць пра вашы выдаткі прама на прыладзе, не адпраўляючы даныя ні на які сервер, — гэта поўная прыватнасць.</string>
     <string name="faq_ai_ask_question">Што можна спытаць у AI-памочніка?</string>
     <string name="faq_ai_ask_answer">Можна пытацца пра заканамернасці ў выдатках, парады па бюджэце, зводкі транзакцый і агульныя фінансавыя пытанні на аснове вашых даных.</string>
     <!-- Account Management -->

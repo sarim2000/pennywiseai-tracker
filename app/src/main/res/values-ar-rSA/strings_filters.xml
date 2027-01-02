@@ -16,6 +16,7 @@
     <string name="filter_type_spending">الإنفاق (مصروف + بطاقة)</string>
     <string name="filter_type_transfer">تحويل</string>
     <string name="filter_type_investment">استثمار</string>
+    <!-- Account filter: show only the picked account, or every account but the picked ones -->
     <!-- Account types -->
     <string name="account_type_savings">توفير</string>
     <string name="account_type_current">جاري</string>

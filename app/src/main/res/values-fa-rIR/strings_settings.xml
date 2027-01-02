@@ -374,6 +374,7 @@
     <string name="settings_planning_title">برنامه‌ریزی</string>
     <string name="settings_planning_summary">چرخه بودجه، تراکنش‌های دوره‌ای، وام‌ها</string>
     <string name="settings_currency_summary">ارز پیش‌فرض، تبدیل، نرخ‌ها</string>
+    <!-- Toast when the launcher can't place a widget itself -->
     <string name="settings_formats_title">زبان و قالب‌ها</string>
     <string name="settings_formats_summary">زبان، اعداد، تاریخ‌ها</string>
     <string name="settings_notifications_summary">خلاصه روزانه، انواع هشدارها</string>
@@ -572,7 +573,6 @@
     <!-- AI Features -->
     <string name="faq_ai_section">امکانات هوش مصنوعی</string>
     <string name="faq_ai_download_question">چرا باید مدل هوش مصنوعی را دانلود کنم؟</string>
-    <string name="faq_ai_download_answer">این مدل ۷۵۰ مگابایتی امکان گفتگو روی دستگاه درباره هزینه‌هایتان را بدون ارسال داده به هیچ سروری فراهم می‌کند و حریم خصوصی کامل را تضمین می‌نماید.</string>
     <string name="faq_ai_ask_question">چه چیزهایی می‌توانم از دستیار هوش مصنوعی بپرسم؟</string>
     <string name="faq_ai_ask_answer">می‌توانید بر اساس داده‌های خود درباره الگوهای هزینه، مشاوره بودجه، خلاصه تراکنش‌ها و سؤالات مالی عمومی بپرسید.</string>
     <!-- Account Management -->

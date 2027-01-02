@@ -145,6 +145,7 @@
     <string name="balance_card_change_currency">Badilisha sarafu</string>
     <string name="balance_card_summary_income">Mapato</string>
     <string name="balance_card_summary_expenses">Matumizi</string>
+    <!-- Under an amount: what was bought on credit cards this month, not part of Expenses. -->
     <string name="balance_card_summary_lent">Uliyokopesha</string>
     <string name="balance_card_summary_saved">Akiba</string>
     <!-- TalkBack: what tapping a figure does ("double tap to see its transactions") -->
@@ -349,6 +350,10 @@
     <string name="safe_to_spend_choose_accounts">Chagua akaunti</string>
     <string name="safe_to_spend_done">Imekamilika</string>
     <string name="safe_to_spend_footnote">Bili zinatokana na usajili wako unaoendelea. Kadi za mkopo na mikopo hazihesabiwi kama pesa ya kutumia.</string>
+    <!-- Short button and Ask prompt; opens the "Can I afford this?" check. -->
+    <!-- %1$s amount left, %2$s amount a day, %3$s date -->
+    <!-- %1$s amount, %2$s date -->
+    <!-- %1$s goal name, %2$s amount -->
     <!-- Weekly guess: a Home card and its sheet. %1$s is a category name, %2$s a currency code. -->
     <!-- %1$s is the setting's name, "Count card spend as expense". -->
     <!-- %1$s is the guessed amount. -->

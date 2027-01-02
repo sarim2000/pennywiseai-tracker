@@ -16,6 +16,7 @@
     <string name="filter_type_spending">Matumizi (Matumizi + Kadi)</string>
     <string name="filter_type_transfer">Uhamisho</string>
     <string name="filter_type_investment">Uwekezaji</string>
+    <!-- Account filter: show only the picked account, or every account but the picked ones -->
     <!-- Account types -->
     <string name="account_type_savings">Akiba</string>
     <string name="account_type_current">Ya Sasa</string>

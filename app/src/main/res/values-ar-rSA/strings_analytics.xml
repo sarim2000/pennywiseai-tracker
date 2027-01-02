@@ -232,6 +232,7 @@
     <string name="budget_history_carried">مُرحّل: %1$s</string>
     <!-- %1$s = start date, %2$s = end date, %3$s = reset rule (e.g. "Resets every Monday") -->
     <string name="budget_edit_window_caption">%1$s - %2$s · %3$s</string>
+    <!-- Which accounts, or which profile, a budget counts spending from (#1750) -->
     <string name="budget_edit_category_limits">حدود الفئات (اختياري)</string>
     <string name="budget_edit_no_categories">لم تُضف أي فئات. ستشمل هذه الميزانية جميع المصروفات.</string>
     <string name="budget_edit_unallocated">غير مخصص: %1$s</string>
@@ -383,6 +384,7 @@
     <string name="subscriptions_edit_ends_after">ينتهي بعد (عدد الدفعات، اختياري)</string>
     <!-- A plan that ends after a set number of payments (#1061). %1$d = paid, %2$d = total, %3$s = amount left -->
     <string name="subscriptions_payments_progress">دُفع %1$d من %2$d · المتبقي %3$s</string>
+    <!-- %1$s is subscriptions_payments_progress: 3 of 12 paid · ₹4,500 left · ends Sep 2027 -->
     <string name="subscriptions_payments_count">دُفع %1$d من %2$d</string>
     <!-- Mark-as-paid results (snackbar); %1$s = merchant, %2$s = next payment date -->
     <string name="subscriptions_msg_marked_paid">تم تحديد %1$s كمدفوع · الدورة التالية في %2$s</string>

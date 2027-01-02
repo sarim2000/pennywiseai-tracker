@@ -10,6 +10,7 @@
     <string name="goals_empty_action">Créer un objectif</string>
     <string name="goals_archived_row">Archivés (%1$d)</string>
     <string name="goals_archived_title">Objectifs archivés</string>
+    <!-- Under the goals listed for the profile chosen on Home (#1695) -->
     <string name="goals_unarchive">Désarchiver</string>
     <string name="goals_amount_of">%1$s sur %2$s</string>
     <string name="goals_per_month">%1$s/mois</string>

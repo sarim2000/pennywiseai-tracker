@@ -261,6 +261,7 @@
     <!-- Settings hub: the profile block and shortcut tiles -->
     <!-- %1$d = position of the color in the picker, e.g. 3 -->
     <!-- Settings hub: what each page holds. Keep to one line. -->
+    <!-- Toast when the launcher can't place a widget itself -->
     <!-- Settings pages: the short explanation at the top of each page -->
     <!-- Settings pages: groups and rows -->
     <!-- %1$s = date range of the current budget cycle, e.g. Nov 15 – Dec 14 -->
@@ -432,7 +433,6 @@
     <!-- AI Features -->
     <string name="faq_ai_section">Funkce AI</string>
     <string name="faq_ai_download_question">Proč potřebuji stáhnout AI model?</string>
-    <string name="faq_ai_download_answer">Model 750MB umožňuje na zařízení chat o vašich výdajích bez zasílání dat na libovolný server, což zajistí úplné soukromí.</string>
     <string name="faq_ai_ask_question">Co mohu požádat asistenta AI?</string>
     <string name="faq_ai_ask_answer">Můžete se ptát na vzorce výdajů, rozpočtové poradenství, souhrny transakcí a obecné finanční otázky na základě Vašich údajů.</string>
     <!-- Account Management -->

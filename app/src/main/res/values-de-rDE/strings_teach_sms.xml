@@ -31,6 +31,7 @@
     <string name="teach_settled">Nicht hinzugefügt: Sie ist schon vorhanden oder deine Einstellungen überspringen sie.</string>
     <string name="teach_booking_failed">Konnte nicht hinzugefügt werden. Sie steht weiterhin unter Unbekannte SMS.</string>
     <string name="teach_format_changed">Neues Format von diesem Absender. Bring es auch bei.</string>
+    <!-- Under a notification from an app the user tracks, next to the Teach button and the report icon -->
     <string name="teach_find_message">Nachricht suchen</string>
     <string name="teach_picker_title">Letzte Geldnachrichten</string>
     <string name="teach_picker_body">Aus deinem Posteingang: Nachrichten, die nach Geld aussehen, aber nicht in deinen Transaktionen sind. Nichts verlässt dein Handy.</string>

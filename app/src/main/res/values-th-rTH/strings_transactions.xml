@@ -57,6 +57,10 @@
     <string name="txn_detail_action_confirm">ยืนยัน</string>
     <string name="txn_detail_more_actions">การทำงานเพิ่มเติม</string>
     <string name="txn_detail_menu_add_to_group">เพิ่มลงกลุ่ม</string>
+    <!-- Undoes "Mark as transfer" on a payment paired with another one (#801) -->
+    <!-- Asked about a payment whose bank message named no account (#801) -->
+    <!-- %1$s is the bank's name -->
+    <!-- The transactions list's filter for payments with no account -->
     <string name="txn_detail_menu_duplicate">ทำซ้ำ</string>
     <!-- Opens the transactions list for this merchant; %1$s is its name -->
     <!-- Opens the transactions list for this category; %1$s is its name -->
@@ -78,6 +82,9 @@
     <!-- Part of a loan-linked transaction that counts as the user's own income. %1$s = formatted amount -->
     <string name="txn_detail_receipt_full_screen">ใบเสร็จแบบเต็มจอ</string>
     <string name="txn_detail_close">ปิด</string>
+    <!-- A bank debit that paid a credit card bill. Switch: whether budgets for all spending count it. -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
     <string name="txn_detail_exclude_analytics_title">ไม่รวมในการวิเคราะห์</string>
     <string name="txn_detail_exclude_analytics_subtitle">ยังอยู่ในประวัติและยอดคงเหลือ แต่ไม่นับในสถิติการใช้จ่าย</string>
     <plurals name="txn_detail_split_categories">
@@ -107,6 +114,9 @@
     <string name="txn_detail_receipt_tap_to_view">แตะเพื่อดู</string>
     <string name="txn_detail_sms_hide">ซ่อน SMS</string>
     <string name="txn_detail_sms_show">แสดง SMS ต้นฉบับ</string>
+    <!-- "Read message again": reads a transaction's own bank message with the current app version -->
+    <!-- %1$s is the old value, e.g. "Was ₹25" -->
+    <!-- %1$s and %2$s are transaction types, e.g. Expense and Transfer -->
     <string name="txn_detail_field_amount">จำนวนเงิน</string>
     <string name="txn_detail_field_merchant">พ่อค้า</string>
     <string name="txn_detail_field_alias">ชื่อที่แสดง (ไม่บังคับ)</string>
@@ -167,6 +177,7 @@
     <string name="txn_list_undo">เลิกทำ</string>
     <string name="txn_list_selected_count">เลือก %1$d รายการ</string>
     <string name="txn_list_exit_selection">ออกจากการเลือก</string>
+    <!-- Menu item and title: pick transactions to edit together. -->
     <string name="txn_list_mark_as_transfer">ทำเครื่องหมายเป็นการโอน</string>
     <string name="txn_list_change_category">เปลี่ยนหมวดหมู่</string>
     <string name="txn_list_add_to_group">เพิ่มลงกลุ่ม</string>
@@ -261,6 +272,8 @@
     <string name="add_sub_no_account_hint">ไม่มีผลกับยอดคงเหลือใดๆ</string>
     <string name="add_error_transfer_select_accounts">เลือกทั้งบัญชีต้นทางและปลายทาง</string>
     <string name="add_error_transfer_same_account">บัญชีต้นทางและปลายทางต้องไม่ใช่บัญชีเดียวกัน</string>
+    <!-- Second amount of a transfer between accounts in different currencies: what reached the To account -->
+    <!-- %1$s is a rate such as "$1 = ₹84.20" -->
     <string name="add_error_save_transaction">บันทึกธุรกรรมล้มเหลว</string>
     <string name="add_error_save_transfer">บันทึกการโอนไม่สำเร็จ</string>
     <string name="add_error_save_subscription">บันทึกการสมัครล้มเหลว</string>

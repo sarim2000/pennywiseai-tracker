@@ -16,6 +16,7 @@
     <string name="filter_type_spending">Ausgaben (Ausgabe + Karte)</string>
     <string name="filter_type_transfer">Überweisung</string>
     <string name="filter_type_investment">Investition</string>
+    <!-- Account filter: show only the picked account, or every account but the picked ones -->
     <!-- Account types -->
     <string name="account_type_savings">Einsparungen</string>
     <string name="account_type_current">Aktuell</string>

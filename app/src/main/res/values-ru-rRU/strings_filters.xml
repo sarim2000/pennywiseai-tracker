@@ -16,6 +16,7 @@
     <string name="filter_type_spending">Траты (расход + карта)</string>
     <string name="filter_type_transfer">Перевод</string>
     <string name="filter_type_investment">Инвестиция</string>
+    <!-- Account filter: show only the picked account, or every account but the picked ones -->
     <!-- Account types -->
     <string name="account_type_savings">Сбережения</string>
     <string name="account_type_current">Текущее</string>

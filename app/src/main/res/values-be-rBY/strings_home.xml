@@ -155,6 +155,7 @@
     <string name="balance_card_change_currency">Змяніць валюту</string>
     <string name="balance_card_summary_income">Даходы</string>
     <string name="balance_card_summary_expenses">Выдаткі</string>
+    <!-- Under an amount: what was bought on credit cards this month, not part of Expenses. -->
     <string name="balance_card_summary_lent">Пазычана</string>
     <string name="balance_card_summary_saved">Адкладзена</string>
     <!-- TalkBack: what tapping a figure does ("double tap to see its transactions") -->
@@ -381,6 +382,10 @@
     <string name="safe_to_spend_choose_accounts">Абраць рахункі</string>
     <string name="safe_to_spend_done">Гатова</string>
     <string name="safe_to_spend_footnote">Плацяжы бяруцца з вашых актыўных падпісак. Крэдытныя карткі і пазыкі не лічацца грашыма, якія можна выдаткаваць.</string>
+    <!-- Short button and Ask prompt; opens the "Can I afford this?" check. -->
+    <!-- %1$s amount left, %2$s amount a day, %3$s date -->
+    <!-- %1$s amount, %2$s date -->
+    <!-- %1$s goal name, %2$s amount -->
     <!-- Weekly guess: a Home card and its sheet. %1$s is a category name, %2$s a currency code. -->
     <!-- %1$s is the setting's name, "Count card spend as expense". -->
     <!-- %1$s is the guessed amount. -->

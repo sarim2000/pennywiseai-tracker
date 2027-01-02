@@ -128,13 +128,14 @@
     <string name="insights_no_transactions">هیچ تراکنشی وجود ندارد</string>
     <string name="insights_ask">درباره پول خود بپرسید</string>
     <!-- rd:add -->
+    <!-- Above Save when adding by hand the same amount on the same day as a bank message did. %1$s where it was spent, or who it's from -->
     <string name="add_error_duplicate">این تراکنش قبلاً ذخیره شده است</string>
     <string name="add_more_types">انواع بیشتر</string>
     <string name="add_field_account">حساب</string>
     <string name="add_field_date">تاریخ</string>
     <string name="add_field_time">زمان</string>
     <string name="add_field_currency">ارز: %1$s</string>
-    <string name="add_more_details_hint">زمان، یادداشت‌ها، برچسب‌ها، رسید</string>
+    <!-- A transaction group, chosen while adding a transaction -->
     <string name="add_sub_more_details_hint">یادداشت‌ها، اقساط</string>
     <string name="add_detail_notes">یادداشت‌ها</string>
     <string name="add_detail_reference">مرجع</string>

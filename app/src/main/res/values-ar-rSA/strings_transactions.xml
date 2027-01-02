@@ -70,6 +70,10 @@
     <string name="txn_detail_action_confirm">تأكيد</string>
     <string name="txn_detail_more_actions">المزيد من الإجراءات</string>
     <string name="txn_detail_menu_add_to_group">إضافة إلى مجموعة</string>
+    <!-- Undoes "Mark as transfer" on a payment paired with another one (#801) -->
+    <!-- Asked about a payment whose bank message named no account (#801) -->
+    <!-- %1$s is the bank's name -->
+    <!-- The transactions list's filter for payments with no account -->
     <string name="txn_detail_menu_duplicate">إنشاء نسخة</string>
     <!-- Opens the transactions list for this merchant; %1$s is its name -->
     <string name="txn_detail_menu_more_from">المزيد من %1$s</string>
@@ -102,6 +106,9 @@
     <string name="txn_detail_loan_own_income">%1$s دخلك</string>
     <string name="txn_detail_receipt_full_screen">الإيصال بملء الشاشة</string>
     <string name="txn_detail_close">إغلاق</string>
+    <!-- A bank debit that paid a credit card bill. Switch: whether budgets for all spending count it. -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
+    <!-- %1$s: the card, e.g. "ICICI Bank ••9006" -->
     <string name="txn_detail_exclude_analytics_title">استبعاد من التحليلات</string>
     <string name="txn_detail_exclude_analytics_subtitle">تبقى في السجل والرصيد، ولا تُحتسب في إحصاءات الإنفاق</string>
     <plurals name="txn_detail_split_categories">
@@ -147,6 +154,9 @@
     <string name="txn_detail_label_date">التاريخ</string>
     <string name="txn_detail_label_note">ملاحظة</string>
     <string name="txn_detail_note_add">إضافة</string>
+    <!-- "Read message again": reads a transaction's own bank message with the current app version -->
+    <!-- %1$s is the old value, e.g. "Was ₹25" -->
+    <!-- %1$s and %2$s are transaction types, e.g. Expense and Transfer -->
     <string name="txn_detail_report_mistake">الإبلاغ عن خطأ في القراءة</string>
     <string name="txn_detail_delete_transaction">حذف المعاملة</string>
     <string name="txn_detail_uncategorized_hint">لم أستطع معرفة ما هذه المعاملة. اختر فئة في الأعلى وسأتذكرها للمرة القادمة.</string>
@@ -222,6 +232,7 @@
     <string name="txn_list_undo">تراجع</string>
     <string name="txn_list_selected_count">تم تحديد %1$d</string>
     <string name="txn_list_exit_selection">إنهاء التحديد</string>
+    <!-- Menu item and title: pick transactions to edit together. -->
     <string name="txn_list_select_all">تحديد الكل</string>
     <string name="txn_list_mark_as_transfer">تحديد كتحويل</string>
     <string name="txn_list_change_category">تغيير الفئة</string>
@@ -376,6 +387,8 @@
     <string name="add_sub_no_account_hint">لن يؤثر على أي رصيد</string>
     <string name="add_error_transfer_select_accounts">اختر حساب المصدر وحساب الوجهة</string>
     <string name="add_error_transfer_same_account">يجب أن يختلف حساب المصدر عن حساب الوجهة</string>
+    <!-- Second amount of a transfer between accounts in different currencies: what reached the To account -->
+    <!-- %1$s is a rate such as "$1 = ₹84.20" -->
     <string name="add_error_save_transaction">فشل حفظ المعاملة</string>
     <string name="add_error_save_transfer">فشل في حفظ التحويل</string>
     <string name="add_error_save_subscription">فشل حفظ الاشتراك</string>

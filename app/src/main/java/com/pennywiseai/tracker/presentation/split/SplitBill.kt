@@ -6,7 +6,6 @@ import android.provider.ContactsContract
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,8 +60,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +87,7 @@ import com.pennywiseai.tracker.ui.components.cards.GroupedRow
 import com.pennywiseai.tracker.ui.components.cards.ListItemPosition
 import com.pennywiseai.tracker.ui.components.cards.RowLabels
 import com.pennywiseai.tracker.ui.components.discardChangesGuard
+import com.pennywiseai.tracker.ui.components.opensWithoutKeyboard
 import com.pennywiseai.tracker.ui.components.orSupporting
 import com.pennywiseai.tracker.ui.components.rememberAmountEntry
 import com.pennywiseai.tracker.ui.text.rememberSyncedTextFieldState
@@ -299,10 +297,7 @@ fun SplitBillSheet(viewModel: SplitBillViewModel, transaction: TransactionEntity
             Column(
                 Modifier
                     .fillMaxWidth()
-                    // Android 8 and older focus a new window's first field, which opened
-                    // the keyboard over the buttons. Only a tap (Enter) focuses a field.
-                    .focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) cancelFocusChange() } }
-                    .focusGroup()
+                    .opensWithoutKeyboard()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = Dimensions.Padding.content)
                     .padding(bottom = Spacing.lg)

@@ -49,7 +49,11 @@ class BarqParserTest {
             ParserTestCase("Historical purchase reads the merchant after Balance",
                 "Online Purchase\nSAR 12.50\nBalance: SAR 37.50\nExample Store", "BARQAPP",
                 ExpectedTransaction(BigDecimal("12.50"), "SAR", TransactionType.EXPENSE,
-                    merchant = "Example Store", balance = BigDecimal("37.50")))
+                    merchant = "Example Store", balance = BigDecimal("37.50"))),
+            ParserTestCase("Debit transfer internal is expense with recipient",
+                "Debit Transfer Internal\nAmount: 50.00 SAR\nTo: Example Recipient\nTo A/C:****1234", "BARQAPP",
+                ExpectedTransaction(BigDecimal("50.00"), "SAR", TransactionType.EXPENSE,
+                    merchant = "Example Recipient", isFromCard = false, expectNullAccountLast4 = true))
         ),
         listOf("BARQAPP" to true, "barqapp-AD" to true, "BARQ" to false, "UNKNOWN" to false),
         "Barq Parser"

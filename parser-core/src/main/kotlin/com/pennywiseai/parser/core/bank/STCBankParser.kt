@@ -118,6 +118,21 @@ class STCBankParser : BankParser() {
             }
         }
 
+        // "At: MERCHANT" — PoS / Local Purchase alerts (skip trailing "At: <date>" timestamps)
+        val atPattern = Regex(
+            """^\s*At\s*:\s*([^\n]+?)\s*$""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)
+        )
+        atPattern.find(message)?.let { match ->
+            val raw = match.groupValues[1].trim()
+            if (!Regex("""^\d{1,4}[-/]\d{1,2}[-/]\d{1,4}""").containsMatchIn(raw)) {
+                val merchant = cleanMerchantName(raw)
+                if (isValidMerchantName(merchant)) {
+                    return merchant
+                }
+            }
+        }
+
         return null
     }
 

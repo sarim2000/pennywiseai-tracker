@@ -44,6 +44,7 @@ class AiToolsUpdateTransactionsTest {
     private val database = mockk<PennyWiseDatabase>()
     private val widgets = mockk<TransactionWidgets>(relaxed = true)
     private val writeAllowed = MutableStateFlow(true)
+    private val notesShared = MutableStateFlow(false)
     private val tools: AiTools
 
     private val coffee = TransactionEntity(
@@ -56,16 +57,17 @@ class AiToolsUpdateTransactionsTest {
 
     init {
         val gate = mockk<EntitlementGate> { every { isProEntitled } returns MutableStateFlow(true) }
-        val access = mockk<AiWriteAccess> { every { allowed } returns writeAllowed }
+        val access = mockk<AiWriteAccess> { every { allowed } returns writeAllowed; every { notes } returns notesShared }
         tools = AiTools(
             transactions, mockk(relaxed = true), mockk(relaxed = true), gate, categories, mockk(relaxed = true),
-            mockk(relaxed = true), tags, mockk(relaxed = true), mockk(relaxed = true), database, access, widgets, mockk(relaxed = true),
+            mockk(relaxed = true), tags, mockk(relaxed = true), mockk(relaxed = true), database, access, widgets, mockk(relaxed = true), mockk(relaxed = true),
         )
     }
 
     @Before
     fun setUp() {
         mockkStatic(ROOM_COMPAT_UT)
+        every { tags.observeTransactionTagNames() } returns flowOf(emptyMap())
         coEvery { database.withTransaction(any<suspend () -> Any?>()) } coAnswers { secondArg<suspend () -> Any?>().invoke() }
         every { categories.getAllCategories() } returns flowOf(listOf(CategoryEntity(name = "Dining", color = "#fff"), CategoryEntity(name = "Travel", color = "#fff"), CategoryEntity(name = "Salary", color = "#fff", isIncome = true), CategoryEntity(name = "Old", color = "#fff", isHidden = true)))
         coEvery { transactions.getTransactionById(7) } returns coffee
@@ -101,6 +103,15 @@ class AiToolsUpdateTransactionsTest {
         assertEquals("7", id)
         assertEquals(listOf("updated"), results("""{"updates":[{"id":"$id","category":"dining"}]}""").map { it.first })
         coVerify { transactions.updateCategory(7, "Dining") }
+    }
+
+    @Test
+    fun `a row carries its note only while the user shares notes`() {
+        coEvery { transactions.getTransactionsBetweenDates(any<LocalDate>(), any<LocalDate>()) } returns flowOf(listOf(coffee.copy(description = "With a friend")))
+        fun note() = call("search_transactions", """{"from":"2026-10-01","to":"2026-10-31"}""").second["transactions"]!!.jsonArray[0].jsonObject["note"]?.jsonPrimitive?.content
+        assertEquals(null, note())
+        notesShared.value = true
+        assertEquals("With a friend", note())
     }
 
     @Test

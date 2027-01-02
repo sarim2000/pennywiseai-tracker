@@ -78,6 +78,7 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
     val isPro by viewModel.isProEntitled.collectAsStateWithLifecycle()
     val relayUrl by viewModel.relayUrl.collectAsStateWithLifecycle()
     val allowChanges by viewModel.allowChanges.collectAsStateWithLifecycle()
+    val shareNotes by viewModel.shareNotes.collectAsStateWithLifecycle()
     var showUpgrade by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
     var confirmRevoke by remember { mutableStateOf<AiRelayClient.Connection?>(null) }
@@ -158,22 +159,18 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
                 }
             }
 
-            // ── Let AI apps make changes ──
+            // ── What AI apps may do beyond reading ──
             item {
-                Card(Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier
-                            .toggleable(value = allowChanges, role = Role.Switch, onValueChange = viewModel::setAllowChanges)
-                            .padding(Spacing.md),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            Text(stringResource(R.string.ai_access_allow_changes_title), style = MaterialTheme.typography.titleMedium)
-                            Text(stringResource(R.string.ai_access_allow_changes_body), style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(checked = allowChanges, onCheckedChange = null)
-                    }
-                }
+                PermissionCard(
+                    stringResource(R.string.ai_access_allow_changes_title), stringResource(R.string.ai_access_allow_changes_body),
+                    allowChanges, viewModel::setAllowChanges
+                )
+            }
+            item {
+                PermissionCard(
+                    stringResource(R.string.ai_access_share_notes_title), stringResource(R.string.ai_access_share_notes_body),
+                    shareNotes, viewModel::setShareNotes
+                )
             }
 
             // ── Connect an AI app ──
@@ -320,5 +317,22 @@ private fun CopyableAddress(address: String, copyLabel: String, onCopy: () -> Un
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onCopy, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.ContentCopy, copyLabel) }
+    }
+}
+
+/** One thing the user can let AI apps do, as a switch. */
+@Composable
+private fun PermissionCard(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange).padding(Spacing.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(body, style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = checked, onCheckedChange = null)
+        }
     }
 }

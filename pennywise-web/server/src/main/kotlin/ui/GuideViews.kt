@@ -373,7 +373,7 @@ object GuideViews {
             cover = "ai-access",
         ) {
             dl(classes = "defs") {
-                def("What they can read", "Transactions, account balances and subscriptions. Never SMS text, full account numbers or notes.")
+                def("What they can read", "Transactions, account balances, card bills and subscriptions. Notes only if you turn on Share notes with AI apps. Never SMS text or full account numbers.")
                 def("Read-only", "AI apps and the dashboard can't add, change or delete anything.")
                 def("Connected apps", "Further down the same screen. Disconnect any app there.")
                 def("Where answers go", "Questions and answers pass through PennyWise's relay, which never stores or logs them; it keeps only a random ID for your phone and the list of connected apps. The AI app's provider, for example Anthropic or OpenAI, sees the answers it receives.")

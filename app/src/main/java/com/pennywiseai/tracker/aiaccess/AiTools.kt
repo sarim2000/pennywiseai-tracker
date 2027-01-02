@@ -18,6 +18,7 @@ import com.pennywiseai.tracker.data.repository.TransactionRepository
 import com.pennywiseai.tracker.domain.model.rule.ActionType
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
 import com.pennywiseai.tracker.domain.repository.RuleRepository
+import com.pennywiseai.tracker.domain.spending.CardBillsLoader
 import com.pennywiseai.tracker.domain.usecase.ApplyRulesToPastTransactionsUseCase
 import com.pennywiseai.tracker.domain.usecase.LearnCategoryUseCase
 import com.pennywiseai.tracker.domain.usecase.awaitsCategoryForRules
@@ -64,6 +65,7 @@ class AiTools @Inject constructor(
     private val writeAccess: AiWriteAccess,
     private val widgets: TransactionWidgets,
     private val budgetsGoals: AiBudgetsGoals,
+    private val cardBills: CardBillsLoader,
 ) {
     private val ruleLock = Mutex()
 
@@ -86,11 +88,12 @@ class AiTools @Inject constructor(
                     offset = args["offset"]?.jsonPrimitive?.intOrNull ?: 0,
                     sort = args.string("sort"),
                     aliases = aliases.getAllAliasesAsMap(),
-                    tagsById = if (args.strings("tag").isEmpty() && args.strings("exclude_tags").isEmpty()) emptyMap() else tags.observeTransactionTagNames().first(),
+                    tagsById = tags.observeTransactionTagNames().first(),
                     tag = args.strings("tag"),
                     excludeCategories = args.strings("exclude_categories"),
                     excludeTags = args.strings("exclude_tags"),
                     subCategories = subCategoriesByParent(),
+                    shareNotes = writeAccess.notes.value,
                 )
                 "spending_summary" -> AiToolLogic.spendingSummary(
                     all = inRange(args) ?: return error("Give from and to as YYYY-MM-DD."),
@@ -105,7 +108,9 @@ class AiTools @Inject constructor(
                     excludeTags = args.strings("exclude_tags"),
                     subCategories = subCategoriesByParent(),
                 )
-                "list_accounts" -> AiToolLogic.accounts(balances.getAllLatestBalances().first())
+                "list_accounts" -> balances.getAllLatestBalances().first().let { all ->
+                    AiToolLogic.accounts(all, cardBills.observe(all.filter { it.isCreditCard }, LocalDate.now()).first())
+                }
                 "list_subscriptions" -> AiToolLogic.subscriptions(subscriptions.getActiveSubscriptions().first())
                 "list_categories" -> AiToolLogic.categories(categories.getVisibleCategories().first())
                 "list_rules" -> return text(AiToolLogic.listRules(rules.getAllRules().first()), isError = false)

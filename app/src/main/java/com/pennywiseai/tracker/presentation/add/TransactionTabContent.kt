@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -133,6 +134,7 @@ fun TransactionTabContent(
     val amountEntry = rememberAmountEntry(uiState.amount, viewModel::updateTransactionAmount, uiState.entryCurrency)
     var amountFocused by remember { mutableStateOf(false) }
     var moreOpen by rememberSaveable { mutableStateOf(false) }
+    var saveBarHeight by remember { mutableIntStateOf(0) }
 
     val isTransfer = uiState.transactionType == TransactionType.TRANSFER
     // What "Scan receipt" filled in, or that it couldn't read the photo.
@@ -152,7 +154,7 @@ fun TransactionTabContent(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
-                .aboveSaveBar()
+                .aboveSaveBar(saveBarHeight)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Dimensions.Padding.content, vertical = Dimensions.Padding.content),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
@@ -534,6 +536,7 @@ fun TransactionTabContent(
                         viewModel.saveTransaction(onSuccess = onSave)
                     }
                 },
+                onHeight = { saveBarHeight = it },
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
@@ -573,13 +576,14 @@ fun TransactionTabContent(
 }
 
 /**
- * While typing, ends a form's scrolling area above its [SaveBar], so the field being typed in
- * scrolls clear of the bar instead of behind it. Otherwise the form runs on under the bar's fade.
+ * While typing, ends a form's scrolling area above its [SaveBar], [height] pixels tall, so the
+ * field being typed in scrolls clear of the bar instead of behind it. Otherwise the form runs on
+ * under the bar's fade.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Modifier.aboveSaveBar(): Modifier =
-    if (WindowInsets.isImeVisible) padding(bottom = Dimensions.Component.fab + Spacing.lg + Spacing.sm) else this
+internal fun Modifier.aboveSaveBar(height: Int): Modifier =
+    if (WindowInsets.isImeVisible) padding(bottom = with(LocalDensity.current) { height.toDp() }) else this
 
 /**
  * Save, pinned to the bottom above the keyboard, with a save failure said right above it
@@ -591,7 +595,9 @@ internal fun SaveBar(
     enabled: Boolean,
     loading: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** The bar's height in pixels, without the keyboard or navigation bar below it. */
+    onHeight: (Int) -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -606,6 +612,7 @@ internal fun SaveBar(
             )
             .imePadding()
             .navigationBarsPadding()
+            .onSizeChanged { onHeight(it.height) }
             .padding(horizontal = Dimensions.Padding.content)
             .padding(top = Spacing.lg, bottom = Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)

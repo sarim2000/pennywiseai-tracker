@@ -12,7 +12,7 @@ The connection then shows under **Connected apps**, where you can disconnect it 
 
 ## Ask questions
 
-1. Start an **AI session** in the app (15, 30 or 60 minutes), or tap the **PennyWise AI** tile in Quick Settings. A notification shows while it's on, with **+15 min** and **Stop**.
+1. Start an **AI session** in the app (15, 30 or 60 minutes, or until you turn it off), or tap the **PennyWise AI** tile in Quick Settings for 30 minutes. A notification shows while it's on, with **Stop**, and **+15 min** on a timed one. Restarting the phone ends any session.
 2. Ask the AI app anything, for example “What did I spend on food last month?” or “Which subscriptions renew this week?”. With changes allowed, you can also ask it to tidy up, for example “file everything from Swiggy and Zomato under Food” or “make a rule that puts my rent payments in Housing”.
 
 Outside a session the AI app gets a message telling you to start one. Nothing can reach your data then.

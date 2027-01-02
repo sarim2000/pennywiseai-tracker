@@ -1,5 +1,6 @@
 package com.pennywiseai.tracker.aiaccess
 
+import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -11,6 +12,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -25,12 +28,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -41,8 +47,9 @@ import kotlinx.serialization.json.put
 import javax.inject.Inject
 
 /**
- * A user-started, timed AI session (ADR 0002): keeps the phone's line to the
- * relay open and answers tool calls from Room. Never restarts on its own.
+ * A user-started AI session (ADR 0002): keeps the phone's line to the relay open and answers
+ * tool calls from Room. It runs for a set time, or until the user stops it; only that kind comes
+ * back when the system kills the app, and neither survives a phone restart.
  */
 @AndroidEntryPoint
 class AiSessionService : Service() {
@@ -55,7 +62,10 @@ class AiSessionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var lineJob: Job? = null
     private var timerJob: Job? = null
-    private var endsAt = 0L
+    /** Null: until the user stops it. */
+    private var endsAt: Long? = null
+    /** Asks for a check of the line now, ahead of the next ping. */
+    private val checkLine = Channel<Unit>(Channel.CONFLATED)
     private var lastNetwork: Network? = null
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -77,23 +87,41 @@ class AiSessionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
-            ACTION_EXTEND -> endsAt = maxOf(endsAt, System.currentTimeMillis()) + EXTEND_MS
-            else -> endsAt = System.currentTimeMillis() + (intent?.getIntExtra(EXTRA_MINUTES, 30) ?: 30) * 60_000L
+            ACTION_CHECK -> {
+                // An alarm left over from a session that's gone mustn't start one.
+                if (lineJob == null) { stopSelf(); return START_NOT_STICKY }
+                checkAfterSleep()
+                return stickiness()
+            }
+            ACTION_EXTEND -> endsAt = endsAt?.let { maxOf(it, System.currentTimeMillis()) + EXTEND_MS }
+            // No intent: the system brought back a session that has no end.
+            else -> endsAt = intent?.getIntExtra(EXTRA_MINUTES, 30)?.takeIf { it != UNTIL_STOPPED }?.let { System.currentTimeMillis() + it * 60_000L }
         }
-        ServiceCompat.startForeground(
-            this, NOTIFICATION_ID, notification(),
-            if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
-        )
+        try {
+            ServiceCompat.startForeground(
+                this, NOTIFICATION_ID, notification(),
+                if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
+            )
+        } catch (e: IllegalStateException) {
+            // Android may refuse a session it brought back itself while the app is in the background.
+            if (intent != null) throw e
+            stopSelf()
+            return START_NOT_STICKY
+        }
         publish(lineUp = state.session.value?.lineUp == true)
         restartTimer()
         if (lineJob == null) {
             getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback)
             lineJob = scope.launch { lineLoop() }
+            scheduleCheck()
         }
-        return START_NOT_STICKY
+        return stickiness()
     }
 
+    private fun stickiness() = if (endsAt == null) START_STICKY else START_NOT_STICKY
+
     override fun onDestroy() {
+        getSystemService(AlarmManager::class.java).cancel(serviceIntent(ACTION_CHECK, 3))
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback) }
         scope.cancel()
         state.set(null)
@@ -102,8 +130,9 @@ class AiSessionService : Service() {
 
     private fun restartTimer() {
         timerJob?.cancel()
+        val end = endsAt ?: return
         timerJob = scope.launch {
-            delay((endsAt - System.currentTimeMillis()).coerceAtLeast(0))
+            delay((end - System.currentTimeMillis()).coerceAtLeast(0))
             stopSelf()
         }
     }
@@ -115,10 +144,16 @@ class AiSessionService : Service() {
                 relay.openLine {
                     publish(lineUp = true)
                     backoff = 1_000L
-                    val pinger = launch { while (isActive) { delay(PING_MS); send(Frame.Text("ping")) } }
+                    val pong = Channel<Unit>(Channel.CONFLATED)
+                    val watcher = launch {
+                        awaitDeadLine(checkLine, pong) { send(Frame.Text("ping")) }
+                        Log.w(TAG, "AI line went quiet")
+                        publish(lineUp = false)
+                        reconnectNow()
+                    }
                     for (frame in incoming) {
                         val text = (frame as? Frame.Text)?.readText() ?: continue
-                        if (text == "pong") continue
+                        if (text == "pong") { pong.trySend(Unit); continue }
                         val call = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: continue
                         if (call["type"]?.jsonPrimitive?.contentOrNull != "call") continue
                         launch {
@@ -133,7 +168,7 @@ class AiSessionService : Service() {
                             }.toString()))
                         }
                     }
-                    pinger.cancel()
+                    watcher.cancel()
                 }
             } catch (e: Exception) {
                 // Our own job cancelled (reconnect or stop): leave without publishing a dropped line.
@@ -147,6 +182,22 @@ class AiSessionService : Service() {
         }
     }
 
+    /**
+     * With the screen off the phone sleeps and no ping goes out, so the network can forget the
+     * line without either end noticing. Waking now and then keeps it open, or replaces it.
+     */
+    private fun scheduleCheck() = getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(
+        AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + CHECK_MS, serviceIntent(ACTION_CHECK, 3)
+    )
+
+    private fun checkAfterSleep() {
+        scheduleCheck()
+        // Long enough for a ping to go unanswered and a new line to open.
+        getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pennywise:ai-session").acquire(CHECK_WAKE_MS)
+        checkLine.trySend(Unit)
+    }
+
+    @Synchronized
     private fun reconnectNow() {
         lineJob?.cancel()
         lineJob = scope.launch { lineLoop() }
@@ -178,13 +229,18 @@ class AiSessionService : Service() {
                     else -> R.string.ai_session_notification_connected
                 }
             ))
-            .setWhen(endsAt)
-            .setUsesChronometer(true)
-            .setChronometerCountDown(true)
+            .apply {
+                val end = endsAt
+                if (end == null) {
+                    setShowWhen(false)
+                } else {
+                    setWhen(end).setUsesChronometer(true).setChronometerCountDown(true)
+                    addAction(0, getString(R.string.ai_access_extend), serviceIntent(ACTION_EXTEND, 1))
+                }
+            }
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(open)
-            .addAction(0, getString(R.string.ai_access_extend), serviceIntent(ACTION_EXTEND, 1))
             .addAction(0, getString(R.string.ai_access_stop), serviceIntent(ACTION_STOP, 2))
             .build()
     }
@@ -199,9 +255,25 @@ class AiSessionService : Service() {
         private const val NOTIFICATION_ID = 4310
         private const val ACTION_STOP = "com.pennywiseai.tracker.aiaccess.STOP"
         private const val ACTION_EXTEND = "com.pennywiseai.tracker.aiaccess.EXTEND"
+        private const val ACTION_CHECK = "com.pennywiseai.tracker.aiaccess.CHECK"
         private const val EXTRA_MINUTES = "minutes"
         private const val EXTEND_MS = 15 * 60_000L
         private const val PING_MS = 25_000L
+        private const val PONG_MS = 10_000L
+        private const val CHECK_MS = 10 * 60_000L
+        private const val CHECK_WAKE_MS = 20_000L
+
+        /** Instead of minutes: the session runs until the user stops it. */
+        const val UNTIL_STOPPED = -1
+
+        /** Pings every [PING_MS], or at once when asked through [check]. Returns when one goes unanswered. */
+        internal suspend fun awaitDeadLine(check: ReceiveChannel<Unit>, pong: ReceiveChannel<Unit>, ping: suspend () -> Unit) {
+            do {
+                withTimeoutOrNull(PING_MS) { check.receive() }
+                pong.tryReceive() // a late answer to the last ping says nothing about this one
+                ping()
+            } while (withTimeoutOrNull(PONG_MS) { pong.receive() } != null)
+        }
 
         fun start(context: Context, minutes: Int) = ContextCompat.startForegroundService(
             context, Intent(context, AiSessionService::class.java).putExtra(EXTRA_MINUTES, minutes)

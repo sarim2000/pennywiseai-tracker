@@ -57,6 +57,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pennywiseai.tracker.R
 import com.pennywiseai.tracker.aiaccess.AiRelayClient
+import com.pennywiseai.tracker.aiaccess.AiSessionService
 import com.pennywiseai.tracker.presentation.paywall.UpgradeSheet
 import com.pennywiseai.tracker.ui.components.BackButton
 import com.pennywiseai.tracker.ui.components.PennyWiseScaffold
@@ -132,14 +133,24 @@ fun AiAccessScreen(onNavigateBack: () -> Unit, viewModel: AiAccessViewModel = hi
                                     else OutlinedButton(onClick = { viewModel.startSession(m) }, shapes = ButtonDefaults.shapes()) { Text(label) }
                                 }
                             }
+                            OutlinedButton(onClick = { viewModel.startSession(AiSessionService.UNTIL_STOPPED) }, shapes = ButtonDefaults.shapes()) {
+                                Text(stringResource(R.string.ai_access_session_until_stopped))
+                            }
                         } else {
-                            val (min, sec) = mmss(((s.endsAtMillis - now) / 1000).coerceAtLeast(0))
+                            val endsAt = s.endsAtMillis
                             Text(
-                                stringResource(if (s.lineUp) R.string.ai_access_session_on else R.string.ai_access_session_connecting, min, sec),
+                                if (endsAt == null) {
+                                    stringResource(if (s.lineUp) R.string.ai_access_session_on_until_stopped else R.string.ai_session_notification_connecting)
+                                } else {
+                                    val (min, sec) = mmss(((endsAt - now) / 1000).coerceAtLeast(0))
+                                    stringResource(if (s.lineUp) R.string.ai_access_session_on else R.string.ai_access_session_connecting, min, sec)
+                                },
                                 style = MaterialTheme.typography.bodyLarge
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                                FilledTonalButton(onClick = viewModel::extendSession, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_extend)) }
+                                if (endsAt != null) {
+                                    FilledTonalButton(onClick = viewModel::extendSession, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_extend)) }
+                                }
                                 OutlinedButton(onClick = viewModel::stopSession, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ai_access_stop)) }
                             }
                         }

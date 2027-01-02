@@ -15,6 +15,8 @@
     <string name="ai_access_session_minutes">%d min</string>
     <string name="ai_access_session_on">On · %1$d:%2$02d left</string>
     <string name="ai_access_session_connecting">Connecting… · %1$d:%2$02d left</string>
+    <string name="ai_access_session_until_stopped">Until I turn it off</string>
+    <string name="ai_access_session_on_until_stopped">On until you turn it off</string>
     <string name="ai_access_extend">+15 min</string>
     <string name="ai_access_stop">Stop</string>
 

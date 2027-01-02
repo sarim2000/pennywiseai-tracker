@@ -391,6 +391,17 @@ class RecurringChargeTest {
     }
 
     @Test
+    fun `a plan ends on its last payment's date`() {
+        // Next is 5 Dec 2026 and 9 are left: the ninth falls 8 months on.
+        assertEquals(LocalDate.of(2027, 8, 5), RecurringCharge.lastPaymentDate(plan(total = 12, made = 3)))
+        assertEquals(LocalDate.of(2026, 12, 5), RecurringCharge.lastPaymentDate(plan(total = 12, made = 11)))
+        assertEquals(LocalDate.of(2028, 12, 5), RecurringCharge.lastPaymentDate(plan(total = 12, made = 3).copy(billingCycle = "Quarterly")))
+        assertNull(RecurringCharge.lastPaymentDate(plan(total = 12, made = 12)))
+        assertNull(RecurringCharge.lastPaymentDate(plan(total = null, made = 0)))
+        assertNull(RecurringCharge.lastPaymentDate(plan(total = 12, made = 3).copy(nextPaymentDate = null)))
+    }
+
+    @Test
     fun `a plan added 3 payments in owes 9 and counts on from 3`() {
         val midWay = plan(total = 12, made = 3)
 

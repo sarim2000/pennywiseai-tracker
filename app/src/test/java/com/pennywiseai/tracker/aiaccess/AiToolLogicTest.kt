@@ -2,6 +2,7 @@ package com.pennywiseai.tracker.aiaccess
 
 import com.pennywiseai.tracker.data.database.entity.AccountBalanceEntity
 import com.pennywiseai.tracker.data.database.entity.BudgetImpactType
+import com.pennywiseai.tracker.data.database.entity.SubscriptionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionEntity
 import com.pennywiseai.tracker.data.database.entity.TransactionType
 import com.pennywiseai.tracker.domain.model.rule.ActionType
@@ -131,6 +132,22 @@ class AiToolLogicTest {
         assertFalse("latest_bill_not_entered" in out[0])
         assertFalse("bill" in out[1])
         assertTrue("latest_bill_not_entered" in out[1])
+    }
+
+    @Test
+    fun `an EMI shows how much is paid and when it ends, a plain subscription doesn't`() {
+        val emi = SubscriptionEntity(
+            merchantName = "Synthetic EMI", amount = BigDecimal("1500"), currency = "INR",
+            nextPaymentDate = LocalDate.of(2026, 12, 5), totalPayments = 12, paymentsMade = 3,
+        )
+        val rows = AiToolLogic.subscriptions(listOf(emi, emi.copy(totalPayments = null, paymentsMade = 0)))["subscriptions"]!!.jsonArray
+
+        val plan = rows[0].jsonObject["plan"]!!.jsonObject
+        assertEquals("3", plan["payments_made"]!!.jsonPrimitive.content)
+        assertEquals("12", plan["payments_total"]!!.jsonPrimitive.content)
+        assertEquals("2027-08-05", plan["last_payment"]!!.jsonPrimitive.content)
+        assertTrue(plan["amount_left"].toString(), "13500" in plan["amount_left"].toString() && "INR" in plan["amount_left"].toString())
+        assertFalse("plan" in rows[1].jsonObject)
     }
 
     @Test

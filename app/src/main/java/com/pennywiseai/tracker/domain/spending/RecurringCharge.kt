@@ -319,6 +319,12 @@ object RecurringCharge {
         sub.amount.multiply(BigDecimal((total - sub.paymentsMade).coerceAtLeast(0)))
     }
 
+    /** When a plan's last payment is due if none is missed. Null for one with no end, no date or nothing left to pay. */
+    fun lastPaymentDate(sub: SubscriptionEntity): LocalDate? {
+        val left = (sub.totalPayments ?: return null) - sub.paymentsMade
+        return sub.nextPaymentDate?.takeIf { left > 0 }?.let { advance(it, sub.billingCycle, left - 1L) }
+    }
+
     const val EARLY_PAY_DAYS = 3L
     const val DUE_WINDOW_DAYS = 5L
 

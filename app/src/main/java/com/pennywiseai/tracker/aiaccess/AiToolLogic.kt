@@ -14,6 +14,7 @@ import com.pennywiseai.tracker.domain.model.rule.ActionType
 import com.pennywiseai.tracker.domain.model.rule.TransactionField
 import com.pennywiseai.tracker.domain.model.rule.TransactionRule
 import com.pennywiseai.tracker.domain.spending.CardBillStatus
+import com.pennywiseai.tracker.domain.spending.RecurringCharge
 import com.pennywiseai.tracker.domain.spending.isShared
 import com.pennywiseai.tracker.domain.spending.myShare
 import com.pennywiseai.tracker.utils.sumByCurrency
@@ -278,6 +279,15 @@ object AiToolLogic {
                     put("direction", s.direction.name)
                     s.nextPaymentDate?.let { put("next_payment", it.toString()) }
                     s.category?.let { put("category", it) }
+                    // An EMI or instalment plan: how far along it is and when it ends.
+                    s.totalPayments?.let { total ->
+                        putJsonObject("plan") {
+                            put("payments_made", s.paymentsMade)
+                            put("payments_total", total)
+                            RecurringCharge.amountLeft(s)?.let { put("amount_left", money(it, s.currency)) }
+                            RecurringCharge.lastPaymentDate(s)?.let { put("last_payment", it.toString()) }
+                        }
+                    }
                 })
             }
         }

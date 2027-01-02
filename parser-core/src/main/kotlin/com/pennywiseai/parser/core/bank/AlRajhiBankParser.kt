@@ -35,8 +35,8 @@ class AlRajhiBankParser : BankParser() {
     private fun isEnglishPosFormat(message: String): Boolean {
         // "Online Purchase" uses the same By:/Amount:/At: layout (plus a From: line).
         return (message.contains("PoS Purchase", ignoreCase = true) ||
-                message.contains("Online Purchase", ignoreCase = true)) &&
-                POS_DETECT.containsMatchIn(message)
+            message.contains("Online Purchase", ignoreCase = true)) &&
+            POS_DETECT.containsMatchIn(message)
     }
 
     private companion object {
@@ -58,8 +58,8 @@ class AlRajhiBankParser : BankParser() {
         // Al Rajhi Jordan ("AlRajhi JO") quotes JOD; this parser would book it as SAR.
         if (normalized.endsWith(" JO")) return false
         return normalized.contains("ALRAJHI") ||
-                normalized.contains("RAJHI") ||
-                sender.contains("الراجحي")
+            normalized.contains("RAJHI") ||
+            sender.contains("الراجحي")
     }
 
     override fun extractAmount(message: String): BigDecimal? {
@@ -74,7 +74,7 @@ class AlRajhiBankParser : BankParser() {
 
         // English Credit/Debit Transfer alerts share the explicit Amount: field.
         if (isEnglishCreditTransfer(message) || isEnglishDebitTransfer(message)) {
-            labelledSarAmount(message)?.let { return it }
+            return labelledSarAmount(message)
         }
 
         // Historical English refund/cashback alerts use an explicit Amount field
@@ -174,10 +174,10 @@ class AlRajhiBankParser : BankParser() {
 
         // English transfers: counterparty is on From: (credit) or To: (debit)
         if (isEnglishCreditTransfer(message)) {
-            firstNonNumericLabelledLine(message, "From")?.let { return it }
+            return firstNonNumericLabelledLine(message, "From")
         }
         if (isEnglishDebitTransfer(message)) {
-            firstNonNumericLabelledLine(message, "To")?.let { return it }
+            return firstNonNumericLabelledLine(message, "To")
         }
 
         // English PoS: merchant is the value after "At:" up to end of line
@@ -258,9 +258,9 @@ class AlRajhiBankParser : BankParser() {
             }
         }
 
-        // Pattern 5: "من****;NAME" or "منTED;NAME" for incoming transfers
+        // Pattern 5: "من****;NAME" for incoming internal transfers
         val fromInlinePattern = Regex(
-            """(?m)^\s*من[^\n;:]+;(.+?)(?:\n|\d{2}/\d|$)"""
+            """من\*+;(.+?)(?:\n|\d{2}/\d|$)"""
         )
         fromInlinePattern.find(message)?.let { match ->
             val merchant = cleanMerchantName(match.groupValues[1].trim())

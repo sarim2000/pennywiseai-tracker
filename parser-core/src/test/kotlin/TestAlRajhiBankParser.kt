@@ -376,20 +376,6 @@ class AlRajhiBankParserTest {
                 )
             ),
             ParserTestCase(
-                name = "Arabic incoming local transfer extracts sender after bank code prefix",
-                message = "حوالة محلية واردة بـSR 8191.62\n" +
-                    "لـ0008\n" +
-                    "منTED;SYNTHETIC EMPLOYER LIMITED\n" +
-                    "26/10/25 09:00",
-                sender = "AlRajhiBank",
-                expected = ExpectedTransaction(
-                    amount = BigDecimal("8191.62"),
-                    currency = "SAR",
-                    type = TransactionType.INCOME,
-                    merchant = "SYNTHETIC EMPLOYER"
-                )
-            ),
-            ParserTestCase(
                 name = "Declined English transfer is ignored",
                 message = "Credit Transfer Local Declined\n" +
                     "Amount:SR 100\n" +

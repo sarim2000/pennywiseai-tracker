@@ -207,7 +207,22 @@ class STCBankParserTest {
                     amount = BigDecimal("52.47"),
                     currency = "SAR",
                     type = TransactionType.EXPENSE,
-                    merchant = "SYNTHETIC STATION"
+                    merchant = "SYNTHETIC STATION",
+                    accountLast4 = "0007",
+                    isFromCard = true
+                )
+            ),
+            ParserTestCase(
+                name = "A time after At is not the merchant",
+                message = "Local Purchase\nCard: *0007; Samsung Pay\nAmount: 120 SAR\nAt: 12:00 PM",
+                sender = "STC Bank",
+                expected = ExpectedTransaction(
+                    amount = BigDecimal("120"),
+                    currency = "SAR",
+                    type = TransactionType.EXPENSE,
+                    expectNullMerchant = true,
+                    accountLast4 = "0007",
+                    isFromCard = true
                 )
             ),
             ParserTestCase(

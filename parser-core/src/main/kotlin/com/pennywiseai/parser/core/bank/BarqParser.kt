@@ -209,7 +209,7 @@ class BarqParser : BankParser() {
         private val STANDALONE_CARD_MASK = Regex("""(?m)^\*+(\d{4})\b""")
         private val ACCOUNT_MASK = Regex("""(?:Sender\s+A/C|A/C)\s*:?\s*\*+(\d{4})\b""", RegexOption.IGNORE_CASE)
         private val COUNTERPARTY_ACCOUNT_FIELD = Regex(
-            """(?:Sender\s+A/C|To\s*:[^\n]*\n(?:Bank\s*:[^\n]*\n)?\s*(?:To\s+)?A/C)\s*:?\s*\*+\d{4}\b""",
+            """(?:Sender\s+A/C|To\s+A/C|To\s*:[^\n]*\n(?:Bank\s*:[^\n]*\n)?\s*A/C)\s*:?\s*\*+\d{4}\b""",
             RegexOption.IGNORE_CASE
         )
         private val SENDER_SEPARATOR = Regex("[\\s_-]")

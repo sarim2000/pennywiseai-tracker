@@ -53,6 +53,10 @@ class BarqParserTest {
             ParserTestCase("Debit transfer internal is expense with recipient",
                 "Debit Transfer Internal\nAmount: 50.00 SAR\nTo: Example Recipient\nTo A/C:****1234", "BARQAPP",
                 ExpectedTransaction(BigDecimal("50.00"), "SAR", TransactionType.EXPENSE,
+                    merchant = "Example Recipient", isFromCard = false, expectNullAccountLast4 = true)),
+            ParserTestCase("The recipient's account is never the user's own, whatever line comes before it",
+                "Debit Transfer Internal\nAmount: 50.00 SAR\nTo: Example Recipient\nFee: 0.00 SAR\nTo A/C:****1234", "BARQAPP",
+                ExpectedTransaction(BigDecimal("50.00"), "SAR", TransactionType.EXPENSE,
                     merchant = "Example Recipient", isFromCard = false, expectNullAccountLast4 = true))
         ),
         listOf("BARQAPP" to true, "barqapp-AD" to true, "BARQ" to false, "UNKNOWN" to false),
